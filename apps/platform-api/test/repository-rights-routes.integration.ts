@@ -122,6 +122,7 @@ const BROKEN_HERE: Readonly<Record<string, string>> = {
   'callbackHosts.add': NO_ADDRESSES,
   'callbackHosts.renew': NO_ADDRESSES,
   'callbackHosts.remove': NO_ADDRESSES,
+  'threadDoors.set': NO_ADDRESSES,
   'previews.apps': NO_ADDRESSES,
   'webEditor.state': NO_ADDRESSES,
   'publications.ofCreation': NO_KEYS,

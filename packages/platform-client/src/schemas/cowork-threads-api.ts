@@ -21,6 +21,8 @@
  * GET, POST            /api/v1/orgs/:orgId/callback-hosts                   callbackHosts.list, .add      the hosts that may hear of changes
  * POST                 /api/v1/orgs/:orgId/callback-hosts/:hostId/secret    callbackHosts.renew
  * DELETE               /api/v1/orgs/:orgId/callback-hosts/:hostId           callbackHosts.remove
+ * GET                  /api/v1/orgs/:orgId/thread-doors                     threadDoors.list               the ways in that an administrator can close
+ * PUT                  /api/v1/orgs/:orgId/thread-doors/:door               threadDoors.set                `isOpen`: false closes it for the whole organisation
  *
  * - A token acts for a person: its owner, or for a service token the administrator who named its workspaces. What they may not do in a
  *   workspace at that moment, the token may not do either.
@@ -264,8 +266,8 @@ export const AnswerCoworkThreadBody = z.strictObject({ answer: z.enum(COWORK_THR
 export const AnsweredCoworkThread = CoworkThread.extend({ answered: z.enum(COWORK_THREAD_ANSWERS) })
 export type AnsweredCoworkThread = z.infer<typeof AnsweredCoworkThread>
 
-/** Why nobody starts a thread there now. `rights`: the person's role, or no workspace was named for the token. */
-export const COWORK_THREAD_PLACE_REFUSALS = ['off', 'rights', 'suspended', 'sso_required', 'address_refused'] as const
+/** Why nobody starts a thread there now. `rights`: the person's role, or no workspace was named for the token. `closed`: an administrator closed this way in. */
+export const COWORK_THREAD_PLACE_REFUSALS = ['off', 'rights', 'closed', 'suspended', 'sso_required', 'address_refused'] as const
 /** An organisation of the caller, and the repository there that one of the addresses names (CLI-2). */
 export const CoworkThreadPlace = z.strictObject({
   organisation: z.strictObject({ id: Id, slug: z.string(), name: z.string() }),
@@ -367,14 +369,23 @@ export type CallbackHost = z.infer<typeof CallbackHost>
 export const CallbackHostSecret = z.strictObject({ host: CallbackHost, secret: z.string().regex(/^whsec_[A-Za-z0-9+/=]{20,100}$/) })
 export type CallbackHostSecret = z.infer<typeof CallbackHostSecret>
 
+/** The ways in that an administrator closes for the whole organisation. The others have a page of their own: Chat programs, Automations (tickets), Git (comments). */
+export const CLOSABLE_THREAD_DOORS = ['api', 'mcp', 'cli'] as const satisfies readonly (typeof COWORK_THREAD_DOORS)[number][]
+export type ClosableThreadDoor = (typeof CLOSABLE_THREAD_DOORS)[number]
+/** `closedBy` is null for one that is open, and for one that was closed by somebody whose account is gone. */
+export const ThreadDoor = z.strictObject({ door: z.enum(CLOSABLE_THREAD_DOORS), isOpen: z.boolean(), closedBy: z.strictObject({ userId: Id, name: z.string().nullable() }).nullable(), closedAt: z.iso.datetime().nullable() })
+export type ThreadDoor = z.infer<typeof ThreadDoor>
+
 const OrgParams = z.strictObject({ orgId: Id })
 /** Not an `Id`: what is no id of a thread is 404, as a thread that never was. */
 const ThreadParams = z.strictObject({ orgId: Id, threadId: z.string().min(1).max(100) })
 const TokenParams = z.strictObject({ orgId: Id, tokenId: Id })
 const HostParams = z.strictObject({ orgId: Id, hostId: Id })
+const DoorParams = z.strictObject({ orgId: Id, door: z.enum(CLOSABLE_THREAD_DOORS) })
 const AskParams = ThreadParams.extend({ askId: z.string().min(1).max(300) })
 const PATH = '/api/v1/orgs/:orgId/threads'
 const HOSTS = '/api/v1/orgs/:orgId/callback-hosts'
+const DOORS = '/api/v1/orgs/:orgId/thread-doors'
 const read = { auth: 'session_or_token', scopes: ['threads:read', 'cowork:read'], scope: 'org' } as const
 const write = { auth: 'session_or_token', scopes: ['threads:write', 'cowork:write'], scope: 'org' } as const
 const settings = { auth: 'session', scope: 'org' } as const
@@ -399,4 +410,6 @@ export const COWORK_THREAD_ROUTES = {
   'callbackHosts.add': defineRoute({ id: 'callbackHosts.add', method: 'POST', path: HOSTS, params: OrgParams, body: z.strictObject({ host: CallbackHostName }), response: CallbackHostSecret, status: 201, idempotency: { refuse: SECRET_IN_ANSWER }, ...settings }),
   'callbackHosts.renew': defineRoute({ id: 'callbackHosts.renew', method: 'POST', path: `${HOSTS}/:hostId/secret`, params: HostParams, response: CallbackHostSecret, status: 201, idempotency: { refuse: SECRET_IN_ANSWER }, ...settings }),
   'callbackHosts.remove': defineRoute({ id: 'callbackHosts.remove', method: 'DELETE', path: `${HOSTS}/:hostId`, params: HostParams, response: z.undefined(), status: 204, ...settings }),
+  'threadDoors.list': defineRoute({ id: 'threadDoors.list', method: 'GET', path: DOORS, params: OrgParams, response: z.strictObject({ doors: z.array(ThreadDoor).length(CLOSABLE_THREAD_DOORS.length) }), ...settings }),
+  'threadDoors.set': defineRoute({ id: 'threadDoors.set', method: 'PUT', path: `${DOORS}/:door`, params: DoorParams, body: z.strictObject({ isOpen: z.boolean() }), response: ThreadDoor, ...settings }),
 } as const

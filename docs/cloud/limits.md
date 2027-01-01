@@ -2972,6 +2972,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `tasks.triggers.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/:triggerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.triggers.try` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.triggers.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/:triggerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `threadDoors.list` (GET /api/v1/orgs/:orgId/thread-doors) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR |
+| `threadDoors.set` (PUT /api/v1/orgs/:orgId/thread-doors/:door) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR |
 | `threadMachines.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |

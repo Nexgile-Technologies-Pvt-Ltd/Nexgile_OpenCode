@@ -447,6 +447,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, host, old_secret_until, added_by, created_at, updated_at from cowork_callback_hosts
       where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid) order by id limit ${limit}`,
   },
+  cowork_closed_doors: {
+    columns: ['org_id', 'door', 'closed_by', 'closed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_closed_doors')<Row>`
+      select org_id, door, closed_by, closed_at from cowork_closed_doors
+      where org_id = ${tx.orgId} and (${afterId(after, 'door')}::text is null or door > ${afterId(after, 'door')}::text) order by door limit ${limit}`,
+  },
   cowork_thread_callbacks: {
     columns: ['org_id', 'thread_id', 'host_id', 'host', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_callbacks')<Row>`
@@ -1111,9 +1117,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
     cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
     cowork_thread_callbacks: ['host'],
-    // threads-from-outside-settings.json (DOR-2's part, the same file): the workspaces that they named for service tokens, and the hosts that they allowed
+    // threads-from-outside-settings.json (DOR-2's part, the same file): the workspaces that they named for service tokens, the hosts that they allowed, and the ways in that they closed
     api_token_workspaces: ['org_id', 'token_id', 'workspace_id', 'named_at'],
     cowork_callback_hosts: ['org_id', 'host', 'created_at'],
+    cowork_closed_doors: ['org_id', 'door', 'closed_at'],
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],

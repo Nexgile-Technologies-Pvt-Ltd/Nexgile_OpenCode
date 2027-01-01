@@ -54,6 +54,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'control_proofs.updated_by',
     'cutover_entries.by_user',
     'cowork_callback_hosts.added_by',
+    'cowork_closed_doors.closed_by',
     'cowork_thread_messages.sent_by',
     'cowork_threads.stopped_by',
     'cutover_plans.created_by',

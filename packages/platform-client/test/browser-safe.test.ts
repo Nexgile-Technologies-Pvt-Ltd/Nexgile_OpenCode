@@ -1218,6 +1218,7 @@
  * Models of other programs that come into the company map (DRF-4: six routes, what each entry would become, and how a number came out, 4 KB) make it 2,267 KB and 557 KB.
  * Four systems that are no database beside the databases of a chat (ACR-8: their forms, calls and who confirmed what an account may do, 2 KB) makes it 2,270 KB and 558 KB.
  * When a source of the company map changes (CMP-8: three routes, a change with what it hits, and what a person says to it, 3 KB) makes it 2,273 KB and 559 KB.
+ * The ways in for threads that an administrator closes (the epic DOR: two routes, 1 KB) make it 2,274 KB and 559 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1233,7 +1234,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2273 * 1024, gzipBytes: 559 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2274 * 1024, gzipBytes: 559 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

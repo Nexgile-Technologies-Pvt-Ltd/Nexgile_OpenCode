@@ -129,6 +129,7 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Making an owner', page: 'members', why: 'only an owner does it, on the page. A token can give every other role that its person may give', routes: [] },
   { name: 'API tokens', page: 'api-tokens', why: 'a token that makes tokens would give itself more time and more rights: a person who has just signed in makes them', routes: ['orgs.apiTokens.create', 'orgs.apiTokens.revoke', 'orgs.apiTokens.workspaces.set', 'me.apiTokens.create', 'me.apiTokens.revoke'] },
   { name: 'Hosts that are called when a thread from outside ends', page: 'api-tokens', why: 'its key is shown once, to the person who gives it to the other side', routes: ['callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove'] },
+  { name: 'Closing and opening a way in for threads: the API, other AI tools, the terminal program', page: 'api-tokens', why: 'a token would open its own way in again: a person who is signed in decides it', routes: ['threadDoors.set'] },
   { name: 'Opening and closing the lock of the approvals by agents', page: 'automatic-review', why: 'it is the emergency stop: whoever opens it again has looked at what happened', routes: ['reviews.approvals.lock'] },
   { name: 'The licence of the Android tools, for phones in workspaces', page: 'workspaces', why: 'a licence is accepted by a person who has read it', routes: ['orgs.phones.setLicence'] },
   { name: 'The webhook of a Git server', page: 'git', why: 'its key is shown once, to the person who enters it at the Git server', routes: ['git.connections.webhook'] },

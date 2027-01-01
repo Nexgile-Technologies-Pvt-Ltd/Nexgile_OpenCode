@@ -12,6 +12,7 @@ export type Organisation = CoworkThreadPlace['organisation']
 const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
   off: 'threads from outside the app are not switched on there',
   rights: 'you may not start threads there, or no workspace was named for the token',
+  closed: 'an administrator has closed this way in. What is there can still be read and stopped',
   suspended: 'it is suspended',
   sso_required: 'it wants the sign-in of the company: open it in the browser once',
   address_refused: 'it does not let anybody in from the network address of this computer',
@@ -36,13 +37,13 @@ export async function placesOf(cloud: CloudClient, org: string | undefined, remo
 /** Those where the caller may start something. Where there is none, the error says for each why. */
 export function open(places: CoworkThreadPlace[], isUsable = (one: CoworkThreadPlace) => one.refused === null): CoworkThreadPlace[] {
   const usable = places.filter(isUsable)
-  if (!usable.length) throw new CloudRefusedError(`No thread can be started or followed from here:\n${reasons(places)}`, { status: 403, code: 'forbidden' })
+  if (!usable.length) throw new CloudRefusedError(`No thread can be started${places.some((one) => one.refused === 'closed') ? '' : ' or followed'} from here:\n${reasons(places)}`, { status: 403, code: 'forbidden' })
   return usable
 }
 
-/** Looks into each organisation. Whoever may start nothing there may still follow the threads that they may see: a viewer, for one. */
+/** Looks into each organisation. Whoever may start nothing there may still follow the threads that they may see: a viewer, for one, or everybody while an administrator keeps this way in closed. */
 export async function inEach<T>(places: CoworkThreadPlace[], look: (organisation: Organisation) => Promise<T[]>): Promise<T[]> {
-  const readable = open(places, (one) => one.refused === null || one.refused === 'rights')
+  const readable = open(places, (one) => one.refused === null || one.refused === 'rights' || one.refused === 'closed')
   let refusal: CloudRefusedError | null = null
   const found = await Promise.all(readable.map(async ({ organisation, refused }) => {
     try {

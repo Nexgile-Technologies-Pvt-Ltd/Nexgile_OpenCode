@@ -361474,6 +361474,7 @@
                                 "enum": [
                                   "off",
                                   "rights",
+                                  "closed",
                                   "suspended",
                                   "sso_required",
                                   "address_refused"

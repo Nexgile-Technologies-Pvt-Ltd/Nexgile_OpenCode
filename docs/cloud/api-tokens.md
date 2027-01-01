@@ -146,6 +146,7 @@ The token routes are session-only: a token cannot list, create or revoke tokens,
 | `POST /api/v1/orgs/:orgId/api-tokens` | owners and admins | `{ name, scopes, role, expiresInDays }` → 201 `{ token, apiToken }` |
 | `DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId` | owners and admins | revoke a service token or any member's personal token (204) |
 | `GET`, `PUT /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces` | owners and admins | the workspaces in which a service token starts and reads [threads](api-threads.md) (DOR-2). It works there with the rights of whoever named them, so one names only workspaces that one may change |
+| `GET /api/v1/orgs/:orgId/thread-doors`, `PUT …/:door` with `{ isOpen }` | owners and admins, in a session only | the ways in for threads that an administrator can close for the whole organisation: `api`, `mcp` and `cli`. A closed one refuses starts, messages and answers with 403 `door_closed`; reading and stopping go on ([threads from outside](threads-from-outside.md)) |
 | `GET`, `POST /api/v1/orgs/:orgId/callback-hosts`, `POST …/:hostId/secret`, `DELETE …/:hostId` | owners and admins | the hosts that threads may call with their changes, each with its secret, which is shown once (DOR-2) |
 
 **Creating a token:**

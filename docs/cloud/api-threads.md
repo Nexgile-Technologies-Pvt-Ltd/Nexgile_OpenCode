@@ -296,7 +296,7 @@ Every refusal has `error.code` and a sentence in `error.message`. For limits, `e
 | 400 | A field is missing, unknown or wrong. `details` names it |
 | 401 | The token is wrong, revoked or ended |
 | 402 | The organisation spent its budget of the day for threads, or too many threads wait |
-| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, or the switch is off |
+| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, the switch is off, or an administrator closed the API as a way in (`details.reason` is `door_closed`). A closed way in refuses a start, a message and an answer; you can still read threads and stop them |
 | 404 | The thread, the workspace or the repository is not there, or you may not see it |
 | 409 | It is not possible now. `details.reason` says why, such as `no_question` for an answer when the thread asks nothing any more |
 | 422 | The budget is over what one thread may have |

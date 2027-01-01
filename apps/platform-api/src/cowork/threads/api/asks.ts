@@ -17,6 +17,7 @@ import { orgSuspended } from '../../../modules/runners/store.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../../../specs/agent-jobs/runner-workspace.ts'
 import { COWORK_CHAT_SERVICE } from '../../chat/asks.ts'
 import { checkSwitch, orRecorded, readThread, readThreadWithRow, recordCall, threadsEnv, type DoorCaller } from '../service.ts'
+import { requireOpenDoor } from '../closed-doors.ts'
 import { readThreadRow } from '../store.ts'
 
 /** The caller waits for it, and a workspace that sleeps wakes for it. */
@@ -38,7 +39,14 @@ export async function answerAsk(caller: DoorCaller, threadId: string, askId: str
     checkSwitch(env, caller)
     const { row } = await readThreadWithRow(caller, threadId)
     if (!(await mayApprove(caller, row.workspaceId))) throw new ApiError('forbidden', 'Only a person who may approve in this workspace answers this.')
-    if (await env.db.withOrg(caller.orgId, (tx) => orgSuspended(tx), { name: 'cowork.threads.answer_suspended' })) throw new ApiError('org_suspended')
+    await env.db.withOrg(
+      caller.orgId,
+      async (tx) => {
+        if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+        await requireOpenDoor(tx, caller.door)
+      },
+      { name: 'cowork.threads.answer_suspended' },
+    )
     if (!row.runnerThreadId) throw isOver()
     const target = { orgId: row.orgId, workspaceId: row.workspaceId }
     const how = { service: COWORK_CHAT_SERVICE, actingFor: { userId: caller.userId }, wake: true, timeoutMs: ANSWER_MS }

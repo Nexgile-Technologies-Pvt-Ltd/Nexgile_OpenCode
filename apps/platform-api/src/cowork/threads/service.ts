@@ -50,6 +50,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
+import { requireOpenDoor } from './closed-doors.ts'
 import { recordRefused, type RefusedAtDoor, whatIsMissing, whyRefused } from './refused.ts'
 import { type AlarmRules, type SentChanges, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
@@ -594,6 +595,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       const before = await threadOfKey(tx, caller.door, key)
       if (before) return { row: await sameCaller(tx, caller, before), created: false as const, others: [] }
       if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+      await requireOpenDoor(tx, caller.door)
       await lockOrgHandoff(tx)
       await requireBudget(tx, { userId: caller.userId, work: 'thread' })
       const config = await handoffConfigOf(tx, env.config)
@@ -709,6 +711,7 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       const again = await messageOfKey(tx, row.id, caller.door, key)
       if (again) return sent(env, row, again, false)
       if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+      await requireOpenDoor(tx, caller.door)
       if (!row.isFollowed) throw refusal('access_lost', 'The person whom this thread worked for may no longer work in its workspace. Start a new thread.')
       if (hasEnded(row) && !row.runnerThreadId) throw refusal('never_started', 'This thread never started. Start a new one.')
       if (input.isAnswer && !asksInWords(row)) throw refusal('no_question', noQuestion(row), { state: row.state, ...(row.question ? { needs: row.question.needs } : {}) })

@@ -22,6 +22,7 @@ import { listThreads, mayWork, readThread, sendMessage, START_OUTSIDE_FLAG, star
 import type { SentChanges } from '../store.ts'
 import { apiCaller, nothingNamed, workspacesOfToken } from './callers.ts'
 import { addHost, callbackAddress, callsOf, keepAddress, listHosts, removeHost, renewHost } from './callbacks.ts'
+import { listThreadDoors, setThreadDoor } from '../closed-doors.ts'
 import { answerAsk, mayApprove } from './asks.ts'
 import { readAsks, readChanges, readMessages, readPatch } from './inside.ts'
 import { placesOf } from './places.ts'
@@ -36,7 +37,7 @@ const WRITES: readonly RateLimitRule[] = [
 const SETTINGS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** A secret is shown, or a program gets workspaces to work in: right after a sign-in, as a new token (modules/api-tokens/handlers.ts). */
 const RECENT_AUTH_SECONDS = 900
-const OWN_AUDIT = 'written in the transaction of the change: cowork_thread.requested, .message_sent, .stop_requested, .approval_answered, api_token.workspaces_named, callback_host.added, .renewed, .removed'
+const OWN_AUDIT = 'written in the transaction of the change: cowork_thread.requested, .message_sent, .stop_requested, .approval_answered, api_token.workspaces_named, callback_host.added, .renewed, .removed, thread_door.closed, .opened'
 
 const toRead = { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const toWork = { action: 'cowork.threads.start', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -79,7 +80,7 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
     if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
     return ctx.principal.userId
   }
-  const record = (ctx: RequestContext, tx: OrgTx, action: 'api_token.workspaces_named' | 'callback_host.added' | 'callback_host.renewed' | 'callback_host.removed', target: { type: string; id: string }, details: Record<string, unknown>) => {
+  const record = (ctx: RequestContext, tx: OrgTx, action: 'api_token.workspaces_named' | 'callback_host.added' | 'callback_host.renewed' | 'callback_host.removed' | 'thread_door.closed' | 'thread_door.opened', target: { type: string; id: string }, details: Record<string, unknown>) => {
     const { actorType, actorId } = auditActor(ctx.principal)
     return deps.auditSink.record({ action, orgId: tx.orgId, actor: { type: actorType, id: actorId }, target, outcome: 'success', details: details as never, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }, tx)
   }
@@ -320,6 +321,23 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
         const host = await removeHost(tx, params.hostId)
         await record(ctx, tx, 'callback_host.removed', { type: 'callback_host', id: params.hostId }, { host })
         return undefined
+      },
+    },
+    'threadDoors.list': {
+      authz: toSet,
+      rateLimit: SETTINGS,
+      audit: null,
+      handle: async (ctx) => ({ doors: await listThreadDoors(orgScope(ctx).tx) }),
+    },
+    // also while `cloud.start_outside` is off: what is closed then stays closed when it is on again
+    'threadDoors.set': {
+      authz: toSet,
+      rateLimit: SETTINGS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params: { door, orgId }, body: { isOpen } }) {
+        const { tx } = orgScope(ctx)
+        if (await setThreadDoor(tx, door, isOpen, personOf(ctx), new Date(deps.now()))) await record(ctx, tx, isOpen ? 'thread_door.opened' : 'thread_door.closed', { type: 'organization', id: orgId }, { door })
+        return (await listThreadDoors(tx)).find((one) => one.door === door)!
       },
     },
   }

@@ -197,6 +197,9 @@
   "cowork_callback_hosts": {
     "optional": true
   },
+  "cowork_closed_doors": {
+    "optional": true
+  },
   "cowork_thread_callbacks": {
     "optional": true
   },

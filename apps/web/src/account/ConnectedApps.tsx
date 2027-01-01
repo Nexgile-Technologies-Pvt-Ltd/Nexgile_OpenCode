@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
 import { Plug } from 'lucide-react'
 import { OwnSourcesCard } from '../cloud/source-sign-ins/OwnSourcesCard'
+import { guidePath } from '../guides/guides'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
 import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
@@ -84,12 +85,14 @@ export default function ConnectedApps() {
   }
 
   const grants = state.status === 'ready' ? state.list.grants : []
-  const hasOwnSources = useFlagInAny('cloud.personal_sign_ins', useKnownSession().session?.memberships.filter(m => !m.suspended).map(m => m.orgId) ?? []) === 'on'
+  const spaces = useKnownSession().session?.memberships.filter(m => !m.suspended).map(m => m.orgId) ?? []
+  const hasOwnSources = useFlagInAny('cloud.personal_sign_ins', spaces) === 'on'
+  const startsThreads = useFlagInAny('cloud.start_outside', spaces) === 'on'
   return (
     <div data-connected-apps="" className="flex min-w-0 flex-col gap-6">
       {hasOwnSources && <OwnSourcesCard client={platform} />}
       <OwnSecrets quiet />
-      <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
+      <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={<p>{t('web.oauth.connectedApps.intro')}{startsThreads && <> <a href={guidePath('threads-from-tools')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4" data-connected-apps-guide="">{t('web.oauth.connectedApps.threadsGuide')}</a></>}</p>} icon={Plug}>
 
         {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'failed' && (

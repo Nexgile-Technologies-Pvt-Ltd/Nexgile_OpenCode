@@ -3,7 +3,8 @@
  *
  * 1. **Settings, API tokens**: with `cloud.start_outside` off nothing of it is on the page, and a start is refused; with it on an admin allows a
  *    host, sees its secret once, makes a new one and takes the host away again. An editor gets the page and the routes refused.
- * 2. In a real workspace container (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise): the program of the guide, copied word for word, starts a
+ * 2. **Ways in for threads** on the same page: an admin closes the API and other AI tools for everybody, a script hears why it is refused, and the audit log has it.
+ * 3. In a real workspace container (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise): the program of the guide, copied word for word, starts a
  *    thread in a workspace that sleeps, answers its question and prints the report and the pull request. A service token does the same for a
  *    receiver that answers 500 first: it hears each change once, signed, and the page shows what it answered. The workspace sleeps again, and
  *    reading does not wake it.
@@ -34,6 +35,9 @@ const tokensPage = (org: TestOrg) => `/o/${org.slug}/settings/api-tokens`
 const dialog = (page: Page, name: string) => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.apiTokens.${key}`, values)
 const card = (page: Page) => page.getByRole('region', { name: words('hosts.title') })
+const doorsCard = (page: Page) => page.getByRole('region', { name: words('doors.title') })
+const doorRow = (page: Page, door: string) => doorsCard(page).locator(`[data-thread-door="${door}"]`)
+const doorSwitch = (page: Page, door: string) => doorRow(page, door).getByRole('switch')
 const hostPart = (page: Page, host: string) => page.locator(`[data-callback-host="${host}"]`)
 
 /** A personal token of `email`: making one needs a sign-in within the last 15 minutes. */
@@ -88,6 +92,7 @@ test('the page: nothing of it while it is off; then a host is allowed, its secre
   // off: the page is as it was, and a start is refused
   await expect(page.locator('[data-org-tokens-create]')).toBeVisible()
   await expect(card(page)).toHaveCount(0)
+  await expect(doorsCard(page)).toHaveCount(0)
   await page.locator('[data-org-tokens-create]').click()
   await expect(dialog(page, 'create-token').locator('[data-create-token-scope="workspaces:write"]')).toBeVisible()
   await expect(dialog(page, 'create-token').locator('[data-create-token-scope^="threads:"]')).toHaveCount(0)
@@ -146,6 +151,72 @@ test('the page: nothing of it while it is off; then a host is allowed, its secre
   }
   // a token has no settings, whatever its person may do
   expect((await ask(org, editor, 'GET', '/callback-hosts')).status).toBe(401)
+})
+
+test('ways in: an admin closes the API, a script is refused with the reason, and opens it again with the keyboard; the audit log has both', async ({ page, org, addMember, signInAs, consoleGuard }) => {
+  // the refusal that this test asks for on purpose
+  consoleGuard.allow(/\/thread-doors\/mcp$/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  await addMember(org, 'editor@acme.test', 'editor')
+  const editor = await personalToken(org, 'editor@acme.test', 'early')
+  const start = () => ask(org, editor, 'POST', '/threads', { repository: 'acme/nobody-has-it', task: 'Repair it.' })
+  await turnDoors(org, true)
+  await signInAs(page, 'admin@acme.test', tokensPage(org), { fresh: true })
+  for (const door of ['api', 'mcp']) await expect(doorSwitch(page, door)).toBeChecked()
+  // nobody can sign in with the terminal program here, and no other way in is on
+  await expect(doorRow(page, 'cli')).toHaveCount(0)
+  await expect(page.locator('[data-thread-doors-elsewhere]')).toHaveCount(0)
+  const open = await start()
+  expect(open.status).toBeGreaterThanOrEqual(400)
+  expect(open.body.error!.message).not.toContain('closed this way in')
+
+  await doorSwitch(page, 'api').click()
+  await expect(page.locator('[data-thread-door-told]')).toHaveText(words('doors.closed', { name: words('doors.api') }))
+  await expect(doorSwitch(page, 'api')).not.toBeChecked()
+  await expect(doorRow(page, 'api').locator('[data-thread-door-closed]')).toHaveText(/^Closed by Adam Admin on .+\.$/)
+  expect(await start()).toMatchObject({ status: 403, body: { error: { code: 'forbidden', details: { reason: 'door_closed', door: 'api' } } } })
+  // reading goes on
+  expect((await ask(org, editor, 'GET', '/threads')).status).toBe(200)
+  await expectNoSeriousViolations(page)
+
+  // one that the server does not take stays as it was, and says so
+  await page.route('**/thread-doors/mcp', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'No.', requestId: 'req_1' } }) }))
+  await doorSwitch(page, 'mcp').click()
+  await expect(doorsCard(page).getByRole('alert')).toBeVisible()
+  await expect(doorSwitch(page, 'mcp')).toBeChecked()
+  await page.unroute('**/thread-doors/mcp')
+
+  // kept, and in a narrow window nothing sticks out
+  await page.reload()
+  await expect(doorSwitch(page, 'mcp')).toBeChecked()
+  await expect(doorSwitch(page, 'api')).not.toBeChecked()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  await doorSwitch(page, 'api').focus()
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-thread-door-told]')).toHaveText(words('doors.opened', { name: words('doors.api') }))
+  await expect(doorSwitch(page, 'api')).toBeFocused()
+  await expect(doorRow(page, 'api').locator('[data-thread-door-closed]')).toHaveCount(0)
+  expect((await start()).body.error!.message).not.toContain('closed this way in')
+
+  // each has its guide, a page of the app
+  for (const [door, guide] of [['api', 'api-threads'], ['mcp', 'threads-from-tools']] as const) {
+    await expect(doorRow(page, door).locator('[data-thread-door-guide]')).toHaveAttribute('href', new RegExp(`/guides/${guide}$`))
+  }
+  await page.goto('/guides/threads-from-tools')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+  await page.goto(`/o/${org.slug}/settings/audit`)
+  const actions = page.locator('[data-settings-table="audit"] [data-audit-action]')
+  await expect(actions.filter({ hasText: /^thread_door\.opened$/ })).toHaveCount(1)
+  await expect(actions.filter({ hasText: /^thread_door\.closed$/ })).toHaveCount(1)
+  // who came and was refused stands there too, with the way in
+  const refused = page.locator('[data-settings-table="audit"] tbody tr').filter({ has: page.locator('[data-audit-action]', { hasText: /^cowork_thread\.refused$/ }) }).filter({ hasText: 'door_closed' })
+  await expect(refused).toHaveCount(1)
+  await expect(refused).toContainText('"door":"api"')
 })
 
 // ── with real workspaces ────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { COWORK_MCP_LIMITS, COWORK_MCP_TOOL_NAMES, COWORK_MCP_TOOLS, type CodeThread, type CoworkMcpToolInput, type CoworkMcpToolName, type CoworkMcpToolOutput } from '@nexgile/platform-client/cowork-mcp-tools'
 import { isEndedCoworkThread, type CoworkThread } from '@nexgile/platform-client'
 import { readChanges } from '../../cowork/threads/api/inside.ts'
+import { isDoorClosed } from '../../cowork/threads/closed-doors.ts'
 import { readThread, sendMessage, startThread, stopThread, threadStates, type DoorCaller } from '../../cowork/threads/service.ts'
 import { callerKeyOf } from '../actor.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -77,14 +78,23 @@ const STATES: Readonly<Record<SeenWorkspace['state'], string>> = { ready: 'ready
 
 const list: Run<'list_code_workspaces'> = async (deps, input, ctx) => {
   const all: Array<SeenWorkspace & { organisation: string }> = []
+  /** Organisations whose administrator closed this way in: their threads can be read from here, and none is started. */
+  const closed = new Set<string>()
   let refusal: OrganisationRefuses | null = null
   const orgs = named(ctx, input.organisation)
   for (const org of orgs) {
     try {
       const { userId } = await enter(deps, ctx, org, 'read')
       if (orgs.length === 1) noteThread(ctx, org)
-      const mine = await deps.app.db.withOrg(org.id, (tx) => deps.app.rights.shown(tx, userId, () => workspacesOf(tx, userId)), { userId, name: 'mcp.cowork.workspaces' })
-      all.push(...mine.map((w) => ({ ...w, organisation: org.slug })))
+      const mine = await deps.app.db.withOrg(
+        org.id,
+        async (tx) => {
+          if (await isDoorClosed(tx, 'mcp')) closed.add(org.slug)
+          return deps.app.rights.shown(tx, userId, () => workspacesOf(tx, userId))
+        },
+        { userId, name: 'mcp.cowork.workspaces' },
+      )
+      all.push(...mine.map((w) => ({ ...w, canStart: w.canStart && !closed.has(org.slug), organisation: org.slug })))
     } catch (err) {
       if (!(err instanceof OrganisationRefuses)) throw err
       refusal ??= err
@@ -98,8 +108,10 @@ const list: Run<'list_code_workspaces'> = async (deps, input, ctx) => {
       ? 'The person has no workspace yet. start_code_thread with a repository makes one, when the organisation is connected to that repository.'
       : workspaces.some((w) => w.canStart)
         ? 'Start a thread with start_code_thread and the name of a repository.'
-        : 'The person only reads in these workspaces, so no thread can be started there. Tell them.'
-  const lines = workspaces.map((w) => `- ${w.name} (${w.id}), organisation ${w.organisation}: ${w.repositories.join(', ') || 'no repository'}; ${STATES[w.state]}; ${w.openThreads === 0 ? 'no open thread' : `${w.openThreads} open thread${w.openThreads === 1 ? '' : 's'}`}${w.canStart ? '' : '; the person only reads there'}`)
+        : workspaces.some((w) => closed.has(w.organisation))
+          ? 'An administrator has closed this way in: other AI tools start no thread there. get_code_thread still reads those that are there. Tell the person.'
+          : 'The person only reads in these workspaces, so no thread can be started there. Tell them.'
+  const lines = workspaces.map((w) => `- ${w.name} (${w.id}), organisation ${w.organisation}: ${w.repositories.join(', ') || 'no repository'}; ${STATES[w.state]}; ${w.openThreads === 0 ? 'no open thread' : `${w.openThreads} open thread${w.openThreads === 1 ? '' : 's'}`}${closed.has(w.organisation) ? '; an administrator lets other AI tools start nothing there' : w.canStart ? '' : '; the person only reads there'}`)
   return {
     result: { workspaces, more, next },
     text: [...(lines.length > 0 ? [`${lines.length}${more ? ' of more' : ''} workspace${lines.length === 1 ? '' : 's'}, the one used last first:`, asData(lines.join('\n'))] : []), `Next: ${next}`].join('\n'),

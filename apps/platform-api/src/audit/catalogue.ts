@@ -176,6 +176,7 @@ import {
   NETWORK_LIMITS,
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
+  CLOSABLE_THREAD_DOORS,
   CLOUD_CHECKS, CLOUDS, STARTED_BY, RULE_PLACES,
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
@@ -6199,6 +6200,19 @@ export const AUDIT_ACTIONS = {
     description: 'An administrator took such a host away: nothing is sent there any more, also not for threads that work already.',
     sample: { host: 'ci.example.com' },
   },
+  // the epic DOR: the ways in that an administrator closes for the whole organisation
+  'thread_door.closed': {
+    targetType: 'organization',
+    details: z.strictObject({ door: z.enum(CLOSABLE_THREAD_DOORS) }),
+    description: 'An administrator closed a way in for threads from outside: the API (`api`), other AI tools (`mcp`) or the terminal program (`cli`). Nothing new comes through it; threads that work go on.',
+    sample: { door: 'mcp' },
+  },
+  'thread_door.opened': {
+    targetType: 'organization',
+    details: z.strictObject({ door: z.enum(CLOSABLE_THREAD_DOORS) }),
+    description: 'An administrator opened such a way in again.',
+    sample: { door: 'mcp' },
+  },
   // DOR-1: threads of Cowork that start outside the app.
   'cowork_thread.requested': {
     targetType: 'cowork_thread',
@@ -6220,14 +6234,14 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({
       door: z.enum(COWORK_THREAD_DOORS),
       asked: z.enum(['start', 'message', 'answer', 'stop']),
-      reason: z.enum(['rights', 'workspace', 'budget', 'room', 'not_member', 'not_known']),
+      reason: z.enum(['rights', 'workspace', 'budget', 'room', 'not_member', 'not_known', 'door_closed']),
       workspaceId: Uuid.optional(),
       repositoryId: Uuid.optional(),
       service: z.literal(true).optional(),
       inTheNameOf: Uuid.optional(),
     }),
     description:
-      'Someone asked for a thread from outside the app, or wrote to one, answered one or stopped one there, and was refused; at a door where work begins by itself (`alert`), that person is the one it would have worked for. `reason`: a right is missing (`rights`), they may not work in the workspace or see it (`workspace`), a budget is used up, the chat channel does not listen to them (`room`), they left the organisation, or nobody knows whose account it is (`not_known`). What the API refuses before that is `authz.denied`.',
+      'Someone asked for a thread from outside the app, or wrote to one, answered one or stopped one there, and was refused; at a door where work begins by itself (`alert`), that person is the one it would have worked for. `reason`: a right is missing (`rights`), they may not work in the workspace or see it (`workspace`), a budget is used up, the chat channel does not listen to them (`room`), they left the organisation, nobody knows whose account it is (`not_known`), or an administrator closed this way in (`door_closed`). What the API refuses before that is `authz.denied`.',
     sample: { door: 'slack', asked: 'start', reason: 'budget', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3' },
   },
   'cowork_thread.message_sent': {

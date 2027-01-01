@@ -122,6 +122,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'automations',
   'gateway',
   'callback_host',
+  'thread_door',
   'skills',
   'studio',
   'setup',

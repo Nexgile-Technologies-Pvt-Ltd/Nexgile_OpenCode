@@ -179,6 +179,7 @@ describe('bun run db:migrate', () => {
       'cowork_chat_messages',
       'cowork_chat_programs',
       'cowork_chat_rooms',
+      'cowork_closed_doors',
       'cowork_repository_looks',
       'cowork_task_checks',
       'cowork_task_messages',
