@@ -179,6 +179,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isLeavingKey = (key: string) => key === 'web.notifications.types.handover.left.description' || key === 'web.privacy.delete.leaving';
   // QAL-1 (#1865): the notice that an automation of a Specs project is paused says why: the person it runs as may not open that project any more
   const isPausedAutomationKey = (key: string) => key === 'web.notifications.inbox.automationPaused.run_as_no_access';
+  // #2215: the email that the sign-in of a tracker ends leads to the page of a Specs project that sends its tickets with it
+  const isTrackerEndingKey = (key: string) => key === 'web.notifications.email.ending.near.tracker.do';
   // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
   const isAgentWorkspaceKey = (key: string) => key === 'cloud.workspace.delete.ofProject';
   // #1113: the usage page splits the agent's jobs by the Specs project they were for; only the web app has the page
@@ -235,7 +237,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isMapGivenKey(key) && !isMapNoteKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isMapGivenKey(key) && !isMapNoteKey(key) && !isTrackerEndingKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
