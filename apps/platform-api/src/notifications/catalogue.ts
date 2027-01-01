@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -1964,6 +1964,17 @@ export const NOTIFICATION_TYPES = {
     owner: 'WIS-5',
     payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
+  },
+  // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed
+  // as well, `places`: where this person uses them, `since` and `at`: the two versions that are compared.
+  'company_map.changed': {
+    category: 'agents',
+    owner: 'CMP-7',
+    payload: z.strictObject({
+      kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: Display, became: z.enum(COMPANY_MAP_BECAME), more: Counted, places: z.array(Display).min(1).max(3), morePlaces: Counted,
+      since: Moment.nullable(), at: Moment,
+    }),
+    defaults: { inApp: true, email: false },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {

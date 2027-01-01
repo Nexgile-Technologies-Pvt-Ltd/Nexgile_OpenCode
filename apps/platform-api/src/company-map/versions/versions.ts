@@ -28,7 +28,7 @@ export const textsOf = async (tx: OrgTx, open: OpenSources, version: number, key
 }
 
 /** The things of which this person sees no difference between two versions: it is in a part that is not for them. Everything else is seen whole, or not at all. */
-async function sameForThem(tx: OrgTx, open: OpenSources, from: number, to: number, ids: readonly string[]): Promise<string[]> {
+export async function sameForThem(tx: OrgTx, open: OpenSources, from: number, to: number, ids: readonly string[]): Promise<string[]> {
   if (open.all || ids.length === 0) return []
   const keys = ids.map((id) => ({ kind: 'thing' as const, id }))
   const [before, after] = [await textsOf(tx, open, from, keys), await textsOf(tx, open, to, keys)]

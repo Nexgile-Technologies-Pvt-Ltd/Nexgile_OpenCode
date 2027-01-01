@@ -57,6 +57,17 @@ A place works with what counts now, or with one version, such as an answer that 
 
 The name of a place is asked for when somebody looks, so one that was renamed has its new name, and one that is gone is in no list.
 
+## Who hears of a change
+
+Who uses an entry hears of a change that alters numbers: once, in the app, and by email when they turn that on for "Something that you use changed in the company map". The message names the entry, what became of it, up to three of their places, and leads to the two versions beside each other.
+
+- **When.** The clock (`company_map.tell`, once a minute) waits until the map has rested for two minutes, or a quarter of an hour at most. So ten approvals in a row are one message, and a change that was taken back in between is none.
+- **Who.** The person of the place: whoever made a Studio project or manages who is in it, kept an answer, has a schedule, runs an automation, owns a term or a token. Nobody hears of what they have decided themselves.
+- **About what.** An entry that they use, and one that this rests on, such as the table under a number. What somebody may not see, an entry or a place, is not said, and neither is that there is something.
+- **A place that works with one version** hears of it when the entry says something else since that version.
+
+The messages are written in one transaction with the version up to which people were told (`company_maps.told_version`), so a worker that is stopped in the middle has told everybody or nobody, and the next one goes on from there.
+
 ## Go back
 
 Somebody who may approve goes back to an earlier version, with all of it or with some of its entries. This makes a new version in which the words of then count again:

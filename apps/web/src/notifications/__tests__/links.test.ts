@@ -52,6 +52,17 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
+  test('a change of the company map opens both versions beside each other (CMP-7)', () => {
+    const [since, at] = ['2026-12-22T09:00:00.000Z', '2026-12-23T14:05:00.123Z']
+    const link = linkFor(item(1, { type: 'company_map.changed', payload: { kind: 'number', id: 'turnover', since, at } }), ORG)!
+    const url = new URL(link, 'https://app.example.test')
+    expect([url.pathname, [...url.searchParams]]).toEqual(['/o/acme-dev/map/versions', [['from', since], ['to', at]]])
+    // before the first version there was no map to compare with
+    expect(new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: null, at } }), ORG)!, 'https://app.example.test').search).toBe(`?to=${encodeURIComponent(at)}`)
+    expect([...new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: '1&to=2', at } }), ORG)!, 'https://app.example.test').searchParams]).toEqual([['from', '1&to=2'], ['to', at]])
+    expect(linkFor(item(1, { type: 'company_map.changed', payload: { since } }), ORG)).toBeNull()
+  })
+
   test('a task that is full, that switched itself off, that asks or whose check fails opens its own page (AUT-5, AUT-4)', () => {
     for (const type of ['workspace.task_full', 'workspace.task_off', 'workspace.task_asks', 'workspace.task_check_failed']) {
       expect(linkFor(item(1, { type, payload: { workspaceId: WS, taskId: 'k3xw9a' } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=automations%2Fautomation%2Fk3xw9a`)

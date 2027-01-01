@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -279,6 +279,26 @@ describe('linesOf', () => {
       expect(Object.hasOwn(en, words(why).detail!.key)).toBe(true)
     }
     expect(words('moon')).toEqual({ subject: 'staging.shop.test', detail: null })
+  })
+
+  test('what changed in the company map names the entry, what became of it, and where the reader uses it (CMP-7)', () => {
+    const payload = { kind: 'number', id: 'turnover', title: 'Turnover', more: 0, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: null, at: '2026-12-23T14:05:00.000Z' }
+    const words = (over: Record<string, unknown>) => linesOf({ type: 'company_map.changed', payload: { ...payload, ...over } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    const all = COMPANY_MAP_BECAME.map((became) => words({ became }))
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(COMPANY_MAP_BECAME.length)
+    for (const { subject, detail } of all) {
+      expect([subject, detail!.values]).toEqual(['Turnover', { places: 'Weekly turnover, Board numbers' }])
+      expect(en[detail!.key]).toContain('{{places}}')
+    }
+    expect(words({ became: 'changed', more: 2, morePlaces: 3 })).toEqual({ subject: 'Turnover +2', detail: { key: 'web.notifications.inbox.mapChanged.changed', values: { places: 'Weekly turnover, Board numbers, +3' } } })
+    // of a newer server, or without its places
+    for (const over of [{ became: 'moved' }, { became: 'changed', places: undefined }]) expect(words(over)).toEqual({ subject: 'Turnover', detail: null })
+  })
+
+  test('the notice about the company map is listed only where there is one', () => {
+    const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
+    expect([listed(), listed(true), listed(false)]).toEqual([1, 1, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 1)
   })
 
   test('what is said of a plugin names it, and what is wrong', () => {

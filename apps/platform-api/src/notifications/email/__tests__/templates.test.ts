@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -282,6 +282,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
     for (const decision of ['approved', 'rejected'] as const) one('skills.version.decided', { ...SAMPLE_PAYLOADS['skills.version.decided'], decision }, { ...ctx, detail })
   }
+  // CMP-7: what became of an entry of the company map, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const changed = SAMPLE_PAYLOADS['company_map.changed']
+    for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
+    for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
+  }
   // CTL-14: plugins that wait, whose place cannot be read, and that a workspace cannot use, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     const waits = SAMPLE_PAYLOADS['plugins.version.waits']
@@ -522,6 +528,27 @@ describe('an answer from a database (WIS-5)', () => {
   test('holds no number, no title and no table where an organisation keeps names out of emails', () => {
     for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
       for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('a change of the company map (CMP-7)', () => {
+  const { ctx } = ctxRecording()
+  const changed = SAMPLE_PAYLOADS['company_map.changed']
+  const mail = (over: Partial<typeof changed>, detail: 'full' | 'minimal' = 'full') => renderEmail('company_map.changed', { ...changed, ...over }, { ...ctx, detail })
+  test('says what became of it, where the reader uses it, and links to both versions', () => {
+    const { subject, text } = mail({})
+    expect(subject).toBe('“Turnover” says something else now')
+    for (const words of ['And one more entry changed.', 'You use it in:', 'Weekly turnover', 'Board numbers', 'And 2 more places.', `/o/${SAMPLE_ORG.slug}/map/versions?from=2026-12-22T09%3A00%3A00.000Z&to=2026-12-23T14%3A05%3A00.000Z`]) expect(text).toContain(words)
+    const only = mail({ more: 0, morePlaces: 0, since: null }).text
+    expect(['more entr', 'more place', 'from='].filter((words) => only.includes(words))).toEqual([])
+    expect(new Set(COMPANY_MAP_BECAME.map((became) => mail({ became }).subject)).size).toBe(COMPANY_MAP_BECAME.length)
+    expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('names neither the entry nor a place where an organisation keeps names out of emails', () => {
+    for (const became of COMPANY_MAP_BECAME) {
+      const { subject, text, html } = mail({ became }, 'minimal')
+      for (const secret of ['Turnover', 'turnover', 'Weekly', 'Board']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
     }
   })
 })

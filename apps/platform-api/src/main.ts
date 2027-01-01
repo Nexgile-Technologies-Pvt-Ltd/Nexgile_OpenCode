@@ -407,6 +407,7 @@ import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
+import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -1573,6 +1574,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
+    // CMP-7: who uses an entry of the company map hears that it gives other numbers
+    registerCompanyMapTellJob(registry, () => tellEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })

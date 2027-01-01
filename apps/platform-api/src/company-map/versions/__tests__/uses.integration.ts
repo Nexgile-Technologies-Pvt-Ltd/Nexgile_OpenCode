@@ -50,7 +50,7 @@ describe('the places that use an entry', () => {
 
   test('another entry that names it is one of them, and an entry that nobody uses has none', async () => {
     expect(named(await m.uses('object/invoice'))).toEqual([
-      { part: 'map', title: 'Orders', about: null, path: '/map/entries/number/orders', entries: ['object/invoice'], isBehind: false }, { part: 'map', title: 'Turnover', about: null, path: '/map/entries/number/turnover', entries: ['object/invoice'], isBehind: false },
+      { part: 'map', title: 'Orders', about: null, path: '/map/entries?entry=number%2Forders', entries: ['object/invoice'], isBehind: false }, { part: 'map', title: 'Turnover', about: null, path: '/map/entries?entry=number%2Fturnover', entries: ['object/invoice'], isBehind: false },
     ])
     expect(ofUses(await m.uses('number/turnover'))).toEqual({ uses: [], more: 0, hasOthers: false, others: 0 })
   })

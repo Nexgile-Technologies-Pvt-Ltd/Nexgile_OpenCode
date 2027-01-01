@@ -192,6 +192,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('knowledge.relay_away', 'security', true, true, false),
   entry('data.answer', 'agents', true, true, false, 'finished'),
   entry('data.answer_missing', 'agents', true, true, false, 'finished'),
+  entry('company_map.changed', 'agents', true, false, false),
   entry('machine.away', 'agents', true, true, false),
   entry('machine.disk_full', 'agents', true, true, false),
   entry('machine.outdated', 'agents', true, true, false),

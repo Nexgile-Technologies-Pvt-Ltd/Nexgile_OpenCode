@@ -716,6 +716,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // CMP-7: what changed, where the reader uses it, and the page that shows both texts
+  'company_map.changed': mapChangedEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -2067,6 +2069,23 @@ function pluginTroubleEmail({ name, what, workspace }: NotificationPayload<'plug
     heading: subject,
     paragraphs: [...(isNamed ? [{ key: `${P}.plugins.trouble.where`, params: { workspaceName: workspace } }] : []), { key: `${P}.plugins.trouble.${what}` }],
     action: pluginsPage(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** CMP-7: with `minimal` detail neither the entry nor a place is named. */
+function mapChangedEmail({ title, became, more, places, morePlaces, since, at }: NotificationPayload<'company_map.changed'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.changed`
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = isNamed ? { key: `${base}.${became}.subject`, params: { title } } : { key: `${base}.minimal.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${base}.${became}.body` }, ...(more > 0 ? [{ key: `${base}.more`, params: { count: more } }] : []),
+      ...(isNamed ? [{ key: `${base}.places` }, ...places.map((place): Msg => ({ key: `${base}.place`, params: { place } })), ...(morePlaces > 0 ? [{ key: `${base}.morePlaces`, params: { count: morePlaces } }] : [])] : []),
+    ],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/versions?${new URLSearchParams({ ...(since ? { from: since } : {}), to: at })}` },
     reason: reason(ctx),
   }
 }

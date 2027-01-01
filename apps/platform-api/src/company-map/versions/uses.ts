@@ -76,11 +76,14 @@ async function behind(tx: OrgTx, uses: readonly UseRow[]): Promise<Set<UseRow>> 
   return new Set(fixed.filter((use) => onesOf(use).some((name) => changed.has(`${name} ${use.version}`))))
 }
 
+/** The page of an entry, as the web app has it (apps/web/src/company-map/paths.ts). */
+export const pathOfEntry = (key: CompanyMapKey): string => `/map/entries?entry=${encodeURIComponent(nameOf(key))}`
+
 /** The other entries of the map that name one of these, as somebody sees them. */
 async function inTheMap(tx: OrgTx, viewer: Viewer, open: OpenSources, names: readonly string[]): Promise<{ uses: CompanyMapUse[]; hidden: number }> {
   const all = await entriesNaming(tx, viewer, open, names)
   const uses = all.filter(({ isVisible }) => isVisible).map(({ kind, id, title, names: named }): CompanyMapUse => ({
-    part: 'map', id: nameOf({ kind, id }), title, about: null, path: `/map/entries/${kind}/${encodeURIComponent(id)}`, entries: named.map(keyOfName), version: null, isBehind: false, lastUsedAt: null,
+    part: 'map', id: nameOf({ kind, id }), title, about: null, path: pathOfEntry({ kind, id }), entries: named.map(keyOfName), version: null, isBehind: false, lastUsedAt: null,
   }))
   return { uses, hidden: all.length - uses.length }
 }

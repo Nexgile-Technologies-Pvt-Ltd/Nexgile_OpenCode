@@ -123,6 +123,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { pageId: crypto.randomUUID(), title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: at(0), timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null }
     case 'data.answer_missing':
       return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
+    case 'company_map.changed':
+      return { kind: 'number', id: 'turnover', title: 'Turnover', became: 'changed', more: 1, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: at(-86_400_000), at: at(-120_000) }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

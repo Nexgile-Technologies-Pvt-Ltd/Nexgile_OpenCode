@@ -2,7 +2,7 @@
  * The versions of the company map and the uses of its entries in the database (CMP-7; migration 0791_company_map_versions.sql). Every function runs in the caller's organisation
  * transaction. What somebody may see is looked at in each statement, as everywhere in the map (access.ts): a version in which only other things changed is none for them.
  */
-import type { OrgTx, SqlFragment } from '@nexgile/db'
+import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapBecame, CompanyMapKey, CompanyMapUsePart, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../../studio/lists.ts'
 import { closedNeeds, type OpenSources } from '../access.ts'
@@ -19,6 +19,12 @@ export interface VersionAt {
 /** The version that counted at this moment. Null: nothing did yet. */
 export async function versionAt(tx: OrgTx, moment: string): Promise<VersionAt | null> {
   const [row] = await tx.named('company_map.version_at')<VersionAt>`select version, made_at as at from company_map_versions where org_id = ${tx.orgId} and made_at <= ${moment} order by made_at desc limit 1`
+  return row ? { ...row } : null
+}
+
+/** A version by its number. */
+export async function versionRow(tx: OrgTx, version: number): Promise<VersionAt | null> {
+  const [row] = await tx.named('company_map.version_by_number')<VersionAt>`select version, made_at as at from company_map_versions where org_id = ${tx.orgId} and version = ${version}`
   return row ? { ...row } : null
 }
 
@@ -110,13 +116,14 @@ export interface DifferencePlace {
 }
 export type Totals = Record<CompanyMapBecame, number>
 
-/** What is different between two versions for this person, those that alter numbers first. Number 0 is before the first one. `except`: entries of which they see no difference. */
+/** What is different between two versions for this person, those that alter numbers first. Number 0 is before the first one. `among`: only these. `except`: entries of which they see no difference. */
 export async function differences(
-  tx: OrgTx, open: OpenSources, { from, to, entry, except, after, limit }: { from: number; to: number; entry: CompanyMapKey | null; except: readonly string[]; after: DifferencePlace | null; limit: number },
+  tx: OrgTx, open: OpenSources, { from, to, entry, among, except, after, limit }: { from: number; to: number; entry: CompanyMapKey | null; among?: readonly string[]; except: readonly string[]; after: DifferencePlace | null; limit: number },
 ): Promise<{ page: Difference[]; total: Totals }> {
   const side = (version: number) => tx.fragment`
     select x.kind, x.entry_id, x.title, x.state, x.digest, coalesce(x.meaning, x.digest) as meaning from company_map_texts x
-    where x.org_id = ${tx.orgId} and x.from_version <= ${version} and (x.to_version is null or x.to_version > ${version}) and ${isSeen(tx, open, tx.fragment`x.needs`)} ${entry === null ? tx.fragment`` : tx.fragment`and x.kind = ${entry.kind} and x.entry_id = ${entry.id}`}`
+    where x.org_id = ${tx.orgId} and x.from_version <= ${version} and (x.to_version is null or x.to_version > ${version}) and ${isSeen(tx, open, tx.fragment`x.needs`)} ${entry === null ? tx.fragment`` : tx.fragment`and x.kind = ${entry.kind} and x.entry_id = ${entry.id}`}
+      ${among === undefined ? tx.fragment`` : tx.fragment`and x.kind || '/' || x.entry_id = any(${textList(tx, among)})`}`
   const [o, n] = [tx.fragment`o`, tx.fragment`n`]
   const rows = await tx.named('company_map.differences')<Difference & { place: number | null; count: number }>`
     with ${closedFirst(tx, open)}, o as materialized (${side(from)}), n as materialized (${side(to)}),
@@ -205,7 +212,7 @@ export async function restsOn(tx: OrgTx, names: readonly string[]): Promise<Map<
 export async function namedFrom(tx: OrgTx, names: readonly string[]): Promise<string[]> {
   const rows = names.length === 0 ? [] : await tx.named('company_map.named_from')<{ name: string }>`
     with recursive edges as materialized (select x.kind || '/' || x.entry_id as name, unnest(x.names) as names from company_map_texts x where x.org_id = ${tx.orgId} and x.to_version is null),
-    touched(name) as (select unnest(${textList(tx, names)}) union select e.name from touched t join edges e on e.names = t.name)
+    touched(name) as (select n collate "C" from unnest(${textList(tx, names)}) n union select e.name from touched t join edges e on e.names = t.name)
     select name from touched`
   return rows.map(({ name }) => name)
 }
@@ -221,4 +228,33 @@ export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: strin
       left join company_map_texts n on n.org_id = ${tx.orgId} and n.kind = split_part(a.name, '/', 1) and n.entry_id = substr(a.name, strpos(a.name, '/') + 1) and n.to_version is null
     where o.digest is distinct from n.digest or o.state is distinct from n.state`
   return new Set(rows.map(({ name, moment }) => `${name} ${moment}`))
+}
+
+// ── who was told ─────────────────────────────────────────────────────────────
+
+/** Organisations with a version of which nobody was told yet, and that has rested since `restsSince`, or waits since `waitsSince`. */
+export const organisationsToTell = async (tx: Tx, { restsSince, waitsSince }: { restsSince: Date; waitsSince: Date }): Promise<string[]> => (await tx.named('company_map.to_tell')<{ id: string }>`
+  select m.org_id as id from company_maps m where m.version > m.told_version and (m.version_at <= ${restsSince}
+    or exists (select 1 from company_map_versions v where v.org_id = m.org_id and v.version = m.told_version + 1 and v.made_at <= ${waitsSince}))
+  order by m.version_at, m.org_id`).map(({ id }) => id)
+
+export async function toldVersion(tx: OrgTx): Promise<number> {
+  const [row] = await tx.named('company_map.told')<{ told: number }>`select told_version as told from company_maps where org_id = ${tx.orgId}`
+  return row?.told ?? 0
+}
+/** False: another worker has told it. */
+export async function tellUpTo(tx: OrgTx, from: number, to: number): Promise<boolean> {
+  const rows = await tx.named('company_map.tells_up_to')`update company_maps set told_version = ${to} where org_id = ${tx.orgId} and told_version = ${from} returning org_id`
+  return rows.length > 0
+}
+
+/** Who changed each of these entries last, in the versions after `from` up to `to`. Null: a program, or somebody who is gone. */
+export async function changedBy(tx: OrgTx, names: readonly string[], { from, to }: { from: number; to: number }): Promise<Map<string, string | null>> {
+  const rows = names.length === 0 ? [] : await tx.named('company_map.changed_by')<{ name: string; by: string | null }>`
+    select distinct on (c.name) c.name, v.made_by as by from (
+      select x.kind || '/' || x.entry_id as name, unnest(array[x.from_version, x.to_version]) as version from company_map_texts x
+      where x.org_id = ${tx.orgId} and x.kind || '/' || x.entry_id = any(${textList(tx, names)}) and (x.to_version is null or x.to_version > ${from}) and x.from_version <= ${to}) c
+    join company_map_versions v on v.org_id = ${tx.orgId} and v.version = c.version and v.version > ${from} and v.version <= ${to}
+    order by c.name, c.version desc`
+  return new Map(rows.map(({ name, by }) => [name, by]))
 }
