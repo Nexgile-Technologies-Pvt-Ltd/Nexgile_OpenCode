@@ -71,6 +71,7 @@
     "./leaving": "./src/lib/leaving.ts",
     "./cut-paste": "./src/lib/cut-paste.ts",
     "./one-line-paste": "./src/lib/one-line-paste.ts",
+    "./second-click": "./src/lib/second-click.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",
     "./straight-address": "./src/lib/straight-address.ts",
     "./one-step": "./src/lib/one-step.ts",

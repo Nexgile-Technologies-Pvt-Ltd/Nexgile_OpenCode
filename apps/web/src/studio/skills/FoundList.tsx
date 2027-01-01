@@ -46,7 +46,7 @@ function One({ candidate, choice, onChoose, outcome, isAsked, disabled, isOnly }
         {can && outcome?.is !== 'in' && <input id={`${id}-in`} type="checkbox" checked={choice.isChosen} disabled={isLocked} onChange={({ target }) => onChoose({ ...choice, isChosen: target.checked })} className="mt-1 size-4 shrink-0 accent-[var(--accent-solid)]" data-found-choose="" />}
         {outcome?.is === 'in' && <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" />}
         <div className="min-w-0 flex-1">
-          <label id={`${id}-called`} htmlFor={can ? `${id}-in` : undefined} className="block text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
+          <label id={`${id}-called`} htmlFor={can ? `${id}-in` : undefined} className="block pointer-coarse:pb-1 text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
           <p dir="auto" className="line-clamp-3 text-label-sm wrap-anywhere">{written(description)}</p>
           {folder !== '' && <p dir="ltr" className="font-mono text-label-sm text-secondary wrap-anywhere">{written(folder)}</p>}
         </div>

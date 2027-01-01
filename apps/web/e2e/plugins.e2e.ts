@@ -114,6 +114,8 @@ test('an Owner adds a plugin from a file, sees what its newer version does, take
   await expect(dialog(page).last()).toContainText(words('use.oldTitle', { name: 'tickets', version: '2.0.0' }))
   await dialog(page).last().locator('button[type="submit"]').click()
   await expect.poll(async () => (await listOf(team))[0]?.used?.version).toBe('2.0.0')
+  // the question goes a moment after the server has done it, and Escape is for the window behind it
+  await expect(dialog(page)).toHaveCount(1)
   await picture(page, '06-back-again')
   await page.keyboard.press('Escape')
 

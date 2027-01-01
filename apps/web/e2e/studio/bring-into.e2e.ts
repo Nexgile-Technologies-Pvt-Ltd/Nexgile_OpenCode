@@ -224,7 +224,8 @@ test('sixty places over every kind of file, each decided in the browser', async 
       // the last radio is the branch that comes
       await through(page).getByRole('radio').last().check()
       stoodAt.push(Math.round((await through(page).locator('[data-through-next]').boundingBox())!.y))
-      await through(page).locator('[data-through-next]').click()
+      // at the next place it is "Decide later" until somebody has chosen: whoever presses twice out of habit still sees that place
+      await through(page).locator('[data-through-next]').dblclick()
     }
     expect(stoodAt.filter((y) => Math.abs(y - stoodAt[0]!) > 4), `"Next" stays where it is: ${stoodAt.join(', ')}`).toEqual([])
     // and once more all of it, when the last place is decided

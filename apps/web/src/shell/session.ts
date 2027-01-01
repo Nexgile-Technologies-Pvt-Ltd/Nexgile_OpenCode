@@ -137,6 +137,8 @@ export class SessionStore {
   private loadedAt = 0
   private sequence = 0
   private first: Promise<void> | null = null
+  /** On its way, until somebody is signed in again. */
+  private signingOut: Promise<void> | null = null
   /** Failures in a row that show the error screen. */
   private failures = 0
   /** Whose session it was before this tab was signed out. */
@@ -177,6 +179,7 @@ export class SessionStore {
   readonly snapshot = (): SessionSnapshot => this.snap
 
   private set(next: SessionSnapshot): void {
+    if (next.state === 'signed-in' && this.snap.state !== 'signed-in') this.signingOut = null
     this.snap = next
     for (const listener of [...this.listeners]) listener()
   }
@@ -378,8 +381,14 @@ export class SessionStore {
    * straight to the sign-in page or the account chooser (`otherAccountUrl`).
    * On the acceptance screen the client may have no CSRF token yet, or the documents that bring it did not load, and
    * `me.get`, where it would fetch one, answers 403 there: they are asked again, so the session really ends.
+   * Whoever presses twice signs out once (#2215): the second answer would be a 401 and lead to `/sign-in`, before the provider's page has
+   * ended the session there, and the next person at this computer would be let in without a password.
    */
-  async signOut(options: { next?: string } = {}): Promise<void> {
+  signOut(options: { next?: string } = {}): Promise<void> {
+    return this.signingOut ??= this.signOutOnce(options)
+  }
+
+  private async signOutOnce(options: { next?: string }): Promise<void> {
     let endSessionUrl: string | null = null
     const end = () => this.deps.client.call('auth.signOut', {})
     try {

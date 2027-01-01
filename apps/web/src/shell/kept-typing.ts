@@ -5,7 +5,8 @@
  *
  * - Only fields that the person typed in count, and only while the words stand in them: a form that was sent is empty or gone.
  * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box; `page`: a comment or the box of a new change,
- *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
+ *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`. A page that saves all its
+ *   fields together says it once, around them.
  * - Only on the pages where people write to each other (`PAGES`), so not where keys are entered, as in the settings of Git and AI, and never a password, a
  *   code or a search (`isForKeeping`).
  * - Studio keeps most of its words itself, for another page and a reload too (`studio/unsent.ts`). What no form there has kept is kept here, also
@@ -59,7 +60,7 @@ const isField = (one: unknown): one is Field => one instanceof HTMLTextAreaEleme
 
 /** Whether the words of this field may be kept, whoever typed them. `isGone`: see `typedNow`. */
 export function isForKeeping(field: Field, isGone = false): boolean {
-  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-stored], [data-is-confirming], [data-is-secret]') || field.closest('[role="search"]')) return false
+  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-confirming], [data-is-secret]') || field.closest('[role="search"], [data-is-stored]')) return false
   if (field.matches(isGone ? '[data-keeps-itself=""]' : '[data-keeps-itself]')) return false
   return !/one-time-code|password|cc-/.test(field.autocomplete)
 }

@@ -162,7 +162,7 @@ function Tick({ isOn, onChange, label, hint, name, disabled }: { isOn: boolean; 
     <div className="flex min-w-0 items-start gap-2">
       <input id={id} type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isOn} disabled={disabled} aria-describedby={`${id}-hint`} onChange={(event) => onChange(event.target.checked)} data-new-field={name} />
       <div className="flex min-w-0 flex-col">
-        <label htmlFor={id} className="font-medium wrap-anywhere">{label}</label>
+        <label htmlFor={id} className="font-medium pointer-coarse:pb-1 wrap-anywhere">{label}</label>
         <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>
       </div>
     </div>

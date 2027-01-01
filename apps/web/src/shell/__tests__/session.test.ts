@@ -678,6 +678,18 @@ describe('signOut (step 11)', () => {
     expect(k.assigned).toEqual(['/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account'])
   })
 
+  test('pressed twice it happens once, and the tab goes to the provider: the second call would answer 401 and lead to /sign-in', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    h.fail(new PlatformApiError({ status: 401, code: 'unauthenticated', message: 'auth.signOut: no session', routeId: 'auth.signOut' }))
+    await Promise.all([h.store.signOut(), h.store.signOut()])
+    await h.store.signOut()
+    expect(h.calls.filter((c) => c.id === 'auth.signOut')).toHaveLength(1)
+    expect([h.assigned, h.posted]).toEqual([['https://accounts.example/logout'], [SIGNED_OUT_MESSAGE]])
+  })
+
   test('a failed call still clears the tab and goes to /sign-in; a javascript: address is never followed', async () => {
     const h = harness()
     h.answer(me())

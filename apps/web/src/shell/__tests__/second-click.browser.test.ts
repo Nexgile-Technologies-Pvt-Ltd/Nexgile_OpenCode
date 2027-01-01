@@ -1,4 +1,4 @@
-/** In Chromium: the second click of a double click presses nothing that came to that place after the first (`second-click.ts`). */
+/** In Chromium: the second click of a double click presses nothing that came to that place after the first (`@nexgile/ui/second-click`). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Page } from '@playwright/test'
 import { join } from 'node:path'
@@ -72,5 +72,27 @@ describe.skipIf(fixture.isMissing)('the second click of a double click', () => {
       await clicks(page, { x: words.x + 10, y: words.y + words.height / 2 }, [1, 2])
       expect(await page.evaluate(() => getSelection()!.toString().trim())).toBe('Two')
     })
+  }, 60_000)
+
+  test('the same button with other words on it is another one; a name for screen readers alone may change', async () => {
+    expect(await after('note', [1, 2, 3])).toEqual(['Close the note'])
+    expect(await after('note', [1, 1])).toEqual(['Close the note', 'Open it again'])
+    expect(await after('arrow', [1, 2, 3])).toEqual(['↶', '↶', '↶'])
+  }, 60_000)
+
+  test('Enter that is held down does not go on with what the button became, nor with what has the focus by then', async () => {
+    const held = (part: string, more?: (page: Page) => Promise<void>) => after(part, [], async (page) => {
+      await page.locator(`#${part} button`).first().focus()
+      for (let at = 0; at < 4; at++) {
+        await page.keyboard.down('Enter')
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      }
+      await page.keyboard.up('Enter')
+      await more?.(page)
+    })
+    expect(await held('note')).toEqual(['Close the note'])
+    expect(await held('note', (page) => page.keyboard.press('Enter'))).toEqual(['Close the note', 'Open it again'])
+    expect(await held('delete')).toEqual(['Delete'])
+    expect((await held('count')).length).toBeGreaterThan(1)
   }, 60_000)
 })

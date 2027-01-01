@@ -104,7 +104,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
     void run(name, async () => { take(await act(page!)); setAsks(null); setSaid(words) })
   }
   return (
-    <div className={STUDIO_PAGE} data-mail-design={page?.info.name ?? ''} data-ready={written ? '' : undefined} data-changed={isChanged || undefined} data-revision={page?.revision}>
+    <div className={STUDIO_PAGE} data-mail-design={page?.info.name ?? ''} data-ready={written ? '' : undefined} data-changed={isChanged || undefined} data-is-stored={isChanged ? undefined : ''} data-revision={page?.revision}>
       <header className="flex min-w-0 flex-col items-start gap-3">
         <ShellLink href={settingsHref} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.mailDesigns.back')}</ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-6">
