@@ -71,7 +71,7 @@ export async function accountOf(env: DirectoryEnv, orgId: string, p: Pick<Direct
   const here = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const [known] = await tx.named('directory.account_here')<{ id: string }>`select id::text as id from users where primary_email = any(${textArray(addresses)}::citext[]) order by (primary_email = ${p.email}::citext) desc nulls last limit 1`
+      const [known] = await tx.named('directory.account_here')<{ id: string }>`select id::text as id from users where id in (select people_with_address(${textArray(addresses)}::citext[])) order by (primary_email = ${p.email}::citext) desc nulls last limit 1`
       const domains = [...new Set(addresses.flatMap((a) => emailDomainOf(a) ?? []))]
       const rows = await tx.named('directory.domains')<{ domain: string }>`select domain::text as domain from org_domains where org_id = ${tx.orgId} and state = 'verified' and domain = any(${textArray(domains)}::citext[])`
       return { known: known?.id ?? null, providers: (await listProviders(tx)).map((one) => one.id), confirmed: rows.map((r) => r.domain.toLowerCase()) }

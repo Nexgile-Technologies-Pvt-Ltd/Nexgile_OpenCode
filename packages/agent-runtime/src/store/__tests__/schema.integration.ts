@@ -417,7 +417,7 @@ test('the rules for the owner alone, which a restore into the database of anothe
       expect(await named()).toEqual(all)
       const [first, second] = OWNERS_POLICIES
       await sql.unsafe(`drop policy ${first![1]} on ${first![0]}; alter policy ${second![1]} on ${second![0]} to ${PROGRAM_ROLE}`)
-      expect((await named()).map(({ isOwners }) => isOwners)).toEqual([false])
+      expect(await named()).toEqual(all.filter(({ table }) => table !== first![0]).map((one) => ({ ...one, isOwners: one.table !== second![0] })))
       await migrate()
       expect(await named()).toEqual(all)
     } finally {

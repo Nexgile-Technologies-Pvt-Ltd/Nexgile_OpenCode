@@ -82,11 +82,16 @@ export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 
  * address now.
  */
 export async function addressesOfLeft(tx: AreaTx, addresses: readonly string[]): Promise<Set<string>> {
+  // the record is read once for all of them: no index finds in it what was said of one person
   const rows = await sqlOf(tx)<{ address: string }>`
-    select lower(p.email) as address from people p where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb))) and address_taken_at(p) is null
-    group by lower(p.email) having bool_and(p.deactivated_at is not null or (not exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id)
-      and coalesce((select not e.details ? 'away' from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id
-        order by e.number desc limit 1), false)))`
+    with asked as materialized (
+      select p.id, lower(p.email) as address, p.deactivated_at is not null as is_closed, exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as has_role from people p
+      where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb))) and address_taken_at(p) is null),
+    last as (
+      select distinct on (e.details ->> 'person') e.details ->> 'person' as person, not e.details ? 'away' as is_said from area_events e
+      where e.area_id = ${tx.area} and e.type = 'role.taken' and e.details ->> 'person' in (select id from asked where not is_closed and not has_role) order by e.details ->> 'person', e.number desc)
+    select a.address from asked a left join last l on l.person = a.id
+    group by a.address having bool_and(a.is_closed or (not a.has_role and coalesce(l.is_said, false)))`
   return new Set(rows.map(({ address }) => address))
 }
 

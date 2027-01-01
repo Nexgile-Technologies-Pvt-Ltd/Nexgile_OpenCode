@@ -2881,6 +2881,9 @@ The base tables:
 - `0850_map_answers_by_the_clock.sql` ([a page over the company map](data-questions.md#a-page-over-the-company-map)) adds the trigger `data_schedule_runs_map_guard`: a release from before
   0839 cannot take an answer by the clock that is worked out over the company map. It knows no such page, and would stop the order for good. The answer waits for a release that knows it.
   Expand only: a function and a trigger.
+- `0851_found_by_function.sql` (END-5, [an index that serves nobody](#writing-queries)) adds seven functions (`security definer`, fixed search path, only rows of `app.org_id`) that answer with ids
+  found by an index that the request role cannot use: `comments_of_agent_chat`, `suggestions_of_agent_chat`, `links_of_pull_request`, `pages_titled`, `runtime_use_of_person`, `people_with_address`
+  and `coding_agent_worked_on`. The question that calls one reads the rows themselves, under its policies. Expand only: functions.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2951,6 +2954,11 @@ await db.withOrg(orgId, async (tx) => {
   row (`cross join lateral (… offset 0)`, `newestAgents` in `studio/agents/store.ts`), and write a set to leave out as `not in (select …)` of a column that is
   never null, which is read once (`changedBy` in `studio/releases/store.ts`: 11 ms in place of 2.6 seconds with 3,000 versions). To see the
   second kind, set `plan_cache_mode` to `force_generic_plan` in the transaction, as the test of `changedBy` does.
+- An index on `lower(name)`, on `data ->> 'key'`, on `left(text, 200)`, on `coalesce(…)`, on a citext column, or a GIN index serves nobody under a policy. PostgreSQL looks a condition up in an index
+  for the request role only when its functions are leakproof, skips the index otherwise and says nothing. In a test with ten rows, and in `psql` as the owner of the tables, all looks right; with 200,000 rows
+  the titles that one page links to took a quarter of a second. `=` and `<` of text, numbers, times and ids are leakproof, and so is `md5(…)`. Three ways out: a column that holds the value as it is asked
+  for; a function of the owner that answers with the ids, as those of `0851` do; or a question that reads the rows once for everybody (`standing` in `modules/directory/store.ts`). Such an index can still give
+  the order of a list. `apps/platform-api/test/indexes-for-somebody.integration.ts` holds each of them with who it is for, and fails for a new one; the Runtime has the same test.
 - Hold a row that others name with `for no key update`, as an ordinary `update` does. Whoever stores a row with a foreign key to it asks for its key, and
   `for update` makes them wait: a comment, a link or an activity row of somebody else then stands still until the end of the transaction, and
   two who wait for each other end as a deadlock, which a person sees as "Something went wrong on our side". `for update` is for a transaction that deletes

@@ -232,6 +232,14 @@ const AS_OWNER: Record<string, string> = {
   org_units_shut: 'the ids of the units that are shut to the reader, for the policies `unit_access`, which only take away',
   org_units_open: 'whether the organisation has a unit that is shut to the reader: yes or no, for the same policies',
   studio_keep_tries: 'adds up what is thrown away of the tries of one Runtime (SEE-4): it answers nothing',
+  // ids of rows found by an index that no policy lets the platform's login use (0851): who asks reads the rows themselves under the policies
+  comments_of_agent_chat: 'the ids of the comments that an agent wrote in one chat',
+  suggestions_of_agent_chat: 'the ids of what an agent suggested in one chat',
+  links_of_pull_request: 'the ids of the links of work items to one pull request',
+  pages_titled: 'which pages of a source of knowledge have these titles, by the ids that the source gives them',
+  runtime_use_of_person: 'the keys of the lines in which a connected Runtime says what one person ran',
+  people_with_address: 'the ids of the members and guests with these addresses',
+  coding_agent_worked_on: 'whether a coding agent worked on a project that the route read first as the person: yes or no',
   // a step of an organisation's setup, which is nothing of a project
   push_people: 'which of these people have a device that gets messages (EVR-1), by id: it reads nothing of a project',
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',

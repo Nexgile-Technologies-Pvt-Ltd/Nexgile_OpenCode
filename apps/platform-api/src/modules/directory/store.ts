@@ -294,14 +294,20 @@ export interface StandingRow {
   since: Date
 }
 
-/** Each person with where they stand; a member the directory knows by address only counts too. */
+/**
+ * Each person with where they stand; a member the directory knows by address only counts too. The members are read once, and not looked for once for
+ * each person: after a company of thousands has just handed in its directory, nobody in it has an account yet.
+ */
 const standing = (tx: OrgTx) => tx.fragment`
-  select p.id, p.user_name, p.email, p.display_name, p.active_at, m.role,
-    case when m.role is not null then 'member' when not p.active then 'off' when p.kept_out then 'removed' else 'waiting' end as state
+  with members as materialized (select m.user_id, m.role, u.primary_email from memberships m left join users u on u.id = m.user_id where m.org_id = ${tx.orgId}),
+    addresses as (select distinct on (primary_email) primary_email, role from members where primary_email is not null)
+  select p.id, p.user_name, p.email, p.display_name, p.active_at, x.role,
+    case when x.role is not null then 'member' when not p.active then 'off' when p.kept_out then 'removed' else 'waiting' end as state
   from org_directory_people p
-  left join lateral (
-    select m.role from memberships m where m.org_id = p.org_id and (m.user_id = p.user_id
-      or (p.user_id is null and m.user_id in (select u.id from users u where u.primary_email in (p.email, p.user_name)))) limit 1) m on true
+  left join members m on m.user_id = p.user_id
+  left join addresses e on p.user_id is null and e.primary_email = p.email
+  left join addresses n on p.user_id is null and n.primary_email = p.user_name
+  cross join lateral (select coalesce(m.role, e.role, n.role) as role) x
   where p.org_id = ${tx.orgId}`
 
 /** Members with an address at a confirmed domain whom the directory never sent, as `standing` has people. */
@@ -310,7 +316,9 @@ const unknown = (tx: OrgTx) => tx.fragment`
   from memberships m join users u on u.id = m.user_id
   where m.org_id = ${tx.orgId}
     and exists (select 1 from org_domains d where d.org_id = m.org_id and d.state = 'verified' and d.domain = split_part(u.primary_email::text, '@', 2)::citext)
-    and not exists (select 1 from org_directory_people p where p.org_id = m.org_id and (p.user_id = m.user_id or p.email = u.primary_email or p.user_name = u.primary_email))`
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.user_id = m.user_id)
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.email = u.primary_email)
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.user_name = u.primary_email)`
 
 export async function standings(tx: OrgTx): Promise<Record<DirectoryState, number>> {
   const out: Record<DirectoryState, number> = { member: 0, waiting: 0, off: 0, removed: 0 }

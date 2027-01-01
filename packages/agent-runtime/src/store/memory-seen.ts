@@ -80,8 +80,8 @@ export async function listMemoriesAbout(tx: AreaTx, about: readonly MemoryAbout[
     with a as (select * from jsonb_to_recordset(${JSON.stringify(about)}::text::jsonb) as a(field text, subject text, "anyCase" boolean)),
     found as (
       select m.id, m.package, m.agent, m.field, m.subject from a
-        join agent_memories m on m.area_id = ${tx.area} and m.field = a.field and lower(m.subject collate "C") = lower(a.subject collate "C") and (a."anyCase" or m.subject = a.subject)
-      where m.changed_at is not null
+        cross join lateral memories_with_subjects(array[a.subject]) as there (id)
+        join agent_memories m on m.area_id = ${tx.area} and m.id = there.id and m.field = a.field and (a."anyCase" or m.subject = a.subject)
       union
       select m.id, m.package, m.agent, m.field, m.subject from (select distinct memory_id from agent_memory_proposals where area_id = ${tx.area} and decision is null) p
         join agent_memories m on m.area_id = ${tx.area} and m.id = p.memory_id
