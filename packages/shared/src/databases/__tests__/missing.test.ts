@@ -10,6 +10,10 @@ describe('the share', () => {
     expect([of(3, 1204), of(1, 3_000_000), of(0, 5), of(0, 0), of(999, 1000), of(1000, 1000), of(12, 1000), of(1, 3)]).toEqual(['0.2%', '< 0.1%', '0%', '0%', '> 99%', '100%', '1.2%', '33%']);
     expect(of(3, 1204, 'de').replace(/\s/g, ' ')).toBe('0,2 %');
   });
+  it('beside a limit that it is above is never the same number as the limit', () => {
+    const of = (without: number, rows: number, above: number) => shareInWords({ rows, without }, 'en', above);
+    expect([of(251, 1250, 20), of(401, 2000, 20), of(20_001, 100_000, 20), of(1, 4, 20), of(1, 5, 20), of(1, 10, 20), of(51, 10_000, 0.5)]).toEqual(['20.1%', '20.1%', '20.001%', '25%', '20%', '10%', '0.51%']);
+  });
 });
 describe('the sentence', () => {
   it('is one of a program, for an agent and for a person', () => {

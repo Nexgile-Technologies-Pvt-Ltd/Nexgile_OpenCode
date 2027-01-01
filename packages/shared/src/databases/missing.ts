@@ -47,13 +47,15 @@ export const MISSING_LIMITS = { from: 20, missing: 20, nameChars: 300 } as const
 
 /** In percent of the rows. */
 export const shareOf = ({ rows, without }: Pick<AnswerMissing, 'rows' | 'without'>): number => (rows === 0 ? 0 : (100 * without) / rows);
-/** `0.3 %`, and never 0 where one is missing, nor 100 where one is there. */
-export function shareInWords(one: Pick<AnswerMissing, 'rows' | 'without'>, language: string): string {
-  const percent = (value: number): string => new Intl.NumberFormat(language, { style: 'unit', unit: 'percent', maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
+/** `0.3 %`, and never 0 where one is missing, nor 100 where one is there. `above`: a limit that it stands beside, and is more than: 20.08 % beside 20 % is `20.1 %`. */
+export function shareInWords(one: Pick<AnswerMissing, 'rows' | 'without'>, language: string, above?: number): string {
   const share = shareOf(one);
+  const usual = (value: number): number => (value < 10 ? 1 : 0);
+  const digits = above === undefined || share <= above ? usual(share) : ([0, 1, 2, 3].find((at) => at >= usual(share) && Number(share.toFixed(at)) > above) ?? usual(share));
+  const percent = (value: number, maximumFractionDigits = usual(value)): string => new Intl.NumberFormat(language, { style: 'unit', unit: 'percent', maximumFractionDigits }).format(value);
   if (one.without > 0 && share < 0.1) return `< ${percent(0.1)}`;
   if (one.without < one.rows && share > 99) return `> ${percent(99)}`;
-  return percent(share);
+  return percent(share, digits);
 }
 
 /** A key of `en.json` with its values, for the app, a mail and a message in the language of whoever reads. */
