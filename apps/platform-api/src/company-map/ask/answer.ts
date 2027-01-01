@@ -95,7 +95,7 @@ export interface MapAsking {
   onPart?(part: readonly RowsPart[]): void
 }
 
-type Ending = Pick<MapAnswer, 'result'> & Partial<Pick<MapAnswer, 'card' | 'connection' | 'reasons' | 'closest' | 'which' | 'no' | 'isAgain'>>
+type Ending = Pick<MapAnswer, 'result'> & Partial<Pick<MapAnswer, 'card' | 'connection' | 'reasons' | 'closest' | 'which' | 'no' | 'isAgain'>> & { /** The source that gave no answer: nothing of it is offered in the place of the number. */ broken?: string | undefined }
 type Failing = { error: string; end?: Extract<MapAskLine, { error: string }>['end'] }
 interface Took {
   model: string | null
@@ -139,7 +139,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     deps.db.withOrg(orgId, (tx) => asked.goOnHolding(tx, id, by, until()), { userId, name: 'map_ask.hold' }).then((still) => { if (!still && isHeld) stop.abort(new Lost()) }).catch(() => undefined)
   }, BEAT_MS)
 
-  async function finish(row: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): Promise<void> {
+  async function finish(row: Pick<asked.AskedRow, 'question' | 'follows'>, { broken, ...ending }: Ending): Promise<void> {
     // a number is given to whoever may have it at this moment
     if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
     isHeld = false
@@ -149,12 +149,12 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       open: ending.no || ending.closest ? new Set((await store.connectionsFor(tx, asker)).filter(isReady).map(({ name }) => name)) : new Set<string>(),
     }))
     if (!ended) throw new Lost()
-    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, ending.connection?.name)) : [])).filter(({ connection }) => open.has(connection))
+    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, broken ?? (ending.no.why === 'away' ? ending.connection?.name : undefined))) : [])).filter(({ connection }) => open.has(connection))
     deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
     q.emit({ answer: answerOf(row, { ...ending, closest }) })
   }
-  /** What has an answer where this question has none: nothing of the source that is away. */
-  const besideNo = ({ why, source }: NonNullable<MapAnswer['no']>, asked: string | undefined) => (why === 'away' ? nearest(offered.filter(({ connection }) => connection !== (source ?? asked))) : nearest(offered))
+  /** What has an answer where this question has none: nothing of the source that is away, or that is not any more what it was. */
+  const besideNo = ({ source }: NonNullable<MapAnswer['no']>, broken: string | undefined) => { const without = source ?? broken; return nearest(without === undefined ? offered : offered.filter(({ connection }) => connection !== without)) }
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })
@@ -237,7 +237,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const counted = before.source ? await countPlan(before.source, before.plan, { isAgain: before.isOld, hasMap: map !== null }) : await countMapPlan(before.plan, { isAgain: before.isOld, mark })
       if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
       // what was there when it was counted before and is not any more is counted anew, with what is there now. That it has gone just now is said
-      if ('no' in counted && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || ('reason' in counted && counted.reason?.startsWith('rows_')))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
+      if ('no' in counted && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || ('reason' in counted && counted.reason?.startsWith('rows_')))) return finish(row, { result: 'no', no: counted.no, broken: 'broken' in counted ? counted.broken : undefined, connection: placeOf(before.source), isAgain: true })
     }
     return byModel(row, { sources, map, mark, offers, earlier, putBack, hasSigns })
   }
@@ -598,7 +598,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const { no, isForModel, isTooMuch } = counted
         // that there was nothing yet in another year than the one that was asked about answers nothing
         if (!isLast && !isToldOfTime && counted.days !== undefined && isOfOtherYear(look.question, `${daysIn(query)} ${counted.days}`)) return otherYear(counted.days)
-        if (!isForModel || (isTooMuch && isToldOfMuch)) return { ending: { result: 'no', no } }
+        if (!isForModel || (isTooMuch && isToldOfMuch)) return { ending: { result: 'no', no, broken: counted.broken } }
         isToldOfMuch ||= isTooMuch === true
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
         isUnsure ||= no.why === 'other' && checkQuery !== null && no.message.startsWith('The two ways')

@@ -66,7 +66,7 @@ export interface MapQuestion {
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
   | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null }
-  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** It was counted in these days, and there was nothing yet. */ days?: string }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
@@ -158,7 +158,7 @@ function noNumber({ question: { state, reason, message, parts }, instead }: Aske
       const own = (broken?.reason ?? null) as DataReason | null
       // no part was asked at all: a source does not show any more what the map says of it
       const why = own === null ? (state === 'refused' ? 'changed' : 'away') : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
-      return { no: { ...no(why), ...(why === 'away' && broken && { source: broken.name }) }, isForModel: false, reason: own }
+      return { no: { ...no(why), ...(why === 'away' && broken && { source: broken.name }) }, isForModel: false, reason: own, ...(broken && { broken: broken.name }) }
     }
     case 'failed': return { no: no('other'), isForModel: false }
     default: return { no: no('away'), isForModel: false }

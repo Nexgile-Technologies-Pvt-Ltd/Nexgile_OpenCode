@@ -3,6 +3,7 @@
  * the map has is counted with its names, over both of them; the number on the card comes out of the rows, and everything that keeps a question to one source honest holds here too.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
+import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import { partInWords } from '../../../cowork/chat/data/words.ts'
@@ -60,7 +61,6 @@ const kept = async () => (await w.sql`select id, state, connection_id as "connec
 
 describe('a question over two systems', () => {
   test('one of the two is away: the answer says which one, and the same question later gives the number', async () => {
-    const { SqlFailure } = await import('@nexgile/agent-runtime/connectors/sql/alone')
     const away: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
       ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(w.erp.id)) throw new SqlFailure('not_sent', 'not_reachable', 'connect ECONNREFUSED 10.0.0.1:5432', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
       : Reflect.get(target, key)) }) }
@@ -71,6 +71,17 @@ describe('a question over two systems', () => {
     expect([answer!.closest.length > 0, answer!.closest.filter(({ connection }) => connection === 'ERP')]).toEqual([true, []])
     await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
+  })
+  test('a table that one of the two needs was renamed: nothing of that source is offered in the place of the number, also when the same is asked again', async () => {
+    const renamed: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
+      ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(w.erp.id)) throw new SqlFailure('refused', 'no_table', 'relation "sales.invoices_of_2026" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
+      : Reflect.get(target, key)) }) }
+    for (const again of [false, true]) {
+      model.reset(first([withMap({ unit: 'EUR' })]))
+      const { answer } = await ask(QUESTION, { by: renamed })
+      expect([again, answer]).toMatchObject([again, { result: 'no', card: null, no: { why: 'changed' } }])
+      expect([again, answer!.closest.length > 0, answer!.closest.filter(({ connection }) => connection === 'ERP')]).toEqual([again, true, []])
+    }
   })
   test('before anybody has asked, the page offers the numbers of the company, and of the tables first those that the map has', async () => {
     const offered = async () => ((await app.call(w.editor, 'GET', `/api/v1/orgs/${w.x.A}/company-map/ask`)).body as { examples: Array<{ kind: string; text: string }> }).examples.map(({ kind, text }) => `${kind} ${text}`)
