@@ -130,7 +130,6 @@ const lookedFor = (name: string): string => name.replace(/^(?:GET |port )/, '').
  */
 export const STILL_TO_TRY: ReadonlySet<string> = new Set([
   'Tools of other agents, and their sign-in',
-  'The Runtime of an agent at a customer',
 ])
 
 export function problemsOf(md: string, code: Found, still: ReadonlySet<string> = STILL_TO_TRY): string[] {

@@ -592,7 +592,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a stranger gets the package of an agent or tells wrong numbers.
 - **What holds it:** the same proof as for the relay; an order belongs to one Runtime; a package is found by its digest and only inside of the organisation.
 - **Tests:** [`runtimes.integration.ts`](../../apps/platform-api/src/studio/runtimes/__tests__/runtimes.integration.ts), [`real-runtime.integration.ts`](../../apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `runtimes.integration` against a local database — a Runtime's request is refused without the relay's own proof, an order is bound to one Runtime and answered for no other, and a package (content rule, mail design or release) is found by its digest only inside its own organisation. 55 checks, 0 failures. The companion `real-runtime.integration` is an end-to-end simulation (a day of Studio with openssl and repeated process kills) that does not run to completion in a cloud container; its tenant holds are the ones `runtimes.integration` checks here.
 - **Open:** nothing
 
 ## Ways out
