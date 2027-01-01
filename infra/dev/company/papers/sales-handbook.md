@@ -18,7 +18,7 @@ Accounts that are marked as a test in the CRM are our own and count nowhere. The
 
 ### Active customers
 
-A customer is active when the last order is at most 90 days old. The day on which we count is the first of these 90 days. Cancelled orders do not make anybody active.
+A customer is active when the last order is at most 90 days old. The day on which we count is the first of these 90 days. Cancelled orders do not make anybody active. Somebody who has left us since then counts until these 90 days are over, because the order was there.
 
 A new customer of a year is one whose very first order lies in this year.
 
@@ -49,6 +49,8 @@ We call a customer quiet when nobody of us has called in the last 90 days.
 An order is on time when it left our house on the promised day or before. The day on which the parcel arrives does not count here, because the carrier decides about it.
 
 A parcel is lost when it left us more than 30 days ago and has not arrived.
+
+A parcel to one of our test accounts is a parcel like every other one: somebody packed it, and the carrier wants the money. So the parcels, what they cost and what comes back count them too.
 
 Returns are paid back within 5 days after they arrived with us. The day of arrival is the one that the warehouse writes down, and not the day on which the customer sent it.
 
