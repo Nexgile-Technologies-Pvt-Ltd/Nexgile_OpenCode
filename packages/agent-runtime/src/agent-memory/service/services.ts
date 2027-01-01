@@ -113,7 +113,7 @@ export class MemoryServices {
     if (!setting || setting.name !== settingOfService(row.kind) || checkSeal(this.parts.keys, areaId, setting) !== 'right') return null
     const read = memoryServiceSchema(kind).safeParse(setting.value)
     if (!read.success || this.parts.mayUse?.(areaId, row, read.data) === false) return null
-    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities }
+    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities, now: () => this.parts.clock.now().getTime() }
     return { row, kind, title: titleOf(kind, read.data), settings: read.data, promises: promisesOf(kind, read.data), service: kind.open(options), talks: kind.talks?.open(options) ?? null }
   }
 
