@@ -2,6 +2,7 @@
  * One real run in the table of its set (EVA-6): what went in, how it ended, and whether that was right. A press on Right or Wrong, or the keys J and N, says it at once. Somebody
  * who has 300 of them goes on to the next one without waiting for the answer to the last.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Lock } from 'lucide-react'
@@ -127,12 +128,12 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
   }
   const keys = (event: KeyboardEvent<HTMLLIElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || (event.target as Element).closest(OWN_KEYS)) return
-    const key = event.key.toLowerCase()
-    if (key === 'arrowdown' || key === 'arrowup') {
-      if (onMove(key === 'arrowdown' ? 1 : -1)) event.preventDefault()
-    } else if (mayChange && !event.repeat && !isWriting && (key === 'j' || key === 'n')) {
+    const letter = latinOf(event)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (onMove(event.key === 'ArrowDown' ? 1 : -1)) event.preventDefault()
+    } else if (mayChange && !event.repeat && !isWriting && (letter === 'j' || letter === 'n')) {
       event.preventDefault()
-      if (key === 'j') void (mark === 'right' ? onMove(1) : say('right', true))
+      if (letter === 'j') void (mark === 'right' ? onMove(1) : say('right', true))
       else if (mark === 'wrong') writeRight(focusLater())
       else void say('wrong')
     }

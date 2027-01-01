@@ -8,7 +8,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { usualDigits } from '../usual-digits'
+import { usualDigits, usualLetters } from '../usual-digits'
 
 test('digits, points and signs of other keyboards are the usual ones, and nothing else changes', () => {
   expect(usualDigits('１２．５０')).toBe('12.50')
@@ -17,6 +17,12 @@ test('digits, points and signs of other keyboards are the usual ones, and nothin
   expect(usualDigits('۱۲۳۴۵۶۷۸۹۰')).toBe('1234567890')
   expect(usualDigits('०१२३ ৪৫ ๖๗')).toBe('0123 45 67')
   for (const same of ['12.50', '1 234,5', 'twelve', '', '十二', '½']) expect(usualDigits(same)).toBe(same)
+})
+
+test('an address in letters of full width is the address, and a name in another script stays', () => {
+  expect(usualLetters('ｏｗｎｅｒ＋ａ＠ａｃｍｅ．ｔｅｓｔ')).toBe('owner+a@acme.test')
+  expect(usualLetters('ｈｔｔｐｓ：／／ａｃｍｅ。ｔｅｓｔ／ａ？ｂ＝１')).toBe('https://acme.test/a?b=1')
+  for (const same of ['owner@例え.test', 'https://acme.test/報告', '']) expect(usualLetters(same)).toBe(same)
 })
 
 async function launch(): Promise<Browser | string> {
@@ -44,12 +50,17 @@ window.told = []
 function Fields() {
   const [amount, setAmount] = useState('')
   const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [address, setAddress] = useState('')
   return h('div', null,
     h('input', { id: 'amount', inputMode: 'decimal', maxLength: 8, value: amount, onChange: (e) => { window.told.push(e.target.value); setAmount(e.target.value) } }),
     h('input', { id: 'code', inputMode: 'numeric', defaultValue: '' }),
     h('input', { id: 'number', type: 'number', step: 'any' }),
+    h('input', { id: 'email', type: 'email', value: email, onChange: (e) => setEmail(e.target.value) }),
+    h('input', { id: 'address', type: 'url', value: address, onChange: (e) => setAddress(e.target.value) }),
+    h('input', { id: 'site', inputMode: 'url', defaultValue: '' }),
     h('input', { id: 'name', value: name, onChange: (e) => setName(e.target.value) }),
-    h('output', null, amount))
+    h('output', null, amount), h('p', null, email, ' ', address))
 }
 createRoot(document.getElementById('root')).render(h(Fields))
 `
@@ -99,6 +110,30 @@ describe.skipIf(typeof browser === 'string')('a number of another keyboard in a 
       await page.focus('#name')
       await page.keyboard.insertText('第１課')
       expect(await page.inputValue('#name')).toBe('第１課')
+
+      // an address, chosen word by word: the page hears of the plain letters, and what stood there before stays as it was pasted
+      const chosen = async (word: string) => {
+        await system.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
+        await system.send('Input.insertText', { text: word })
+      }
+      await page.focus('#email')
+      for (const word of ['ｏｗｎｅｒ', '＠', 'ａｃｍｅ．ｔｅｓｔ']) await chosen(word)
+      expect(await page.inputValue('#email')).toBe('owner@acme.test')
+      await page.focus('#address')
+      await page.keyboard.insertText('https://acme.test/（１）')
+      await chosen('／ａ')
+      expect(await page.inputValue('#address')).toBe('https://acme.test/（１）/a')
+      for (let back = 0; back < 20; back++) await page.keyboard.press('ArrowLeft')
+      await chosen('ｘ')
+      await page.keyboard.type('y')
+      expect(await page.inputValue('#address')).toBe('httxyps://acme.test/（１）/a')
+      expect(await page.locator('p').textContent()).toBe('owner@acme.test httxyps://acme.test/（１）/a')
+      await page.focus('#site')
+      await chosen('ａｃｍｅ。ｔｅｓｔ')
+      expect(await page.inputValue('#site')).toBe('acme.test')
+      await page.focus('#name')
+      await chosen('ＡＣＭＥ')
+      expect(await page.inputValue('#name')).toBe('第１課ＡＣＭＥ')
     } finally {
       await page.close()
       rmSync(folder, { recursive: true, force: true })

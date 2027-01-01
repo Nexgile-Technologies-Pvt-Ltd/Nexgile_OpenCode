@@ -2,6 +2,7 @@
  * "Look at these" (ONE-4, docs/agents/matching.md): two records beside each other, and somebody says whether they are one thing, or two, or that they look later, with a button or with Y, N and
  * S. The records are read from both sources while this is open, so somebody opens it: each look is a question to them, with the rights and within the limits of this person.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import type { MapMatchLooked } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
@@ -22,11 +23,7 @@ const KEYS: Readonly<Record<string, Said>> = { y: 'same', n: 'other', s: 'later'
 const SHORTCUT: Readonly<Record<Said, string>> = { same: 'Y', other: 'N', later: 'S' }
 const LINK = 'min-h-6 rounded-sm font-medium text-accent underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
 
-/** The letter on the key, or where the keyboard writes other letters, the place of the key. */
-export function saidBy({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): Said | null {
-  const letter = key.toLowerCase()
-  return KEYS[/^[a-z]$/.test(letter) ? letter : /^.$/u.test(key) && !/[\d\p{P}\p{S}\s]/u.test(key) ? code.replace(/^Key/, '').toLowerCase() : ''] ?? null
-}
+export const saidBy = (event: Pick<KeyboardEvent, 'key' | 'code'>): Said | null => KEYS[latinOf(event) ?? ''] ?? null
 
 /** One side of the pair: of which list it is, and its fields. What the other one does not have is bold and underlined, and is not said by colour alone. */
 function Side({ pair, side, names }: { pair: MapMatchLooked; side: 'from' | 'to'; names: ListNames }) {

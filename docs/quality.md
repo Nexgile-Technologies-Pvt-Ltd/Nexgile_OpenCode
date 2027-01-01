@@ -357,6 +357,8 @@ Conventions for web pages, on top of the desktop's above:
 - **A press means what stood there a third of a second ago.** When a line comes into a list by itself, a colleague takes one away, or a button
   turns into another one in that moment, `packages/ui/src/lib/moved-under.ts` drops the press of a mouse, a finger or the keyboard. It is off where
   `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
+- **A shortcut asks for the letter of a key with `latinOf(event)`** (`packages/ui/src/lib/letter-key.ts`), never with `event.key === 'j'`, which nobody
+  with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

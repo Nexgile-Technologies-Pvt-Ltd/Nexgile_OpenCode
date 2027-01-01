@@ -101,6 +101,16 @@ there (`serverNow()` of `packages/ui/src/lib/server-clock.ts`) for everything th
 and the last day of a key. The same works for the tests of the Console. A test that works out a day or a time with its own clock and types it into
 the browser's own field is right all the same; one that stops the page's clock itself (`page.clock`) has that clock.
 
+### With an input method
+
+```bash
+NEXGILE_E2E_INPUT_METHOD=1 bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+Every `fill` of a test is then written as people write Japanese, Chinese and Korean: the text stands in the field as a word that is not chosen yet, and
+Enter chooses it (`packages/ui/src/lib/composed-typing.ts`). It shows a field that reads, sends or changes the half of a word. The same works for the tests
+of the Console. Only Chromium can be told to do it. A test that counts each letter or each request for what is typed fails with it, and that says nothing.
+
 ### Every press once more
 
 ```bash

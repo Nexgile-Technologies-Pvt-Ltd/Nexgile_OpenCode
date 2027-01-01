@@ -47,6 +47,7 @@ import {
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
 import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
+import { latinOf } from '../../../lib/letter-key'
 import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
@@ -431,19 +432,19 @@ export function SheetGrid({
         e.preventDefault()
         return change(clearRange(content, activeIndex, selection))
     }
-    if (mod && !readOnly && ((e.key.toLowerCase() === 'z' && e.shiftKey) || (e.key.toLowerCase() === 'y' && !e.shiftKey))) {
+    if (mod && !readOnly && ((latinOf(e) === 'z' && e.shiftKey) || (latinOf(e) === 'y' && !e.shiftKey))) {
       e.preventDefault()
       return redo()
     }
-    if (mod && !readOnly && e.key.toLowerCase() === 'z') {
+    if (mod && !readOnly && latinOf(e) === 'z') {
       e.preventDefault()
       return undo()
     }
-    if (mod && e.key.toLowerCase() === 'd' && !readOnly) {
+    if (mod && latinOf(e) === 'd' && !readOnly) {
       e.preventDefault()
       return change(fillDown(content, activeIndex, selection))
     }
-    if (mod && e.key.toLowerCase() === 'a') {
+    if (mod && latinOf(e) === 'a') {
       e.preventDefault()
       setAnchor({ row: 0, col: 0 })
       setFocus({ row: extent.rows - 1, col: extent.cols - 1 })

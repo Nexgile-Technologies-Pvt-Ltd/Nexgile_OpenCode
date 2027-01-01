@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
+import { composedTyping, withComposedTyping } from '@nexgile/ui/composed-typing'
 import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
@@ -47,7 +48,7 @@ export const TOO_LARGE_FOR_NGINX = { status: 413, contentType: 'text/html', body
 
 export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegExp | null }, { bench: Bench }>({
   /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. With `NEXGILE_E2E_LATE_ANSWERS=900` each comes up to that much later, as over a slow line. With `NEXGILE_E2E_WRONG_CLOCK=120` the computer of the person is two hours ahead. With `NEXGILE_E2E_WIDE_TEXT=<file>` each page says what it loses with wider spaces. */
-  browser: [async ({ browser }, use) => use(withJumps(withWideText(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withComposedTyping(withJumps(withWideText(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock()))), composedTyping())), { scope: 'worker' }],
   bench: [
     async ({}, use) => {
       const child = spawn('bun', [resolve(import.meta.dirname, '../../../agent-runtime/src/__tests__/bench.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })

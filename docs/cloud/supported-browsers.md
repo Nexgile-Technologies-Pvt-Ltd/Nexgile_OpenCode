@@ -64,6 +64,16 @@ A name, a comment or a message can be written with an input method, on the web a
 Enter, the arrow keys and Escape are its own: Enter picks the word and saves or sends nothing. The next Enter does what
 the field does (`packages/ui/src/lib/input-method.ts`).
 
+Digits in full width, and those of Arabic, Persian, Hindi, Bengali and Thai keyboards, are the usual ones in a field for a
+number or a code. An email or web address that is written in full-width letters is the plain address
+(`packages/ui/src/lib/usual-digits.ts`). A name or a text stays as it was written.
+
+## Keyboards that are not American
+
+A shortcut of a letter goes by the letter on the key: on a French keyboard Ctrl+A is where "A" is printed. On a keyboard of
+another script, such as Russian, Greek, Hebrew or Arabic, it goes by the key where that letter is on an English keyboard
+(`packages/ui/src/lib/letter-key.ts`). Ctrl with "+" and "-" stays the browser's zoom on every keyboard.
+
 ## A computer whose clock is wrong
 
 "5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the

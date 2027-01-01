@@ -48,6 +48,43 @@ describe('matchesHotkey', () => {
     expect(matchesHotkey(key({ key: 'a', code: 'KeyQ', metaKey: true }), 'mod+a', true)).toBe(true)
   })
 
+  it('matches a letter by its place on a keyboard of another script, and a digit where it needs Shift', () => {
+    for (const letter of ['л', 'Л', 'κ', 'ل']) expect([letter, matchesHotkey(key({ key: letter, code: 'KeyK', ctrlKey: true }), 'mod+k', false)]).toEqual([letter, true])
+    expect(matchesHotkey(key({ key: 'л', code: 'KeyK', ctrlKey: true }), 'mod+j', false)).toBe(false)
+    // older browsers report AltGr as Ctrl and Alt: a Polish person types ą with it
+    expect(matchesHotkey(key({ key: 'ą', code: 'KeyA', ctrlKey: true, altKey: true }), 'mod+alt+a', false)).toBe(false)
+    // 1 stands on the second row of a French keyboard only together with Shift
+    const one = key({ key: '&', code: 'Digit1', ctrlKey: true })
+    expect(matchesHotkey(one, 'mod+1', false)).toBe(true)
+    expect(hotkeyFromKeyboardEvent(one, false)).toBe('mod+1')
+    expect(matchesHotkey(key({ key: '2', code: 'Digit1', ctrlKey: true }), 'mod+1', false)).toBe(false)
+  })
+
+  it('leaves the zoom of the browser alone where "-" and "+" stand at the places of "/" and "]"', () => {
+    // German, Spanish, Italian, Swedish …: Ctrl and "-" makes the page smaller, and did open the list of the shortcuts
+    expect(matchesHotkey(key({ key: '-', code: 'Slash', ctrlKey: true }), 'mod+/', false)).toBe(false)
+    expect(matchesHotkey(key({ key: '+', code: 'BracketRight', metaKey: true }), 'mod+]', true)).toBe(false)
+    // "/" is Shift+7 there
+    expect(matchesHotkey(key({ key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true }), 'mod+/', false)).toBe(true)
+    expect(matchesHotkey(key({ key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true }), 'mod+7', false)).toBe(false)
+    // the others stay where their place is, and so does a shortcut that is named after the sign
+    expect(matchesHotkey(key({ key: 'ü', code: 'BracketLeft', ctrlKey: true }), 'mod+[', false)).toBe(true)
+    expect(matchesHotkey(key({ key: '/', code: 'Slash', ctrlKey: true }), 'mod+/', false)).toBe(true)
+    expect(matchesHotkey(key({ key: '?', code: 'Slash', ctrlKey: true, shiftKey: true }), 'mod+/', false)).toBe(false)
+    expect(matchesHotkey(key({ key: '-', code: 'Minus', ctrlKey: true }), 'mod+-', false)).toBe(true)
+    expect(matchesHotkey(key({ key: '+', code: 'Equal', ctrlKey: true, shiftKey: true }), 'mod+shift+=', false)).toBe(true)
+    // whoever records such a key gets a shortcut that works, or none
+    for (const [press, hotkey] of [
+      [key({ key: '-', code: 'Slash', ctrlKey: true, altKey: true }), 'mod+alt+-'],
+      [key({ key: '-', code: 'Slash', ctrlKey: true }), 'mod+-'],
+      [key({ key: '+', code: 'BracketRight', ctrlKey: true, altKey: true }), 'mod+alt+]'],
+      [key({ key: '+', code: 'BracketRight', ctrlKey: true }), null],
+    ] as const) {
+      expect(hotkeyFromKeyboardEvent(press, false)).toBe(hotkey)
+      if (hotkey) expect([hotkey, matchesHotkey(press, hotkey, false)]).toEqual([hotkey, true])
+    }
+  })
+
   it('matches Option+letter on macOS although the character changes', () => {
     expect(matchesHotkey(key({ key: 'å', code: 'KeyA', altKey: true, metaKey: true }), 'mod+alt+a', true)).toBe(true)
   })

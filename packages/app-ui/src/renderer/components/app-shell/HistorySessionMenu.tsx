@@ -10,6 +10,7 @@
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
  */
 
+import { latinOf } from '@nexgile/ui/letter-key'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
@@ -62,8 +63,8 @@ function useMenuLetterShortcuts() {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      const key = e.key.toLowerCase()
-      if (!SHORTCUT_KEYS.has(key)) return
+      const key = latinOf(e)
+      if (key === null || !SHORTCUT_KEYS.has(key)) return
       const menu = (document.activeElement as HTMLElement | null)?.closest('[role="menu"]')
       if (!menu) return
       const target = menu.querySelector<HTMLElement>(`[data-menu-shortcut="${key}"]:not([data-disabled])`)

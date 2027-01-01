@@ -6,6 +6,7 @@
  * Control key on macOS and the same as `mod` on other platforms.
  */
 
+import { latinOf } from '@nexgile/ui/letter-key'
 import { normalizeHotkey } from '@nexgile/shared/keybindings'
 import { isMac } from '@/lib/platform'
 
@@ -61,6 +62,13 @@ export function hotkeysEqual(a: string, b: string, mac: boolean = isMac): boolea
   return platformHotkey(a, mac) === platformHotkey(b, mac)
 }
 
+/**
+ * The places of "/" and "]" hold "-" and "+" on most keyboards of Europe. With Ctrl these two are the browser's zoom,
+ * and no shortcut that is named after the place. On an American one "+" is Shift and "=".
+ */
+const isZoom = (e: HotkeyEvent, key: string | undefined, mac: boolean): boolean =>
+  (mac ? e.metaKey : e.ctrlKey) && !e.altKey && e.key !== key && (e.key === '-' || (e.key === '+' && key !== '='))
+
 export function matchesHotkey(e: HotkeyEvent, hotkey: string, mac: boolean = isMac): boolean {
   const parts = platformHotkey(hotkey, mac).split('+')
   const key = parts[parts.length - 1]!
@@ -73,20 +81,24 @@ export function matchesHotkey(e: HotkeyEvent, hotkey: string, mac: boolean = isM
   const specialCode = KEY_CODES[key]
 
   let keyMatches: boolean
+  // "/" is Shift+7 on a German keyboard: whoever presses what the shortcut is called means it
+  const isTypedWithShift = key.length === 1 && specialCode !== undefined && e.key === key && e.code !== specialCode
   if (specialCode) {
-    keyMatches = e.code === specialCode || (key === 'enter' && e.code === 'NumpadEnter')
+    keyMatches = isTypedWithShift || (e.code === specialCode && !isZoom(e, key, mac)) || (key === 'enter' && e.code === 'NumpadEnter')
   } else {
     // Letters and digits match the logical key, so Cmd+A on AZERTY never fires a Cmd+Q binding
-    // (mixing in physical codes would). Two exceptions where the character changes but the key
-    // doesn't: Shift+digit ("!" for 1) and Option+letter on macOS ("å" for A).
+    // (mixing in physical codes would). Three exceptions where the character changes but the key
+    // doesn't: a digit ("!" for Shift+1, and "&" for 1 on AZERTY), a letter of another script
+    // ("л" for K on a Russian keyboard; not with Alt, for AltGr+A types "ą" on a Polish one), and Option+letter on macOS ("å" for A).
     keyMatches = e.key.toLowerCase() === key
-      || (/^[0-9]$/.test(key) && e.code === `Digit${key}` && e.shiftKey)
+      || (/^[0-9]$/.test(key) && e.code === `Digit${key}` && !/^[0-9]$/.test(e.key))
+      || (/^[a-z]$/.test(key) && !e.altKey && latinOf(e) === key)
       || (/^[a-z]$/.test(key) && mac && e.altKey && e.code === `Key${key.toUpperCase()}`)
   }
 
   const modCorrect = needsMod ? modPressed : !modPressed
   const ctrlCorrect = mac ? needsCtrl === e.ctrlKey : true
-  const shiftCorrect = needsShift ? e.shiftKey : !e.shiftKey
+  const shiftCorrect = isTypedWithShift || (needsShift ? e.shiftKey : !e.shiftKey)
   const altCorrect = needsAlt ? e.altKey : !e.altKey
 
   return keyMatches && modCorrect && ctrlCorrect && shiftCorrect && altCorrect
@@ -114,7 +126,8 @@ const MODIFIER_KEY_NAMES = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta
 export function hotkeyFromKeyboardEvent(e: HotkeyEvent, mac: boolean = isMac): string | null {
   if (MODIFIER_KEY_NAMES.has(e.key)) return null
 
-  let key: string | null = CODE_KEYS[e.code] ?? null
+  let key: string | null = e.key === '-' ? '-' : CODE_KEYS[e.code] ?? null
+  if (isZoom(e, key ?? undefined, mac)) return null
   if (!key) {
     const lower = e.key.toLowerCase()
     if (/^[a-z0-9]$/.test(lower)) key = lower

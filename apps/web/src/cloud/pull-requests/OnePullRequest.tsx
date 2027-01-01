@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { PullRequestExplanation, PullRequestFile, PullRequestPlace } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { latinOf } from '@nexgile/ui/letter-key'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -288,9 +289,10 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     }
     if (target.closest(WRITES)) return
     const card = target.closest<HTMLElement>('[data-file]')
-    switch (key.toLowerCase()) {
-      case 'j': case 'k': marking.goToFile(key.toLowerCase() === 'j' ? 1 : -1); break
-      case 'n': case 'p': marking.goToChange(key.toLowerCase() === 'n' ? 1 : -1); break
+    const letter = latinOf(event)
+    switch (letter ?? key.toLowerCase()) {
+      case 'j': case 'k': marking.goToFile(letter === 'j' ? 1 : -1); break
+      case 'n': case 'p': marking.goToChange(letter === 'n' ? 1 : -1); break
       case 'r': {
         if (!card) return
         // its lines fold: the focus stays at its name

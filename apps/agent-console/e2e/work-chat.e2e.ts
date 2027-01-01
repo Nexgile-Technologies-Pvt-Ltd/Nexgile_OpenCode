@@ -245,8 +245,8 @@ test('a file that is dragged from another program: it goes along wherever it fal
   await expect(main(page)).toContainText('outside.png')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   // where nothing takes a file, the browser would open it: in a new tab, or in the place of the page with what was written there
-  await page.goto(`${bench.address}/work/desk-two/about-me`)
-  const heading = page.getByRole('heading', { level: 1 })
+  await page.goto(`${bench.address}/work/desk-two/cases`)
+  const heading = page.getByRole('heading', { level: 1, name: 'My cases' })
   await expect(heading).toBeVisible()
   await letGo(heading)
   await expect(heading).toBeVisible()
