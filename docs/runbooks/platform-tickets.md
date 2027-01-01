@@ -1,7 +1,7 @@
 ---
 owner: OPS-04
 last_reviewed: 2026-12-10
-alerts: [PlatformNotReady, PlatformUnhandledRejections, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
+alerts: [PlatformNotReady, PlatformUnhandledRejections, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, CoworkWorkLiesStill, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
 ---
 # Platform tickets
 
