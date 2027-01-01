@@ -354,6 +354,9 @@ Conventions for web pages, on top of the desktop's above:
   `packages/ui/src/lib/second-click.ts` drops a second click where another button has come or moved to that place since the first (Undo goes,
   **New item** moves up), and where the same button has other words by then (**Close the note** turns into **Open it again**), in the whole web
   app and the whole Console. Enter that is held down stops there too. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
+- **A press means what stood there a third of a second ago.** When a line comes into a list by itself, a colleague takes one away, or a button
+  turns into another one in that moment, `packages/ui/src/lib/moved-under.ts` drops the press of a mouse, a finger or the keyboard. It is off where
+  `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

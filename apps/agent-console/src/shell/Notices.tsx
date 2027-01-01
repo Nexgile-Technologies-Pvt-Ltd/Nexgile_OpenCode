@@ -11,24 +11,24 @@ import { LeftBehind } from './LeftBehind.tsx'
 export function Notices({ children }: { children?: ReactNode }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
-  const { awaySince, isBetween, isOldPage } = useConnection()
+  const { saidSince, isBetween, isOldPage } = useConnection()
   /** Whoever sees the page sees that the first sentence is gone. */
   const wasAway = useRef(false)
-  wasAway.current ||= awaySince !== null
-  useHeard(() => (awaySince === null && wasAway.current ? t('shell.back') : ''), { isAside: true })
+  wasAway.current ||= saidSince !== null
+  useHeard(() => (saidSince === null && wasAway.current ? t('shell.back') : ''), { isAside: true })
   return (
     <div className="flex flex-col gap-2 px-4 has-[>*>*]:pt-3">
       <Said when="away" isAside className="empty:hidden">
-        {awaySince !== null && isBetween && (
-          <Notice kind="bad" title={t('shell.between', { time: clockIn(language, awaySince) })}>
+        {saidSince !== null && isBetween && (
+          <Notice kind="bad" title={t('shell.between', { time: clockIn(language, saidSince) })}>
             <p className="mb-2">{t('shell.between.more')}</p>
             <ButtonLink href={`${address.base}${address.here().slice(1)}`} target="_blank" rel="noopener">
               {t('shell.between.open')}
             </ButtonLink>
           </Notice>
         )}
-        {awaySince !== null && !isBetween && (
-          <Notice kind="bad" title={t('shell.away', { time: clockIn(language, awaySince) })}>
+        {saidSince !== null && !isBetween && (
+          <Notice kind="bad" title={t('shell.away', { time: clockIn(language, saidSince) })}>
             <p>{t('shell.away.more')}</p>
           </Notice>
         )}

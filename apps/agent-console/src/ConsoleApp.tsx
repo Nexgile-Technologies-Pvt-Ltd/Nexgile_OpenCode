@@ -114,9 +114,9 @@ function Alone({ children }: { children: ReactNode }) {
 
 function Starting() {
   const { t } = useTexts()
-  const { awaySince } = useConnection()
+  const { saidSince } = useConnection()
   // whoever works on the pages for employees has never heard of a Console
-  return <Page title={usePlace().kind === 'work' ? MAKER : PRODUCT}>{awaySince === null ? <Waiting /> : <p>{t('shell.startsWhenBack')}</p>}</Page>
+  return <Page title={usePlace().kind === 'work' ? MAKER : PRODUCT}>{saidSince === null ? <Waiting /> : <p>{t('shell.startsWhenBack')}</p>}</Page>
 }
 
 function SignIn() {

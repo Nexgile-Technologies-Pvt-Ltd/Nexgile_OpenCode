@@ -96,6 +96,38 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   expect(await isMarked(page)).toBe(true)
 })
 
+test('what gets lost for a moment is not said over the page, which would only move it down and up again under the hand', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Lia Lost', { finance: ['administrator'], sales: ['auditor'] })
+  await page.clock.install()
+  await page.goto(`${bench.address}/areas/finance/access`)
+  // the name stands below the line of a page that says how old everything is
+  const name = page.getByRole('main').getByText('Lia Lost', { exact: true })
+  await expect(name).toBeVisible()
+  let [lost, answered] = [0, 0]
+  let lose: (() => void) | undefined
+  const held = new Promise<void>((done) => (lose = done))
+  await page.route(`${bench.address}/api/**`, async (route) => {
+    if (!lose) return void (answered++, await route.continue())
+    lost++
+    await held
+    await route.abort()
+  })
+  // half a minute later the page asks again
+  await page.clock.fastForward(31_000)
+  await expect.poll(() => lost).toBeGreaterThan(0)
+  const stood = name.evaluate(async (at) => {
+    const places = new Set<number>()
+    for (const end = performance.now() + 4_000; performance.now() < end; await new Promise((drawn) => requestAnimationFrame(drawn))) places.add(at.getBoundingClientRect().top)
+    return places.size
+  })
+  lose!()
+  lose = undefined
+  expect(await stood).toBe(1)
+  // and the page went on by itself
+  expect(answered).toBeGreaterThan(0)
+  await expect(statusOf(page)).toHaveCount(0)
+})
+
 test('a sign-in of the company\'s network answers in place of the Runtime: the page says what to do, and goes on after the sign-in in another tab', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Nina Network', { finance: ['administrator'], sales: ['auditor'] })
   await page.goto(`${bench.address}/areas/finance/access`)

@@ -60,12 +60,13 @@ describe('the connection', () => {
     const waits: number[] = []
     // the time that it asks for, and not the time that a busy machine takes
     const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => {
+      if (ms === 500_000) return 0 // only says it on the page
       waits.push(ms)
       if (waits.length < 6) queueMicrotask(run)
       return waits.length
     }) as unknown as typeof setTimeout)
     try {
-      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
+      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, saidAfterMs: 500_000, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
       connection.heard(AWAY)
       for (let i = 0; i < 100; i++) await Promise.resolve()
       connection.close()
@@ -75,13 +76,39 @@ describe('the connection', () => {
     // each is up to a quarter shorter or longer, so that not all pages ask at once
     expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
   })
+  test('the page says it only when it has been away for a while, each time anew, and takes it back at once', async () => {
+    let now = 1000
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, saidAfterMs: 20, now: () => now, probe: async () => undefined })
+    const told: Array<number | null> = []
+    connection.subscribe(() => told.push(connection.get().saidSince))
+    // one request got lost, twice, and both times the next one is answered
+    for (const answer of [AWAY, WELL, AWAY, WELL]) connection.heard(answer)
+    await sleep(40)
+    expect(told).toEqual([null, null, null, null])
+    connection.heard(AWAY)
+    now = 9000
+    connection.heard({ ...AWAY, isBetween: true })
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: null })
+    await sleep(40)
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: 1000, isBetween: true })
+    connection.heard(AWAY)
+    expect(connection.get().saidSince).toBe(1000)
+    connection.heard(WELL)
+    expect(connection.get()).toMatchObject({ awaySince: null, saidSince: null })
+    connection.heard(AWAY)
+    expect(connection.get()).toMatchObject({ awaySince: 9000, saidSince: null })
+    // a page that is gone says nothing any more
+    connection.close()
+    await sleep(40)
+    expect(connection.get().saidSince).toBeNull()
+  })
   test('while it is away, the page knows whether something in between answers in its place, and each change of that is told', () => {
     const connection = new Connection({ build: 'b1', firstMs: 60_000, now: () => 1000, probe: async () => undefined })
     const told: boolean[] = []
     connection.subscribe(() => told.push(connection.get().isBetween))
     for (const answer of [AWAY, AWAY, { ...AWAY, isBetween: true }, { ...AWAY, isBetween: true }, AWAY, { ...AWAY, isBetween: true }, WELL, WELL]) connection.heard(answer)
     expect(told).toEqual([false, true, false, true, false])
-    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
     connection.close()
   })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
@@ -93,7 +120,7 @@ describe('the connection', () => {
     connection.heard(AWAY)
     expect(connection.get()).toMatchObject({ signedOut: true })
     connection.heard(WELL)
-    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
     expect(backs).toBe(1)
     connection.close()
   })

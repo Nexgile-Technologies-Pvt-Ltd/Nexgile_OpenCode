@@ -96,11 +96,11 @@ export interface KnownPartProps {
 /** A part of a page that shows what the Runtime answered: with its age when it is old, and what stands there without an answer. */
 export function KnownPart({ known, isSecond = false, children }: KnownPartProps) {
   const { t, language } = useTexts()
-  const { awaySince } = useConnection()
+  const { saidSince } = useConnection()
   const now = useNow()
   const { at, error, data, refresh, isLost } = known
-  const isSaid = isSecond && awaySince !== null
-  const isOld = !isSaid && at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
+  const isSaid = isSecond && saidSince !== null
+  const isOld = !isSaid && at !== null && (saidSince !== null || now - at > 3 * EVERY_MS)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}

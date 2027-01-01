@@ -6,6 +6,7 @@ import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { watchMovedUnder } from '@nexgile/ui/moved-under'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
@@ -21,6 +22,8 @@ export function lookAfterHabits(cut: (characters: number, max: number) => string
   // Why something was not done stands below its form, which can be below the window
   installAnswerInSight()
   watchSecondClick()
+  // A line that comes into a list by itself moves the next button under the hand
+  watchMovedUnder()
   // Who writes Japanese or Chinese picks a word with Enter and gives it up with Escape: neither sends a message nor closes a window
   installInputMethodKeys()
   // and writes 12 as １２, or in Arabic as ١٢
