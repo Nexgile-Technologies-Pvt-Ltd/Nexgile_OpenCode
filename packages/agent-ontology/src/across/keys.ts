@@ -91,6 +91,8 @@ const WHY_OF: Readonly<Record<SqlEngine, WhyOf>> = {
   postgresql: whyOfPostgres, sqlserver: whyOfSqlServer, mysql: mysqlSql.whyOf, mariadb: mysqlSql.whyOf, oracle: oracleSql.whyOf, snowflake: snowflakeSql.whyOf, databricks: databricksSql.whyOf, bigquery: bigquerySql.whyOf, redshift: redshiftSql.whyOf,
 }
 
+export const whyOfEngine = (engine: SqlEngine): WhyOf => WHY_OF[engine]
+
 /** `20260331` as `2026-03-31` */
 const dayFrom = (value: unknown): string => String(asNumber(value)).padStart(8, '0').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')
 

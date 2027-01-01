@@ -4,6 +4,7 @@ import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { LARGE, ROWS } from '../from-sql/limits.ts'
 import { differentTexts, quoted, tableName, valueOrNull, whyOf } from '../from-sql/postgres.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
+import { commonKeyQuestions } from './common-keys.ts'
 import { answered, EXAMPLES, numberFrom, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 const kindOf = (table: TableDescription, name: string) => columnOf(table, name)?.kind ?? 'other'
@@ -33,6 +34,7 @@ export function postgresRows(connection: SqlConnection): RowQuestions {
 
   return {
     number: numberFrom(connection, QUESTION_SQL.postgresql, whyOf),
+    keys: commonKeyQuestions(connection, 'postgresql'),
     async fill({ table, columns, times, today }) {
       const allowed = await answered(() => mayRead(table, [...columns, ...times]), whyOf)
       if (!allowed.ok) return allowed

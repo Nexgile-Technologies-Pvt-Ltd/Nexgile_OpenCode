@@ -307,3 +307,13 @@ export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], r
   const whole = parts.length === 1 ? parts[0]! : sql.together(parts, sql.value(later(reading.join ?? '')))
   return whole.replace(/\0(\d+)\0/g, (_, at: string) => put(texts[Number(at)]!))
 }
+
+/**
+ * Whether a common key is one of these, as a condition. `name` is the column of the query of its own in which the key was worked out. SQL Server would
+ * write the whole expression once for each of the texts and then give up, so there the texts are a small table. They are put into their places in order.
+ */
+export function keyIsOneOf(engine: KeyEngine, name: string, keys: readonly string[], put: (value: string) => string): string {
+  if (keys.length === 0) return '1 = 0'
+  const places = keys.map(put)
+  return engine === 'sqlserver' ? `${name} in (select w.one from (values ${places.map((place) => `(${place})`).join(', ')}) as w(one))` : `${name} in (${places.join(', ')})`
+}

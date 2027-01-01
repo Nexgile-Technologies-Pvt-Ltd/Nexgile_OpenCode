@@ -18,6 +18,7 @@ import { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './pla
 import { withPersonalMarks } from './private.ts'
 import { recordTable, type AnsweredRecords } from './records.ts'
 import { withoutExamples, type RowQuestions } from './rows.ts'
+import { checkThing, partsIn, type PartEnd, type PartNumbers, type ThingLook } from './things.ts'
 import { checkNumberEntry, type NumberLook, type NumberNumbers } from './numbers.ts'
 import { ruleChecks, type RuleNumbers } from './rules.ts'
 
@@ -36,6 +37,8 @@ export interface EntryLook {
   link?: LinkNumbers
   rule?: RuleNumbers
   number?: NumberNumbers
+  /** By the name of each part of a thing. */
+  thing?: Record<string, PartNumbers | null>
 }
 /** What the checks said, by the key of the entry (`object/invoice`). */
 export type Looks = Map<string, EntryLook>
@@ -61,7 +64,7 @@ export interface CheckOptions {
 }
 
 /** The check that says why nobody could look. */
-const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner', number: 'formula' }
+const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner', number: 'formula', thing: 'common key' }
 const SLOW = 'It took too long, so nobody knows.'
 const LOST = 'The database does not answer any more.'
 /** DynamoDB has no sums, no groups and no joins, and every item that a question looks at is paid for. */
@@ -84,12 +87,12 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const shown = (rows: RowQuestions) => (options.examples === false ? withoutExamples(rows) : rows)
   const databases = new Map([...options.databases].map(([name, { reader, rows, zone }]) => [name, { reader, rows: shown(rows), zone: zone ?? 'UTC' }]))
   const rules = map.entries.filter(({ kind }) => kind === 'rule' || kind === 'variant')
-  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number' || kind === 'example'))
+  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number' || kind === 'example' || kind === 'thing'))
   const entries = [...map.entries.filter(isPossible), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
   // a link needs the tables of its two objects, and a number the one of its rows, also when nobody asks about those
-  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'example' ? [] : kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])
+  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'example' ? [] : kind === 'thing' ? partsIn(content).map(([, { object }]) => object) : kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])
   const needed = new Set<unknown>(wanted.flatMap(objectsOf))
   const tables = new Map<string, Map<string, TableAt>>()
   for (const [name, { reader }] of databases) {
@@ -146,6 +149,18 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return checkNumberEntry(content, { object, personal, table, rows, zone }, today, options.examples)
   }
 
+  /** One part lies in one source: the one that its name says, or the one that it names. */
+  const lookAtThing = ({ content }: MapEntry): Promise<ThingLook> => checkThing(content, partsIn(content).map(([name, part]): PartEnd => {
+    const object = typeof part.object === 'string' ? (objects.get(part.object) ?? null) : null
+    const source = typeof part.source === 'string' ? part.source : name
+    const none = (why: string, isWrong?: true): PartEnd => ({ name, part, object, at: { why, ...(isWrong && { isWrong }) } })
+    if (!object) return none('Its object is not in the map.', true)
+    if (!databases.has(source)) return none(NO_DATABASE)
+    const at = tables.get(source)?.get(object.id)
+    if (!at) return none(`Its object does not say that it lies in "${source}".`, true)
+    return at.table ? { name, part, object, at: { table: at.table, rows: databases.get(source)!.rows } } : none(`"${object.title}" cannot be looked at. ${at.result.note ?? ''}`.trim(), ...(at.result.outcome === 'failed' ? [true as const] : []))
+  }))
+
   let asked: ReturnType<typeof askableMap> | undefined
   const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
 
@@ -168,6 +183,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {
             if (kind === 'object') { const { results, numbers } = await lookAtObject(content.id); return { digest, results, object: numbers } }
             if (kind === 'number') { const { results, numbers } = await lookAtNumber(entry); return { digest, results, number: numbers } }
+            if (kind === 'thing') { const { results, numbers } = await lookAtThing(entry); return { digest, results, thing: numbers } }
             const { results, numbers } = await lookAtLink(entry)
             return { digest, results, link: numbers }
           }, without(SLOW))
