@@ -102,7 +102,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const { columns } = asked.answer
   const called = (column: CheckedColumn): string => spoken(column, columns, asked.question)
   const sources = [sourceOf(asked, asking, isCount), checked && sourceOf(checked, asking, other?.isCount === true)] as const
-  const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, beside.map((at) => called(columns[at]!))))
+  const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, columns.length, beside.map((at) => ({ at, name: called(columns[at]!) }))))
   const [source, again] = [inRows(sources[0]), sources[1] && inRows(sources[1])]
   const made = makeAnswer({ look: checked === null ? { ...wanted, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : wanted, asked: source, checked: again, notes, isAgain })
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: [made.problem, made.problem.startsWith('The two ways') ? (noted(asked, COUNTED_MORE) ?? (checked && noted(checked, COUNTED_MORE))) : null].filter(Boolean).join(' ').slice(0, 2_000) }, isForModel: true }
@@ -179,18 +179,30 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, i
   }
 }
 const [NAMES, VALUES] = ['what', 'number']
-/** `now` and `before` in one row: both were asked for, and a card with the first one alone would say half of it. Null: there is one number, or they are not of one kind, and then whoever asks says which one is meant. */
+/**
+ * `now` and `before` in one row: both were asked for, and a card with the first one alone would say half of it. Also where the row has the name of what was asked about, such as France, which a model
+ * writes into it of its own accord. Null: there is one number, or they are not of one kind, and then whoever asks says which one is meant.
+ */
 function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColumn, row }: DataAnswerLook, isAgain: boolean): number[] | null {
-  if (rows.length !== 1 || labelColumn !== null || (valueColumn !== null && (row !== 'all' || isAgain)) || columns.some(({ from }) => 'key' in from)) return null
-  const [first] = columns
-  return columns.length > 1 && columns.every(({ kind, unit }) => (kind === 'whole' || kind === 'number') && unit === first!.unit) ? columns.map((_, at) => at) : null
+  const hasKey = columns.some(({ from }) => 'key' in from)
+  if (rows.length !== 1 || (row !== 'all' && (hasKey || labelColumn !== null || valueColumn !== null)) || (isAgain && valueColumn !== null)) return null
+  const numbers = columns.flatMap(({ from }, at) => ('key' in from ? [] : [at]))
+  const first = columns[numbers[0] ?? 0]!
+  return numbers.length > 1 && numbers.every((at) => (columns[at]!.kind === 'whole' || columns[at]!.kind === 'number') && columns[at]!.unit === first.unit) ? numbers : null
 }
-/** The same numbers, each with its name, one below the other. */
-function besideEachOther(source: AnswerSource, names: readonly string[]): AnswerSource {
+/** The same numbers, each with its name, one below the other: `now`, or `FR, now` where the row has a name. `of`: so many columns the numbers were found in. */
+function besideEachOther(source: AnswerSource, of: number, numbers: ReadonlyArray<{ at: number; name: string }>): AnswerSource {
   const { columns, rows } = source.rows
-  if (rows.length !== 1 || columns.length !== names.length) return source
-  const [first] = columns
-  return { ...source, rows: { ...source.rows, columns: [{ name: NAMES, kind: 'text' }, { name: VALUES, kind: first!.kind, unit: first!.unit, ...(columns.every(({ number }) => number != null && number === first!.number) && { number: first!.number }) }], rows: names.map((name, at) => [name, rows[0]![at]!]) } }
+  if (rows.length !== 1 || columns.length !== of) return source
+  const [row] = rows
+  const [own, first] = [numbers.map(({ at }) => columns[at]!), columns[numbers[0]!.at]!]
+  const whose = row!.filter((value, at) => value !== null && !numbers.some((one) => one.at === at))
+  return {
+    ...source, rows: {
+      ...source.rows, columns: [{ name: NAMES, kind: 'text' }, { name: VALUES, kind: first.kind, unit: first.unit, ...(own.every(({ number }) => number != null && number === first.number) && { number: first.number }) }],
+      rows: numbers.map(({ at, name }) => [[...whose, name].join(', '), row![at]!]),
+    },
+  }
 }
 /** Where a source keeps the rows apart by itself, nobody knows here which ones they are. */
 const partOf = ({ question: { parts }, answer }: AskedAcross): RowsPart[] => (answer!.part.length > 0 ? answer!.part : parts.filter(({ ownRows }) => ownRows).map(({ title }) => ({ table: title, column: null, values: null })))

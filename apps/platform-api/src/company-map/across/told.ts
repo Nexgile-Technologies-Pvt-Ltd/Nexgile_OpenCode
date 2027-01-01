@@ -38,7 +38,11 @@ export interface ToldMap {
   away: Array<{ tables: string[]; why: string }>
   /** Which approved numbers the words name, and which of the words mean several things (#2465). Nothing for a look at single tables. */
   meant: Meant
+  /** All tables that may be asked about: for a program, and no model hears it. */
+  names: TableNames[]
 }
+/** `words`: its name, its title and what else it is called. `parts`: of a thing, the tables that it brings together. */
+export interface TableNames { name: string; words: readonly string[]; parts: readonly string[] }
 const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [] }
 
 const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
@@ -49,7 +53,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
   const map = await openMap(tx, who, env.now(), mapAt)
   const { askable } = map
   const stopped = await stoppedFor(tx, who, map, looksFor)
-  if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped), meant: NOTHING_MEANT }
+  if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped), meant: NOTHING_MEANT, names: [] }
   const meant = 'words' in looksFor ? meantBy(askable, [looksFor.words], chosen) : NOTHING_MEANT
   const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED, meant), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
   const inFull = 'inFull' in told ? new Set(told.inFull) : new Set((looksFor as { names: readonly string[] }).names.map((name) => name.trim()))
@@ -64,6 +68,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
     notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : '', mapAt),
     away: [...whyEach(stopped), ...[...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why }))],
     meant,
+    names: askable.tables.map(({ name, title, also, thing }) => ({ name, words: [name.replaceAll('_', ' '), title, ...also], parts: thing?.parts.map(({ table }) => table.name) ?? [] })),
   }
 }
 

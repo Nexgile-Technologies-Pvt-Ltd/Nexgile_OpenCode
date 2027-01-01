@@ -40,6 +40,7 @@ import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
+import { namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
@@ -374,6 +375,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTwice = false
     let isToldOfSplit = false
     let isToldOfMore = false
+    let isToldOfChosen = false
+    let isToldOfLanguage = false
     let isToldOfMuch = false
     /** Once, when they give up before they have tried to count. */
     let isToldToTry = false
@@ -474,9 +477,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
-        if (map && !isLast && !isToldToTry && once.length > 0 && once.every(({ why }) => Object.hasOwn(TRY_FIRST, why))) {
+        const first = map && !isLast && !isToldToTry ? once.map(({ why, of }) => {
+          const named = why === 'meaning' && of !== null ? namedInMap(map.text, of) : null
+          return named ? `The map says what "${of}" is: ${named.name} (${named.title}). Go by it.` : TRY_FIRST[why]
+        }) : []
+        if (first.length > 0 && first.every((one) => one !== undefined)) {
           isToldToTry = true
-          return { tell: `${[...new Set(once.map(({ why }) => TRY_FIRST[why]!))].join(' ')} When it is as you say all the same, say it again.` }
+          return { tell: `${[...new Set(first)].join(' ')} When it is as you say all the same, say it again.` }
         }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
         return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : await closestOf(sources, named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers)) } }
@@ -484,6 +491,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (tool === 'ask_back') {
         const may = [chain, ...noteTexts].join('\n')
         const options = [...new Set((Array.isArray(args.options) ? args.options : []).flatMap((one) => shown(one, 200, 'said', known, may, chain) ?? []))].slice(0, MAP_ASK_LIMITS.options)
+        const wrote = otherLanguage(String(args.question ?? ''), question)
+        if (!isLast && !isToldOfLanguage && wrote !== null) {
+          isToldOfLanguage = true
+          return { tell: `The person wrote in ${wrote}, and your question is not. Ask the same once more in ${wrote}, with the options in ${wrote} too.` }
+        }
         if (options.length < 2) return { tell: 'Give two to four options in options, each a few words, without numbers, tables or addresses that the person did not name.' }
         return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may, chain), options } } }
       }
@@ -623,6 +635,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfMore = true
           hints.push(isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.`)
         }
+        const chosen = isToldOfChosen ? null : notChosen(map!.names, look.question, query)
+        if (chosen !== null) {
+          isToldOfChosen = true
+          hints.push(`The question chooses ${chosen.words}, and query never looks at them: it takes what has such a row itself, and leaves out everything else of the same ${chosen.words}. Write FROM ${chosen.name}, and let EXISTS look for what belongs to ${chosen.name}. When something else is meant after all, count again as it is.`)
+        }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true
           hints.push(`${isTwice} When these numbers themselves are meant, count again as it is.`)
@@ -667,7 +684,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
 /** Who says one of these before they have tried to count hears once what is counted all the same. A small model gives up early: a question for the first three was a list for it, and who has left was missing. Who misses a meaning, or asks which one is meant, is never told to go on: it then counts what nobody can know. */
 const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
-  list: 'The first few by a number are no list, such as the three with the largest amount: they are counted, with one row for each, ORDER BY and LIMIT.',
+  list: 'The first few by a number are no list, such as the three with the largest amount: they are counted, with one row for each, ORDER BY and LIMIT. "What did they buy" is no list either, as long as nobody says "which products": it asks how much, so count the turnover of theirs in that time, as one number.',
   missing: 'You have not tried to count it yet. What is asked for needs no number of its own: often it is a column, a condition on one, whether a day stands there or not, or the span between two days. Look at the columns of the tables that are about it, and count it with them.',
 }
 /** The line of the map about a number. */

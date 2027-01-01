@@ -181,6 +181,14 @@ describe('a question over two systems', () => {
       expect((await ask(question)).answer!.card).toMatchObject(both)
       expect(model.asked).toEqual([])
     }
+    // the model writes the name of what was asked about into the row, and there is one alone
+    const inMonth = (month: number): string => euros(INVOICES.filter(({ customer, no }) => regionOf(customer) === 'North' && 1 + (no % 12) === month).reduce((sum, { cents }) => sum + cents, 0))
+    const ofNorth = `SELECT c.region, turnover FILTER (WHERE during('2026-12')) AS december, turnover FILTER (WHERE during('2026-02')) AS february FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North' GROUP BY c.region`
+    model.reset(first([withMap({ query: ofNorth, row: 'all', label_column: 'region', value_column: 'december' })]))
+    const named = { kind: 'rows', value: null, unit: 'EUR', points: { labels: ['North, december', 'North, february'], series: [{ values: [inMonth(12), inMonth(2)] }] } }
+    expect((await ask('Turnover in the north in December and in February 2026')).answer!.card).toMatchObject(named)
+    model.reset()
+    expect((await ask('Turnover in the north in December and in February 2026')).answer!.card).toMatchObject(named)
     // who means one of them says which
     model.reset(first([withMap({ query: two, row: 'last', value_column: 'others' })]))
     expect((await ask('Turnover elsewhere')).answer!.card).toMatchObject({ kind: 'number', value: turnoverOf("South's") })
@@ -398,6 +406,42 @@ describe('a model that gives up before it has tried', () => {
       expect((await ask(`${QUESTION} Or not, ${why}`)).answer).toMatchObject({ result: 'none', reasons: [{ why }] })
       expect(model.asked).toHaveLength(2)
     }
+  })
+  test('hears that the map has the words which it says nobody explained, and not for words that the map does not have', async () => {
+    const unknown = (of: string): Call => ['cannot_answer', { reasons: [{ why: 'list', of: null }, { why: 'meaning', of }], closest: [] }] as Call
+    model.reset(first([unknown('turnover')], [withMap()]))
+    expect((await ask('What did the customers with the largest turnover buy?')).answer!.card).toMatchObject({ kind: 'number' })
+    expect(told()).toContain('The map says what "turnover" is: turnover (Turnover). Go by it.')
+    model.reset(first([unknown('loyal customers')]))
+    expect((await ask('What did our loyal customers buy?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'list' }, { why: 'meaning', of: 'loyal customers' }] })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that the query never looks at what the question chooses', async () => {
+    const withoutThem = withMap({ query: 'SELECT turnover FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no' })
+    const question = 'What is the turnover with complaints that are open?'
+    model.reset(first([withoutThem], [withMap()]))
+    expect((await ask(question)).answer!.card).toMatchObject({ kind: 'number', value: openTurnover() })
+    expect(told()).toContain('The question chooses complaints, and query never looks at them')
+    expect(told()).toContain('Write FROM complaint')
+    // who stays with it is taken at its word
+    model.reset(first([withoutThem], [withoutThem]))
+    expect((await ask(`${question} Or not?`)).answer!.card).toMatchObject({ kind: 'number', value: ALL })
+    // a debtor is a customer: one of the tables that the thing brings together
+    model.reset(first([withoutThem]))
+    expect((await ask('What is the turnover with customers that we have?')).answer!.card).toMatchObject({ kind: 'number', value: ALL })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('asks back in the language of the person, and is told once when it does not', async () => {
+    const back = (question: string, ...options: string[]): Call => ['ask_back', { question, options }] as Call
+    const [german, english] = [back('Sollen nur die Kunden gezählt werden, die eine offene Reklamation haben?', 'Ja, nur die', 'Nein, alle'), back('Which customers do you mean, those with an open complaint?', 'Only those', 'All of them')]
+    model.reset(first([german], [english]))
+    expect((await ask()).answer).toMatchObject({ result: 'which', which: { question: 'Which customers do you mean, those with an open complaint?', options: ['Only those', 'All of them'] } })
+    expect(told()).toContain('The person wrote in English, and your question is not.')
+    model.reset(first([german], [german]))
+    expect((await ask(`${QUESTION} Or not?`)).answer).toMatchObject({ result: 'which', which: { options: ['Ja, nur die', 'Nein, alle'] } })
+    model.reset(first([german]))
+    expect((await ask('Wie hoch ist der Umsatz mit Kunden, die eine offene Reklamation haben?')).answer).toMatchObject({ result: 'which' })
+    expect(model.asked).toHaveLength(1)
   })
   test('what will be, why something is so, and who has counted already is not asked back', async () => {
     for (const [whys, before] of [[['future'], []], [['meaning'], []], [['missing', 'meaning'], []], [['reason', 'missing'], []], [['missing'], [[withMap({ query: 'SELECT nothing FROM invoice' })]]]] as const) {
