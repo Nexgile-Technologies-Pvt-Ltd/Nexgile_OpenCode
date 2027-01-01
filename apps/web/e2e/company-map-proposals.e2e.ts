@@ -21,6 +21,7 @@ import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+import { holds } from './support/waits.ts'
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
@@ -195,6 +196,17 @@ test('two people at the same one, an answer that fails, and two presses', async 
     await expect(line(page, first!)).toHaveCount(0)
     expect(await stateOf(page, org, first!)).toBe('approved')
     expect(await stateOf(page, org, second!)).toBe('draft')
+    // the answer came between the two halves, and the next one stands under the same hand by then
+    const next = line(page, second!).locator('[data-line-approve]')
+    await expect(next).toBeEnabled()
+    const third = (await lines(page)).find((key) => key !== second && SURE.includes(key))!
+    await next.click()
+    await expect(line(page, second!)).toHaveCount(0)
+    // the browser says with the click that it is the second one at this place
+    await line(page, third).locator('[data-line-approve]:enabled').dispatchEvent('click', { detail: 2 })
+    // a press that decides sends it at once, and the line goes
+    await holds(async () => (await lines(page)).includes(third), true, 1_500, 'the line of the next one')
+    expect(await stateOf(page, org, third)).toBe('draft')
   })
 })
 

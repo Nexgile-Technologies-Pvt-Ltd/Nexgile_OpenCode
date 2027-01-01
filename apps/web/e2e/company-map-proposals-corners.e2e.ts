@@ -11,7 +11,7 @@ import { connectHelpDesk, graphPath, readEntry, smallMap } from './support/compa
 import { ASKED, guess, line, lines, list, openProposals, proposal, PROPOSALS, propose, REFUNDED, said, say, SENT, TICKETS, together, WRONG, type Draft } from './support/company-map-proposals.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { askable, noMapTours, setCompanyMap } from './support/company-map-ask.ts'
-import { approveAll } from './support/company-map.ts'
+import { approveAll, openEntry } from './support/company-map.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { shot } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
@@ -74,8 +74,6 @@ test('names as somebody typed them, and texts that are 40 % longer: nothing is c
       for (const summary of await proposal(on, key).locator('details summary').all()) await summary.click()
       await holds(on, `${key.replace('/', '-')}-${at}`)
     }
-    // the sentence is in the language of the page, and begins with a name in other letters
-    expect(await proposal(on, 'number/tickets').locator('[data-entry-plain]').evaluate((one) => getComputedStyle(one).direction)).toBe('ltr')
     expect(await on.locator('[data-proposals] b, [data-proposal] b, [data-proposal] img, [data-proposals] img').count()).toBe(0)
   }
   await look(page, '1440')
@@ -96,6 +94,11 @@ test('names as somebody typed them, and texts that are 40 % longer: nothing is c
     await setLanguages(on.request, org, false)
   } finally { await other.close() }
   expect(found).toEqual([])
+  // on its own page the sentence begins with a name in other letters, and is in the language of the page all the same
+  await openEntry(page, org, 'number/tickets')
+  const sentence = page.locator('[data-entry-plain]')
+  await expect(sentence).toHaveText(new RegExp(`^.?${RIGHT_TO_LEFT}`))
+  await expect(sentence).toHaveCSS('direction', 'ltr')
   // what was decided says it with the whole name, and the words of a list too
   await openProposals(page, org)
   await list(page).locator('[data-approve-sure]').click()
