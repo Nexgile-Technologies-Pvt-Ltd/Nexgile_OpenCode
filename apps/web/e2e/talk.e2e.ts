@@ -289,6 +289,9 @@ test('what goes wrong is said, and the talk goes on: no microphone, no line, a m
   await isNow(page, 'listening')
   await speaks(page, 'What is new?')
   await expect(you(page)).toHaveCount(3)
+  // and it is answered: a question that is still on its way would be refused when the organisation of the test is gone
+  await expect(answers(page)).toHaveCount(3)
+  await isNow(page, 'listening')
 })
 
 test('silence: by button and key, nothing is heard; a second tab takes the talk over; the minutes of the day', async ({ page, org, scriptedModel, context }) => {

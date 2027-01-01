@@ -48,7 +48,8 @@ describe('an answer that was right', () => {
 
     const entry = await a.entry(id, `example/${mark.example!.id}`)
     expect(entry).toMatchObject({ title: QUESTION, state: 'draft', blocks: [], problems: [], owner: 'role:finance-head', origins: [{ kind: 'person', place: `try ${tryId}`, quote: 'This answer was right.' }], names: [{ kind: 'number', id: 'turnover', state: 'draft' }, { kind: 'object', id: 'order', state: 'draft' }] })
-    expect(entry.content).toMatchObject({ question: QUESTION, query: BY_REGION, valid: { from: new Date(a.w.clock.now).toISOString().slice(0, 10), until: null } })
+    // from today on by every clock, so that it holds at once in America too
+    expect(entry.content).toMatchObject({ question: QUESTION, query: BY_REGION, valid: { from: new Date(a.w.clock.now - 12 * 3_600_000).toISOString().slice(0, 10), until: null } })
     // nothing stands in the package before somebody approved it
     expect(await a.file(id, `ontology/examples/${mark.example!.id}.yaml`)).toBeUndefined()
     expect(await examples()).toMatchObject({ total: 2, waiting: 2, examples: [{ state: 'draft', used: 0, fits: true }, { state: 'draft', used: 0, fits: true }] })
