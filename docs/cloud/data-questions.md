@@ -4,6 +4,8 @@ A right number needs more than a right statement: which table is the true one, a
 number, how sure that number is, how people keep what words and tables mean, and how an answer is kept and asked again each Monday. How a database is connected, and what may be seen in it, is in
 [Databases that a chat can ask](data-connections.md).
 
+Where the organisation has a [company map](company-map.md), its approved entries say what a word and a number mean, for every chat and every source: there is one place for it, and [Ask](company-map-ask.md) is the line for who has no workspace. The notes that this page describes can [become entries of the map](company-map-notes.md).
+
 The switch is `cloud.data_agent`, the same as for the databases. It is off until the owner of the installation turns it on
 ([kill switches](../runbooks/kill-switches.md)).
 

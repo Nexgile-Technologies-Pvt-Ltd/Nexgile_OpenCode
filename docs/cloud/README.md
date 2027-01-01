@@ -121,10 +121,16 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 ## The company map
 
 - [The company map](company-map.md)
+- [Find, read, decide and write in the company map](company-map-entries.md)
 - [Ask: one line for everybody](company-map-ask.md)
 - [The company map as a graph](company-map-graph.md)
 - [The sources of the company map](company-map-sources.md)
+- [Notes and terms in the company map](company-map-notes.md)
+- [Bring in a model that the company has](company-map-models.md)
+- [The same things in several systems](company-map-same-things.md)
 - [Versions of the company map](company-map-versions.md)
+- [When a source changes](company-map-changes.md)
+- [How right the company map is](company-map-quality.md)
 - [The words of the company map](company-map-words.md)
 - [Keys that are written differently](company-map-keys.md)
 

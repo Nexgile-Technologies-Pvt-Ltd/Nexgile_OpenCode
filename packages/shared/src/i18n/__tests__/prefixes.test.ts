@@ -720,7 +720,7 @@ describe("prefix registry", () => {
       "studio.tests.file.separators.*": "apps/web/src/studio/tests/FilePage.tsx",
       "studio.tests.file.kept.*": "apps/web/src/studio/tests/FilePage.tsx",
       "studio.tests.found.place.*": "apps/web/src/studio/tests/FileCases.tsx",
-      "studio.tours.said.*": "apps/web/src/studio/tours/StudioTours.tsx",
+      "studio.tours.said.*": "apps/web/src/studio/tours/ShellTours.tsx",
       "studio.trend.csv.*": "apps/platform-api/src/studio/trend/csv.ts",
       "studio.trend.about.*": "apps/web/src/studio/trend/Trend.tsx",
       "studio.trend.measure.*": "apps/web/src/studio/trend/Trend.tsx",

@@ -54,6 +54,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'a model of another program is read and compared, comes into the company map as drafts, and its numbers are tried: an entry is no setting, and programs put in drafts with the scope company_map:write': ['companyMapModels.tables', 'companyMapModels.compare', 'companyMapModels.take', 'companyMapModels.try'],
   'the questions with which the people of the company map measure it: nothing is set, and a known answer is a value of a source, which no token gets': ['companyMap.quality.add', 'companyMap.quality.change', 'companyMap.quality.remove', 'companyMap.quality.now', 'companyMap.quality.measure', 'companyMap.quality.stop'],
   'where a box stands in the picture of the company map': ['companyMapGraph.place'],
+  'how far one person is in a tour of the company map': ['companyMapTours.keep'],
   'an earlier state of the company map counts again, and whoever brings it back has read what changes': ['companyMapVersions.back'],
   'what somebody says about a change of a source of the company map, and a look at it before its turn': ['companyMap.answerChanges', 'companyMap.lookAgain'],
   'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],

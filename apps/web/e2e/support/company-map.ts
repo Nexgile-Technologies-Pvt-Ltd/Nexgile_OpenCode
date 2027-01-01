@@ -4,6 +4,7 @@
  */
 import { type Browser, expect, type Locator, type Page } from '@playwright/test'
 import type { CompanyMapEntry, CompanyMapKind } from '@nexgile/platform-client'
+import { noMapTours } from './company-map-ask.ts'
 import { signInAs, type TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
 import { en } from './session-checks.ts'
@@ -38,7 +39,9 @@ export async function asPerson(browser: Browser, org: TestOrg, email: string, us
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   try {
     const page = await context.newPage()
-    await signInAs(page, email, entriesPath(org, query))
+    await signInAs(page, email, '/account')
+    await noMapTours(page, org)
+    await page.goto(entriesPath(org, query))
     await use(page)
   } finally {
     await context.close()

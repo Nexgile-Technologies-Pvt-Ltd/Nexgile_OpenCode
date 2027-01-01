@@ -12,7 +12,7 @@ import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
-import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, inCountry, line, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
+import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -53,6 +53,7 @@ test('who may not ask reads why, and never the name of a source; another organis
     try {
       const own = await context.newPage()
       await signInAs(own, email, '/account')
+      await noMapTours(own, org)
       await what(own)
     } finally {
       await context.close()
@@ -129,6 +130,7 @@ test('nothing to ask, no model and no money: each says what to do, to who can do
   const context = await browser.newContext({ viewport: WIDE })
   const member = await context.newPage()
   await signInAs(member, 'editor@acme.test', '/account')
+  await noMapTours(member, org)
   const both = async (why: string, lead: string) => {
     await page.goto(pathOf(org))
     await waits(page, why)

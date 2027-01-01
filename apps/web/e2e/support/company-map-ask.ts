@@ -16,9 +16,14 @@ import { asOwner } from './workspace.ts'
 export const words = (key: string, values?: Record<string, string | number>): string => en(`companyMap.ask.${key}`, values)
 export const pathOf = (org: Pick<TestOrg, 'slug'>, id?: string): string => `/o/${org.slug}/map/ask${id ? `?question=${id}` : ''}`
 
+/** The tours of the map come to nobody by themselves: a card would lie on a page that the test is not about. `company-map-tours.e2e.ts` walks them, with people who are new. */
+export const noMapTours = (page: Page, org: Pick<TestOrg, 'id'>): Promise<void> =>
+  platformClient(page.request).call('companyMapTours.keep', { params: { orgId: org.id, tour: 'map_graph' }, body: { step: null, address: null, quiet: true } })
+
 export async function setCompanyMap(page: Page, org: TestOrg, on: boolean): Promise<void> {
   await setFlag('cloud.company_map', on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.company_map'], { timeout: 30_000 }).toBe(on)
+  if (on) await noMapTours(page, org)
 }
 
 /** The switches are on, and the company is connected with what its people wrote about it. */

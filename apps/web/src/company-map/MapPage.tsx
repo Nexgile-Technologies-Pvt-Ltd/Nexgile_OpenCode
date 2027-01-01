@@ -24,6 +24,8 @@ import { MAP_TABS, type MapTab } from './tabs'
 
 /** A made-up company, to try everything before anything is connected. */
 const ExamplePage = lazy(() => import('./example/ExamplePage'))
+/** One for the graph and one for Ask. They come after the page. */
+const MapTours = lazy(() => import('./tours/MapTours'))
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current=page]:bg-background aria-[current=page]:font-semibold'
 const PILL = 'rounded-full bg-background px-2.5 py-0.5 text-label-sm font-medium tabular-nums'
@@ -72,7 +74,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
           {tabs.map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto" data-tour-room="">
         <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>
@@ -92,5 +94,10 @@ export default function MapPage({ params }: ShellPageProps) {
   }, [name, slug, first.id])
   if (isExample) return <Suspense fallback={<LoadingScreen />}><ExamplePage key={orgId} rest={rest.join('/')} /></Suspense>
   if (!tab && name !== '') return <NotFoundPage />
-  return <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} /></MapSources>
+  return (
+    <>
+      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} /></MapSources>
+      <Suspense fallback={null}><MapTours /></Suspense>
+    </>
+  )
 }
