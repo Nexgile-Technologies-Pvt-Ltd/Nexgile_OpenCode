@@ -3,6 +3,7 @@
  * down, and the browser counts the press for what lies around it.
  *
  * Needs a browser of Playwright (`npx playwright install chromium firefox webkit`); a browser that is not there is skipped with that reason.
+ * `NEXGILE_BROWSER_AT=ws://…` takes those of Playwright's own container (docs/agents/acceptance.md).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
@@ -13,7 +14,8 @@ const browsers = new Map<(typeof ENGINES)[number], Browser | string>()
 for (const engine of ENGINES) {
   try {
     if (process.platform === 'win32') throw new Error("Playwright's browsers never connect under Bun on Windows")
-    browsers.set(engine, await (await import('@playwright/test'))[engine].launch())
+    const type = (await import('@playwright/test'))[engine]
+    browsers.set(engine, await (process.env.NEXGILE_BROWSER_AT ? type.connect(process.env.NEXGILE_BROWSER_AT) : type.launch()))
   } catch (error) {
     browsers.set(engine, error instanceof Error ? error.message.split('\n')[0]! : String(error))
   }
@@ -95,6 +97,9 @@ for (const engine of ENGINES) {
       expect((await press(page, 'link'))[0]).toBe('link 1')
       expect(page.url()).toEndWith('#there')
       expect(await press(page, 'words-of-box')).toHaveLength(1)
+      expect(await page.locator('#box').isChecked()).toBe(true)
+      await page.evaluate(() => document.getElementById('words-of-box')!.addEventListener('click', (event) => event.preventDefault(), { once: true }))
+      expect(await press(page, 'words-of-box')).toEqual([])
       expect(await page.locator('#box').isChecked()).toBe(true)
     }, 30_000)
 

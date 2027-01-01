@@ -29,10 +29,19 @@ export function installPressThatMoved(): () => void {
     if (Math.hypot(clientX - x, clientY - y) > STILL_PX || isAt(what, clientX, clientY) || isCovered(what, x - box.left, y - box.top)) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    what.dispatchEvent(new PointerEvent('click', {
+    const named = what instanceof HTMLLabelElement ? what.control : null
+    let isNamedPressed = false
+    const onNamed = () => {
+      isNamedPressed = true
+    }
+    named?.addEventListener('click', onNamed, true)
+    const goesOn = what.dispatchEvent(new PointerEvent('click', {
       bubbles: true, cancelable: true, composed: true, view: window, pointerId: 1, pointerType: event.pointerType || 'mouse', isPrimary: true,
       button, detail, clientX, clientY, screenX, screenY, ctrlKey, shiftKey, altKey, metaKey,
     }))
+    named?.removeEventListener('click', onNamed, true)
+    // Firefox takes a click that was made here for the end of marking a label's words, and does not hand it on to the box that they name
+    if (goesOn && !isNamedPressed) named?.click()
   }
   window.addEventListener('pointerdown', onPointerDown, true)
   window.addEventListener('pointercancel', forget, true)
