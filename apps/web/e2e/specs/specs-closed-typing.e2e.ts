@@ -1,6 +1,6 @@
 /**
  * WLK-6: a form that closes while somebody writes in it, because a colleague was faster, loses no word. What was typed stands on a card over the
- * page, to copy, and goes only when its person removes it. A form that they sent, or closed themselves, leaves no card. The rule of when a form
+ * page, to copy, and goes only when its person removes it. So does what somebody types while their own words are being saved. A form that they sent, or closed themselves, leaves no card. The rule of when a form
  * closed without its person is in src/shell/__tests__/closed-typing.browser.test.ts; a page and a side sheet of something that is gone show the
  * words themselves (`specs-side-sheet`).
  */
@@ -90,4 +90,78 @@ test('the title of a work item is stored when its field is left with Tab: nobody
   await stored
   await expect(title).toHaveText(WHY)
   await holds(() => page.locator('[data-kept-typing]').count(), 0, 1_000, 'the cards after Tab')
+})
+
+test('what is typed on while a text is being saved is not lost: the card says which part is stored, and all of it stands in the form that is opened again', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const { bug } = await clientOf(team).call('specs.testBugs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'The basket is empty', description: 'It was full.' } })
+  const { page } = team.people[EDITOR]!
+  const edit = page.locator('[data-bug-edit="description"]')
+  const field = page.locator('[data-bug-input="description"]')
+  const save = page.locator('[data-bug-save="description"]')
+  const shown = page.locator('[data-bug-markdown="description"]')
+  const card = page.locator('[data-kept-typing]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/tests/bugs/${bug.number}`, edit)
+  let answer = () => {}
+  await page.route(/\/test-bugs\/[^/]+$/, async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise<void>((done) => { answer = done })
+    await route.continue()
+  })
+  await edit.click()
+  await field.fill(WHY)
+  const sent = page.waitForRequest((request) => request.method() === 'PATCH')
+  await save.click()
+  await sent
+  await field.press('End')
+  await page.keyboard.type(' It was letter 12.')
+  // a second press, while the first one is on its way
+  await save.click({ force: true })
+  answer()
+  await expect(shown).toHaveText(WHY)
+  await expect(card).toContainText(en('web.keptTyping.later'))
+  await expect(card).toContainText(`${WHY} It was letter 12.`)
+  await expectNoSeriousViolations(page, { include: '[data-kept-typing]' })
+
+  // open again, the editor holds all of them: the card knows the field by what is stored
+  await page.unroute(/\/test-bugs\/[^/]+$/)
+  await card.locator('[data-kept-small]').click()
+  await edit.click()
+  await expect(field).toHaveValue(`${WHY} It was letter 12.`)
+  await expect(card).toHaveCount(0)
+  await save.click()
+  await expect(shown).toHaveText(`${WHY} It was letter 12.`)
+})
+
+test('a form of the settings that shows what came back takes no words while it is being saved, so none go with them', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDITOR, 'admin')
+  const { page } = team.people[EDITOR]!
+  const field = page.locator('textarea[name="description"]')
+  const save = page.locator('[data-save-project]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/settings/general`, field)
+  let answer = () => {}
+  await page.route(new RegExp(`/spec-projects/${project.id}$`), async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise<void>((done) => { answer = done })
+    await route.continue()
+  })
+  await field.fill(WHY)
+  const sent = page.waitForRequest((request) => request.method() === 'PATCH')
+  await save.click()
+  await sent
+  await field.press('End')
+  await page.keyboard.type(' It was letter 12.')
+  await expect(field).toHaveValue(WHY)
+  answer()
+  // it is free again, and what it holds is what is stored
+  await expect(field).toBeEditable()
+  await expect(save).toBeDisabled()
+  await field.press('End')
+  await page.keyboard.type(' It was letter 12.')
+  await expect(field).toHaveValue(`${WHY} It was letter 12.`)
+  await expect(save).toBeEnabled()
 })

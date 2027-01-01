@@ -196,6 +196,8 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             autoCapitalize="none"
             autoComplete="off"
             value={text}
+            // the answer takes the place of the list: what is added meanwhile would go with it
+            readOnly={busy}
             aria-invalid={blocked || serverFaults.length > 0 || listRefused ? true : undefined}
             aria-describedby={`${id}-hint${blocked || serverFaults.length > 0 || listRefused ? ` ${faultsId}` : ''}`}
             onChange={(event) => {
@@ -218,7 +220,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
                         key={preset.id}
                         className="gap-1.5 !px-2 !text-label-sm disabled:border-accent/25 disabled:bg-accent-tint disabled:!text-accent disabled:!opacity-100 @min-[27rem]:!px-3 @max-[27rem]:flex-auto"
                         disabled={listed}
-                        onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
+                        onClick={() => { if (busy) return; setText(current => addPreset(current, preset)); setJustSaved(false) }}
                         title={preset.hosts.join(', ')}
                         data-network-preset={preset.id}
                       >

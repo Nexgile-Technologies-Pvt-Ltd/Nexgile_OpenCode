@@ -25,6 +25,8 @@ export interface KeptField {
   /** What the field is called there; empty when it has no name. */
   label: string
   text: string
+  /** What of it is stored: the form was sent with these words, and the person typed on until the answer closed it (`closed-typing.ts`). */
+  saved?: string
 }
 export interface KeptTyping {
   /** The page: its path and query. */
@@ -269,9 +271,9 @@ export function sameNamed({ dialog, label }: Pick<KeptField, 'dialog' | 'label'>
   return [...where.querySelectorAll<Field>('textarea, input')].filter((field) => isField(field) && field.checkVisibility() && labelOf(field) === label && dialogOf(field) === dialog)
 }
 
-/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty. */
-export const fieldFor = (named: Pick<KeptField, 'dialog' | 'label'>, where: ParentNode = document): Field | null =>
-  sameNamed(named, where).find((field) => isFillable(field) && field.value === '') ?? null
+/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty or holds only what was stored of them. */
+export const fieldFor = (named: Omit<KeptField, 'text'>, where: ParentNode = document): Field | null =>
+  sameNamed(named, where).find((field) => isFillable(field) && (field.value === '' || field.value.trim() === named.saved?.trim())) ?? null
 
 /** Puts the words into the field as if they were typed, so that the form knows of them. */
 export function putBack(field: Field, text: string): void {

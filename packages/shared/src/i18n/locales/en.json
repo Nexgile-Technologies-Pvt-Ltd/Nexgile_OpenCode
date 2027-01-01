@@ -76809,6 +76809,7 @@
   "web.keptTyping.copyFailed": "This browser did not copy it. Select the text and copy it yourself.",
   "web.keptTyping.gone": "The page is gone, so it cannot be sent there. Copy it if you still need it.",
   "web.keptTyping.inDialog": "Open “{{name}}” again: it stands in its field there.",
+  "web.keptTyping.later": "You went on typing while it was being saved. What was there when you pressed the button is saved, what you typed after it is not. Open the form again and it stands there, or copy it.",
   "web.keptTyping.page": "Open the page where you typed it",
   "web.keptTyping.putBack": "Put it back",
   "web.keptTyping.show": "Show what you typed",

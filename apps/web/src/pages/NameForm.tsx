@@ -87,6 +87,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
         hint={hint}
         error={error ?? undefined}
         value={value}
+        readOnly={busy}
         autoComplete="name"
         autoFocus={autoFocus}
         maxLength={200}

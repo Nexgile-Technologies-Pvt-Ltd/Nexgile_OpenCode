@@ -62,6 +62,29 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
     })
   }, 60_000)
 
+  test('because it was sent, while its person typed on: all words are given back, with what of them is stored', async () => {
+    const answer = (page: Page, status: number) => page.evaluate((status) => (window as unknown as { answer(status: number): void }).answer(status), status)
+    const LATER = { ...GONE.fields[0], text: `${WORDS} And in June.` }
+    for (const [status, field] of [[200, { ...LATER, saved: WORDS }], [409, LATER]] as const) {
+      await atForms(async (page) => {
+        await type(page, '#first-text')
+        await page.locator('#first-open').click()
+        await page.locator('#first-text').press('End')
+        await page.keyboard.type(' And in June.')
+        // the button still waits for the first press: a second one sends nothing
+        await page.locator('#first-open').click({ force: true })
+        await answer(page, status)
+        expect(await given(page)).toEqual([{ ...GONE, fields: [field] }])
+      })
+    }
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.locator('#first-open').click()
+      await answer(page, 200)
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('a few letters, a key, and words that the page shows itself are not given back', async () => {
     await atForms(async (page) => {
       await type(page, '#first-text', 'Yes')

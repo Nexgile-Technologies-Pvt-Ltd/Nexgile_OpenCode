@@ -104,6 +104,8 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           rows={4}
           maxLength={FEEDBACK_LIMITS.formIntroChars + 100}
           value={props.intro}
+          // the answer takes its place: what is added meanwhile would go with it
+          readOnly={props.busy === 'intro'}
           aria-invalid={introError ? true : undefined}
           aria-describedby={`${id}-intro-hint${introError ? ` ${id}-intro-error` : ''}`}
           onChange={(event) => props.onIntro(event.target.value)}
