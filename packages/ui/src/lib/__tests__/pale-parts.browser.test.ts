@@ -24,7 +24,7 @@ if (typeof browser === 'string') console.warn(`[pale-parts.browser.test] skipped
 const STYLE = `body { background: #fff; margin: 20px } input, select, textarea { background: #fff; border: 1px solid #767676 } :focus-visible { outline: 2px solid #1a73e8 } button { background: none; border: 0 }
   .pale { border-color: #ddd } .own { appearance: none; width: 16px; height: 16px } .faint:focus-visible { outline: 2px solid #e4ecf7 }`
 const sign = (color: string) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 2L14 14" stroke="${color}" stroke-width="2"/></svg>`
-const bar = (color: string) => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; background: ${color}"></i></div>`
+const bar = (color: string, line = '0') => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; box-sizing: border-box; border: ${line}; background: ${color}"></i></div>`
 const dot = (color: string, more = 'aria-hidden="true"') => `<span ${more} style="display: inline-block; width: 8px; height: 8px; background: ${color}"></span>`
 const arrow = (color: string) => `<svg width="90" height="20"><text x="0" y="9">Calls</text><path d="M0 12h90" fill="none" stroke="${color}" marker-end="url(#head)"/></svg>`
 
@@ -45,6 +45,7 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     ['the sign on a button without words', `<button aria-label="Close">${sign('#bbb')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
     ['a sign that something above makes paler', `<button aria-label="Close" style="opacity: 0.4">${sign('#555')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
     ['how far a bar is filled', `${bar('#9dd')}`, 'a bar is too pale (1.2 on #e5e5e5): i "" (.)'],
+    ['how far a bar is filled, with a pale line around it', `${bar('#9dd', '1px solid #9dd')}`, 'a bar is too pale (1.2 on #e5e5e5): i "" (.)'],
     ['the thumb of a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 36px; height: 20px; padding: 2px; border: 1px solid #767676; border-radius: 9px; background: #e5e5e5"><span style="display: block; width: 14px; height: 14px; background: #fff"></span></button>', 'a bar is too pale (1.3 on #e5e5e5): span "" (.)'],
     ['a dot whose words can only be heard', `<p><span title="Unread">${dot('#9dd')}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Unread</span></span> Ada</p>`, 'a dot is too pale (1.5 on #ffffff): span "Unread" (.)'],
     ['a dot with a name', `<p>${dot('#9dd', 'role="img" aria-label="New"')} Ada</p>`, 'a sign is too pale (1.5 on #ffffff): span "New" (.)'],
@@ -189,6 +190,6 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
       <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>
       <button role="checkbox" aria-checked="false" aria-label="Under the mouse" style="background: #eee">${sign('#555')}</button>
-      ${bar('#00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
+      ${bar('#00796b')} ${bar('#9dd', '1px solid #00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
   })
 })

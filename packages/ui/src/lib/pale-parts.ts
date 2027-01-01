@@ -269,11 +269,12 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (one.childNodes.length > 0 || !isSeen(one) || one.closest('[aria-disabled="true"], :disabled, [inert]') || one.getAnimations({ subtree: true }).length > 0) continue
     const track = one.parentElement!
     const behind = area(track)
-    const color = getComputedStyle(one).backgroundColor
+    const { backgroundColor: color, borderTopWidth, borderTopStyle, borderTopColor } = getComputedStyle(one)
     if (!behind || parts(color)[3] === 0) continue
     const { width, height } = one.getBoundingClientRect()
     if (height <= 20 && track.clientHeight <= 24 && track.clientWidth >= 20 && !track.textContent && parts(getComputedStyle(track).backgroundColor)[3]! > 0) {
-      const best = stands(color, one, behind)
+      // a pale part of it may have a line around it
+      const best = Math.max(stands(color, one, behind), Number.parseFloat(borderTopWidth) >= 1 && borderTopStyle !== 'none' ? stands(borderTopColor, one, behind) : 1)
       if (best < least) say('a bar', one, best)
     } else if (width <= 16 && Math.abs(width - height) < 2 && !one.matches('[role="img"]')) {
       let at: Element | null = track

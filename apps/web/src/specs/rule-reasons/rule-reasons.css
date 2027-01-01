@@ -71,6 +71,8 @@
 .reasons-fit > b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .reasons-bar { height: .375rem; flex: 0 0 4.375rem; overflow: hidden; border: 1px solid transparent; border-radius: 1rem; background: var(--fill-pressed); }
 .reasons-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--success-solid); }
+/* the green of a filled button is too dark on a dark row, above all on the open one */
+.dark .reasons-bar:not([data-tone=maybe]) > i { background: var(--success); }
 .reasons-bar[data-tone=maybe] > i { background: var(--info-solid); }
 .reasons-since { white-space: nowrap; color: var(--text-secondary); }
 
