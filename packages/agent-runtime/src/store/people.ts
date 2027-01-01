@@ -151,7 +151,7 @@ export async function listLeavers(tx: AreaTx, { personId, search, before, limit 
       case when p.last_seen_at > l.at then p.last_seen_at end as "seenSince"
     from last l join people p on p.id = l.person left join people b on b.id = l.actor_id
     where l.has_left and not exists (select from area_events e where e.area_id = ${tx.area} and e.type = 'person.back' and e.details ->> 'person' = l.person and e.number > l.number)
-      ${search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`}
+      ${search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`}
       ${before === undefined ? part`` : part`and l.number < ${before}`}
     order by l.number desc limit ${pageSize(limit, 501)}`)
 }

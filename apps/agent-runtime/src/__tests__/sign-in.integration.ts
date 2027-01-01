@@ -468,7 +468,7 @@ describe('while somebody is signed in', () => {
   describe('an administrator says that somebody has left, before their account is closed', () => {
     const idOf = async (email: string) => (await program.runtime.store.asAdministrator((tx) => findPeople(tx, email)))[0]!.id
     const at = (path: string, area = 'finance') => `/api/v1/areas/${area}${path}`
-    const leavers = async (who: TestCaller) => (await call(program, who, 'GET', at('/people-who-left'))).body as { people: Array<{ id: string; seenSince: string | null; saidBy: { id: string } | null }>; next: number | null }
+    const leavers = async (who: TestCaller, search = '') => (await call(program, who, 'GET', at(`/people-who-left${search && `?search=${encodeURIComponent(search)}`}`))).body as { people: Array<{ id: string; seenSince: string | null; saidBy: { id: string } | null }>; next: number | null }
     let dana: TestCaller
     beforeAll(async () => void (dana = await addPerson(program, 'Dana', { finance: ['administrator'] })))
 
@@ -491,6 +491,8 @@ describe('while somebody is signed in', () => {
       const noted = (await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['role.given', 'role.taken'], limit: 1000 }))).filter((event) => event.details.person === id)
       expect(noted[0]).toMatchObject({ type: 'role.taken', details: { hasLeft: true } })
       expect((await leavers(dana)).people.find((one) => one.id === id)).toMatchObject({ saidBy: { id: dana.id }, seenSince: expect.any(String) })
+      for (const [typed, isFound] of [['LEA@', true], ['Léa@acme', true], ['nobody', false]] as const)
+        expect([typed, (await leavers(dana, typed)).people.some((one) => one.id === id)]).toEqual([typed, isFound])
     })
 
     test('"Is here again" lets the groups count from the next sign-in on, once, and only an administrator says it', async () => {
