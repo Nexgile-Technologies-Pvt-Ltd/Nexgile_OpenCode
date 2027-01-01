@@ -156,6 +156,8 @@ export class Replay {
       return false
     }
     signal.addEventListener('abort', () => ended.resolve(null), { once: true })
+    // the package was changed while this run began
+    if (signal.aborted) ended.resolve(null)
     const known = this.traces.traceOf(id)
     if (known && known.result !== '') ended.resolve(known)
     const trace = await ended.promise

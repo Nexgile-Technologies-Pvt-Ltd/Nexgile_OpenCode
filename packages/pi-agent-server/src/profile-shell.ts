@@ -73,6 +73,8 @@ export function createProfileShellOperations(profile: TerminalProfile, platform:
       } catch {
         throw new Error(`Working directory does not exist: ${cwd}\nCannot execute ${profile.label} commands.`);
       }
+      // A stop that came meanwhile is not heard again
+      if (signal?.aborted) throw new Error('aborted');
       const invocation = buildShellInvocation(profile, command, platform);
       const baseEnv = env ?? process.env;
       const childEnv: NodeJS.ProcessEnv = { ...baseEnv, ...invocation.env };

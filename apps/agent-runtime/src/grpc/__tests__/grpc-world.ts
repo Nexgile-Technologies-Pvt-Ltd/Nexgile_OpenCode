@@ -168,10 +168,11 @@ export class TestClient {
     return answer!
   }
 
-  /** Whether this program is ready, as often as this changes, until its port is shut. */
-  async healthFollowed(): Promise<string[]> {
+  /** Whether this program is ready, as often as this changes, until its port is shut or the signal ends. */
+  async healthFollowed(signal?: AbortSignal): Promise<string[]> {
     const said: string[] = []
     const open = this.line.makeServerStreamRequest('/grpc.health.v1.Health/Watch', same, same, encode('grpc.health.v1.HealthCheckRequest', {}), new grpc.Metadata())
+    signal?.addEventListener('abort', () => open.cancel(), { once: true })
     open.on('data', (value: Buffer) => void said.push(String(decode('grpc.health.v1.HealthCheckResponse', value, { isRequest: false }).status)))
     return await new Promise((done) => open.on('error', () => done(said)).on('end', () => done(said)))
   }

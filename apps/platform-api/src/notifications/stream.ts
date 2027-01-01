@@ -175,6 +175,11 @@ export class NotificationStreams {
     })
     this.add(sub)
     signal.addEventListener('abort', () => sub.close(), { once: true })
+    // who left while it began would keep their place for ever
+    if (signal.aborted) {
+      sub.close()
+      return body
+    }
     sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
     comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
     if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))

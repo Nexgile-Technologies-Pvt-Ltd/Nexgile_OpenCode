@@ -174,6 +174,21 @@ export {}
     expect(existsSync(one.folder())).toBe(false)
   }, 20_000)
 
+  test('one whose work is stopped while its folder is made ends at once', async () => {
+    const one = starter('await Bun.sleep(300_000)')
+    const { run } = ownProcess({ child: one.child, atOnce: 1, mostMs: 15_000, mostMemory: 1_000 * MB })
+    const stop = new AbortController()
+    let asked = 0
+    // the second question is the last one before the folder is made
+    const signal = Object.assign(stop.signal, { throwIfAborted: () => {
+      AbortSignal.prototype.throwIfAborted.call(stop.signal)
+      if (++asked === 2) queueMicrotask(() => stop.abort(new Error('The run was canceled')))
+    } })
+    const began = Date.now()
+    await expect(run(work(0), { startsOthers: true, signal })).rejects.toThrow('The run was canceled')
+    expect(Date.now() - began).toBeLessThan(5_000)
+  }, 20_000)
+
   test('all of them end with it when it takes too long, or when nobody waits any more', async () => {
     const [slow, given] = [starter('await Bun.sleep(300_000)'), starter('await Bun.sleep(300_000)')]
     const late = ownProcess({ child: slow.child, atOnce: 1, mostMs: 1_500, mostMemory: 1_000 * MB })
