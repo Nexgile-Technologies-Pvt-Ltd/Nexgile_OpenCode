@@ -385,8 +385,10 @@ test('a personal space: one person writes, approves and goes back alone, and no 
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organi[sz]ation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   await setCompanyMap(page, space, true)
-  // their space stays, and so does what an earlier run left in it
-  const id = `soap-${Date.now().toString(36)}`
+  // Their space stays, and so does what an earlier run left in it: what somebody took out does not come back as a draft
+  const mark = Date.now().toString(36)
+  const id = `soap-${mark}`
+  const title = `Soap ${mark}`
   const client = platformClient(page.request)
   const approve = async () => {
     const { digest: seen, revision } = await readEntry(page, space, `word/${id}`)
@@ -394,7 +396,7 @@ test('a personal space: one person writes, approves and goes back alone, and no 
   }
   try {
     await openVersions(page, space).catch(() => {})
-    await sendDrafts(page, space, [{ kind: 'word', content: { id, title: 'Soap', description: 'What washes.', source: { kind: 'person', ref: 'me' } } }])
+    await sendDrafts(page, space, [{ kind: 'word', content: { id, title, description: 'What washes.', source: { kind: 'person', ref: mark } } }])
     await approve()
     const { revision, content } = await readEntry(page, space, `word/${id}`)
     await client.call('companyMap.change', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { revision, content: { ...content, description: 'What washes hands.' }, note: '' } })
@@ -405,14 +407,15 @@ test('a personal space: one person writes, approves and goes back alone, and no 
     await speaksOfNoOrganisation('the versions')
     await page.locator('[data-go-back]').click()
     const dialog = page.locator('[data-settings-dialog="map-back"]')
-    await expect(dialog.locator('[data-back-becomes]')).toContainText('Soap')
+    await expect(dialog.locator('[data-back-becomes]')).toContainText(title)
     await speaksOfNoOrganisation('going back')
     await dialog.locator('[data-back-now]').click()
     await expect(page.locator('[data-went-back]')).toBeVisible()
     expect((await readEntry(page, space, `word/${id}`)).content.description).toBe('What washes.')
   } finally {
-    const { revision } = await readEntry(page, space, `word/${id}`)
-    await client.call('companyMap.decide', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { decision: 'take_out', revision } }).catch(() => {})
+    await readEntry(page, space, `word/${id}`)
+      .then(({ revision }) => client.call('companyMap.decide', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { decision: 'take_out', revision } }))
+      .catch(() => {})
     await setCompanyMap(page, space, false)
   }
 })
