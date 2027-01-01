@@ -278,27 +278,24 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
     await res.body?.cancel().catch(() => {})
     throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
   }
-  if (!res.body) return new Uint8Array()
-  const reader = res.body.getReader()
+  const { bytes, isWhole } = await readBeginning(res, maxBytes)
+  if (!isWhole) throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
+  return bytes
+}
+
+/** The first bytes of an answer, `maxBytes` at the most: the rest is not read. One that never stops would fill the memory that all customers share. */
+export async function readBeginning(res: Response, maxBytes: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; isWhole: boolean }> {
+  const reader = res.body?.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  for (;;) {
+  while (reader && total <= maxBytes) {
     const { done, value } = await reader.read()
     if (done) break
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {})
-      throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
-    }
     chunks.push(value)
+    total += value.byteLength
   }
-  const out = new Uint8Array(total)
-  let at = 0
-  for (const c of chunks) {
-    out.set(c, at)
-    at += c.byteLength
-  }
-  return out
+  if (total > maxBytes) await reader?.cancel().catch(() => {})
+  return { bytes: new Uint8Array(Buffer.concat(chunks).subarray(0, maxBytes)), isWhole: total <= maxBytes }
 }
 
 /** One call to a customer-given host, under the rules above. */

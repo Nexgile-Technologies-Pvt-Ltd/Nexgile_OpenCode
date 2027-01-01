@@ -6,7 +6,7 @@ The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
 - Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server, MongoDB, DynamoDB and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
-- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
+- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB. With the first row that is too much it ends, so a table with whole files in it does not fill the memory of the Runtime: read its other columns. A server that is no database and sends without an end is left at once, and the test of the connection says so.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
 | Database | Versions | How the account signs in | Rules about rows for a person |

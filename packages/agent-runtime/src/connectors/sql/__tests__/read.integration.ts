@@ -261,6 +261,20 @@ describe('values', () => {
     expect(await read(query("select repeat('x', 100000) as a from generate_series(1, 1000)", { limit: 1000 }), {}, NATURAL)).toMatchObject({ kind: 'refused', code: 'too_large' })
     expect(await read(BY_ID, { id: 'r-1' })).toMatchObject({ kind: 'done' })
   })
+
+  test('whole files in the rows: with the first that is too much the line ends, and they do not fill the memory', async () => {
+    const before = process.memoryUsage.rss()
+    let most = before
+    const look = setInterval(() => (most = Math.max(most, process.memoryUsage.rss())), 10)
+    const files = (count: number, size: number) => read(query(`select repeat('x', ${size}) as a from generate_series(1, ${count})`, { limit: 100 }), {}, NATURAL)
+    // the whole batch of rows lay in the memory before one of them was counted, which took 500 MB here
+    expect(await files(20, 20_000_000)).toMatchObject({ kind: 'refused', code: 'too_large', message: expect.stringContaining('more than 4 MB') })
+    // and one value is never taken, when its length alone says that it is too much
+    expect(await files(1, 200_000_000)).toMatchObject({ kind: 'refused', code: 'too_large', message: expect.stringContaining('more than 64 MB') })
+    clearInterval(look)
+    expect((most - before) / 1024 / 1024).toBeLessThan(250)
+    expect(await files(5, 200_000)).toMatchObject({ kind: 'done' })
+  }, 60_000)
 })
 
 describe('nothing can change the query or the data', () => {

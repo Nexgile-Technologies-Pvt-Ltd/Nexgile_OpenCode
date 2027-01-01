@@ -9,10 +9,13 @@ import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTPaylo
 import { z } from 'zod'
 import { directoryIdOf } from '@nexgile/agent-runtime/channels/teams'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { wholeText } from '@nexgile/agent-runtime/http'
 import type { SignInSettings } from '../settings.ts'
 
 /** How long an answer of the service may take. */
 const ANSWER_MS = 10_000
+/** The keys of a large service and what it says about a person have some KB. */
+const MOST_BYTES = 4_000_000
 /** Its addresses and keys are read again after this time, and keys at once when a token names one that is not there. */
 const KEEP_MS = 3_600_000
 /** Signatures with a public key alone. With a shared secret, everybody who knows it could write a token. */
@@ -146,7 +149,7 @@ export class SignInService {
     let text: string
     try {
       response = await this.options.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ANSWER_MS), headers: { accept: 'application/json', ...init.headers } })
-      text = await response.text()
+      text = await wholeText(response, MOST_BYTES)
     } catch (err) {
       throw new ServiceDown(`The sign-in service does not answer (${what}).`, { cause: err })
     }

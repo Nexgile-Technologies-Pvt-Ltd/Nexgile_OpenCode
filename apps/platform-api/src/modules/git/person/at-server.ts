@@ -3,7 +3,7 @@
  * and the organisation's own access to it, for what is not done as a person (fetches, and the files of Git LFS).
  */
 import type { AppDeps } from '../../../http/deps.ts'
-import { checkTarget, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { checkTarget, readBeginning, SafeFetchError } from '../../../http/safe-fetch.ts'
 import { leave } from '../../installation/gate.ts'
 import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
 import { rulesOf } from '../connections.ts'
@@ -45,10 +45,27 @@ export async function askServer({ deps, repository, userAgent, signal }: Asking,
     await checkTarget(url, rules)
     return await (rules.fetch ?? fetch)(url, asked)
   } catch (err) {
+    // its time was over: the server says nothing, and this is no failure of ours
+    if (signal.aborted && (signal.reason as Error | undefined)?.name === 'TimeoutError') throw new HostAway('The Git server did not answer in time.')
     if (signal.aborted && signal.reason instanceof Error) throw signal.reason
     throw new HostAway(err instanceof SafeFetchError ? `The Git server may not be asked (${err.reason}).` : 'The Git server did not answer.')
   }
 }
+
+/** Where a server says no, its first words tell why. */
+const NO_MAX_BYTES = 20_000
+/** The branches and tags of one of the largest repositories that there are. */
+export const REFS_MAX_BYTES = 64 * 1024 * 1024
+
+/** The whole answer of a server, which has `most` bytes at the most. Throws `HostAway` when it has more, or breaks off. */
+export async function wholeAnswer(res: Response, most: number): Promise<Uint8Array<ArrayBuffer>> {
+  const { bytes, isWhole } = await readBeginning(res, most).catch(() => { throw new HostAway('The Git server broke off its answer.') })
+  if (!isWhole) throw new HostAway('The Git server answered with too much.')
+  return bytes
+}
+
+/** What `refusalOf` looks at. An answer that breaks off says nothing. */
+export const wordsOfNo = (res: Response): Promise<string> => readBeginning(res, NO_MAX_BYTES).then(({ bytes }) => new TextDecoder().decode(bytes), () => '')
 
 /** The organisation's own access, as its server takes it for Git, and what must be in no answer. */
 export interface OwnAccess {

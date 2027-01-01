@@ -269,7 +269,7 @@ async function openWith(settings: Settings, proof: Proof, signal: AbortSignal, {
   connection.on('errorMessage', ({ number }) => said.push(number))
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
-  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => connection.close(), (error) => connectFailure(error, said, () => notLetIn(settings, proof)))
+  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => connection.close(), (error) => connectFailure(error, said, () => notLetIn(settings, proof)), () => (connection as unknown as { socket?: Socket }).socket)
   return new SqlServerSession(settings, connection, driver, () => now().getTime() < (proof.endsAt ?? Infinity))
 }
 
