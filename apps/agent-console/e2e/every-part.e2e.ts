@@ -264,7 +264,8 @@ test('no page loses anything with wider spaces between letters and lines or in a
       await isThere(page)
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme })
-        lost.push(...(await palePartsOf(page)).map((what) => `${path}, ${colorScheme}: ${what}`))
+        // with the line of the focus, at so many presses of Tab
+        lost.push(...(await palePartsOf(page, { stops: 25 })).map((what) => `${path}, ${colorScheme}: ${what}`))
       }
       lost.push(...(await lostInHighContrast(page, { stops: 0 })).map((what) => `${path}, in a contrast theme: ${what}`))
       for (const width of [1280, 320]) {
