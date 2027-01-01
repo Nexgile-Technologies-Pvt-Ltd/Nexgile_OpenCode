@@ -14,6 +14,9 @@ export const isProposal = ({ state, leaving }: Pick<GraphEntry, 'state' | 'leavi
 /** Everything about which somebody decides here. A change beside an entry that counts (`proposed`) is decided on the page of the entry. */
 export const waits = ({ state, leaving }: Pick<GraphEntry, 'state' | 'leaving'>): boolean => state !== 'approved' || leaving === true
 
+/** What waits too and is no proposal: something approved that is to change or to go, or that is outdated. The list beside the picture says how many, and the tab Entries has them. */
+export const waitsInEntries = (entry: Pick<GraphEntry, 'state' | 'leaving' | 'proposed'>): boolean => !isProposal(entry) && (waits(entry) || entry.proposed === true)
+
 const KINDS: readonly GraphEntry['kind'][] = ['thing', 'object', 'link', 'word', 'number', 'rule', 'read', 'action', 'example']
 const byTitle = (a: GraphEntry, b: GraphEntry): number => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.title.localeCompare(b.title) || (graphKey(a) < graphKey(b) ? -1 : 1)
 

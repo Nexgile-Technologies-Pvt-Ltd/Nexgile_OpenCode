@@ -8,7 +8,7 @@ import type { CompanyMapEntry } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../../shell/ShellLink'
-import { Problem } from '../../../studio/ontology/parts'
+import { LINK, Problem } from '../../../studio/ontology/parts'
 import { KIND_ICON, kindWord, nameOf, type Names, shareWord, sourceWord } from '../words'
 import { type ReadAhead, useReads } from './use-reads'
 import { useSecondHalf } from './use-second-half'
@@ -32,6 +32,9 @@ export interface ProposalsCardProps {
   /** So many wait that the picture does not show, and what shows them. */
   hidden: number
   onShowHidden(): void
+  /** So many wait in the tab Entries, because they are no proposals, and its address. */
+  inEntries: number
+  entriesHref: string
   ahead: ReadAhead
   shown: number
   onShown(count: number): void
@@ -54,7 +57,7 @@ export interface ProposalsCardProps {
 
 const ICON_BUTTON = 'grid h-8 w-10 shrink-0 place-items-center rounded-full border border-border bg-raised outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 pointer-coarse:size-11'
 
-export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hidden, onShowHidden, ahead, shown, onShown, sending, refused, hrefOf, onFollow, onApprove, onLook, onReject, onTogether, done, end, headingRef }: ProposalsCardProps) {
+export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hidden, onShowHidden, inEntries, entriesHref, ahead, shown, onShown, sending, refused, hrefOf, onFollow, onApprove, onLook, onReject, onTogether, done, end, headingRef }: ProposalsCardProps) {
   const { t } = useTranslation()
   const count = proposals.length
   const lines = useMemo(() => linesOf(proposals, shown), [proposals, shown])
@@ -89,6 +92,12 @@ export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hi
           <p className="text-secondary">{t('companyMap.graph.decide.hidden', { count: hidden, number: formatNumber(hidden) })}</p>
           <SecondaryButton onClick={onShowHidden}>{t('companyMap.graph.decide.showHidden')}</SecondaryButton>
         </div>
+      )}
+      {inEntries > 0 && (
+        <p className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-proposals-in-entries={inEntries}>
+          {t('companyMap.graph.decide.inEntries', { count: inEntries, number: formatNumber(inEntries) })}{' '}
+          <ShellLink href={entriesHref} className={LINK}>{t('companyMap.graph.decide.toEntries')}</ShellLink>
+        </p>
       )}
     </section>
   )

@@ -68,20 +68,21 @@ function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = f
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
 /** They are in the language of the page, and so is their direction, also where one begins with a name in other letters. */
-export function Sentences({ kind, of }: { kind: MapKind; of: readonly string[] }) {
+export function Sentences({ kind, of, isShort = false }: { kind: MapKind; of: readonly string[]; isShort?: boolean }) {
   if (of.length === 0) return null
-  const [first, ...others] = of
-  return !IN_LINES.has(kind) || others.length === 0 ? <p className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
+  // in short a thing is its places and nothing before them
+  const [first, others] = isShort && kind === 'thing' ? [null, of] : [of[0], of.slice(1)]
+  return !IN_LINES.has(kind) || of.length === 1 ? <p className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
     <div className="flex min-w-0 flex-col gap-1 text-label" data-entry-plain="">
-      <p className="wrap-anywhere">{first}</p>
+      {first !== null && <p className="wrap-anywhere">{first}</p>}
       <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">{others.map((one, index) => <li key={index} className="wrap-anywhere">{one}</li>)}</ul>
     </div>
   )
 }
 /** Only what the entry says in plain words, where its fields stand beside it. */
-export function PlainWords({ entry, calls, isShort, otherwise = null }: { entry: MapEntry; calls: Pick<MapCalls, 'get'>; /** For somebody who decides about many. */ isShort?: boolean; /** Stands there when it says too little for a sentence. */ otherwise?: ReactNode }) {
+export function PlainWords({ entry, calls, isShort = false, otherwise = null }: { entry: MapEntry; calls: Pick<MapCalls, 'get'>; /** For somebody who decides about many. */ isShort?: boolean; /** Stands there when it says too little for a sentence. */ otherwise?: ReactNode }) {
   const { sentences } = useSentences(entry, calls, isShort)
-  return sentences.length === 0 ? otherwise : <Sentences kind={entry.kind} of={sentences} />
+  return sentences.length === 0 ? otherwise : <Sentences kind={entry.kind} of={sentences} isShort={isShort} />
 }
 
 export interface EntryCardProps {

@@ -17,7 +17,7 @@ import { LINK } from '../../../studio/ontology/parts'
 import { COMPANY_WORDS } from '../../words'
 import type { GraphEditing } from '../edit/editing'
 import { nameOf, type Names, sourceWord } from '../words'
-import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, waits } from './proposals'
+import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, waits, waitsInEntries } from './proposals'
 import { FIRST_LINES, ProposalsCard, saidOf } from './ProposalsCard'
 import { ReadAhead } from './use-reads'
 
@@ -94,6 +94,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   useEffect(() => setGone((before) => { const left = [...before].filter((entry) => byKey.get(graphKey(entry)) === entry); return left.length === before.size ? before : new Set(left) }), [byKey])
   const isOn = deciding !== undefined && mayApprove
   const waiting = useMemo(() => (isOn ? entries.filter((entry) => isProposal(entry) && !gone.has(entry)) : []), [isOn, entries, gone])
+  const inEntries = useMemo(() => (isOn ? entries.filter(waitsInEntries).length : 0), [isOn, entries])
   const openEntry = open === null ? undefined : byKey.get(open)
   /** Those that the picture shows, in the order in which somebody comes to them, and first those that go with what is open. */
   const order = useMemo(() => inOrder(waiting.filter((entry) => shown.has(graphKey(entry))), entries), [waiting, shown, entries])
@@ -207,9 +208,9 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
         </MapWords.Provider>
       </Suspense>
     )),
-    listOf: (end) => isOn && (waiting.length > 0 || done !== null) && (
+    listOf: (end) => isOn && (waiting.length > 0 || inEntries > 0 || done !== null) && (
       <MapWords.Provider value={COMPANY_WORDS}><ProposalsCard
-        proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} ahead={ahead} shown={lines} onShown={setLines}
+        proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} inEntries={inEntries} entriesHref={deciding.entriesHref('state=open')} ahead={ahead} shown={lines} onShown={setLines}
         sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onLook={(entry) => look(entry, false)} onReject={(entry) => look(entry, true)}
         onTogether={() => setTogether({ entries: sure, lead: null })} done={said} end={end} headingRef={heading}
       /></MapWords.Provider>

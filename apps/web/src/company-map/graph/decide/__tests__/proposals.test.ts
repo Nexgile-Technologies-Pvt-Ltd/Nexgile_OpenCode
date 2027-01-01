@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import type { CompanyMapEntry } from '@nexgile/platform-client'
-import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, TOGETHER, waits } from '../proposals'
+import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, TOGETHER, waits, waitsInEntries } from '../proposals'
 import { ReadAhead } from '../use-reads'
 
 const entry = (key: string, more: Partial<GraphEntry> = {}): GraphEntry => { const [kind, id] = key.split('/') as [GraphEntry['kind'], string]; return { kind, id, title: id, state: 'draft', sources: [], ...more } }
@@ -18,6 +18,11 @@ describe('what waits', () => {
   test('a draft is a proposal. What is outdated or is to leave waits too, and is none', () => {
     const states = [entry('word/a'), entry('word/b', { state: 'tested' }), entry('word/c', { state: 'approved' }), entry('word/d', { state: 'outdated' }), entry('word/e', { state: 'approved', leaving: true })]
     expect(states.map((one) => [isProposal(one), waits(one)])).toEqual([[true, true], [true, true], [false, false], [false, true], [false, true]])
+  })
+  test('what waits and is no proposal is counted apart, so that the number at the top of the page is the sum of both', () => {
+    const all = [entry('word/a'), entry('word/c', { state: 'approved' }), entry('word/d', { state: 'outdated' }), entry('word/e', { state: 'approved', leaving: true }), entry('word/f', { state: 'approved', proposed: true }), entry('word/g', { leaving: true })]
+    expect(keys(all.filter(waitsInEntries))).toEqual(['word/d', 'word/e', 'word/f', 'word/g'])
+    expect(all.filter((one) => isProposal(one) && waitsInEntries(one))).toEqual([])
   })
 })
 

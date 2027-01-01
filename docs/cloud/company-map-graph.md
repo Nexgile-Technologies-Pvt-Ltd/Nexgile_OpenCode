@@ -165,7 +165,8 @@ When made-up keys of the same form would find a partner nearly as often, the pag
 ## Deciding on proposals
 
 Beside the graph stands how many proposals it shows, and about how many minutes they take. It counts what the picture shows: with a filter on *Sales* only the proposals of Sales. What
-waits outside of it is said below, with a button that shows it. Who may not approve sees what a proposal rests on, and no buttons.
+waits outside of it is said below, with a button that shows it. Approved entries that are to change or to go, and outdated ones, are no proposals: a line below says how many there are, and leads to them
+in the tab *Entries*. Who may not approve sees what a proposal rests on, and no buttons.
 
 Press a proposal, in the graph or in the list. Beside it stands:
 

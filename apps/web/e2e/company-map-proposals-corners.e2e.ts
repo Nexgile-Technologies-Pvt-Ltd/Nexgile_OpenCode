@@ -222,6 +222,17 @@ test('nothing waits, and one waits', async ({ page, org }) => {
   expect(await lines(page)).toEqual(['number/tickets'])
   await approveAll(page, org, ['number/tickets'])
   await expect(page.locator('[data-proposal-line]')).toHaveCount(0, { timeout: 30_000 })
+  // what waits and is no proposal is named, so that nobody looks for it here
+  const { revision } = await readEntry(page, org, 'number/tickets')
+  await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind: 'number', entryId: 'tickets' }, body: { decision: 'stop', revision, note: 'Nobody is sure any more.' } })
+  const elsewhere = page.locator('[data-proposals-in-entries]')
+  await expect(elsewhere).toContainText(say('inEntries_one', { number: '1' }), { timeout: 30_000 })
+  await expect(list(page).getByRole('heading')).toHaveText(say('none'))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'proposals-in-entries', false)
+  await elsewhere.getByRole('link').click()
+  await expect(page).toHaveURL(/\/map\/entries\?.*state=open/)
+  await expect(page.locator('[data-map-row="number/tickets"]')).toBeVisible()
 })
 
 test('a personal space: one person decides, and no word is about an organisation', async ({ browser, org }) => {
