@@ -1,115 +1,138 @@
 # The agent in other editors: `nexgile acp`
 
-Some people have worked in one editor for years and will not leave it. `nexgile acp` lets the Nexgile agent work inside
-those editors, through the **Agent Client Protocol** (ACP), an open protocol that several editors already speak. You
-get the same agent, the same chats, the same rights and the same audit trail as in the desktop app and in the terminal,
-without leaving the editor you know. Issue CLI-3 (#2372) built it, on top of the terminal program (CLI-1, #2370).
+Somebody who has worked in one editor for years does not have to leave it. `nexgile acp` brings the agent into the chat
+panel of that editor, through the **Agent Client Protocol** (ACP), an open protocol that several editors speak. It is
+the same agent with the same chats, rights, limits and audit log as in the desktop app and in the terminal. Issue CLI-3
+(#2372) built it, on top of the terminal program (CLI-1, #2370).
 
-- [What it is](#what-it-is) · [Which editors](#which-editors) · [Set it up](#set-it-up) · [What the agent can do there](#what-the-agent-can-do-there)
-- [What the protocol does not carry](#what-the-protocol-does-not-carry) · [For the one who runs it](#for-the-one-who-runs-it) · [How it is tested](#how-it-is-tested)
+- [Which editors](#which-editors) · [Set it up](#set-it-up) · [What you can do there](#what-you-can-do-there)
+- [What an editor cannot show](#what-an-editor-cannot-show) · [When something does not work](#when-something-does-not-work)
+- [For whoever looks after it](#for-whoever-looks-after-it) · [How it is tested](#how-it-is-tested)
 
-> **Where it was tried so far.** Against a made-up editor that follows the published schema strictly, in the tests of
-> `apps/terminal` (`test/acp.test.ts`), on Linux. A real editor (Zed, a JetBrains program) was **not** driven by hand
-> yet, and the steps below were written from each editor's own documentation, not from a run here. The screenshots and
-> the by-hand run with a real editor, a real account and the desktop app belong to #2294 and are marked _pending_ until
-> somebody does them. It stands behind the switch `cloud.terminal_program`, **off** by default
-> ([feature flags](../cloud/feature-flags.md)); when the switch is off, nothing below is offered and every other
-> command works as before.
-
-## What it is
-
-The [Agent Client Protocol](https://agentclientprotocol.com) is a small, open protocol: an editor (the *client*) and
-an agent (us) speak **newline-delimited JSON-RPC 2.0** over the agent's standard input and output. The editor starts
-`nexgile acp` as a child process, says `initialize`, opens a session, and sends the person's messages. We stream the
-work back — the agent's words, each step, a change as a difference the editor shows, a plan, a question for permission —
-and the editor draws it in its own chat panel.
-
-**Version.** We speak ACP **version 1** (the integer `protocolVersion: 1`). The protocol and the list of editors that
-use it are at:
-
-- The protocol and its schema: <https://agentclientprotocol.com> (schema: <https://agentclientprotocol.com/protocol/schema>).
-- The specification and the reference libraries: <https://github.com/zed-industries/agent-client-protocol>.
-
-Standard output carries only protocol messages; logs and errors go to standard error, so the editor never sees a log
-line where it expects a message.
+> **Where it was tried so far.** With the real program and the real engine, and an editor that the tests make up and
+> that refuses every message which is not in the published schema, on Linux. Nobody has used it from Zed, a JetBrains
+> program or Xcode yet: the steps below come from the guides of these editors. Doing it once by hand is on the list of
+> #2294. The cloud commands of the program are behind the switch `cloud.terminal_program`, which is **off** by default
+> ([feature flags](../cloud/feature-flags.md)).
 
 ## Which editors
 
-These editors speak ACP and can run any ACP agent, ours included. The exact menu wording changes between versions, so
-follow the editor's own "external agent" or "custom agent" help if the steps below have moved.
+Each editor starts a command and speaks the protocol with it. The words in its settings change with its versions; its own
+guide is the one that counts.
 
-| Editor | How it speaks ACP |
-|---|---|
-| **Zed** | Built in. Add an external agent that runs a command. |
-| **JetBrains** (IntelliJ, PyCharm, GoLand, …) | Through the editor's AI / external-agent setting, where the build supports it. |
-| **Neovim** | Through a plugin, such as one of the community ACP plugins. |
-| **Emacs, Visual Studio Code and others** | Through a community ACP client for that editor. |
+| Editor | Where a command is entered | Its guide |
+|---|---|---|
+| Zed | Agent Settings → External Agents → Add Agent → Add Custom Agent | [External agents](https://zed.dev/docs/ai/external-agents) |
+| JetBrains (IntelliJ IDEA, PyCharm, GoLand, …) with AI Assistant | AI Chat → ⋯ → Add Custom Agent, which opens `~/.jetbrains/acp.json`. Not for projects in WSL | [Agent Client Protocol](https://www.jetbrains.com/help/ai-assistant/acp.html) |
+| Xcode 27 or later | Settings → Intelligence → Agents → Add an Agent | [Coding intelligence](https://developer.apple.com/documentation/xcode/setting-up-coding-intelligence) |
+| Neovim, Emacs and others | a plugin for the protocol; the protocol keeps a [list of clients](https://agentclientprotocol.com/get-started/clients) | that of the plugin |
 
 ## Set it up
 
-The same in every editor: you point it at the command `nexgile acp` and, the first time, you sign in.
+1. [Install the terminal program](README.md#install-it) and set a model up with `nexgile login`. `nexgile doctor` says
+   whether everything is there.
+2. Enter the command in the editor. Give the full path when the editor does not find `nexgile`, which happens to
+   programs that were started from the dock or the menu of a desktop (`which nexgile` says it, on Windows
+   `where nexgile`).
 
-1. **Install the terminal program** and sign in once, so a model is set up. See [the terminal guide](README.md#install-it)
-   and [Keys and the sign-in](README.md#keys-and-the-sign-in). You can check it with `nexgile doctor`.
-2. **Tell the editor to run `nexgile acp`** as an external ACP agent. Give the full path to `nexgile` if it is not on
-   the editor's `PATH`.
-3. **Open a folder** and start a chat with the agent in the editor's own panel.
+   Zed, in its `settings.json`:
 
-The editor, not this guide, owns the screens for step 2, so the pictures live with the by-hand run in #2294 and are
-_pending_ until a real editor has been driven here.
+   ```json
+   {
+     "agent_servers": {
+       "Nexgile": { "type": "custom", "command": "nexgile", "args": ["acp"], "env": {} }
+     }
+   }
+   ```
 
-**Sign-in.** The protocol cannot sign you in for us. If no model is set up, `initialize` still answers, but the first
-prompt is refused with an `auth_required` error and one sentence: run `nexgile login` in a terminal (or set a provider
-key in the environment), then try again. The editor shows that sentence.
+   JetBrains, in `~/.jetbrains/acp.json`:
 
-## What the agent can do there
+   ```json
+   {
+     "agent_servers": {
+       "Nexgile": { "command": "nexgile", "args": ["acp"], "env": {} }
+     }
+   }
+   ```
 
-Everything the terminal agent does, carried into the editor:
+3. Open a folder, choose **Nexgile** in the chat panel, and write what should be done.
 
-- **Ask for a change and see the difference there.** Each step the agent takes is a *tool call* in the editor; a change
-  to a file is a *diff* (old text → new text) that the editor draws inline, so you read the change before it lands.
-- **Allow one command, refuse another.** When a step needs a yes, the editor shows **Allow**, **Allow and do not ask
-  again**, and **Reject**. Your answer goes straight to the same approval the desktop app uses.
-- **Plans.** When the agent proposes a plan, the editor shows it and asks whether to go ahead or keep planning.
-- **Modes, model and effort.** The editor can switch the permission mode (Plan, Ask first, Accept edits, Auto, Bypass),
-  the model, and the thinking effort, through the session's modes and options. The editor **cannot** raise the mode
-  above what your organisation allows — the engine holds that line, the same as everywhere else.
-- **Stop.** Cancelling in the editor stops the turn at once.
-- **Load a session again.** A session opened in the editor can be opened again later — in the editor, in the terminal,
-  or in the desktop app — because all three use the same engine and the same files.
-- **Files you are editing.** A path you send as a mention (or a file the editor attaches) is read the same way as on
-  the screen.
+Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each chat with reading only, `--model`,
+`--effort` and `--max-cost` work as in the terminal ([all options](README.md)).
 
-## What the protocol does not carry
+## What you can do there
 
-ACP version 1 carries text, changes, steps, plans and permission. A few things our agent makes have no place in it yet:
-a **creation** (an artifact), a **film** (a recording) and a **workstream**. Rather than show half of one, the agent
-sends a **link** that opens it in the Nexgile app or on the web, so you lose nothing — you open the real thing in one
-click.
+- **Work on a text that you have not saved.** Where the editor lets an agent read and write its files, the agent sees a
+  file as it stands in the editor. Before it changes that file the editor saves it, and then it gets the new text. What
+  you typed is never written over: if you and a command of the agent changed the same file, yours stays and the agent is
+  told.
+- **See each step** with what was read, run or found, and each **change as a difference** of the whole file.
+- **Allow one command and refuse another.** The question shows the whole command or the whole change. *Always* covers
+  what the question says and nothing else, as in the app.
+- **Answer questions.** Where the editor shows forms, the questions of the agent and of a source are a form. Elsewhere a
+  choice comes as buttons, and what needs words is asked in the chat: what you write next is the answer.
+- **Read a plan and decide.** Yes goes on with it. No asks what should change, and your next message says it.
+- **Send pictures, files and parts of files** with the `@` of the editor.
+- **Use our commands.** Type `/` for the list: the commands of the terminal, your skills and your own commands. What the
+  editor does itself (a new chat, the model, the mode, the list of chats, copying) is left to it.
+- **Choose the mode, the model and the effort** in the editor's own lists. A mode that your organisation does not allow is
+  refused, and the editor goes back to the one that holds.
+- **Stop** the work at any time.
+- **Go on elsewhere.** The chats of the editor, the desktop app and the terminal are the same. What you began in the
+  editor is in the app's list afterwards, `nexgile resume` opens it in a terminal, and the editor lists and opens chats
+  that began elsewhere. Two of them may look at one chat at the same time: a question that was answered in one goes away
+  in the other.
 
-A question that is not a permission question, a form, a hook's confirmation and a source sign-in also have no baseline
-place in ACP version 1. The agent does not invent a shape the editor would misread; it leaves them out and, where one
-blocks the work (a sign-in), says so in words.
+When you close the editor, its work ends with it, a command that runs too. The chat stays, and you go on when you like.
+A chat in which nobody wrote anything is not kept.
 
-## For the one who runs it
+## What an editor cannot show
 
-- **Transport.** `nexgile acp` reads JSON-RPC 2.0 messages, one per line, from standard input, and writes them, one per
-  line, to standard output. Nothing else goes to standard output. Logs go to standard error.
-- **No new door.** `acp` drives the same engine as `nexgile -p`, over the same RPC channel (`terminalProgram:shell`). It
-  adds no new RPC channel and no new platform route, so it inherits every limit, right and the audit log unchanged, and
-  the cloud switch `cloud.terminal_program` gates it exactly as it gates the rest of the terminal program: with the
-  switch off, the cloud routes answer `403 feature_disabled`.
-- **Trust.** As with `nexgile -p`, a folder stays untrusted (hooks and sources off) unless it was trusted before, or the
-  editor sets the environment variable `NEXGILE_ACP_TRUST=1`.
-- **Older protocol.** A client that asks for a version below 1 is answered at version 1; a client that cannot speak 1
-  cannot use the agent.
+The protocol carries texts, differences, pictures, steps, lists and questions. For what has no place in it, the agent
+sends a **link** that opens the thing in the Nexgile app: a creation (an artifact), a film of a browser, a chat that the
+agent began beside this one.
+
+**Keys are never asked for in an editor**, because the protocol would carry them in plain text through a program that is not
+ours. When a source needs a key, the agent says which one, and where to type it: in the app, or with
+`nexgile resume <chat>` in a terminal. A sign-in at a source opens its page in your browser.
+
+Servers (MCP) that you entered for agents in the editor's own settings are not used yet. Enter them in the app or with
+`nexgile mcp add` ([commands](README.md)).
+
+## When something does not work
+
+| What you see | What to do |
+|---|---|
+| "No AI model is set up …" | `nexgile login` in a terminal, then send the message again. The editor does not need a restart |
+| The editor says that the agent ended, or cannot find it | The full path of `nexgile` as `command`; on Windows also try the path of `nexgile.exe` |
+| The agent asks whether you trust the folder | Yes lets it use what the folder itself brings: hooks, servers, instructions. No works without them |
+| A mode jumps back | Your organisation does not allow it |
+| Something else | `/doctor` in the chat. The editor keeps what the program says: in Zed `dev: open acp logs`, in JetBrains ⋯ → Get ACP Logs |
+
+## For whoever looks after it
+
+- **Version.** Version **1** of the protocol ([overview](https://agentclientprotocol.com/protocol/v1/overview),
+  [schema](https://agentclientprotocol.com/protocol/v1/schema), [source](https://github.com/agentclientprotocol/agent-client-protocol)).
+  An editor that asks for another version is answered with 1, and decides itself.
+- **Transport.** JSON-RPC 2.0, one message a line, over the standard input and output. Nothing else goes to the standard
+  output. Words for the log go to the error output and hold nothing that a person wrote.
+- **Methods.** `initialize`, `authenticate`, `session/new`, `load`, `resume`, `list`, `close`, `set_title`, `prompt`,
+  `cancel`, `set_mode`, `set_config_option`, and `$/cancel_request` in both directions. Asked of the editor, and only
+  where it says that it can: `session/request_permission`, `elicitation/create`, `fs/read_text_file`,
+  `fs/write_text_file`.
+- **One folder for a chat.** More folders, or instructions of the editor for the agent, are refused with a sentence.
+- **No new door.** The program uses the same engine over the same channels as the terminal. Rights, approvals, limits,
+  rules of the organisation and the audit log are held in the engine, so an editor that answers wrongly changes nothing:
+  an answer that is not one of those offered counts as no, and an editor cannot raise a mode over what is allowed.
+- **Trust.** The question about a folder comes with the first message. The option `--trust` or `NEXGILE_ACP_TRUST=1` in the
+  environment answers it with yes, for computers without a person.
 
 ## How it is tested
 
-- **Unit and end-to-end** (`apps/terminal/test/acp.test.ts`): the JSON-RPC peer; the bridge that turns one chat's turns
-  and asks into protocol updates; and the whole agent driven against a made-up engine through a made-up editor — a turn
-  with a step and its words, the permission round-trip to the engine, cancel, the modes, and the refusal when no model
-  is set up.
-- **By hand, with a real editor** (#2294, _pending_): drive Zed and a JetBrains program, open the same session in the
-  desktop app afterwards, and pull the repository's clock out at random to prove nothing is lost and nothing happens
-  twice.
+- `apps/terminal/test/acp.test.ts`: the program against a made-up engine and the strict editor
+  (`test/support/acp/editor.ts`), which checks each message in both directions against the published schema
+  (`test/support/acp/schema.json`), refuses fields that the schema does not know, and refuses what the protocol forbids
+  in words, such as a question that the editor did not say it can show.
+- `apps/terminal/test/e2e/acp.e2e.ts`: the program and the engine as they are, with a made-up model: a text that is not
+  saved, questions, a stop, an editor that is closed in the middle of a command, two chats, no model.
+- By hand, in real editors: #2294.

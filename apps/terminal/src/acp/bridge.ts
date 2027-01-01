@@ -1,225 +1,303 @@
 /**
- * Turns one chat (`chat/chat.ts`) into the Agent Client Protocol a client listens for: the agent's words and thoughts as
- * `agent_message_chunk` / `agent_thought_chunk`, each step as a `tool_call` with its changes as a diff, a plan as a
- * `plan`, and a step that waits for a yes as `session/request_permission`. It holds what it has already told, so each
- * change of the chat sends only what is new. It shows nothing and keeps no screen (`docs/terminal/acp.md`).
+ * What happens in a chat, told to an editor: words as they are written, thoughts, every step with its change, the list of what is to do, and
+ * what was chosen. It remembers what it told, so each look at the chat sends only what is new (`docs/terminal/acp.md`).
  */
-import type { Message } from '@nexgile/core/types'
-import type { ActivityItem } from '@nexgile/ui/chat/TurnCard'
-import type { AssistantTurn, Turn } from '@nexgile/ui/chat/turn-utils'
-import { filePathOf, stepKind, type StepKind } from '@nexgile/ui/chat/work-log-summary'
-import type { Ask, Chat } from '../chat/chat'
-import type { Peer } from './json-rpc'
-import type {
-  ContentBlock, PermissionOption, PlanEntry, RequestPermissionResult, SessionUpdate, ToolCallContent, ToolCallLocation, ToolKind, ToolStatus,
-} from './protocol'
+import type { Message, PermissionRequest } from '@nexgile/core/types'
+import { answeredQuestions } from '@nexgile/ui/chat/answered-questions'
+import type { ActivityItem, AssistantTurn, Turn } from '@nexgile/ui/chat/turn-utils'
+import { describeStep, filePathOf, replayEdit, stepKind, type StepKind } from '@nexgile/ui/chat/work-log-summary'
+import { resolve } from 'node:path'
+import { turnLines } from '../screen/conversation'
+import { partsOf } from '../screen/diff'
+import { readSmall } from '../screen/read-small'
+import { clean, plain, type Line } from '../screen/text'
+import { asWritten } from '../talk/files'
+import type { Card, Notice, Talk } from '../talk/talk'
+import { CELLS } from '../talk/written'
+import { linksOf } from './links'
+import { escaped, fenced } from './markdown'
+import type { PlanEntry, SessionUpdate, TextUpdate, ToolCallUpdate, ToolContent, ToolKind, ToolStatus } from './protocol'
 
-const KIND: Record<StepKind, ToolKind> = {
-  read: 'read', edit: 'edit', write: 'edit', changed: 'edit', command: 'execute',
-  search: 'search', list: 'search', webSearch: 'fetch', fetch: 'fetch', subtask: 'other', todo: 'other', other: 'other',
+const KINDS: Record<StepKind, ToolKind> = {
+  read: 'read', edit: 'edit', write: 'edit', changed: 'edit', command: 'execute', search: 'search', list: 'search', webSearch: 'fetch', fetch: 'fetch', subtask: 'think', todo: 'think', other: 'other',
+}
+const STATES: Record<ActivityItem['status'], ToolStatus> = { pending: 'pending', running: 'in_progress', backgrounded: 'in_progress', completed: 'completed', error: 'failed' }
+
+/** What a step wrote, beyond which only its end is shown: there stands how it went */
+const MOST_OUTPUT = 30_000
+/** A file beyond this is shown with the lines that changed, and not whole */
+const MOST_FILE = 400_000
+/** How long the end of a turn waits for the text that a file had before */
+const LOOKS_UP_WITHIN_MS = 3_000
+
+export const kindOf = (toolName: string | undefined): ToolKind => KINDS[stepKind(toolName)]
+export const textContent = (text: string): ToolContent => ({ type: 'content', content: { type: 'text', text } })
+export const textOf = (lines: Line[]): string => lines.map(plain).join('\n')
+
+export interface BridgePlace {
+  talk: Talk
+  send(update: SessionUpdate): void
+  /** The editor shows what is said in between by itself */
+  hasNotices: boolean
 }
 
-const STATUS: Record<ActivityItem['status'], ToolStatus> = {
-  pending: 'pending', running: 'in_progress', completed: 'completed', error: 'failed', backgrounded: 'in_progress',
-}
+export class Bridge {
+  private readonly texts = new Map<string, { text: string; version: number }>()
+  private readonly steps = new Map<string, string>()
+  private readonly cards = new Map<Card, string>()
+  private notice: Notice | null = null
+  /** A text that follows another one of its kind begins on a line of its own, also where the editor joins them */
+  private last: { kind: TextUpdate; id: string } | null = null
+  private told = { plan: '', usage: '', title: '' }
+  private failure: { id: string; words: string } | null = null
+  private readonly lookups = new Set<Promise<void>>()
+  private isReplaying = false
 
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
+  constructor(private readonly place: BridgePlace) {}
 
-/** The changes a step makes, as diffs the editor shows (write, edit, multiedit); empty when it is no change to a file. */
-function diffsOf(activity: ActivityItem): ToolCallContent[] {
-  const input = activity.toolInput ?? {}
-  const path = filePathOf(activity)
-  if (!path) return []
-  const out: ToolCallContent[] = []
-  const content = text(input.content)
-  if (content !== undefined) out.push({ type: 'diff', path, oldText: null, newText: content })
-  const old = text(input.old_string)
-  const now = text(input.new_string)
-  if (old !== undefined || now !== undefined) out.push({ type: 'diff', path, oldText: old ?? '', newText: now ?? '' })
-  for (const edit of Array.isArray(input.edits) ? input.edits : []) {
-    const one = edit as { old_string?: unknown; new_string?: unknown }
-    out.push({ type: 'diff', path, oldText: text(one.old_string) ?? '', newText: text(one.new_string) ?? '' })
-  }
-  return out
-}
-
-function locationsOf(activity: ActivityItem): ToolCallLocation[] {
-  const path = filePathOf(activity)
-  return path ? [{ path }] : []
-}
-
-function planEntries(message: Message): PlanEntry[] {
-  // A plan message carries its content as markdown; each "- [ ] …" line is one entry, the rest is one entry of prose.
-  const lines = (message.content ?? '').split('\n')
-  const entries: PlanEntry[] = []
-  for (const line of lines) {
-    const item = /^\s*[-*]\s*\[( |x|X)\]\s*(.+)$/.exec(line)
-    if (item) entries.push({ content: item[2]!.trim(), priority: 'medium', status: item[1] === ' ' ? 'pending' : 'completed' })
-    else if (/^\s*[-*]\s+(.+)$/.test(line)) entries.push({ content: line.replace(/^\s*[-*]\s+/, '').trim(), priority: 'medium', status: 'pending' })
-  }
-  if (!entries.length && (message.content ?? '').trim()) entries.push({ content: (message.content ?? '').trim(), priority: 'medium', status: 'pending' })
-  return entries
-}
-
-/** What the bridge has already told the client about one step, so it sends a `tool_call_update` only when it changed. */
-interface Told { status: ToolStatus; content: string }
-
-export interface BridgeOptions {
-  /** Where to send unsupported content (films, creations, workstreams): a link that opens our app or a web page. */
-  appUrl(sessionId: string): string | undefined
-}
-
-export class SessionBridge {
-  private readonly steps = new Map<string, Told>()
-  private readonly answers = new Map<string, number>()
-  private lastPlan = ''
-  /** Permission and plan asks that a request is already out for. */
-  private readonly asking = new Set<string>()
-
-  constructor(
-    private readonly peer: Peer,
-    private readonly sessionId: string,
-    private readonly chat: Chat,
-    private readonly options: BridgeOptions = { appUrl: () => undefined },
-  ) {}
+  private get folder(): string { return this.place.talk.folder }
 
   private send(update: SessionUpdate): void {
-    this.peer.notify('session/update', { sessionId: this.sessionId, update })
+    if (!('messageId' in update) && update.sessionUpdate !== 'usage_update' && update.sessionUpdate !== 'session_info_update') this.last = null
+    this.place.send(update)
   }
 
-  /** Reads every turn again and sends what is new since the last read; then looks at what waits for a yes. */
+  /** Tells what is there already, from its beginning. */
+  replay(): void {
+    this.isReplaying = true
+    try { this.sync() } finally { this.isReplaying = false }
+  }
+
+  /** What is there already is known to the editor, or not wanted (`session/resume`). */
+  skip(): void {
+    const { send } = this.place
+    this.place.send = () => {}
+    try { this.replay() } finally { this.place.send = send }
+    this.told = { plan: this.told.plan, usage: '', title: '' }
+    // What the program said on the way is no part of the chat
+    this.notice = null
+    this.cards.clear()
+  }
+
   sync(): void {
-    for (const turn of this.chat.turns) if (turn.type === 'assistant') this.syncAssistant(turn)
-    this.syncAsks()
-  }
-
-  private syncAssistant(turn: AssistantTurn): void {
-    for (const activity of turn.activities) {
-      if (activity.parentId) continue // a helper's step is part of its parent
-      if (activity.type === 'tool') this.syncTool(activity)
-      else if (activity.type === 'plan' && activity.content) this.syncPlan(activity.content)
-      else if ((activity.type === 'thinking' || activity.type === 'intermediate') && activity.content?.trim()) this.syncThought(activity)
-    }
-    const { response } = turn
-    if (response?.text && !response.isStreaming) {
-      const key = response.messageId ?? `${turn.turnId}:answer`
-      const already = this.answers.get(key) ?? 0
-      if (response.text.length > already) {
-        this.answers.set(key, response.text.length)
-        this.send({ sessionUpdate: 'agent_message_chunk', ...(response.messageId ? { messageId: response.messageId } : {}), content: { type: 'text', text: response.text.slice(already) } })
+    const { talk } = this.place
+    const { chat } = talk
+    if (chat) {
+      const { turns } = chat
+      turns.forEach((turn, i) => { this.turn(turn, i === turns.length - 1) })
+      this.usage()
+      const { name, lastMessageAt } = chat.session
+      if (name && name !== this.told.title) {
+        this.told.title = name
+        this.send({ sessionUpdate: 'session_info_update', title: clean(name), ...(lastMessageAt ? { updatedAt: new Date(lastMessageAt).toISOString() } : {}) })
       }
     }
-  }
-
-  private syncThought(activity: ActivityItem): void {
-    const key = `think:${activity.id}`
-    const already = this.answers.get(key) ?? 0
-    const whole = activity.content!.trim()
-    if (whole.length > already) {
-      this.answers.set(key, whole.length)
-      this.send({ sessionUpdate: 'agent_thought_chunk', messageId: activity.id, content: { type: 'text', text: whole.slice(already) } })
+    for (const card of talk.cards) {
+      const text = textOf(card.lines(CELLS)).trim()
+      if (!text || this.cards.get(card) === text) continue
+      this.cards.set(card, text)
+      this.say(fenced(text))
     }
+    if (talk.notice && talk.notice !== this.notice) this.tellNotice(talk.notice)
+    this.notice = talk.notice
   }
 
-  private syncTool(activity: ActivityItem): void {
-    const status = STATUS[activity.status]
-    const diffs = diffsOf(activity)
-    const content: ToolCallContent[] = diffs.length ? diffs
-      : activity.content?.trim() ? [{ type: 'content', content: { type: 'text', text: activity.content.trim() } }]
-        : activity.error?.trim() ? [{ type: 'content', content: { type: 'text', text: activity.error.trim() } }] : []
-    const signature = `${status}:${content.length}:${activity.error ?? ''}:${activity.content?.length ?? 0}`
-    const told = this.steps.get(activity.id)
-    if (!told) {
-      this.steps.set(activity.id, { status, content: signature })
-      this.send({
-        sessionUpdate: 'tool_call', toolCallId: activity.id, title: activity.intent || activity.displayName || activity.toolName || 'Step',
-        ...(activity.toolName ? { name: activity.toolName } : {}), kind: KIND[stepKind(activity.toolName)], status,
-        ...(content.length ? { content } : {}), ...(locationsOf(activity).length ? { locations: locationsOf(activity) } : {}),
-        ...(activity.toolInput ? { rawInput: activity.toolInput } : {}),
-      })
-    } else if (told.content !== signature) {
-      this.steps.set(activity.id, { status, content: signature })
-      this.send({ sessionUpdate: 'tool_call_update', toolCallId: activity.id, status, ...(content.length ? { content } : {}) })
+  /** Words of the program itself. */
+  say(markdown: string): void {
+    this.text(`nexgile-${crypto.randomUUID()}`, markdown, 'agent_message_chunk')
+  }
+
+  private tellNotice({ text, tone }: Notice): void {
+    const words = clean(text).trim()
+    if (!words) return
+    if (this.place.hasNotices) this.send({ sessionUpdate: 'notice', severity: tone === 'bad' ? 'error' : tone === 'warn' ? 'warning' : 'info', title: words })
+    else this.say(escaped(words))
+  }
+
+  /** Waits until the changes that were looked up are told. */
+  async settled(): Promise<void> {
+    while (this.lookups.size) await Promise.all(this.lookups)
+  }
+
+  /** The failure that the turn ended with, once: it is the answer to the prompt. Any other one is told where it stands. */
+  takeFailure(): string | null {
+    const { failure } = this
+    this.failure = null
+    if (failure) this.texts.set(failure.id, { text: failure.words, version: 0 })
+    return failure?.words ?? null
+  }
+
+  private text(id: string, whole: string, kind: TextUpdate): void {
+    const before = this.texts.get(id)
+    if (before?.text === whole || (!before && !whole.trim())) return
+    // At its end a text loses the empty lines that it was written with
+    if (before && before.text.trimEnd() === whole.trimEnd()) return
+    const isGrown = !!before && whole.startsWith(before.text)
+    const version = before && !isGrown ? before.version + 1 : before?.version ?? 0
+    this.texts.set(id, { text: whole, version })
+    const messageId = version ? `${id}-${version}` : id
+    const gap = this.last?.kind === kind && this.last.id !== messageId ? '\n\n' : ''
+    this.last = { kind, id: messageId }
+    this.place.send({ sessionUpdate: kind, messageId, content: { type: 'text', text: gap + (isGrown ? whole.slice(before.text.length) : whole) } })
+  }
+
+  private turn(turn: Turn, isLast: boolean): void {
+    if (turn.type === 'assistant') return this.assistant(turn)
+    const { message } = turn
+    if (turn.type === 'user') return this.user(message)
+    const words = textOf(turnLines(turn, { cells: CELLS, isUnfolded: true, folder: this.folder, readFile: readSmall })).trim()
+    if (turn.type === 'auth-request') return this.text(`${message.id}:${message.authStatus ?? ''}`, escaped(words), 'agent_message_chunk')
+    if (message.role === 'error' && isLast && !this.isReplaying && !this.texts.has(message.id)) {
+      this.failure = { id: message.id, words }
+      return
     }
+    if (this.failure?.id === message.id) this.failure = null
+    this.text(message.id, escaped(words), 'agent_message_chunk')
   }
 
-  private syncPlan(content: string): void {
-    if (content === this.lastPlan) return
-    this.lastPlan = content
-    const entries = planEntries({ content } as Message)
-    if (entries.length) this.send({ sessionUpdate: 'plan', entries })
+  private user(message: Message): void {
+    // The editor shows what was written in it
+    if (this.place.talk.chat?.isOwn(message) || message.isPending) return
+    const files = (message.attachments ?? []).map((file) => `\n[${clean(file.name)}]`).join('')
+    this.text(message.sentAs ?? message.id, `${clean(asWritten(message.shownAs ?? message.content)).trimEnd()}${files}`, 'user_message_chunk')
   }
 
-  /** A step or a plan that waits for a yes becomes one `session/request_permission`; its answer is given to the chat. */
-  private syncAsks(): void {
-    for (const ask of this.chat.asks) {
-      if (this.asking.has(ask.id)) continue
-      if (ask.kind === 'permission') { this.asking.add(ask.id); void this.askPermission(ask) }
-      else if (ask.kind === 'plan') { this.asking.add(ask.id); void this.askPlan(ask) }
-      // question, form, hook and sign-in have no baseline place in ACP v1; they are listed in docs/terminal/acp.md as not carried.
+  private assistant(turn: AssistantTurn): void {
+    for (const step of turn.activities) {
+      switch (step.type) {
+        case 'tool': this.step(step); break
+        case 'thinking': this.text(step.id, step.content ?? '', 'agent_thought_chunk'); break
+        case 'status': this.text(step.id, escaped(clean(step.content ?? '')), 'agent_thought_chunk'); break
+        // What a helper says belongs to its step
+        default: this.text(step.messageId ?? step.id, step.content ?? '', step.parentId ? 'agent_thought_chunk' : 'agent_message_chunk')
+      }
     }
+    if (turn.todos) this.plan(turn.todos.map((todo) => ({ content: clean(todo.content), priority: 'medium', status: todo.status === 'interrupted' ? 'pending' : todo.status })))
+    if (turn.response) this.text(turn.response.messageId ?? `${turn.turnId}:answer`, turn.response.text, 'agent_message_chunk')
   }
 
-  private async askPermission(ask: Extract<Ask, { kind: 'permission' }>): Promise<void> {
-    const request = ask.request
-    const canRemember = (request as { canRemember?: boolean; alwaysAsk?: unknown }).canRemember !== false && !(request as { alwaysAsk?: unknown }).alwaysAsk
-    const options: PermissionOption[] = [
-      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
-      ...(canRemember ? [{ optionId: 'allow_always', name: 'Allow and do not ask again', kind: 'allow_always' as const }] : []),
-      { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
-    ]
-    const title = describe(request)
-    try {
-      const result = await this.peer.request<RequestPermissionResult>('session/request_permission', {
-        sessionId: this.sessionId, toolCall: { toolCallId: (request as { toolUseId?: string }).toolUseId ?? ask.id, title }, options,
-      })
-      const chosen = result.outcome.outcome === 'selected' ? result.outcome.optionId : 'reject'
-      if (chosen === 'allow') await this.chat.allow(ask.id, true)
-      else if (chosen === 'allow_always') await this.chat.allow(ask.id, true, true)
-      else await this.chat.allow(ask.id, false)
-    } catch {
-      await this.chat.allow(ask.id, false).catch(() => {})
+  private plan(entries: PlanEntry[]): void {
+    const sign = JSON.stringify(entries)
+    if (sign === this.told.plan) return
+    this.told.plan = sign
+    this.send({ sessionUpdate: 'plan', entries })
+  }
+
+  private usage(): void {
+    const session = this.place.talk.chat?.session
+    const used = session?.tokenUsage?.contextUsage?.usedTokens ?? session?.tokenUsage?.contextTokens
+    const size = session?.tokenUsage?.contextUsage?.limitTokens ?? session?.tokenUsage?.contextWindow
+    if (!session?.tokenUsage || !used || !size) return
+    const amount = session.tokenUsage.costUsd
+    const sign = `${used}/${size}/${amount}`
+    if (sign === this.told.usage) return
+    this.told.usage = sign
+    this.send({ sessionUpdate: 'usage_update', used, size, ...(amount ? { cost: { amount, currency: 'USD' } } : {}) })
+  }
+
+  // ---- steps ----
+
+  /** The step that a question is about, as the editor knows it. */
+  stepOf(request: PermissionRequest): ActivityItem | undefined {
+    const same = (one: unknown, other: unknown) => typeof one === 'string' && typeof other === 'string' && one.trim() === other.trim()
+    const open = this.place.talk.chat?.turns.flatMap((turn) => (turn.type === 'assistant' ? turn.activities : []))
+      .filter((step) => step.type === 'tool' && (step.status === 'running' || step.status === 'pending') && step.toolName?.toLowerCase() === request.toolName.toLowerCase()) ?? []
+    return open.findLast((step) => {
+      const path = filePathOf(step)
+      if (request.change && request.command) return !!path && resolve(this.folder, path) === resolve(this.folder, request.command)
+      if (request.command && request.command !== request.toolName && step.toolInput?.command !== undefined) return same(step.toolInput.command, request.command)
+      return true
+    })
+  }
+
+  /** The editor shows something else in its place now: with the next look it is told anew. */
+  forget(step: ActivityItem): void {
+    const id = idOf(step)
+    if (this.steps.has(id)) this.steps.set(id, '')
+  }
+
+  private step(step: ActivityItem): void {
+    const id = idOf(step)
+    const title = this.title(step)
+    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0].join('|')
+    const before = this.steps.get(id)
+    if (before === sign) return
+    this.steps.set(id, sign)
+    const told: ToolCallUpdate & { title: string } = {
+      toolCallId: id, title, kind: kindOf(step.toolName), status: STATES[step.status], content: this.content(step),
+      ...(step.toolName ? { name: step.toolName } : {}), ...this.locations(step), ...(step.toolInput ? { rawInput: step.toolInput } : {}),
     }
-    // The id stays in `asking` until `reset()` (the turn ends): the chat's own event removes the ask, but until it
-    // arrives the ask lingers in `chat.asks`, and a `sync()` in that window must not ask a second time.
+    this.send(before === undefined ? { sessionUpdate: 'tool_call', ...told } : { sessionUpdate: 'tool_call_update', ...told })
+    if (step.status === 'completed' && !this.isReplaying && isChange(step)) this.lookUp(step, id)
   }
 
-  private async askPlan(ask: Extract<Ask, { kind: 'plan' }>): Promise<void> {
-    const options: PermissionOption[] = [
-      { optionId: 'proceed', name: 'Proceed with the plan', kind: 'allow_once' },
-      { optionId: 'keep', name: 'Keep planning', kind: 'reject_once' },
-    ]
-    try {
-      const result = await this.peer.request<RequestPermissionResult>('session/request_permission', {
-        sessionId: this.sessionId, toolCall: { toolCallId: ask.id, title: 'Proceed with the plan?', kind: 'switch_mode' }, options,
-      })
-      const proceed = result.outcome.outcome === 'selected' && result.outcome.optionId === 'proceed'
-      if (proceed) {
-        if (ask.isPlanExit) await this.chat.command({ type: 'planExitChoice', messageId: ask.id, choice: 'implement' })
-        else {
-          if (this.chat.session.permissionMode === 'safe') await this.chat.command({ type: 'setPermissionMode', mode: 'guarded' })
-          await this.chat.send('The plan is approved. Please carry it out.')
-        }
-      } else this.chat.leavePlan(ask.id)
-    } catch {
-      this.chat.leavePlan(ask.id)
+  private title(step: ActivityItem): string {
+    const command = commandOf(step)
+    const words = clean(command === null ? describeStep(step).text : command).trim()
+    const [first = ''] = words.split('\n')
+    return `${step.parentId ? '↳ ' : ''}${first.slice(0, 300)}${first.length < words.length ? ' …' : ''}`
+  }
+
+  private locations(step: ActivityItem): Pick<ToolCallUpdate, 'locations'> {
+    const path = filePathOf(step)
+    if (!path) return {}
+    const { offset } = step.toolInput ?? {}
+    const line = typeof offset === 'number' && offset > 0 ? Math.trunc(offset) : undefined
+    return { locations: [{ path: resolve(this.folder, path), ...(line ? { line } : {}) }] }
+  }
+
+  private content(step: ActivityItem): ToolContent[] {
+    const command = commandOf(step)
+    const whole = command?.trim().includes('\n') ? [textContent(fenced(clean(command.trim()), 'sh'))] : []
+    if (step.status === 'error') {
+      const why = clean(step.error || step.content || '').trim()
+      return [...whole, ...(why ? [textContent(fenced(shortened(why)))] : [])]
     }
-    // Kept in `asking` until `reset()`, as in `askPermission`: no second ask while the answered plan lingers.
+    if (isChange(step)) return this.change(step)
+    const answers = answeredQuestions(step)
+    if (answers?.length) return [textContent(answers.map((one) => `**${escaped(clean(one.question))}**\n${escaped(clean(one.answer))}`).join('\n\n'))]
+    const kind = stepKind(step.toolName)
+    const output = clean(step.content ?? '').trim()
+    const links = linksOf(step, { workspaceId: this.place.talk.workspaceId, chatId: this.place.talk.chat?.id ?? '' }).map((content): ToolContent => ({ type: 'content', content }))
+    // The editor has the file itself
+    if (!output || kind === 'read' || kind === 'todo') return [...whole, ...links]
+    return [...whole, textContent(kind === 'subtask' ? output : fenced(shortened(output))), ...links]
   }
 
-  /** A turn is ending or was cancelled: nothing waits for an answer any more. */
-  reset(): void {
-    this.asking.clear()
+  /** The changed lines as the step names them. */
+  private change(step: ActivityItem): ToolContent[] {
+    const path = resolve(this.folder, filePathOf(step)!)
+    const isWritten = typeof step.toolInput?.content === 'string'
+    // Before it is written, what stands there is what it takes the place of
+    const before = isWritten && step.status !== 'completed' ? readSmall(path) : null
+    return partsOf(step.toolInput, step.status === 'completed' ? readSmall(path) : null).map((part) => ({ type: 'diff', path, oldText: isWritten ? before : part.before, newText: part.after }))
+  }
+
+  /** The whole file before and after, as the protocol wants it: an editor then has the right numbers of the lines, and what stood there before. */
+  private lookUp(step: ActivityItem, id: string): void {
+    const { chat, api } = this.place.talk
+    if (!chat || !step.toolUseId) return
+    const look = async () => {
+      const review = await api.getTurnReview(chat.id, [step.toolUseId!])
+      const file = review.files[0]
+      if (!file?.reviewable) return
+      const oldText = file.baselineExisted ? file.baselineContent : null
+      const newText = typeof step.toolInput?.content === 'string' ? step.toolInput.content : replayEdit(file.baselineContent, step.toolInput)
+      if (newText === null || newText.length + (oldText?.length ?? 0) > MOST_FILE) return
+      this.place.send({ sessionUpdate: 'tool_call_update', toolCallId: id, content: [{ type: 'diff', path: file.filePath, oldText, newText }] })
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Without it the changed lines are there already
+    const lookup = Promise.race([look().catch(() => {}), new Promise<void>((done) => { timer = setTimeout(done, LOOKS_UP_WITHIN_MS) })]).finally(() => { clearTimeout(timer); this.lookups.delete(lookup) })
+    this.lookups.add(lookup)
   }
 }
 
-/** Unsupported content (films, creations, a workstream) goes to the client as a link, not as a half-shown thing. */
-export function unsupportedLink(name: string, url: string): ContentBlock {
-  return { type: 'resource_link', name, uri: url, description: 'Open this in the Nexgile app or on the web.' }
-}
+export const idOf = (step: ActivityItem): string => step.toolUseId ?? step.id
 
-function describe(request: { toolName?: string; command?: string; description?: string }): string {
-  if (request.description) return request.description
-  if (request.command && request.command !== request.toolName) return request.command
-  return request.toolName ? `Allow ${request.toolName}?` : 'Allow this step?'
+const isChange = (step: ActivityItem): boolean => ['edit', 'write'].includes(stepKind(step.toolName)) && !!filePathOf(step)
+const commandOf = (step: ActivityItem): string | null => (stepKind(step.toolName) === 'command' && typeof step.toolInput?.command === 'string' ? step.toolInput.command : null)
+
+function shortened(text: string): string {
+  return text.length <= MOST_OUTPUT ? text : `… ${(text.length - MOST_OUTPUT).toLocaleString('en')} signs before\n${text.slice(-MOST_OUTPUT)}`
 }

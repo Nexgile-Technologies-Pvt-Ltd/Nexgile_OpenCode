@@ -20,6 +20,8 @@ export class MadeUpEngine {
   /** What a test wants to be answered differently */
   answers: Answers = {}
   opened: Promise<void> = Promise.resolve()
+  /** What the program does for the engine, by the name that the engine calls it with */
+  readonly services = new Map<string, (...args: unknown[]) => unknown>()
 
   constructor() {
     const standard: Answers = {
@@ -54,7 +56,8 @@ export class MadeUpEngine {
       get: (_target, name: string) => (...args: never[]) => {
         if (!name.startsWith('on')) this.calls.push({ name, args })
         const answer = this.answers[name] ?? standard[name]
-        return answer ? answer(...args) : Promise.resolve(undefined)
+        // Whoever listens gets a way to stop
+        return answer ? answer(...args) : name.startsWith('on') ? () => {} : Promise.resolve(undefined)
       },
     })
     this.connection = {
@@ -62,8 +65,9 @@ export class MadeUpEngine {
       open: () => this.opened,
       useWorkspace: async () => {},
       invoke: async (channel: string, ...args: never[]) => { this.calls.push({ name: channel, args }); return (this.answers[channel] ?? standard[channel])?.(...args) },
-      onLost: (callback: () => void) => this.lost.push(callback),
-      onBack: (callback: () => void) => this.back.push(callback),
+      onLost: (callback: () => void) => { this.lost.push(callback); return () => { this.lost = this.lost.filter((one) => one !== callback) } },
+      onBack: (callback: () => void) => { this.back.push(callback); return () => { this.back = this.back.filter((one) => one !== callback) } },
+      serve: (channel: string, service: (...args: unknown[]) => unknown) => { this.services.set(channel, service) },
     } as unknown as EngineConnection
   }
 

@@ -46,13 +46,13 @@ export function askParts(talk: Talk, parts: Parts): Promise<void> {
       ...partLines(parts, cells),
     ],
     options: [
-      { label: `Yes, let ${them} run`, run: decide(parts) },
+      { label: `Yes, let ${them} run`, means: 'always', run: decide(parts) },
       ...(hasBoth ? [
-        { label: 'Only the hooks', run: decide({ ...parts, servers: [], skills: [] }) },
-        { label: 'Only the sources', run: decide({ ...parts, hooks: [] }) },
+        { label: 'Only the hooks', means: 'always' as const, run: decide({ ...parts, servers: [], skills: [] }) },
+        { label: 'Only the sources', means: 'always' as const, run: decide({ ...parts, hooks: [] }) },
       ] : []),
-      { label: 'Not now', detail: `work without ${them}; /trust asks again`, run: end },
-      { label: 'No, and do not ask again', run: async () => { await refuse(talk.api, talk.workspaceId, parts); end() } },
+      { label: 'Not now', detail: `work without ${them}; /trust asks again`, means: 'no', run: end },
+      { label: 'No, and do not ask again', means: 'no', run: async () => { await refuse(talk.api, talk.workspaceId, parts); end() } },
     ],
     cancel: end,
   })
@@ -67,8 +67,8 @@ function askVariables(talk: Talk, names: string[]): Promise<void> {
     isFromWork: true,
     body: (cells) => wrap([{ text: `May the sources of this folder read ${names.map(clean).join(', ')} of your computer?`, style: WARN }, { text: ` Without ${it} the place stays empty, and a sign-in may fail.`, style: QUIET }], cells),
     options: [
-      { label: `Yes, give them ${it}`, run: async () => { await allowVariables(talk.api, names); resolve() } },
-      { label: 'No', run: () => resolve() },
+      { label: `Yes, give them ${it}`, means: 'always', run: async () => { await allowVariables(talk.api, names); resolve() } },
+      { label: 'No', means: 'no', run: () => resolve() },
     ],
     cancel: () => resolve(),
   })

@@ -58,6 +58,8 @@ export class Chat {
   private readonly asked = new Map<string, Ask>()
   private isLoading = false
   private sent: Sent | null = null
+  /** Names of the messages that came through here, and not from another window of this chat */
+  private readonly own = new Set<string>()
   /** Plans that the person left for later */
   private readonly left = new Set<string>()
   private grouped: { messages: Message[]; isProcessing: boolean; turns: Turn[] } | null = null
@@ -80,6 +82,8 @@ export class Chat {
   get id(): string { return this.state.session.id }
   get isWorking(): boolean { return this.state.session.isProcessing }
   get asks(): Ask[] { return [...this.asked.values()] }
+
+  isOwn(message: Pick<Message, 'id' | 'sentAs'>): boolean { return this.own.has(message.sentAs ?? message.id) || this.own.has(message.id) }
 
   /** What the engine says about this moment ("Compacting the chat"), while it says something */
   get status(): string | undefined { return this.state.session.currentStatus?.message }
@@ -181,6 +185,7 @@ export class Chat {
 
   async send(text: string, options: SendMessageOptions = {}, id = `terminal-${crypto.randomUUID()}`, files: SentFiles = {}): Promise<void> {
     this.sent = { id, text, options, files }
+    this.own.add(id)
     this.problem = null
     // Shown at once; the engine's own message takes its place
     const message: Message = { id, role: 'user', content: text, timestamp: Math.max(Date.now(), ...this.state.session.messages.slice(-1).map((one) => one.timestamp + 1)), isPending: true, ...(this.isWorking ? { isQueued: true } : {}) }

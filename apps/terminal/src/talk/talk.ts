@@ -10,7 +10,7 @@ import { resolveEffectiveConnectionSlug, type LlmConnectionWithStatus } from '@n
 import { getModelShortName } from '@nexgile/shared/config/models'
 import { RPC_CHANNELS, type CreateSessionOptions, type Session, type WorkspaceSettings } from '@nexgile/shared/protocol'
 import type { PermissionModeState } from '@nexgile/shared/protocol'
-import { Chat } from '../chat/chat'
+import { Chat, type Ask, type SentFiles } from '../chat/chat'
 import { EngineGoneError, type EngineApi, type EngineConnection } from '../engine/connection'
 import { ASKING } from '../engine/key-store/asking'
 import { EngineError } from '../engine/start'
@@ -48,6 +48,10 @@ export interface TalkOptions {
   isTrusting?: boolean
   /** Opens a page in the person's browser, or throws when there is none */
   openPage(url: string): Promise<void>
+  /** The work ends when this program is gone, however that came */
+  endsWithProgram?: boolean
+  /** What the editor that the program speaks for does for the agent (`nexgile acp`) */
+  editor?: { readsFiles: boolean; writesFiles: boolean }
   signIn(sourceSlug: string, show: (url: string) => void, sessionId: string, requestId: string): Promise<void>
   signInCode(sourceSlug: string, code: string): Promise<boolean>
 }
@@ -96,7 +100,9 @@ export class Talk {
   private workspace = ''
   private standardThinking: ThinkingLevel = 'medium'
   /** Written while there is no engine, model or chat yet to send it to */
-  private readonly waiting: string[] = []
+  private readonly waiting: Array<{ text: string; files?: SentFiles }> = []
+  /** Ends what this talk listens to */
+  private readonly offs: Array<() => void> = []
   private isMaking: Promise<Chat> | null = null
   /** When the turn that runs now began */
   workingSince: number | null = null
@@ -110,8 +116,10 @@ export class Talk {
     this.wishes = { ...options.wishes }
     if (options.isGoingOn) this.along = { ...options.wishes }
     const { engine } = options
-    engine.onLost(() => { this.state = 'lost'; this.onChange() })
-    engine.onBack(() => { void this.back().catch((error: unknown) => this.say(words(error), 'bad')) })
+    this.offs.push(
+      engine.onLost(() => { this.state = 'lost'; this.onChange() }),
+      engine.onBack(() => { void this.back().catch((error: unknown) => this.say(words(error), 'bad')) }),
+    )
   }
 
   get api() { return this.options.engine.api }
@@ -129,6 +137,13 @@ export class Talk {
 
   /** Finds the engine and reads what the program needs. `find` names a chat to go on with, once the chats can be read. */
   async start(find?: () => Promise<string | null>): Promise<void> {
+    await this.begin(find)
+    await this.askFirst()
+    await this.sendWaiting()
+  }
+
+  /** As `start`, without a question to the person. */
+  async begin(find?: () => Promise<string | null>): Promise<void> {
     const { engine } = this.options
     await engine.open()
     this.workspace = await this.options.workspaceId()
@@ -141,14 +156,16 @@ export class Talk {
     await Promise.all([this.readConnections(), this.readSettings(), this.api.getDefaultThinkingLevel().then((level) => { this.standardThinking = level }), resume ? this.open(resume) : this.readTrust()])
     this.isOpening = false
     if (this.chat) await this.takeAlong()
-    this.api.onLlmConnectionsChanged(() => { void this.readConnections() })
-    this.api.onTrustChanged(() => { void this.readTrust() })
-    for (const listen of [this.api.onProjectMcpChanged, this.api.onHooksChanged, this.api.onSkillMcpChanged]) listen(() => { void this.tellParts() })
+    this.offs.push(this.api.onLlmConnectionsChanged(() => { void this.readConnections() }), this.api.onTrustChanged(() => { void this.readTrust() }))
+    for (const listen of [this.api.onProjectMcpChanged, this.api.onHooksChanged, this.api.onSkillMcpChanged]) this.offs.push(listen(() => { void this.tellParts() }))
     this.onChange()
+  }
+
+  /** What a person must decide before the agent begins in this folder. */
+  async askFirst(): Promise<void> {
     if (!this.isTrusted) await this.askTrust()
     if (this.isTrusted) await this.askNewParts()
     if (!this.opened && !usable(this.connections).length) await this.needKey()
-    await this.sendWaiting()
   }
 
   private async back(): Promise<void> {
@@ -212,7 +229,8 @@ export class Talk {
 
   /** The shell commands of this chat see the environment of this terminal, also when the engine was started from another one. */
   private async giveShell(id: string): Promise<void> {
-    await this.options.engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, this.options.env)
+    const { engine, env, endsWithProgram, editor } = this.options
+    await engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, env, ...(endsWithProgram || editor ? [{ ...(endsWithProgram ? { endsWithClient: true } : {}), ...(editor ? { editor } : {}) }] : []))
   }
 
   // ---- what stands in the head of the screen ----
@@ -258,10 +276,13 @@ export class Talk {
 
   // ---- what waits for the person ----
 
+  /** What of the chat the dialog is about, or null when it is about something else. */
+  get asked(): Ask | null { return this.opened ? null : this.chat?.asks[0] ?? null }
+
   get dialog(): Dialog | null {
     if (this.reply) return null
     if (this.opened) return this.opened
-    const ask = this.chat?.asks[0]
+    const ask = this.asked
     if (!ask || !this.chat) return null
     const { chat } = this
     return dialogOf(ask, {
@@ -381,6 +402,7 @@ export class Talk {
         options: [
           {
             label: 'Yes, I trust this folder',
+            means: 'always',
             run: async () => {
               const answer = await this.api.addTrustedFolder(folder)
               if (!answer.success) throw new Error(answer.error ?? 'This folder cannot be trusted.')
@@ -388,7 +410,7 @@ export class Talk {
               end()
             },
           },
-          { label: 'No, work without them', detail: 'hooks, sources, skills and instructions of the folder stay off, and commands ask first', run: end },
+          { label: 'No, work without them', detail: 'hooks, sources, skills and instructions of the folder stay off, and commands ask first', means: 'no', run: end },
         ],
         cancel: end,
       })
@@ -418,7 +440,7 @@ export class Talk {
       body: (cells) => wrap([{ text: 'Which model should do the work?', style: { bold: true } }, { text: ' No provider is set up on this computer yet. A key is kept in the store of the system, and the desktop app uses the same one.', style: { tone: 'quiet' } }], cells),
       options: [
         ...found.map((one) => ({ label: `Use the key in ${one.variable}`, detail: one.provider.name, run: use(one) })),
-        { label: 'Type the key of a provider', run: () => this.pickProvider(use) },
+        { label: 'Type the key of a provider', needsSecret: true, run: () => this.pickProvider(use) },
       ],
       cancel: () => this.show(null),
     })
@@ -528,10 +550,10 @@ export class Talk {
   }
 
   /** Words of the person for the agent. Kept until there is something to send them to. */
-  async send(text: string): Promise<void> {
+  async send(text: string, files?: SentFiles): Promise<void> {
     this.notice = null
     // Seen from here on, also while its chat is made: until then nothing would say that Enter did something
-    this.waiting.push(text)
+    this.waiting.push({ text, ...(files ? { files } : {}) })
     this.onChange()
     if (this.state === 'ready' && !this.opened && !usable(this.connections).length) await this.needKey()
     else await this.sendWaiting()
@@ -544,7 +566,10 @@ export class Talk {
   }
 
   /** What was written and not sent yet. */
-  get unsent(): readonly string[] { return this.waiting }
+  get unsent(): readonly string[] { return this.waiting.map((one) => one.text) }
+
+  /** The person does not want it sent any more. */
+  takeBack(): void { this.waiting.length = 0 }
 
   private async sendWaiting(): Promise<void> {
     while (this.waiting.length && this.canSend) {
@@ -554,11 +579,11 @@ export class Talk {
       } catch (error) {
         // The engine that answers next gets it (`back`)
         if (error instanceof EngineGoneError || error instanceof EngineError) return
-        for (const text of this.waiting.splice(0)) this.onGiveBack(text)
+        for (const { text } of this.waiting.splice(0)) this.onGiveBack(text)
         throw error
       }
-      const text = this.waiting.shift()
-      if (text !== undefined) await chat.send(text)
+      const next = this.waiting.shift()
+      if (next) await chat.send(next.text, {}, undefined, next.files)
     }
     void this.tellParts()
   }
@@ -610,6 +635,12 @@ export class Talk {
   /** What stands in the message box when the program ends, so that it is there the next time, here or in the app. */
   async leave(draft: string): Promise<void> {
     if (this.chat && this.state === 'ready') await this.api.setDraft(this.chat.id, { text: draft }).catch(() => {})
+    this.close()
+  }
+
+  /** Nobody looks any more. The chat stays. */
+  close(): void {
+    for (const off of this.offs.splice(0)) off()
     this.chat?.close()
   }
 }

@@ -21,7 +21,7 @@ function world({ hooks = [hook('one', 'touch it')], servers = null as ProjectMcp
     isFolderTrusted: async () => state.isTrusted,
     addTrustedFolder: async () => { state.isTrusted = true; return { success: true } },
     removeTrustedFolder: async () => { state.isTrusted = false; return { success: true } },
-    onHooksChanged: (callback: () => void) => { listeners.push(callback) },
+    onHooksChanged: (callback: () => void) => { listeners.push(callback); return () => {} },
     approveHooks: async (_workspace: string, _folder: string, ids: string[]) => { state.hooks = state.hooks.map((one) => (ids.includes(one.id) ? { ...one, state: 'approved', changed: undefined } : one)) },
     setHooksNever: async () => { state.never = true },
     revokeHookApprovals: async () => { state.never = false; state.hooks = state.hooks.map((one) => ({ ...one, state: 'pending' })) },
