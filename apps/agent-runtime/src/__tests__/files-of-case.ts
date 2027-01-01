@@ -6,6 +6,7 @@ import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { allOf } from '@nexgile/agent-runtime/own-process'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
+import { filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
 import { showDots } from '@nexgile/text-recognition'
@@ -22,6 +23,8 @@ export interface FileOfCase {
   base64?: string
   /** An archive with these files. */
   zip?: Array<{ name: string; base64: string; hasPassword?: boolean }>
+  /** A tender of one page as a PDF with these files attached to it. */
+  attached?: Array<{ name: string; base64: string }>
   /** Three pages as a PDF: the second is the picture of a delivery note with one thing of every kind on it (`testPageWithEverything`). */
   isDrawn?: true
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
@@ -88,8 +91,8 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
   const names = new Map<string, string>()
-  for (const [index, { name, base64, zip, isDrawn, pages, everything = {}, read }] of files.entries()) {
-    const bytes = isDrawn ? await deliveryNote() : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
+  for (const [index, { name, base64, zip, attached, isDrawn, pages, everything = {}, read }] of files.entries()) {
+    const bytes = isDrawn ? await deliveryNote() : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)

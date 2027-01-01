@@ -57,10 +57,10 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { extentOf, storeExtent } from './added.ts'
+import { hasAttached } from './attached-files.ts'
 import { withChunkPages } from './chunk-pages.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
-import { isMessageType } from '@nexgile/file-readers/file-types'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { OriginalAway, readOriginal, type ChangedOriginal, type Originals } from './originals.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
@@ -520,8 +520,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           await tellChanged(tx, told, { fileId, version, contentType: row.contentType })
-          // DRD-11: what is attached to an email becomes files of their own
-          if (isMessageType(row.contentType)) await enqueueAttachments(tx, { fileId, version })
+          // DRD-11: what is attached to an email or a PDF becomes files of their own
+          if (hasAttached(row.contentType, stored.report)) await enqueueAttachments(tx, { fileId, version })
           return { ...stored, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.ready', files: 'platform' },

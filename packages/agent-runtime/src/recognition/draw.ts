@@ -1,8 +1,8 @@
 /** A page as a picture: one of a PDF is drawn at 300 dots an inch, and a photo is its own only page. This runs only in the processes of `child.ts` and `show-child.ts`. */
 import { type FileBytes, wholeOf } from '@nexgile/file-readers/bytes'
+import { PdfFile } from '@nexgile/file-readers/pdf-file'
 import { dotsOfPicture, type Grey, greyOf, pagesOfPicture, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
 import { type Colours, coloursOf } from '@nexgile/text-recognition/pieces/dots'
-import { PdfFile } from '../documents/open-pdf.ts'
 
 /** Of what a page can come. */
 export type PageForm = 'pdf' | 'picture'

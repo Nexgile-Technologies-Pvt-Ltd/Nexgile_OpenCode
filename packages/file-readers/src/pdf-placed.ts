@@ -4,6 +4,7 @@
  *
  * - `[filled in: Rosa Winter]` and `[empty]` for a field, `☒ Yes ☐ No` for boxes to tick, as Word writes them, `[signed: …]` and `[not signed]`
  * - `[added: …]` for words typed over the page, `[stamp: …]`, `[drawn by hand]`, `[Comment: …] [Reply: …]`, `[inserted: …]`
+ * - `[attached file: terms.docx]` for a file that is attached at this place
  * - a line through words: the two signs that the reader of the page gives
  *
  * Whoever reads a form in a row of boxes cannot see to which word a tick belongs. So it always stands before its words, also where the page
@@ -43,7 +44,7 @@ const centre = ({ left, right }: Box): number => (left + right) / 2
 const middleOf = ({ bottom, top }: Box): number => (bottom + top) / 2
 const isAnswer = (thing: OnTop): thing is Answer => thing.kind === 'answer' || thing.kind === 'tick' || thing.kind === 'signature' || thing.kind === 'added'
 
-const OWN_MARKS = /\[\s*(?:filled in|empty|signed|not signed|added|stamp|drawn by hand|comment|reply|inserted|deleted|struck out)\b/i
+const OWN_MARKS = /\[\s*(?:filled in|empty|signed|not signed|added|stamp|drawn by hand|comment|reply|inserted|attached file|deleted|struck out)\b/i
 /** Nobody can write `] [signed: ...` into a field so that it reads as a mark of ours. */
 const own = (text: string): string => (OWN_MARKS.test(text) ? text.replaceAll('[', '(').replaceAll(']', ')') : text)
 
@@ -59,11 +60,12 @@ export function wordsOf(given: OnTop): string {
     case 'drawn': return '[drawn by hand]'
     case 'insert': return `[inserted: ${thing.text}]`
     case 'comment': return [`[Comment: ${thing.text}]`, ...thing.replies.map((reply) => `[Reply: ${own(reply)}]`)].join(' ')
+    case 'file': return `[attached file: ${thing.text}]`
     case 'struck': return ''
   }
 }
 /** The lines of a page with something on top of it, to keep them where recognised words come in the place of the others. */
-export const LINES_ON_TOP = /^.*(?:[☒☐] |\[(?:filled in|signed|added|stamp|Comment(?: on "[^"\n]*")?|Reply|inserted): [^\]]*\]|\[(?:empty|signed|not signed|stamp|drawn by hand)\]).*$/gm
+export const LINES_ON_TOP = /^.*(?:[☒☐] |\[(?:filled in|signed|added|stamp|Comment(?: on "[^"\n]*")?|Reply|inserted|attached file): [^\]]*\]|\[(?:empty|signed|not signed|stamp|drawn by hand)\]).*$/gm
 
 /** Where no word of the page says what it is for. */
 const withName = (thing: OnTop): string => {
@@ -231,6 +233,7 @@ export function placedOn(all: readonly PdfLetter[], onTop: readonly OnTop[], { s
   for (const [number, thing] of inOrder(things.filter((one) => !isAnswer(one))).entries()) {
     if (thing.kind === 'struck') places.push(...struckIn(page, thing.marks.length > 0 ? thing.marks : [thing.box], struckStart, struckEnd))
     else if (thing.kind === 'comment') places.push(commentOn(page, thing))
+    else if (thing.kind === 'file') places.push({ after: page.lastOfLine(nearestTo(page, thing.box).line).at, text: wordsOf(thing) })
     else if (thing.kind === 'insert') places.push({ after: page.endOfWord(wordBefore(page, thing.box)).at, text: wordsOf(thing) })
     else places.push(besideLines(page, thing, rows.length + number))
   }

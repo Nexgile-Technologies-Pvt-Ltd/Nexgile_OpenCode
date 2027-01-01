@@ -1006,6 +1006,9 @@ order in which the page draws them.
   checked whether it is valid, and the agent is told so.
 - **Comments** stand behind the words they are about, with their replies: `[Comment on "within 2 days": Legal says 5] [Reply: Agreed]`. The names
   of the people who wrote them are left out.
+- **Files that are attached to the PDF** become files beside it, as with [an email](#how-a-saved-email-is-read): `Tender - prices.xlsx` for
+  `prices.xlsx` in `Tender.pdf`. This holds for files of the whole PDF, such as a collection that a program of Adobe has saved as one PDF, and for a paper
+  clip on a page, which reads `[attached file: prices.xlsx]` at its place. Together they may have 100 MB. Files in a PDF with a password stay in it.
 - **Fields and comments that the page does not show** are left out, and the file says how many there are.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
@@ -1045,7 +1048,8 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
 - **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
   after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
   as a logo in a signature, do not count as attached.
-- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays: delete it, or say which file
+  counts instead, when it no longer holds.
 - **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
   they should go.
 - **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
@@ -1506,7 +1510,11 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
-| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
+| This file is a form with answers (12). | That many fields of a PDF form have an answer or a tick. Each stands in the text behind its question. | Nothing. |
+| This file has digital signatures (1). | A PDF was signed with a program. Nobody has checked here whether a signature is valid. | When that matters, open the file in a program for PDFs. |
+| Somebody has put words, stamps or drawings on the pages of this file later (3). | They are not part of the PDF as it was written; the text marks each. | When a drawing matters, write down what it says and upload the file again. |
+| Files are attached to this PDF (2). | The note names them. What they say is not in the text of the PDF: each is a file of its own beside it. | Nothing. |
+| Files attached to this one are not here (2). | An email or a PDF had them with it. They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from it and upload that. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

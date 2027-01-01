@@ -1,7 +1,7 @@
 """
 Writes the files of DRD-13 into locked/: files with a password (PASSWORD below), made from other fixtures by LibreOffice
 and pypdf, a workbook with the password that Excel uses for one that is only protected against changes, a PDF whose
-password is only for its owner, and one that names Microsoft's rights management as its lock. Run it with pypdf, and with
+password is only for its owner, one with attached files, and one that names Microsoft's rights management as its lock. Run it with pypdf, and with
 the Python that knows LibreOffice (`import uno`):
 
     python3 make-locked.py
@@ -49,8 +49,10 @@ def lock_office(desktop, source, names, password=PASSWORD):
     document.close(True)
 
 
-def lock_pdf(source, name, user, algorithm='AES-256', change=lambda data: data):
+def lock_pdf(source, name, user, algorithm='AES-256', change=lambda data: data, files={}):
     writer = PdfWriter(clone_from=PdfReader(os.path.join(HERE, source)))
+    for attached, content in files.items():
+        writer.add_attachment(attached, content)
     writer.encrypt(user, 'only-the-owner-9', algorithm=algorithm)
     path = os.path.join(OUT, name)
     writer.write(path)
@@ -77,3 +79,4 @@ lock_pdf('rate-limits.pdf', 'rate-limits-2005.pdf', PASSWORD, 'RC4-128')
 lock_pdf('rate-limits.pdf', 'owner-only.pdf', '')
 lock_pdf('pictures.pdf', 'pictures.pdf', PASSWORD)
 lock_pdf('rate-limits.pdf', 'rights.pdf', PASSWORD, 'RC4-128', lambda data: data.replace(b'/Filter /Standard', b'/Filter /MicrosoftIRMServices'))
+lock_pdf('rate-limits.pdf', 'with-files.pdf', PASSWORD, files={'terms.txt': b'Nobody works on Sundays.', 'plan.dwg': b'AC1032'})

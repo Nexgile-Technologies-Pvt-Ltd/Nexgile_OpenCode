@@ -47,7 +47,7 @@ export const isAskedFor = (bytes: GivenBytes): bytes is Readable => !(bytes inst
 export interface FromAway extends Readable {
   isAway: true
 }
-const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
+export const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
 /** All of it, for whoever cannot do with less. */
 export const allOf = async (bytes: GivenBytes): Promise<Uint8Array> => (isAskedFor(bytes) ? bytes.read(0, bytes.size) : bytes)
 /** Something that stands before a file, and the file behind it, as one. */

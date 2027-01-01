@@ -314,7 +314,7 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
 | Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
 | Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
-| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. [A form that is filled in, and notes on a page](#forms-notes-and-signatures-in-a-pdf), stand at their places. Pages that are pictures are [recognised](#scans-and-photos) |
+| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. [A form that is filled in, and notes on a page](#forms-notes-and-signatures-in-a-pdf), stand at their places. [Files that are attached to it](#files-attached-to-a-pdf) follow behind its text. Pages that are pictures are [recognised](#scans-and-photos) |
 | Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
@@ -359,6 +359,17 @@ What somebody fills in, draws or writes on a PDF is no part of its own text. An 
 - **On a scan with fields over it,** the answers stand below the recognised words, with the names of the fields.
 - **A person who looks at the page** in the Console sees the answers, the ticks and the stamps on it.
 - **Not read:** forms that only programs of Adobe show (XFA). Their page says "Please wait...". Somebody has to print them as a PDF first.
+
+### Files attached to a PDF
+
+A PDF can have files with it, such as the data of an electronic invoice (`factur-x.xml`), the tables of a tender, or a whole folder that somebody has saved as one PDF. An agent reads the PDF first and then each file, as those of [an email](#archives-and-emails-with-files), and hears it: `Attached to this PDF are 3 files.`
+
+- **Where a file is attached to a place on a page,** with a pin or a paper clip, stands `[attached file: prices.csv]` in the text of that page.
+- **The text of a file has the file's name in front,** such as `[factur-x.xml, Line 1]`, and the pages of the PDF stay `[Page 1]`.
+- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with a password, one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
+- **Photos, scans and PDFs among them** are [recognised](#scans-and-photos). In the Console, a person chooses in the tab Files whether they look at the PDF itself or at one of these.
+- **A file that the page does not show,** because its sign is hidden, is counted as hidden text and not read.
+- **In an area without `files` among its `features`,** the agent hears only the names.
 
 ### Archives, and emails with files
 

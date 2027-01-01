@@ -491,6 +491,41 @@ test('files of an office: what is in each one, what an agent did not get of it, 
   await small.close()
 })
 
+test('a PDF with files: the PDF itself comes first, and a photo that is attached to it can be looked at by its name', async ({ context, browser, bench }) => {
+  const attached = [{ name: 'site <b>photo<i>.jpg', base64: picture('receipt-dark.jpg') }, { name: 'factur-x.xml', base64: Buffer.from('<Invoice/>').toString('base64') }]
+  const read = { why: null, holds: [{ what: 'pages', count: 1 }, { what: 'files', count: 2 }], noticed: [] }
+  await listen(context)
+  const { page, run, files: ids } = await open(bench, context, { area: 'ledger', files: [{ name: 'tender.pdf', attached, read }, { name: 'plain.pdf', attached: attached.slice(1), read }] })
+  await expect(row(page, 'tender.pdf')).toContainText('1 page, 2 files inside')
+  const tender = shown(page, 'tender.pdf')
+  const choose = tender.getByRole('combobox', { name: 'This PDF, and 1 file attached to it with pages to look at:' })
+  await expect(choose).toHaveValue('1')
+  await expect(choose.getByRole('option')).toHaveText(['The PDF itself', 'site <b>photo<i>.jpg'])
+  await drawn(page)
+  await choose.selectOption({ index: 1 })
+  await expect(paper(page, /^Page 2 of/)).toBeVisible()
+  const heard = async (): Promise<string[]> => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text)
+  await expect.poll(heard).toContain('site <b>photo<i>.jpg is shown.')
+  await expect(tender.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await choose.selectOption({ index: 0 })
+  await expect(paper(page, /^Page 1 of/)).toBeVisible()
+  await expect.poll(heard).toContain('The PDF itself is shown.')
+  await expectAccessible(page)
+  // the data of an invoice has no page, so there is nothing to choose
+  await page.goto(addressOf(bench, 'ledger', { run, files: ids }, '1'))
+  await drawn(page)
+  await expect(shown(page, 'plain.pdf').getByRole('combobox')).toHaveCount(0)
+
+  const small = await phone(browser, { viewport: { width: 320, height: 740 }, colorScheme: 'dark' })
+  await bench.signInAs(small, 'Mia', { ledger: ['operator'] })
+  const theirs = await small.newPage()
+  await theirs.goto(addressOf(bench, 'ledger', { run, files: ids }, '0'))
+  await expect(theirs.getByRole('combobox', { name: 'Dieses PDF und 1 angehängte Datei mit Seiten zum Ansehen:' })).toBeVisible()
+  await fits(theirs)
+  await expectAccessible(theirs)
+  await small.close()
+})
+
 test('an archive of a claim: what is in it, which file nobody could open, and each photo in it can be looked at by its name', async ({ context, browser, bench }) => {
   const csv = Buffer.from('article,price\nlamp,3\n').toString('base64')
   const zip = [

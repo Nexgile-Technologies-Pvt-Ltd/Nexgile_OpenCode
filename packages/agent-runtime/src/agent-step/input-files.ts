@@ -42,7 +42,7 @@ export interface PicturesOfFile {
   pages: readonly number[]
   /** Those of them on which nobody could read what stands there. */
   unread: readonly number[]
-  /** In an archive or on an email: what each of them is, such as `photos/1.jpg`. */
+  /** In an archive, or on an email or a PDF: what each of them is, such as `photos/1.jpg`. */
   names?: readonly string[]
 }
 
@@ -146,7 +146,6 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
   return { source, text: texts.join('\n\n') }
 }
 
-const EMAIL = /\.(?:eml|msg)$/i
 /**
  * What an agent with a workbench reads about a file that it works on there: an archive with hundreds of files would fill each of its requests, and it unpacks
  * it anyway. Null: the text of this one stands in the message as usual.
@@ -155,7 +154,8 @@ export function onBench(of: InputFile, file: FileOfCase | null): SourceText | nu
   if (file === null) return null
   const source = `the file "${file.name}" ${placeOf(of)}`
   if (file.kind === 'no_text') return file.why === 'lost' ? null : { source, text: '[Its text is not here. The file itself lies in the folder /work/given of your workbench.]', unread: true }
-  if (file.files === undefined || EMAIL.test(file.name)) return null
+  // an email or a PDF with files says something itself, and that stands before them under no name
+  if (file.files === undefined || file.files[0]?.name === '') return null
   return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]`, unread: true }
 }
 

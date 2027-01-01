@@ -149,9 +149,9 @@ describe('a file that is not here', () => {
 
   test('one attached to an email leads to the email', () => {
     const attached = file({ source: null, attachedTo: { id: 'e', name: 'Offer.eml' } as never })
-    expect(textOf(open(attached))).toBe('Open the email it is in')
-    expect(open(attached)).toContain('aria-label="Open the email it is in: Offer.eml, with Rules.pdf attached, in a new tab"')
-    expect(textOf(open(file({ source: null, attachedTo: { id: 'e', name: 'Offer.eml' } as never, atSource: { url: null } })))).toBe('The file is in the email Offer.eml, at its source.')
+    expect(textOf(open(attached))).toBe('Open the file it is attached to')
+    expect(open(attached)).toContain('aria-label="Open the file it is attached to: Offer.eml, with Rules.pdf, in a new tab"')
+    expect(textOf(open(file({ source: null, attachedTo: { id: 'e', name: 'Offer.eml' } as never, atSource: { url: null } })))).toBe('The file is attached to Offer.eml, at its source.')
   })
 
   test('without an address, or with one that is no web page, the words say where it is', () => {

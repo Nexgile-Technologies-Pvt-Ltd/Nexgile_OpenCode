@@ -1,6 +1,6 @@
 /**
- * PDF files that somebody has filled in or written on (#2215), written by hand: words of the page in Helvetica, and on top of them the fields of a form, notes,
- * stamps, drawings and signatures. Places are in points from the corner at the bottom left: `[left, bottom, right, top]`.
+ * PDF files that somebody has filled in or written on, or to which files are attached (#2215), written by hand: words of the page in Helvetica, and on top of
+ * them the fields of a form, notes, stamps, drawings and signatures. Places are in points from the corner at the bottom left: `[left, bottom, right, top]`.
  */
 
 export type Place = readonly [left: number, bottom: number, right: number, top: number]
@@ -72,13 +72,31 @@ export const stamped = (words: string, place: Place): Thing => (add, page, befor
 /** A line of a pen. */
 export const pen = (place: Place): Thing => note('Ink', place, `/InkList [[${place.join(' ')}]]`)
 
+/** A file to attach. `content` null: only its name is in the PDF, and it lies elsewhere. `more`: of its stream, such as `/Filter /FlateDecode`. */
+export interface FileToAttach {
+  name: string
+  content: string | Uint8Array | null
+  more?: string
+}
+function attached(add: Add, { name, content, more = '' }: FileToAttach): number {
+  if (content === null) return add(`<< /Type /Filespec /F ${inHex(name)} /UF ${inHex(name)} >>`)
+  const bytes = Buffer.from(content)
+  const head = `<< /Type /EmbeddedFile ${more} /Length ${bytes.length} >>\nstream\n`
+  const stream = add(new Uint8Array(Buffer.concat([Buffer.from(head), bytes, Buffer.from('\nendstream')])))
+  return add(`<< /Type /Filespec /F ${inHex(name)} /UF ${inHex(name)} /EF << /F ${stream} 0 R >> >>`)
+}
+/** The sign of a paper clip, for a file that belongs to this place. `text`: what somebody has written about it. */
+export const pinned = (file: FileToAttach, place: Place, { text = '', hidden = false } = {}): Thing => (add, page, before) =>
+  note('FileAttachment', place, `/FS ${attached(add, file)} 0 R /Name /PaperClip ${text === '' ? '' : `/Contents ${inHex(text)}`}`, { hidden })(add, page, before)
+
 /** Where words stand that begin at `x`, or a part of them. */
 export function placeOf(x: number, y: number, words: string, part = words): Place {
   const from = x + widthOf(words.slice(0, words.indexOf(part)))
   return [from, y - 3, from + widthOf(part), y + 10]
 }
 
-export function filledPdf(pages: readonly FilledPage[]): Uint8Array {
+/** `files`: those that are attached to it as a whole. */
+export function filledPdf(pages: readonly FilledPage[], files: readonly FileToAttach[] = []): Uint8Array {
   const objects: Array<string | Uint8Array> = ['', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']
   const add: Add = (body) => objects.push(body)
   const fields: number[] = []
@@ -92,7 +110,9 @@ export function filledPdf(pages: readonly FilledPage[]): Uint8Array {
     objects[page - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [${box.join(' ')}] /Rotate ${rotate} /Resources << /Font << /F 3 0 R >> >> /Contents ${stream} 0 R /Annots [${numbers.map((number) => `${number} 0 R`).join(' ')}] >>`
     return page
   })
-  objects[0] = `<< /Type /Catalog /Pages 2 0 R ${fields.length > 0 ? `/AcroForm << /Fields [${fields.map((number) => `${number} 0 R`).join(' ')}] /DR << /Font << /F 3 0 R >> >> /DA (/F 10 Tf 0 g) >>` : ''} >>`
+  const listed = files.map((file) => `${inHex(file.name)} ${attached(add, file)} 0 R`)
+  const names = listed.length > 0 ? `/Names << /EmbeddedFiles << /Names [${listed.join(' ')}] >> >>` : ''
+  objects[0] = `<< /Type /Catalog /Pages 2 0 R ${fields.length > 0 ? `/AcroForm << /Fields [${fields.map((number) => `${number} 0 R`).join(' ')}] /DR << /Font << /F 3 0 R >> >> /DA (/F 10 Tf 0 g) >>` : ''} ${names} >>`
   objects[1] = `<< /Type /Pages /Kids [${kids.map((kid) => `${kid} 0 R`).join(' ')}] /Count ${kids.length} >>`
   let out = '%PDF-1.7\n'
   const starts = objects.map((body, at) => {
@@ -162,4 +182,12 @@ export const FILLED = {
   },
   /** A picture of a form with fields over it: the page has no words, so the answers have the names of their fields. */
   scan: (): Uint8Array => filledPdf([{ drawn: '60 60 475 700 re S', things: [field('form1[0].#subform[0].Customer_name[0]', [200, 680, 400, 700], 'Rosa Winter'), tick('express', [300, 632, 314, 646], true, 'Delivery before Friday')] }]),
+  /** An invoice as programs exchange them: a page for people, and the same for a program in a file with it. */
+  invoice: (): Uint8Array => filledPdf([{ words: [[72, 760, 'Invoice 2026-118'], [72, 740, 'Total 1,904.00 EUR']] }], [{ name: 'factur-x.xml', content: INVOICE }]),
+  /** A tender: a file beside a line of its second page, and two that belong to the whole. */
+  tender: (): Uint8Array => filledPdf([
+    { words: [[72, 760, 'Tender for a bridge']] },
+    { words: [[72, 760, 'The prices are in the table.'], [72, 740, 'Send it back by 1 March.']], things: [pinned({ name: 'prices.csv', content: 'Item;Price\nSteel;400\n' }, [300, 755, 314, 773], { text: 'prices' })] },
+  ], [{ name: 'terms.txt', content: 'Nobody works on Sundays.' }, { name: 'plan.dwg', content: new Uint8Array([0x41, 0x43, 0x31, 0x30, 0x33, 0x32, 0, 1, 2, 3]) }]),
 }
+const INVOICE = '<?xml version="1.0" encoding="UTF-8"?>\n<Invoice><ID>2026-118</ID><Seller>Hill &amp; Sons</Seller><Total currency="EUR">1904.00</Total><DueDate>2027-01-31</DueDate></Invoice>\n'

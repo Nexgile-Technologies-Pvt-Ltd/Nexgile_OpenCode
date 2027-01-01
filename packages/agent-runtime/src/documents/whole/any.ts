@@ -30,8 +30,8 @@ export function cannotRead({ name, type }: NamedFile, everyKind: boolean): Unrea
 
 /** With what the readers noticed, in codes for the pages of people. Without them: the file was read as before there were any. */
 export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }>; days?: OwnDays }
-/** The first note of an archive and of an email with files (`read-inside.ts`). */
-const SAYS_WHAT = /^(?:This is an archive with|With the email came) \d/
+/** The first note of an archive, and of an email or a PDF with files (`read-inside.ts`). */
+const SAYS_WHAT = /^(?:This is an archive with|With the email came|Attached to this PDF (?:is|are)) \d/
 /** Whether something of the file is not in the text that an agent gets. */
 export const isInPart = ({ notes, noticed }: { notes: readonly string[]; noticed?: ReadonlyArray<{ code: NoteCode }> | undefined }): boolean =>
   // what has no code of its own is about an end that was cut off, unless it says what the file is

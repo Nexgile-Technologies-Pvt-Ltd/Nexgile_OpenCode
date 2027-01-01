@@ -45,6 +45,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   corrections_dropped: { said: 'specs.knowledge.reading.correctionsDropped', todo: 'specs.knowledge.reading.correctionsDroppedTodo' },
   unsure_pages: { said: 'specs.knowledge.reading.unsurePages', todo: 'specs.knowledge.reading.unsurePagesTodo' },
   unread_pages: { said: 'specs.knowledge.reading.unreadPages', todo: 'specs.knowledge.reading.unreadPagesTodo' },
+  files_attached: { said: 'specs.knowledge.reading.filesAttached', todo: 'specs.knowledge.reading.filesAttachedTodo' },
   attachments_left_out: { said: 'specs.knowledge.reading.attachmentsLeftOut', todo: 'specs.knowledge.reading.attachmentsLeftOutTodo' },
   // DRD-14: a recorded meeting
   transcribed: { said: 'specs.knowledge.reading.transcribed', todo: 'specs.knowledge.reading.transcribedTodo' },

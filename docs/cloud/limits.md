@@ -4351,8 +4351,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Groups of similar knowledge files on a page | request | 100 | — | the page says how many there are; the others follow once these are decided | REG-2 |
 | Similar knowledge files a decision names, and a group shows | request | 50 | — | 400 `validation_failed`; a longer group says how much of it is shown | REG-2 |
 | Text compared of each of two similar files | request | 200,000 characters | — | the text after them is not compared, and the page says so | REG-2 |
-| Files attached to a saved email that become knowledge files | email | 50 | — | the others stay in the email, whose note `attachments_left_out` counts them | DRD-11 |
-| Emails attached to an email, one inside the other | email | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
+| Files attached to a saved email or a PDF that become knowledge files | file | 50 | — | the others stay in it, and its note `attachments_left_out` counts them | DRD-11 |
+| Files of one PDF that become knowledge files, unpacked | file | 104.9 MB | — | the same; a smaller one after them still becomes a file | #2215 |
+| Emails and PDFs attached to one another, one inside the other | file | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |

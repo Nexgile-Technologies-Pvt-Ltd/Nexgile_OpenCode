@@ -494,7 +494,7 @@ describe('the parts of the page', () => {
 
   test('DRD-11: attached files that are not here are counted, with their names in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'attachments_left_out', count: 2, places: ['song.mp3', 'the 3rd file'] }]
-    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this email are not here (2).')
+    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this one are not here (2).')
     expect(textOf(render(<ReadingNoteList id="notes" name="Offer.eml" report={report} />))).toContain('Where: song.mp3, the 3rd file.')
   })
 

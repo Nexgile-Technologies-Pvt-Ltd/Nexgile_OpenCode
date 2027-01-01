@@ -1,12 +1,11 @@
 /** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
 import PostalMime, { type Address } from 'postal-mime'
+import { AttachedNames } from './attached-names.ts'
 import { type FileBytes, partOf, wholeOf } from './bytes.ts'
 import { decodeText } from './encoding.ts'
-import { withoutAddresses } from './email-addresses.ts'
 import { hasStream } from './file-kind.ts'
 import type { MessageContentType } from './file-types.ts'
 import { withoutLargeFiles } from './large-email.ts'
-import { FILE_NAME_MAX_CHARS, numberedName } from './names.ts'
 
 /** A file attached to a message; `Type`: the types that its reader reads. */
 export interface AttachedFile<Type extends string = string> {
@@ -144,19 +143,6 @@ export const readMessage = (bytes: FileBytes, contentType: MessageContentType): 
 
 // ── its files ───────────────────────────────────────────────────────────────
 
-/** An attachment's name as a file here may have it. */
-function nameOf(given: string, contentType: string | null, number: number): string {
-  const name = given
-    .toWellFormed()
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ')
-    .replace(/[/\\]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-  const known = withoutAddresses(name)
-  if (known && known === known.trim() && known.length <= FILE_NAME_MAX_CHARS && known !== '.' && known !== '..') return known
-  return contentType === 'message/rfc822' ? `Message ${number}.eml` : `Attachment ${number}`
-}
-
 interface Attachments<Type extends string> {
   /** All of them, as the text names them. */
   names: string[]
@@ -166,10 +152,9 @@ interface Attachments<Type extends string> {
 
 export function attachmentsOf<Type extends string>(message: Message, rules: AttachmentRules<Type>): Attachments<Type> {
   const out: Attachments<Type> = { names: [], read: [], leftOut: [] }
-  for (const [i, a] of message.attachments.entries()) {
-    const given = nameOf(a.name, a.contentType, i + 1)
-    let name = given
-    for (let n = 2; out.names.includes(name); n++) name = numberedName(given, n)
+  const names = new AttachedNames()
+  for (const a of message.attachments) {
+    const name = names.next(a.name, a.contentType)
     const contentType = rules.typeOf(name)
     out.names.push(name)
     const bytes = contentType && out.read.length < rules.max ? a.bytes() : null
