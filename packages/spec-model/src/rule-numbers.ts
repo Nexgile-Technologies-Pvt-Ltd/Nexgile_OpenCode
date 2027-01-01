@@ -59,12 +59,17 @@ const UNITS: ReadonlyMap<string, Unit> = new Map([
   ...units('CHF', 1, 'chf franken'),
 ]);
 
+/** Whether a word is a unit that numbers are compared with: 24 hours are one day. */
+export const isUnitWord = (word: string): boolean => UNITS.has(word.toLowerCase());
+
 const SCALES: ReadonlyMap<string, number> = new Map([
   ...['hundred', 'hundert'].map((w) => [w, 100] as const),
   ...['thousand', 'tausend', 'k'].map((w) => [w, 1000] as const),
   ...['million', 'millionen', 'mio'].map((w) => [w, 1e6] as const),
   ...['billion', 'milliarde', 'milliarden', 'mrd'].map((w) => [w, 1e9] as const),
 ]);
+/** Whether a word multiplies the number before it. */
+export const isScaleWord = (word: string): boolean => SCALES.has(word.toLowerCase());
 const SCALE = [...SCALES.keys()].sort((a, b) => b.length - a.length).map((w) => (/^m(?:io|rd)$/.test(w) ? String.raw`${w}\.?` : w)).join('|');
 
 const NUMBER = String.raw`\d+(?:[.,\u00a0\u202f\u2009 ]\d{3}(?!\d))*(?:[.,]\d+)?`;

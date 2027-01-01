@@ -69,6 +69,18 @@ describe('a pair that says something else', () => {
     ['Only owners can invite people.', 'Only admins can invite people.', 'term'],
     ['退款由财务处理。', '退款由客服处理。', 'term'],
     ['Orders above 500 € need approval.', 'Orders below 500 € need approval.', 'term'],
+    // #2231: small words that turn the sentence round
+    ['An order has at least 5 pieces of one article.', 'An order has at most 5 pieces of an article.', 'term'],
+    ['An order has no more than 5 pieces.', 'An order has more than 5 pieces.', 'term'],
+    ['Eine Bestellung hat mindestens 5 Stück.', 'Eine Bestellung hat höchstens 5 Stück.', 'term'],
+    ['Une commande compte au moins 5 articles.', 'Une commande compte au plus 5 articles.', 'term'],
+    ['A password has a minimum of 8 characters.', 'A password has at most 8 characters.', 'term'],
+    ['An order can be changed before it is shipped.', 'An order can be changed after it is shipped.', 'term'],
+    ['The file is deleted within 30 days.', 'The file is deleted after 30 days.', 'term'],
+    ['A file has up to 25 MB.', 'A file has up to 25 GB.', 'term'],
+    ['An account is locked for 30 minutes.', 'An account is locked for 900 seconds.', 'number'],
+    ['注文は500円から送料無料です。', '注文は500円まで送料無料です。', 'term'],
+    ['Ein Paket geht mit Unterschrift heraus.', 'Ein Paket geht ohne Unterschrift heraus.', 'term'],
   ] as const)('%s / %s: %s', (first, second, reason) => {
     expect(difference(first, second)).toBe(reason);
     expect(difference(second, first)).toBe(reason);
@@ -79,6 +91,18 @@ describe('a pair that says something else', () => {
     ['The limit is 1,000 €.', 'The limit is 1.000 €.'],
     ['The limit is 1 000 €.', 'The limit is 1000.00 €.'],
     ['An account is locked after five wrong passwords.', 'An account is locked after 5 wrong passwords.'],
+    // #2231: the same side of a limit in other words, and a "not" that turns the other side back
+    ['An order has at most 5 pieces.', 'An order has no more than 5 pieces.'],
+    ['An order has at most 5 pieces.', 'An order has up to 5 pieces.'],
+    ['Eine Bestellung hat höchstens 5 Stück.', 'Eine Bestellung hat nicht mehr als 5 Stück.'],
+    ['An order can be changed until it is shipped.', 'An order can no longer be changed once it is shipped.'],
+    ['Orders up to 50 € need no approval.', 'Only orders over 50 € need approval.'],
+    ['Only orders over 50 € need approval.', 'Orders over 50 € need approval.'],
+    ['Orders over 50 € need approval.', 'Orders above 50 € need approval.'],
+    // the same amount in another unit
+    ['Goods come back within 24 hours.', 'Goods come back within one day.'],
+    ['An account is locked for 30 minutes.', 'An account is locked for 1,800 seconds.'],
+    ['An import has at most 1 million rows.', 'An import has at most 1,000,000 rows.'],
     // one says more than the other
     ['After 5 failed sign-ins the account is locked for 15 minutes.', 'The account is locked after 5 failed sign-ins.'],
   ])('%s / %s: the same', (first, second) => {
