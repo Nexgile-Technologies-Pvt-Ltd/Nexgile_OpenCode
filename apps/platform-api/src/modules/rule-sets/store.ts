@@ -109,6 +109,14 @@ export async function getSet(tx: OrgTx, id: string): Promise<RuleSet | null> {
 
 export const listSets = async (tx: OrgTx): Promise<RuleSet[]> => (await setsOf(tx, null)).map(setJson)
 
+/** What a set opens besides its rules (`mustMayOpen`). */
+export async function openedBySet(tx: OrgTx, id: string): Promise<{ systems: boolean; signIns: boolean }> {
+  const [row] = await tx.named('rule_sets.opens')<{ systems: boolean; signIns: boolean }>`
+    select exists (select 1 from relay_system_openings where org_id = ${tx.orgId} and rule_set_id = ${id}) as systems,
+      exists (select 1 from cloud_sign_in_places where org_id = ${tx.orgId} and rule_set_id = ${id}) as "signIns"`
+  return row!
+}
+
 /** A set, held until the end of the transaction: `share`: nobody changes or deletes it meanwhile; `change`: nobody gives it either. `stored`: as the row has them. */
 export async function holdSet(tx: OrgTx, id: string, hold: 'share' | 'change'): Promise<(SetRow & { stored: unknown }) | null> {
   const columns = tx.fragment`id::text as id, name::text as name, description, ready, rules as stored, version`

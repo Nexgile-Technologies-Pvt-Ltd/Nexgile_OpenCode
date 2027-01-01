@@ -33239,6 +33239,8 @@
   "web.settings.ruleSets.problem.nameTaken": "Ya hay un conjunto con este nombre. Elige otro.",
   "web.settings.ruleSets.problem.noPlugin": "Nombra al menos un plugin o quita la marca.",
   "web.settings.ruleSets.problem.number": "Escribe un número entero de 0 a {{max}}, o déjalo vacío.",
+  "web.settings.ruleSets.problem.opensAccounts": "Este conjunto también abre una cuenta en la nube. Solo quien puede administrar los secretos puede asignarlo.",
+  "web.settings.ruleSets.problem.opensSystems": "Este conjunto también abre sistemas de tu red. Solo quien puede abrirlos puede asignarlo a un repositorio o a un workspace.",
   "web.settings.ruleSets.problem.placeGone": "Uno de ellos ya no está. Elige de nuevo.",
   "web.settings.ruleSets.problem.plugin": "«{{name}}» no es un nombre de plugin. Los nombres llevan minúsculas, dígitos y guiones.",
   "web.settings.ruleSets.problem.rules": "Una de las reglas no se puede guardar así. Revisa las listas y los números.",

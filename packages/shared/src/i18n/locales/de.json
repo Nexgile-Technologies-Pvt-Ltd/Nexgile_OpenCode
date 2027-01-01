@@ -36317,6 +36317,8 @@
   "web.settings.ruleSets.problem.nameTaken": "Es gibt bereits einen Regelsatz mit diesem Namen. Wähle einen anderen.",
   "web.settings.ruleSets.problem.noPlugin": "Nenne mindestens ein Plugin oder entferne das Häkchen.",
   "web.settings.ruleSets.problem.number": "Gib eine ganze Zahl von 0 bis {{max}} ein oder lass das Feld leer.",
+  "web.settings.ruleSets.problem.opensAccounts": "Dieser Regelsatz öffnet auch ein Cloud-Konto. Nur wer Secrets verwalten darf, kann ihn vergeben.",
+  "web.settings.ruleSets.problem.opensSystems": "Dieser Regelsatz öffnet auch Systeme in deinem Netzwerk. Nur wer sie öffnen darf, kann ihn einem Repository oder Workspace geben.",
   "web.settings.ruleSets.problem.placeGone": "Einer davon ist nicht mehr da. Wähle erneut.",
   "web.settings.ruleSets.problem.plugin": "„{{name}}“ ist kein Name eines Plugins. Namen haben Kleinbuchstaben, Ziffern und Bindestriche.",
   "web.settings.ruleSets.problem.rules": "Eine der Regeln kann so nicht gespeichert werden. Sieh dir die Listen und die Zahlen an.",

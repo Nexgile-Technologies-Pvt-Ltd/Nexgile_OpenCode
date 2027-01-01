@@ -109,6 +109,10 @@ All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Ad
 ([api-tokens.md](api-tokens.md)). `rules-here` and the search for places are for people only. Each change is in the [audit log](audit-log.md) as `rule_set.created`,
 `.changed`, `.deleted`, `.given` or `.taken`, with the kinds of rules and never with their content.
 
+Two things come with a set besides its rules: [systems of your network](inner-systems.md) that are open for it, and a [cloud sign-in](cloud-sign-in.md) for it. Giving such a set to
+a further place opens them there, so it needs the right for that as well: `organisation.change` for systems (a repository or a workspace), `secrets.manage` for a cloud sign-in (any
+place), and a token a scope for it. Without it the answer is 403 `right_missing` with the `rights` that are missing. Taking a set away needs neither.
+
 ## For whoever changes the code
 
 - The kinds and their form: `packages/platform-client/src/schemas/rule-sets.ts` (`RULE_KINDS`, `SetRules`). How two meet: `packages/shared/src/rule-sets/join.ts`,

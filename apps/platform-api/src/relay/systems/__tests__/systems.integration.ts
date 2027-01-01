@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NETWORK_LIMITS, type RelaySystem } from '@nexgile/platform-client'
+import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { Authority } from '../../../../../relay/src/systems/authority.ts'
 import { markFromMachine } from '../../../modules/own-machines/origin.ts'
 import { watchRelays } from '../../jobs.ts'
@@ -288,6 +289,25 @@ describe('a set of rules', () => {
     const sent = await call('PUT', `/network/systems/${s.id}/access`, { openFor: 'some', ruleSetIds: [theirs.id], version: s.version })
     expect([sent.status, sent.body.error.details]).toEqual([400, [expect.objectContaining({ path: 'ruleSetIds', reason: 'unknown' })]])
     expect((await shown('Package server')).access.openFor).toBe('nobody')
+  })
+
+  test('for which a system is open is given to a repository or workspace only by somebody who may open systems', async () => {
+    await offering(PACKAGES)
+    const [mine, other] = [await workspace(), await workspace()]
+    const set = await ruleSet('Payments')
+    const [rules, both] = [await mintToken(w, A, P.admin, ['rules:write']), await mintToken(w, A, P.admin, ['rules:write', 'settings_rules:write'])]
+    const give = (token: typeof rules, kind: string, id: string) => callWith(app, token, 'POST', `/api/v1/orgs/${A}/rule-sets/${set.id}/places`, { to: [{ kind, id }] })
+    expect((await give(rules, 'workspace', other.id)).status).toBe(200)
+    await open('Package server', { openFor: 'some', ruleSetIds: [set.id] })
+    for (const [kind, id] of [['workspace', mine.id], ['repository', mine.repositoryIds[0]!]] as const) {
+      const refused = await give(rules, kind, id)
+      expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([403, 'forbidden', { reason: 'right_missing', rights: ['organisation.change'] }])
+    }
+    expect(await names(mine.session)).toEqual([])
+    // a door opens nothing, so the right to manage rules is enough
+    expect((await give(rules, 'door', 'address')).status).toBe(200)
+    expect((await give(both, 'workspace', mine.id)).status).toBe(200)
+    expect(await names(mine.session)).toHaveLength(1)
   })
 
   test('opens nothing while sets of rules are turned off, and the page names none; whoever saves the system then closes it for the set', async () => {

@@ -7,7 +7,7 @@ import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, exportJWK, generat
 import { IdentityClaims } from '@nexgile/platform-client'
 import { IDENTITY_REFUSALS } from '@nexgile/platform-client/internal'
 import type { CloudCall } from '../../../../../../infra/dev/fake-clouds/core.ts'
-import { A, app, ctx, give, group, make, repository, task, turn, w } from '../../rule-sets/__tests__/rules-world.ts'
+import { A, app, ctx, give, group, make, path, repository, task, turn, w } from '../../rule-sets/__tests__/rules-world.ts'
 import { tokensForRunner } from '../tokens.ts'
 import { forgetUses, listSignIns } from '../store.ts'
 import { AWS, changeIn, CLIENT, clouds, eventsOf, ISSUER, listIns, machine, makeIn, ON, openCloudWorld, PROVIDER, signIns, TENANT, trust, turnIdentity, VAULT } from './cloud-world.ts'
@@ -71,6 +71,29 @@ describe('what a thread gets', () => {
       values (${Bun.randomUUIDv7()}, ${A()}, ${its.id}, ${shop.id}, 'ticket', ${Bun.randomUUIDv7()}, 'T', 'named', 5, 'working', 'th_out')`
     expect((await its.tokens({ thread: 'th_out' })).refusal).toMatchObject({ code: 'outside', message: expect.stringContaining('Settings, Cloud sign-in') })
     expect((await its.tokens({ thread: 'th_other' })).items).toHaveLength(1)
+  })
+
+  test('a set of rules that a sign-in is for is given only by somebody who may manage secrets', async () => {
+    await turn(true, 'cloud.own_roles')
+    const [pays, plain] = [await make('Payments', {}), await make('Plain', {})]
+    await makeIn({ name: 'pays', audience: 'nexgile-pays', ruleSetIds: [pays.id] })
+    const { owner, editor } = ctx.members.A
+    const role = (await app.call(owner, 'POST', `/api/v1/orgs/${A()}/roles`, { name: 'Rules', rights: ['rules.manage'] })).body.id as string
+    const holders = await app.call(owner, 'POST', `/api/v1/orgs/${A()}/roles/${role}/holders`, { to: [{ kind: 'person', id: editor.userId }] })
+    expect(holders.status).toBeLessThan(300)
+    try {
+      for (const ref of [{ kind: 'group', id: await group('payers', [editor]) }, { kind: 'repository', id: (await repository()).id }, { kind: 'door', id: 'address' }] as const) {
+        const refused = await give(pays, [ref], editor)
+        expect([ref.kind, refused.status, refused.body.error?.details]).toEqual([ref.kind, 403, { reason: 'right_missing', rights: ['secrets.manage'] }])
+        expect([ref.kind, (await give(plain, [ref], editor)).status, (await give(pays, [ref])).status]).toEqual([ref.kind, 200, 200])
+      }
+      // taking it away opens nothing
+      const { items } = (await app.call(editor, 'GET', path(`/${pays.id}/places`))).body as { items: { placeId: string }[] }
+      expect((await app.call(editor, 'DELETE', path(`/${pays.id}/places/${items[0]!.placeId}`))).status).toBe(204)
+    } finally {
+      await app.call(owner, 'DELETE', `/api/v1/orgs/${A()}/roles/${role}?expectedVersion=1&evenInUse=true`)
+      await turn(false, 'cloud.own_roles')
+    }
   })
 
   test('a sign-in for a set of rules counts where the set holds: for a person of a group, a task and a door', async () => {

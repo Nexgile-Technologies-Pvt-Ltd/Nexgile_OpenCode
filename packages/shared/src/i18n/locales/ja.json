@@ -30266,6 +30266,8 @@
   "web.settings.ruleSets.problem.nameTaken": "同じ名前のセットがすでにあります。別の名前を選んでください。",
   "web.settings.ruleSets.problem.noPlugin": "プラグインを1つ以上指定するか、チェックを外してください。",
   "web.settings.ruleSets.problem.number": "0 から {{max}} までの整数を入力するか、空欄にしてください。",
+  "web.settings.ruleSets.problem.opensAccounts": "このセットはクラウドアカウントも開きます。割り当てられるのは、シークレットを管理できる人だけです。",
+  "web.settings.ruleSets.problem.opensSystems": "このセットはネットワーク内のシステムも開きます。リポジトリや workspace に割り当てられるのは、システムを開くことができる人だけです。",
   "web.settings.ruleSets.problem.placeGone": "そのうちの 1 つはもう存在しません。もう一度選んでください。",
   "web.settings.ruleSets.problem.plugin": "「{{name}}」はプラグイン名ではありません。名前には小文字、数字、ハイフンを使用します。",
   "web.settings.ruleSets.problem.rules": "ルールの 1 つをこのまま保存できません。リストと数値を確認してください。",

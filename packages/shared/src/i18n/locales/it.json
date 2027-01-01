@@ -33239,6 +33239,8 @@
   "web.settings.ruleSets.problem.nameTaken": "Esiste già un set con questo nome. Scegline un altro.",
   "web.settings.ruleSets.problem.noPlugin": "Nomina almeno un plugin, oppure togli la spunta.",
   "web.settings.ruleSets.problem.number": "Scrivi un numero intero da 0 a {{max}}, oppure lascialo vuoto.",
+  "web.settings.ruleSets.problem.opensAccounts": "Questo set apre anche un account cloud. Solo chi può gestire i segreti può assegnarlo.",
+  "web.settings.ruleSets.problem.opensSystems": "Questo set apre anche sistemi nella tua rete. Solo chi può aprirli può assegnarlo a un repository o a un workspace.",
   "web.settings.ruleSets.problem.placeGone": "Uno di questi non c'è più. Scegli di nuovo.",
   "web.settings.ruleSets.problem.plugin": "«{{name}}» non è un nome di plugin. I nomi hanno lettere minuscole, cifre e trattini.",
   "web.settings.ruleSets.problem.rules": "Una delle regole non può essere salvata così. Controlla gli elenchi e i numeri.",

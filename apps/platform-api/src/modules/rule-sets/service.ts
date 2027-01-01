@@ -3,14 +3,15 @@
  * audit log, and holds as soon as it commits: what the platform decides reads the sets again each time, and the runners hear of it with their next heartbeat.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import { RULE_KINDS, RULE_SET_LIMITS as L, type ReadySet, type RuleKind, type RulePlaceRef, type RuleSet, type SetRules } from '@nexgile/platform-client'
+import { RULE_KINDS, RULE_SET_LIMITS as L, type ReadySet, type RightId, type RuleKind, type RulePlaceRef, type RuleSet, type SetRules } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { setChangesPlaces } from '../../relay/systems/store.ts'
 import { deleteRulesOfSet } from '../message-rules/service.ts'
 import type { Actor } from '../orgs/store.ts'
-import { beyond, countSets, deleteSetRow, getSet, holdSet, insertPlace, insertSet, placesThere, refKey, removePlace, saveSet, type SetRow } from './store.ts'
+import { beyond, countSets, deleteSetRow, getSet, holdSet, insertPlace, insertSet, openedBySet, placesThere, refKey, removePlace, saveSet, type SetRow } from './store.ts'
 
 export interface RuleSetsEnv {
   audit: AuditSink
@@ -111,8 +112,23 @@ export async function deleteSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, i
   await record(env, tx, actor, 'rule_set.deleted', id, { set: set.name, places })
 }
 
-export async function giveSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, id: string, to: readonly RulePlaceRef[]): Promise<number> {
+/**
+ * Two things come with a set besides its rules: systems in the company's network (for its repositories and workspaces), and sign-ins to a cloud account. Who gives such a
+ * set to a further place opens them there, so they need the right to do that too. Taking a set away opens nothing.
+ */
+async function mustMayOpen(tx: OrgTx, id: string, to: readonly RulePlaceRef[], may: (right: RightId) => boolean): Promise<void> {
+  const opens = await openedBySet(tx, id)
+  const needed: RightId[] = []
+  if (opens.systems && to.some(({ kind }) => kind === 'repository' || kind === 'workspace')) needed.push('organisation.change')
+  if (opens.signIns) needed.push('secrets.manage')
+  const lacked = needed.filter((right) => !may(right))
+  if (lacked.length > 0) throw new AuthzRefusal('rules.manage', 'right_missing', 'forbidden', { message: 'This set also opens systems of your network or a cloud account. Giving it needs the right to do that, too.', details: { reason: 'right_missing', rights: lacked } })
+}
+
+/** `may`: whether whoever asks has this right as well. */
+export async function giveSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, id: string, to: readonly RulePlaceRef[], may: (right: RightId) => boolean): Promise<number> {
   const set = await held(tx, id, null, 'share')
+  await mustMayOpen(tx, id, to, may)
   const at = new Date(env.now())
   // always in the same order: two who give the same set to the same places at once wait for each other once
   const each = [...new Map(to.map((ref) => [`${ref.kind}:${refKey(ref)}`, ref])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, ref]) => ref)

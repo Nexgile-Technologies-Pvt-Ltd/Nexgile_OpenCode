@@ -37844,6 +37844,8 @@
   "web.settings.ruleSets.problem.nameTaken": "Un ensemble porte déjà ce nom. Choisissez-en un autre.",
   "web.settings.ruleSets.problem.noPlugin": "Nommez au moins un plugin, ou retirez la coche.",
   "web.settings.ruleSets.problem.number": "Saisissez un nombre entier de 0 à {{max}}, ou laissez vide.",
+  "web.settings.ruleSets.problem.opensAccounts": "Cet ensemble ouvre aussi un compte cloud. Seule une personne qui peut gérer les secrets peut l’attribuer.",
+  "web.settings.ruleSets.problem.opensSystems": "Cet ensemble ouvre aussi des systèmes de votre réseau. Seule une personne qui peut les ouvrir peut l’attribuer à un dépôt ou à un workspace.",
   "web.settings.ruleSets.problem.placeGone": "L’un d’eux n’est plus là. Choisissez à nouveau.",
   "web.settings.ruleSets.problem.plugin": "« {{name}} » n’est pas un nom de plugin. Les noms comportent des minuscules, des chiffres et des traits d’union.",
   "web.settings.ruleSets.problem.rules": "Une des règles ne peut pas être enregistrée ainsi. Vérifiez les listes et les nombres.",

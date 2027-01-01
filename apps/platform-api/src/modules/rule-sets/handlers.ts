@@ -14,8 +14,9 @@
  * GET    /internal/v1/runner/rules                                runner.rules          a runner's session token
  * POST   /internal/v1/runner/rules/held                           runner.rulesHeld      a runner's session token
  */
-import { memberAllows, RULE_SET_LIMITS, type ROUTES } from '@nexgile/platform-client'
-import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import { memberAllows, RIGHTS, RULE_SET_LIMITS, type RightId, type ROUTES } from '@nexgile/platform-client'
+import { AuthzRefusal, orgScope, scopesOf } from '../../authz/authorize.ts'
+import { scopesCover } from '../../authz/scopes.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -53,6 +54,12 @@ export function ruleActorOf(ctx: RequestContext): RuleActor {
     userAgent: cut(ctx.headers.get('user-agent'), 512),
     ...(p.kind === 'api_token' && { tokenId: p.tokenId }),
   }
+}
+
+/** Whether whoever asks has this right besides the one of the route: by their role, and a token by its scopes too. */
+const mayToo = (ctx: RequestContext) => {
+  const [{ standing }, scopes] = [orgScope(ctx), scopesOf(ctx.principal)]
+  return (right: RightId): boolean => RIGHTS[right].actions.every((action) => memberAllows(standing, action) && (scopes === null || scopesCover(scopes, action)))
 }
 
 export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: HandlerDef<Routes[K]> }, Ids> {
@@ -111,7 +118,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       async handle(ctx, { params, body }) {
         noStore(ctx)
-        return { given: await giveSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body.to) }
+        return { given: await giveSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body.to, mayToo(ctx)) }
       },
     },
     'ruleSets.take': {

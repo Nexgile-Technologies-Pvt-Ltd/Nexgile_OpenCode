@@ -87399,6 +87399,8 @@
   "web.settings.ruleSets.problem.nameTaken": "There is a set with this name already. Choose another one.",
   "web.settings.ruleSets.problem.noPlugin": "Name at least one plugin, or take the tick away.",
   "web.settings.ruleSets.problem.number": "Type a whole number from 0 to {{max}}, or leave it empty.",
+  "web.settings.ruleSets.problem.opensAccounts": "This set also opens a cloud account. Only somebody who may manage secrets can give it to anything.",
+  "web.settings.ruleSets.problem.opensSystems": "This set also opens systems in your network. Only somebody who may open them can give it to a repository or workspace.",
   "web.settings.ruleSets.problem.placeGone": "One of them is not there any more. Choose again.",
   "web.settings.ruleSets.problem.plugin": "“{{name}}” is no name of a plugin. Names have small letters, digits and hyphens.",
   "web.settings.ruleSets.problem.rules": "One of the rules can not be stored like this. Look at the lists and the numbers.",

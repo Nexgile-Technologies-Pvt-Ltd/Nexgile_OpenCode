@@ -30270,6 +30270,8 @@
   "web.settings.ruleSets.problem.nameTaken": "已有同名规则集。请换一个名称。",
   "web.settings.ruleSets.problem.noPlugin": "至少填写一个插件名称，或取消勾选。",
   "web.settings.ruleSets.problem.number": "请输入 0 到 {{max}} 之间的整数，或留空。",
+  "web.settings.ruleSets.problem.opensAccounts": "此规则集还会打开云账户。只有可以管理密钥的人才能分配它。",
+  "web.settings.ruleSets.problem.opensSystems": "此规则集还会打开你网络中的系统。只有可以打开这些系统的人才能将其分配给代码仓库或 workspace。",
   "web.settings.ruleSets.problem.placeGone": "其中一项已不存在。请重新选择。",
   "web.settings.ruleSets.problem.plugin": "“{{name}}”不是插件名称。名称只能包含小写字母、数字和连字符。",
   "web.settings.ruleSets.problem.rules": "有一条规则无法按此方式保存。请检查列表和数字。",
