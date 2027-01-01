@@ -1175,6 +1175,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now()) on conflict (area_id) where opened_at is null do nothing`
     // as `begin` of installation.ts leaves it: the new life has no mark yet. Without that the next start of the Runtime misses the mark
     if (otherRuns) await installation.owner`update installation set waits = true, is_marked = false, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
+    // and as the first who opens an area leaves it: the next test on this Runtime does not wait half a minute for the one of the test before to be silent
+    else await installation.owner`update installation set waits = false, is_marked = false, other_life = null, other_beat = null, other_since = null, other_moved_at = null, other_looked_at = null where waits`
     for (let n = 0; n < notThere + unclear; n++) {
       const scope = await scopeOf(program!, await openRun(program!, { area }), area)
       await recoveries.ask({ scope, requestKey: 'book/1', recoveryId, action: 'book-refund', key: [`INV-${n}`], saw: n < notThere ? 'not_there' : 'unclear', why: 'The read "get-refund" does not show it.' })
