@@ -1133,8 +1133,8 @@
 /* #2500: a chat that is under way is as high as the window, and its box stands at the lower end: while an answer grows, the box does not sink line by
    line. A longer chat scrolls as the page does. In a low window (a phone on its side, a large zoom) the box follows the text. */
 @media (height >= 36rem) {
-  [data-page-scroll]:has([data-chat-room]) {
-    & > :has(> [data-project-ask]) { min-height: 100%; }
+  [data-page-scroll]:has(.project-ask-room) {
+    & > .project-page-sheet { min-height: 100%; }
 
     & [data-project-ask] {
       display: flex;
