@@ -103,7 +103,7 @@ person's own machine; each is the person's own chats only, and a command asks at
 
 | Switch | What it gives | Watch |
 |---|---|---|
-| `cloud.attack_tests` **(AI)** | tests against a running app the organisation owns and has proven, after an owner accepts a fresh-sign-in agreement; a gateway lets only the agreed addresses through, and what is found goes into `cloud.findings` | the gateway (only agreed addresses leave); the findings it writes; **and one open gap — a run does not yet sign in with the agreed test accounts, so "rights between two accounts" is only probed unauthenticated (#2361)** |
+| `cloud.attack_tests` **(AI)** | tests against a running app the organisation owns and has proven, after an owner accepts a fresh-sign-in agreement; a gateway lets only the agreed addresses through, and what is found goes into `cloud.findings` | the gateway (only agreed addresses leave); the findings it writes; **and two things to know: until you name the domain of a test system in `PLATFORM_ATTACK_TEST_DOMAINS`, only names under `.test` can be a target, which no public DNS knows ([which names](attack-tests.md#which-names-may-be-a-target)); and a run gets no password of the agreed test accounts, so it tries the rights between two accounts only where it can make an account or a session by itself** |
 
 ---
 
