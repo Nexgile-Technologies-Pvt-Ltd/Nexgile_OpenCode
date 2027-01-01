@@ -1044,6 +1044,7 @@
   ],
   "patchedDependencies": {
     "oracledb@26.2.0": "patches/oracledb@26.2.0.patch",
+    "yjs@13.6.33": "patches/yjs@13.6.33.patch",
     "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch",
     "playwright-core@1.63.0": "patches/playwright-core@1.63.0.patch",
     "beautiful-mermaid@1.1.3": "patches/beautiful-mermaid@1.1.3.patch",

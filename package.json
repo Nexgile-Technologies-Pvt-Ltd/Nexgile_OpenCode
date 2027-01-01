@@ -279,6 +279,7 @@
     "@vscode/ripgrep@1.17.1": "patches/@vscode%2Fripgrep@1.17.1.patch",
     "playwright-core@1.63.0": "patches/playwright-core@1.63.0.patch",
     "oracledb@26.2.0": "patches/oracledb@26.2.0.patch",
-    "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch"
+    "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch",
+    "yjs@13.6.33": "patches/yjs@13.6.33.patch"
   }
 }
