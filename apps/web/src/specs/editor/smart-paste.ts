@@ -360,13 +360,41 @@ export function pasteInPlan(state: EditorState, slice: Slice): Transaction | nul
 }
 
 /**
+ * Tasks pasted in a quote come behind it, or between its halves: no quote holds tasks in Markdown, where their boxes and numbers were words. The
+ * text of the first one, copied from its middle on, joins the quote; what stood behind the caret joins the last one, as anywhere. Null when the
+ * paste is another one.
+ */
+export function pasteTasksInQuote(state: EditorState, slice: Slice): Transaction | null {
+  const tr = state.tr
+  if (!state.selection.empty) tr.deleteSelection()
+  const { $from } = tr.selection
+  const blocks: ProseMirrorNode[] = []
+  slice.content.forEach(block => blocks.push(block))
+  const first = blocks.findIndex(block => block.type.name === N.specTaskList)
+  if (first < 0 || $from.depth < 2 || $from.node(1).type.name !== N.blockquote) return null
+  const rest = slice.openEnd > 0 ? $from.parent.content.cut($from.parentOffset) : Fragment.empty
+  if (rest.size > 0) tr.delete($from.pos, $from.end())
+  const joins = first === 0 && slice.openStart > 0
+  const behind = blocks.slice(first)
+  if (first > 0) tr.replaceSelection(new Slice(Fragment.fromArray(blocks.slice(0, first)), slice.openStart, blocks[first - 1]!.type.name === N.paragraph ? 1 : 0))
+  else if (joins) {
+    const [plan, text] = [behind[0]!, behind[0]!.firstChild!]
+    if (text.isTextblock) tr.insert(tr.selection.from, text.content)
+    if (plan.childCount > 1) behind[0] = plan.copy(plan.content.cut(text.nodeSize))
+    else behind.shift()
+  }
+  if (behind.length > 0 && !insertBeside(tr, 1, Fragment.fromArray(behind))) return null
+  return rest.size > 0 ? putBehind(tr, rest, Fragment.empty, true) : tr
+}
+
+/**
  * The slice in place of the selection. Blocks pasted over a section, from the start of its heading into another block, take the heading's
  * place too: ProseMirror would keep it, empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`),
- * tasks beside the one the caret is in (`pasteInPlan`).
+ * tasks beside the one the caret is in (`pasteInPlan`), and behind a quote (`pasteTasksInQuote`).
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
   const { $from, $to } = state.selection
-  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice)
+  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice) ?? pasteTasksInQuote(state, slice)
   if (beside) return beside
   const tr = state.tr.replaceSelection(slice)
   if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {

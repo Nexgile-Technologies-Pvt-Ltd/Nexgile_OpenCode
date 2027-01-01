@@ -10,7 +10,7 @@ import { EditorState, TextSelection, type Plugin, type Transaction } from '@tipt
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
 import { codeFromClipboard, codeOfHtml, fenceLanguage, type ClipboardLike } from '../pasted-code'
-import { joinListsBelow, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
+import { joinListsBelow, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTasksInQuote, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
 import { deleteInTasks } from '../task-ids'
 
 const schema = specSchema('design')
@@ -288,6 +288,22 @@ describe('pasted in an item of a list', () => {
     const state = caret('- a\n\n* b\n\n1. c\n', 'a')
     expect(joinListsBelow(state)).toBeNull()
     expect(joinListsBelow(caret('- a\n\n* b\n\n1. c\n', 'b'))).toBeNull()
+  })
+
+  test('tasks pasted in a quote come behind it, where Markdown reads them as tasks; the words around them keep their order', () => {
+    const plan = '- [ ] 1. Table\n  - Make it\n- [x] 2. Merge'
+    const whole = markdownSlice(plan, requirements)!
+    const put = (state: EditorState, slice: Slice) => serializeSpecDoc(pasteTransaction(state, slice).doc)
+    expect(put(caret('> A quote of two\n\nbelow\n', 'two'), whole)).toBe(`> A quote of two\n\n${plan}\n\nbelow\n`)
+    expect(put(caret('> A quote of two\n\nbelow\n', 'A '), whole)).toBe(`> A\n\n${plan}\n\n> quote of two\n\nbelow\n`)
+    // copied from the middle of the first task to the middle of the last one
+    const copied = caret('- [ ] 1. Table\n  - Make it\n- [x] 2. Merge\n', 'Ta')
+    const open = copied.doc.slice(copied.selection.from, copied.doc.content.size - 4, true)
+    expect(put(caret('> A quote of two\n>\n> more\n\nbelow\n', 'qu'), open)).toBe('> A quble\n\n  - Make it\n- [x] 2. Merote of two\n\n> more\n\nbelow\n')
+    // one task is a few words, and another place is not a quote
+    expect(put(caret('> A quote\n', 'qu'), new Slice(Fragment.from(open.content.firstChild!.copy(Fragment.from(open.content.firstChild!.firstChild!))), 2, 2))).toBe('> A qubleote\n')
+    expect(pasteTasksInQuote(caret('A text\n', 'text'), whole)).toBeNull()
+    expect(pasteTasksInQuote(caret('> A quote\n', 'quote'), markdownSlice('## Rules\n\n- a', requirements)!)).toBeNull()
   })
 
   test('whole blocks pasted into the middle of an item: its second half stands below them, with what was under it', () => {
