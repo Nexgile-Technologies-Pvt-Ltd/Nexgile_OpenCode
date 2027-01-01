@@ -17,6 +17,7 @@
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
@@ -621,6 +622,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  const lookNoMore = takeAwayLeft()
+  deps.lifecycle.onShutdown('left_folders', async () => lookNoMore())
   // CTL-10: what may go out of this installation is known before anything does
   await deps.installation.start()
   deps.lifecycle.onShutdown('installation', () => deps.installation.stop())

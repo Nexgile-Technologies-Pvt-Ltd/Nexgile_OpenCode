@@ -1,7 +1,7 @@
 /** The line to a Neo4j, which speaks Bolt. Its driver keeps the connections, and knows which machine of a cluster takes a change. */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { type FolderForNow, folderForNow } from '@nexgile/file-readers/folders'
 import type { BookmarkManager, Driver } from 'neo4j-driver-lite'
 import { type GraphLine, IndexAway, StoreProblem } from '../../search/stores/index.ts'
 import { within } from '../deadline.ts'
@@ -17,7 +17,7 @@ interface Open {
   /** So that a question sees what was written before it, whichever machine of a cluster answers. */
   seen: BookmarkManager
   /** Of the certificate of a company, which the driver reads from a file. */
-  folder: string | null
+  folder: FolderForNow | null
 }
 
 export class Neo4jPool implements Database<GraphLine> {
@@ -77,13 +77,13 @@ export class Neo4jPool implements Database<GraphLine> {
     // only who asks such a database loads its driver
     const { default: library } = await import('neo4j-driver-lite')
     const word = await password()
-    const folder = ca === undefined ? null : mkdtempSync(join(tmpdir(), 'nexgile-ca-'))
-    if (folder !== null) writeFileSync(join(folder, 'ca.pem'), ca!, { mode: 0o600 })
+    const folder = ca === undefined ? null : folderForNow('ca')
+    if (folder !== null) writeFileSync(join(folder.path, 'ca.pem'), ca!, { mode: 0o600 })
     // without a port it is the name of a cluster, which says itself where its machines are
     const address = port === undefined ? `neo4j://${host!}` : `bolt://${host!}:${port}`
     const driver = library.driver(address, library.auth.basic(user!, word), {
       encrypted: tls === 'off' ? 'ENCRYPTION_OFF' : 'ENCRYPTION_ON',
-      ...(folder === null ? { trust: 'TRUST_SYSTEM_CA_SIGNED_CERTIFICATES' as const } : { trust: 'TRUST_CUSTOM_CA_SIGNED_CERTIFICATES' as const, trustedCertificates: [join(folder, 'ca.pem')] }),
+      ...(folder === null ? { trust: 'TRUST_SYSTEM_CA_SIGNED_CERTIFICATES' as const } : { trust: 'TRUST_CUSTOM_CA_SIGNED_CERTIFICATES' as const, trustedCertificates: [join(folder.path, 'ca.pem')] }),
       maxConnectionPoolSize: at_once ?? USUAL_AT_ONCE, connectionTimeout: CONNECT_MS, disableLosslessIntegers: true, telemetryDisabled: true, userAgent: 'nexgile-runtime',
       // a label that nobody has used yet is no news
       notificationFilter: { minimumSeverityLevel: 'OFF' },
@@ -95,7 +95,7 @@ export class Neo4jPool implements Database<GraphLine> {
     if (this.rest !== null) clearTimeout(this.rest)
     void this.open?.then(async ({ driver, folder }) => {
       await driver.close()
-      if (folder !== null) rmSync(folder, { recursive: true, force: true })
+      folder?.awayNow()
     }).catch(() => undefined)
     this.open = null
   }

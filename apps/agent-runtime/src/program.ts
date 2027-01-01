@@ -50,6 +50,7 @@ import { whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace } f
 import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { OrganizationAbove } from './area-settings/memory-services.ts'
@@ -845,12 +846,14 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       throw grpcProblem(err, settings.grpc!)
     }
     log.info('listening', { host: settings.listen.host, port: server.port, version: VERSION, areas: settings.areas.length })
+    const lookNoMore = takeAwayLeft()
 
     let stopped: Promise<string[]> | undefined
     const stop = async (): Promise<string[]> => {
       const goodbye = performance.now() + goodbyeMs
       const deadline = new Date(clock.now().getTime() + stopMs)
       runtime.stopping = true
+      lookNoMore()
       log.info('stopping', { deadline: deadline.toISOString() })
       closing.abort()
       // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do

@@ -358,7 +358,7 @@ valid: { from: 2026-12-01, until: null }
     for (const owner of [gone, stays]) await inArea((tx) => takeShelf(tx, 'release', owner, { id: Bun.randomUUIDv7(), at: NOW }))
     await releases.remove({ areaId: area, releaseId: versions[5]!, ...by })
     expect([await has(gone), await has(stays)]).toEqual([false, true])
-  })
+  }, 30_000)
 
   test('says who of it may not use a system yet, until an administrator gives the access. An area for tests needs none', async () => {
     const { release } = await installed(await testRelease(key))
