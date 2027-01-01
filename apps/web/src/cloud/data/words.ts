@@ -118,6 +118,9 @@ const CONFLICTS: Readonly<Record<string, DataProblem>> = {
   paused: { key: 'web.data.refused.paused', isOld: true },
 }
 
+/** What somebody else saved is not on the page yet: another press on Save would be refused in the same words. */
+export const isBehind = (refused: unknown, version: number): boolean => (detailNumber(refused, 'currentVersion') ?? 0) > version
+
 /** Why it was refused, and what to do. */
 export function dataProblem(error: unknown): DataProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }

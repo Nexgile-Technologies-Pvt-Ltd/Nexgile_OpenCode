@@ -22,7 +22,7 @@ import { useStep } from '../use-step'
 import { NotRead, Pill, SaveBar } from './parts'
 import { isOtherThan, ruleInShort, ruleOf, rulesByTable, whyNotBy, withSaid, withWay, wrongInRules } from './rows-draft'
 import { WhoseRowsDialog } from './WhoseRowsDialog'
-import { DATABASE_PART, dataProblem, tableTitle, type Said } from './words'
+import { DATABASE_PART, dataProblem, isBehind, tableTitle, type Said } from './words'
 
 const SMALL = 'min-h-8 px-3 pointer-coarse:min-h-11'
 /** So many tables get an answer together: the dialog reads the columns of each. */
@@ -34,11 +34,13 @@ interface RowsCardProps {
   /** Where a page has several of them. */
   id?: string
   connection: DataConnection
+  /** The connection is read again, such as after `onOld`. */
+  isReading: boolean
   onSave(body: Omit<DataConnectionPatch, 'expectedVersion'>): Promise<void>
   onOld(): void
 }
 
-export function RowsCard({ id: card = 'data-rows', connection, onSave, onOld }: RowsCardProps) {
+export function RowsCard({ id: card = 'data-rows', connection, isReading, onSave, onOld }: RowsCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const { name, rows: saved, catalogue } = connection
@@ -89,7 +91,7 @@ export function RowsCard({ id: card = 'data-rows', connection, onSave, onOld }: 
       {rules.by !== 'everyone' && catalogue && <Tables connection={connection} rules={rules} busy={busy} onChange={change} />}
       {wrong && <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-rows-wrong={wrong.is}>{t(`web.data.rows.refused.${wrong.is}`, { table: wrong.is === 'by' ? '' : shortName(tableTitle(wrong.table), 80) })}</p>}
       {(isDirty || error !== null) && (
-        <SaveBar unsaved="rows" what={t('web.data.rows.part')} isOld={isOvertaken && error === null} error={wrong ? null : error} busy={busy} isReady={isDirty} name="save-rows" onDiscard={() => { clear(); setDraft(null) }} onSave={save} />
+        <SaveBar unsaved="rows" what={t('web.data.rows.part')} isOld={isOvertaken && error === null} error={wrong ? null : error} busy={busy} isReady={isDirty && !(isReading && isBehind(error, connection.version))} name="save-rows" onDiscard={() => { clear(); setDraft(null) }} onSave={save} />
       )}
     </SettingsCard>
   )

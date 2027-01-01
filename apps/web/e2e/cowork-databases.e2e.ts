@@ -173,8 +173,19 @@ test('what goes wrong says so, and nothing is lost', async ({ page, org, addMemb
   await page.locator('[data-new-rule]').fill('email')
   await page.locator('[data-add-rule]').click()
   await change(other.request, org, id, { seen: { schemas: ['stock'], tables: [] } })
+  // on a slow line: while what they saved is on its way, another press would be refused in the same words, so there is none
+  let arrive = () => {}
+  const arrives = new Promise<void>((resolve) => { arrive = resolve })
+  const isConnection = (url: URL) => url.pathname.endsWith(`/data-connections/${id}`)
+  await page.route(isConnection, async (route) => {
+    if (route.request().method() === 'GET') await arrives
+    await route.fallback()
+  })
   await page.locator('[data-save-seen]').click()
   await expect(page.locator('[data-refused]')).toHaveText(words('refused.changed'))
+  await expect(page.locator('[data-save-seen]')).toBeDisabled()
+  await expect(page.locator('[data-discard]')).toBeEnabled()
+  arrive()
   await expect(page.locator('[data-schema="sales"] input')).toBeChecked()
   expect((await readConnection(page.request, org, id)).seen.schemas).toEqual(['stock'])
   await expect(page.locator('[data-save-seen]')).toBeEnabled()
