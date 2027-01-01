@@ -597,6 +597,17 @@ describe('Undo', () => {
     expect(states(await get(projectId, id))).toEqual([['a', 'back']])
   })
 
+  test('somebody moved a page while a long change of the project was still being written: the page stays', async () => {
+    const projectId = await aProject()
+    const take = await taken(projectId, await proposed(projectId, [page('a'), page('b')]), 2)
+    const [a, b] = take.pages.map((p) => p.created!.id)
+    expect((await api.call(P.other, 'PATCH', `/api/v1/orgs/${A}/documents/${a}/position`, { parentId: null, after: b })).status).toBe(200)
+    // it began before the pages were there, and its line comes after that of the move
+    await w.t.admin`insert into spec_activity (org_id, project_id, actor_user_id, verb, object_type, object_id, source, at)
+      values (${A}, ${projectId}, ${P.other.userId}, 'specs.project.updated', 'spec_project', ${projectId}, 'person', ${new Date(new Date(take.startedAt).getTime() - 1_000)})`
+    expect(states(await undone(projectId, take.id))).toEqual([['a', 'stays', 'text'], ['b', 'back']])
+  })
+
   test('a project in which much happened since: whether somebody works with a page is asked quickly all the same', async () => {
     const projectId = await aProject()
     const take = await taken(projectId, await proposed(projectId, [page('a'), page('b'), page('c')]), 3)
