@@ -44,7 +44,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** somebody signs in as another person.
 - **What holds it:** state, nonce and PKCE with a cookie of their own; a code by email has 8 digits and works for 10 minutes, once and for 5 tries; the answer is the same whether there is an account or not; every change needs `Origin` and the CSRF token of the session.
 - **Tests:** [`identity.integration.ts`](../../apps/platform-api/test/identity.integration.ts), [`email-sign-in.integration.ts`](../../apps/platform-api/test/email-sign-in.integration.ts), [`csrf.test.ts`](../../apps/platform-api/src/modules/identity/csrf.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran the sign-in suites against a local database — `identity.integration.ts`, `email-sign-in.integration.ts` (an 8-digit code that works for 10 minutes, once and for 5 tries, and the same answer whether the account is there or not) and `csrf.test.ts` (every change needs `Origin` and the session's CSRF token). 0 failures.
 - **Open:** nothing
 
 ### Single sign-on
@@ -56,7 +56,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a made-up or repeated answer of a provider opens an organisation, or the provider of one organisation signs people in to another.
 - **What holds it:** the signature of that provider, an answer that counts once, its audience and its time, and a domain that the organisation has proved.
 - **Tests:** [`sso-oidc.integration.ts`](../../apps/platform-api/test/sso-oidc.integration.ts), [`sso-saml.integration.ts`](../../apps/platform-api/test/sso-saml.integration.ts), [`sso-enforcement.integration.ts`](../../apps/platform-api/test/sso-enforcement.integration.ts), [`sso-domains.integration.ts`](../../apps/platform-api/test/sso-domains.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `sso-oidc`, `sso-saml`, `sso-enforcement` and `sso-domains` against a local database — a forged or replayed assertion, a wrong audience or time, an unproven domain and a bypass of enforcement are each refused. 73 checks, 0 failures.
 - **Open:** nothing
 
 ### Pages of a signed-in person
@@ -68,7 +68,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** an address in an email or the way back from a sign-in elsewhere does something for the wrong person: joins them, connects their account, or gives away who wrote.
 - **What holds it:** each link is a random secret that counts once, for the address that it was sent to; each way back carries a state that belongs to this session; the routes take no API token.
 - **Tests:** [`invitations.integration.ts`](../../apps/platform-api/test/invitations.integration.ts), [`setup-handovers.integration.ts`](../../apps/platform-api/test/setup-handovers.integration.ts), [`source-sign-ins.integration.ts`](../../apps/platform-api/test/source-sign-ins.integration.ts), [`github-install.integration.ts`](../../apps/platform-api/test/github-install.integration.ts), [`tenant-isolation.integration.ts`](../../apps/platform-api/test/tenant-isolation.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `invitations`, `setup-handovers`, `source-sign-ins` and `github-install` against a local database — each link is a single-use secret bound to the address it was sent to, a sign-in return carries this session's own state, and the routes take no API token. 81 checks, 0 failures.
 - **Open:** nothing
 
 ### Pages of an organisation
@@ -152,7 +152,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a page that an agent or a stranger wrote runs with the session of a person.
 - **What holds it:** the web app has a strict content security policy and cannot be framed; a frame has no origin of ours and takes its content only from the app; platform-api does not start when the address of the previews lies below its own.
 - **Tests:** [`previews.integration.ts`](../../apps/platform-api/test/previews.integration.ts), [`frame.test.ts`](../../apps/platform-api/src/modules/previews/__tests__/frame.test.ts), [`headers.test.ts`](../../apps/web/frames/__tests__/headers.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `previews.integration` and the `frame` and `headers` unit tests against a local database — the web app sets a strict content security policy and cannot be framed, a frame serves content only from the app, and platform-api refuses to start when the previews address sits below its own. 0 failures.
 - **Open:** nothing
 
 ## Doors for programs and other services

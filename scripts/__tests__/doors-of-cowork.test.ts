@@ -129,10 +129,6 @@ const lookedFor = (name: string): string => name.replace(/^(?:GET |port )/, '').
  * it has a switch, and is tried before that is on for anybody.
  */
 export const STILL_TO_TRY: ReadonlySet<string> = new Set([
-  'Sign-in',
-  'Single sign-on',
-  'Pages of a signed-in person',
-  'Our domains',
   'Tools of other agents, and their sign-in',
   'Pushes and pull requests of a Git server',
   'Changes in tickets and designs',
