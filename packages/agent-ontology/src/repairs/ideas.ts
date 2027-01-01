@@ -52,6 +52,13 @@ const isOpenField = (field: ObjectField): boolean => field.personal !== true && 
 const sortOf = (field: ObjectField | undefined): string => (field === undefined ? '' : `${String(field.type)} ${'format' in field ? (field.format ?? '') : ''}`)
 /** One count over another: nearly everything that can be wrong with it is what its first count takes in. */
 const isShare = (tree: Expr): boolean => [...partsOfExpr(tree)].some((part) => part.kind === 'math' && part.op === '/' && [...partsOfExpr(part.left)].some((one) => one.kind === 'compare' || (one.kind === 'call' && one.name === 'count' && one.args.length > 0)))
+const callsIn = (tree: Expr | null) => (tree ? [...partsOfExpr(tree)].filter((part): part is Extract<Expr, { kind: 'call' }> => part.kind === 'call') : [])
+const ofOneCall = (calls: ReturnType<typeof callsIn>): boolean => calls.filter(({ name }) => name !== 'days_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
+/** Of a sum or a count alone it is known that fewer rows give less. Of a share or an average nobody knows it. */
+export function isLessOfLess(formula: string): boolean {
+  const parsed = parseExpression(formula, { inRows: true, ofTables: true })
+  return parsed.ok && ofOneCall(callsIn(parsed.expr))
+}
 /** `sum(cost) / 100` times 100 is `sum(cost)`. Null: nothing stands there that goes away. */
 function withoutScale(formula: string, tree: Expr, text: string): string | null {
   const [op, by] = text.split(' ')
@@ -140,9 +147,8 @@ class Ideas {
     const set = (cause: Cause, weight: number, about: readonly string[], fields: Record<string, unknown>) => this.put(cause, weight, about, [{ kind: 'number', id, set: fields }])
     const parsed = parseExpression(number.formula, { inRows: true, ofTables: true })
     const tree = parsed.ok ? parsed.expr : null
-    const calls = tree ? [...partsOfExpr(tree)].filter((part): part is Extract<Expr, { kind: 'call' }> => part.kind === 'call') : []
-    /** Of a sum or a count alone it is known that less rows give less. */
-    const isOne = calls.filter(({ name }) => name !== 'days_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
+    const calls = callsIn(tree)
+    const isOne = ofOneCall(calls)
     const fits = (isMore: boolean): number => (!isOne || this.isMore === null ? 0 : this.isMore === isMore ? 2 : -6)
 
     this.counted(number, table, calls, fits, set)

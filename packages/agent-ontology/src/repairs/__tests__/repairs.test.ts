@@ -1,7 +1,7 @@
 /** DRF-5 (#2450): what a change of the map may say, and which mistakes the program thinks of, with a small made-up company. */
 import { expect, test } from 'bun:test'
 import type { EntryContent } from '../../entry/index.ts'
-import { type Change, carriedOver, changed, type Idea, ideasFor, inventedNumber, isOfWords, keyOfChanges, type MapText, MOST_IDEAS } from '../index.ts'
+import { type Change, carriedOver, changed, type Idea, ideasFor, inventedNumber, isLessOfLess, isOfWords, keyOfChanges, type MapText, MOST_IDEAS } from '../index.ts'
 
 const source = { kind: 'database', ref: 'shop' }
 const all = ['show', 'group', 'join', 'add_up']
@@ -53,6 +53,7 @@ test('a rule that the other numbers have, one too many, a word of another value,
     ['cents', look(broken('number', 'claim-cost', { formula: 'sum(cost) / 100' }), { query: 'SELECT claim_cost FROM claim_letter', rests: [['number', 'claim-cost']], was: '6879.73', right: '687973.15' }), { kind: 'number', id: 'claim-cost', set: { formula: 'sum(cost)' } }, 0],
     ['a share without its 100', look(broken('number', 'share-closed', { formula: 'count(not is_missing(closed_at)) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '0.42', right: '42' }), { kind: 'number', id: 'share-closed', set: { formula: '(count(not is_missing(closed_at)) / count()) * 100' } }, 0],
     ['the wrong way round', look(broken('number', 'share-closed', { formula: '100 * count(is_missing(closed_at)) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '58', right: '42' }), { kind: 'number', id: 'share-closed', set: { formula: '100 * count(not is_missing(closed_at)) / count()' } }, 8],
+    ['the late ones in place of those in time', look(broken('number', 'share-closed', { formula: '100 * count(closed_at > came_on) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '12.5', right: '87.5' }), { kind: 'number', id: 'share-closed', set: { formula: '100 * count(closed_at <= came_on) / count()' } }, 12],
     ['the wrong column of a link', look(broken('link', 'order-customer', { from: { object: 'order', fields: ['old_customer_no'] } }), { query: 'SELECT count(*) FROM orders', rests: [['link', 'order-customer'], ['object', 'order']], was: '3', right: '9' }), { kind: 'link', id: 'order-customer', set: { from: { object: 'order', fields: ['customer_no'] } } }, 3],
   ]
   for (const [name, ideas, change, most] of cases) {
@@ -66,6 +67,11 @@ test('two words of a column that stand at each other\'s value: the map is put ri
   const found = ideas.find(({ changes: [change] }) => change!.kind === 'object')!
   expect(found).toEqual({ cause: 'meaning', changes: [{ kind: 'object', id: 'claim-letter', set: { 'fields.site.value_words': [{ word: 'Hamburg', values: ['HAM'] }, { word: 'Lyon', values: ['LYS'] }] } }], query: "SELECT all_claims FROM claim_letter WHERE site = 'HAM'" })
   expect(isOfWords(found.changes)).toBe(true)
+})
+
+test('fewer rows give a smaller sum or count, and of a share or an average nobody knows it', () => {
+  expect(['count()', 'sum(cost)', 'count_different(claim_no, not is_test)', 'sum(cost) / 100'].map(isLessOfLess)).toEqual([true, true, true, true])
+  expect(['100 * count(not is_missing(closed_at)) / count()', 'average(cost)', 'sum(cost) - sum(cost_gross)', 'no formula ('].map(isLessOfLess)).toEqual([false, false, false, false])
 })
 
 test('a question that joins as the map said joins over the other column, by the names and the short names that it uses', () => {

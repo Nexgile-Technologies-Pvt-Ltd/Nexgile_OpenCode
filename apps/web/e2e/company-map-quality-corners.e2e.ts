@@ -198,7 +198,7 @@ test('the longest words, other scripts and markup; 1280 pixels, 200 %, 390 and 3
       await expect(row(page, 'Größe').locator('p').first()).toHaveText(ODD)
       await expect(page.locator('main b')).toHaveCount(0)
       await row(page, 'Größe').locator('[data-why]').click()
-      for (const [viewport, what] of [[{ width: 1280, height: 720 }, '1280 pixels'], [{ width: 640, height: 450 }, '200 %'], [{ width: 390, height: 844 }, '390 pixels'], [{ width: 360, height: 780 }, '360 pixels']] as const) {
+      for (const [viewport, what] of [[{ width: 1280, height: 720 }, '1280 pixels'], [{ width: 1366, height: 768 }, '1366 pixels'], [{ width: 640, height: 450 }, '200 %'], [{ width: 390, height: 844 }, '390 pixels'], [{ width: 360, height: 780 }, '360 pixels']] as const) {
         await page.setViewportSize(viewport)
         await expectNoSidewaysScroll(page, `the page at ${what} (${language})`)
         expect([what, language, (await onPhone(page)).wide]).toEqual([what, language, []])
@@ -301,6 +301,8 @@ test('a personal space: one person has the whole of it, and no word is about an 
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
   const own = { connection: '', model: '' }
   try {
+    // the space of this person is the same one in every run: a source of an earlier one is not of this one
+    for (const { key } of (await client.call('companySources.list', { params: { orgId: space.id }, query: {} })).items) await client.call('companySources.delete', { params: { orgId: space.id, source: key } })
     await open(page, space)
     await speaksOfNoOrganisation('nothing there yet')
     own.connection = (await connect(page.request, space, bodyOf(shop!, { name: 'company' }))).id

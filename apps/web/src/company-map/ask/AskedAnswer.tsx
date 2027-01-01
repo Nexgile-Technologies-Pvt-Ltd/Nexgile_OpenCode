@@ -4,7 +4,7 @@
  */
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, MessageSquareWarning, MoveRight } from 'lucide-react'
+import { LoaderCircle, MoveRight } from 'lucide-react'
 import type { MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
@@ -127,9 +127,8 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
           said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={() => setWorkedOut(!isWorkedOut)} isWorkedOutOpen={isWorkedOut} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
+              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={() => setWorkedOut(!isWorkedOut)} isWorkedOutOpen={isWorkedOut} onlyKeep={t('companyMap.ask.keep')} wrong={{ about: { kind: 'asked', id }, note: connection && { source: connection.name, onNote: () => { onWrong(); setWrong(true) } } }} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
-              {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
         /></DataAnswerEntryContext.Provider>

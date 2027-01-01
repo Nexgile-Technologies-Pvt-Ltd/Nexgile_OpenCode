@@ -9,7 +9,7 @@
  *
  * Nothing here writes in the map. Who reported an answer gets no more than they may see, because everything is counted with their rights, and the change is only proposed when a person presses for it.
  */
-import { type Change, changed, type Idea, ideasFor, inventedNumber, isOfWords, type MapText } from '@nexgile/agent-ontology/repairs'
+import { type Change, changed, type Idea, ideasFor, inventedNumber, isLessOfLess, isOfWords, type MapText } from '@nexgile/agent-ontology/repairs'
 import type { CompanyMapKey, DataAnswerCard, MapRightNumber, MapWrongCause } from '@nexgile/platform-client'
 import { type OpenSources, openSources } from '../access.ts'
 import { mapOf, type OpenMap } from '../across/map.ts'
@@ -226,6 +226,8 @@ export async function lookWhy(work: LookWork): Promise<Outcome> {
   if (model?.is === 'known') return outcome('right', { reason: 'known', entry })
   // of rows that somebody may not see nobody tells them more than that
   const [now, right] = [look.value(look.now), look.right?.is ?? null]
-  if (look.now.ownRows && now !== null && right !== null && Number(right) > Number(now)) return outcome('right', { reason: 'own_rows', entry })
+  const formula = entry?.kind === 'number' ? look.here.entries.get(nameOf(entry))?.content.formula : undefined
+  const isLess = typeof formula !== 'string' || isLessOfLess(formula)
+  if (look.now.ownRows && isLess && now !== null && right !== null && Number(right) > Number(now)) return outcome('right', { reason: 'own_rows', entry })
   return outcome('unsure', { reason: isWithout ? 'no_model' : 'nothing', sentence: model?.sentence ?? null, entry })
 }

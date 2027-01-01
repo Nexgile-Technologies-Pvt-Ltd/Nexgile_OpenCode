@@ -621,6 +621,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.changes.table.*': 'apps/web/src/company-map/sources/changes.ts',
   'companyMap.changes.uses.*': 'apps/web/src/company-map/sources/changes.ts',
   // PRV-2: how right the company map is: a verdict, its reason, what came out, and how a measurement ended.
+  'companyMap.wrong.state.*': 'apps/web/src/company-map/wrong/words.ts',
+  'companyMap.wrong.reason.*': 'apps/web/src/company-map/wrong/words.ts',
+  'companyMap.wrong.voice.*': 'apps/web/src/company-map/wrong/SomebodySaid.tsx',
+  'companyMap.wrong.card.show.*': 'apps/web/src/company-map/wrong/SomebodySaid.tsx',
+  'companyMap.wrong.card.state.*': 'apps/web/src/company-map/wrong/SomebodySaid.tsx',
   'companyMap.quality.came.*': 'apps/web/src/company-map/quality/known.ts',
   'companyMap.quality.why.*': 'apps/web/src/company-map/quality/known.ts',
   'companyMap.quality.column.*': 'apps/web/src/company-map/quality/QuestionsCard.tsx',

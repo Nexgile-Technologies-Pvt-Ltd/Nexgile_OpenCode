@@ -63,7 +63,7 @@ ERP and Support, and gets one number out of both.
   question that was counted before is worked out anew after another choice. What the page Quality measures goes without the choices of anybody.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 
-A card over several sources cannot be kept as a page yet (USE-3), and **This is wrong** is not on it yet (DRF-5). An organisation without a map notices nothing of all this.
+A card over several sources cannot be kept as a page yet (USE-3). An organisation without a map notices nothing of all this.
 
 ## How a question is answered
 
@@ -150,7 +150,7 @@ They take a browser session and no token.
 | What people see | What it is |
 | --- | --- |
 | "Two ways of counting did not agree" again and again for one question | Write a note at the table that says how it is counted ([notes](data-questions.md#notes-on-tables-and-words)), or keep the right answer as a page under these words: then it is counted that way. |
-| A wrong number | **This is wrong** on the card writes the right meaning down. The next question is counted anew. |
+| A wrong number | **This is wrong** on the card. The agent [looks why](company-map-wrong-answers.md), and when the map is the reason it proposes a better one, which a person approves. What the database means by a word can be written down from the same window, as a note. |
 | "There is no source to ask yet" | No database is open for this person, or none is connected. Owners and Admins get a link to Settings, Databases; the others read who can do it. |
 | "The source is not ready yet" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
 | "No AI model answers here yet" | The quick chat of Cowork needs the same: a connection for all workspaces with a model that is allowed ([Home](home.md#cowork-begins-with-a-chat)). |

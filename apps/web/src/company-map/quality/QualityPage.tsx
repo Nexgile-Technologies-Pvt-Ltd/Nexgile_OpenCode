@@ -2,7 +2,7 @@
  * The tab Quality of the company map, `/o/:orgSlug/map/quality` (PRV-2, docs/cloud/company-map-quality.md): how many questions with a known answer come out right, how many proposals were right before
  * somebody looked, how many questions that nobody can answer are refused, and how many wrong numbers look right. Below them the questions.
  */
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gauge, LoaderCircle, Square } from 'lucide-react'
 import { type MapMeasure, type MapQuality, memberAllows } from '@nexgile/platform-client'
@@ -24,21 +24,30 @@ import { useSayFacts } from '../facts'
 import { InHead } from '../in-head'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
+import { SomebodySaid } from '../wrong/SomebodySaid'
 import { qualityProblem } from './problem'
 import { type Only, onlyOf, QuestionsCard } from './QuestionsCard'
 import { type QualityState, useQuality } from './use-quality'
 import { WhatWaits } from './WhatWaits'
 
+const WRONG_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 /** Of 100. */
 const GOALS = { answers: 95, proposals: 80 } as const
+
+/** What people called wrong stands beside it where there is room, and below it on a smaller screen. */
+const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[[data-somebody-said]]:max-w-[90rem] min-[84rem]:has-[[data-somebody-said]]:grid-cols-[minmax(0,1fr)_27rem]'
 
 export default function QualityPage({ rest }: MapTabProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const state = useQuality(platform, orgId)
-  const only = onlyOf(new URLSearchParams(useShellSearch()).get('only'))
+  const search = new URLSearchParams(useShellSearch())
+  const only = onlyOf(search.get('only'))
+  /** The answer that a message is about. */
+  const wanted = WRONG_ID.test(search.get('wrong') ?? '') ? search.get('wrong') : null
   const show = (one: Only | '') => navigateShell(mapPath(slug, 'quality', one && `only=${one}`), { replace: true })
+  const [added, setAdded] = useState(0)
   const map = useAnswer(orgId, (signal) => platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
   const about = map.value
   const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
@@ -47,13 +56,17 @@ export default function QualityPage({ rest }: MapTabProps) {
   if (codeOf(state.error) === 'feature_disabled') return <FeatureDisabledPage flag="cloud.company_map" />
   if (rest !== '') return <div className="p-4 sm:p-6"><Notice>{t('companyMap.quality.wrongAddress')}</Notice></div>
   const { value } = state
+  const mayApprove = memberAllows(org, 'company_map.approve')
   if (value === null) return <div className="p-4 sm:p-6">{state.error === null ? <LoadingRows label={t('companyMap.loading')} /> : <NotRead error={state.error} reading={state.reading} onRetry={state.again} />}</div>
   return (
-    <div className="mx-auto flex w-full max-w-[72rem] min-w-0 flex-col gap-4 px-4 py-4 sm:px-6" data-quality-page={value.waits ?? 'ready'}>
+    <div className={PAGE} data-quality-page={value.waits ?? 'ready'}>
       {value.may.write && <InHead><MeasureButton state={state} value={value} /></InHead>}
-      {value.gate && <WhatWaits gate={value.gate} isMeasured={value.running !== null} slug={slug} isShown={only === 'worse'} onShow={() => show('worse')} onLet={state.letCount} />}
-      <HowRight state={state} value={value} mayApprove={memberAllows(org, 'company_map.approve')} setModelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} />
-      <QuestionsCard client={platform} org={org} value={value} stamp={state.stamp} only={only} onOnly={show} onChanged={state.again} />
+      <div className="flex min-w-0 flex-col gap-4">
+        {value.gate && <WhatWaits gate={value.gate} isMeasured={value.running !== null} slug={slug} isShown={only === 'worse'} onShow={() => show('worse')} onLet={state.letCount} />}
+        <HowRight state={state} value={value} mayApprove={mayApprove} setModelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} />
+        <QuestionsCard client={platform} org={org} value={value} stamp={`${state.stamp} ${added}`} only={only} onOnly={show} onChanged={state.again} />
+      </div>
+      <SomebodySaid client={platform} org={org} isKeeper={value.may.write || mayApprove} mayWrite={value.may.write} wanted={wanted} onAdded={() => { setAdded((count) => count + 1); state.again() }} />
     </div>
   )
 }

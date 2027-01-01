@@ -36,7 +36,8 @@ export function* partsOfExpr(expr: Expr): Generator<Expr> {
 /** `invoice.paid_on`. Null: it is no field. */
 export const nameIn = (expr: Expr): string | null => (expr.kind === 'reference' && expr.reference.root === 'row' ? expr.reference.path.join('.') : null)
 
-const OTHERWISE: Readonly<Record<CompareOp, CompareOp>> = { '==': '!=', '!=': '==', '<': '<=', '<=': '<', '>': '>=', '>=': '>' }
+/** With the value itself or without it, and the other side. */
+const OTHERWISE: Readonly<Record<CompareOp, readonly CompareOp[]>> = { '==': ['!='], '!=': ['=='], '<': ['<=', '>='], '<=': ['<', '>'], '>': ['>=', '<='], '>=': ['>', '<'] }
 export interface Turned {
   text: string
   /** What of it is new, for whoever holds it against the words of a person. */
@@ -50,7 +51,7 @@ export function turned(text: string, expr: Expr, valuesOf: (field: string) => re
     if (part.kind === 'compare') {
       const field = nameIn(part.left)
       const between = { from: part.left.to, to: part.right.from }
-      put(between, text.slice(between.from, between.to).replace(part.op, OTHERWISE[part.op]), field === null ? [] : [field])
+      for (const op of OTHERWISE[part.op]) put(between, text.slice(between.from, between.to).replace(part.op, op), field === null ? [] : [field])
       if (field === null || part.right.kind !== 'literal') continue
       const now = cut(text, part.right)
       for (const value of valuesOf(field)) if (value !== now) put(part.right, value, [field, value])

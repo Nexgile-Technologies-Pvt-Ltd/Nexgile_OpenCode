@@ -262,9 +262,11 @@ describe('shellModules', () => {
     const fromTheMap = readFileSync(resolve(src, 'cloud/data/from-the-map.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and an answer that somebody kept says with which version of it it was worked out (CMP-7)
     const kept = readFileSync(resolve(src, 'cloud/data/KeptPage.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and each answer about data can be called wrong (DRF-5)
+    const isWrong = readFileSync(resolve(src, 'cloud/data/this-is-wrong.tsx'), 'utf8').replaceAll("import('../../", "import('../")
     // … and the pages of a note and of a term, whose text can stand in it (CMP-6)
     const beside = readFileSync(resolve(src, 'shell/on-company-map.tsx'), 'utf8')
-    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}${isWrong}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       // the name of a route is no text: a page of the settings may ask one
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').replace(/platform\.call\('companyMap\.\w+'/g, '')

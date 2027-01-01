@@ -18,7 +18,10 @@ export function scriptedAgent({ questions, unanswerable, oneSource, overTheMap =
     if (id === undefined) throw new Error(`The scripted model was asked something that stands in no list: ${asked.slice(0, 100)}`)
     const plant = plants.get(id)
     // the second time it gives up, as an agent that was told that its count was refused
-    if (talk.some((one) => one.startsWith('tool: '))) return { calls: [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]] }
+    const told = talk.filter((one) => one.startsWith('tool: '))
+    // what is counted has no day, and that was asked once: the same once more is the answer to it
+    const isMeant = told.length === 1 && told[0]!.includes('count again as it is')
+    if (told.length > 0 && !isMeant) return { calls: [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]] }
     if (plant) return { calls: [plant as [string, never]] }
     const asks = queries.get(id)
     if (asks) return { calls: [['count_with_map', { query: asks.query, check_query: null, no_check: 'The map says how it is counted', row: asks.row ?? (asks.label ? 'all' : 'last'), label_column: asks.label ?? null, value_column: asks.value ?? null }]] }
