@@ -8,7 +8,7 @@ import type { Clock, Json } from '@nexgile/agent-runtime/contracts'
 import { ADDRESS_WORDS, OLD_SECRET_MS, webhookAddress } from '@nexgile/agent-runtime/programs'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { sealSecret, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { type AlertSecretRow, type AreaTx, listAlertSecrets, nextAlertSecret, type PersonInArea, putAlertSecret, type Store } from '@nexgile/agent-runtime/store'
+import { type AlertSecretRow, type AreaTx, holdArea, listAlertSecrets, nextAlertSecret, type PersonInArea, putAlertSecret, type Store } from '@nexgile/agent-runtime/store'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { closedPlace, PART_OF_KIND } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -176,6 +176,8 @@ export class SavedAlerts {
   private async keep(tx: AreaTx, areaId: string, alert: string, way: AlertWay, value: string, by: string): Promise<void> {
     const { clock, settings } = this.options
     const [at, key] = [clock.now(), wayKey(way)]
+    // the area first, as whoever changes the alert does: otherwise the two wait for each other, and two secrets at the same moment get the same number
+    await holdArea(tx)
     const number = await nextAlertSecret(tx, alert, key)
     // whoever checks the signature may take over the new one within a day. An address holds at once
     const oldUntil = way.by === 'webhook' ? new Date(at.getTime() + OLD_SECRET_MS) : null
