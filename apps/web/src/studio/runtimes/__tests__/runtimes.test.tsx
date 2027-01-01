@@ -52,6 +52,15 @@ describe('the page', () => {
     expect(markup.match(/data-runtime-trial/g)).toHaveLength(1)
     expect(markup.match(/href="\/o\/acme-dev\/studio\/runtimes\/trial"/g)).toHaveLength(1)
   })
+  test('of a Runtime with many areas the first twelve stand there, with a way to all of them, and a sentence where Studio hears of no more', () => {
+    const withAreas = (count: number) => page([{ ...CONNECTED, areas: Array.from({ length: count }, (_, at) => ({ ...CONNECTED.areas[1]!, id: `plant-${at + 1}` })) }])
+    const shown = (markup: string) => markup.match(/data-runtime-area="/g)?.length
+    expect([shown(withAreas(12)), shown(withAreas(13)), shown(withAreas(200))]).toEqual([12, 12, 12])
+    expect(withAreas(12)).not.toContain('data-runtime-areas-all')
+    expect(textOf(withAreas(13))).toContain('Show all 13 areas')
+    expect(withAreas(199)).not.toContain('data-runtime-areas-most')
+    expect(textOf(withAreas(200))).toContain('Studio hears of no more than 200 areas of one Runtime.')
+  })
   test('the way to a trial shows only where Nexgile runs them, also to who connects nothing', () => {
     for (const mayManage of [true, false]) for (const runtimes of [[], [CONNECTED]]) {
       expect(page(runtimes, { mayManage })).not.toContain('data-trial-link')
