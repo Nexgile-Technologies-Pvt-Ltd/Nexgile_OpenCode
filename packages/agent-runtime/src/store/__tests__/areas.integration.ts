@@ -803,6 +803,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteOldRunQuestions: { call: (tx) => store.deleteOldRunQuestions(tx, { day: '2100-01-01', costsFrom: '2100-01-01' }), answer: 0 },
   holdQuestionMoney: { call: (tx) => store.holdQuestionMoney(tx, ASKED_RUNS.day, '1', '1.5'), answer: true },
   settleQuestionMoney: { call: (tx) => store.settleQuestionMoney(tx, ASKED_RUNS.day, '1', '0'), answer: undefined },
+  addCostBesideRuns: { call: (tx) => store.addCostBesideRuns(tx, { what: 'quality', callsWithoutPrice: 0, tokensIn: 10, tokensOut: 1, costUsd: '0.5', at, keepMonths: 24 }), answer: undefined },
+  sumCostsBesideRuns: { call: (tx) => store.sumCostsBesideRuns(tx, { from: '2000-01-01', to: '2000-01-02' }).then(({ lines }) => lines), answer: [] },
   questionCostOf: { call: (tx) => store.questionCostOf(tx, ASKED_RUNS.day), answer: { usd: '0', calls: 0 } },
   takeEncryptedQuestions: { call: (tx) => store.takeEncryptedQuestions(tx, { ...OLD_KEY, after: null }), answer: [] },
   putQuestionKey: { call: (tx) => store.putQuestionKey(tx, { id: ASKED_RUNS.id, ...OTHER }), answer: undefined },

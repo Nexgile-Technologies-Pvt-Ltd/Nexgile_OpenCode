@@ -360,7 +360,7 @@ The name of each kind of change is a text of the Console, `agents.change.<key>`,
 
 ## Cost
 
-The page **Cost** (`areas/<area>/cost`), for the same people, says what the calls of models cost: in all, day by day, and by agent, workflow and model, the dearest first. The sums come from the record of the runs ([agents.md](agents.md)), so each of the lists adds up to the whole, and a price that changes counts from the call on that was made with it. Test runs count too.
+The page **Cost** (`areas/<area>/cost`), for the same people, says what the calls of models cost: in all, day by day, and by agent, workflow and model, the dearest first. The sums come from the record of the runs ([agents.md](agents.md)), so each of the lists adds up to the whole, and a price that changes counts from the call on that was made with it. Test runs count too. What models cost that no run has asked, such as judges, stands [beside the runs](usage.md#beside-the-runs).
 
 - The days stand in the address: `?days=7`, `30`, `90` or `1` goes on with the calendar, `?from=2026-12-01&to=2026-12-24` stays. At most 92 days. They are days of the area, also for a person in another time zone.
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.

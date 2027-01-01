@@ -19,6 +19,7 @@ import { Said, useHeard } from '../../ui/Voice.tsx'
 import type { Answer } from '../../api/client.ts'
 import { type Asked, askedOf, type Column, columnsOf, columnsShown, columnsToAsk, daysAsked, maySeePeople, namesPeople, queryOf } from '../asked.ts'
 import { daysIn, groupedIn, isBeingMade, isUsed, type Report, timeIn } from '../report.ts'
+import { BesideRuns } from './BesideRuns.tsx'
 import { ForPrograms } from './ForPrograms.tsx'
 import { PlannedCard } from './PlannedCard.tsx'
 import { SaveUse } from './SaveUse.tsx'
@@ -123,6 +124,7 @@ export function Use({ area, me, around }: UseProps) {
         ),
         cards: (
           <>
+            {report && <BesideRuns area={area} from={report.days.from} to={report.days.to} />}
             <PlannedCard area={area} me={me} asked={asked} columns={chosen} />
             <ForPrograms area={area} heading={box} asked={asked} />
           </>

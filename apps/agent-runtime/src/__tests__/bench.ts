@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { Talks } from '@nexgile/agent-runtime/channels'
-import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { BoxLimit, Clock, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { COMPARED_TEXTS, HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
@@ -36,7 +36,8 @@ import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { CostsBesideRuns } from '@nexgile/agent-runtime/models'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, type BesideRun, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { talksIn } from '../conversations-part.ts'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -162,7 +163,7 @@ const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${id === WITH_NEW_PARTS ? '    features: [sealed_box, chat]\n' : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
-const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef']
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef', 'plateau']
 // the areas of the tests of the open door (ADK-7), on a line of their own, so that the next new area of somebody else does not meet them
 BOOKING_AREAS.push('gate', 'ferry')
 // and those of the access keys (#1485)
@@ -341,7 +342,7 @@ for (const id of JUDGED_RULE_AREAS) BUDGET_AREAS[id] = { parts: JUDGED_RULE_PART
 // and those with classes of information (GRD-3)
 for (const id of CLASS_AREAS) BUDGET_AREAS[id] = { parts: CLASS_PARTS, settings: classSettings(id) }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
-for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
+for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown', 'sestertius']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
@@ -2623,6 +2624,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         scope, eventKey: `made up ${index}`, actor: { kind: 'agent', id: agent },
         event: { type: 'model.called', v: 1, step: 'book', role: 'main', model: { connection: 'own', model, version: null }, usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: usd, failure: null },
       })
+    }
+  },
+  /** What models were asked for that was no run, each at noon of its day in Tokyo: `{ day, what, usd }`, `usd` null for a model without a price. */
+  async besideRuns({ area, calls }: { area: string; calls: Array<{ day: string; what: BesideRun; usd: string | null }> }) {
+    const { store } = program!.runtime
+    for (const { day, what, usd } of calls) {
+      const at = new Date(`${day}T12:00:00+09:00`)
+      await new CostsBesideRuns({ store, clock: { now: () => at } as Clock, keepMonths: () => 24, onLost: (err) => { throw err } })
+        .add(area, what, { usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: usd })
     }
   },
   /**

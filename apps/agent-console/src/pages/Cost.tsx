@@ -17,6 +17,7 @@ import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { ANY_MODEL, type Filter } from '../runs/filter.ts'
 import { asksForDays } from '../usage/asked.ts'
+import { BesideRuns } from '../usage/pages/BesideRuns.tsx'
 import { RunsOf } from '../usage/pages/RunsOf.tsx'
 import { Use } from '../usage/pages/Use.tsx'
 import { runsPath } from '../usage/runs.ts'
@@ -242,6 +243,7 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
                 <Shares title={t('agents.cost.byModel')} total={data.total} rows={data.models.map((row) => ({ ...row, key: `${row.connection}/${row.model}`, name: row.model === null ? t('agents.cost.noModel') : visible(row.model), of: row.connection, to: null, toRuns: runsOf(row.model === null ? null : { model: `${row.connection}/${row.model}` }) }))} />
               </>
             )}
+            <BesideRuns area={area} from={from} to={to} />
           </div>
         )}
       </KnownPart>

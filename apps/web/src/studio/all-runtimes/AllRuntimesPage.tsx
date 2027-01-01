@@ -155,6 +155,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
             {found.length > shown && <MoreButton reading={false} onMore={() => setShown(shown + SHOWN)} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
             <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary" data-lines-notes="">
               <li>{t('studio.allRuntimes.note.days', { from: formatDay(page.from) })}</li>
+              <li>{t('studio.allRuntimes.note.tests')}</li>
               <li>{t('studio.allRuntimes.note.marks', { percent: L.manyFailed, quality: L.lowQuality })}</li>
               {!seesAll && <li data-note="seen">{t('studio.allRuntimes.note.seen')}</li>}
               {lacks(page.lines, 'not_known') && <li data-note="not_known">{t('studio.allRuntimes.note.notKnown')}</li>}

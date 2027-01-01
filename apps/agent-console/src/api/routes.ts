@@ -4266,6 +4266,33 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What models cost that no run of an agent has asked, such as judges, questions about a run, checks of texts and pages that are read, by what they were asked for. None of it is in the route `costs.list`, in the reports of the use or in a budget. Of today, when no days are given; 3660 days at most. */
+  'costs.beside_runs': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      from: string
+      to: string
+      countedFrom: string | null
+      costUsd: string
+      lines: Array<{
+        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests"
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensOut: number
+        costUsd: string
+      }>
+    }
+  }
   /** The budgets of the area for the hour, the day, the week or the month that runs now, and for the windows that roll: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`. */
   'budgets.list': {
     params: {
@@ -35672,6 +35699,7 @@ identities.list 1identities boua
 agents.list 1agents boua
 .get 2{package}/{agent} boua
 costs.list 1costs boua
+.beside_runs 2* boua
 budgets.list 1budgets boua
 .give +2{budget}/more a
 alerts.list 1alerts

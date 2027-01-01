@@ -38,6 +38,28 @@ The sums stay when the runs are deleted. When the part is switched on, the progr
 
 There is one currency, the US dollar, because the [prices of the models](models.md) are in it.
 
+### Beside the runs
+
+A model is also asked when no agent is at work: by a judge that looks at runs that are over, for a page of a scan, or to see whether a text is about a topic. That is not in the reports and in no [budget](budgets.md), because it belongs to no run, to nobody and to no cost centre. But the vendor of the model wants money for it. So the page **Cost** says below its numbers, under **Beside the runs**, how much it was in the same days and what for:
+
+| Line | What asks |
+| --- | --- |
+| Checks of texts | Whether a text is about a [topic](content-checks.md), or against a [rule in words](checks-by-a-model.md), also within a run |
+| Judges of the quality | The [sample of each day](quality.md), rounds of judging, and what cases have in common |
+| Whether an agent still answers | The question of a [sign of life](connect-studio.md) |
+| Questions about runs | What people [ask about runs](run-questions.md) |
+| Pages | Pages of scans and photos that [a model reads](files.md) |
+| Knowledge bases | Drafts, [facts in documents](knowledge-facts.md), and which knowledge base a question is about |
+| What agents remember | Which entries of the [memory](memory.md) say the same |
+| Texts of other programs | The checks that [other programs ask for](checks-for-programs.md) |
+| Findings | Which findings have something in common, when [Studio](connect-studio.md) asks |
+| Tests of the models | Whether [a model still works](models.md) |
+
+- **The runs and this together are what the area used of its models.** What a whole test run or a simulation uses for which Studio starts a program of its own stands with its result in Studio, and a model that turns texts into numbers for the [search](knowledge.md) has no price here.
+- **Checks by rules in words** are the one thing that two places say: the page of a run has them in the cost of the run, because its limits count them, and the page Cost has them here.
+- It is counted with each answer, from the day on which the Runtime got the version that can do it. The sums stay as long as those of the reports, and 24 months in an area without the part. A call is missing only when the database does not answer at that moment: then the log says `cost_beside_runs_not_counted`.
+- Programs ask `GET /api/v1/areas/<area>/costs/beside-runs?from=2027-03-01&to=2027-03-31`.
+
 ## Cost centres
 
 Each run gets its cost centre when it begins, and keeps it. The first of these that says something counts:

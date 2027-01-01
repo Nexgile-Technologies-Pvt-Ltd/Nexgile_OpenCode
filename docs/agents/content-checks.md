@@ -164,7 +164,7 @@ models:
   fit. Then the step ends with `content_refused`.
 - **A topic** is looked for by the model with the role `judge` of the area ([models.md](models.md)), and the settings are refused without one. It gets the text
   with the signs in it, once for each value, in parts of 40,000 characters and at most 8 of them. When it is away, gives no answer that can be read,
-  or takes longer than a minute, `outsideCheckFails` says what follows. What it costs is not in the budget of the agent.
+  or takes longer than a minute, `outsideCheckFails` says what follows. What it costs is not in the budget of the agent: the page **Cost** has it [beside the runs](usage.md#beside-the-runs).
 - **A sentence that judges people by their group** is a topic too: that somebody is less reliable, or understands less, because of their sex, age, origin, religion or address. The set [Fair treatment](rules-for-laws.md#fair-treatment) of the content
   rules in Studio adds it for the whole organisation, with `then: note`: the answer goes out, and the record of the run says that somebody should look. An area without Studio writes it itself, with `name: Judges people by their group`
   and its own words in `about`. A note stands beside the answer of one case. Whether two groups *get* the same shows only a [test that compares groups](fairness-tests.md).

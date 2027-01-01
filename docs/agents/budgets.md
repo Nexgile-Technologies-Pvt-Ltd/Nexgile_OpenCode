@@ -91,7 +91,7 @@ A call goes when less is used than the limit, counting the calls that are on the
 | `slow` | Beyond the limit one call goes at a time, in the order in which they came. Nothing is refused, and a loop goes on slowly |
 | `refuse` | A step that has not asked a model yet fails with `budget_over`, and its `on_failure` can answer it. A step that has begun is **not** cut: it comes to its end |
 
-A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it.
+A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it. The page **Cost** says [what that costs](usage.md#beside-the-runs).
 
 When the database cannot be asked, no call goes unseen: the step tries again until it answers.
 

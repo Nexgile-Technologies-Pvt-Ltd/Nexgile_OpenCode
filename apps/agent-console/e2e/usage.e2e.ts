@@ -223,6 +223,21 @@ test('cost centres of the settings have their names; when the area names nobody,
   expect((await saved(page)).text).not.toContain('Mia')
 })
 
+test('what models cost that no run has asked stands below the report of the same days, and in no row of it', async ({ context, bench }) => {
+  const area = 'sestertius'
+  await bench.tell('besideRuns', { area, calls: [{ day: dayAgo(0), what: 'quality', usd: '0.4' }, { day: dayAgo(0), what: 'pages', usd: '0.1' }, { day: `${monthsAgo(2)}-15`, what: 'memory', usd: '3' }] })
+  const { page, id } = await open(bench, context, area)
+  await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: id, usd: '2' }] })
+  await page.reload()
+  const beside = main(page).getByRole('region', { name: 'Beside the runs' })
+  await expect(beside.getByRole('listitem')).toHaveText([/^Judges of the quality of runs.*USD\s0\.40/, /^Pages of scans and photos that a model has read.*USD\s0\.10/])
+  await expect(beside).toContainText(/All together\s*USD\s0\.50/)
+  await expect(row(page, 'All together')).toContainText('2.00')
+  await choose(page, 'Time', longMonth(monthsAgo(2)))
+  await expect(beside.getByRole('listitem')).toHaveText([/^What agents remember: entries that say the same or something else.*USD\s3/])
+  await expectAccessible(page)
+})
+
 test('a limit that is reached stands above the report, and one that is not below it; both lead to the page with all of them', async ({ context, bench }) => {
   const area = 'shilling'
   await bench.tell('bookings', { area })

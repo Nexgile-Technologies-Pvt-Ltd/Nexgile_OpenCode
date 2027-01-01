@@ -185,6 +185,18 @@ describe('the page', () => {
     expect(view({ isOther: true, error: new Error('gone') })).not.toContain('data-use-lines')
     expect(view({ isOther: false, error: new Error('gone') })).toContain('data-use-lines')
   })
+  test('says that runs for tests count, and of which areas they do not', () => {
+    const withTests = 'Runs for tests and runs that another run started count too.'
+    const without = 'Areas that do not tell all numbers are in here without their runs for tests: see “What some areas do not tell”.'
+    const tells = (how: string | null): string => plain(view({ report: report(how === null ? {} : { tellsLess: [{ runtime: { id: IDS.acme, name: 'Berlin' }, area: 'finance', tells: how, keepsBack: [] }] }) }))
+    for (const how of ['no', 'old', 'numbers', null]) {
+      const shown = tells(how)
+      expect(shown).toContain(withTests)
+      if (how === 'no' || how === 'old') expect(shown).toContain(without)
+      else expect(shown).not.toContain(without)
+    }
+    expect(tells('no')).toContain('without runs for tests, and a run that another run started counts with its cost only')
+  })
   test('the notes say what is not in the cost, what is only in the file, and what counts for whom', () => {
     const shown = plain(view({ seesAll: false, asked: { ...USUAL, by: 'model' }, report: report({ by: 'model', lines: [{ key: { by: 'model', model: 'm-1' }, sums: sums(), lines: [], moreLines: 0 }], moreLines: 12, total: sums({ callsWithoutPrice: 1 }) }) }))
     for (const words of ['1 call has no price', '12 more lines are only in the file.', 'A run with two agents, or with two models, stands in the lines of both, and once in the sum.', 'Only what belongs to projects that you see counts here.']) expect(shown).toContain(words)
