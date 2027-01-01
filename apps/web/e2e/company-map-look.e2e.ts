@@ -3,7 +3,7 @@
  * the program learns. Two people at once, a source that is away, a service that fails. Who is right is looked up in the truth of the made-up lists.
  */
 import type { Browser, Page } from '@playwright/test'
-import type { MatchRow } from '../../../packages/data-across/bench/match/lists.ts'
+import type { MatchRow } from '../../../packages/data-across/src/match/index.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { answersOf, beside, card, isReadable, isStored, keysOn, matchOf, numberOf, openLook, pathOf, say } from './support/company-map-look.ts'
 import { connectLists, keptMatch, type Lists, MATCH } from './support/company-map-match.ts'
@@ -131,7 +131,7 @@ test('with the keyboard alone: 60 pairs, each one there at the press, and the pr
   await page.evaluate(() => {
     const marks = (window as unknown as { marks: number[] }).marks = []
     let pressed = 0
-    addEventListener('keydown', (event) => { if (/^[yns]$/.test(event.key)) pressed = performance.now() }, { capture: true })
+    window.addEventListener('keydown', (event) => { if (/^[yns]$/.test(event.key)) pressed = performance.now() }, { capture: true })
     new MutationObserver(() => {
       if (pressed > 0 && document.querySelector('[data-match-beside]')?.getAttribute('data-match-beside') !== (window as unknown as { was: string }).was) { (marks as number[]).push(performance.now() - pressed); pressed = 0 }
       ;(window as unknown as { was?: string | null }).was = document.querySelector('[data-match-beside]')?.getAttribute('data-match-beside')
