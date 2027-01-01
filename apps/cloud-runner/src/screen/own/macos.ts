@@ -168,7 +168,7 @@ try { if (found.length > 0) found[0].actions.byName('AXRaise').perform(); } catc
   await Bun.sleep(100)
 }
 
-async function answer([, op, a = '', b = '']: string[]): Promise<{ said?: object; bytes?: Buffer | null }> {
+async function answer([, op, a = '', b = '', c = '']: string[]): Promise<{ said?: object; bytes?: Buffer | null }> {
   switch (op) {
     case 'why': return { said: { why: why(), ...sizeNow() } }
     case 'picture': return { bytes: picture(a === 'changed'), said: sizeNow() }
@@ -181,6 +181,8 @@ async function answer([, op, a = '', b = '']: string[]): Promise<{ said?: object
     case 'wheel': return post(graphics.CGEventCreateScrollWheelEvent2(null, 0, 2, -Math.round(Number(b) / 3), -Math.round(Number(a) / 3), 0)), {}
     case 'key': return key(Number(a), b === 'down'), {}
     case 'text': return await type(Buffer.from(a, 'base64').toString('utf8')), {}
+    // a phone in Xcode's simulator (../../phone/ios): where its screen is, and with 'all' what is on it
+    case 'phone': return { said: (await import('./parts.ts')).phoneIn(Number(a), Buffer.from(b, 'base64').toString('utf8'), c === 'all') }
     case 'copied': return { said: { text: Buffer.from(await ran(['/usr/bin/pbpaste', '-Prefer', 'txt'])).toString('base64') } }
     default: throw new Error('unknown')
   }

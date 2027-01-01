@@ -78,7 +78,11 @@ async function machine(): Promise<void> {
 async function runner(): Promise<void> {
   const app = join(ROOT, 'apps/cloud-runner')
   await run('a thread builds, tests and opens its pull request', test('./test/own-system.integration.test.ts'), { cwd: app, env: { NEXGILE_TEST_SIMULATOR: '1' }, minutes: 25 })
-  const files = [...new Bun.Glob('{src,test}/**/*.test.ts').scanSync({ cwd: app })].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('/fixtures/') && f !== 'test/own-system.integration.test.ts').sort()
+  const pictures = { NEXGILE_TEST_PICTURES: LOGS }
+  const ownParts = ['test/own-system.integration.test.ts', 'src/screen/__tests__/own.test.ts', 'src/phone/__tests__/ios-real.test.ts']
+  await run('the screen of this computer', test('./src/screen/__tests__/own.test.ts'), { cwd: app, env: pictures })
+  if (isMac) await run('an iPhone in the simulator of Apple', test('./src/phone/__tests__/ios-real.test.ts'), { cwd: app, env: pictures, minutes: 25 })
+  const files = [...new Bun.Glob('{src,test}/**/*.test.ts').scanSync({ cwd: app })].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('/fixtures/') && !ownParts.includes(f)).sort()
   const began = performance.now()
   const waiting = [...files]
   const ended: Result[] = []
