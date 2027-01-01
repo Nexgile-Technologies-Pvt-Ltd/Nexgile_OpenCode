@@ -149,6 +149,7 @@ import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './cha
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { shownIn, withOutputInEditor } from './shown-in-editor.ts';
+import { asJudged, toJudge } from './known-arguments.ts';
 import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
@@ -837,7 +838,8 @@ async function createMainSession(): Promise<AgentSession> {
   toolsChanged = false;
   const proxyTools = buildProxyTools();
   const disabled = new Set(disabledToolNames);
-  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
+  const isOn = (tool: ToolDefinition<any, any>) => !disabled.has(tool.name);
+  const wrappedAll = [...wrapToolsWithHooks([...builtinDefs, ...webTools].filter(isOn), true), ...wrapToolsWithHooks(proxyTools.filter(isOn))];
   // Load tools when needed (MCP-09): deferred MCP tools are registered but not declared; tool_search loads them
   const deferredNames = new Set(proxyToolDefs.filter(def => def.deferred).map(def => def.name));
   const toolAllowlist = buildToolAllowlist(wrappedAll.map(t => t.name), deferredNames);
@@ -1120,11 +1122,12 @@ delete process.env[SECRET_ENV_NAMES_ENV];
 const COMMANDS_AT_ONCE = 16;
 const inTurn = turns(COMMANDS_AT_ONCE);
 
-function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
-  return tools.map(tool => wrapSingleTool(tool));
+/** `isOwn`: a tool of this process. What another server's tool knows, that server says, and its schema may leave something out. */
+function wrapToolsWithHooks(tools: ToolDefinition<any, any>[], isOwn = false): ToolDefinition<any, any>[] {
+  return tools.map(tool => wrapSingleTool(tool, isOwn));
 }
 
-function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any> {
+function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDefinition<any, any> {
   const originalExecute = withSearchResult(withConflictMarkerResult(tool)).execute;
   const parameters = allowCraftMetadataProperties(tool.parameters);
 
@@ -1141,11 +1144,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // Extract intent before main process strips metadata (used for summarization)
     const intent = typeof inputObj._intent === 'string' ? inputObj._intent : undefined;
 
-    // Normalize Pi SDK parameter names: path → file_path
-    if ((sdkToolName === 'Write' || sdkToolName === 'Edit' || sdkToolName === 'MultiEdit' || sdkToolName === 'NotebookEdit')
-        && typeof inputObj.path === 'string' && !inputObj.file_path) {
-      inputObj = { ...inputObj, file_path: inputObj.path };
-    }
+    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters);
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
@@ -1159,6 +1158,8 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       (hooks) => { toolHooks = hooks; },
       (folder) => { showsIn = folder; },
     );
+
+    if (isOwn) inputObj = asJudged(inputObj, tool.parameters);
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
     // upstream Pi tool implementation always receives clean executable args,

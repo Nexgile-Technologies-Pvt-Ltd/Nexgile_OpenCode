@@ -120,7 +120,10 @@ export async function handlePreToolUseRequest(
     hooksJsonContext = hooksJson.context;
     hooksJsonAsk = hooksJson.ask;
     if (hooksJson.updatedInput) {
-      input = hooksJson.updatedInput;
+      const given = hooksJson.updatedInput;
+      // A change to a file has its name twice, as `path` and as `file_path`. A hook that put another file there may know one of them alone
+      const isOld = given.file_path === undefined || (given.file_path === input.file_path && given.path !== input.path);
+      input = typeof input.file_path === 'string' && typeof given.path === 'string' && isOld ? { ...given, file_path: given.path } : given;
       hooksJsonRewrote = true;
     }
     if (toolCallId) {

@@ -49,7 +49,7 @@ describe('nexgile acp', () => {
 
     const changed = NOT_SAVED.replace('prices.length', 'prices.reduce((a, b) => a + b, 0)')
     // The model saw what the person sees, and the change went into it, through the editor
-    expect(world.asked.at(-1)).toContain('not saved yet')
+    expect(JSON.parse(world.asked[1]!).at(-1).content).toStartWith(NOT_SAVED)
     expect(editor.saved).toEqual([{ path, text: NOT_SAVED }, { path, text: changed }])
     expect(world.read('total.ts')).toBe(changed)
     const change = editor.questions.find((one) => one.kind === 'edit')!
