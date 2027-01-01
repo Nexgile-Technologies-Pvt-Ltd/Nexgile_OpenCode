@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page, Request, Route, ViewportSize } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { inFields } from './support/fields.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
 import { settled } from './support/settled.ts'
@@ -32,6 +33,8 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
   press(): Promise<void>
   /** What stood in the window before. */
   saw: string[]
+  /** What stood in the fields before. */
+  fields: string[]
   /** Where the button stood. */
   place: Awaited<ReturnType<Locator['boundingBox']>>
 }
@@ -64,9 +67,9 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   // the press would bring it into sight, and then it lies somewhere else. At the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window
   if (!opened.file) await opened.button().evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
   const place = opened.file ? null : await opened.button().boundingBox()
-  const saw = await inWindow(page)
+  const [saw, fields] = [await inWindow(page), await inFields(page)]
   await press()
-  return { ...opened, saw, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+  return { ...opened, saw, fields, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
 }
 
 /** One of these sentences of the page, or none. */
@@ -202,6 +205,7 @@ for (const [name, button] of Object.entries(BUTTONS)) {
         await expect(dialog).toBeVisible()
         wrong.repair()
         await expect(dialog).toBeHidden()
+        await expect.poll(() => inFields(wrong.page), { message: 'what somebody wrote is still there' }).toEqual(wrong.fields)
         await expectSecondPress(wrong, ['shell.error.wasSignedOut'])
       })
     }
