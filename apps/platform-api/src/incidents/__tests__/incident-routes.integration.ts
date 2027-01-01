@@ -1,6 +1,6 @@
 /**
  * AUT-6 (#2353) on PostgreSQL: the routes of the incidents and of their agents. Who may do what, what another organisation hears, wrong bodies, two at the same moment, what somebody
- * may not see, the draft, the list with 1,000 entries, the limits, the audit log and the exports. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * may not see, the draft, the list with 1,000 entries, the limits and the audit log. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { INCIDENT_LIMITS, INCIDENT_ROUTES, type IncidentAgent } from '@nexgile/platform-client'
