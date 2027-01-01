@@ -93,6 +93,38 @@ test.describe('the first page after a first sign-in', () => {
     await platformClient(page.request).call('orgs.delete', { params: { orgId: now.memberships[0]!.orgId }, body: { confirmSlug: `northwind-${tag}` } })
   })
 
+  test('the server could not say whether the company is here: the page asks again by itself, and leaves what somebody has begun', async ({ page, browser, consoleGuard }) => {
+    consoleGuard.allow(/ERR_FAILED/)
+    const isCompany = '**/api/v1/me/company'
+    const [early, late] = [hex(), hex()]
+    await page.route(isCompany, route => route.abort())
+    await arrive(page, `marco@northwind-${early}.test`)
+    const notice = (of: Page) => of.getByText(en('web.firstRun.lookFailed'))
+    await expect(notice(page)).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.personal.heading'))
+    await page.unroute(isCompany)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.create.heading'), { timeout: 30_000 })
+    await expect(notice(page)).toHaveCount(0)
+    await expect(page.getByLabel(en('web.firstRun.create.name'), { exact: true })).toHaveValue(new RegExp(`northwind.${early}`, 'i'))
+
+    const context = await browser.newContext()
+    try {
+      const other = await context.newPage()
+      await other.route(isCompany, route => route.abort())
+      await arrive(other, `mia@northwind-${late}.test`)
+      await nameField(other).fill('Mia')
+      await other.unroute(isCompany)
+      await expect(notice(other)).toHaveCount(0, { timeout: 30_000 })
+      await expect(other.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.personal.heading'))
+      await expect(nameField(other)).toHaveValue('Mia')
+      await expect(nameField(other)).toBeFocused()
+      await other.locator('[data-first-run-other="create"]').click()
+      await expect(other.getByLabel(en('web.firstRun.create.name'), { exact: true })).toHaveValue(new RegExp(`northwind.${late}`, 'i'))
+    } finally {
+      await context.close()
+    }
+  })
+
   test('an address that the page made up from the name and somebody has already gives way to the next free one', async ({ page, org, consoleGuard }) => {
     const email = `mia@same-${hex()}.test`
     await arrive(page, email)

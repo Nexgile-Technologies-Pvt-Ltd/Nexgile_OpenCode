@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Company, type CompanyOrg, type LegalRequirement } from '@nexgile/platform-client'
-import { firstWay, FirstRun, mayCreate, NO_COMPANY, otherWays, type FirstRunValues, type Way } from '../first-run'
+import { firstWay, FirstRun, mayCreate, NO_COMPANY, otherWays, wayOnceKnown, type FirstRunValues, type Way } from '../first-run'
 
 const org = (n: number, more: Partial<CompanyOrg> = {}): CompanyOrg => ({
   orgId: `0190a000-0000-7000-8000-00000000000${n}`,
@@ -56,6 +56,20 @@ describe('the way in that is offered', () => {
   test('the first of a company sets it up; a private address gets a space of its own', () => {
     expect(firstWay(company())).toEqual({ kind: 'create' })
     expect(firstWay(NO_COMPANY)).toEqual({ kind: 'personal' })
+  })
+
+  test('a page that could not ask at first starts from the answer, and leaves what somebody has begun where the company allows it', () => {
+    const own: Way = { kind: 'personal' }
+    const here = company({ isHere: true, organisations: [org(1)] })
+    expect(wayOnceKnown(company(), own, false)).toEqual({ kind: 'create' })
+    expect(wayOnceKnown(here, own, false)).toMatchObject({ kind: 'join' })
+    expect(wayOnceKnown(company(), own, true)).toBe(own)
+    expect(wayOnceKnown(here, own, true)).toBe(own)
+    expect(wayOnceKnown(company(), { kind: 'create' }, true)).toEqual({ kind: 'create' })
+    // it is here already, and not set up a second time
+    expect(wayOnceKnown(here, { kind: 'create' }, true)).toMatchObject({ kind: 'join' })
+    // it keeps its people in its organisation
+    expect(wayOnceKnown(company({ isHere: true, mayStart: false }), own, true)).toEqual({ kind: 'wait' })
   })
 
   test('a company that is here and invites its people is asked, and not set up a second time', () => {
