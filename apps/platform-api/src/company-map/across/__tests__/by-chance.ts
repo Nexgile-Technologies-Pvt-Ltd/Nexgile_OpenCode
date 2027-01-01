@@ -64,9 +64,18 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
   connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
   close: () => shop.close(),
 })
-export async function postgresShop(): Promise<ChanceShop> {
+/** `zone`: it writes its times by this clock and says nothing of it in the table, so its connection has to. */
+export async function postgresShop(zone?: string): Promise<ChanceShop> {
   const shop = await openShop()
-  return ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
+  const own = ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => { const body = shop.body({ name }); return { ...body, settings: { ...body.settings, ...(zone !== undefined && { time_zone: zone }) } } }, grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
+  if (zone === undefined) return own
+  return {
+    ...own,
+    async make(id, fields, rows) {
+      await own.make(id, fields, rows)
+      for (const [name, field] of Object.entries(fields)) if ((field as { format?: string }).format === 'date-time') await shop.admin.query(`set time zone 'UTC'; alter table ${placeIn('postgresql', placeOf(id))} alter column "${name}" type timestamp using "${name}"::timestamptz at time zone '${zone}'`)
+    },
+  }
 }
 /** One of the other kinds, as its own tests open it. */
 export async function shopOf(system: SqlShop['system'], shop: AnyShop): Promise<ChanceShop> {
