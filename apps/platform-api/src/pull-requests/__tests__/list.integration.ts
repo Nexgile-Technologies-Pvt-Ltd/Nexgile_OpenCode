@@ -1,8 +1,10 @@
 /** PRQ-4: the list of the open pull requests: how it is read from the Git hosts, what waits for whom, its filters, and what is asked of a host and what not. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { GitHubError, GitHubRateLimitError } from '../../modules/git/github/client.ts'
-import type { PullRequestEntry } from '@nexgile/platform-client'
+import type { AllWorkEntry, PullRequestEntry } from '@nexgile/platform-client'
+import { takeWork } from '../../cowork/all-work/store.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
+import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { look, LOOK_JOB, registerPullRequestJobs, sweep, WORK_MS } from '../jobs.ts'
 import { asked, person, pullRequestsWorld, shaOf, type PullRequestsWorld } from './pull-requests-world.ts'
 
@@ -340,6 +342,60 @@ describe('what waits for whom', () => {
     expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title)).toEqual(['By a thread'])
     expect((await x.page(id, 1, me)).author.agent).toEqual({ forName: name, threadId })
     expect((await x.page(id, 2, me)).author.agent).toBeNull()
+  })
+
+  test('opened by our program for a chat in the app: whose it is, whichever is known first, also after the chat went on with something else', async () => {
+    const [me, colleague] = [await x.member('editor', 'chats'), await x.member('editor', 'chats2')]
+    const { id, host, name } = await x.repository({ name: 'Northwind/Chats' })
+    const workspaceOf = async (who: Person, kind = 'interactive') => {
+      const [workspaceId, runnerInstanceId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await x.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider) values (${workspaceId}, ${x.A}, 'Chats', ${who.userId}, ${kind}, 'stopped', 'stopped', 'fake')`
+      const list = Bun.randomUUIDv7()
+      let n = 0
+      /** The runner tells its chats: the branch on which each stands, and since when it is there. */
+      return (chat: string, branch: string, startedAt: string, repository = name) => {
+        const entry: AllWorkEntry = {
+          kind: 'chat', id: chat, project: null, title: 'A chat', state: 'finished', isWaiting: false, isInTurn: false, ask: null, doing: null, result: null, repository, folder: null, branch,
+          costUsd: 0, pullRequest: null, isClosed: false, startedAt, changedAt: startedAt,
+        }
+        return x.w.t.db.withOrg(x.A, (tx) => takeWork(tx, { workspaceId, runnerInstanceId }, { list, n: ++n, after: n - 1, isFirst: n === 1, isLast: true, entries: [entry], gone: [] }))
+      }
+    }
+    const bot = { author: { id: '5', login: 'nexgile[bot]', name: 'nexgile' }, isByProgram: true, openedAt: '2026-12-05T10:00:00.000Z' }
+    const [mine, theirs, job] = [await workspaceOf(me), await workspaceOf(colleague), await workspaceOf(colleague, 'code_index')]
+    // the chat is known before its pull request; the repository's name in other letters is the same one
+    await mine('one', 'voucher', '2026-12-05T09:00:00Z', name.toLowerCase())
+    host.open({ title: 'The chat first', headRef: 'voucher', ...bot })
+    // another way round
+    host.open({ title: 'The pull request first', headRef: 'later', ...bot })
+    // who looks at the branch afterwards did not write it, and neither did the machine that reads the code, nor a chat in another repository
+    host.open({ title: 'Looked at', headRef: 'looked-at', ...bot })
+    await theirs('two', 'looked-at', '2026-12-05T11:00:00Z')
+    await job('three', 'looked-at', '2026-12-05T08:00:00Z')
+    await mine('four', 'looked-at', '2026-12-05T08:00:00Z', 'northwind/other')
+    // a person opened it in their own name from a branch on which my chat stood too
+    host.open({ title: 'Of a person', headRef: 'person', author: person('zoe'), openedAt: bot.openedAt })
+    await mine('five', 'person', '2026-12-05T08:00:00Z')
+    await x.list()
+    await x.work()
+    await mine('six', 'later', '2026-12-05T09:30:00Z')
+    await theirs('seven', 'later', '2026-12-05T09:00:00Z')
+    // each chat goes on with something else, and the list is read again
+    await mine('one', 'main', '2026-12-05T09:00:00Z')
+    await mine('six', 'main', '2026-12-05T09:30:00Z')
+    host.change(1, { changedAt: '2026-12-06T08:00:00.000Z' })
+    x.w.clock.now += 10 * MINUTE
+    await x.list()
+    await x.work()
+
+    const [{ forName }] = (await x.w.t.admin`select display_name as "forName" from users where id = ${me.userId}`) as [{ forName: string }]
+    const agents = await x.list(`view=agents&repositoryId=${id}`, me)
+    expect(agents.items.map((i) => [i.title, i.author.agent]).sort()).toEqual([
+      ['Looked at', { forName: null, threadId: null }], ['The chat first', { forName, threadId: null }], ['The pull request first', { forName, threadId: null }],
+    ])
+    expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title).sort()).toEqual(['The chat first', 'The pull request first'])
+    expect((await x.list(`view=mine&repositoryId=${id}`, colleague)).items).toEqual([])
+    expect((await x.page(id, 1, colleague)).author.agent).toEqual({ forName, threadId: null })
   })
 })
 

@@ -226,6 +226,12 @@ describe('their own pull request', () => {
       values (${threadId}, ${x.A}, ${workspaceId}, ${there.id}, ${x.P.editor.userId}, 'app', ${threadId}, 'Do it', 'named', 5, 'working', 'https://github.com/x', ${number}, '2020-01-01')`
     expect((await vera.review()).me).toMatchObject({ own: 'agent', mayApproveOwn: false })
     expect((await vera.press('approve')).body.error.details).toEqual({ reason: 'own', because: 'agent' })
+    // also what a chat in their workspace wrote and our program opened (`chats.ts`)
+    await x.w.t.admin`delete from cowork_threads where id = ${threadId}`
+    expect((await vera.review()).me).toMatchObject({ own: null })
+    await x.w.t.admin`update pull_requests set agent_workspace_id = ${workspaceId} where org_id = ${x.A} and repository_id = ${there.id} and number = ${number}`
+    expect((await vera.review()).me).toMatchObject({ own: 'agent', mayApproveOwn: false })
+    expect((await vera.press('approve')).body.error.details).toEqual({ reason: 'own', because: 'agent' })
 
     expect((await allow(x.P.editor, true)).status).toBe(403)
     expect((await allow(x.P.owner, true)).body.approveOwn).toBe(true)

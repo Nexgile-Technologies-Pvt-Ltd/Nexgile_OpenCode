@@ -127,3 +127,21 @@ for (const [name, start] of Object.entries(START)) {
     })
   })
 }
+
+test('GitHub: a program has the name that the REST API and our settings give it, and the page shows it without the ending', async () => {
+  const h = await githubUnderTest()
+  try {
+    h.git.write('main', { 'a.txt': 'one\n' })
+    h.git.write('of-the-app', { 'a.txt': 'two\n' })
+    const made = await fetch(`${h.apiUrl}/repos/${h.repository}/pulls`, { method: 'POST', headers: { authorization: `token ${h.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'By the App', head: 'of-the-app', base: 'main' }) })
+    const { number, user } = (await made.json()) as { number: number; user: { login: string; id: number } }
+    expect([made.status, user.login]).toEqual([201, expect.stringMatching(/\[bot\]$/)])
+    const requests = gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token })
+    const author = { id: String(user.id), login: user.login, name: user.login.replace('[bot]', '') }
+    const { items } = await requests.openRequests(100)
+    expect(items.find((r) => r.number === number)).toMatchObject({ author, isByProgram: true })
+    expect(await requests.requestToRead(number)).toMatchObject({ author, isByProgram: true })
+  } finally {
+    await h.stop()
+  }
+})

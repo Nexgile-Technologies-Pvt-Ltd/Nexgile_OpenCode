@@ -2844,6 +2844,8 @@ The base tables:
   requirements, and no word of the document. Gone with the document. Expand only: a new table.
 - `0832_cowork_task_messages_counted.sql` (LST-4, [limits under load](limits-under-load.md#what-was-found-and-repaired)) tells PostgreSQL that a task of `cowork_task_messages` is in one workspace and a
   workspace in one organisation (`create statistics`), and counts the table anew. Without it a plan that is made once for every task reads all messages that the task ever kept for each new one.
+- `0833_pull_request_chats.sql` (PRQ-5, [read a pull request](read-pull-requests.md)) adds `pull_requests.agent_workspace_id`: in whose workspace the chat or the thread was that wrote a pull request which a
+  program opened. Null for every other one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
