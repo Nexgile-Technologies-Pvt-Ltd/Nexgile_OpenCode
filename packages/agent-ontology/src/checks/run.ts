@@ -255,12 +255,19 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     }
     const isThere = (one: TableThere | Checked): one is TableThere => 'asked' in one
     for (const id of ready.objects) { const one = at.get(id)!; if (!isThere(one)) return noNumber(content, one) }
-    const late = AbortSignal.timeout(timeoutMs)
+    // a little less than the whole entry has, so that what is known by then is still said
+    const late = AbortSignal.timeout(timeoutMs * 0.9)
     const ask = several({ map: askable().overThings!.map, tables: [...at.values()].filter(isThere), today, signal: signal ? AbortSignal.any([signal, late]) : late })
     const personal = new Map([...at.keys()].map((id) => [id, new Set(fieldsAt(objects.get(id)!).filter((field) => field.personal).map(({ field }) => field))]))
     // a split by something in a source that is away is left out, and the number is there all the same
     const possible = splits.filter((split) => split.objects.every((id) => isThere(at.get(id)!)))
-    return checkNumberAcross({ ...ready, number, splits: possible }, { askable: askable(), ask, isPersonal: (object, field) => personal.get(object)?.has(field) ?? false, examples: options.examples !== false })
+    try {
+      return await checkNumberAcross({ ...ready, number, splits: possible }, { askable: askable(), ask, isPersonal: (object, field) => personal.get(object)?.has(field) ?? false, examples: options.examples !== false, isOver: () => late.aborted && !signal?.aborted })
+    } catch (error) {
+      // the sources are told to stop when the time of the entry is over, and what comes back then is the word of the signal. It says nothing about the number
+      if (late.aborted && !signal?.aborted) return noNumber(content, notRun('formula', SLOW))
+      throw error
+    }
   }
 
   /** One part lies in one source: the one that its name says, or the one that it names. */
@@ -303,6 +310,8 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
           lost = 0
         }
       } catch (error) {
+        // somebody stopped the check: nothing is said about the entry that was being looked at
+        if (signal?.aborted) return
         if (!(error instanceof ConnectionLost)) throw error
         lost++
         look = without(LOST)

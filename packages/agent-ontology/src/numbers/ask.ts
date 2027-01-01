@@ -79,6 +79,17 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   }
 }
 
+/**
+ * The same question with these keys, and with no other condition than those on its own columns and its days. So at least the same rows count, and its source can answer alone: what other tables say
+ * about its rows often lies in another source, and then each row of a large table would have to come. Only for what does no harm with a row too many.
+ */
+export function ofOwnRows({ object, ways, where, days }: Omit<PartQuestion, 'calls'>, keys: readonly PartKey[], calls: readonly PartCall[]): PartQuestion {
+  const everyOf = (expr: Expr | null): Expr[] => (expr === null ? [] : expr.kind === 'logic' && expr.op === 'and' ? [...everyOf(expr.left), ...everyOf(expr.right)] : [expr])
+  const isOwn = (expr: Expr): boolean => [...partsOf(expr)].every((one) => one.kind !== 'reference' || (one.reference as { path: string[] }).path[0] === object)
+  const needed = new Set([...keys.map(({ field }) => field.object), ...(days === null ? [] : [days.of.object])])
+  return { object, ways: new Map([...ways].filter(([to]) => needed.has(to))), where: and(everyOf(where).filter(isOwn)), days, keys, calls }
+}
+
 const AT = { from: 0, to: 0 } as const
 /** A row without a value is in no average: one of its columns is empty, or something is divided by zero in it. */
 function hasValue(value: Expr): Expr[] {
