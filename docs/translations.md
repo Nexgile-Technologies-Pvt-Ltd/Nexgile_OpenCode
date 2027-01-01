@@ -8,7 +8,7 @@ A machine made all of these languages. The page **Settings, Languages** says for
 
 - **Choose a language:** Account, Profile, **Language of the app**. The page changes at once, without loading anew, on every device where you are signed in. "As the browser says" takes the choice back.
 - **Before you choose,** the app takes the standard of your organisation, then the language of your browser, then English.
-- **What follows it:** the pages, dates, numbers, amounts, the order of lists, the emails and the messages on your phone.
+- **What follows it:** the pages, dates, numbers, amounts, the order of lists, the emails, the messages on your phone, and what stands around a shared app: its bar, the card for a comment and the pages that say why it is not there. Whoever opens a shared app without an account reads them in the language of their browser.
 - **What does not:** what people wrote, code, names, Specs, Studio, legal texts, invoices and the log of actions. An agent answers in the language in which you write to it, whatever the pages say.
 - A text that is not translated yet stands there in English.
 - The desktop app is in English and has no choice of a language yet. It uses the same texts, so it can have one later.

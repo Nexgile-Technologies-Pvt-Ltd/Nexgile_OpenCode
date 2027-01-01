@@ -47,6 +47,8 @@ Each page of the app has a thin bar at its top: whose preview it is, which branc
 the next visit. The bar belongs to the platform and not to the app. An app whose page must stay as it is, or that is shown in a frame of its own, is not changed: the bar goes
 only into whole pages of HTML that a person opened.
 
+The bar, the card for a comment and the pages that say why an app is not there speak the language of whoever reads them ([the app in other languages](../translations.md)). The app itself stays as it is.
+
 **Leave a comment here** lets a visitor point at a place in the page and write what should be different. The place (which element, its words, the size of the window), a
 picture of what they see and their words go to the chat of the app as a message in their name. A thread works on it like on any other message, and the same address shows the
 new state. While the thread is busy, the comment waits its turn.

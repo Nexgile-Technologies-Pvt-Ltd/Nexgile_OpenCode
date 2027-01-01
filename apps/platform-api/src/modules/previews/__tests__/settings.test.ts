@@ -1,9 +1,10 @@
 /** The settings of the preview addresses, their names, and the pages that the door shows (SHW-1). */
 import { describe, expect, test } from 'bun:test'
 import { PREVIEW_NAME } from '@nexgile/platform-client'
+import { TRANSLATED_LANGUAGES } from '@nexgile/shared/i18n/app-languages'
 import { loadConfig, redactedConfig } from '../../../config.ts'
 import { newPreviewName, PREVIEW_NAME_WORDS } from '../names.ts'
-import { doorPage, isPage, PAGES } from '../pages.ts'
+import { doorPage, isPage, pagesIn } from '../pages.ts'
 import { parsePreviews, previewNameOf, previewOrigin } from '../settings.ts'
 import { siteOf } from '../site.ts'
 import { visitorId } from '../visitor-token.ts'
@@ -70,6 +71,7 @@ describe('the names', () => {
 describe('the pages of the door', () => {
   const ask = (headers: Record<string, string>, method = 'GET') => ({ method, headers: new Headers(headers) })
   const DOCUMENT = ask({ 'sec-fetch-dest': 'document' })
+  const PAGES = pagesIn('en')
 
   test('a person gets a page, a script gets data', async () => {
     expect([isPage(DOCUMENT), isPage(ask({ accept: 'text/html,*/*' })), isPage(ask({ accept: '*/*' })), isPage(ask({ accept: 'text/html', 'sec-fetch-dest': 'image' })), isPage(ask({ 'sec-fetch-dest': 'document' }, 'POST'))]).toEqual([true, true, false, false, false])
@@ -97,6 +99,42 @@ describe('the pages of the door', () => {
   test('how long it takes is said in hours', () => {
     expect(PAGES.usedUp(7_201).text).toBe('It opens again in 3 hours.')
     expect(PAGES.usedUp(60).text).toBe('It opens again in less than an hour.')
+  })
+
+  test('they speak the language of whoever reads them, also to a script and a screen reader', async () => {
+    const german = pagesIn('de')
+    const page = await doorPage(DOCUMENT, german.starts()).text()
+    expect(page).toContain('<html lang="de">')
+    expect(page).toContain('<h1>Der Workspace startet</h1>')
+    expect(page).toContain('Danach: </span>Die App startet')
+    expect(await doorPage(ask({}), german.busy()).json()).toEqual({ error: { code: 'busy', message: 'Die App ist ausgelastet. Viele Personen haben sie geöffnet. Diese Seite versucht es von selbst erneut.' } })
+    expect([german.usedUp(3_601).text, german.appStarts({ seconds: 1, own: null }).text.split('.')[0]]).toEqual(['Sie öffnet sich in 2 Stunden wieder.', 'Sie wurde vor 1 Sekunde gestartet'])
+    expect([german.threadClosed('Mia').text, german.threadClosed(null).text].map((text) => text.split('. ')[1])).toEqual(['Frage Mia, wo sie jetzt zu sehen ist.', 'Frage den Owner des Workspace, wo sie jetzt zu sehen ist.'])
+  })
+
+  test('a name with signs of our texts stays a name', async () => {
+    const page = await doorPage(DOCUMENT, PAGES.threadClosed('{{name}} $& <i>')).text()
+    expect(page).toContain('Ask {{name}} $&#38; &#60;i&#62; where to see it now.')
+  })
+
+  test('in each language every page has its own words', () => {
+    const all = (language: Parameters<typeof pagesIn>[0]) => {
+      const pages = pagesIn(language)
+      const own = { command: 'x', output: 'y', to: '/' }
+      return [
+        pages.tooMany(5), pages.usedUp(7_201), pages.usedUp(5), pages.busy(), pages.noCookies(), pages.elsewhere(), pages.badPath(), pages.noAnswer(1), pages.noConnection(), pages.notNow(),
+        pages.nothingThere(1, { start: true, command: 'x', workspaceUrl: 'x', askName: 'x' }), pages.nothingThere(1, { start: true, command: null, workspaceUrl: 'x', askName: 'x' }), pages.nothingThere(1, { start: false, command: 'x', workspaceUrl: 'x', askName: 'x' }),
+        pages.starts(), pages.appStarts({ seconds: 20, own: null }), pages.appStarts({ seconds: 200, own: null }), pages.appFailed({ why: 'exited', exitCode: 3, port: 1, askName: 'x', own }), pages.appFailed({ why: 'exited', exitCode: null, port: 1, askName: 'x', own: { ...own, to: null } }),
+        pages.appFailed({ why: 'silent', exitCode: null, port: 1, askName: 'x', own: null }), pages.appFailed({ why: 'not_started', exitCode: null, port: 1, askName: 'x', own: null }), pages.threadClosed('x'), pages.signedOut(), pages.editorStarts(null), pages.editorStarts(40),
+        ...(['memory', 'disk', 'processor', 'not_reached', 'damaged', 'ended', 'not_started', 'busy', 'switched_off', 'workspace_not_running'] as const).map(pages.editorFailed), pages.sleeps('x'), pages.cannotWake('x'),
+      ]
+    }
+    const english = all('en')
+    for (const code of TRANSLATED_LANGUAGES)
+      for (const [at, page] of all(code).entries()) {
+        expect([code, page.title, page.title === english[at]!.title, page.text === english[at]!.text]).toEqual([code, page.title, false, false])
+        expect(`${page.title}${page.text}`).not.toMatch(/web\.preview|\{\{/)
+      }
   })
 })
 
