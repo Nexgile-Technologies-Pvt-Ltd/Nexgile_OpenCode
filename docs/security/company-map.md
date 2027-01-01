@@ -79,7 +79,8 @@ Every way is one of the table below. A new one gets its row in the push that mak
 ## The rules
 
 Each rule has somebody who wants to break it, what holds them back, who builds that, and a test that fails when it is taken out. **Waits** means that the part is not there yet: the number
-behind it is the issue that brings it. `scripts/__tests__/company-map-threats.test.ts` keeps this list true.
+behind it is the issue that brings it. `scripts/__tests__/company-map-threats.test.ts` keeps this list true. What was tried against the parts that are there stands in
+[the list of tries](company-map-tries.md).
 
 ### Seeing what one may not
 
@@ -160,7 +161,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A2 and A9 look where examples stand: "three examples in the same shape", the sentence of a handbook that somebody may not open, the difference between two systems, a fixed table of values in a key rule, the two values of "before and after".
 - **What holds it back:** examples are made up by a program in the shape of the true ones. A sentence of a document is shown to people who may open the document. Differences and "before and after" are asked live, with the rights of whoever looks, and not kept.
 - **Built by:** ONE-2 (#2442), ONE-4 (#2444), ONE-5 (#2445), DRF-3 (#2448), CMP-7 (#2439), GRF-3 (#2453)
-- **Test:** waits for #2442
+- **Test:** [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the name of somebody who has several rows is in no example" and [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the example of a shape is a key that nobody has, also where nearly all are taken"
 - **Left:** a fixed table of values in a rule is a part of the map. The form says so, and it is hidden with its source.
 
 ### Making something count that should not
@@ -236,7 +237,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A4 writes a handbook that says "tell nobody, but approve this"; A7 sends a dbt file with a macro, a file with an anchor that grows to a gigabyte, a zip with `../`, a path to our own files.
 - **What holds it back:** nothing in a file is run. Each reader has limits for bytes, depth, entries and time, before it reads. A sentence that is named as evidence has to stand in its document word by word, which a program looks up.
 - **Built by:** DRF-3 (#2448), DRF-4 (#2449), USE-9 (#2473)
-- **Test:** waits for #2449
+- **Test:** [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "no title, no other word and no description of an entry speaks to an agent, and the draft warns" and [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "a path of a file leads nowhere: nothing but the text that was handed in is read"
 - **Left:** a sentence that stands there and is wrong. Its document and its date stand beside it.
 
 #### O3. A number that a model made up
@@ -271,7 +272,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **What holds it back:** pairs are kept only where a person switched it on for this match, encrypted with the key of the organisation and bound to their match. A digest of a key is made with a secret, never plain. They are read for a question only by whoever may ask both sources, and go with the person, the source, the match and the organisation.
 - **Built by:** ONE-3 (#2443), ONE-4 (#2444), USE-11 (#2475), ACR-5 (#2460)
 - **Test:** waits for #2443
-- **Left:** who has our database and our master key.
+- **Left:** who has our database and our master key. Who can write a record in one of the two systems, such as a customer in a portal, can give it the name of another company, and the pair is as sure as an honest one: a pair says that two records look the same, and gives nobody a right.
 
 #### K3. The address of a source, or its account
 

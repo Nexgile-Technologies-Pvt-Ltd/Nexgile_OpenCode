@@ -82,6 +82,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/63-gaps.test.ts', keeps: 'docs/agents/plans/63-gaps.md names, for each of the 63 lines, pages, tests and guide pages that are there' },
   { path: 'scripts/__tests__/agents-threat-model.test.ts', keeps: 'docs/security/agents-threat-model.md names tests that exist, by their name' },
   { path: 'scripts/__tests__/agent-tries.test.ts', keeps: 'docs/security/agent-tries.md: each try to get around the walls of an agent names a test that exists' },
+  { path: 'scripts/__tests__/company-map-tries.test.ts', keeps: 'docs/security/company-map-tries.md: each try to get around the walls of the company map names a test that exists' },
   { path: 'scripts/__tests__/company-map-threats.test.ts', keeps: 'docs/security/company-map.md: each rule of the company map names a test that exists, or the issue that brings it' },
   { path: 'scripts/__tests__/agent-lists.test.ts', keeps: 'docs/agents/database.md says of every table of the agent Runtime what it holds, who writes it and how long its rows stay' },
   { path: 'scripts/__tests__/docs-addresses.test.ts', keeps: 'docs/: each address of the API is one of the platform or of the agent Runtime, with fields that its route takes' },
