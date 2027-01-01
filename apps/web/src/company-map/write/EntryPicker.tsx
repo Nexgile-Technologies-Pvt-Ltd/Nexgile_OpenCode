@@ -91,7 +91,7 @@ export function EntryCombo({ id, label, describedBy, kinds, value, title, calls,
     <>
       <div className="relative min-w-0">
         <input
-          id={id} type="text" role="combobox" dir="auto" autoComplete="off" spellCheck={false} aria-autocomplete="list" aria-expanded={isOpen} aria-controls={`${id}-list`} aria-activedescendant={isOpen && items[active] ? `${id}-${active}` : undefined}
+          id={id} type="text" role="combobox" dir="auto" enterKeyHint="done" autoComplete="off" spellCheck={false} aria-autocomplete="list" aria-expanded={isOpen} aria-controls={`${id}-list`} aria-activedescendant={isOpen && items[active] ? `${id}-${active}` : undefined}
           aria-describedby={describedBy} aria-invalid={isWrong || undefined} disabled={disabled} placeholder={t('companyMap.write.pick')} value={typed ?? chosen} className={INPUT} data-entry-picked={value?.id ?? ''}
           onChange={({ target }) => { setTyped(target.value); setIsOpen(true); setActive(0); if (target.value === '') onChange(null, '') }}
           onClick={() => setIsOpen(true)} onKeyDown={onKey} onBlur={close}

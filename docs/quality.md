@@ -453,8 +453,9 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
-The rules for paper are a stylesheet for `print` alone, which the browser loads
-behind the first page (`apps/web/src/paper-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, and those for a contrast
+theme of the system one for `(forced-colors: active)`: the browser loads both
+behind the first page (`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these
