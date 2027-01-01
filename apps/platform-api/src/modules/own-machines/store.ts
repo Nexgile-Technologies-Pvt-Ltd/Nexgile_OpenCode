@@ -140,7 +140,8 @@ export function hasRoomToRun(m: Pick<MachineRow, 'facts'>, use: MachineUse, size
 }
 
 /** Why this machine takes no new workspace of this size from this person; null: it takes it. */
-export function problemWith(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): Exclude<PlaceProblem, 'none'> | null {
+export function problemWith(m: MachineRow, use: MachineUse, of: { system: MachineSystem; size: ResourceClassName; isTrusted: boolean; now: number }): Exclude<PlaceProblem, 'none'> | null {
+  if (m.system !== of.system) return 'other_system'
   if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
   if (hasNoCard(m, of.size)) return 'no_card'
   if (!isLargeEnough(m, of.size)) return 'too_small'
@@ -155,10 +156,12 @@ export function problemWith(m: MachineRow, use: MachineUse, of: { size: Resource
 }
 
 /** Why a workspace that lies on a machine cannot start there now. A pause is for new ones only, but on a machine that was emptied nothing starts until it ends. */
-export type RunProblem = 'removed' | 'away' | 'emptied' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'no_card' | 'full'
+export type RunProblem = 'removed' | 'other_system' | 'away' | 'emptied' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'no_card' | 'full'
 
-export function problemToRun(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): RunProblem | null {
+export function problemToRun(m: MachineRow, use: MachineUse, of: { system: MachineSystem; size: ResourceClassName; isTrusted: boolean; now: number }): RunProblem | null {
   if (m.removedAt) return 'removed'
+  // paired again after another system was installed on it
+  if (m.system !== of.system) return 'other_system'
   if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
   if (!isConnected(m, of.now)) return 'away'
   if (m.emptiedAt) return 'emptied'

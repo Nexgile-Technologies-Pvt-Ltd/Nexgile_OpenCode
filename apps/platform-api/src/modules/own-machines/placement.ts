@@ -8,10 +8,12 @@
  * - `needs`: the same for a workspace that is there already, before each start. One that lies in a place which a rule forbids does not start. One that never
  *   started lies nowhere yet, so the rules of now say where it goes.
  *
+ * A workspace is for one system (MCH-11, #2336): only the machines that have it are right, and our cloud only for Linux.
+ *
  * The caller holds the organisation's limit lock, so two at once do not both get the last place.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isWaitedFor, MACHINE_LIMITS, RESOURCE_CLASS_SIZES, type GraphicsCardKind, type PlaceProblem, type PlaceRule, type ResourceClassName, type WorkspacePlaces } from '@nexgile/platform-client'
+import { isWaitedFor, MACHINE_LIMITS, MACHINE_SYSTEMS, RESOURCE_CLASS_SIZES, type GraphicsCardKind, type MachineSystem, type PlaceProblem, type PlaceRule, type ResourceClassName, type WorkspacePlaces } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { placedWorkspaces, poolOf, rulesOf, type PlacedWorkspace } from './pools.ts'
 import { mayStayAt, placesFor, type Places, type PoolRule, type Work } from './rules.ts'
@@ -22,6 +24,7 @@ export interface For {
   userId: string
   isAdmin: boolean
   size: ResourceClassName
+  system: MachineSystem
 }
 
 /** Where a workspace goes. `pools`: each of them is right; `pool`: the one that it says it is for. */
@@ -37,7 +40,7 @@ export interface Seen {
 }
 
 /** Where a machine of each kind stands on the way to work: the nearest one is what a person hears. */
-const NEAREST: ReadonlyArray<Exclude<PlaceProblem, 'none'>> = ['full', 'not_ready', 'clock', 'outdated', 'paused', 'away', 'too_small', 'no_card', 'not_trusted']
+const NEAREST: ReadonlyArray<Exclude<PlaceProblem, 'none'>> = ['full', 'not_ready', 'clock', 'outdated', 'paused', 'away', 'too_small', 'no_card', 'not_trusted', 'other_system']
 /** Why none of them takes one; null: one does. */
 export const nearestProblem = (seen: readonly Seen[]): PlaceProblem | null => (seen.some((s) => s.problem === null) ? null : (NEAREST.find((p) => seen.some((s) => s.problem === p)) ?? 'none'))
 
@@ -51,6 +54,7 @@ export function bestOf(seen: readonly Seen[], size: ResourceClassName): Seen | n
 /** The words of a refusal where a new workspace is wanted. Nobody is told a machine's name. */
 const LOOSE_WORDS: Record<PlaceProblem, string> = {
   none: 'This organisation has no machine of its own yet.',
+  other_system: 'None of the organisation\'s machines here has the system that this workspace is for.',
   away: "The organisation's machines are away. Try again when one is back, or choose our cloud.",
   paused: "The organisation's machines are paused.",
   full: "The organisation's machines are full. Stop or delete a workspace there, choose a smaller size, or choose our cloud.",
@@ -64,6 +68,7 @@ const LOOSE_WORDS: Record<PlaceProblem, string> = {
 /** The same of a pool, whose name everybody may know. */
 const POOL_WORDS: Record<PlaceProblem, (name: string) => string> = {
   none: (name) => `The pool "${name}" has no machine yet.`,
+  other_system: (name) => `No machine of the pool "${name}" has the system that this workspace is for.`,
   away: (name) => `The machines of the pool "${name}" are away.`,
   paused: (name) => `The machines of the pool "${name}" are paused.`,
   full: (name) => `The machines of the pool "${name}" are full.`,
@@ -93,6 +98,9 @@ export function onlyOnMachines(places: Places): ApiError {
   return new ApiError('conflict', BOUND_WORDS[places.rule ?? 'everyone'](listOf(pools)), { details: { reason: 'only_on_machines', rule: places.rule, pools } })
 }
 
+/** 409: our cloud has Linux only. */
+const notInCloud = () => new ApiError('conflict', 'Our cloud runs Linux only. A workspace for another system needs a machine of the organisation.', { details: { reason: 'other_system' } })
+
 const noMachine = (problem: PlaceProblem, words: string, pool?: PoolRule) => new ApiError('conflict', words, { details: { reason: 'no_machine', problem, ...(pool ? { pool: pool.name } : {}) } })
 
 /** Our cloud as an organisation finds it: the graphics card of its size `gpu`; null: that size is not offered to it. */
@@ -107,20 +115,25 @@ const inCloud = (cloud: CloudPlace, size: ResourceClassName): WorkspacePlaces['i
 /** The kinds of cards on these machines, without those that the person may not use. Nothing in it says how many there are, or on which machine. */
 function kindsOf(seen: ReadonlyArray<Pick<Seen, 'm' | 'problem'>>): GraphicsCardKind[] {
   const kinds = new Map<string, GraphicsCardKind>()
-  for (const { m, problem } of seen) if (problem !== 'not_trusted') for (const { name, memoryMiB } of cardsOf(m)) kinds.set(`${memoryMiB} ${name}`, { name, memoryMiB })
+  for (const { m, problem } of seen) if (problem !== 'not_trusted' && problem !== 'other_system') for (const { name, memoryMiB } of cardsOf(m)) kinds.set(`${memoryMiB} ${name}`, { name, memoryMiB })
   return [...kinds.values()].sort((a, b) => b.memoryMiB - a.memoryMiB || (a.name < b.name ? -1 : 1)).slice(0, MACHINE_LIMITS.cardKinds)
 }
 
 /**
  * Where a workspace goes on the organisation's own machines when nobody chose a place: to those in no pool (null), else to its first pool with a machine. One with
- * a graphics card goes to the first of these places that has one.
+ * a graphics card goes to the first of these places that has one. `hasLoose`: whether a machine in no pool is right.
  */
-function ownPlace(machines: readonly MachineRow[], pools: readonly PoolRule[], size: ResourceClassName | undefined): PoolRule | null {
+function ownPlace(all: readonly MachineRow[], pools: readonly PoolRule[], { size, system, hasLoose = true }: { size: ResourceClassName | undefined; system: MachineSystem; hasLoose?: boolean }): PoolRule | null {
+  const machines = all.filter((m) => m.system === system && (hasLoose || m.poolId !== null))
   const at = (poolId: string | null) => machines.filter((m) => m.poolId === poolId)
   const isRight = (poolId: string | null) => at(poolId).some((m) => size !== 'gpu' || cardsOf(m).length > 0)
   if (isRight(null)) return null
   return pools.find((p) => isRight(p.id)) ?? (at(null).length > 0 ? null : (pools[0] ?? null))
 }
+
+/** The pool that a rule names for a workspace. For another system than Linux only when it has a machine with that: the same repository may have a build for each. */
+const usualFor = ({ usual }: Places, machines: readonly MachineRow[], system: MachineSystem): PoolRule | null =>
+  usual && (system === 'linux' || machines.some((m) => m.poolId === usual.id && m.system === system)) ? usual : null
 
 export interface PlacementDeps {
   now(): number
@@ -141,7 +154,7 @@ export class Placement {
     const now = this.deps.now()
     const machines = await machinesOf(tx)
     const [use, trusted] = [await useOf(tx, machines.map((m) => m.id)), await trustedWith(tx, of.userId)]
-    return machines.map((m) => ({ m, use: use.get(m.id)!, problem: problemWith(m, use.get(m.id)!, { size: of.size, isTrusted: of.isAdmin || trusted.has(m.id), now }) }))
+    return machines.map((m) => ({ m, use: use.get(m.id)!, problem: problemWith(m, use.get(m.id)!, { system: of.system, size: of.size, isTrusted: of.isAdmin || trusted.has(m.id), now }) }))
   }
 
   /** Where a new workspace of a person goes. `chosen`: what they asked for; without it the rules say. */
@@ -160,8 +173,16 @@ export class Placement {
       throw new ApiError('conflict', 'This pool is for the workspaces of other repositories and people.', { details: { reason: 'pool_not_offered' } })
     }
     if (chosen.runsOn === 'cloud') {
+      if (work.system !== 'linux') throw notInCloud()
       if (!places.cloud) throw onlyOnMachines(places)
       return { kind: 'cloud' }
+    }
+    if (work.system !== 'linux') {
+      this.deps.requireOn(tx.orgId)
+      const machines = await machinesOf(tx)
+      const usual = chosen.runsOn === undefined || !places.loose ? usualFor(places, machines, work.system) : null
+      const pool = usual ?? ownPlace(machines, places.pools, { size: chosen.resourceClass, system: work.system, hasLoose: places.loose })
+      return pool ? inPool(pool) : { kind: 'loose' }
     }
     // a pool that a rule names goes before the machines that are in none
     if (places.usual && (chosen.runsOn === undefined || !places.loose)) {
@@ -170,7 +191,7 @@ export class Placement {
     }
     if (chosen.runsOn === 'own_machines' || (!hasCloud && this.deps.enabled(tx.orgId))) {
       this.deps.requireOn(tx.orgId)
-      const pool = ownPlace(await machinesOf(tx), places.usual ? [places.usual] : places.pools, chosen.resourceClass)
+      const pool = ownPlace(await machinesOf(tx), places.usual ? [places.usual] : places.pools, { size: chosen.resourceClass, system: work.system })
       return pool ? inPool(pool) : { kind: 'loose' }
     }
     return { kind: 'cloud' }
@@ -182,24 +203,29 @@ export class Placement {
    */
   async places(tx: OrgTx, repositoryIds: readonly string[], of: For, cloud: CloudPlace | null): Promise<WorkspacePlaces> {
     const hasCloud = cloud !== null
-    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId })
+    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
     if (places.conflict) return { items: [], rule: places.rule, conflict: places.conflict.map((p) => p.name) }
     const seen = await this.lookAtAll(tx, of)
+    const systems = this.deps.enabled(tx.orgId) ? MACHINE_SYSTEMS.filter((s) => s === 'linux' || seen.some(({ m }) => m.system === s)) : []
+    const ofSystem = systems.length > 1 ? { systems } : {}
+    // what has another system alone is no place for this one. A pool without a machine is, because one may come
+    const fits = (there: readonly Seen[]) => there.length === 0 || there.some((s) => s.m.system === of.system)
     const loose = seen.filter((s) => s.m.poolId === null)
     const items: WorkspacePlaces['items'] = []
     if (places.cloud && hasCloud) items.push(inCloud(cloud, of.size))
     if (this.deps.enabled(tx.orgId)) {
-      if (places.loose && loose.length > 0) items.push({ kind: 'own_machines', problem: nearestProblem(loose), isUsual: false, cards: kindsOf(loose) })
-      const goesToCloud = hasCloud && (of.size !== 'gpu' || cloud.card !== null)
+      if (places.loose && loose.length > 0 && fits(loose)) items.push({ kind: 'own_machines', problem: nearestProblem(loose), isUsual: false, cards: kindsOf(loose) })
+      const goesToCloud = hasCloud && of.system === 'linux' && (of.size !== 'gpu' || cloud.card !== null)
       for (const pool of places.pools) {
         const there = seen.filter((s) => s.m.poolId === pool.id)
+        if (places.loose && (!fits(there) || (there.length === 0 && of.system !== 'linux'))) continue
         items.push({ kind: 'pool', problem: nearestProblem(there), pool: { id: pool.id, name: pool.name, whenFull: goesToCloud ? pool.whenFull : 'wait' }, isUsual: false, cards: kindsOf(there) })
       }
     }
-    const first = places.usual ?? (hasCloud && places.cloud && (of.size !== 'gpu' || cloud.card) ? undefined : ownPlace(seen.map((s) => s.m), places.pools, of.size))
+    const first = usualFor(places, seen.map((s) => s.m), of.system) ?? (hasCloud && places.cloud && (of.size !== 'gpu' || cloud.card) ? undefined : ownPlace(seen.map((s) => s.m), places.pools, { size: of.size, system: of.system, hasLoose: places.loose }))
     const usual = items.find((i) => (first === undefined ? i.kind === 'cloud' : first ? i.pool?.id === first.id : i.kind === 'own_machines')) ?? items[0]
     if (usual) usual.isUsual = true
-    return { items, rule: places.rule, conflict: null }
+    return { items, rule: places.rule, conflict: null, ...ofSystem }
   }
 
   /**
@@ -253,8 +279,8 @@ export class Placement {
   }
 
   /** Where a new workspace of the organisation's agents goes: to our cloud as ever, unless a rule forbids it. */
-  async destinationOfAgent(tx: OrgTx, work: Omit<Work, 'userId'>): Promise<Destination> {
-    const places = placesFor(await rulesOf(tx), { ...work, userId: null })
+  async destinationOfAgent(tx: OrgTx, work: Omit<Work, 'userId' | 'system'>): Promise<Destination> {
+    const places = placesFor(await rulesOf(tx), { ...work, userId: null, system: 'linux' })
     if (places.conflict) throw onlyOnMachines(places)
     if (places.cloud) return { kind: 'cloud' }
     this.deps.requireOn(tx.orgId)
@@ -295,12 +321,14 @@ export class Placement {
     if (ws.waitsFor) {
       const pool = rules.find((p) => p.id === ws.waitsFor)
       if (pool) return { pool, pools: [pool] }
-      if (places.cloud) {
+      if (places.cloud || !places.usual) {
         const gone = await poolOf(tx, ws.waitsFor, { removed: true })
         throw new ApiError('conflict', `The pool "${gone?.name ?? ''}" of this workspace was removed. Delete the workspace, which has nothing in it yet, and make a new one.`, { details: { reason: 'pool_removed' } })
       }
     }
-    return places.cloud ? 'cloud' : { pool: places.usual!, pools: [places.usual!] }
+    if (places.cloud) return 'cloud'
+    if (!places.usual) throw notInCloud()
+    return { pool: places.usual, pools: [places.usual] }
   }
 }
 

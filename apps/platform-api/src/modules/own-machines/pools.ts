@@ -115,6 +115,7 @@ interface RawPlaced {
   ownerName: string | null
   isRunning: boolean
   repositoryIds: string[]
+  system: MachineSystem
   machineId: string | null
   machinePoolId: string | null
   waitsFor: string | null
@@ -131,7 +132,7 @@ export const isOfPerson = (kind: MachineKind): boolean => kind === 'interactive'
  */
 export async function placedWorkspaces(tx: OrgTx, workspaceIds: readonly string[] | null = null): Promise<PlacedWorkspace[]> {
   const rows = await tx.named('machines.placed')<RawPlaced>`
-    select w.id, w.name, w.kind, w.owner_user_id as "ownerId", u.display_name as "ownerName", w.desired_state = 'running' as "isRunning",
+    select w.id, w.name, w.kind, coalesce(w.system, 'linux') as system, w.owner_user_id as "ownerId", u.display_name as "ownerName", w.desired_state = 'running' as "isRunning",
       array(select r.repository_id::text from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = coalesce(w.thread_of, w.id)) as "repositoryIds",
       w.own_machine_id as "machineId", m.pool_id as "machinePoolId", case when w.own_machine_id is null then w.own_machine_pool_id end as "waitsFor",
       w.volume_ref is not null or w.provider_ref is not null or w.thread_of is not null or w.desired_state = 'running' or w.state not in ('stopped', 'pending', 'failed') as "isInCloud"
@@ -145,6 +146,7 @@ export async function placedWorkspaces(tx: OrgTx, workspaceIds: readonly string[
     owner: { userId: r.ownerId, displayName: r.ownerName },
     isRunning: r.isRunning,
     repositoryIds: r.repositoryIds,
+    system: r.system,
     userId: isOfPerson(r.kind) ? r.ownerId : null,
     place: r.machineId ? { poolId: r.machinePoolId } : r.isInCloud ? 'cloud' : null,
     waitsFor: r.waitsFor,
