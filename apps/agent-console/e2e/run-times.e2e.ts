@@ -262,15 +262,19 @@ test('an answer that takes long, is refused or never comes leaves the rest of th
   await bench.signInAs(context, 'Olga', { [area]: ['operator'] })
   const page = await context.newPage()
   let isBroken = true
+  // the answer comes when the page has said that it waits for it, however long this machine needs
+  let hasWaited = Promise.withResolvers<void>()
   await page.route(/\/(runs\/[^/]+|models)\/times/, async (route) => {
     if (!isBroken) return route.fallback()
-    await new Promise((go) => setTimeout(go, 1_000))
+    await hasWaited.promise
     return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } })
   })
   for (const [address, there] of [[`runs/${id}/agents`, number(page, 'whole')], ['models', main(page).getByRole('region', { name: 'How long the models take' }).getByRole('table')]] as const) {
     isBroken = true
+    hasWaited = Promise.withResolvers<void>()
     await page.goto(`${bench.address}/areas/${area}/${address}`)
     await expect(main(page).getByText('Loading').last()).toBeVisible()
+    hasWaited.resolve()
     await expect(main(page).getByRole('alert')).toContainText('r-1')
     await expectAccessible(page)
     const again = main(page).getByRole('button', { name: 'Try again' })
