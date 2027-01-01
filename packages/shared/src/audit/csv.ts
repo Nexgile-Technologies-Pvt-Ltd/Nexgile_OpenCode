@@ -19,23 +19,36 @@ export function spreadsheetText(value: string): string {
  * `null` and `undefined` give an empty cell; anything else becomes text (objects as JSON). A cell starting with `=`,
  * `+`, `-`, `@` (also in their full-width forms, which some versions of Excel read as the same, and after spaces), or
  * with a tab or a line break gets a leading `'` so a spreadsheet does not run it as a formula (CSV injection), and a
- * cell with a quote, comma or line break is quoted with its quotes doubled.
+ * cell with a quote, comma or line break is quoted with its quotes doubled. A number that is one (and no text) starts no formula: -12.5 stays it.
  */
 export function csvCell(value: unknown): string {
   return written(value, /[",\n\r]/)
 }
 
-function written(value: unknown, quoted: RegExp, isDay?: RegExp, keepsNumbers = false, separator?: CsvSeparator): string {
+function written(value: unknown, quoted: RegExp, separator: CsvSeparator = 'comma', keepsNumbers = false): string {
   if (value === undefined || value === null) return ''
   // a number is never a formula, nor a day: only a text that looks like one is
-  if (separator && typeof value === 'number' && Number.isFinite(value)) {
-    const number = csvNumber(value, separator)
-    return quoted.test(number) ? `"${number}"` : number
-  }
-  const text = typeof value === 'string' ? value : JSON.stringify(value)
+  const isNumber = value instanceof CsvNumber || Number.isFinite(value)
+  const text = value instanceof CsvNumber ? value.text : isNumber ? csvNumber(value as number, separator) : typeof value === 'string' ? value : JSON.stringify(value)
+  const isDay = DAYS[separator]
   // Neutralize spreadsheet formulas (CSV injection) and quote when needed
-  const safe = (FORMULA.test(text) && !(keepsNumbers && PLAIN_NUMBER.test(text))) || isDay?.test(text) ? `'${text}` : text
+  const isGuarded = !isNumber && ((FORMULA.test(text) && !(keepsNumbers && PLAIN_NUMBER.test(text))) || isDay?.test(text))
+  const safe = isGuarded ? `'${text}` : text
   return quoted.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+/** A number of such a table. "-12.5" is one there, and no formula. */
+export class CsvNumber {
+  constructor(readonly text: string) {}
+}
+
+/**
+ * The text of a cell out of a table that somebody brings back: without the `'` that `csvCell`, `csvLines` and `csvName` put before it, so that
+ * "+49 30 1234" is no other telephone number afterwards. Every other `'` stays.
+ */
+export function csvText(cell: string): string {
+  const inside = cell.slice(1)
+  return cell.startsWith("'") && (FORMULA.test(inside) || DAYS.semicolon!.test(inside) || DAYS.semicolon_point!.test(inside) || NAME_TAKEN.test(inside) || TEXT_TAKEN.test(inside)) ? inside : cell
 }
 
 /**
@@ -59,7 +72,7 @@ export interface CsvOptions {
 /** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text, and a number (not one that came as a text: `csvNumber`) is one that this region reads. */
 export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma', { keepsNumbers }: CsvOptions = {}): string {
   const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
-  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator], keepsNumbers, separator)).join(between)}\r\n`).join('')
+  return rows.map(cells => `${cells.map(cell => written(cell, quoted, separator, keepsNumbers)).join(between)}\r\n`).join('')
 }
 
 /** The byte order mark at the beginning of such a file: without it, Excel reads "Zoë" as "ZoÃ«". */
@@ -82,6 +95,16 @@ const NAME_TAKEN = new RegExp(`^(?:\\d+\\.\\d+|0\\d+|\\d{16,}|\\d+e\\d+|\\d{1,4}
  * it opens the file, and says nothing. With the `'` that a formula gets too it stays as somebody wrote it.
  */
 export const csvName = (name: string): string => (NAME_TAKEN.test(name) ? `'${name}` : name)
+
+/** What else it makes something of: `10:30` is a time, `3 %` and `€ 12` lose how they were written, `1,250` and `1'250` their sign, `12.5.2026` and `3. Mai` are days. */
+const TEXT_TAKEN = new RegExp(`^(?:\\d{1,2}(?::\\d{1,2}){1,2}|[$€£¥]?\\s?\\d+(?:[.,'’\\s]\\d{3})*(?:[.,]\\d+)?\\s?(?:[%$€£¥]|CHF|EUR|USD)?|\\.\\d+|\\d+\\.|\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?\\d{2,4}|\\([\\d.,]+\\)|\\d{1,2}\\.?\\s?(?:${MONTH})\\.?(?:\\s?\\d{2,4})?)$`, 'i')
+/** Words that somebody typed and that come back with the table (`csvText`): a cost centre `004711` is no 4711, and a room `3-4` no day in March. A whole number that stays one is left alone. */
+export const csvWords = (text: string): string => (!/^(?:0|[1-9]\d{0,14})$/.test(text) && (NAME_TAKEN.test(text) || TEXT_TAKEN.test(text)) ? `'${text}` : text)
+
+/** `1,125` is a thousand for some people, and one and a bit for others. One more digit says which. */
+const THREE_BEHIND = /^([+-]?[1-9]\d{0,2}[.,]\d{3})$/
+/** A number of such a table, that can be taken in again as the same one. */
+export const csvAmount = (value: number | string, separator: CsvSeparator = 'comma'): CsvNumber => new CsvNumber(csvNumber(value, separator).replace(THREE_BEHIND, '$10'))
 
 /** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
 export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))
