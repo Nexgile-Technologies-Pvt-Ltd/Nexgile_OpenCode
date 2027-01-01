@@ -170,7 +170,7 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       for (const tooLittle of ['6.20', '3', '0.5', '0']) {
         await field.fill(tooLittle)
         await page.keyboard.press('Enter')
-        await raise(page).getByText('With less than $6.45 the run would pause again at once.').waitFor()
+        await raise(page).getByText('With less than $6.45 the run would pause again at once.').first().waitFor()
       }
       await field.fill('a lot')
       await page.keyboard.press('Enter')
