@@ -582,7 +582,7 @@ test('the chat without a workspace: a model and the browser get what the rules l
 
   const chat = page.locator('[data-direct-chat]')
   const input = chat.getByRole('textbox')
-  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
+  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer] [data-answer-body]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
   const say = async (text: string) => {
     await input.fill(text)
     await input.press('Enter')

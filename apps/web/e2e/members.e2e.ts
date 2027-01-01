@@ -173,7 +173,8 @@ test('an admin sees no controls on the owner\'s row and no Owner option; editors
   const ownerRow = memberRow(page, org.owner.userId)
   await expect(ownerRow).toContainText('Olivia Owner')
   await expect(ownerRow.getByRole('combobox')).toHaveCount(0)
-  await expect(ownerRow.getByRole('button')).toHaveCount(0)
+  // where the company has roles of its own, one may look at what somebody may do, which changes nothing
+  await expect(ownerRow.locator('button:not([data-member-may-do])')).toHaveCount(0)
   await expect(ownerRow).toContainText(en('web.orgs.role.owner'))
   const editorSelect = memberRow(page, editorId).getByRole('combobox')
   await expect(editorSelect.locator('option')).toHaveText([en('web.orgs.role.admin'), en('web.orgs.role.editor'), en('web.orgs.role.viewer')])
