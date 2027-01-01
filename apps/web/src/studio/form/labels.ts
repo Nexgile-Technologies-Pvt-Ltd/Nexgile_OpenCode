@@ -77,6 +77,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'class' && isInformationClass(value)) return nameOfClass(value)
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
+  if (part === 'matches' && name === 'as') return wordOf(t, `studio.map.match.field.${value}`) ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)
 }

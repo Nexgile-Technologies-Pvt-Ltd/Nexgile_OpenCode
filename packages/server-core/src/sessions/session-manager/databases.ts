@@ -19,7 +19,7 @@
  * says. Where the map has an approved number for the question and the agent did not take it, there is no card at first, and then one that says so.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
@@ -35,6 +35,7 @@ import type { ManagedSession } from './managed-session'
 import { type AskPerson, isBeside, lastSaid, type MapWordsHost, settleWords } from './map-words'
 import { sessionLog } from './runtime'
 import { comesFrom, gitPersonOf, turnPersonOf } from './turn-persons'
+import { makeProjectFolder, replaceProjectFile } from '@nexgile/shared/agent/project-files'
 
 export type DatabasesLook = { personId: string } & ({ what: 'list' } | { what: 'describe'; connection: string; table?: string; query?: string } | { what: 'notes'; connection: string; question: string })
 export interface DatabasesSeen {
@@ -240,14 +241,11 @@ async function keepRows(managed: ManagedSession, { id, rows }: Pick<AgentDatabas
 
 /** A file beside the chat, whole or not at all. */
 async function keep(managed: ManagedSession, file: string, what: object): Promise<boolean> {
-  const half = `${file}.part`
   try {
-    await mkdir(getSessionDataPath(managed.workspace.rootPath, managed.id), { recursive: true })
-    await writeFile(half, JSON.stringify(what))
-    await rename(half, file)
+    makeProjectFolder(getSessionDataPath(managed.workspace.rootPath, managed.id))
+    replaceProjectFile(file, JSON.stringify(what))
     return true
   } catch (error) {
-    await rm(half, { force: true }).catch(() => undefined)
     sessionLog.warn(`[databases] session ${managed.id}: the rows of an answer were not kept: ${(error as { code?: string }).code ?? 'error'}`)
     return false
   }

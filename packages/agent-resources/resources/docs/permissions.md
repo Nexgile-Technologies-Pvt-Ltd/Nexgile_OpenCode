@@ -121,6 +121,8 @@ The agent works in the folders connected to the session: its working directory, 
 
 Plan asks too, and blocks these calls only in a session nobody is watching. **Yes, and don't ask again this session** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 
+**Scripts the agent writes for a table or a quick check** (`transform_data`, `script_sandbox`) run without a question at every permission level, because they run in a sandbox: they see the files they were given, the session's data folder and the system's programs, write only in the data folder, and have no network. On Linux this needs bubblewrap. On a computer without a sandbox for them (Windows, Linux without bubblewrap), `transform_data` counts as the shell command that it is and asks like one, and `script_sandbox` does not run.
+
 ## Overview
 
 Plan is a read-only permission level that holds back operations that change something.

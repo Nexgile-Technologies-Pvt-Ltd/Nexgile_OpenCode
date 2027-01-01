@@ -2,7 +2,7 @@
  * What flows and agents of other packages answered in a try, as a test of it says it under `others` (docs/agents/other-packages.md#tests). A test
  * starts none of them, so without these lines it could never pass.
  */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { SaidByOthers } from '@nexgile/agent-spec/make-tests'
 import { PACKAGE_LIMITS, type Json, type OtherAnswer } from '@nexgile/agent-spec/schema'
@@ -38,7 +38,7 @@ export function othersOf(model: PackageModel, start: StudioTryStart, steps: read
     if (state === 'failed' && byQuestion.has(question) && byQuestion.get(question)!.refused === undefined) continue
     byQuestion.set(question, {
       ...of, ...(Object.keys(asked).length > 0 && { with: asked }),
-      ...(state === 'failed' ? { refused: { code: startOf(problem?.code, PACKAGE_LIMITS.title) || 'run_failed', message: startOf(problem?.message, PACKAGE_LIMITS.reason) || problem?.code || 'It failed.' } } : isGroup(gave) ? { gave } : {}),
+      ...(state === 'failed' ? { refused: { code: startOfMaybe(problem?.code, PACKAGE_LIMITS.title) || 'run_failed', message: startOfMaybe(problem?.message, PACKAGE_LIMITS.reason) || problem?.code || 'It failed.' } } : isGroup(gave) ? { gave } : {}),
     })
   }
   return [...byQuestion.values()].sort((a, b) => Object.keys(b.with ?? {}).length - Object.keys(a.with ?? {}).length)

@@ -540,6 +540,13 @@ const MAP_WORD: Shape = copied({
   and: ENTRY,
   fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
 })
+const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
+/** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */
+const MATCH: Shape = copied({
+  name: 'map_match',
+  and: ENTRY,
+  fields: { from: matchSide('from'), to: matchSide('to'), compare: value(unclear, { covers: ['as', 'from', 'to'] }), sure: value(unclear, optional), look: value(neutral, optional) },
+})
 const NUMBER: Shape = copied({
   name: 'number',
   and: HOLDING_ENTRY,
@@ -820,11 +827,13 @@ const TRY_AGAIN: Shape = {
   },
 }
 const tryAgain: Shape['fields'] = { try_again: { as: 'group', shape: TRY_AGAIN, risk: gives(), optional: true } }
+/** What tells the Runtime that a run answers its own work. With a higher number, or about another thing, more runs begin before somebody looks. */
+const byPrograms: Shape['fields'] = { about: { as: 'expression', risk: unclear, optional: true } }
 const TRIGGER_KINDS: Record<string, Shape> = {
   // whoever has the role starts runs from now on
   manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true } } },
-  api: { name: 'trigger', fields: { kind: id } },
-  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))), ...tryAgain } },
+  api: { name: 'trigger', fields: { kind: id, ...byPrograms } },
+  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))), ...byPrograms, ...tryAgain } },
   // something else begins the work from now on
   app: {
     name: 'trigger',
@@ -835,6 +844,7 @@ const TRIGGER_KINDS: Record<string, Shape> = {
       version: value(forAction),
       with: { as: 'values', one: forAction, optional: true },
       input: { as: 'values', one: forAction, optional: true },
+      ...byPrograms,
       ...tryAgain,
     },
   },
@@ -857,7 +867,7 @@ const TRIGGER: NamedShape = {
     id,
     title: value(neutral, optional),
     case_key: { as: 'expression', risk: unclear, optional: true },
-    limit: { as: 'group', shape: { name: 'trigger.limit', fields: { at_once: value(more(count), optional), per_hour: value(more(count), optional) } }, absent: () => ({}) },
+    limit: { as: 'group', shape: { name: 'trigger.limit', fields: { at_once: value(more(count), optional), per_hour: value(more(count), optional), in_a_row: value(more(count), absent(20)) } }, absent: () => ({}) },
   },
   forms: { of: (trigger) => trigger.kind as string, shapes: TRIGGER_KINDS, risk: unclear },
 }
@@ -1430,6 +1440,7 @@ export const FILES = {
   links: { shape: LINK, one: neutral },
   things: { shape: MAP_THING, one: neutral },
   words: { shape: MAP_WORD, one: neutral },
+  matches: { shape: MATCH, one: unclear },
   reads: { shape: READ, one: neutral },
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },

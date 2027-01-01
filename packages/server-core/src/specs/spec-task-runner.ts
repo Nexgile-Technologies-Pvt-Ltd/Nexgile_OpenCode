@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join } from 'path'
-import { atomicWriteFileSync, createLogger } from '@nexgile/shared/utils'
+import { createLogger } from '@nexgile/shared/utils'
 import { runDir, saveTaskSpec, type RunLogEntry } from '@nexgile/shared/tasks'
 import {
   buildSpecRunPlan,
@@ -40,7 +40,7 @@ import {
   type SpecTaskHookContext,
   type SpecTaskHookDeps,
 } from './spec-task-hooks'
-import { mustNotLeadOut, readProjectText } from '@nexgile/shared/agent/project-files'
+import { readProjectText, replaceProjectFile } from '@nexgile/shared/agent/project-files'
 
 const log = createLogger('spec-task-runner')
 
@@ -364,8 +364,7 @@ export class SpecTaskRunController {
   private writeTasks(binding: SpecRunBinding, md: string): void {
     const current = existsSync(binding.tasksMdPath) ? readProjectText(binding.tasksMdPath) : null
     if (current === md) return
-    mustNotLeadOut(binding.tasksMdPath)
-    atomicWriteFileSync(binding.tasksMdPath, md)
+    replaceProjectFile(binding.tasksMdPath, md)
     this.deps.onTasksChanged?.(binding.specName, binding.tasksMdPath)
   }
 }

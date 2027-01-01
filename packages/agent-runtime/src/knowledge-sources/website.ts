@@ -57,7 +57,7 @@ const sha256 = (...texts: Array<string | Uint8Array>): string => {
   return hash.digest('hex').slice(0, 40)
 }
 /** One that is not a break of the site: it has answered, and it says something about this page only. */
-const isOfTheSite = (got: Got): boolean => got.kind === 'no' && got.how === 'broken' && !['other_site', 'loop', 'host_inside', 'host_never'].includes(got.why)
+const isOfTheSite = (got: Got): boolean => got.kind === 'no' && got.how === 'broken' && !['other_site', 'loop', 'host_inside', 'host_never', 'host_refused'].includes(got.why)
 
 class WebsiteReading {
   private source!: SourceRow

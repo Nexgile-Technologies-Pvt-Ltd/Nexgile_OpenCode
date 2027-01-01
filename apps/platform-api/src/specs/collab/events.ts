@@ -51,6 +51,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_EVENTS_READ_MS_MAX, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
 import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
+import { Turns } from '../../http/turns.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { FEEDBACK_CHANGED, KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
@@ -269,27 +270,6 @@ async function partOf(tx: OrgTx, projectId: string, userId: string): Promise<str
  * instance were busy telling the pages, and whoever opened a page waited behind that. What comes while a stream waits for its turn is read with it.
  */
 export const EVENTS_READS_AT_ONCE = 4
-
-/** Runs what it is given, so many at once, in the order in which it came. */
-export class Turns {
-  private busy = 0
-  private readonly waiting: Array<() => void> = []
-
-  constructor(private readonly most: number) {}
-
-  async run<T>(work: () => Promise<T>): Promise<T> {
-    if (this.busy >= this.most) await new Promise<void>((go) => this.waiting.push(go))
-    else this.busy++
-    try {
-      return await work()
-    } finally {
-      // the next one takes the place, so nobody who comes later goes first
-      const next = this.waiting.shift()
-      if (next) next()
-      else this.busy--
-    }
-  }
-}
 
 /** What the person may do in the project now, as one text to compare; null when they cannot read it any more. */
 async function accessTo(tx: OrgTx, projectId: string, userId: string) {

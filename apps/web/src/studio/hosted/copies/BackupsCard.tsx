@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { STUDIO_HOSTED_COPIES as C, type StudioHostedCopies, type StudioHostedRestore } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import { formatDate, formatDateTime, formatNumber, formatPercent, formatRelative } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../../shell/ShellLink'
@@ -81,6 +82,7 @@ function Restore({ one, mayOrder, onStep }: { one: StudioHostedRestore; mayOrder
 }
 
 export function BackupsCard({ copies, orgSlug, mayAsk, mayOrder, onStep }: BackupsCardProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   const { hasPlace, copiedUntil, problem, days, tried, restore } = copies

@@ -355,7 +355,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         return answer
       },
       map,
-      readMap: (names) => inOrg('read_map', (tx) => toldOfMap(env, tx, askingMap, { names })),
+      readMap: (looksFor) => inOrg('read_map', (tx) => toldOfMap(env, tx, askingMap, looksFor)),
       async askMap(title, query) {
         const answer = await lookInMap(env, askingMap, { title: title.replace(/\s+/g, ' '), query }, signal)
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
@@ -384,6 +384,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfEach = false
     let isToldOfTwice = false
     let isToldOfOne = false
+    let isToldOfGone = false
     let isToldOfSplit = false
     let isToldOfMore = false
     let isToldOfChosen = false
@@ -641,7 +642,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, never } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, never } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -671,6 +672,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfOne && isOne !== null) {
           isToldOfOne = true
           hints.push(`${isOne} When only these were asked for, count again as it is.`)
+        }
+        if (!isToldOfGone && isGone !== null) {
+          isToldOfGone = true
+          hints.push(`${isGone} When everybody of that time was asked for, count them without this number: count(DISTINCT …) by their key, with the time in WHERE, and with the other conditions of the number. When only those who are still there were asked for, count again as it is.`)
         }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true

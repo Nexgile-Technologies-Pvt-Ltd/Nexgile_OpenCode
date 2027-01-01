@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from '../../utils/guarded-fs.ts';
+import { existsSync } from '../../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import type { SkillProposalCard } from '@nexgile/core/types';
 import { currentSkillsPolicy } from '../policy-state.ts';
@@ -6,7 +6,7 @@ import { skillLocationDir } from '../settings-data.ts';
 import { invalidateSkillsCache, loadAllSkills } from '../storage.ts';
 import { draftProblem, sha256 } from './draft.ts';
 import type { SkillProposalReview, SkillProposalScope } from './types.ts';
-import { mustNotLeadOut, readProjectText } from '../../agent/core/project-files.ts';
+import { createProjectFile, makeProjectFolder, readProjectText, writeProjectFile } from '../../agent/core/project-files.ts';
 
 /**
  * Save on a skill suggestion (SKL-08, after the Coding Agent's save.ts): the draft written
@@ -52,16 +52,15 @@ export function saveSkillProposal({ card, scope, workspaceRoot }: SaveSkillPropo
     }
     if (sha256(current) !== target.sha256) throw new SkillProposalSaveError('changedSince');
     file = target.path;
-    mustNotLeadOut(file);
-    writeFileSync(file, card.draft, 'utf-8');
+    writeProjectFile(file, card.draft);
   } else {
     const dir = skillLocationDir(scope, workspaceRoot, card.folder);
     if (!dir) throw new SkillProposalSaveError('noFolder');
     const folder = join(dir, card.name);
     file = join(folder, 'SKILL.md');
     if (existsSync(file)) throw new SkillProposalSaveError('alreadyExists', file);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(file, card.draft, { encoding: 'utf-8', flag: 'wx' });
+    makeProjectFolder(folder);
+    createProjectFile(file, card.draft);
   }
   invalidateSkillsCache();
 

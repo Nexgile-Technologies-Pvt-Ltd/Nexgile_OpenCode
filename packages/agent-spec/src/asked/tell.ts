@@ -77,14 +77,17 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
   const told = isAll ? all : chosen(askable, all, scores, most, examples)
   const isTold = new Set(told.map(({ table }) => table.id))
   const others = askable.tables.filter(({ id }) => !isTold.has(id))
-  const nearest = others.length <= mostNamed ? null : new Set(others.toSorted((a, b) => scores.get(b.id)! - scores.get(a.id)!).slice(0, mostNamed))
+  // where no word fits, those that have a number are the ones that people ask about
+  const counted = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ table }) => table))
+  const nearest = others.length <= mostNamed ? null : new Set(others.toSorted((a, b) => scores.get(b.id)! - scores.get(a.id)! || Number(counted.has(b.id)) - Number(counted.has(a.id))).slice(0, mostNamed))
+  const isStrange = !isAll && [...scores.values()].every((score) => score === 0)
   const onlyNamed = nearest === null ? others : others.filter((table) => nearest.has(table))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
   return {
     text: [
       ...told.map(({ text }) => text),
       ...(links.length > 0 ? [`Links, the only ways to JOIN:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
-      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others that fit less. Search with other words to see them.`}`] : []),
+      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...(meant ? [...settledInWords(meant.settled), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),

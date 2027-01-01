@@ -6,7 +6,7 @@
  *
  * Read on 28 December 2026: https://docs.slack.dev/apis/events-api/using-socket-mode
  */
-import { type Json, objectIn, readObject, wordIn } from '../calls.ts'
+import { type Json, lineWord, objectIn, readObject, wordIn } from '../calls.ts'
 import { ChannelProblem, type AtOnce, type Channel, type Read } from '../channel.ts'
 
 const SECOND = 1000
@@ -52,7 +52,7 @@ export class SlackLine {
     const lines = new Set<Promise<void>>()
     this.isHeld = true
     for (let failed = 0; !signal.aborted; ) {
-      const line = await this.begin(hears, signal).catch((error: unknown) => (error instanceof ChannelProblem ? error : new ChannelProblem('away', 'no_connection')))
+      const line = await this.begin(hears, signal).catch((error: unknown) => (error instanceof ChannelProblem ? error : new ChannelProblem('away', lineWord(error))))
       if (line instanceof ChannelProblem) {
         this.say(line, hears)
         failed += 1

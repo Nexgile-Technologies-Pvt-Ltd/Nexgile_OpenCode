@@ -71,6 +71,12 @@ describe('the answer', () => {
     expect(answer.ok && wordsOf([LETTER], answer)).toEqual([['Promises a return', 'This fund brings you 5 percent a year, guaranteed.', 'guaranteed'], ['No discount above 10 percent', 'And  you\nget 15 percent off.', 'you\nget 15 percent']])
     expect(answer.ok && answer.found.map(({ why }) => why)).toEqual(['It promises a return.', ''])
   })
+  test('a long reason is cut before an emoji, and not in the middle of it', () => {
+    for (const before of [497, 498, 499, 500]) {
+      const answer = read(JSON.stringify({ found: [{ rule: 1, sentence: 2, why: `${'w'.repeat(before)}👎👎` }] }))
+      expect(answer.ok && answer.found.map(({ why }) => [why.isWellFormed(), why])).toEqual([[true, `${'w'.repeat(before)}${before <= 498 ? '👎' : ''}`]])
+    }
+  })
   test('words with any sign in them are found: a sign that a pattern refuses must not look like a model that is away', () => {
     for (const words of ['log-in', 'summer-rain-7', ...[...String.raw`!"#$%&'()*+,-./:;<=>?@[\]^_\`{|}~`].map((sign) => `a${sign}b`)]) {
       const texts = [`Here stands ${words} for you.`]

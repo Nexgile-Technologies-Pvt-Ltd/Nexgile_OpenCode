@@ -19,7 +19,7 @@ export function lastFullMonth(now: number): { month: string; from: string; to: s
 export interface NumberToday { answer: CompanyMapNumberValue; /** `2026-12`. Null: the number has no days, and the value is of everything that the sources hold. */ month: string | null }
 /** A number that has days is asked for the last full month. */
 export async function askNumber(api: SpecsClient, orgId: string, id: string, now: number): Promise<NumberToday> {
-  const { numbers } = await api.call('companyMapNumbers.list', { params: { orgId }, query: { search: id, limit: 50 } })
+  const { numbers } = await api.call('companyMapNumbers.list', { params: { orgId }, query: { id } })
   const offer = numbers.find((one) => one.id === id)
   const days = offer && offer.noDays === null ? lastFullMonth(now) : null
   const answer = await api.call('companyMapNumbers.value', { params: { orgId, numberId: id }, query: days ? { from: days.from, to: days.to } : {} })

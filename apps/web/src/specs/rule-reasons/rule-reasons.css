@@ -53,7 +53,7 @@
 
 .reasons-table { width: 100%; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
 .reasons-table :is(th, td) { padding: .4375rem .5rem; text-align: start; vertical-align: middle; }
-.reasons-table th { color: var(--text-secondary); font-weight: 500; }
+.reasons-table th { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); }
 .reasons-table .reasons-rule { width: 44%; }
 .reasons-table :is(th, td).reasons-why { min-width: 8.5rem; }
 .reasons-table tr { border-block-end: 1px solid var(--border); }

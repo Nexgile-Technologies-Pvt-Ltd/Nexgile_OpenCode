@@ -47,7 +47,7 @@ import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget, THREAD_LOOKS_MS } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
+import { existsSync, mkdirSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
@@ -70,6 +70,7 @@ import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, threadOwnBranches, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { isForTheAppOnly } from '@nexgile/shared/threads/outside-asks'
 import { getModeBySlug, COORDINATOR_MODE_SLUG, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -232,6 +233,7 @@ import {
   accessibilityAsked,
   type ThreadAppStatus,
 } from '@nexgile/shared/threads/apps'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -3868,7 +3870,7 @@ export class ThreadRunner {
     if (!cwd || !app?.running) return
     let scripts: Record<string, unknown> = {}
     try {
-      scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+      scripts = (JSON.parse(readProjectText(join(cwd, 'package.json'))) as { scripts?: Record<string, unknown> }).scripts ?? {}
     } catch {
       // no package.json, or none that can be read
     }
@@ -4525,7 +4527,7 @@ export class ThreadRunner {
     // each new ask it covers at once.
     let asks = this.pendingAsks(sessionId)
     if (thread.allowAll && asks) {
-      const covered = asks.filter(askCoveredByAllowForThread)
+      const covered = asks.filter(ask => this.isCovered(ask, thread.allowAllFrom))
       for (const ask of covered) this.host.sessions.respondToPermission?.(ask.sessionId ?? sessionId, ask.id, true, false)
       asks = asks.filter(ask => !covered.includes(ask))
     }
@@ -4831,13 +4833,19 @@ export class ThreadRunner {
     return undone
   }
 
+  /** Whether **Allow for this thread** answers an ask. One that was chosen outside of the app answers no merge. */
+  private isCovered(ask: ThreadAsk, from: 'outside' | undefined): boolean {
+    return askCoveredByAllowForThread(ask) && !(from && isForTheAppOnly(ask))
+  }
+
   /**
    * THR-22: the person's answer to what a thread asks, from its Overview row or its pane:
    * **Approve** (this once), **Allow for this thread** (this ask and every later one it covers,
    * until its chat stops) or **Deny**. Only the person answers: no tool of the coordinator or of a
    * thread reaches this. An ask answered meanwhile (in the thread's own chat) is refused.
+   * `from`: it was pressed outside of the app, where nobody approves a merge, now or later.
    */
-  answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: ThreadAskAnswer): ThreadRecord {
+  answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: ThreadAskAnswer, from?: 'outside'): ThreadRecord {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
@@ -4856,9 +4864,11 @@ export class ThreadRunner {
     if (answer === 'allow_thread') {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
-        if (th) th.allowAll = true
+        if (!th || (from && th.allowAll)) return
+        th.allowAll = true
+        th.allowAllFrom = from
       })
-      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, other.sessionId ?? sessionId, other.id, true, false)
+      for (const other of pending!.filter(a => a.id !== askId && this.isCovered(a, from))) respond.call(this.host.sessions, other.sessionId ?? sessionId, other.id, true, false)
     }
     if (this.bySession.has(sessionId)) this.checkWaiting(sessionId)
     this.host.changed(workspaceId, config.id)

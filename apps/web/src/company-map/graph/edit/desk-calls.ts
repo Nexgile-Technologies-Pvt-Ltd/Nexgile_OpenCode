@@ -6,6 +6,7 @@ import type { CompanyMapCalls } from '../../map'
 import type { CompanyFilters } from '../../place'
 import { TriedLater } from '../../write/use-try'
 import type { Desk } from './desk'
+import { holdsWords } from '../../../shell/find-words'
 
 const NOT_IN_MAP = /^The map has no [a-z ]+ "(.+)"/
 
@@ -35,8 +36,7 @@ export function deskCalls(calls: CompanyMapCalls, desk: Desk): Pick<CompanyMapCa
     async list(filters: CompanyFilters, page): ReturnType<MapCalls<CompanyFilters>['list']> {
       const mine = changed()
       const found = await calls.list(filters, page)
-      const words = filters.search.trim().toLowerCase()
-      const own = [...mine.values()].filter((text): text is MapText => text !== null && (filters.kind === null || text.kind === filters.kind) && (words === '' || `${titleOf(text)} ${text.id}`.toLowerCase().includes(words)))
+      const own = [...mine.values()].filter((text): text is MapText => text !== null && (filters.kind === null || text.kind === filters.kind) && holdsWords(filters.search, titleOf(text), text.id))
       return { ...found, entries: [...own.map((text) => asEntry(desk, text) as unknown as CompanyMapItem), ...found.entries.filter(({ kind, id }) => !mine.has(`${kind}/${id}`))] }
     },
     async tryIt(kind, id, content, signal) {

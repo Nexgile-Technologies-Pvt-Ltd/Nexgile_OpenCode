@@ -188,7 +188,7 @@
     justify-content: center;
     gap: .375rem;
     padding-inline: .5rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     & > svg { width: 1rem; height: 1rem; color: var(--text-secondary); }
     &:hover:not(:disabled) { background: var(--fill-hover); }
@@ -228,7 +228,7 @@
   gap: .125rem 1rem;
 
   & dt, & dd { display: inline; }
-  & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: 500; }
+  & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: var(--font-weight-medium, 500); }
 }
 .map-swatch {
   display: inline-block;
@@ -403,7 +403,7 @@
   background: color-mix(in srgb, var(--accent-raw) 11%, var(--background));
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
 
   & > bdi { min-width: 0; overflow-wrap: anywhere; }
@@ -430,7 +430,7 @@
   gap: .375rem .75rem;
   font-size: var(--fs-label-sm);
 
-  & > p { flex: none; max-width: 100%; font-weight: 500; }
+  & > p { flex: none; max-width: 100%; font-weight: var(--font-weight-medium, 500); }
   & > ul { flex: 1 1 18rem; }
   /* all of 500 are scrolled through, and the map keeps its room */
   & > ul[data-all] { max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; padding: .125rem; }
@@ -452,7 +452,7 @@
   box-shadow: var(--elev-2);
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   pointer-events: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -570,7 +570,7 @@
     border-radius: .5rem;
     background: var(--surface-raised);
     font-size: var(--fs-label-sm);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     &:hover { background: var(--fill-hover); }
     &[aria-pressed=true] { border-color: transparent; background: var(--accent-tint); color: var(--accent-text); }
@@ -640,7 +640,7 @@
     border: 1px solid var(--border);
     border-radius: .5rem;
     background: var(--surface-raised);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); }
@@ -666,7 +666,7 @@
   border: 1px solid var(--border);
   border-radius: .5rem;
   background: var(--surface-raised);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   & > svg { width: 1rem; height: 1rem; flex: none; }
   &:hover, &[data-state=open] { background: var(--fill-hover); }
@@ -737,7 +737,7 @@
   border-radius: .5rem;
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:hover { background: var(--fill-hover); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -785,11 +785,11 @@
 .map-row-called { color: var(--text-secondary); font-size: .92em; text-align: start; }
 .map-row-facts { display: flex; flex-wrap: wrap; column-gap: .75rem; color: var(--text-secondary); }
 /* the sign of what must not be touched (MAP-5) */
-.map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: 500; & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
+.map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: var(--font-weight-medium, 500); & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
 .map-row-arrows { color: var(--text-secondary); }
 .map-row-state {
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:is([data-state=matches], [data-state=proved]) { color: var(--success-text); }
   &:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { color: var(--info-text); }

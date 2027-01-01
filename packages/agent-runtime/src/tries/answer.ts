@@ -1,5 +1,5 @@
 /** How far the answer of a chat with a draft is (CHT-6): its words as they are written, on what they rest, what it has put beside the chat (TLK-1), and how long its tools worked. */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { TRY_LIMITS as L, type TrySheet, type TrySheetAbout, type TrySource, type TryTalk, type TryToldInput } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
@@ -87,7 +87,7 @@ export class AnswerOfTry {
           document: document ? { address: startOf(document.address, 2_000), version: startOf(document.version, 300), places: (document.places ?? []).slice(0, 10) } : null,
         })),
         firstWordMs: this.firstWordMs, waitedMs: this.waits.ms,
-        ...(sheets.length > 0 && { sheets: sheets.slice(-L.perStep).map(({ sheet, version, kind, title, by, basedOn, at }): TrySheetAbout => ({ sheet, version, kind, title: startOf(title, 300) ?? null, by, basedOn, at: at.toISOString() })) }),
+        ...(sheets.length > 0 && { sheets: sheets.slice(-L.perStep).map(({ sheet, version, kind, title, by, basedOn, at }): TrySheetAbout => ({ sheet, version, kind, title: startOfMaybe(title, 300) ?? null, by, basedOn, at: at.toISOString() })) }),
       },
       receipts: new Map(tools.flatMap(({ call, id }) => (id ? [[call, id] as const] : []))),
       ms: new Map(tools.flatMap(({ call, ms }) => (ms === null ? [] : [[call, Math.round(ms)] as const]))),

@@ -10,6 +10,7 @@ import { SKILL_LEARNING_LIMITS, type ChangedLine, type SkillProposalSummary } fr
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useUnsentText } from '../../studio/unsent'
 import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PieceButton, usePiecePresses, type PieceAction } from '../components/piece-actions'
@@ -84,12 +85,18 @@ export function ProposalActs({ proposal: p, canDecide, at, now, proposals, withT
   const id = useId()
   const presses = usePiecePresses()
   const [isRejecting, setIsRejecting] = useState(false)
-  const [reason, setReason] = useState('')
+  // the list shows other ones, or the sheet closes: the reason that was begun is there when it is rejected again
+  const [reason, setReason] = useUnsentText(`learned.not.${p.id}`)
   const box = useRef<HTMLDivElement>(null)
   const isBusy = proposals.busy.has(p.id)
   const find = (what: string) => focusSoon(() => box.current?.querySelector<HTMLElement>(what))
   const done = async (answer: Promise<boolean>): Promise<void> => {
     if (await answer) find('[data-proposal-decided]')
+  }
+  const reject = async (): Promise<boolean> => {
+    const isDone = await proposals.reject(p, reason)
+    if (isDone) setReason('')
+    return isDone
   }
   // somebody else decided about it while the reason was being written
   useEffect(() => {
@@ -135,7 +142,7 @@ export function ProposalActs({ proposal: p, canDecide, at, now, proposals, withT
           <textarea id={`${id}-reason`} rows={2} maxLength={SKILL_LEARNING_LIMITS.reasonChars} value={reason} onChange={(event) => setReason(event.target.value)} aria-describedby={`${id}-hint`} className={SPECS_AREA} disabled={isBusy} data-proposal-reason-field="" />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.automations.learned.reject.hint')}</p>
           <div className="flex min-w-0 flex-wrap gap-2">
-            <PieceButton action={{ label: t('specs.automations.learned.reject.do'), onPress: () => done(proposals.reject(p, reason)) }} presses={presses} main isLocked={isBusy} />
+            <PieceButton action={{ label: t('specs.automations.learned.reject.do'), onPress: () => done(reject()) }} presses={presses} main isLocked={isBusy} />
             <SecondaryButton
               className="min-h-8 px-3 py-1 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11"
               disabled={isBusy}

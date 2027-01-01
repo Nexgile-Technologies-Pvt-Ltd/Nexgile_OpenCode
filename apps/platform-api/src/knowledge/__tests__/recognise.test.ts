@@ -9,11 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, processExtractor } from '../extractor.ts'
-import { DOTS_PER_INCH, dotsPerInchFor, PAGE_MAX_PIXELS } from '../recognise/draw.ts'
+import { DOTS_PER_INCH, dotsPerInchFor, PAGE_MAX_PIXELS, pagePicture } from '../recognise/draw.ts'
 import { exifOrientation } from '../recognise/exif.ts'
 import { languageFile, missingLanguages, readingOrder } from '@nexgile/text-recognition/languages'
 import { linesOf, PAGE_MAX_CHARS, parsePageNumbers, parsePageResult, type PageResult } from '../recognise/pages.ts'
 import { tidyText } from '../recognise/text.ts'
+import { field, filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 
 const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
@@ -107,6 +108,11 @@ describe('the size of a page', () => {
       expect((w / 72) * dots * (h / 72) * dots).toBeLessThanOrEqual(PAGE_MAX_PIXELS)
     }
   })
+})
+
+test('a drawn page has the answers of its form on it', async () => {
+  const size = async (value: string) => (await pagePicture(filledPdf([{ words: [[72, 720, 'Name']], things: [field('n', [160, 715, 380, 735], value)] }]), 1, 10_000_000))!.byteLength
+  expect(await size('Rosa Winter from the workshop')).toBeGreaterThan((await size('')) + 500)
 })
 
 /** A JPEG's first bytes with an EXIF block that says `orientation`. */

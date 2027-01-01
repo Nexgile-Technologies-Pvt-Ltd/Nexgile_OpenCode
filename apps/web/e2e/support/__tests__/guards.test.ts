@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, noteTakenAway, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -27,6 +27,19 @@ describe('ConsoleGuard', () => {
     p.emit('console', message('error', 'the page is broken'))
     p.emit('pageerror', new Error('so is this'))
     expect(guard.problems().map(({ text }) => text)).toEqual([refused.text(), 'the page is broken', 'so is this'])
+  })
+
+  it('a 404 about the workspace that the test takes away at its end is no mistake of the page; one from before that, and every other answer, is', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (workspaceId: string, rest = '/shared-chats/270101-calm-river') => `http://localhost:5180/api/v1/orgs/o/workspaces/${workspaceId}${rest}`
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('ws-1')))
+    noteTakenAway('ws-1')
+    for (const rest of ['/shared-chats/270101-calm-river', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('ws-1', rest)))
+    const BROKEN = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
+    for (const [text, url] of [[NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]] as const) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where])).toEqual([[NOT_FOUND, at('ws-1')], [NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]])
   })
 
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {

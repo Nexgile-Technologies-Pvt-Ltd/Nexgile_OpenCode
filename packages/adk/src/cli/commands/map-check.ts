@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { type AskSeveral, checkMap, databasesOf, sourcesOfThing, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { isZone } from '@nexgile/agent-spec/expr'
 import { bytesOfDraft, type PackageFiles } from '@nexgile/agent-spec/files'
 import { LARGEST_PAST_FILE, readPastFile, type PastFile } from '@nexgile/agent-spec/make-tests'
@@ -232,7 +233,7 @@ function zonesIn(words: readonly string[], names: readonly string[]): (name: str
   const zones = new Map<string | null, string>()
   for (const word of words) {
     const [, name = null, zone = ''] = /^(?:([a-z0-9][a-z0-9-]*)=)?(.*)$/s.exec(word)!
-    if (!isZone(zone)) throw wrongUse(`"${zone.slice(0, 80)}" is no time zone. Write a name such as Europe/Berlin, or UTC.`)
+    if (!isZone(zone)) throw wrongUse(`"${startOf(zone, 80)}" is no time zone. Write a name such as Europe/Berlin, or UTC.`)
     if (name !== null && !names.includes(name)) throw wrongUse(`--time-zone names "${name}", and no --from-sql has that name.`)
     if (zones.has(name)) throw wrongUse(name === null ? '--time-zone is there twice. For several databases write erp=Europe/Berlin.' : `--time-zone names "${name}" twice.`)
     zones.set(name, zone)

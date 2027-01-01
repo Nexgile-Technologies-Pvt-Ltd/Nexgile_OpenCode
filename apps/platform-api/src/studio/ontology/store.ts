@@ -199,7 +199,7 @@ export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly
   return rows.map(fromRow)
 }
 
-/** The links and the things that name one of these, each as `object/order`. */
+/** The links and the things that name one of these, each as `object/order`. A match that a part needs is named by its thing. */
 export async function entriesBeside(tx: OrgTx, projectId: string, names: readonly string[]): Promise<MapRow[]> {
   if (names.length === 0) return []
   const idsOf = (kind: string) => textList(tx, names.flatMap((name) => (name.startsWith(`${kind}/`) ? [name.slice(kind.length + 1)] : [])))

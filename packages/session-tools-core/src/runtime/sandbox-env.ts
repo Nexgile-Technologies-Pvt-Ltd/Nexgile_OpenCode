@@ -2,7 +2,7 @@
  * Shared environment sanitization for script-execution tools.
  */
 
-import { mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ScriptRuntimeLanguage } from './resolve-script-runtime.ts';
 
@@ -41,12 +41,35 @@ export function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
-/** The temporary folder of a session's scripts, inside its data folder; made when it is missing. */
-export function scriptTempDir(dataDir: string): string {
-  const tmpDir = join(resolve(dataDir), '.tmp');
-  mkdirSync(tmpDir, { recursive: true });
-  return tmpDir;
+/**
+ * What a script of an agent finds on a person's own computer. Everything else stays away, because nobody can know all the names under which people keep what
+ * is secret, and `printenv` in a command asks first. Names in capitals: Windows writes some of its own in another way.
+ */
+const SCRIPT_ENV: ReadonlySet<string> = new Set([
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'LANG', 'LANGUAGE', 'TZ', 'TZDIR', 'NO_COLOR', 'FORCE_COLOR',
+  // Windows: programs do not start without some of these
+  'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH',
+  'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'COMMONPROGRAMFILES',
+  // Where uv keeps its Pythons
+  'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_PREFERENCE', 'UV_PYTHON_DOWNLOADS', 'XDG_DATA_HOME',
+  // NixOS
+  'NIX_LD', 'NIX_LD_LIBRARY_PATH', 'LOCALE_ARCHIVE',
+]);
+
+export function agentScriptEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(baseEnv).filter(([name]) => SCRIPT_ENV.has(name.toUpperCase()) || /^LC_[A-Z]+$/.test(name)));
 }
+
+/** A folder in the data folder, made when it is missing. Scripts write there too: a link that one of them left in its place would lead what is written next somewhere else. */
+function ownFolder(dataDir: string, name: string): string {
+  const path = join(resolve(dataDir), name);
+  if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === false) rmSync(path, { force: true });
+  mkdirSync(path, { recursive: true });
+  return path;
+}
+
+/** The temporary folder of a session's scripts, inside its data folder; made when it is missing. */
+export const scriptTempDir = (dataDir: string): string => ownFolder(dataDir, '.tmp');
 
 export interface ScriptRuntimeEnvOptions {
   language: ScriptRuntimeLanguage;
@@ -74,17 +97,9 @@ export function createScriptRuntimeEnv(
   env.TEMP = tmpDir;
 
   if (options.language === 'python3') {
-    const uvCacheDir = join(dataDir, '.uv-cache');
-    const xdgCacheHome = join(dataDir, '.cache');
-    const pythonPyCachePrefix = join(dataDir, '.pycache');
-
-    mkdirSync(uvCacheDir, { recursive: true });
-    mkdirSync(xdgCacheHome, { recursive: true });
-    mkdirSync(pythonPyCachePrefix, { recursive: true });
-
-    env.UV_CACHE_DIR = uvCacheDir;
-    env.XDG_CACHE_HOME = xdgCacheHome;
-    env.PYTHONPYCACHEPREFIX = pythonPyCachePrefix;
+    env.UV_CACHE_DIR = ownFolder(dataDir, '.uv-cache');
+    env.XDG_CACHE_HOME = ownFolder(dataDir, '.cache');
+    env.PYTHONPYCACHEPREFIX = ownFolder(dataDir, '.pycache');
   }
 
   return env;

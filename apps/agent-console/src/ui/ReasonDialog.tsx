@@ -102,11 +102,16 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
     setEarly('waits')
     void answers.whatHolds(KNOWS_MS).then(() => setEarly('over'))
   }
+  /**
+   * What begins with what the page knows now, such as a field or the number of the change that it replaces, waits for it. A dialog that only asks why has nothing of before in
+   * it: its text goes with the page, and whoever writes the reason right after the press, without a look, writes it into the dialog.
+   */
+  const waits = (): boolean => (onOpen !== undefined || rest.isForm === true || rest.reasonLabel === null) && answers.isCatchingUp()
   const close = (): void => {
     onClose?.()
     const hasNext = isNext.current
     isNext.current = false
-    if (hasNext && !answers.isCatchingUp()) return show(opened + 1)
+    if (hasNext && !waits()) return show(opened + 1)
     setOpened(0)
     if (hasNext) openLater()
   }
@@ -117,7 +122,7 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
   }
   const press = (): void => {
     if (early !== null) return
-    if (opened === 0 && answers.isCatchingUp()) openLater()
+    if (opened === 0 && waits()) openLater()
     else open()
   }
   useEffect(() => {

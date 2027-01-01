@@ -79,7 +79,7 @@ function AnswersList({ place: { client, orgId, slug }, isWrongAddress, onOff }: 
   const [words, setWords] = useTypedSearch(asked, setAsked)
   const rows = useRows<DataPageEntry>(`${orgId}|${asked}`, (page, signal) => client.call('data.pages', { params: { orgId }, query: { ...page, ...(asked && { query: asked }) } }, { signal }), ({ id }) => id)
   const { items, error } = rows
-  usePeriodicRefresh(rows.again, REFRESH_MS)
+  usePeriodicRefresh(() => { if (!rows.reading) rows.again() }, REFRESH_MS)
   useEffect(() => { if (error !== null) onOff(error) }, [error, onOff])
   const isNone = items?.length === 0 && !rows.isOther
   return (

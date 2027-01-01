@@ -60,6 +60,8 @@ describe('a value', () => {
     for (const isNumber of [true, false]) expect(readValue(en, ' \n', isNumber)).toEqual({ ok: false, problem: 'Write a value first.' })
     expect(readValue(en, 'null', false)).toEqual({ ok: false, problem: 'Write a value first.' })
     expect(readValue(en, writtenValue({ a: ['ü🗓️'] }), false)).toEqual({ ok: true, value: { a: ['ü🗓️'] } })
+    // a number of a customer with 19 digits is not another customer after it was saved
+    expect(readValue(en, '{"customer": 1234567890123456789}', false)).toEqual({ ok: true, value: { customer: '1234567890123456789' } })
     expect(readValue(en, '{"a": }', false)).toMatchObject({ ok: false, problem: expect.stringMatching(/^This is not JSON\./) })
   })
 })

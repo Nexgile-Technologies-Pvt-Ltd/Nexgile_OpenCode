@@ -10,6 +10,7 @@ import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/sc
 import type { PermissionRequest, UserQuestionRequest } from '@nexgile/shared/protocol'
 import { THREAD_WORDS, WORK_LIMITS, type WorkAsk, type WorkEntry, type WorkOpenReason, type WorkPullRequest, type WorkState } from '@nexgile/shared/all-work/types'
 import { approvalReason, threadWaitNow } from '@nexgile/shared/threads/approvals'
+import { isForTheAppOnly } from '@nexgile/shared/threads/outside-asks'
 import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { openThreadQuestion, threadState } from '@nexgile/shared/threads/state'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -63,7 +64,9 @@ interface Approval {
   isCareful: boolean
 }
 
-function approvalAsk({ id, kind, tool, command, description = '', arguments: values = [], isCareful }: Approval): WorkAsk {
+function approvalAsk({ id, kind, tool, command, description = '', arguments: values = [], isCareful: asksCare }: Approval): WorkAsk {
+  // A merge and the like: a talk says yes to what stands here, and never to one of these
+  const isCareful = asksCare || isForTheAppOnly({ kind: kind ?? '', tool, command, arguments: [...values] })
   const reason = words(approvalReason(description, tool, command), WORK_LIMITS.question)
   if (kind === 'file_write') return open(id, 'edit', command ?? tool)
   if (kind === 'bash') {

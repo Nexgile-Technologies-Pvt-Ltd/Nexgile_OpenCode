@@ -1,6 +1,7 @@
 /** `areas/<area>/quality` and `quality/<package>/<agent>`: the agents with their score, and one of them below, day by day, with what has a low score. */
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useRef } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { testPath } from '../../case-tests/words.ts'
 import { isOfKind, kindIn, nounsOf, WORK_KINDS } from '../kinds.ts'
 import { AgentCards } from './AgentCards.tsx'
@@ -36,7 +37,8 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const known = useAnswer('quality.list', { params: { area: area.id }, query: { kind: wanted ?? 'first' } }, { every: EVERY_MS })
   // the same question as that of `NewestRounds`, so nobody asks twice
   const hasRounds = (useAnswer('quality_rounds.list', NEWEST_ROUNDS(area.id), { waits: !maySee({ needs: 'quality_rounds.list' }, area.roles) }).data?.rounds.length ?? 0) > 0
-  const [most, setMost] = useOpened('cards', FIRST_CARDS)
+  const [soMany, setMost] = useOpened('cards', FIRST_CARDS)
+  const most = useLinesShown(soMany)
   const isPressed = useRef(false)
   const { data } = known
   const kind = wanted ?? data?.kind ?? undefined

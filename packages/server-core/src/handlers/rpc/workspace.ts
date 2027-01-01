@@ -8,6 +8,7 @@ import { isSandboxForced } from '@nexgile/shared/sandbox'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { isValidWorkspaceRootPath } from '../../utils/path-validation'
+import { readProjectBytes } from '@nexgile/shared/agent/project-files'
 
 export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.workspaces.GET,
@@ -175,7 +176,7 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     }
 
     // Read file as buffer
-    const buffer = readFileSync(absolutePath)
+    const buffer = readProjectBytes(absolutePath)
 
     // If SVG, return as UTF-8 string (caller will use as innerHTML)
     if (ext === '.svg') {

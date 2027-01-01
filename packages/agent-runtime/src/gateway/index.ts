@@ -1,11 +1,12 @@
 /** The gateway (GTW-1): the only way from the Runtime to a business system. docs/agents/gateway.md describes it. */
+export { StoredAnswers } from './answers.ts'
 export { StoredAsksBack } from './asked-back.ts'
 export { attemptEvents, type AttemptNote, changedData, mayQuoteSystem } from './events.ts'
 export { StoredFacts } from './facts.ts'
 export { Gateway, type GatewayOptions, type LookedAgain, type NoUndo, type UndoLook, type UndoRequest, type UndoResult } from './gateway.ts'
 export { type ActivePackages, holdsByActive } from './later-days.ts'
 export { limitNames } from './limit-names.ts'
-export type { Accounts, AroundCalls, ConnectorSource, GatewayFacts, GatewayLog, GatewayParts, NamedEntry, PackageSource, AsksBack, ConnectionUses, PeopleAccess, PersonFacts, RefusedSignIns, Repairs, RunFacts, TrySystems } from './parts.ts'
+export type { Accounts, AnswerAbout, AroundCalls, ConnectorSource, GatewayFacts, GatewayLog, GatewayParts, NamedEntry, PackageSource, AsksBack, ConnectionUses, PeopleAccess, PersonFacts, RefusedSignIns, Repairs, SeenAnswers, RunFacts, TrySystems } from './parts.ts'
 export type { CheckHeld, CheckWay } from './of-check.ts'
 export type { DocumentsWay, NoWay, OpenWay } from './of-documents.ts'
 export { type ProofGate, ProofHeld, type ProofWay } from './of-proof.ts'

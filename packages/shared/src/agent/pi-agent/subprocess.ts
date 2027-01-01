@@ -37,7 +37,10 @@ import { NO_RULES_TOLD, PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
 import { directToKeyProxy, getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
+import { agentSearch, searchesThroughAgentView } from '../../sandbox/agent-view.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
+import { isSandboxForced } from '../../sandbox/settings.ts'
+import { closedToFileTools } from '../core/cloud-path-guard.ts'
 import { forChat } from '../../rule-sets/in-force.ts'
 import { getSecretCommandEnv } from '../extra-env.ts'
 
@@ -289,6 +292,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const env = forChat(this.config.session?.id, () => buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }));
   this.secretsGiven = forChat(this.config.session?.id, () => Object.keys(getSecretCommandEnv()));
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
+  // In a cloud workspace its file tools go by the file that they have open, and what it starts to search does not see what the runner keeps for others (#2305)
+  Object.assign(env, searchesThroughAgentView(sessionId, env.PATH));
 
   // Ended while the credentials were read: nobody would stop the process
   if (this.isEnded) {
@@ -409,7 +414,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,
-    ripgrepPath: runtime.paths?.ripgrep,
+    ripgrepPath: agentSearch('rg') ?? runtime.paths?.ripgrep,
+    ...(isSandboxForced() ? { closedPlaces: closedToFileTools({ sessionId, sessionPath }) } : {}),
     // Branch params for Pi SDK session fork
     branchFromSdkSessionId: this.config.session?.branchFromSdkSessionId,
     branchFromSessionPath: this.config.session?.branchFromSessionPath,

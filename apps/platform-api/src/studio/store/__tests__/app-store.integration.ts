@@ -198,11 +198,13 @@ describe('before others see it', () => {
     expect(reasonOf(await w.call(c.members.A.editor, 'DELETE', store(`/${entry.id}/versions/1`))).details?.reason).toBe('decided')
   })
 
-  test('a first version that is taken back leaves nothing', async () => {
+  test('a first version that is taken back leaves nothing but its name for the audit log', async () => {
     const entry = await there(await project(await filesWith()))
     expect((await w.call(c.members.A.editor, 'DELETE', store(`/${entry.id}/versions/1`))).status).toBe(204)
     expect(await list(c.members.A.owner)).toEqual([])
     expect(await w.t.admin`select 1 from studio_store_entries where org_id = ${A}`).toHaveLength(0)
+    // only the audit log still knows what it was called
+    expect([...await w.t.admin`select name, is_gone from audit_names where id = ${entry.id}`]).toEqual([{ name: ABOUT.title, is_gone: true }])
   })
 
   test('the same again is nothing new; another description is', async () => {

@@ -47,8 +47,8 @@ const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadab
 
 export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
-    const { read, pages, pictures, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
-    const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
+    const { read, pages, pictures, noticed: onTop, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
+    const noticed: Noticed[] = pictures.length > 0 ? [...onTop, { code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : onTop
     return { ...told(read, noticed, pages > 0 ? { pages } : {}, cutting), ...withDays(days) }
   }
   let opened: OpenFile

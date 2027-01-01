@@ -1,5 +1,6 @@
 /** `areas/<area>/models/choose`: every model that the connections of an area lead to, to filter, to compare and to choose one (docs/agents/models.md). */
 import { useMemo } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { useOpened } from '../../state/use-opened.ts'
@@ -31,7 +32,8 @@ export function AllModels({ area, known, list, settings }: PartOfCatalogue) {
   const { data } = known
   const [asked, picked, showsOpen] = useMemo(() => [askedIn(query), pickedIn(query), query.get('open') !== null] as const, [said])
   const found = useMemo(() => data && foundIn(data, asked), [data, asked])
-  const [count, setCount] = useOpened('models', FIRST_MODELS, JSON.stringify(asked))
+  const [soMany, setCount] = useOpened('models', FIRST_MODELS, JSON.stringify(asked))
+  const count = useLinesShown(soMany)
   const go = (next: Asked, places: readonly string[], more: { open?: string } = {}, options?: { replace: boolean }): void => address.go(`${areaPath(area.id, 'models', CATALOGUE)}${queryOf(next, places, more)}`, options)
   const open = showsOpen ? { open: 'yes' } : {}
   const agent = data?.agents.find((one) => agentKey(one) === asked.agent) ?? null

@@ -92,11 +92,19 @@ describe('bundleReport', () => {
         moduleIds: ['/repo/packages/app-ui/src/renderer/AppRoot.tsx'],
       }),
       'assets/app-vendor.js': chunk('assets/app-vendor.js', 'vendor'),
+      'assets/EntriesPage.js': chunk('assets/EntriesPage.js', 'list', {
+        isDynamicEntry: true, imports: ['assets/shared.js', 'assets/rows.js'], dynamicImports: ['assets/open-entry.js'], moduleIds: ['/repo/apps/web/src/company-map/EntriesPage.tsx'],
+      }),
+      'assets/rows.js': chunk('assets/rows.js', 'rows'),
+      'assets/open-entry.js': chunk('assets/open-entry.js', 'entry'.repeat(100), { isDynamicEntry: true }),
     } as unknown as Rollup.OutputBundle
     const report = bundleReport(bundle)
     expect(report.shell.js.files).toEqual(['assets/index.js', 'assets/shared.js'])
     expect(report.shell.js.bytes).toBe(50 + 6)
     expect(report.app.js.files).toEqual(['assets/AppRoot.js', 'assets/app-vendor.js'])
+    // what a list asks for later is not of its start
+    expect(report.mapPages.EntriesPage!.js.files).toEqual(['assets/EntriesPage.js', 'assets/rows.js'])
+    expect(report.mapPages.QualityPage!.js.files).toEqual([])
     expect(report.locales.files).toEqual(['assets/locale-en-Abc123.js'])
     expect(report.locales.bytes).toBe(600)
     expect(report.appLocales.files).toEqual(['assets/locale-en-app-Def456.js'])

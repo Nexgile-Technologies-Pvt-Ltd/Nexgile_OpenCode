@@ -20,7 +20,7 @@
 }
 
 .case-heading [data-case-status] {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   letter-spacing: normal;
 }
 

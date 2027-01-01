@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isSandboxForced } from '../../shared/src/sandbox/settings.ts';
+import { workFolder } from '../../shared/src/sandbox/work-folders.ts';
 
 /**
  * Pi `agentDir` for Craft sessions.
@@ -24,7 +26,8 @@ let scratchAgentDir: string | undefined;
 
 function processScratchAgentDir(): string {
   if (!scratchAgentDir) {
-    const dir = mkdtempSync(join(tmpdir(), 'craft-pi-agent-'));
+    // In a cloud workspace where no file tool of an agent writes (#2305)
+    const dir = mkdtempSync(join(isSandboxForced() ? workFolder('agents') : tmpdir(), 'craft-pi-agent-'));
     scratchAgentDir = dir;
     process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   }

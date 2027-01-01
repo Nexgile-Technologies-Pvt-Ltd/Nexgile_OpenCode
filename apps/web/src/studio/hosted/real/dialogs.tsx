@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_HOSTED_LIMITS as L, StudioHostedDomain, StudioHostedSignIn, type StudioHosted, type StudioHostedLook, type StudioHostedSize } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import { formatDateTime, formatRelative } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
@@ -212,6 +213,7 @@ function NameForm(props: HostedDialogProps) {
 }
 
 export function DomainDialog(props: HostedDialogProps) {
+  useDrawnEachMinute()
   const { client, orgId, hosted, onLook, onClose } = props
   const { t } = useTranslation()
   const { busy, error, run, orThrow } = useHostedChange(props)

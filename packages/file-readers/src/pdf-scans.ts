@@ -2,10 +2,12 @@
  * Which pages of a PDF are pictures of text (DRD-5): a page without a word on which something is drawn, or one with
  * few words (the stamp of a signing service, a page number) that pictures cover for the most part. PDFium, which draws
  * the pages for text recognition later (recognise/draw.ts), says what is on them and unpacks no picture for it. It also
- * reads a page that pdf.js cannot: that one finds no page after a broken one (DRD-12).
+ * reads a page that pdf.js cannot: that one finds no page after a broken one (DRD-12). And it says what stands on top of a
+ * page, such as the answers of a form (`pdf-on-top.ts`).
  */
 
 import type { PDFiumLibrary } from '@hyzyla/pdfium'
+import { type OnTop, onTopOf, type PdfiumOnTop } from './pdf-on-top.ts'
 
 /** Letters and digits that a page with a scan on it may have of its own. */
 export const SCAN_MAX_CHARS = 200
@@ -17,15 +19,13 @@ const IMAGE = 3
 const FORM = 5
 
 /** What is used of PDFium beyond the types of @hyzyla/pdfium: an object is a number, a box four floats of its memory. */
-interface Pdfium {
+interface Pdfium extends PdfiumOnTop {
   _FPDFPage_CountObjects(page: number): number
   _FPDFPage_GetObject(page: number, index: number): number
   _FPDFPageObj_GetType(object: number): number
   _FPDFPageObj_GetBounds(object: number, left: number, bottom: number, right: number, top: number): number
   _FPDFFormObj_CountObjects(form: number): number
   _FPDFFormObj_GetObject(form: number, index: number): number
-  wasmExports: { malloc(size: number): number; free(at: number): void }
-  HEAPU8: Uint8Array
 }
 
 /** The area of an object's box in square points. */
@@ -104,6 +104,11 @@ export class ScanFinder {
   /** The text of a page that pdf.js cannot read; null when there is nothing on it here either. */
   async textOf(number: number): Promise<string | null> {
     return this.#onPage(number, (page) => (page.getObjectCount() > 0 ? page.getText().replaceAll('\r\n', '\n') : null))
+  }
+
+  /** What stands on top of a page. Nothing for a page that PDFium cannot open. */
+  async onTopOf(number: number): Promise<{ things: OnTop[]; hidden: number }> {
+    return (await this.#onPage(number, (page, pdfium) => onTopOf(pdfium, { page: page['pageIdx'], document: page['documentIdx'], index: number - 1, form: page['document'].initializeFormFields() }))) ?? { things: [], hidden: 0 }
   }
 
   /** Gives its memory back. */

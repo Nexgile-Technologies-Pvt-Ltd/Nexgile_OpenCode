@@ -5,7 +5,7 @@
  * project's members, and lists at most 50: past that it asks for more letters.
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
-import { folded } from '../shell/find-words'
+import { folded, holdsWords } from '../shell/find-words'
 import { peopleAsKnown } from './areas/model'
 import { byPersonName, peopleToChoose } from './people-order'
 
@@ -76,7 +76,7 @@ export interface PickerMatches<P extends Pickable = Member> {
 export function matchPeople<P extends Pickable>(people: readonly P[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches<P> {
   const needle = folded(query.trim())
   if (needle === '') return { shown: [], more: false }
-  const matching = people.filter(p => !p.accountDeleted).filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
+  const matching = people.filter(p => !p.accountDeleted).filter(p => holdsWords(needle, p.displayName ?? '', p.email ?? ''))
   const found = matching.filter(p => !exclude.has(p.userId))
   if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
   found.sort(byPersonName)

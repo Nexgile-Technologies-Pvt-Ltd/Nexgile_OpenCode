@@ -1,7 +1,8 @@
 # The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md) on every change that can break the cloud, in
 # parallel jobs so a run takes under an hour: `dev-runner` runs WEB-01's development-runner suite (its own servers
 # on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) and
-# runs the stack suite, one job per browser and sixteenth (Playwright's `--shard`): the @smoke tests first, then the rest
+# runs the stack suite, one job per browser and sixteenth (the files shared out by the
+# time they take, apps/web/e2e/scripts/stack-part.ts): the @smoke tests first, then the rest
 # except @nightly, @quarantine and @security. Each job scans its report, traces and stack logs and fails when any of
 # them holds a secret value, then uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
 # app (`--web=dist`, the headers production gets), the @security tests in the three browsers, and a ZAP baseline scan
@@ -127,7 +128,9 @@ jobs:
     name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/16)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    # A part takes half an hour in Chromium, up to 76 minutes in Firefox and WebKit (1 January 2027). One that is cut off here
+    # keeps no log, so the limit is well above that; a part that hangs is ended earlier, by stack-part.ts
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -216,13 +219,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/16 --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/16 ${{ matrix.projects }} --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/16 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/16 ${{ matrix.projects }} --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
@@ -531,9 +534,11 @@ jobs:
       - name: Load the AppArmor profile
         run: sudo infra/runner/security/load-apparmor.sh --require
 
+      # `--web=tests` as in the stack jobs, and more needed here: each network that comes or goes with a container cuts short
+      # what Chromium loads just then, and of Vite's hundreds of files for a page some were always among it
       - name: Start the local stack (runner containers)
         id: stack
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=tests
 
       - name: Phase 4 journey (@phase4)
         env:

@@ -9,6 +9,7 @@ import { isOpenOrg } from '../authz/halted.ts'
 import { isActiveRow, memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
+import { withoutLists } from './statement/lists.ts'
 import type { Uses } from './statement/uses.ts'
 
 export interface CataloguePlace {
@@ -311,10 +312,11 @@ export async function tableByName(tx: OrgTx, connectionId: string, { schema, nam
   return row ? { ...row } : null
 }
 
-/** The tables whose name stands in a statement: all that it can be about, and a few more. */
+/** The tables whose name stands in a statement: all that it can be about, and a few more. Its long lists are values, and the keys of a source have nothing to do here. */
 export async function tablesIn(tx: OrgTx, connectionId: string, statement: string): Promise<TableRow[]> {
+  const { text } = withoutLists(statement, { isWide: true })
   const rows = await tx.named('data.tables_of')<TableRow>`
-    select ${tableColumns(tx)} from data_tables t, (select ${statement}::text as said, lower(${statement}::text) as low) s
+    select ${tableColumns(tx)} from data_tables t, (select ${text}::text as said, lower(${text}::text) as low) s
     where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state <> 'not_chosen' and (strpos(s.said, t.name) > 0 or strpos(s.low, lower(t.name)) > 0 or t.name ~ '["\`\\]\\\\]')
     order by t.schema_name, t.name limit 2000`
   return rows.map((row) => ({ ...row }))

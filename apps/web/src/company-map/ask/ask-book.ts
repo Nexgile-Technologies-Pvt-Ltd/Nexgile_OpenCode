@@ -7,7 +7,7 @@
  * - **The words stay.** What became of a question stands beside its words, and "Try again" sends them again.
  */
 import { type BudgetEnd, type CoworkRulesKnown, type CoworkRulesLine, MAP_ASK_STEPS, type MapAnswer, type MapAskBody, type MapAskStep } from '@nexgile/platform-client'
-import { ASK_AGAIN_MS, AskLineBroken, readAskLines } from '@nexgile/platform-client/ask-lines'
+import { ASK_AGAIN_MS, AskLineBroken, readAskLines, wordsAsked } from '@nexgile/platform-client/ask-lines'
 import { problemWords, refusedWords } from '@/components/company-map/asked-words'
 import { budgetEndWords, budgetWords } from '../../budgets/refusal'
 import type { AgentsProblem } from '../../cloud/agents/agents-errors'
@@ -167,6 +167,12 @@ export class AskBook {
     this.running.delete(id)
     running.abort()
     this.put(id, { state: 'stopped', step: null })
+  }
+
+  /** A line of their list stands for each time that these words were asked after the same question. */
+  withTheWordsOf({ id, question, follows }: { id: string; question: string; follows: { id: string } | null }): string[] {
+    const after = follows?.id ?? null
+    return [id, ...[...this.asked.values()].filter((one) => one.id !== id && one.follows === after && one.question !== null && wordsAsked(one.question) === wordsAsked(question)).map((one) => one.id)]
   }
 
   /** It was deleted, or nobody is signed in any more. */

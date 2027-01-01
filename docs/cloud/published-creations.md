@@ -46,6 +46,9 @@ see the name of the organisation, and no name of a person. A name that never was
 3. the [sets of rules](rule-sets.md) that hold for who published it (**Sharing**: "the people of the workspace" lets nobody open a page, because a page has no workspace);
 4. for everybody with the link: somebody who stands for it. When who published it leaves the organisation, the page goes on for the people of the organisation alone.
 
+Whoever brings another page to the address, a next version or an earlier one, needs rules that let them publish as far as it opens at that moment. Otherwise they choose fewer people
+with it, or ask who published it first.
+
 The [list of networks](address-list.md) holds for visitors without an account, too. A suspended organisation shows nothing.
 
 ## What goes out

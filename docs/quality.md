@@ -379,6 +379,14 @@ Conventions for web pages, on top of the desktop's above:
   part that did not come all the same comes the next time in every browser. The code needs nothing for it: `fetchCode`, `lazyPart` and `OpenPage` ask
   again and say what is missing, and a button that loads a library asks again when it is pressed again. Chromium is newer on some machines than on
   GitHub: `NEXGILE_BROWSER_AT` of `late-files.browser.test.ts` takes one that runs elsewhere.
+- **A laptop that is shut over night is opened with the same page**, some seconds before its network. On a Mac and on Linux `performance.now()` and the
+  timers stand still while it sleeps, so what was read in the evening is "a second old" the next morning. Whatever asks how long ago something was, or
+  waits longer than a minute or so, therefore uses `@nexgile/ui/steady-clock`: `steadyNow()` goes on in a sleep, `afterMs(ms, run)` is a `setTimeout` that is
+  due then too, and `onWake(run)` is for what is dead after one, such as a stream. For two presses or a picture that moves, `performance.now()` stays
+  right. An age in words (`formatRelative`, `serverNow()`) in a part that nothing else draws again needs `useDrawnEachMinute()` of `apps/web/src/shell/use-now.ts`.
+- **A part of a page that could not be read because nobody answered reads itself again as soon as somebody does**, without a press. `useLoaded`, `useAnswer`
+  and `useReadAgain` do it in the web app, and a part that reads in a way of its own calls `useAsksAgain(error, again)` of
+  `apps/web/src/shell/asks-again.ts`. A refusal is not asked again, and nothing that changes something ever is.
 - **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
   `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **Ctrl+Z brings a person's own words back after a press that wrote over them.** A browser forgets what was typed in a field as soon as the page writes
@@ -410,6 +418,23 @@ Conventions for web pages, on top of the desktop's above:
   edge it opens upwards, it is never higher than its room, and the choice at which
   the arrow keys are stays in sight, for which the browser does nothing where the
   focus stays in the field (`scripts/__tests__/choice-in-sight.test.ts`).
+- **The browser's own search (Ctrl+F) finds what a list has.** It finds only what is
+  drawn. A list that draws the rows in view, or the next ones when somebody comes near
+  its end, draws all of them as soon as the keys of the search are pressed: `useWhole()`
+  of `apps/web/src/printing.ts` (on paper too), elsewhere `usePageSearch()` of
+  `@nexgile/ui/page-search`. A list with "Show more" counts its lines with
+  `useMoreLines(20)` of the same file, or with `useKeptMost` in the web app
+  (`scripts/__tests__/page-search.test.ts`). The element of a
+  row stays the same while the page scrolls to it, or the mark of the browser goes away.
+- **The pages take the letters of the computer, and its scroll bars.** Most of our
+  machines have Inter; a customer has Segoe UI, Roboto or DejaVu Sans, which is a
+  sixth wider where it is bold. And Playwright starts Chromium without scroll bars,
+  which take 10 to 15 pixels of each box that scrolls on Windows. A test can have both
+  ([scroll bars](../apps/web/e2e/README.md#scroll-bars-that-take-room),
+  [letters](../apps/web/e2e/README.md#the-letters-of-another-computer)). Segoe UI has no
+  weight 500, so on Windows `font-medium` means its semibold
+  (`packages/ui/src/lib/medium-weight.ts`), and a style sheet writes
+  `var(--font-weight-medium, 500)`.
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
   box to tick, a switch, the sign on a button, a bar, a dot and the line of the
   focus. axe looks only at words, so the same two tests ask each page, and
@@ -452,6 +477,16 @@ request over a budget fails with the table.
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
 | Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
+| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 101, 176, 191 and 137 KB (1 Jan) |
+
+The list of the map's entries has 151 KB of its own, and what an open entry needs
+has 1,900 KB more (the whole schema of an agent, each kind's form, the comparison
+of two versions). So the list comes first, and that code follows as soon as the
+browser has nothing else to do, or with the entry for whoever is faster
+(`apps/web/src/company-map/open-entry.ts`, `lateCode` of `shell/late-code.ts`). A
+part for an open entry is exported there. A page that only names an entry takes
+its name, kind, owner and source from `studio/ontology/entry-name.ts`: an import
+of `entry-words.ts` brings all of the rest along, and the budget says so.
 
 The Babel plugins that keep the state of a page when a file is saved are for the
 development server. In a build they made every file count as one that does

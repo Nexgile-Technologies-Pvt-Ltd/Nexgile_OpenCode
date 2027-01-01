@@ -17,6 +17,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { LIBRARY_SKILL_SOURCE_PREFIX, SKILL_CATEGORIES, type AgentChatMessageContext, type AgentChatMessageSkill, type PlatformClient, type SkillCategoryName, type SkillSummary } from '@nexgile/platform-client'
+import { folded, holdsWords } from '../../../shell/find-words'
 
 /** A skill the person may choose. */
 export interface ChatSkill {
@@ -81,18 +82,16 @@ export function withoutSlash(draft: string, q: SlashQuery): { draft: string; car
 
 // ── filtering ───────────────────────────────────────────────────────────────
 
-const fold = (s: string): string => s.normalize('NFKC').toLowerCase()
-
 /** How well a skill matches: 0 a name or title that starts with it, 1 a word that does, 2 anywhere; null none. */
 export function matchRank(skill: Pick<ChatSkill, 'name' | 'title'>, query: string): number | null {
-  const q = fold(query.trim())
+  const q = folded(query.trim())
   if (q === '') return 0
-  const name = fold(skill.name)
-  const title = fold(skill.title)
+  const name = folded(skill.name)
+  const title = folded(skill.title)
   if (name.startsWith(q) || title.startsWith(q)) return 0
   const words = [...name.split('-'), ...title.split(/[\s\p{P}]+/u)].filter(Boolean)
   if (words.some((w) => w.startsWith(q))) return 1
-  if (name.includes(q) || title.includes(q) || name.replace(/-/g, ' ').includes(q)) return 2
+  if (holdsWords(query, skill.name, skill.title)) return 2
   return null
 }
 

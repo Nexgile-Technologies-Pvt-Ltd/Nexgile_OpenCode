@@ -14,7 +14,7 @@ import {
   getPendingPlanExecution as getStoredPendingPlanExecution,
 } from '@nexgile/shared/sessions'
 import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
+import { readFileSync, realpathSync } from '@nexgile/shared/utils/guarded-fs'
 import { Marked } from 'marked'
 import { parse as parseHtml } from 'node-html-parser'
 import { resolve as resolvePath } from 'node:path'
@@ -34,7 +34,7 @@ import { PLAN_APPROVAL_MESSAGE } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { validateFilePath } from '../../handlers/utils'
-import { readProjectText } from '@nexgile/shared/agent/project-files'
+import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 const previewEdits = new Map<string, { session: ManagedSession; controller: AbortController }>()
 const previewUndo = new WeakMap<ManagedSession, Map<string, Array<{ before: string; after: string; annotations: Message['annotations']; annotationId?: string; quote?: string }>>>()
@@ -87,7 +87,7 @@ export async function editPlanPreview(
   if (request.action === 'undo') {
     if (!canUndo) throw new Error('The file changed after the edit, or there is nothing to undo.')
     const last = history.at(-1)!
-    writeFileSync(file, last.before, 'utf8')
+    writeProjectFile(file, last.before)
     history.pop()
     publish(last.before, plan.annotations?.map(annotation => annotation.id === last.annotationId
       ? last.annotations?.find(original => original.id === annotation.id) ?? annotation : annotation))
@@ -97,7 +97,7 @@ export async function editPlanPreview(
     if (!document || typeof document.replacement !== 'string' || document.replacement.length > 200000) throw new Error('Provide Markdown source of at most 200,000 characters.')
     const after = document.replacement
     if (after === current) return { canUndo, busy: false, content: current }
-    writeFileSync(file, after, 'utf8')
+    writeProjectFile(file, after)
     history.push({ before: current, after, annotations: undefined })
     if (history.length > 20) history.shift()
     if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())
@@ -171,7 +171,7 @@ export async function editPlanPreview(
       meta: { ...item.meta, planPreviewAppliedAt: Date.now(), planPreviewQuote: quote, followUp: { text: instruction, lastSentText: instruction, lastSentAt: Date.now() } },
     }))
     const snapshot = structuredClone(plan.annotations)
-    writeFileSync(file, after, 'utf8')
+    writeProjectFile(file, after)
     history.push({ before: current, after, annotations: snapshot, annotationId: request.annotationId, quote })
     if (history.length > 20) history.shift()
     if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())

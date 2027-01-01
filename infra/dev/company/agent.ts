@@ -34,15 +34,16 @@ const ANSWER = {
 
 /**
  * `from`: the first day on which everything counts. `withCurrencies`: with the currency of each amount, and with the numbers of the map, which need it. `systems`: those that the agent may ask, the
- * first one of them for its read.
+ * first one of them for its read. `withMatches`: with the two matches, which find the customers that have no number in Support and in Salesforce.
  */
-export function filesOfAgent({ from = '2026-01-01', withCurrencies = true, systems = ['crm', 'erp', 'support', 'warehouse', 'salesforce'] }: { from?: string; withCurrencies?: boolean; systems?: readonly SystemName[] } = {}): Map<string, string> {
+export function filesOfAgent({ from = '2026-01-01', withCurrencies = true, withMatches = true, systems = ['crm', 'erp', 'support', 'warehouse', 'salesforce'] }: { from?: string; withCurrencies?: boolean; withMatches?: boolean; systems?: readonly SystemName[] } = {}): Map<string, string> {
   const valid = { from, until: null }
   const files = new Map<string, string>()
   for (const [path, content] of filesOfRightMap()) {
     const written = new TextDecoder().decode(content)
     if (!path.startsWith('ontology/')) { files.set(path, written); continue }
     if (!withCurrencies && path.startsWith('ontology/numbers/')) continue
+    if (!withMatches && path.startsWith('ontology/matches/')) continue
     const entry = parse(written) as Record<string, unknown>
     const placed = path.startsWith('ontology/objects/') ? placedHere(withCurrencies ? entry : withoutCurrencies(entry)) : entry
     files.set(path, stringify({ ...placed, valid }))

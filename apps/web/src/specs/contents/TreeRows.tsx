@@ -14,7 +14,8 @@ import { navigateShell } from '../../shell/router'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
-import { withRow } from '../views/model/grid-nav'
+import { useWhole } from '../../printing'
+import { eachRow, withRow } from '../views/model/grid-nav'
 import { endsApart } from './names-apart'
 import { treeKey, type TreeArrow, type TreeLine } from './spec-tree'
 
@@ -93,6 +94,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
 
   // ── the rows that are drawn ─────────────────────────────────────────────────
   const isLong = rows.length > TREE_ROWS_DRAWN_AT_ONCE
+  const isWhole = useWhole(isLong)
   const page = useListInPage(list, isLong)
   const dragged = useRef<R | null>(null)
   const height = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
@@ -107,7 +109,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     scrollMargin: page.margin,
     initialRect: page.atFirst,
     // the row with the Tab stop is drawn also when it is out of sight, so that Tab finds the tree; so is the one that is dragged
-    rangeExtractor: (range: Range) => withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
+    rangeExtractor: (range: Range) => isWhole ? eachRow(rows.length) : withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
   })
   page.window.current = inView
   const show = useRef((_index: number) => {})

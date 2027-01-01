@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { matchEnv } from '../../matches/env.ts'
 import { matchHandlers } from '../../matches/handlers.ts'
-import { MADE_MS, madePairs } from '../../matches/made.ts'
+import { MADE_MS } from '@nexgile/data-across/match'
+import { madePairs } from '../../matches/made.ts'
 import { type MatchEnv, workOnMatch } from '../../matches/work.ts'
 import { type AcrossWorld, acrossWorld } from './across-world.ts'
 

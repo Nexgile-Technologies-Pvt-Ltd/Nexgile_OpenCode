@@ -7,7 +7,7 @@ import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/ag
 import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryFit, type TryLists, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
@@ -302,7 +302,7 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: startOf(event.row, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => startOf(row, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: startOfMaybe(event.row, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => startOf(row, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
         return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: startOf(event.reason, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
@@ -390,7 +390,7 @@ export class TrySteps {
           ...(brief !== undefined && { brief: startOf(brief, L.toolValueBytes) }), ...(way && { way: namedWay(way, this.pkg.objects, values.map((value) => startOf(value, L.text))).slice(0, L.perStep) }),
           meanings: numbers.slice(0, L.perStep).flatMap((id) => {
             const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
-            return formula === undefined ? [] : [{ id, about: startOf(description, L.text) ?? null, formula: startOf(formula, L.text), where: startOf(where, L.text) ?? null }]
+            return formula === undefined ? [] : [{ id, about: startOfMaybe(description, L.text) ?? null, formula: startOf(formula, L.text), where: startOfMaybe(where, L.text) ?? null }]
           }),
         }
         return
@@ -432,7 +432,7 @@ export class TrySteps {
   /** What a question over several sources shows of each of them. */
   private ofSources(requestKey: string, together: Extract<RunEvent, { type: 'database.put_together' }> | null): Partial<NonNullable<TryTool['query']>> {
     const sources = sourcesAsked(this.pkg, this.askedParts.get(requestKey) ?? [], together).slice(0, L.perStep)
-      .map((one) => ({ ...one, sql: startOf(one.sql, L.toolValueBytes) ?? null, values: one.values?.slice(0, L.perStep).map((value) => startOf(value, L.text)) ?? null }))
+      .map((one) => ({ ...one, sql: startOfMaybe(one.sql, L.toolValueBytes) ?? null, values: one.values?.slice(0, L.perStep).map((value) => startOf(value, L.text)) ?? null }))
     const { sql, values } = allTexts(sources)
     return { sql: startOf(sql, L.toolValueBytes), values: values.slice(0, L.perStep), sources, together: together?.together ?? null }
   }
@@ -620,7 +620,7 @@ export function approvalAsk({ approvalId, request, state, decisions }: Approval,
   return {
     id: approvalId, ...askedOf(role, request.people.ofRole), title: startOf(request.title, L.text), until: request.people.end, state: APPROVAL_STATES[state],
     about: {
-      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), ...(request.shows && { shows: beginningOf(shownBefore(request.shows, { mostParts: 5, mostSigns: L.toolValueBytes })) }), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: startOf(request.because, L.text) ?? null,
+      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), ...(request.shows && { shows: beginningOf(shownBefore(request.shows, { mostParts: 5, mostSigns: L.toolValueBytes })) }), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: startOfMaybe(request.because, L.text) ?? null,
       given: decisions.filter(({ answer }) => answer === 'yes').length, needed: request.twoPeople ? 2 : 1,
     },
   }

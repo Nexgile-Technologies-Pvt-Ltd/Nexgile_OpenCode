@@ -584,6 +584,16 @@ export const CODES = codes({
     says: 'A field of the key of a thing may not be used to join.',
     why: 'A question that goes across the sources is refused, although the map shows how they belong together.',
   },
+  MATCH_ELSEWHERE: {
+    group: 'things', severity: 'error',
+    says: 'A part of a thing names a match that does not go from its object to the object of another part.',
+    why: 'None of its records would find its partner, so every number over this part would leave all of them out.',
+  },
+  MATCH_NOT_USED: {
+    group: 'things', severity: 'warning',
+    says: 'No question can use the pairs of a match: it compares a field that may not join two tables, or the records of a list have no key of one field.',
+    why: 'To compare two lists by a name or a phone is a way to join them. Where nobody has allowed it, records without a number stay without a partner.',
+  },
   NO_FIRST_ROW: {
     group: 'things', severity: 'error',
     says: 'Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it.',

@@ -10,6 +10,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, MapPin, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import { ADDRESS_LIST_LIMITS, ADDRESS_LIST_MODES, type AddressEntry, type AddressList, type AddressListMode, type CallerGroup } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../../format'
 import { guidePath } from '../../../guides/guides'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
@@ -203,7 +204,7 @@ function Entries({ list, locale, onOpen }: { list: AddressList; locale: string; 
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const search = useSettled(text, SEARCH_MS)
-  const [shown, setShown] = useState(ROWS_SHOWN)
+  const [shown, setShown] = useMoreLines(ROWS_SHOWN)
   const found = useMemo(() => matching(list.entries, search, t, locale), [list.entries, search, t, locale])
   const items = useMemo(() => found.slice(0, shown), [found, shown])
   const count = list.entries.length

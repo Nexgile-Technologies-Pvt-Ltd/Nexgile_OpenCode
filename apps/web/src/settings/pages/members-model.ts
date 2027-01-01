@@ -11,7 +11,7 @@ import { AUDITOR_ACTIONS, Email, isOwner, mayChangeMember, mayGiveRole, memberAl
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 /** How often an open Members page reads its tables again (and on focus), so a new member shows without a reload. */
@@ -128,7 +128,7 @@ export const MEMBERS_SEARCH_WAIT_MS = 250
 /** The members of `items` that a search and a role filter show, by the server's rule: a part of the name or email, without case or accents. */
 export function matchingMembers(items: readonly Member[], search: string, role: OrgRole | ''): Member[] {
   const needle = folded(search.trim())
-  return items.filter(m => (!role || m.role === role) && (!needle || [m.displayName, m.email].some(text => folded(text ?? '').includes(needle))))
+  return items.filter(m => (!role || m.role === role) && (!needle || holdsWords(needle, m.displayName ?? '', m.email ?? '')))
 }
 
 /** "Invited by": the inviter's name from the members list, else their email, else "a former member". */

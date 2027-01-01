@@ -891,6 +891,27 @@ describe('what a chat program shows of it, and takes for it (DOR-4)', () => {
     expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }, { requestId: 'req_2', allowed: false }])
   })
 
+  it('"Allow for this thread" from a chat covers no merge and no push by force, now or later; from the app it covers all that the thread asks', async () => {
+    await working()
+    const bash = (requestId: string, command: string) => ({ requestId, type: 'bash' as const, toolName: 'Bash', command })
+    const merge = { requestId: 'req_5', type: 'api_mutation' as const, toolName: 'mcp__forge__api_forge', command: 'PUT /repos/a/b/pulls/7/merge', arguments: [{ name: 'method', value: 'PUT' }, { name: 'path', value: '/repos/a/b/pulls/7/merge' }] }
+    const ids = () => record().asks?.map(({ id }) => id) ?? []
+    sessions.ask(record().sessionId!, bash('req_1', 'npm test'), bash('req_2', 'gh pr merge 7'), bash('req_3', 'npm run build'))
+    await until(() => ids().length === 3)
+    expect(answer('req_1', 'allow_thread')).toBe('taken')
+    await until(() => ids().length === 1)
+    expect(ids()).toEqual(['req_2'])
+    sessions.ask(record().sessionId!, bash('req_4', 'npm run lint'), merge, bash('req_6', 'git push --force'))
+    await until(() => ids().length === 3)
+    expect(ids()).toEqual(['req_2', 'req_5', 'req_6'])
+    expect(sessions.answers.map(({ requestId }) => requestId)).toEqual(['req_1', 'req_3', 'req_4'])
+    expect((await now()).asks.every(({ inApp }) => inApp)).toBe(true)
+    // somebody in the app sees what it asks, and says yes to everything
+    service.runner.answerAsk('ws', slug(), record().id, 'req_2', 'allow_thread')
+    await until(() => ids().length === 0)
+    expect(sessions.answers.map(({ requestId, allowed }) => [requestId, allowed])).toEqual(['req_1', 'req_3', 'req_4', 'req_2', 'req_5', 'req_6'].map((id) => [id, true]))
+  })
+
   it('whoever did not hear that an answer was taken asks once more, and it counts once', async () => {
     await working()
     sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' })

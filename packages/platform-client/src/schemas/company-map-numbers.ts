@@ -50,6 +50,8 @@ export type CompanyMapNumberOffer = z.infer<typeof CompanyMapNumberOffer>
 export const CompanyMapNumbersQuery = z.strictObject({
   /** Words of the name, the id, or of what people also say for it. */
   search: z.string().trim().max(200).default(''),
+  /** Only this one. Words that are its id find every other number with the same words too, and it can be on another page. */
+  id: NumberId.optional(),
   /** `next` of the page before. */
   after: NumberId.optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(50),

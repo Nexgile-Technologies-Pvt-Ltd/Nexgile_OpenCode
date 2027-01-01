@@ -22,6 +22,9 @@ export function daysWords(t: TFunction, days: number | null, isHourly: boolean):
   if (days === 1) return t(isHourly ? 'companyMap.watched.days.today' : 'companyMap.watched.days.yesterday')
   return t(isHourly ? 'companyMap.watched.days.lastWithToday' : 'companyMap.watched.days.last', { count: days, number: formatNumber(days) })
 }
+/** As somebody looks for one among fifty: by the name of its number, those without one last. Of one number the last one is first, as they came. */
+export const byNumber = (watches: readonly NumberWatch[]): NumberWatch[] =>
+  watches.toSorted(({ number: a }, { number: b }) => (a.title === null || b.title === null ? Number(a.title === null) - Number(b.title === null) : a.title.localeCompare(b.title, activeLanguage(), { numeric: true }) || a.id.localeCompare(b.id)))
 export const isHourly = ({ when }: Pick<NumberWatch, 'when'>): boolean => 'each' in when
 /** What the value is counted over, and when it counts: "the last 7 days, only with at least 20 rows, only after two times in a row" */
 export const overWords = (t: TFunction, { days, leastRows, twice, when }: Pick<NumberWatch, 'days' | 'leastRows' | 'twice' | 'when'>): string =>

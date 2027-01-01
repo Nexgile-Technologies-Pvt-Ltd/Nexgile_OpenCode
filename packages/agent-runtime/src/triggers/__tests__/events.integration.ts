@@ -67,6 +67,13 @@ describe('an event', () => {
     expect(await area.event(area.signed({ order: 'A-2' }))).toEqual({ kind: 'started', runId: byMia, isNew: false })
   })
 
+  test('keeps each digit of a long number, for an amount and for the number of an order', async () => {
+    await area.activate(workflow({ triggers: '- { id: shop, kind: event, proof: signature }', more: '    total: { type: string, format: decimal, sent_as: number }\n' }))
+    const run = idOf(await area.event(area.signed(Buffer.from('{"order":1234567890123456789,"total":123456789012345678.91}'))))
+    expect((await area.run(run))!.input).toMatchObject({ inline: { order: '1234567890123456789', total: '123456789012345678.91' } })
+    expect(await area.event(area.signed(Buffer.from('{"order":"A-1","pieces":1234567890123456789}')))).toMatchObject({ fields: [{ field: 'pieces', message: expect.stringContaining('not 1234567890123456789') }] })
+  })
+
   test('that does not fit is refused, and the operators see the fields and no value', async () => {
     const words: Array<[unknown, string]> = [
       [{ pieces: 2 }, 'input_wrong'], [{ order: 17 }, 'input_wrong'], [[{ order: 'Ada' }], 'input_wrong'], ['"Ada"', 'input_wrong'], ['7', 'input_wrong'], ['null', 'input_wrong'],

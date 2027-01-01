@@ -58,6 +58,28 @@ An agent with `memory` has two more tools, `recall` and `remember`, which stand 
 - An agent that [goes in circles](#an-agent-that-goes-in-circles) hears it, and is stopped before it does the same twenty times.
 - The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
 
+## When a tool does not give what was wanted
+
+The words of a failure are for whoever looks after the connection ("put the certificate into the settings"), or the system wrote them. They do not tell an agent what it can do. So a sentence of the Runtime stands behind them, outside of the marks for data. It depends on the code (`agent-step/what-next.ts`):
+
+| What happened | Such as | What the agent hears |
+| --- | --- | --- |
+| It sent something wrong | `bad_input`, `value_not_allowed`, `unknown_column` | The same again gets the same answer. Call it once more only when it sees what was wrong |
+| It asked for too much | `too_many_rows`, `too_expensive`, `cut_off` | Ask for less |
+| The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found |
+| Something that can be over in a moment | `server_error`, `busy`, `conflict` | It may call it once more |
+| The system takes no calls, or is not done | `day_used_up`, `too_many_calls` | Go on without it. The Runtime has [waited for it](gateway.md#when-a-system-takes-no-more-calls), where that can help |
+| Nobody answers there | `system_away`, `not_reachable` | The same, **without the words** |
+| This tool cannot do it here | `read_only`, `no_access` | No other input helps. Go on without it |
+| The connection does not work | `bad_secret`, `not_trusted`, `no_login` | Only a person can repair it. The same, **without the words** |
+| Everything else, also each code of [a function of your own](workers.md) | `server_refused`, `bad_answer`, `timeout` | The words, and that another input can help if they are about what it sent |
+
+- **Without the words:** they name machines, accounts and settings, and an agent would tell them to whoever asks. The record of the run has them.
+- **A read that failed is not an empty one.** Behind each of them stands that the agent has not seen what is there, and that it may not say that there is nothing. Behind an action stands that it is not done. Only when the system has looked and has nothing, the agent may say so.
+- **A refusal of the gateway** has words of its own. Behind those that no input changes stands that there is no way around them, and behind a [check of the content](content-checks.md) that the same may not be written in another form to get it through.
+- A rule that gives no decision, and a helper that gives no answer, say that the agent may not decide or guess it itself.
+- The words of your own functions are all that an agent reads of them. Write what was wrong with the input, and what would be right: `"The order 4711 is closed. Only open ones can be changed."`
+
 ## Limits
 
 Each limit is checked before a call, with the most that this call can cost. A case, and an agent with helpers, can have a budget that [several agents share](teams.md#one-budget).

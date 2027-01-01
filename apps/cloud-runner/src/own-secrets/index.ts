@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { PERSONAL_SECRETS_ROUTE, RunnerPersonalSecrets } from '@nexgile/platform-client/internal'
 import { createSecretMask } from '@nexgile/shared/agent/secret-output'
 import { OWN_SECRETS_FILES, ownSecretsEnv, ownSecretsFolder, ownSecretsGrant, ownSecretsKnown, shellOf, type OwnSecretsAt, type OwnSecretsHost } from '@nexgile/shared/sandbox'
+import { emptyFolder } from '../empty-folder.ts'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 import { onlyVariables, put, shellText, writeShellFile } from './files.ts'
@@ -231,7 +232,7 @@ export class OwnSecrets implements OwnSecretsHost {
     const had = place.folder
     Object.assign(place, { person: personId, folder: null, isInUse: false, before: new Set(), written: null })
     if (had === null) return
-    rmSync(ownSecretsFolder(this.root, place.key), { recursive: true, force: true })
+    emptyFolder(ownSecretsFolder(this.root, place.key))
     this.o.changed?.(place.key)
   }
 

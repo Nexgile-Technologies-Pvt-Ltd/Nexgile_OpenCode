@@ -109,6 +109,19 @@ actor whose id is not made by the platform: it is what the operator gave the adm
 runbooks their work address. The list shows "Nexgile support" for it; the details of the event and an export hold it,
 so an organisation sees who of support acted for it.
 
+### What an entry is about
+
+The page, `audit.list` and the CSV file say what an entry is about in words, although the log holds only ids:
+
+- `means` of `audit.list` is what the action means, in a sentence or a few: the last column of the table [below](#what-is-recorded).
+- `names` has the names of the people, the groups, the units and the things of Studio (projects and their branches, skills and texts, tables, judges, Runtimes, apps of the store,
+  test sets, releases and so on) that the target and the details name, by id. Everything else keeps its number. `name` is what it is called now. `was` is there when it was called
+  otherwise until after the entry was written, so the entry of a new name has the old one in `was`. `isGone` says that it is deleted, and that this was its last name.
+- **Nobody sees more than they may open.** The names are read while somebody asks, with their rights. A project of Studio that they may not open has its number here, and no name.
+- **Of what is deleted, and of a name that was changed**, the table `audit_names` keeps the name, since the version that brought it: of what was deleted before, only the number
+  is known. A name of a project, and of what belongs to it, goes when the project is deleted for good; the name of the project itself stays when everybody in the
+  organisation could open it. [The retention](#retention) takes the names with the entries of their time. They are in no sealed row, so a name that has to go can be deleted without breaking the chain.
+
 ## The overview
 
 With the switch `studio.gaps.org` the page begins with numbers, charts, what is worth a look, and until when the log is whole:
@@ -148,6 +161,11 @@ Each item: `{ id, occurredAt, actor: { type, id, displayName, token? }, action, 
 details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
 list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
 on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+**By the name of a thing:** `GET /api/v1/orgs/:orgId/audit-events/things?q=Refund` (route `audit.things`) answers what the log is about that is called so, or was called so
+before: `{ items: [{ id, type, named: { name, was?, isGone? }, lastAt }] }`, at most 20, those whose name begins with the words first. The `id` is the `targetId` for the list, the
+export and the overview. It knows the people, groups, units and things of Studio, as [above](#what-an-entry-is-about) and with the same rights: what the caller may not open is not there. `q` can be an
+id as well, and without `q` the answer is what something happened to last. 120 calls a minute per person. On the page it is the filter **What it happened to**.
 
 What happened in a workspace has the actor `{ type: "runner", id, displayName }`: the person for whom its agent, terminal or schedule did it, where the
 workspace knows one. The page says "Leo Lang, in a workspace".
@@ -215,7 +233,8 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
   Each event also carries the database chain's `chainSeq` and `chainHash`, and the fields that chain hashes, so an
   unfiltered export can be checked row by row against `audit_chain_heads` and the daily anchors.
 - CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
-  outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
+  outcome, ip, user_agent, request_id, details, chain_seq, chain_hash, target_name`. `target_name` is what the target was called when the entry was written
+  ([what an entry is about](#what-an-entry-is-about)), and empty where nothing is known. Every cell, and every string inside the
   `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
   a formula. With `separator` (`comma`, `semicolon`, or `semicolon_point` for Switzerland), as the page asks by the language of the
   browser, the file is written [for the spreadsheet of a person](../specs/work-item-views.md#a-table-in-your-spreadsheet): with the mark by which Excel knows
@@ -321,8 +340,8 @@ the [overview](#the-overview): the last 20 of each organisation.
 
 The daily `audit.retention` job, per chain, takes the last row older than the limit that has no newer row before it
 in the chain, writes it as a `retention` anchor in the same transaction as the first batch of deletions, and deletes
-sealed rows up to it in batches of 5,000. In the same transaction the counts of those days go ([the overview](#the-overview)). `verify` then starts from that anchor. A soft-deleted organisation keeps its
-audit rows until retention or OPS-07 removes them.
+sealed rows up to it in batches of 5,000. In the same transaction the counts of those days go ([the overview](#the-overview)). The [names](#what-an-entry-is-about) of that time go right after it. `verify` then starts from that anchor. A soft-deleted organisation keeps its
+audit rows until the retention, or its deletion for good, removes them.
 
 ## Operations
 
@@ -367,7 +386,7 @@ audit rows until retention or OPS-07 removes them.
 | `api_token.workspaces_named` | `api_token` | `added`, `removed`, `total` |  | An administrator named the workspaces in which a service token starts threads (DOR-2). It works there in the name of that administrator, and with their right in the workspace. |
 | `api_token.numbers_chosen` | `api_token` | `numbers`, `removed` |  | A person chose which numbers of the company map a token may ask, and by which fields it may split each (USE-9), when the token was made or later. The token asks in the name of this person. `removed`: those that it may not ask any more. |
 | `auth.api_token_rejected` | `api_token` | `kind`, `reason` |  | A known API token that is expired or revoked was sent; at most one row per token an hour. |
-| `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(), or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, a repository that they may not read at its Git host, only a viewer there). |
+| `authz.denied` | varies | `action`, `reason` |  | A request was refused, or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, a repository that they may not read at its Git host, only a viewer there). |
 | `org.created` | `organization` | `slug`, `personal` | `org.created` (org) | An organisation was created; its creator is its owner. `personal` marks a person's personal space (ADR 0014). |
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
@@ -402,7 +421,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.domain_join_changed` | `organization` | `from`, `to` |  | People with an address at the organisation's confirmed domains may join by themselves with this role, or no longer (null). |
 | `org.domain_only_here_changed` | `organization` | `enabled` |  | People with an address at the organisation's confirmed domains can no longer make an organisation or a personal space of their own, or can again. |
 | `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
-| `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
+| `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (its data goes later: when its time is over, or when somebody deletes it for good). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
 | `member.exported` | `organization` | `columns`, `lines` |  | Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it. |
@@ -1196,7 +1215,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.drift.settings_changed` | `spec_project` | `project_id`, `changes` |  | A project's drift check settings changed: each changed setting from and to, including the person drift checks are attributed to (who saved them). |
 | `specs.drift.retry_requested` | `drift_check` | `project_id`, `drift_check_id`, `repository_id`, `pr_number` |  | Someone asked for a stale drift check's GitHub writes again (Retry). |
 | `specs.drift.check_completed` | `drift_check` | `driftCheckId`, `repositoryId`, `prNumber`, `conclusion`, `itemCount` |  | A drift check of a pull request completed on GitHub (actor system): its conclusion and how many work items it read. |
-| `specs.feedback.created` | `feedback_item` | `itemId`, `projectId`, `source`, `number` |  | A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id, source and number (`FB-<number>`, FB-3: an automation's run names the item by its key). |
+| `specs.feedback.created` | `feedback_item` | `itemId`, `projectId`, `source`, `number` |  | A feedback item arrived in a project's inbox (the trigger `feedback_created` of an automation reads it): its id, source and number (`FB-<number>`: the run of an automation names the item by its key). |
 | `specs.feedback.verdict_changed` | `feedback_theme` | `projectId`, `themeId`, `number`, `verdict`, `before`, `by` |  | What a feedback theme is was worked out and is another answer than before (FDB-1): known, new, a bug, back again or not clear, by the agent or by the dates and links alone (`rule`). Never the sentence or the question. The same answer found again writes no row. |
 | `specs.feedback.theme_answered` | `feedback_theme` | `projectId`, `themeId`, `number`, `answer`, `before`, `itemId`, `specId`, `asked` |  | Somebody decided what should happen with a feedback theme (FDB-2): raise the work item, fix it now, write a requirement or not now, the answer it takes the place of, and the work item or spec it is about. `asked`: the person may not start Cowork, and somebody who may was asked. Never the reason, which stays in the theme's history. |
 | `specs.feedback.theme_answer_returned` | `feedback_theme` | `projectId`, `themeId`, `number` |  | The day of a theme's Not now came (FDB-2; actor system): the question what should happen is open again. |
@@ -1207,7 +1226,7 @@ audit rows until retention or OPS-07 removes them.
 | `feedback.item_created` | `feedback_item` | `project_id`, `number`, `source` |  | A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer's own application (BTN-1), `webhook` for an alarm of a monitoring tool (BTN-4), `api_token` for a token, `user` for a member or an MCP client acting for one. |
 | `feedback.item_updated` | `feedback_item` | `project_id`, `number`, `fields`, `status` |  | A feedback item was triaged: the names of the fields that changed and the item's status after the change. Actor `webhook`: an alarm was over and nobody worked on it, or it came again (BTN-4). |
 | `feedback.theme_created` | `feedback_theme` | `project_id`, `number` |  | A feedback theme was created (`THM-<number>`). |
-| `feedback.theme_updated` | `feedback_theme` | `project_id`, `number`, `fields`, `status` |  | A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change. |
+| `feedback.theme_updated` | `feedback_theme` | `project_id`, `number`, `fields`, `status` |  | A feedback theme changed: the names of the fields that changed (also type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change. |
 | `feedback.case_saved` | `feedback_theme` | `project_id`, `number`, `fields`, `state` |  | A feedback theme's business case was started or changed (SCP-8): the names of the fields that changed and how far the case is, never a text or an amount. |
 | `feedback.case_removed` | `feedback_theme` | `project_id`, `number` |  | A feedback theme's business case was removed (SCP-8; only one that nobody decided about). |
 | `feedback.case_decided` | `feedback_theme` | `project_id`, `number`, `decision`, `from` |  | A decision about a feedback theme's business case (SCP-8): yes, no, later or reopened, and the state before it. Never the reason, which stays in the case's history. |
@@ -1351,7 +1370,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.personal_data_decided` | `knowledge_file` | `version`, `found`, `decision`, `hidden`, `kept`, `columns_left_out`, `reason` |  | A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused. |
 | `specs.knowledge.personal_data_expired` | `knowledge_file` | `version`, `days` |  | A version that waited for a decision about its personal data was deleted, because nobody decided in time. |
 | `specs.knowledge.file_failed` | `knowledge_file` | `version`, `reason` |  | A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable. A recorded meeting (DRD-14) also has no transcript when nobody speaks in it, when it is too long, or when it was deleted before it was written down. |
-| `specs.knowledge.note_document_created` | `knowledge_file` | `project_id`, `document_id`, `migrated`, `size_bytes` |  | KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text. |
+| `specs.knowledge.note_document_created` | `knowledge_file` | `project_id`, `document_id`, `migrated`, `size_bytes` |  | KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note from before notes were documents was opened, its text unchanged. Never its name or text. |
 | `specs.knowledge.folder_created` | `knowledge_folder` | `project_id`, `parent_id` |  | KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top, by itself or for a page that got its first page below (KNW-2). Its name is not recorded. |
 | `specs.knowledge.folder_renamed` | `knowledge_folder` | `project_id` |  | KB-2: a knowledge folder was renamed (neither name is recorded). |
 | `specs.knowledge.folder_moved` | `knowledge_folder` | `project_id`, `from_parent_id`, `to_parent_id` |  | KB-2: a knowledge folder, or a page with others below it (KNW-2), was moved under another folder of the same place, or to the top (null), with what it holds. The same folder twice: it was put elsewhere in the order there. |
@@ -1408,10 +1427,10 @@ audit rows until retention or OPS-07 removes them.
 | `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
 | `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app, by email or on their devices, for one organisation (or, on the platform chain, for every organisation). |
 | `email.suppressed` | `email_address` | `reason`, `source` |  | An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address. |
-| `email.unsubscribed` | `user` | `scope`, `type`, `via` |  | A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or WEB-15's unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for. |
+| `email.unsubscribed` | `user` | `scope`, `type`, `via` |  | A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or the unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for. |
 | `email.unsuppressed` | `email_address` | `reason`, `source` |  | An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address. |
 | `quota.exceeded` | `organization` | `limit_name`, `limit`, `used` |  | A request was refused by a limit of the organisation's plan (PLT-11); at most one row per organisation and limit an hour. |
-| `plan.assigned` | `organization` | `plan_id`, `previous_plan_id`, `operator`, `overrides` |  | An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides; PLT-16 does it from billing events. |
+| `plan.assigned` | `organization` | `plan_id`, `previous_plan_id`, `operator`, `overrides` |  | An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides, or the billing of a subscription did. |
 | `plan.overrides_changed` | `organization` | `plan_id`, `operator`, `overrides` |  | An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now. |
 | `billing.subscription_changed` | `organization` | `subscription_id`, `provider`, `from_status`, `to_status`, `from_plan_id`, `to_plan_id` |  | A billing event changed the status of the organisation's subscription or its plan (PLT-16): from and to. |
 | `billing.plan_downgraded` | `organization` | `reason`, `from_plan_id`, `subscription_id` |  | The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted. |
@@ -1420,7 +1439,7 @@ audit rows until retention or OPS-07 removes them.
 | `billing.email_changed` | `organization` | `created_customer` |  | An owner changed the organisation's billing address (sent to the provider; the address itself is not in the log; PLT-16). |
 | `billing.webhook_rejected` | varies | `provider`, `reason` |  | A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log. |
 | `usage.exported` | `organization` | `from`, `to` |  | A member downloaded the organisation's usage as CSV (PLT-11). |
-| `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |
+| `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | The deletion for good removed the organisation's stored objects with every version, here and in the replica (this run's counts). |
 | `sso.domain.added` | `org_domain` | `domain` |  | An owner added an email domain to verify for single sign-on (PLT-18); it is pending until its TXT record is found. |
 | `sso.domain.verified` | `org_domain` | `domain`, `previous_state` |  | An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18). |
 | `sso.domain.lapsed` | `org_domain` | `domain`, `missing_days`, `missing_since` |  | The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18). |
@@ -1607,7 +1626,7 @@ audit rows until retention or OPS-07 removes them.
 | `automations.run_finished` | `automation_run` | `automationId`, `runId`, `status`, `skippedReason`, `errorCode`, `costUsd` |  | An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost. |
 | `automations.call_approved` | `automation_run` | `automationId`, `callId`, `tool`, `code` |  | AUTO-1.2: a person approved a tool call an automation's agent run kept for approval; it ran as the run-as person and answered `code` (`ok`, or the tool's refusal). Never the call's arguments. |
 | `automations.call_rejected` | `automation_run` | `automationId`, `callId`, `tool` |  | AUTO-1.2: a person rejected a tool call an automation's agent run kept for approval; it was not made. Never the call's arguments or the person's note. |
-| `skills.version_published` | `library_skill` | `version`, `sha256`, `fileCount`, `sizeBytes`, `review`, `source`, `from`, `workspaceId`, `highFindings`, `target` |  | A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2). `from: specs_project` with `target: specs_agent` is a spec project's skill shared for the Specs agent (SSK-4); rows before SSK-4 have no `target` (coding agents). |
+| `skills.version_published` | `library_skill` | `version`, `sha256`, `fileCount`, `sizeBytes`, `review`, `source`, `from`, `workspaceId`, `highFindings`, `target` |  | A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2). `from: specs_project` with `target: specs_agent` is a spec project's skill shared for the Specs agent (SSK-4); older rows have no `target` (coding agents). |
 | `skills.version_approved` | `library_skill` | `version`, `sha256`, `selfReview`, `reactivated` |  | An Admin approved a pending version, which desktop apps and runners then load; `selfReview` when the only Admin or Owner approved their own version, `reactivated` when it made a deprecated skill active again. |
 | `skills.version_rejected` | `library_skill` | `version`, `sha256` |  | An Admin rejected a pending version (the `skills.retention` job deletes it 30 days later). |
 | `skills.deprecated` | `library_skill` | `approvedVersion` |  | An Admin deprecated a skill: desktop apps and runners stop loading it at their next sync (running workspaces are told at once); its versions stay. |
@@ -1733,6 +1752,8 @@ audit rows until retention or OPS-07 removes them.
 | `studio.rules.signed` | `organization` | `number`, `digest`, `fingerprint` |  | A version of the content rules was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key. |
 | `studio.rules.report_saved` | `organization` | `sets`, `from`, `to`, `format`, `number` |  | A person, or a program with their token, saved the report about the ready sets of rules for a time, for an auditor. `number`: the version of the content rules that held at its end. `zip`: with the numbers of every day. |
 | `studio.rules.state_given` | `organization` | `set`, `point`, `state`, `evidence`, `before` |  | A person said how it stands with a control of a standard, for an assessor. `evidence`: how good the proof is. `before`: the state until then, null when nobody had said one. |
+| `studio.try_file.added` | `studio_project` | `fileId`, `sizeBytes` |  | A person added a file with which the drafts of a project are tried. It goes by itself after 30 days. Its name stands in no row. |
+| `studio.try_file.deleted` | `studio_project` | `fileId` |  | A person deleted a file with which the drafts of a project are tried. One that goes by itself after its 30 days has no entry of this kind. |
 | `studio.rules.paper_added` | `organization` | `set`, `file`, `bytes`, `digest`, `points` |  | A person added a file for an assessor. `digest`: the SHA-256 of its bytes, as it stands in the archive. Its name stands in no row. |
 | `studio.rules.paper_changed` | `organization` | `set`, `file`, `points`, `before` |  | A person said which points a file for an assessor shows: so many now, and so many before. |
 | `studio.rules.paper_deleted` | `organization` | `set`, `file`, `digest` |  | A person deleted a file for an assessor. |

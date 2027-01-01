@@ -76,8 +76,10 @@ for (const [name, places] of GROUPS) {
         // a question that failed is asked again by itself in some places, so it can take a moment until the page says so
         const without = await settled(async () => ((await again.count()) > buttons || isExtra ? true : (await textOf(page)) === before))
         await page.unrouteAll({ behavior: 'wait' })
-        if (!without) {
-          found.push(`${place}: without ${one} something is missing, and nobody is told: ${difference(before, await textOf(page))}`)
+        // on a busy machine the page can be there a moment later
+        const now = without ? before : await textOf(page)
+        if (now !== before) {
+          found.push(`${place}: without ${one} something is missing, and nobody is told: ${difference(before, now)}`)
           continue
         }
         // one button for each part of the page that is missing
@@ -85,7 +87,9 @@ for (const [name, places] of GROUPS) {
           await again.first().click()
           if (!await settled(async () => (await again.count()) < left)) found.push(`${place}: ${one} can be read again, and the button for it brings nothing`)
         }
-        if (!isExtra && !await settled(async () => (await textOf(page)) === before)) found.push(`${place}: ${one} came back, and the page did not: ${difference(before, await textOf(page))}`)
+        if (isExtra || await settled(async () => (await textOf(page)) === before)) continue
+        const back = await textOf(page)
+        if (back !== before) found.push(`${place}: ${one} came back, and the page did not: ${difference(before, back)}`)
       }
     }
     expect(found).toEqual([])

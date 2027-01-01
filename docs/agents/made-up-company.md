@@ -158,9 +158,8 @@ left us still counts as active until the 90 days are over, and a parcel to a tes
 
 | Part | What it holds |
 | --- | --- |
-| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German |
+| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German, and 2 matches: the clients of Support and the accounts of Salesforce, where not everybody has a number |
 | `left-out.yaml` | 9 tables and ready-made reports that belong in no map, and why. A draft that proposes one is wrong, also when everything in it is true |
-| `matches.yaml` | The two lists in which not everybody has a number: the clients of Support and the accounts of Salesforce |
 | `known.yaml` | For each number: which question holds its known answer, and what its formula alone does not say yet |
 
 - **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.

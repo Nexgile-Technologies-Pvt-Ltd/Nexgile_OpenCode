@@ -4,10 +4,10 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import TurndownService from 'turndown';
 import { parse as parseHtml } from 'node-html-parser';
 import { join } from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { isFileClosedToTools, makeProjectFolder, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
 
 const schema = Type.Object({
   url: Type.String({ description: 'URL to fetch' }),
@@ -354,14 +354,14 @@ export function createWebFetchTool(
     const sessionPath = getSessionPath();
     if (!sessionPath) throw new Error('No active session — cannot save file to disk');
     const dir = join(sessionPath, 'long_responses');
-    await mkdir(dir, { recursive: true });
+    makeProjectFolder(dir, isFileClosedToTools);
     let urlName = '';
     try { urlName = new URL(url).pathname.split('/').pop() || ''; } catch { /* malformed URL */ }
     const safe =
       urlName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'download';
     const file = `${randomUUID()}_${safe}${ext}`;
     const abs = join(dir, file);
-    await writeFile(abs, buffer);
+    writeProjectFile(abs, buffer, isFileClosedToTools);
     return abs;
   }
 

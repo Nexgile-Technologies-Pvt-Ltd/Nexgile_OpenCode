@@ -197,6 +197,18 @@ something else, `new`: another field stands in its place, `gone`: there is none)
 nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
 rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
 
+### Whoever opens a window again
+
+```bash
+NEXGILE_E2E_OPENS_AGAIN=/tmp/opens-again.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+Somebody saves in a window, sees that they forgot something, and opens it again at once. A page that knows only from its next answers what was
+saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
+and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
+and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
+what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+
 ### What is seen after a press
 
 ```bash
@@ -238,6 +250,28 @@ width stays. A test that presses what nobody can reach then fails by itself. Wit
 it finds twice in a row is a line of the file: `out` (something to press or to fill in lies outside of the window and nothing scrolls there), `squeezed`
 (of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
 page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
+
+### Scroll bars that take room
+
+```bash
+NEXGILE_E2E_SCROLL_BARS=/tmp/bars.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+On Windows, on Linux and on a Mac with a mouse a scroll bar takes 10 to 15 pixels of each box that scrolls. Playwright starts Chromium without them, so
+no test and no picture has one by itself. With this switch Chromium has them (`@nexgile/ui/scroll-bars`), and each page looks at itself once a second. What it
+finds twice in a row is a line of the file: `little` (a box has a bar that moves it by a few pixels, so there is nothing to scroll to), `strip` (a bar lies
+across a box of a line or two, such as a row of tabs) and `sideways` (the whole page scrolls sideways). It works for the tests of the Console too.
+
+### The letters of another computer
+
+```bash
+FONTCONFIG_FILE=$PWD/apps/web/e2e/support/other-letters.conf bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+The pages take the letters of the computer, and a machine for development often has Inter installed, which hardly any customer has. With this file the
+browsers of a test on Linux see DejaVu Sans, the widest letters that a computer comes with: a word that breaks in its middle or is cut in them is wrong on
+the machines of GitHub too. Windows and Android write narrower than Inter. What Windows does not have is the weight 500, and the
+pages take the next one there (`@nexgile/ui/medium-weight`).
 
 ### An older Runtime
 
@@ -444,14 +478,14 @@ Cloud CI (`.github/workflows/cloud-ci.yml`) calls `.github/workflows/web-e2e.yml
 pull request that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the
 stack scripts. It is OPS-03's deploy gate. On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
 development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
-(`--project=<browser> --shard=<n>/16`, 48 jobs): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
+(`scripts/stack-part.ts <n>/16 --project=<browser>`, 48 jobs, the files shared out by the time they take): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
 without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a
 job has 80 minutes. It runs three tests at a time on the [build for the tests](#the-build-for-the-tests) and records a
 video and a trace only of a second try; the error of a failed test stands in the log of the job at once. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/16`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun apps/web/e2e/scripts/stack-part.ts 2/16 --project=firefox`. `scripts/long-files.json` has the seconds of the long files; one that got longer or shorter only makes the jobs less even. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

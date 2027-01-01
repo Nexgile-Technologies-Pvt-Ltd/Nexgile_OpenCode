@@ -41,11 +41,11 @@ const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases
 /** Each part comes when somebody opens it, so none makes the others larger. */
 const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'bases.adding', 'inside', 'sending')).Documents }
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
-const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.problem', 'inbox.values', 'inside', 'pieces', 'sending')).TestSearch }
+const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).HowSearched }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.field', 'inbox.problem', 'inbox.values', 'inside', 'pieces', 'sending')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending')).KnownQuestions }
-const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'pieces', 'sending')).OneMeasurement }
-const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'inbox.problem', 'inside', 'sending')).Facts }
+const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).OneMeasurement }
+const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'inbox.field', 'inbox.problem', 'inside', 'sending')).Facts }
 const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).WaitingFacts },
   names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).SameNames },
@@ -55,7 +55,7 @@ const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
 }
 const MAP = { path: 'knowledge-bases/map', load: async () => (await withLateTexts(import('./FromTheMap.tsx'), 'bases', 'bases.map', 'inside', 'sending')).FromTheMap }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'bases.form', 'inside', 'sending')).WhoMay }
-const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).Versions }
+const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).Versions }
 const PARTS: Record<Tab, { path: string; load(): Promise<ComponentType<OfBase>> }> = { '': DOCUMENTS, sources: SOURCES, how: HOW, test: TEST, facts: FACTS, map: MAP, who: WHO, versions: VERSIONS }
 
 /** The page of its own that stands behind the name of the tab, for `questions`, the number of a measurement, or what belongs to the facts. */

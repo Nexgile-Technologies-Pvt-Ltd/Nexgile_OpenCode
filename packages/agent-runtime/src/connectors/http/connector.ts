@@ -118,7 +118,8 @@ function done(way: 'read' | 'write', call: ToolCall, schema: DataSchema | null, 
     return { ...said, output: fits?.ok ? fits.value : null, notes: [...later, ...notes] }
   }
   // nothing at all fits a schema that needs nothing
-  return { ...said, output: fitted(schema, value ?? (schema?.type === 'object' ? {} : null), system), notes }
+  const besides: string[] = []
+  return { ...said, output: fitted(schema, value ?? (schema?.type === 'object' ? {} : null), system, besides), notes: [...notes, ...besides] }
 }
 
 type ErrorTest = (value: Json, system: string) => boolean

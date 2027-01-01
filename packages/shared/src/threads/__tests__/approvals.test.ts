@@ -40,6 +40,9 @@ describe('ask lines', () => {
     expect(threadAskLine(ask({ kind: 'mcp_mutation', tool: 'mcp__linear__create_issue', command: undefined }))).toMatchObject({ key: 'threads.ask.line.use', detail: 'mcp__linear__create_issue' })
     expect(threadAskLine(ask({ kind: 'admin_approval', command: 'sudo apt install jq' })).key).toBe('threads.ask.line.admin')
     expect(threadAskLine(ask({ kind: 'other', command: undefined, description: 'Switch to Code mode' })).detail).toBe('Switch to Code mode')
+    // The one tool of an API has the same name for every call: the thread says which call it is
+    expect(threadAskLine(ask({ kind: 'api_mutation', tool: 'mcp__shop__api_shop', command: 'POST /refunds/7' }))).toMatchObject({ key: 'threads.ask.line.use', whole: 'shop POST /refunds/7' })
+    expect(threadAskLine(ask({ kind: 'api_mutation', tool: 'mcp__shop__api_shop', command: undefined })).whole).toBe('mcp__shop__api_shop')
     for (const kind of ['bash', 'file_write', 'mcp_mutation', 'api_mutation', 'admin_approval', 'supervised_review', 'other']) {
       expect(en[threadAskLine(ask({ kind })).key]).toBeTruthy()
     }
@@ -66,6 +69,7 @@ describe('ask lines', () => {
       ask({ description: 'Execute: npm test' }),
       ask({ kind: 'file_write', tool: 'Write', command: '/repo/a.ts', description: 'Write: /repo/a.ts' }),
       ask({ kind: 'mcp_mutation', tool: 'mcp__chat__post', command: undefined, description: 'MCP: chat/post' }),
+      ask({ kind: 'api_mutation', tool: 'mcp__shop__api_shop', command: 'POST /refunds/7', description: 'API: shop POST /refunds/7' }),
       ask({ kind: 'supervised_review', command: undefined, description: '3 changed files' }),
       ask({ kind: 'other', command: undefined, description: 'Switch to Code mode' }),
     ]) expect(threadAskReason(same)).toBeUndefined()

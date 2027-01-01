@@ -15,7 +15,8 @@ Somebody who wants a number types a question and gets an answer with what it res
 - **Why there is no answer**, and [what comes closest and can be answered](questions-over-several-sources.md#all-or-nothing): nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
   not be seen, it asks for a list or for a reason, it wants something changed, or it is no question about the company.
 - **The next question goes on from the last one**: "and in Berlin?", "by month".
-- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. They can delete what they asked, one by one or all at once.
+- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. Words that they
+  asked more than once stand there once, with the last time. They can delete what they asked, one by one or all at once, and it goes for each time that they asked it.
 
 ## Where a person asks
 
@@ -23,7 +24,8 @@ Somebody who wants a number types a question and gets an answer with what it res
   and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
 - **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
   browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
-- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The chat keeps the question and never the
+- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The same words
+  asked again in this chat go to the company map without the model of the chat, and are counted again. The chat keeps the question and never the
   number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
   number, and it is told that it does not have it.
 
@@ -97,7 +99,14 @@ It takes at most nine questions to the model and two and a half minutes. All lim
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
 
-**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose.
+**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose. A name is no time: `SELECT turnover AS turnover_2022` counts all years.
+
+**A question in another language than the map.** People ask in their own language, and the map stays as the company wrote it (`packages/shared/src/databases/asked-in.ts`).
+
+- No word of the question stands in the map then. The model hears the names of the words that the company explained, and in a map that is too long to be told in full it can look for entries by words of the map (`read_map` with `words`).
+- A month or a day below the number is written by the program in the language of the question, with its digits: "2026年12月", "ديسمبر ٢٠٢٦". The names of things and the unit of a number of the company stay as the map has them.
+- A time in the question ("le mois dernier", "先月", "पिछले महीने") and a share ("キーアカウントが占める割合") are seen in every language of the app, and in Dutch, Hindi and Arabic.
+- A number in the question may stand in what the model writes, however the person wrote it: "15,000", "15.000", "15 000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". Any other one is refused, and no digit of any alphabet stands in the words beside a number when nobody gave it.
 
 **What a database takes without a word.** A real model writes questions that run and count something else (`packages/agent-spec/src/asked/slips.ts`). Each of these gave a wrong number that looked right:
 
@@ -113,13 +122,14 @@ one of its other words. The model hears the same of every other question. When i
 | `sum(net_amount) … WHERE currency = 'EUR'`, for amounts of which each row names its currency | The model is told once which number of the company has all of them, changed into one currency. Who stays with it gets the number with a sentence beside it: what is in another currency is left out |
 | A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
 | A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
+| A number that leaves out who has gone, for a time that is over: "How many customers ordered in 2025?" with a number that counts only customers who have not left | The model is told once how to count everybody of that time. Who stays with it gets the number with a sentence beside it: rows in which "Left on" has been filled in since are missing |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
 | A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
 | Something else for a word of several words that the company has written down, such as "quiet customer" | The model is told once what the word means. It is not told when its question says the word, or uses a number whose sentence has it |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
 
-Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card.
+Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card. The same number at two times does so too when the model names only one of them.
 
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
@@ -137,6 +147,8 @@ cut off.
 What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
 
 ## How right it is
+
+With a map, over several sources, 120 questions of a made-up company are asked with every change: [all runs, and what is left](../agents/company-map-measured.md). Without one:
 
 `apps/platform-api/test/company-map-ask-deepseek.integration.ts` asks the 40 questions of the made-up company that the mode Data is [measured with](data-questions.md#how-right-it-is), with a real model
 and a key from the environment (`DEEPSEEK_API_KEY`; it is skipped without one). Two of the 40 have no answer in the data. It also asks three of them ten times each, other languages, questions that go on from an

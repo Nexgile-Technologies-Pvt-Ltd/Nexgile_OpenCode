@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { TidyAnswer, TidyEvidence, TidyKind, TidyNote, TidyView } from '@nexgile/shared/memory/tidy/types'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -170,7 +171,7 @@ export function Rows(props: FindingsProps & { end: ReactNode }) {
   const { findings, typed } = props
   const rows = rowsOf(findings)
   const [open, setOpen] = useState<string | null>(() => rows.find(row => row.findings.some(({ id }) => typed.get(id) !== undefined))?.key ?? null)
-  const [most, setMost] = useState(ROWS_AT_A_TIME)
+  const [most, setMost] = useMoreLines(ROWS_AT_A_TIME)
   const list = useRef<HTMLUListElement>(null)
   // The row of an answered finding goes: the focus moves on to the one in its place, not to the start of the page
   const isAt = useRef(-1)

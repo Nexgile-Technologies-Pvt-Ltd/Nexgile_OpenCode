@@ -288,7 +288,7 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
           const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
           await turns.rest()
-          return await clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }), ...(given.files && given.files.length > 0 && { files: given.files }) })
+          return await clean({ kind: 'done', output: fitted(schema, value, server.system, notes), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }), ...(given.files && given.files.length > 0 && { files: given.files }) })
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error

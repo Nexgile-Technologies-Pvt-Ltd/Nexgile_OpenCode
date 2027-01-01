@@ -21,7 +21,8 @@ import {
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
-import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
+import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type AuditThing, type Member } from '@nexgile/platform-client'
+import { Combo } from '../../shell/Combo'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -58,6 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -140,6 +142,15 @@ export default function AuditPage() {
     return t(ACTOR_TYPE_KEYS[event.actor.type] ?? 'web.settings.activity.actor.anonymous')
   }, [names, t])
 
+  const findThings = useCallback(async (words: string, signal: AbortSignal) =>
+    (await platform.call('audit.things', { params: { orgId: org.orgId }, query: { q: words.slice(0, 200) } }, { signal })).items, [org.orgId])
+  const [pickedThing, setPickedThing] = useState<AuditThing | null>(null)
+  /** What the filter for one thing means, by name: what somebody chose, or what the events are about that are there. */
+  const nameOfThing = (target: string): string => {
+    const named = pickedThing?.id === target ? pickedThing.named : target === '' ? undefined : snapshot.items.find(event => event.target?.id === target)?.names?.[target.toLowerCase()]
+    return named?.name ?? ''
+  }
+
   /** Whom a filter means, by name. */
   const nameOfFilter = useCallback((actor: string): string => {
     const [type, id] = [actor.slice(0, actor.indexOf(':')), actor.slice(actor.indexOf(':') + 1)]
@@ -162,6 +173,13 @@ export default function AuditPage() {
     setTyped({ of: auditFiltersKey(fresh), values: fresh })
     setFilterProblem(null)
     setApplied(fresh)
+  }
+
+  /** Everything that happened to what an event is about, in the time that is chosen. */
+  function showAllOf(target: { type: string; id: string }) {
+    setDetails(null)
+    filterBy({ targetType: target.type, targetId: target.id, actor: '', family: '', kind: '', outcome: '' })
+    openList()
   }
 
   function startExport() {
@@ -214,16 +232,22 @@ export default function AuditPage() {
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
           <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
+          {e.target && e.names?.[e.target.id] && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
         </div>
       ),
     },
-    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: 'lg', cell: e => <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code> },
+    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: 'lg', cell: e => (
+      <>
+        <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code>
+        {e.means && <span className="mt-0.5 line-clamp-2 text-caption text-secondary" data-audit-means=""><AuditMeans means={e.means} /></span>}
+      </>
+    ) },
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
       className: 'text-caption lg:w-[18%]',
       wideOnly: 'lg',
-      cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/65">—</span>),
+      cell: e => <AuditTarget event={e} />,
     },
     { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge hasOverview={isOverviewOn} outcome={e.outcome} /> },
     {
@@ -242,7 +266,7 @@ export default function AuditPage() {
         </SecondaryButton>
       ),
     },
-  ], [t, locale, actorOf])
+  ], [t, locale, actorOf, isOverviewOn])
   const rowLabel = useCallback(
     (e: AuditEventSummary) => t('web.settings.audit.rowLabel', { action: e.action, actor: actorOf(e), when: formatShortDateTime(e.occurredAt, locale) ?? '' }),
     [t, locale, actorOf],
@@ -314,6 +338,18 @@ export default function AuditPage() {
                   )}
                 </Field>
               )}
+              <Field label={t('web.settings.audit.filters.thing')}>
+                {({ id: field }) => (
+                  <Combo<AuditThing>
+                    id={field} label={t('web.settings.audit.filters.thing')} placeholder={t('web.settings.audit.filters.thingHint')} none={t('web.settings.audit.filters.noThing')} failed={t('web.settings.audit.filters.thingsFailed')} disabled={false}
+                    value={nameOfThing(draft.targetId.trim())} picked={draft.targetId} find={findThings} keyOf={one => one.id} optionOf={one => <AuditThingOption thing={one} />}
+                    onChoose={one => {
+                      if (one) setPickedThing(one)
+                      setDraft(d => ({ ...d, targetId: one?.id ?? '', targetType: '' }))
+                    }}
+                  />
+                )}
+              </Field>
               <Field label={t('web.settings.audit.filters.targetType')}>
                 {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
                 {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}
@@ -396,7 +432,7 @@ export default function AuditPage() {
       </div>
 
       {following && <AuditFollowDialog onClose={() => setFollowing(false)} />}
-      {details && <AuditDetails event={details} actor={actorOf(details)} hasOverview={isOverviewOn} onClose={() => setDetails(null)} />}
+      {details && <AuditDetails event={details} actor={actorOf(details)} hasOverview={isOverviewOn} onClose={() => setDetails(null)} onShowAll={showAllOf} />}
     </SettingsColumn>
   )
 }
@@ -437,10 +473,11 @@ function DetailRow({ icon: Icon, label, children, divider }: { icon: LucideIcon;
 }
 
 /** The details of one event, read only; `details` is shown as the server sent it, as text. */
-function AuditDetails({ event, actor, hasOverview, onClose }: { event: AuditEventSummary; actor: string; hasOverview: boolean; onClose(): void }) {
+function AuditDetails({ event, actor, hasOverview, onClose, onShowAll }: { event: AuditEventSummary; actor: string; hasOverview: boolean; onClose(): void; onShowAll(target: { type: string; id: string }): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const json = useMemo(() => JSON.stringify(event.details, null, 2), [event.details])
+  const named = useMemo(() => namesInDetails(event), [event])
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const jsonLabel = useId()
 
@@ -491,6 +528,7 @@ function AuditDetails({ event, actor, hasOverview, onClose }: { event: AuditEven
       <dl className="mb-4 flex flex-col gap-3 text-label-sm" data-audit-detail-list="">
         <DetailRow icon={Zap} label={t('web.settings.audit.column.action')}>
           <code className="font-mono font-medium text-accent">{event.action}</code>
+          {event.means && <p className="mt-1 text-foreground/80" data-audit-detail-means=""><AuditMeans means={event.means} /></p>}
         </DetailRow>
         <DetailRow icon={Clock3} label={t('web.settings.audit.column.when')}>
           <time dateTime={event.occurredAt}>{formatShortDateTime(event.occurredAt, locale) ?? event.occurredAt}</time>
@@ -500,7 +538,13 @@ function AuditDetails({ event, actor, hasOverview, onClose }: { event: AuditEven
           <code className="mt-0.5 block font-mono text-caption text-secondary">{event.actor.id ? `${event.actor.type}:${event.actor.id}` : event.actor.type}</code>
         </DetailRow>
         <DetailRow icon={Crosshair} label={t('web.settings.audit.column.target')}>
-          <code className="font-mono text-caption">{event.target ? `${event.target.type}:${event.target.id}` : '—'}</code>
+          <div data-audit-detail-target=""><AuditTargetInFull event={event} /></div>
+          {isAboutOneThing(event) && (
+            <button type="button" onClick={() => onShowAll(event.target!)} className="mt-1 inline-flex min-h-8 items-center gap-1.5 rounded-md text-caption font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-audit-show-all="">
+              <ListFilter aria-hidden="true" className="size-3.5" />
+              {t('web.settings.audit.showAllOf')}
+            </button>
+          )}
         </DetailRow>
         <DetailRow divider icon={Hash} label={t('web.settings.audit.requestId')}>
           <code className="font-mono text-caption">{event.requestId ?? '—'}</code>
@@ -525,6 +569,7 @@ function AuditDetails({ event, actor, hasOverview, onClose }: { event: AuditEven
             <span aria-live="polite">{copyState === 'copied' ? t('web.settings.audit.copied') : t('web.settings.audit.copyJson')}</span>
           </button>
         </div>
+        {named.length > 0 && <AuditDetailNames names={named} />}
         {copyState === 'failed' && <p role="alert" className="px-3 pt-3 text-label-sm text-destructive">{t('web.settings.audit.copyFailed')}</p>}
         <pre aria-labelledby={jsonLabel} className="whitespace-pre-wrap p-3 font-mono text-caption leading-relaxed [overflow-wrap:anywhere] sm:px-4" data-audit-detail-json="">{json}</pre>
       </div>

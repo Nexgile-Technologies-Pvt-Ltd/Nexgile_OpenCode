@@ -783,7 +783,7 @@ const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'allow_look_back', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
-const MapEntryName = z.string().max(140).regex(/^(?:(?:object|link|thing|word|number|example|read|rule|action)\/.{1,64}|variant\/.{3,129})$/)
+const MapEntryName = z.string().max(140).regex(/^(?:(?:object|link|thing|word|match|number|example|read|rule|action)\/.{1,64}|variant\/.{3,129})$/)
 /** What the cases of a set test: one thing of the package (EVL-4), or whole runs of it (EVA-6). */
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow|runs)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
@@ -984,7 +984,7 @@ export const AUDIT_ACTIONS = {
   'authz.denied': {
     targetType: null,
     details: z.strictObject({ action: ActionName, reason: Code }),
-    description: 'A request was refused by authorize(), or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, a repository that they may not read at its Git host, only a viewer there).',
+    description: 'A request was refused, or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, a repository that they may not read at its Git host, only a viewer there).',
     sample: { action: 'audit.read', reason: 'role' },
   },
   'org.created': {
@@ -1204,7 +1204,7 @@ export const AUDIT_ACTIONS = {
   'org.deleted': {
     targetType: ORG,
     details: z.strictObject({ invitations_revoked: Count }),
-    description: 'An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it).',
+    description: 'An organisation was deleted (its data goes later: when its time is over, or when somebody deletes it for good).',
     sample: { invitations_revoked: 2 },
   },
   'org.transferred': {
@@ -6633,7 +6633,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'feedback_item',
     details: z.strictObject({ itemId: Uuid, projectId: Uuid, source: z.enum(FEEDBACK_SOURCES), number: Count.optional() }),
     description:
-      "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id, source and number (`FB-<number>`, FB-3: an automation's run names the item by its key).",
+      "A feedback item arrived in a project's inbox (the trigger `feedback_created` of an automation reads it): its id, source and number (`FB-<number>`: the run of an automation names the item by its key).",
     sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form', number: 12 },
   },
   'specs.feedback.verdict_changed': {
@@ -6707,7 +6707,7 @@ export const AUDIT_ACTIONS = {
       fields: z.array(z.enum(['title', 'description', 'status', 'type', 'priority', 'feature', 'assignee', 'labels', 'brief'])).min(1).max(9),
       status: z.enum(THEME_STATUSES),
     }),
-    description: "A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
+    description: "A feedback theme changed: the names of the fields that changed (also type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
   'feedback.case_saved': {
@@ -7686,7 +7686,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.note_document_created': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), document_id: Uuid, migrated: z.boolean(), size_bytes: Bytes }),
-    description: "KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text.",
+    description: "KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note from before notes were documents was opened, its text unchanged. Never its name or text.",
     sample: { project_id: null, document_id: '01a2273d-97a2-7000-9e62-918f72541c91', migrated: true, size_bytes: 2_048 },
   },
   // KB-2: folders of a project's knowledge or of the organisation's own (ids only, never a folder's or a file's name).
@@ -8061,7 +8061,7 @@ export const AUDIT_ACTIONS = {
       via: z.enum(['one_click', 'page']),
     }),
     description:
-      "A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or WEB-15's unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for.",
+      "A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or the unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for.",
     sample: { scope: 'type', type: 'thread.finished', via: 'one_click' },
   },
   'email.unsuppressed': {
@@ -8083,7 +8083,7 @@ export const AUDIT_ACTIONS = {
   'plan.assigned': {
     targetType: ORG,
     details: z.strictObject({ plan_id: z.string().max(40).regex(/^[a-z0-9-]{1,40}$/), previous_plan_id: z.string().max(40).nullable(), operator: z.string().max(200), overrides: z.array(z.string().max(100)).max(20) }),
-    description: "An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides; PLT-16 does it from billing events.",
+    description: "An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides, or the billing of a subscription did.",
     sample: { plan_id: 'team-test', previous_plan_id: 'default', operator: 'manual', overrides: ['workspaces.max'] },
   },
   'plan.overrides_changed': {
@@ -8148,7 +8148,7 @@ export const AUDIT_ACTIONS = {
   'storage.org_purged': {
     targetType: ORG,
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
-    description: "OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts).",
+    description: "The deletion for good removed the organisation's stored objects with every version, here and in the replica (this run's counts).",
     sample: { objects: 3, versions: 6, replica_versions: 6, rows: 3 },
   },
   // PLT-18: verified domains of single sign-on (the domain is the organisation's, never a person's address).
@@ -9472,7 +9472,7 @@ export const AUDIT_ACTIONS = {
       highFindings: Count,
       target: z.enum(LIBRARY_SKILL_TARGETS).optional(),
     }),
-    description: "A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2). `from: specs_project` with `target: specs_agent` is a spec project's skill shared for the Specs agent (SSK-4); rows before SSK-4 have no `target` (coding agents).",
+    description: "A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2). `from: specs_project` with `target: specs_agent` is a spec project's skill shared for the Specs agent (SSK-4); older rows have no `target` (coding agents).",
     sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', fileCount: 3, sizeBytes: 6_144, review: 'pending', source: 'project', from: 'cloud_workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90', highFindings: 0 },
   },
   'skills.version_approved': {
@@ -10251,6 +10251,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ set: z.string().max(40), point: z.string().max(40), state: z.enum(RULE_CONTROL_STATES), evidence: z.enum(RULE_EVIDENCE_GRADES).nullable(), before: z.enum(RULE_CONTROL_STATES).nullable() }),
     description: 'A person said how it stands with a control of a standard, for an assessor. `evidence`: how good the proof is. `before`: the state until then, null when nobody had said one.',
     sample: { set: 'ism', point: 'ISM-0393', state: 'effective', evidence: 'good', before: null },
+  },
+  'studio.try_file.added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ fileId: Uuid, sizeBytes: Count }),
+    description: 'A person added a file with which the drafts of a project are tried. It goes by itself after 30 days. Its name stands in no row.',
+    sample: { fileId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', sizeBytes: 48_213 },
+  },
+  'studio.try_file.deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ fileId: Uuid }),
+    description: 'A person deleted a file with which the drafts of a project are tried. One that goes by itself after its 30 days has no entry of this kind.',
+    sample: { fileId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
   'studio.rules.paper_added': {
     targetType: 'organization',

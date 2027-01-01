@@ -180,6 +180,7 @@ def follow_up(w: Steps) -> None:
             input=lambda c: {"name": c.output.title},
             # a task that is opened again and finished again is a case of its own
             case_key=lambda c: c.run.id,
+            about=lambda c: c.input.name,
             at_once=5,
             per_hour=200,
             try_again=start.try_again(3),

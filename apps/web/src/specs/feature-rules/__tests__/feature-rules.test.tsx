@@ -571,7 +571,7 @@ describe('the Rule changes tab of a spec', () => {
     expect(html.match(/data-criterion-awaited/g)).toHaveLength(2)
   })
 
-  const form = (o: Partial<Parameters<typeof RuleChangeForm>[0]> = {}) => render(createElement(RuleChangeForm, { criteria: answer().criteria, features: { status: 'ready', value: options(3) }, editing: null, busy: false, error: null, onSave: noop, onCancel: noop, onRetry: noop, ...o }))
+  const form = (o: Partial<Parameters<typeof RuleChangeForm>[0]> = {}) => render(createElement(RuleChangeForm, { place: 'rule.change', criteria: answer().criteria, features: { status: 'ready', value: options(3) }, editing: null, busy: false, error: null, onSave: noop, onCancel: noop, onRetry: noop, ...o }))
   const options = (n: number): FeatureRulesOption[] => (n === 0 ? [] : [{ id: id(100), title: 'Checkout', rules: Array.from({ length: n }, (_, i) => ({ id: id(300 + i), ref: i === 0 ? 'REQ-PAY-001' : null, text: `Rule number ${i} of the shop.` })) }])
 
   test('the form: criteria, rules by feature, the action and the reason; a search once there are many', () => {

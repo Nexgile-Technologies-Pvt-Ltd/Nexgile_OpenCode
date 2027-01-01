@@ -9,7 +9,7 @@ import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTPaylo
 import { z } from 'zod'
 import { directoryIdOf } from '@nexgile/agent-runtime/channels/teams'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { wholeText } from '@nexgile/agent-runtime/http'
+import { whyHeldBack, wholeText } from '@nexgile/agent-runtime/http'
 import { startOf } from '@nexgile/agent-spec/cut'
 import type { SignInSettings } from '../settings.ts'
 
@@ -154,7 +154,7 @@ export class SignInService {
       response = await this.options.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ANSWER_MS), headers: { accept: 'application/json', ...init.headers } })
       text = await wholeText(response, MOST_BYTES)
     } catch (err) {
-      throw new ServiceDown(`The sign-in service does not answer (${what}).`, { cause: err })
+      throw new ServiceDown(whyHeldBack(err, `the sign-in service (${what})`) ?? `The sign-in service does not answer (${what}).`, { cause: err })
     }
     if (response.status >= 500 || response.status === 429) throw new ServiceDown(`The sign-in service answers with ${response.status} (${what}).`)
     try {

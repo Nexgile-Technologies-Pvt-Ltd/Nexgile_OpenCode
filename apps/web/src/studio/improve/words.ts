@@ -1,5 +1,6 @@
 /** The words of what goes wrong and of the changes for it (QUA-5): sentences for what the Runtime says in codes, and why something was refused, by the reason and never by its English sentence. */
 import type { TFunction } from 'i18next'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { LEFT_OUT, ProposedEdit, StepLimit } from '@nexgile/agent-spec/improve'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import { type PackageJudge, rangeOfScale, type SearchWay } from '@nexgile/agent-spec/schema'
@@ -129,7 +130,7 @@ export function tookWords(t: TFunction, { by, at, version, branch }: Pick<Studio
 }
 
 /** The judge that the Runtime calls by its title, cut as the Runtime cuts it. */
-export const judgeCalled = (judges: Readonly<Record<string, PackageJudge>>, title: string): PackageJudge | undefined => Object.values(judges).find((one) => one.title.slice(0, 200) === title)
+export const judgeCalled = (judges: Readonly<Record<string, PackageJudge>>, title: string): PackageJudge | undefined => Object.values(judges).find((one) => startOf(one.title, 200) === title)
 
 /** What a judge said, told from 0 to 100, in its own steps: "4.1 of 5". In percent when it has none, or when the project does not have this judge any more. */
 export function scoreWords(t: TFunction, judge: PackageJudge | undefined, value: number): string {

@@ -396,6 +396,10 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* An open dialog takes the pointer from the whole page: a toast over it can still be closed, and its button pressed */
   pointer-events: auto;
 }
+/* Of more than three at once the oldest wait, and nobody sees them. The keyboard does not stop at them either. */
+[data-sonner-toast][data-visible="false"] {
+  visibility: hidden;
+}
 
 /* Enter on the base spring, fades for opacity; never height (transform/opacity only). */
 :root [data-sonner-toast] {
@@ -445,7 +449,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
 /* The title wraps up to 8 lines, then truncates: most notices are a title alone, and what to do next stands at its end
    ("Git does not know who you are yet… Run these two lines…": the second line of the two was cut off after 4) */
 [data-sonner-toast] [data-title] {
-  font-weight: 500 !important;
+  font-weight: var(--font-weight-medium, 500) !important;
   white-space: normal !important;
   overflow-wrap: anywhere !important;
   display: -webkit-box !important;
@@ -485,7 +489,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   box-shadow: var(--elev-1) !important;
   color: var(--text) !important;
   font-size: var(--fs-label-sm) !important;
-  font-weight: 500 !important;
+  font-weight: var(--font-weight-medium, 500) !important;
 }
 [data-sonner-toast] [data-button]:hover,
 [data-sonner-toast] [data-cancel]:hover {

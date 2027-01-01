@@ -628,7 +628,7 @@ export class LocalFolders {
         const rule = this.o.ruleOf({ kind: 'write', path: found.real })
         if (rule?.effect === 'deny') throw new ComputerRefusal('rule', rule.words)
         if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes, ...(rule?.isProtected && { isProtected: true }) }, from, signal)
-        return { said: await files.write(what, content, signal, noted) }
+        return { said: await files.write(what, content, signal, noted, found.real) }
       }
       case 'run': {
         if (!share.mayRun) throw new ComputerRefusal('no_commands', 'The person did not allow commands on this computer.')

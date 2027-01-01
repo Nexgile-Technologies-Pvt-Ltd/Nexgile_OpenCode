@@ -25,7 +25,7 @@ import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
 import { isPluginOutOfChat } from '../../plugins/roots.ts'
 import { isOfOwnPlugin } from '../claude-agent/own-plugins.ts'
 import { READ_ONLY_COMMANDS } from './always-ask.ts'
-import { mergesChange, toolMerges } from './person-rights.ts'
+import { merges, toolWritesCommits, writesCommits } from './person-rights.ts'
 import { collectShellCommands, commandBaseName, isOpenWord, unwrapCommand, withoutQuotes } from './shell-commands.ts'
 
 type SourceOf = { config: Pick<FolderSourceConfig, 'slug' | 'name' | 'type' | 'mcp' | 'api' | 'local' | 'plugin'> }
@@ -100,8 +100,7 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
     }
   }
   if (rules.mergeWhenReady === false) {
-    const merges = source ? toolMerges(source.tool, input) : typeof input.command === 'string' && mergesChange(input.command)
-    if (merges) return refused('mergeWhenReady', `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`)
+    if (merges({ source: source?.slug, tool: source?.tool, input, command: typeof input.command === 'string' ? input.command : undefined })) return refused('mergeWhenReady', `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`)
   }
   return undefined
 }
@@ -176,12 +175,13 @@ export function approvalByRules({ toolName, input, sessionId, source }: RuledCal
   const command = (toolName === 'Bash' || toolName === 'Monitor') && typeof input.command === 'string' ? input.command : null
   if (command !== null) {
     if (needs('pull_request', () => touchesPullRequest(command))) return 'pull_request'
-    if (needs('push', () => pushes(command))) return 'push'
+    if (needs('push', () => pushes(command) || writesCommits(command))) return 'push'
     if (needs('web', () => goesOut(command))) return 'web'
     return needs('commands', asksInManual) ? 'commands' : null
   }
   if (source || apiSourceOf(toolName) !== null) {
     if (source && needs('pull_request', () => PULL_REQUEST_TOOL.test(source.tool) || apiTouchesPullRequest(toolName, input))) return 'pull_request'
+    if (needs('push', () => toolWritesCommits(source?.tool ?? '', input))) return 'push'
     return needs('sources', asksInManual) ? 'sources' : null
   }
   return needs('web', () => toolName === 'WebFetch' || toolName === 'WebSearch' || (isBrowserToolNameOrAlias(toolName) && namesAddress(JSON.stringify(input)))) ? 'web' : null

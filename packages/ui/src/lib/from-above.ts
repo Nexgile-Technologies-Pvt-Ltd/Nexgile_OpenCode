@@ -5,7 +5,7 @@
  * person does something. What was seen once never goes away again.
  *
  * What stands in the place of an answer carries `data-answer-waits`. What is not seen yet gets `data-comes-below`, for which each application has a style:
- * `[data-comes-below] { opacity: 0 !important; pointer-events: none }`.
+ * `@media not print { [data-comes-below] { opacity: 0 !important; pointer-events: none } }`.
  *
  * In one line something moves to the side: the button that is there goes on when the next one comes. An empty place with `data-answer-waits="beside"`, before
  * those that would move, holds what stands after it in its line, and nothing of the page below.

@@ -4,19 +4,17 @@
  * Transforms data files using Python/Node/Bun scripts for
  * datatable/spreadsheet/html-preview blocks.
  *
- * Runs scripts in an isolated subprocess with sensitive env vars stripped. In the cloud the host puts its sandbox
- * around it (`SessionToolContext.launchScript`), as around every other command.
+ * Runs the script apart from everything else of the computer: it reads its input files, writes in the session's data folder
+ * and has no network (`runtime/agent-script.ts`).
  */
 
 import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
-import { spawn } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { existsSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
-import { createScriptRuntimeEnv, definedEnv, scriptTempDir } from '../runtime/sandbox-env.ts';
+import { resolve } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { NO_PACKAGES, runAgentScript, startOfAgentScript, wantsPackage, type AgentScriptStart } from '../runtime/agent-script.ts';
 import { isPathWithinDirectory, isPathWithinDirectoryForCreation } from '../runtime/path-security.ts';
-import { resolveScriptRuntime } from '../runtime/resolve-script-runtime.ts';
 
 export interface TransformDataArgs {
   language: 'python3' | 'node' | 'bun';
@@ -31,9 +29,8 @@ const TRANSFORM_DATA_TIMEOUT_MS = 30_000;
  * Handle the transform_data tool call.
  *
  * 1. Validates input/output file paths are within session boundaries
- * 2. Writes script to temp file
- * 3. Spawns subprocess with env var isolation, in the host's sandbox where it has one
- * 4. Returns absolute output path for use in datatable/html-preview blocks
+ * 2. Runs the script in a sandbox
+ * 3. Returns absolute output path for use in datatable/html-preview blocks
  */
 export async function handleTransformData(
   ctx: SessionToolContext,
@@ -82,65 +79,18 @@ export async function handleTransformData(
     mkdirSync(dataDir, { recursive: true });
   }
 
-  // Write script to temp file
-  const ext = args.language === 'python3' ? '.py' : '.js';
-  // In the data folder, not the system's temporary one: a sandbox has a temporary folder of its own
-  const tempScript = join(scriptTempDir(dataDir), `craft-transform-${ctx.sessionId}-${Date.now()}${ext}`);
-  writeFileSync(tempScript, args.script, 'utf-8');
-
+  let start: AgentScriptStart | null = null;
   try {
-    // Build command from shared runtime resolver
-    const runtime = resolveScriptRuntime(args.language);
-
-    // Strip sensitive env vars + redirect runtime cache/temp paths to session data dir
-    const plain = {
-      command: runtime.command,
-      args: [...runtime.argsPrefix, tempScript, ...resolvedInputs, resolvedOutput],
-      env: createScriptRuntimeEnv({ language: args.language, dataDir }),
-    };
-    const launch = await ctx.launchScript?.({ ...plain, env: definedEnv(plain.env), cwd: dataDir, readable: resolvedInputs }) ?? plain;
-
-    // Spawn subprocess with manual timeout that escalates to SIGKILL.
-    // We can't rely on spawn()'s built-in `timeout` option because it only sends
-    // SIGTERM, which can be caught/ignored — leaving the promise hanging forever.
-    const result = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolvePromise, reject) => {
-      const child = spawn(launch.command, launch.args, {
-        cwd: dataDir,
-        env: launch.env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-
-      let stdout = '';
-      let stderr = '';
-      let timedOut = false;
-
-      const killTimer = setTimeout(() => {
-        timedOut = true;
-        child.kill('SIGKILL');
-      }, TRANSFORM_DATA_TIMEOUT_MS);
-
-      child.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
-      child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
-
-      child.on('close', (code) => {
-        clearTimeout(killTimer);
-        if (timedOut) {
-          resolvePromise({ stdout, stderr: `Script timed out after ${TRANSFORM_DATA_TIMEOUT_MS / 1000}s and was killed`, code });
-        } else {
-          resolvePromise({ stdout, stderr, code });
-        }
-      });
-
-      child.on('error', (err) => {
-        clearTimeout(killTimer);
-        reject(err);
-      });
-    });
+    // Where nothing keeps it apart, the person was asked about it as about a command (`checkScriptCall` in packages/shared)
+    start = await startOfAgentScript(ctx, { language: args.language, script: args.script, dataDir, inputs: resolvedInputs, output: resolvedOutput }, { plainly: true });
+    if (!start) return errorResponse('The script could not be started.');
+    const result = await runAgentScript(start, { timeoutMs: TRANSFORM_DATA_TIMEOUT_MS });
+    if (result.timedOut) result.stderr = `Script timed out after ${TRANSFORM_DATA_TIMEOUT_MS / 1000}s and was killed`;
 
     if (result.code !== 0) {
       const errorOutput = result.stderr || result.stdout || 'Script exited with non-zero code';
       return errorResponse(
-        `Script failed (exit code ${result.code}):\n${errorOutput.slice(0, 2000)}`
+        `Script failed (exit code ${result.code}):\n${errorOutput.slice(0, 2000)}${wantsPackage(result.stderr) ? `\n\n${NO_PACKAGES}` : ''}`
       );
     }
 
@@ -151,9 +101,14 @@ export async function handleTransformData(
       );
     }
 
+    // A script can also leave a link there, to a file that it could not read itself
+    if (!isPathWithinDirectory(resolvedOutput, dataDir)) {
+      return errorResponse(`The output is a link to a file outside of the session data directory: ${args.outputFile}`);
+    }
+
     // Return the absolute path for use in preview/table block "src" fields
     const lines = [`Output written to: ${resolvedOutput}`];
-    lines.push(`Runtime: ${runtime.command} (source: ${runtime.source})`);
+    lines.push(`Runtime: ${start.runtime.command} (source: ${start.runtime.source})`);
     lines.push(`\nUse this absolute path as the "src" value in your datatable, spreadsheet, html-preview, pdf-preview, or image-preview block.`);
     if (result.stdout.trim()) {
       lines.push(`\nStdout:\n${result.stdout.slice(0, 500)}`);
@@ -164,7 +119,6 @@ export async function handleTransformData(
     const msg = error instanceof Error ? error.message : String(error);
     return errorResponse(`Error running script: ${msg}`);
   } finally {
-    // Clean up temp script
-    try { unlinkSync(tempScript); } catch { /* ignore */ }
+    start?.release();
   }
 }

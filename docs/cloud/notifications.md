@@ -286,6 +286,10 @@ minutes) and for each, after it has made sure that no other run has taken the ro
    wait), and `failed` after 32 attempts, which is about a day: a mail server that is away for the night loses no
    email.
 
+A row of a kind that this release does not know comes from a newer one: both run side by side during an update, and the
+older one runs alone after a step back. It goes back to `pending` for five minutes, without an attempt that counts, until
+a release that knows it takes it. After a day it ends `failed` (`unknown template …`).
+
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
 `<outbox id>@<sender's domain>`) can recognise the second copy.

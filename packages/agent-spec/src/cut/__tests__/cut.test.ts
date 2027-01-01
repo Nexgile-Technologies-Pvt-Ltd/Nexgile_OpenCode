@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { endOf, shortText, startOf } from '../index.ts'
+import { endOf, shortText, startOf, startOfMaybe } from '../index.ts'
 
 const TEXT = 'Danke 👍 für 𠮷野家 und 👩‍💻!'
 
@@ -18,7 +18,9 @@ describe('a text that is too long for its place', () => {
 
   test('stays as it is when it has room, and when there is none', () => {
     expect([startOf('👍', 2), endOf('👍', 2), shortText('👍', 2), startOf('', 5), endOf('', 5)]).toEqual(['👍', '👍', '👍', '', ''])
-    expect([startOf(null, 5), startOf(undefined, 5)]).toEqual([null, undefined])
+    expect([startOfMaybe(null, 5), startOfMaybe(undefined, 5), startOfMaybe('Gut 👍', 5)]).toEqual([null, undefined, 'Gut '])
+    // what a system left out stops here, as it does with `slice`, and is not written down as "undefined"
+    for (const missing of [null, undefined, 5, {}] as unknown as string[]) expect(() => startOf(missing, 5)).toThrow(TypeError)
   })
 
   test('loses its last sign and not the word before it', () => {

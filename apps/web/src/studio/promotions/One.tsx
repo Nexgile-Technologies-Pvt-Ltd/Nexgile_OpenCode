@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Undo2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails, type StudioPromotionLook } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -37,6 +38,7 @@ const LATER_MS = 12_000
 const NOTHING: StudioPromotionDecision[] = []
 
 export function One({ id, ...props }: PanelProps & { id: string }) {
+  useDrawnEachMinute()
   const { client, params, orgSlug, here, list, onDone } = props
   const { t } = useTranslation()
   const read = useCallback((signal: AbortSignal) => client.call('studio.promotions.get', { params: { ...params, promotionId: id } }, { signal }), [client, params, id])
@@ -83,6 +85,7 @@ export function One({ id, ...props }: PanelProps & { id: string }) {
 
 /** Who said yes or no, with their words. */
 function Answers({ answers }: Pick<StudioPromotion, 'answers'>) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-1.5">

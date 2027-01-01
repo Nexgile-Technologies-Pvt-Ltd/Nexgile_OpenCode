@@ -1096,6 +1096,7 @@ starts:
       required: [database]
     output: { type: object, properties: *fields, required: *there }
     fields: *from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{page}", time: madeAt, open_end: true, whole_minutes: true, code: rows-made, answer: { list: rows } }
 
   row-changed:
@@ -1111,6 +1112,7 @@ starts:
     input: { type: object, properties: { database: *database, field: *only_field, value: *only_value, alsoOwn: *alsoOwn }, required: [database] }
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change }, changedBy: { type: string, title: Number of whoever changed it } }, required: [page, title, link, madeAt, changedAt, change, changedBy] }
     fields: *from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{change}", time: changedAt, open_end: true, whole_minutes: true, code: rows-changed, answer: { list: changes } }
 
   comment-written:
@@ -1125,4 +1127,5 @@ starts:
     input: { type: object, properties: { page: *page, alsoOwn: *alsoOwn }, required: [page] }
     output: { type: object, properties: { page: *number, title: { type: string, title: Title of the page }, <<: *comment, link: *link }, required: [page, title, comment, thread, text, at, link] }
     fields: *comment_from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{comment}", time: at, open_end: true, whole_minutes: true, code: new-comments, answer: { list: comments } }

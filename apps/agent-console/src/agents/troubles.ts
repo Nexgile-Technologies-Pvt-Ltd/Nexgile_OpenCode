@@ -28,6 +28,7 @@ export const TROUBLES = [
   'check.away',
   'connection.account',
   'connection.certificate_ends',
+  'connection.changed',
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
@@ -99,6 +100,8 @@ export const TROUBLES = [
   'secret.renew_soon',
   'secret.unreadable',
   'settings.ends_soon',
+  'start.changed',
+  'start.in_circles',
   'start.not_asked',
   'start.not_told',
   'start.refused',
@@ -159,6 +162,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }
   if (group === 'event_address' || (code === 'event.refused' && about.trigger)) return { parts: ['starts', 'systems'], open: about.trigger, text: 'problems.to.addresses' }
+  // whoever lets one of them go on, or cancels it, does that on the page of the run
+  if (code === 'start.in_circles') return { parts: ['runs'], query: 'state=paused', text: 'problems.to.runs' }
   if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

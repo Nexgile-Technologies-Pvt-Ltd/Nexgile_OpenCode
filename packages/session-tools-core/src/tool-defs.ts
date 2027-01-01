@@ -1616,7 +1616,7 @@ Use this tool when you need to transform large datasets (20+ rows) into structur
 - For datatable/spreadsheet: output must be valid JSON: \`{"title": "...", "columns": [...], "rows": [...]}\`
 - For html-preview: output is an HTML file (any valid HTML)
 
-**Security:** Runs in an isolated subprocess with no access to API keys or credentials. In a cloud workspace it has no network either and writes only in the session's data folder: use the standard library, or prepare files with Bash first. 30-second timeout.`,
+**Security:** Runs in a sandbox: it reads only its input files and the session's data folder, writes only in the data folder, and has no network and no environment variables of the person. Use the standard library, or prepare files with Bash first. 30-second timeout.`,
 
   script_sandbox: `Run quick inline diagnostics in a sandboxed subprocess with network isolation.
 
@@ -1629,9 +1629,9 @@ Use this for short Python/Node/Bun snippets when strict Explore-mode Bash parsin
 - Requires enforced network and filesystem isolation; if unsupported or unusable, execution is blocked
 
 **Safety:**
-- Sensitive credential env vars are stripped
-- Input files are restricted to the current session directory
-- Filesystem writes are restricted to the current session directory
+- Only harmless environment variables are there
+- Input files are restricted to the current session directory, and no other file of the person can be read
+- Filesystem writes are restricted to the session's data folder, where the script also starts
 - Timeout is capped (default 5000ms, max 15000ms)
 - Network/filesystem isolation is required in all permission modes; if unavailable, execution is blocked`,
 
@@ -2603,6 +2603,15 @@ const WITH_WORKSPACE_SCREEN: Readonly<Record<string, Partial<SessionToolDef>>> =
 };
 const DEFS_WITH_WORKSPACE_SCREEN: SessionToolDef[] = SESSION_TOOL_DEFS.map(def => ({ ...def, ...WITH_WORKSPACE_SCREEN[def.name] } as SessionToolDef));
 
+/** The card of an answer where there are databases and no company map (PRV-6): its arguments name neither the map nor the tool that asks it. */
+const DATABASE_ANSWER_WITHOUT_MAP = {
+  inputSchema: DatabaseAnswerSchema.omit({ not_from_map: true }).extend({
+    database: z.string().nullable().optional().describe('The database, by its name in database_list.'),
+    asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
+  }),
+};
+const withoutMap = (def: SessionToolDef): SessionToolDef => (def.name === 'database_answer' ? { ...def, ...DATABASE_ANSWER_WITHOUT_MAP } as SessionToolDef : def);
+
 /** The agent that tries out what has a window works on the screen alone, and any other that tries something out does not (CWK-4, MCH-7). */
 const isOfOtherTry = (name: string, tries: SessionToolFilterOptions['includeTryOut']): boolean =>
   tries !== undefined && (tries === 'windows' ? name === 'browser_tool' || name === 'browser_handle_dialog' : name === 'computer_use');
@@ -2623,7 +2632,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeLargeFiles = options?.includeLargeFiles ?? false;
   const coding = options?.profile === 'coding';
 
-  return (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
+  const offered = (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
     if (!includeDeveloperFeedback && def.name === 'send_developer_feedback') {
       return false;
     }
@@ -2733,6 +2742,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     }
     return true;
   });
+  return options?.includeCompanyMap ? offered : offered.map(withoutMap);
 }
 
 /**

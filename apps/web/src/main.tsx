@@ -15,6 +15,7 @@ import { setHostClock } from '@nexgile/ui/host-clock'
 import { isInEnglish } from './languages/AppLanguage'
 import { startLanguage } from './languages/app-language'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
@@ -41,6 +42,7 @@ import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
 import { NAMES_IN_PLACE, namesInPlace } from './names-in-place'
 import { installPressAfterDrag } from './press-after-drag'
+import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
@@ -53,6 +55,8 @@ import { installDialogDismissal } from './dialog-dismissal'
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
+// END-5: the letters of Windows have no weight 500
+setMediumWeight()
 // Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
 // EVR-5: it starts in English, and `languages/` changes it for whoever reads another language
 // END-5: a name in Arabic or Hebrew keeps its place in the sentences of Studio
@@ -88,6 +92,7 @@ const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
+const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
@@ -112,6 +117,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)

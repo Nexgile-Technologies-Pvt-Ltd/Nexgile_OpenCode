@@ -1,6 +1,7 @@
 /** The process that `--report` names. */
 import { processOf, type Process } from '@nexgile/agent-ontology/checks'
 import type { BusinessMap } from '@nexgile/agent-ontology/entry'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { valueOfFile, type PackageFiles } from '@nexgile/agent-spec/files'
 import { AgentSchema, partOfPath, WorkflowSchema, type Agent, type PartName, type Workflow } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
@@ -25,7 +26,7 @@ export function processesIn(words: readonly string[], files: PackageFiles, map: 
     if (Object.hasOwn(workflows, name)) continue
     if (files.has(`workflows/${name}.yaml`)) throw nobodyKnows(`The workflow "${name}"`)
     const all = Object.keys(workflows)
-    throw wrongUse(`There is no workflow "${name.slice(0, 80)}" in the package. ${all.length > 0 ? `There are: ${all.join(', ')}.` : 'For a process that nobody has built yet, name its objects: --report object/order.'}`)
+    throw wrongUse(`There is no workflow "${startOf(name, 80)}" in the package. ${all.length > 0 ? `There are: ${all.join(', ')}.` : 'For a process that nobody has built yet, name its objects: --report object/order.'}`)
   }
   const processes = names.map((name) => processOf(name, { workflows, agents }, map))
   for (const { unknown: [first] } of processes) if (first !== undefined) throw nobodyKnows(`The ${first}, which this process uses,`)

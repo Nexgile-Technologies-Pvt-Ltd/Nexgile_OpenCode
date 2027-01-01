@@ -15,9 +15,11 @@ import { ensureConfigDir } from '../../config/storage.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import { ClaudeAgent } from '../claude-agent.ts'
 import { agentsOfRepository, persistentRulesKey } from '../claude-agent/own-files.ts'
+import { setAgentView } from '../../sandbox/agent-view.ts'
+import { setCloudDenyList } from '../core/cloud-path-guard.ts'
 import { beginPersistentTurn } from '../claude-agent/persistent-query.ts'
 import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
-import { getDefaultOptions } from '../options.ts'
+import { getDefaultOptions, setPathToClaudeCodeExecutable } from '../options.ts'
 import { createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts'
 
 ensureConfigDir()
@@ -193,4 +195,39 @@ describe('a file that a message names with an `@`', () => {
     expect(sent).toContain(`@${secret}`)
     expect(['OSPREY-SECRET', 'KITE-INSIDE'].filter((words) => sent.includes(words))).toEqual([])
   }, 30_000)
+})
+
+const sees = process.platform === 'linux' && Bun.spawnSync(['unshare', '--user', '--map-current-user', '--mount', 'true']).exitCode === 0
+if (!sees) console.log('claude-own-files.test: the view of the program is skipped, no user namespaces here')
+
+describe.skipIf(!sees)('a file tool of the program in a cloud workspace', () => {
+  it('reads the files of the project, and nothing of somebody else while a command swaps folders under its hands', async () => {
+    const closed = join(root, 'closed')
+    put(closed, { 'note.txt': 'OSPREY-SECRET' })
+    put(repo, { 'mine/note.txt': 'KITE-WORDS' })
+    symlinkSync('mine', join(repo, 'swapped'))
+    const command = Bun.spawn([process.execPath, '-e', `
+      const { renameSync, symlinkSync } = require('node:fs')
+      for (;;) for (const target of ${JSON.stringify([closed, 'mine'])}) { symlinkSync(target, 'next'); renameSync('next', 'swapped') }`], { cwd: repo, stdout: 'ignore', stderr: 'ignore' })
+    const forced = process.env.NEXGILE_SANDBOX_REQUIRED
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    setCloudDenyList([{ path: closed, pathClass: 'run', kind: 'tree' }])
+    setAgentView({ program: join(import.meta.dir, '../../../../../apps/cloud-runner/bin/agent-view'), search: '', hidden: [closed], shown: () => [], fixed: [] })
+    setPathToClaudeCodeExecutable(Bun.resolveSync(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`, dirname(Bun.resolveSync('@anthropic-ai/claude-agent-sdk', import.meta.dir))))
+    const file = join(repo, 'swapped', 'note.txt')
+    calls.push({ name: 'Read', input: { file_path: join(repo, 'mine', 'note.txt') } })
+    for (let i = 0; i < 25; i++) calls.push({ name: 'Read', input: { file_path: file } })
+    let sent = ''
+    try {
+      sent = await says('Read them')
+    } finally {
+      command.kill(9)
+      await command.exited
+      setAgentView(null)
+      setCloudDenyList(null)
+      if (forced === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = forced
+    }
+    expect({ left: calls.length, file: sent.includes('KITE-WORDS'), secret: sent.includes('OSPREY-SECRET') }).toEqual({ left: 0, file: true, secret: false })
+  }, 60_000)
 })

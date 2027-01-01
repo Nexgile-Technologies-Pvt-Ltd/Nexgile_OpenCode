@@ -218,6 +218,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `place_of_file_not_written` | warn | A file was put into a system, and the record does not know where | Nothing. The file is there |
 | `page_versions_not_noted` | warn | Which version of a page an agent has read was not noted | Nothing. The next read does it |
 | `connection_use_not_noted` | warn | When a connection was last used was not noted | Nothing |
+| `system_changed` | warn | A field that always came stays empty, or no run gets an answer that fits. `what` says which of the two | Compare the system with the package ([changed-systems.md](changed-systems.md)) |
+| `answers_not_counted` | warn | What the answers of the last half minute had in them was not written down | Nothing |
 | `connection_refused` | warn | A system refuses the login of a connection. Runs that need it wait | Give it a new login ([change-secrets.md](change-secrets.md)) |
 | `connection_not_looked_at`, `connection_repairs_failed`, `runs_not_told` | warn | A connection that was broken could not be looked at, or the runs that wait for it not be told | Nothing |
 | `connection_is_not_as_set` | warn | A connection is another one than people have agreed to. It is not used | Somebody has to agree to the change ([runtime.md](runtime.md#when-the-settings-change-while-cases-are-open)) |

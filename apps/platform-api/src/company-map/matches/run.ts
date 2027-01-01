@@ -4,14 +4,12 @@
  * Everything that can be known before the first record is read is asked first: whether both lists are still there and may be asked, how many records they have, whether that is
  * inside the limits, and whether this machine has the memory for it. Then both are read, matched in a closed process, and forgotten.
  */
-import { createHash } from 'node:crypto'
 import { ownProcess, roomInContainer } from '@nexgile/agent-runtime/own-process'
 import {
-  type AnsweredPair, type Borders, bordersNow, type ClosedProcess, type Learned, type Lessons, MATCH_LIMITS, MATCH_PROCESS, matchClosed, type MatchedPair, memoryFor, type MatchNumbers, RowsForMatch, type SaidOfPair,
+  type AnsweredPair, type Borders, bordersNow, type ClosedProcess, gistOfLists, type Learned, type Lessons, type MadePairs, MATCH_LIMITS, MATCH_PROCESS, matchClosed, type MatchedPair, memoryFor, type MatchNumbers, RowsForMatch, type SaidOfPair,
 } from '@nexgile/data-across/match'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { countChanged, fitsIntoLimits, type ListOf, type ListState, type OpenList, openList, type Reader, readList, stateOf } from './lists.ts'
-import type { MadePairs } from './made.ts'
 import { NoMatch } from './why.ts'
 
 export interface MatchOf {
@@ -94,7 +92,7 @@ export async function runMatch(env: DataEnv, reader: Reader, match: MatchOf, { i
     onStep?.({ at: 'matching' })
     const given = { borders: bordersNow(match.borders, lessons, { isWritten: match.isSureWritten }), learned: onlyNew ? before!.learned : null, lessons, said }
     const compared = (until: AbortSignal) => matchClosed(own, { left, right, ...given }, until)
-    const answer = await (made ? made.compare(gistOf(reader, given, left, right), compared, env.now, signal) : compared(signal))
+    const answer = await (made ? made.compare(gistOfLists(reader.orgId, given, left, right), compared, env.now, signal) : compared(signal))
     if (!answer.ok) throw answer.why === 'no_room' ? new NoMatch('no_room', { rows: fromRows + toState.rows }) : answer.why === 'too_much' ? new NoMatch('too_long', {}) : new NoMatch('broken', {})
     const { numbers, learned, pairs, answered } = answer
     return onlyNew ? { states, news, kind: 'new', again, numbers, learned: before!.learned, pairs, answered } : { states, news, kind: 'all', numbers, learned, pairs, answered }
@@ -102,13 +100,6 @@ export async function runMatch(env: DataEnv, reader: Reader, match: MatchOf, { i
     left.forget()
     right.forget()
   }
-}
-
-/** A digest of everything that goes into a match, with each letter of both lists. Nobody can read a record out of it. */
-function gistOf({ orgId }: Reader, given: object, left: RowsForMatch, right: RowsForMatch): string {
-  const hash = createHash('sha256').update(JSON.stringify([orgId, left.count, right.count, given]))
-  for (const { pieces } of [left, right]) { hash.update('\0'); for (const piece of pieces) hash.update(piece) }
-  return hash.digest('hex')
 }
 
 /** Both end before anything is thrown, so that no question goes on that nobody waits for. */

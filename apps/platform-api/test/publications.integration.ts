@@ -743,6 +743,17 @@ describe('the other switches of the organisation', () => {
       expect((await change(P.editor, mine.id, { revision: 1, audience: 'org' })).body.error.details.reason).toBe('reach')
       expect((await change(P.editor, mine.id, { revision: 1, days: 4 })).body.publication).toMatchObject({ audience: 'link', opensTo: 'link' })
       expect((await publish(P.editor, ws, creation())).body.error.details.reason).toBe('reach')
+      // Also not with another page at the same address: a next version, or an earlier one brought back
+      next(id)
+      const two = await publish(P.editor, ws, id)
+      expect([two.status, two.body.error.details]).toEqual([403, { reason: 'reach', audiences: ['people'] }])
+      expect((await at(null, 'open', { name: mine.name })).body.page.version).toBe(1)
+      expect((await publish(P.owner, ws, id)).status).toBe(200)
+      const back = async (body: object) => change(P.editor, mine.id, { revision: (await get(P.owner, mine.id)).body.publication.revision, version: 1, ...body })
+      expect((await back({})).body.error.details.reason).toBe('reach')
+      expect((await at(null, 'open', { name: mine.name })).body.page.version).toBe(2)
+      // For as few as they may publish for, they bring one out
+      expect((await back({ audience: 'people', people: [P.owner.userId] })).body.publication).toMatchObject({ audience: 'people', version: 1 })
     } finally {
       await flag('cloud.rule_sets', false)
     }

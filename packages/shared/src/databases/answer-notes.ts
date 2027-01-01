@@ -52,6 +52,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^Only amounts in (\S{1,20}) count here, and what "(.+?)" has in another currency is left out\.(?: (\S{1,200}) \((.+)\) has all of them, changed into (\S{1,20})\.)?$/,
     read: ([, currency, of, , number, into]) => ({ currency: currency!, of: of!, ...(number !== undefined && { number, into: into! }) }),
   },
+  {
+    key: 'dataAnswer.says.goneSince', isBeside: true, is: /^"(.+?)" counts only what has no (".+") until today\. What has one by now is left out, also of the time that this question names\.$/,
+    read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
+  },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },

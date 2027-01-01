@@ -17,7 +17,7 @@ const BOTH = 'select c.name, count(*) from order o join customer c on o.customer
 function asking(query: string, more: Partial<AskedAcross> = {}): AskedAcross {
   const found = checkQuestion(query, askable, { today: FIGURES_TODAY, limit: 100 })
   if (!found.ok) throw new Error(JSON.stringify(found.problems))
-  return { question: found.question, tables: askable.tables, asker: { id: 'mia', email: 'mia@acme.test' }, limit: 100, others: () => ({}), seesAll: () => true, outputSchema: null, ...more }
+  return { question: found.question, tables: askable.tables, matches: {}, asker: { id: 'mia', email: 'mia@acme.test' }, limit: 100, others: () => ({}), seesAll: () => true, outputSchema: null, ...more }
 }
 const TAKES: PartsTaken = { mostKeys: 1_000, readsWhole: false, anyCapitals: false, canChoose: true, rows: new Map() }
 /** The orders come first, and then the other two at the same time. */

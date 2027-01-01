@@ -19,6 +19,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useKeptOpen } from '../../shell/kept-place'
 import { guardLeaving } from '../../shell/router'
+import { useUnsentText } from '../../studio/unsent'
 import { useWithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { LeaveDialog } from '../components/LeaveDialog'
@@ -432,7 +433,7 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
           {mayChange && ideas.length > 0 && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={leaveIdeas} data-tree-leave-ideas="">{t('specs.recovery.tree.new.leaveIdeas')}</button>}
         </div>
       )}
-      {changing !== null && mayChange && <ChangeLine id={changing} tree={tree} store={store} onAdd={() => setAsk({ do: 'add', parentId: null })} />}
+      {changing !== null && mayChange && <ChangeLine id={changing} place={`tree.change.${params.runId}`} tree={tree} store={store} onAdd={() => setAsk({ do: 'add', parentId: null })} />}
       {tree.ask && !isReading && <Answer key={tree.ask.id} ask={tree.ask} marked={features.filter((f) => f.state === 'in' && fresh.has(f.id)).length} isMine={tree.ask.person?.id === userId} client={client} params={params} onRead={() => void store.read()} />}
       {stuck && <NotStored stuck={stuck} features={features} store={store} onSaid={say} />}
       <SpecsProblemNotice problem={undo.problem} />
@@ -483,9 +484,9 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
 }
 
 /** In words, or by hand: how the tree is changed. */
-function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
+function ChangeLine({ id, place, tree, store, onAdd }: { id: string; /** Under which name the words are kept while the line is folded, as when a part is chosen. */ place: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
   const { t } = useTranslation()
-  const [text, setText] = useState('')
+  const [text, setText] = useUnsentText(place)
   const [round, setRound] = useState(0)
   const keyFor = useRequestKey()
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())

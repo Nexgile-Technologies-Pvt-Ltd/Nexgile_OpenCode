@@ -12,7 +12,7 @@ import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { withMarketplaceSecrets } from '../mcp-config/marketplace.ts';
 import { getCredentialManager } from '../credentials/index.ts';
 import { existsSync, writeFileSync, readdirSync, statSync, mkdirSync } from '../utils/guarded-fs.ts';
-import { join, basename } from 'path';
+import { join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type {
   SessionToolContext,
@@ -73,7 +73,7 @@ import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { getSessionPlansPath, getSessionPath, getSessionDataPath } from '../sessions/storage.ts';
 import { updatePreferences as updatePreferencesImpl } from '../config/preferences.ts';
 import { forChat } from '../rule-sets/in-force.ts';
-import { mustNotLeadOut, readProjectBytes, readProjectText } from './core/project-files.ts';
+import { readProjectBytes, readProjectText, writeProjectFile } from './core/project-files.ts';
 
 // Re-export types that may be needed by consumers
 export type { SessionToolContext, SessionToolCallbacks } from '@nexgile/session-tools-core';
@@ -107,7 +107,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     exists: (path: string) => existsSync(path),
     readFile: readProjectText,
     readFileBuffer: readProjectBytes,
-    writeFile: (path: string, content: string) => { mustNotLeadOut(path); writeFileSync(path, content, 'utf-8'); },
+    writeFile: (path: string, content: string) => writeProjectFile(path, content),
     isDirectory: (path: string) => existsSync(path) && statSync(path).isDirectory(),
     readdir: (path: string) => readdirSync(path),
     stat: (path: string) => {

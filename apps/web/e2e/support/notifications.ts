@@ -15,7 +15,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { expect } from '@playwright/test'
-import { platformScript } from './admin.ts'
+import { sendNotification } from './admin.ts'
 import { STAGING_DIR } from './people.ts'
 import { stack } from './stack.ts'
 
@@ -42,9 +42,9 @@ export interface DevNotified {
  * workspace in the organisation) with `data` on top.
  */
 export async function devNotify(org: { id: string }, email: string, type: string, data?: Record<string, unknown>): Promise<DevNotified> {
-  const args = ['scripts/dev-notify.ts', '--org', org.id, '--user', email, '--type', type]
+  const args = ['--org', org.id, '--user', email, '--type', type]
   if (data) args.push('--data', JSON.stringify(data))
-  const out = await platformScript(args)
+  const out = await sendNotification(...args)
   const line = out.trim().split('\n').pop() ?? ''
   try {
     return JSON.parse(line) as DevNotified

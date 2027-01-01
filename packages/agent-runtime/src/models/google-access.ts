@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { machineNow } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { wholeText } from '../http/beginning.ts'
+import { whyHeldBack } from '../http/broken.ts'
 import type { Fetch } from '../http/index.ts'
 
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
@@ -71,7 +72,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       signal,
     }).catch(error => {
       if (signal.aborted) throw error
-      throw new GoogleAccessProblem('This machine has no Google role. Give the connection a service account, or run the Runtime with a role.', 401)
+      throw new GoogleAccessProblem(whyHeldBack(error, `the service for the role of this machine (${host})`) ?? 'This machine has no Google role. Give the connection a service account, or run the Runtime with a role.', 401)
     })
     return tokenOf(response, 'The role of this machine', signal)
   }
@@ -98,7 +99,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       signal,
     }).catch((error) => {
       if (signal.aborted) throw error
-      throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(address).host}.`, null)
+      throw notReached(error, address)
     })
     const token = await tokenOf(response, 'The workload identity of this machine', signal)
     if (typeof account !== 'string') return token
@@ -111,7 +112,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       signal,
     }).catch((error) => {
       if (signal.aborted) throw error
-      throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(account).host}.`, null)
+      throw notReached(error, account)
     })
     if (!answer.ok) await refusedTo(answer, 'The workload identity of this machine may not act as the service account, or')
     const { accessToken, expireTime } = ((await saidIn(answer, signal)) ?? {}) as { accessToken?: unknown; expireTime?: unknown }
@@ -171,7 +172,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       signal,
     }).catch(error => {
       if (signal.aborted) throw error
-      throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(account.tokenAddress).host}.`, null)
+      throw notReached(error, account.tokenAddress)
     })
     return tokenOf(response, as === null ? 'The service account' : 'The service account, in the name of a person,', signal)
   }
@@ -197,6 +198,11 @@ async function refusedTo(response: Response, who: string): Promise<never> {
 }
 
 /** What an answer says. Null: it is no JSON, broke off, or is longer than any token. */
+function notReached(error: unknown, address: string): GoogleAccessProblem {
+  const { host } = new URL(address)
+  return new GoogleAccessProblem(whyHeldBack(error, `Google's sign-in at ${host}`) ?? `Google's sign-in cannot be reached at ${host}.`, null)
+}
+
 async function saidIn(response: Response, signal: AbortSignal): Promise<Record<string, unknown> | null> {
   try {
     return objectIn(await wholeText(response, MOST_BYTES))

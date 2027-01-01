@@ -205,6 +205,7 @@ FROM customer GROUP BY region
 - **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
 - **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
+- **Who has gone since is missing, also for the time before.** A number with `where: is_missing(customer.left_at)` counts only customers who are still there. With `WHERE during('2025')` it leaves out whoever ordered in 2025 and left in 2026, and the answer says so. To count everybody of that time, count them without this number.
 - **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
@@ -256,6 +257,9 @@ days_between(order_day, shipped_day) > 14
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
 - **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
+- **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
+  year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
+  as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
   and what to write.
@@ -367,7 +371,9 @@ What is refused, each time with a sentence that says what to write instead:
 
    **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
    `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
-   Words in it that begin with something (`like '47%'`) are looked for in every row, because capitals do not count there.
+   Numbers that begin with something (`like 'RE-2027-%'`) come from the same index in MySQL, MariaDB and SQL Server, when capitals do not count for the column and the beginning ends with a digit or a
+   sign. PostgreSQL and Oracle find any beginning in an index on the small letters, which PostgreSQL has to be told: `create index on invoices (lower(no) text_pattern_ops)`. Otherwise, and for
+   a part in the middle (`like '%47%'`), each row is read.
 
    **And so do the rows of one person.** With "each person sees their own rows" the address of the person stands in every question that this person asks, in whatever capitals the database has it. In MySQL,
    MariaDB and SQL Server an index on the column of the address is enough, when its order of letters takes capitals and small letters as the same, as most of them do. In PostgreSQL and Oracle

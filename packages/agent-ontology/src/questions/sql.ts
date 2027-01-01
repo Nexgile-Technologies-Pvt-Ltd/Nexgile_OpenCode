@@ -6,6 +6,7 @@
  */
 import type { ColumnSort } from '../from-sql/plain.ts'
 import type { AskedEngine } from '../from-sql/describe.ts'
+import { dayOfOldCalendar, type DayRead } from './clock.ts'
 import { APP_SQL } from './duckdb.ts'
 
 /** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
@@ -44,8 +45,15 @@ export interface QuestionSql {
   exactly?(text: string): string
   /** Where a text begins in another one, counted from 1, or 0. */
   position(whole: string, part: string): string
+  /** What stands in front of `position` for the beginning of a text in whatever capitals, so that an index of the company finds the rows. Null, or not there: no index can, and each row is read. */
+  begins?(name: string, sort: ColumnSort, text: string, place: (pattern: string) => string): string | null
   /** A column with numbers, so that nothing is lost when it is added up or multiplied. */
   number(name: string, sort: ColumnSort): string
+  /**
+   * A column with numbers beside this fixed number, or beside a number of the same row (null), where the column as it is says something else or is refused. Null, or not there: it stays as it is, so
+   * that its index is used.
+   */
+  beside?(name: string, sort: ColumnSort, number: string | null): string | null
   /** How many rows have something here. */
   count(what: string): string
   /** Divided by nothing or by zero it is no value. */
@@ -53,6 +61,10 @@ export interface QuestionSql {
   /** Whether a column says yes. */
   yes(name: string, sort: ColumnSort): string
   timeSort(sort: ColumnSort): TimeSort
+  /** `infinity`, days after the year 9999 and days before the year 1 can stand in its columns. They count as the last day and the first one there is, and nobody can subtract or write them. */
+  isEndless?: true
+  /** A day of its columns can be "0000-00-00", which is none: `hasValue` says no to it. Only a question over the rows sees it, for it comes before every other day and some functions take it for one. */
+  hasZeroDays?: true
   /** `2027-03-31` as a day. */
   fixedDay(day: string): string
   /** `2027-03-31 22:00:00` as a time that is compared with this column. Of an `instant` it is the time in UTC. */
@@ -64,8 +76,12 @@ export interface QuestionSql {
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
+  /** The day that it writes, of the number of days it has counted. Without it, it counts all of them by the calendar of today. */
+  dayRead?: DayRead
   /** 1440, where the minutes of 4,000 years are more than the usual whole number of the database holds. Without it, 1440 is enough. */
   minutesOfDay?: string
+  /** The minutes of a time by the clock of UTC since 1970, with the time written only once. Without it they are put together from its day, its hour and its minute. */
+  minuteOf?(time: string): string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
   /** Of a day or a time, as a whole number. */
@@ -80,9 +96,9 @@ export interface QuestionSql {
   inOrder?(text: string): string
   /**
    * For a system that takes the first rows of an order from an index of the company: where the rows without a value stand when it counts up, or null when an index does not
-   * have them, and the condition that leaves them out. `hasZeroDays`: also a column that always holds a day can hold "0000-00-00", which is none.
+   * have them, and the condition that leaves them out.
    */
-  byIndex?: { empty: 'first' | 'last' | null; filled(name: string, sort: ColumnSort): string; hasZeroDays?: true }
+  byIndex?: { empty: 'first' | 'last' | null; filled(name: string, sort: ColumnSort): string }
 }
 
 /** A column with whole numbers. Zeros in front and blanks behind are left to `same`, because a column can show them. */
@@ -99,6 +115,19 @@ export const isPlain = (text: string, longest: number): boolean => text.length <
 /** The type of PostgreSQL for texts in which capitals do not count, with the schema in which a company installed it. */
 const CITEXT = /^(?:("(?:[^"]|"")+"|[a-z_]\w*)\.)?citext$/
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
+
+/**
+ * A number of four bytes holds seven digits, and what it makes of 17.1 is 17.1000003815 for everybody who reads more of them. Each system writes such a column as the number that somebody put in. A
+ * number that fits exactly is compared with the column as it is.
+ */
+const isHeldExactly = (number: string | null): boolean => Math.fround(fixedIn(number)) === fixedIn(number)
+/** NaN for a column, and for what is worked out. */
+const fixedIn = (number: string | null): number => Number(number === null ? NaN : number.replace(/^\((.*)\)$/, '$1'))
+
+/** The signs that mean something in a pattern count as they are. Oracle takes an escape only in front of a sign that needs it. */
+const beginsWith = (text: string, special = /[!%_]/g): string => `${text.replace(special, '!$&')}%`
+/** In some languages two letters are one, and then "c%" leaves out what begins with "ch". Behind a digit or a sign it is the same everywhere, and so end the numbers of a company. */
+const endsAlike = (text: string): boolean => isPlain(text, 320) && !/[a-z]$/i.test(text)
 
 const postgres: QuestionSql = {
   quoted: (name) => `"${name.replaceAll('"', '""')}"`,
@@ -120,7 +149,11 @@ const postgres: QuestionSql = {
   },
   apart: (text) => text,
   position: (whole, part) => `strpos(${whole}, ${part})`,
-  number: (name) => `${name}::numeric`,
+  begins: (name, { type }, text, place) => (/^(?:text|character varying)/.test(type) ? `lower(${name}) like lower(${place(beginsWith(text))}) escape '!'` : null),
+  // by itself it keeps only six digits of four bytes, and 123456.7 would be 123457
+  number: (name, { type }) => (type === 'real' ? `${name}::text::numeric` : `${name}::numeric`),
+  // a sum of money has an equal sign only for other sums of money
+  beside: (name, sort, number) => (sort.type === 'money' || (sort.type === 'real' && !isHeldExactly(number)) ? postgres.number(name, sort) : null),
   count: (what) => `count(${what})`,
   // a whole number divided by another one, such as the average of days, would lose what is behind the point
   divided: (left, right) => `(${left})::numeric / nullif(${right}, 0)`,
@@ -134,6 +167,9 @@ const postgres: QuestionSql = {
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   minutesOfDay: '1440::bigint',
+  // without date_trunc the last moment of the year 9999 would be rounded up, for some versions count the seconds as a `double precision`
+  minuteOf: (time) => `extract(epoch from date_trunc('minute', ${time}))::bigint / 60`,
+  isEndless: true,
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -156,7 +192,8 @@ const mysql: QuestionSql = {
   quoted: (name) => `\`${name.replaceAll('`', '``')}\``,
   place: () => '?',
   text: (name, { kind }) => (kind === 'text' ? name : `cast(${name} as char)`),
-  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : kind === 'date' || kind === 'moment' ? `${name} >= date '0001-01-01'` : `${name} is not null`),
+  hasZeroDays: true,
   // the first part finds it with an index, and the others look at the letters
   same: (name, sort, text) => `(${sort.signs ? '' : `${mysql.text(name, sort)} = ${text()} and `}${sameInMysql(mysql.text(name, sort), text)})`,
   // Only MariaDB has a type for ids. Where a number is shown with zeros in front, MySQL would put the number in the place of the column, and then no text with zeros is the same any more
@@ -165,8 +202,19 @@ const mysql: QuestionSql = {
   sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
   apart: (text) => lettersOfMysql('upper', text),
   exactly: (text) => `convert(${text} using utf8mb4) collate utf8mb4_bin`,
+  begins: (name, { anyCase, signs }, text, place) => {
+    if (!anyCase || !endsAlike(text)) return null
+    const pattern = place(beginsWith(text))
+    return `${name} like ${signs ? inLettersOf(signs, pattern) : pattern} escape '!'`
+  },
   position: (whole, part) => `locate(${lettersOfMysql('upper', part)}, ${lettersOfMysql('upper', whole)})`,
-  number: (name, { kind, type }) => (/^(?:float|double|real)/i.test(type) ? `cast(${name} as decimal(65, 15))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(30, 0))` : name),
+  number: (name, { kind, type }) =>
+    /^float/i.test(type) ? `cast(round(${name}, coalesce(greatest(6 - floor(log10(nullif(abs(${name}), 0))), 1), 1)) as decimal(65, 15))`
+    : /^(?:double|real)/i.test(type) ? `cast(${name} as decimal(65, 15))`
+    : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(30, 0))`
+    : name,
+  // one or two digits beside a YEAR are a year of our time for the database, and a year for which the type has no room is none
+  beside: (name, sort, number) => ((/^year/i.test(sort.type) && number !== null && !(fixedIn(number) > 1900 && fixedIn(number) < 2156 && /^\d+$/.test(number))) || (/^float/i.test(sort.type) && !isHeldExactly(number)) ? mysql.number(name, sort) : null),
   count: (what) => `count(${what})`,
   // it has only four digits more than the first number
   divided: (left, right) => `cast(${left} as decimal(65, 20)) / nullif(${right}, 0)`,
@@ -185,7 +233,7 @@ const mysql: QuestionSql = {
   anyCase: (text) => text,
   limited: (query, rows) => `${query} limit ${rows}`,
   anyOrder: '',
-  byIndex: { empty: 'first', filled: (name, sort) => (sort.kind === 'date' || sort.kind === 'moment' ? `${name} >= date '1000-01-01'` : mysql.hasValue(name, sort)), hasZeroDays: true },
+  byIndex: { empty: 'first', filled: (name, sort) => mysql.hasValue(name, sort) },
 }
 
 const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
@@ -203,8 +251,19 @@ const sqlserver: QuestionSql = {
   sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
   apart: letters,
   exactly: (text) => `cast(${text} as nvarchar(max)) collate Latin1_General_100_BIN2`,
+  begins: (name, { anyCase, type }, text, place) => {
+    if (!anyCase || !endsAlike(text)) return null
+    const pattern = place(beginsWith(text, /[!%_[]/g))
+    return `${name} like ${/^(?:var)?char\b/i.test(type) ? `cast(${pattern} as varchar(8000))` : pattern} escape '!'`
+  },
   position: (whole, part) => `charindex(${part}, ${wide(whole)})`,
-  number: (name, { kind, type }) => (/^(?:float|real)/i.test(type) ? `cast(${name} as decimal(38, 10))` : /money/i.test(type) ? `cast(${name} as decimal(19, 4))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(19, 0))` : name),
+  number: (name, { kind, type }) =>
+    /^real/i.test(type) ? `cast(round(cast(${name} as float), coalesce(case when abs(${name}) < 100000 then 6 - cast(floor(log10(nullif(abs(cast(${name} as float)), 0))) as int) end, 1)) as decimal(38, 10))`
+    : /^float/i.test(type) ? `cast(${name} as decimal(38, 10))`
+    : /money/i.test(type) ? `cast(${name} as decimal(19, 4))`
+    : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(19, 0))`
+    : name,
+  beside: (name, sort, number) => (/^real/i.test(sort.type) && !isHeldExactly(number) ? sqlserver.number(name, sort) : null),
   count: (what) => `count_big(${what})`,
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name) => `${name} = 1`,
@@ -240,7 +299,8 @@ const oracle: QuestionSql = {
   sameAddress: (name, sort, text) => `lower(${oracle.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
   position: (whole, part) => `instr(${whole}, ${part})`,
-  number: (name, { type }) => (/^(?:BINARY_|FLOAT)/i.test(type) ? `cast(${name} as number)` : /^BOOLEAN/i.test(type) ? `to_number(${name})` : name),
+  begins: (name, { type }, text, place) => (/^N?VARCHAR/i.test(type) ? `lower(${name}) like lower(${place(beginsWith(text))}) escape '!'` : null),
+  number: (name, { type }) => (/^BINARY_FLOAT/i.test(type) ? `round(cast(${name} as number), case when abs(${name}) >= 100000 or ${name} = 0 then 1 else 6 - floor(log(10, abs(cast(${name} as number)))) end)` : /^(?:BINARY_|FLOAT)/i.test(type) ? `cast(${name} as number)` : /^BOOLEAN/i.test(type) ? `to_number(${name})` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `${left} / nullif(${right}, 0)`,
   yes: (name, { type }) => (/^BOOLEAN/i.test(type) ? name : `${name} <> 0`),
@@ -252,6 +312,7 @@ const oracle: QuestionSql = {
   later: (time, minutes) => `(${time} + numtodsinterval(${minutes}, 'MINUTE'))`,
   dayOf: (time) => `trunc(cast(${time} as date))`,
   daysBetween: (from, to) => `(${to} - ${from})`,
+  dayRead: dayOfOldCalendar,
   written: (number) => `to_char(${number}, 'TM9')`,
   part: (unit, time) => `extract(${unit} from ${unit === 'hour' || unit === 'minute' ? `cast(${time} as timestamp)` : time})`,
   anyCase: (text) => `lower(${text})`,
@@ -304,7 +365,7 @@ const databricks: QuestionSql = {
   exactly: (text) => `collate(${text}, 'UTF8_BINARY')`,
   position: (whole, part) => `locate(${part}, ${whole})`,
   // a whole number of 32 bits times another one can be too large for 32 bits
-  number: (name, { kind, type }) => (/^(?:float|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
+  number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(cast(${name} as string) as decimal(38, 10))` : /^double/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),

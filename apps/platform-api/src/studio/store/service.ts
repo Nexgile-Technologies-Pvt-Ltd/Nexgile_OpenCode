@@ -228,8 +228,8 @@ export async function decide(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, en
 export async function takeBack(env: StudioEnv, tx: OrgTx, by: Caller, entryId: string, number: number): Promise<void> {
   const { entry } = await hold(tx, by, entryId)
   if (entry.open?.number !== number) throw (await db.findVersion(tx, entryId, number))?.state === 'approved' ? conflict('decided', 'This version is approved. The whole project can be taken out of the store.', { state: 'approved' }) : noVersion()
-  await db.deleteVersion(tx, entryId, number)
-  if (!entry.newest) await db.deleteEntry(tx, entryId)
+  if (entry.newest) await db.deleteVersion(tx, entryId, number)
+  else await db.deleteEntry(tx, entryId)
   await record(env, tx, by, 'studio.store.taken_back', entryId, { number })
 }
 

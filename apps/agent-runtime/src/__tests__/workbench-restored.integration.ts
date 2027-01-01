@@ -84,7 +84,7 @@ describe.skipIf(!hasOwnBenches)('workbenches after the database came back from a
     expect(heardOf.get('few-c')![3]).toContain('\n1\n2\n3\n4\n')
     expect([sentOf('few-a'), sentOf('few-b'), sentOf('few-c')]).toEqual([['1', '2', '3', '4', '4'], ['1', '2', '3', '4'], ['1', '2', '3', '4', '3', '4']])
     for (const run of [a, b, c]) expect(await runs.events(run!, 'question.asked')).toHaveLength(1)
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   })
 
   test('commands that reach nothing need no operator: they run again in the folder of the copy', async () => {
@@ -101,6 +101,6 @@ describe.skipIf(!hasOwnBenches)('workbenches after the database came back from a
     expect((await runs.ended(run)).state).toBe('done')
     expect(heardOf.get('few-d')![2]).toContain('\n1\n2\n3\n')
     expect(await runs.events(run, 'question.asked')).toEqual([])
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   })
 })

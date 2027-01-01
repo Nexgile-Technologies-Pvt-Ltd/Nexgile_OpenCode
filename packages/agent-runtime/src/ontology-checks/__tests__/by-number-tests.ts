@@ -30,6 +30,18 @@ const TYPES: Record<Engine, Record<string, string>> = {
   sqlserver: { ...SAME, short: 'varchar(40) collate SQL_Latin1_General_CP1_CI_AS', own: 'uniqueidentifier' },
   oracle: { whole: 'number(19)', padded: 'char(12)', nation: 'nchar(12)', short: 'varchar2(40)' },
 }
+/** The columns that the map calls a number too, and their types. */
+const NUMBERS: Record<Engine, Record<string, string>> = {
+  postgresql: { branch: 'integer', step: 'smallint', large: 'bigint', code: 'numeric(12)', paid: 'numeric(12, 2)', tip: 'money', rate: 'double precision', half: 'real' },
+  mysql: { branch: 'int', step: 'smallint unsigned', large: 'bigint unsigned', code: 'decimal(12, 0)', paid: 'decimal(12, 2)', since: 'year', rate: 'double', half: 'float' },
+  mariadb: { branch: 'int', step: 'smallint unsigned', large: 'bigint unsigned', code: 'decimal(12, 0)', paid: 'decimal(12, 2)', since: 'year', rate: 'double', half: 'float' },
+  sqlserver: { branch: 'int', step: 'smallint', large: 'bigint', code: 'decimal(5, 0)', paid: 'money', tip: 'smallmoney', rate: 'float', half: 'real' },
+  oracle: { branch: 'number(9)', step: 'number(4)', large: 'number(19)', code: 'number(12)', paid: 'number(12, 2)', rate: 'binary_double', half: 'binary_float' },
+}
+/** What somebody wrote into a number of four bytes, in the rows from 10001 on. It holds seven digits, and a program that reads more of them finds 17.1000003815. */
+const SHORT = ['123456.7', '8388607.5', '-9.7', '0', '0.001', '16777216', '1234567.8', '99999.99', '3.14159', '0.25', '9.999999', '1000000000']
+/** The map calls these an amount, and the others a whole number. */
+const AMOUNTS = new Set(['paid', 'tip', 'rate', 'half'])
 const digits = (...names: string[]): string => names.map((name) => `(${Array.from({ length: 10 }, (_, at) => `select ${at} as n`).join(' union all ')}) ${name}`).join(', ')
 /** `i` from 1 to the number of rows. */
 const COUNTED: Record<Engine, string> = {
@@ -57,8 +69,12 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
   const sql = QUESTION_SQL[engine]
   const name = columnIn(engine, 'numbered')
   let own = Object.keys(TYPES[engine])
+  const numbers = Object.keys(NUMBERS[engine])
+  /** What stands in the row with this number. A year has room for 255 of them. */
+  const numberIn = (field: string, row: number): number => (field === 'since' ? 1901 + (row % 200) : AMOUNTS.has(field) ? Number(`${row}.1`) : row)
   const column = (field: string): string => columnIn(engine, field)
   const fields = Object.fromEntries(['row_no', 'mail', 'memo', ...own].map((field) => [field, { type: field === 'row_no' ? 'integer' : 'string', column: column(field), nullable: true, agents_may: ['show', 'group', 'join'] }]))
+  for (const field of numbers) fields[field] = { type: AMOUNTS.has(field) ? 'string' : 'integer', ...(AMOUNTS.has(field) ? { format: 'decimal' } : {}), column: column(field), nullable: true, agents_may: ['show', 'group', 'add_up'] }
   const objects = { numbered: { title: 'Numbered', table: `x.${name}`, key: ['row_no'], fields, questions: { connection: 'c', time_zone: 'UTC', rows: [{ who: 'all', all: true }] } } }
   const OWN_ROWS = rowsFor({ ...objects.numbered, questions: { ...objects.numbered.questions, rows: [{ who: 'role:rep', where: 'mail == ${person.email}' }] } } as never, ['rep'])!.where
   const askable = askableOf({ objects, links: {}, numbers: {}, examples: {} } as never, ['numbered'], () => true)
@@ -81,13 +97,15 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
     values.loose = values.short!
     const mail = engine === 'oracle' || engine === 'postgresql' ? "'Rep_' || i || '@Acme.test'" : "concat('Rep_', i, '@Acme.test')"
     const [wide, filler] = engine === 'oracle' ? ['varchar2(900)', "rpad('x', 900, 'x')"] : ['varchar(900)', engine === 'sqlserver' ? "replicate('x', 900)" : "repeat('x', 900)"]
-    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${sql.quoted(column('mail'))} ${MAIL[engine]}, ${sql.quoted(column('memo'))} ${MEMO[engine]}, ${sql.quoted(column('filler'))} ${wide})`)
-    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${mail}, ${mail}, ${filler} from ${COUNTED[engine]}`)
+    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${numbers.map((field) => `${sql.quoted(column(field))} ${NUMBERS[engine][field]!}`).join(', ')}, ${sql.quoted(column('mail'))} ${MAIL[engine]}, ${sql.quoted(column('memo'))} ${MEMO[engine]}, ${sql.quoted(column('filler'))} ${wide})`)
+    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${numbers.map((field) => (field === 'since' ? '1901 + i % 200' : AMOUNTS.has(field) ? 'i + 0.1' : 'i')).join(', ')}, ${mail}, ${mail}, ${filler} from ${COUNTED[engine]}`)
     await server.run(`insert into ${place} (${sql.quoted(column('row_no'))}) values (0)`)
-    for (const field of own) await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_${field} on ${place} (${sql.quoted(column(field))})`)
+    for (const [at, number] of SHORT.entries()) await server.run(`insert into ${place} (${sql.quoted(column('row_no'))}, ${sql.quoted(column('half'))}) values (${10_001 + at}, ${number})`)
+    for (const field of [...own, ...numbers]) await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_${field} on ${place} (${sql.quoted(column(field))})`)
     // where capitals count in a column, the company makes the index for the small letters
     const mailIn = engine === 'postgresql' || engine === 'oracle' ? `lower(${sql.quoted(column('mail'))})` : sql.quoted(column('mail'))
     await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_mail on ${place} (${mailIn})`)
+    if (engine === 'postgresql' || engine === 'oracle') await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}begin_short on ${place} (lower(${sql.quoted(column('short'))})${engine === 'oracle' ? '' : ' text_pattern_ops'})`)
     if (engine === 'postgresql' || engine === 'mysql' || engine === 'mariadb') await server.run(`analyze ${engine === 'postgresql' ? '' : 'table '}${place}`)
     opened = openDatabase({ url: server.url as string, name: 'made-up' })!
     const found = await opened.reader.describe([{ schema: server.schema, name }])
@@ -100,8 +118,8 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
   }, 60_000)
 
   /** `keys`: the question is a part of one over several sources, and another source gave these numbers. */
-  const write = (where: string, keys?: { field: string; of: string[] }, person: string | null = null): WrittenQuestion => {
-    const found = checkQuestion(`select row_no from numbered where ${where}${keys ? '' : ' order by row_no'}`, askable, { today: FIGURES_TODAY, limit: 1000 })
+  const write = (where: string, keys?: { field: string; of: string[] }, person: string | null = null, select = 'row_no'): WrittenQuestion => {
+    const found = checkQuestion(`select ${select} from numbered where ${where}${keys || !select.startsWith('row_no') ? '' : ' order by row_no'}`, askable, { today: FIGURES_TODAY, limit: 1000 })
     if (!found.ok) throw new Error(`${where}: ${found.problems[0]!.message}`)
     return writeQuestion(sql, { ...found.question, ...(keys && { isPart: true }) }, new Map(found.question.tables.map(({ as }) => [as, { alias: as, fields: askable.tables[0]!.fields, table, clocks: { from: 'UTC', to: 'UTC' }, seen: person === null ? null : OWN_ROWS }])), {
       today: FIGURES_TODAY, person: { id: 'u-7', email: person ?? MIA.email }, ...(keys && { among: { engine, columns: [`${found.question.tables[0]!.as}.${keys.field}`], rule: null, keys: keys.of } }),
@@ -192,22 +210,81 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
       expect(await wayOf(...asked(loose), 'by_loose')).toContain('by_loose')
     }, 60_000)
 
+    test('a number beside a column with numbers finds the same rows as anywhere, also one that the column has no room for', async () => {
+      const holds: Record<string, (own: number, other: number) => boolean> = { '=': (a, b) => a === b, '<>': (a, b) => a !== b, '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b }
+      const wrong: unknown[] = []
+      for (const field of numbers) for (const other of ['17', '-1', '0', '-0', '26', '1000', '1900', '1901', '1999', '2026', '2100', '2155', '2156', '2990', '9999', '40000', '300000', '3000000000', '-3000000000', '999999999999999999', '9999999999999999999', '17.5', '17.0', '2017.1']) for (const [sign, isSo] of Object.entries(holds)) {
+        // a row without a number is another one than each number
+        const right = Array.from({ length: 1000 }, (_, at) => at + 2001).filter((row) => isSo(numberIn(field, row), Number(other)))
+        const rows = await rowsOf(`${field} ${sign} ${other} and row_no between 2001 and 3000`)
+        if (String(rows) !== String(right)) wrong.push([field, sign, other, rows.length, right.length])
+      }
+      expect(wrong).toEqual([])
+      for (const field of numbers) if (field !== 'since') {
+        const part = AMOUNTS.has(field) ? '.1' : ''
+        expect([field, await rowsOf(`${field} in (17${part}, 18${part}, 40000)`), await rowsOf(`${field} between 17 and 19${part}`), await rowsOf(`not (${field} > 1${part}) and row_no < 5000`)]).toEqual([field, [17, 18], [17, 18, 19], [0, 1]])
+      }
+    }, 120_000)
+
+    test('what begins with this is found in whatever capitals, and by the index of the column', async () => {
+      const begins = [...'Zug-17 zug-17 ZUG-299 Zug-2999 Zug- zug Zug-30001 Z_g-17 Z%-17 %17 _ug-17 [Z]ug-17 Zug-1! !Zug-17 Züg-17'.split(' '), 'Zug-17 ', ' Zug-17']
+      const names = Array.from({ length: ROWS }, (_, at) => `zug-${at + 1}`)
+      const wrong: unknown[] = []
+      for (const begin of begins.filter((one) => !/%/.test(one) && !/_/.test(one))) {
+        const right = names.flatMap((one, at) => (one.startsWith(begin.toLowerCase()) ? [at + 1] : []))
+        const rows = await rowsOf(`short like ${quoted(`${begin}%`)} and row_no < 5000`)
+        // what is asked for has at most a thousand lines, and one more
+        if (String(rows) !== String(right.slice(0, 1001))) wrong.push([begin, rows.length, right.length])
+      }
+      // a sign that means something in a pattern is a letter here, when it stands in a word that somebody asks for
+      for (const begin of begins.filter((one) => /[%_]/.test(one))) { const rows = await rowsOf(`starts_with(short, ${quoted(begin)})`); if (rows.length !== 0) wrong.push([begin, rows.length, 0]) }
+      expect(wrong).toEqual([])
+      const index = columnIn(engine, engine === 'postgresql' || engine === 'oracle' ? 'begin_short' : 'by_short')
+      const written = write("short like 'zug-17%'")
+      expect(await wayOf(textOf(written), written.values, index)).toContain(index)
+    }, 60_000)
+
+    test('an amount that the company keeps in four bytes is the one that somebody wrote: shown, added up and looked for', async () => {
+      const lines = async (select: string) => { const written = write('row_no > 10000', undefined, null, select); return (await opened.connection.query(textOf(written), written.values)).map((line) => written.read(written.names.map((one) => { const cell = line[one]; return cell === null || cell === undefined ? null : String(cell) })).map(String)) }
+      expect((await lines('row_no, half')).map(([, half]) => Number(half))).toEqual(SHORT.map(Number))
+      const exact = SHORT.reduce((all, one) => all + BigInt(Math.round(Number(one) * 1e6)), 0n)
+      expect((await lines('sum(half) as all_of_them')).map(([all]) => BigInt(Math.round(Number(all) * 1e6)))).toEqual([exact])
+      const found: unknown[] = []
+      for (const one of SHORT) found.push([one, await rowsOf(`half = ${one} and row_no > 10000`), await rowsOf(`half >= ${one} and half <= ${one} and row_no > 10000`)])
+      expect(found).toEqual(SHORT.map((one, at) => [one, [10_001 + at], [10_001 + at]]))
+    }, 60_000)
+
+    test('and it comes from the index of the column', async () => {
+      const readWhole: unknown[] = []
+      for (const field of numbers) for (const condition of field === 'since' ? ['= 1917'] : ['= 17', '> 2990', 'in (17, 18)', 'between 17 and 19']) {
+        const [index, written] = [columnIn(engine, `by_${field}`), write(`${field} ${condition}`)]
+        const way = await wayOf(textOf(written), written.values, index)
+        // in PostgreSQL a sum of money is compared with a number only after it became one
+        if (way.includes(index) === (engine === 'postgresql' && field === 'tip')) readWhole.push([field, condition, way.slice(0, 400)])
+      }
+      expect(readWhole).toEqual([])
+    }, 60_000)
+
     // two letters can be one in an alphabet, and then "aA" is another word than "aa"
     test.skipIf(engine === 'postgresql' || engine === 'oracle')('capitals count for nothing in every order of letters of which we say so, whatever two signs of a keyboard stand beside each other', async () => {
       const isSqlServer = engine === 'sqlserver'
       const all = (await server.run(isSqlServer ? "select name, '' as letters from sys.fn_helpcollations()" : 'select collation_name as name, character_set_name as letters from information_schema.collations where character_set_name is not null')) as Array<{ name: string; letters: string }>
       const known = all.filter(({ name: order }) => (isSqlServer ? isAnyCaseOnSqlServer(order) : isAnyCaseInMysql(order)))
       expect(known.length).toBeGreaterThan(10)
-      const signs = [...'abcdefghijklmnopqrstuvwxyz019@._-'].map((sign) => `select '${sign}' as s`).join(' union all ')
+      const listed = (all: string) => [...all].map((sign) => `select '${sign}' as s`).join(' union all ')
+      const signs = listed('abcdefghijklmnopqrstuvwxyz019@._-')
       const wrong: unknown[] = []
       for (const { name: order, letters } of known) {
         const as = (...parts: string[]): string => (isSqlServer ? `(${parts.join(' + ')}) collate ${order}` : `convert(concat(${parts.join(', ')}) using ${letters}) collate ${order}`)
         const other = ['upper(a.s), b.s', 'a.s, upper(b.s)', 'upper(a.s), upper(b.s)'].map((form) => `${as('a.s', 'b.s')} <> ${as(...form.split(', '))}`)
-        const said = (await server.run(`select count(*) as n from (${signs}) a cross join (${signs}) b where ${other.join(' or ')}`)) as Array<{ n: number | string }>
-        if (Number(said[0]!.n) !== 0) wrong.push([order, said[0]!.n])
+        // what begins with a digit or a sign does so whatever comes behind it, and "ch" is no letter of its own then
+        const begins = `${as('a.s', 'b.s')} like ${as("case when a.s = '_' then '!_' else a.s end", "'%'")} escape '!'`
+        const count = (first: string, where: string): string => `(select count(*) from (${first}) a cross join (${signs}) b where ${where})`
+        const [said] = (await server.run(`select ${count(signs, other.join(' or '))} as differs, ${count(listed('019@._-/ '), `not (${begins})`)} as missed`)) as Array<Record<'differs' | 'missed', number | string>>
+        if (Number(said!.differs) + Number(said!.missed) !== 0) wrong.push([order, said])
       }
       expect(wrong).toEqual([])
-    }, 120_000)
+    }, 240_000)
 
     test('comes from the index of its column', async () => {
       const readWhole: unknown[] = []

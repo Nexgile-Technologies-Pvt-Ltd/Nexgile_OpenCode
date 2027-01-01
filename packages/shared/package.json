@@ -115,6 +115,7 @@
     "./databases/answer": "./src/databases/answer.ts",
     "./databases/answer-notes": "./src/databases/answer-notes.ts",
     "./databases/answer-words": "./src/databases/answer-words.ts",
+    "./databases/asked-in": "./src/databases/asked-in.ts",
     "./databases/asks-numbers": "./src/databases/asks-numbers.ts",
     "./databases/given-numbers": "./src/databases/given-numbers.ts",
     "./databases/missing": "./src/databases/missing.ts",
@@ -147,6 +148,8 @@
     "./sandbox/egress-proxy": "./src/sandbox/egress-proxy.ts",
     "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
     "./sandbox/script-launch": "./src/sandbox/script-launch.ts",
+    "./sandbox/agent-view": "./src/sandbox/agent-view.ts",
+    "./sandbox/own-files": "./src/sandbox/own-files.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/own-system": "./src/sandbox/own-system.ts",
@@ -658,10 +661,8 @@
     "shell-quote": "^1.8.3",
     "smol-toml": "1.9.1",
     "yaml": "^2.9.1",
-    "@earendil-works/pi-agent-core": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-codemode": "1.12.0",
-    "@earendil-works/pi-coding-agent": "1.12.0",
     "beautiful-mermaid": "*",
     "marked": "^17.0.6",
     "marked-cjk-friendly": "0.1.4",
@@ -673,6 +674,8 @@
     "zod": ">=4.0.0"
   },
   "devDependencies": {
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "@nexgile/agent-resources": "workspace:*",
     "@types/shell-quote": "^1.7.5"
   }

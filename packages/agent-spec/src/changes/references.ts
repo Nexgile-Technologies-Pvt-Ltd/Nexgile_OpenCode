@@ -92,8 +92,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     }
   },
   things(thing: Model['things'][string], add) {
-    for (const [name, { source, object }] of Object.entries(thing.in)) {
+    for (const [name, { source, object, match }] of Object.entries(thing.in)) {
       add('objects', object, ['in', name, 'object'])
+      add('matches', match, ['in', name, 'match'])
       add('connections', source, ['in', name, 'source'])
       if (source !== undefined) continue
       // the part has the name of its connection, so what names the part names the connection too. Its own name comes last: every other place is found by it
@@ -105,6 +106,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   words(word: Model['words'][string], add) {
     add('things', word.stands_for?.thing, ['stands_for', 'thing'])
     add('numbers', word.stands_for?.number, ['stands_for', 'number'])
+  },
+  matches(match: Model['matches'][string], add) {
+    for (const side of ['from', 'to'] as const) add('objects', match[side].object, [side, 'object'])
   },
   facts({ things, facts }: Model['facts'][string], add) {
     for (const [name, { kind }] of Object.entries(things)) add('objects', kind, ['things', name, 'kind'])

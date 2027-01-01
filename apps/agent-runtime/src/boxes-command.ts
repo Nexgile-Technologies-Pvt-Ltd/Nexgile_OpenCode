@@ -87,9 +87,9 @@ export const sourcesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOver
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
-export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'mayCall' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
   const { waitMs, sitesInside, unreachable, listen, key, oldKey } = settings
-  const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, authorities: network.authorities }) }
+  const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, mayCall: network.mayCall, authorities: network.authorities }) }
   const keeperOf = (its: Its & Pick<BoxesSettings, 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
     new BoxKeeper({ maker: makerOf(settings, its, runs, env), runs, clock: systemClock, limits: its.limits, most: its.most, warm: its.warm, waitMs, sites, places: unreachable, log })
   const keeper = keeperOf(settings, 'programs')

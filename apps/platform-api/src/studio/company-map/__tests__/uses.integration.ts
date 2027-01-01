@@ -63,7 +63,7 @@ describe('who uses an entry', () => {
     await t.change('number/turnover', { formula: 'sum(amount) * 2' })
     const { projects, more, map } = await t.projects(m.owner)
     expect([projects.map(({ project, copies, newer, may }) => [project.title, copies, newer, may]), more]).toEqual([
-      ['Key customers', 'Sales desk'].map((title) => [title, 2, { object: 0, thing: 0, link: 0, number: 1, word: 0 }, { take: true, give: true }]), 0,
+      ['Key customers', 'Sales desk'].map((title) => [title, 2, { object: 0, thing: 0, link: 0, number: 1, word: 0, match: 0 }, { take: true, give: true }]), 0,
     ])
     expect([map!.number, projects[0]!.copyOf!.number]).toEqual([5, 4])
 

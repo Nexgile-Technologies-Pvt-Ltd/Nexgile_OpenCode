@@ -14,7 +14,7 @@ import {
 import type { z } from 'zod'
 import { askerOf, type Viewer } from '../../company-map/access.ts'
 import { lookAtGiven, putGiven, type Looked, type SourceKeys } from '../../company-map/given.ts'
-import { asNodes, nameOf, namesIn } from '../../company-map/needs.ts'
+import { asNodes, matchesOf, nameOf, namesIn } from '../../company-map/needs.ts'
 import type { Decider, MapEnv } from '../../company-map/service.ts'
 import { facesOfKeys, pageOfSources } from '../../company-map/sources/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -33,6 +33,7 @@ function reachedFrom(entries: readonly db.ProjectEntry[], chosen: readonly Studi
   const all = new Map(entries.map((entry) => [nameOf(entry), entry]))
   const nodes = asNodes(entries.map(({ kind, id, content }) => ({ kind, content: { ...content, id, title: '' } })))
   const linksOf = linksOfNumbers(() => entries.map((entry) => ({ ...entry, content: { ...entry.content, id: entry.id, title: entry.title }, digest: '', approvedAt: '', area: null, sources: [], more: true, missing: [] })))
+  const matches = entries.flatMap(({ kind, id, title, content }) => (kind === 'match' ? [{ ...content, id, title }] : []))
   const reached = new Map<string, db.ProjectEntry>()
   for (const key of chosen) {
     const entry = all.get(nameOf(key))
@@ -40,7 +41,7 @@ function reachedFrom(entries: readonly db.ProjectEntry[], chosen: readonly Studi
     reached.set(nameOf(key), entry)
   }
   for (const { kind, id, title, content } of reached.values()) {
-    const names = [...namesIn(kind, { ...content, id, title }, nodes).map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
+    const names = [...[...namesIn(kind, { ...content, id, title }, nodes), ...(kind === 'thing' ? matchesOf({ ...content, id, title }, matches) : [])].map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
     for (const name of names) { const other = all.get(name); if (other && !reached.has(name)) reached.set(name, other) }
   }
   return [...reached.values()]

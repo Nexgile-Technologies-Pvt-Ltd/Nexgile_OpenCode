@@ -1,19 +1,17 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
-import { Blocks, Box, Calculator, CircleHelp, Eye, Gavel, GitCompareArrows, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, WholeWord, Zap, type LucideIcon } from 'lucide-react'
+import { CircleHelp, TriangleAlert, UserRoundCheck, UsersRound } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { ChangeLine } from './entry-changes'
-import { kindWord } from './entry-words'
-import type { MapItem, MapKind } from './map-entry'
+import { KIND_ICON, kindWord } from './entry-name'
+import type { MapItem } from './map-entry'
 import { useMapText } from './map-text'
 import { mapProblem } from './map-words'
 
 export { FILTER_FIELD as FIELD } from '../layout'
-
-export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord, match: GitCompareArrows }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const LINK = 'font-medium text-accent hover:text-foreground'

@@ -311,7 +311,7 @@ describe('what somebody asked', () => {
   const some = async (n: number, who: Person = w.P.editor) => {
     await w.w.t.admin`
       insert into company_map_asked (org_id, id, person_id, question, question_key, state, reasons, created_at, ended_at)
-      select ${w.A}, gen_random_uuid(), ${who.userId}, 'Question ' || n || ' about 100% of a_b', repeat('2', 64), 'none', '[]'::jsonb, ${new Date(w.w.clock.now - 3_600_000)}::timestamptz + n * interval '1 second', ${new Date(w.w.clock.now)} from generate_series(1, ${n}) n`
+      select ${w.A}, gen_random_uuid(), ${who.userId}, 'Question ' || n || ' about 100% of a_b', lpad(n::text, 64, '0'), 'none', '[]'::jsonb, ${new Date(w.w.clock.now - 3_600_000)}::timestamptz + n * interval '1 second', ${new Date(w.w.clock.now)} from generate_series(1, ${n}) n`
   }
   test('pages of it, the newest first, and a search that takes its words as they are', async () => {
     await some(120)
@@ -345,6 +345,33 @@ describe('what somebody asked', () => {
     await w.w.t.admin`update company_map_asked set created_at = ${new Date(w.w.clock.now - 91 * 86_400_000)} where person_id = ${colleague.userId}`
     await w.due()
     expect((await w.rows()).map(({ person_id }) => person_id)).toEqual([w.P.editor.userId, w.P.editor.userId])
+  })
+  test('the same words stand there once, with the last time, and go for each time that they were asked', async () => {
+    w.model.reset(first([count()], [count()], [count()], [count()], [count()]))
+    await w.app.call(w.P.editor, 'DELETE', w.at('/questions'))
+    const one = await w.ask(QUESTION)
+    const other = await w.ask('How many orders do we have?')
+    const after = await w.ask('And in Berlin?', { follows: one.id })
+    // typed in another way, and after another question
+    const last = await w.ask(`  ${QUESTION.toUpperCase().replace(/[?!.]+$/, '')} `)
+    const alone = await w.ask('And in Berlin?')
+    const mine = async (query = '') => (await w.list(w.P.editor, query)).items.map(({ id }) => id)
+    expect(await mine()).toEqual([alone.id, last.id, after.id, other.id])
+    // page by page too, and nothing stands on two of them
+    const [begin, seen] = [await w.list(w.P.editor, 'limit=2'), [] as string[]]
+    for (let page = begin; ; page = await w.list(w.P.editor, `limit=2&cursor=${encodeURIComponent(page.nextCursor!)}`)) {
+      seen.push(...page.items.map(({ id }) => id))
+      if (page.nextCursor === null) break
+    }
+    expect(seen).toEqual([alone.id, last.id, after.id, other.id])
+    // a colleague asks the same: each has their own, and one that is gone for somebody stays for the other
+    await w.ask(QUESTION, { who: colleague })
+    expect((await w.app.call(colleague, 'DELETE', w.at(`/questions/${last.id}`))).status).toBe(404)
+    expect((await w.app.call(w.P.editor, 'DELETE', w.at(`/questions/${last.id}`))).body).toEqual({ forgotten: 2 })
+    expect(await mine()).toEqual([alone.id, after.id, other.id])
+    expect((await w.app.call(w.P.editor, 'DELETE', w.at(`/questions/${one.id}`))).status).toBe(404)
+    expect((await w.list(colleague)).items).toHaveLength(1)
+    await w.app.call(colleague, 'DELETE', w.at('/questions'))
   })
   test('the question that another one went on from can go, and the other one stays', async () => {
     w.model.reset(first([count()], [count()]))

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { leftOutBy, readImageList, ROOT } from '../../../image-rules.ts'
 import { installInPostgres, markOf, SYSTEMS, tablesOf } from '../install.ts'
+import { englishByGerman, erpTables } from '../erp.ts'
 import { FRONT } from '../names.ts'
 import { FIXED_NUMBER } from '../numbers.ts'
 import { answersOf, readQuestions, readTraps, readUnanswerable } from '../questions.ts'
@@ -20,6 +21,21 @@ const fingerprint = (one: Company): Record<string, string> => Object.fromEntries
   return [system, hash.digest('hex').slice(0, 16)]
 }))
 
+test('each German name of the ERP has its English one, so that a list is the same in both languages', () => {
+  const names = englishByGerman(company)
+  const both = (table: string, code: string, name: string): void => {
+    const rows = erpTables(company).find((one) => one.name === table)!
+    const [at, by, language] = [name, code, 'SPRAS'].map((column) => rows.columns.findIndex((one) => one.name === column)) as [number, number, number]
+    const all: Array<Array<unknown>> = []
+    rows.rows((...row: unknown[]) => { all.push(row) }, 0, rows.pieces ?? 0)
+    const english = new Map(all.filter((row) => row[language] === 'E').map((row) => [row[by], row[at]]))
+    expect(english.size).toBeGreaterThan(5)
+    for (const row of all.filter((one) => one[language] === 'D')) expect([row[at], names.get(String(row[at]))]).toEqual([row[at], String(english.get(row[by]))])
+  }
+  both('MAKT', 'MATNR', 'MAKTX')
+  both('T023T', 'MATKL', 'WGBEZ')
+  expect(['Nord', 'Süd', 'Ost', 'West'].map((name) => names.get(name))).toEqual(['North', 'South', 'East', 'West'])
+})
 describe('the rows', () => {
   test('are the same on every machine, and others with another number', () => {
     const found = fingerprint(company)

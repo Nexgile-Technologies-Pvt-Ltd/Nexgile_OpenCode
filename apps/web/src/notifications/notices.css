@@ -95,6 +95,11 @@
   text-wrap: pretty !important;
 }
 
+/* Of more than three at once the oldest wait, and nobody sees them. The keyboard does not stop at them either. */
+[data-sonner-toast][data-visible="false"] {
+  visibility: hidden;
+}
+
 /* Sonner makes it 20 px wide. A finger needs 24 px (WCAG 2.5.8), above all beside the button of the page that lies next to it. */
 [data-sonner-toast] [data-close-button] {
   width: 24px !important;

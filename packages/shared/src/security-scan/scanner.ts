@@ -16,7 +16,7 @@
 import { isUtf8 } from 'buffer';
 import { createHash } from 'crypto';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'fs';
-import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'path';
+import { basename, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'path';
 import { asStringList, readPluginManifest, readPluginMarkdownFile, readPluginMcpServers, listPluginSourceFolders } from '../plugins/manifest.ts';
 import { loadPluginFolderHooks } from '../plugins/hooks.ts';
 import type { PluginMcpServerEntry } from '../plugins/types.ts';
@@ -31,6 +31,7 @@ import {
   type ScanVerdict,
   type SecurityScanReport,
 } from './types.ts';
+import { readProjectBytes } from '../agent/core/project-files.ts';
 
 export const SCANNER_VERSION = 1;
 
@@ -353,7 +354,7 @@ export function scanPackage(root: string, options: ScanOptions): SecurityScanRep
 
       let bytes: Buffer;
       try {
-        bytes = stat.size <= MAX_TEXT_BYTES ? readFileSync(path) : head(path);
+        bytes = stat.size <= MAX_TEXT_BYTES ? readProjectBytes(path) : head(path);
       } catch {
         continue;
       }

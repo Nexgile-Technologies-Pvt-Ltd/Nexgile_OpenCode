@@ -159,6 +159,19 @@ describe('what somebody does meanwhile', () => {
     expect(book.snapshot().size).toBe(0)
     expect(book.last).toBeNull()
   })
+  test('a line of their list stands for each time that its words were asked after the same question', async () => {
+    const asked = [['How many?', null], ['how  many', null], ['And in France?', 0], ['How much?', null]] as const
+    const { book, end } = bookOf(asked.map(([question]) => ({ body }) => response(line({ answer: answer(body.id, { question, follows: body.follows ?? null }) }))))
+    const ids: string[] = []
+    for (const [words, follows] of asked) {
+      ids.push(book.ask(words, { follows: follows === null ? null : ids[follows]! }))
+      await end(ids.at(-1)!)
+    }
+    expect(book.withTheWordsOf({ id: ids[1]!, question: 'How many?', follows: null })).toEqual([ids[1]!, ids[0]!])
+    expect(book.withTheWordsOf({ id: 'of another tab', question: 'HOW MANY', follows: null })).toEqual(['of another tab', ids[0]!, ids[1]!])
+    expect(book.withTheWordsOf({ id: 'alone', question: 'And in France?', follows: null })).toEqual(['alone'])
+    expect(book.withTheWordsOf({ id: 'after', question: 'And in France?', follows: { id: ids[0]! } })).toEqual(['after', ids[2]!])
+  })
   test('a follow-up goes on from the one before; the chain of both is what the page shows', async () => {
     const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), ({ body }) => response(line({ answer: answer(body.id, { question: 'And in France?', follows: body.follows ?? null }) }))])
     const one = book.ask('How many customers do we have?')

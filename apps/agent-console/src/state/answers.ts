@@ -3,6 +3,7 @@
  * the Runtime does not answer, with its age.
  */
 import { serverNow } from '@nexgile/ui/server-clock'
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import { ApiError, newsIn, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
@@ -63,7 +64,7 @@ export class Answers {
     /** Answers with what says that the page shows it now (`Voice.hold`). */
     private readonly comes: () => () => void = () => () => {},
     /** Only goes on, whatever becomes of the clock of the computer. */
-    private readonly ticks: () => number = () => performance.now(),
+    private readonly ticks: () => number = steadyNow,
   ) {}
 
   static key(id: RouteId, input: unknown): string {

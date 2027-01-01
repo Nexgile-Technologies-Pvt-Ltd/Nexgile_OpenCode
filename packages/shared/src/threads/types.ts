@@ -650,6 +650,8 @@ export const threadRecordSchema = z.object({
   asks: z.array(threadAskSchema).optional().catch(undefined),
   /** THR-22: **Allow for this thread** was chosen: its asks are approved until its chat stops. */
   allowAll: z.boolean().optional(),
+  /** It was chosen outside of the app, such as in a chat program: what is approved in the app only still asks (`isForTheAppOnly`). */
+  allowAllFrom: z.literal('outside').optional().catch(undefined),
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */

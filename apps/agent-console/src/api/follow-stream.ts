@@ -3,6 +3,7 @@
  * way holds a stream back or cuts it again and again, it asks about once a second instead. The conversations of employees and the window of
  * visitors (`../window`) follow in the same way.
  */
+import { onWake, steadyNow } from '@nexgile/ui/steady-clock'
 
 /** Of one event: those with a number come once, and in their order. */
 export type Numbered = { type: string; number?: number }
@@ -63,6 +64,8 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
     const end = new AbortController()
     const close = (): void => end.abort()
     signal.addEventListener('abort', close)
+    // A computer that has slept has a stream that is dead without a word. What it missed comes with the next one
+    const offWake = onWake(close)
     let isDead = false
     const giveUp = (): void => {
       isDead = true
@@ -83,6 +86,7 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
       if (source.means(error) !== 'cut') throw error
     } finally {
       clearTimeout(timer)
+      offWake()
       signal.removeEventListener('abort', close)
     }
     return hasCome && !isDead
@@ -94,21 +98,21 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
     let asksSince = 0
     const asks = (): void => {
       cuts = CUTS
-      asksSince = performance.now()
+      asksSince = steadyNow()
     }
     while (!signal.aborted) {
       try {
         if (cuts < CUTS) {
-          const began = performance.now()
+          const began = steadyNow()
           const comesThrough = await readStream()
-          cuts = performance.now() - began < shortMs ? cuts + 1 : 0
+          cuts = steadyNow() - began < shortMs ? cuts + 1 : 0
           if (!comesThrough || cuts === CUTS) asks()
         } else {
           const { events, last: now } = await source.ask(last, signal)
           take(events)
           last = Math.max(last, now)
           // one more try, and no three
-          if (performance.now() - asksSince > streamAgainMs) cuts = CUTS - 1
+          if (steadyNow() - asksSince > streamAgainMs) cuts = CUTS - 1
         }
         failures = 0
         await wait(cuts < CUTS ? againMs / 10 : askEveryMs, signal)

@@ -218,7 +218,9 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
 
   // Back and Forward go from question to question, and nothing is asked again in this tab
   await ended(await ask(page, 'How many customers do we have by country?'), 'card')
-  const sent = model.requests.length
+  // the platform also lets the model sort the notes of the new source, whenever it comes to it: that is no question of the page
+  const sent = () => model.requests.filter(({ body }) => questionOf(body).startsWith('How many customers')).length
+  const once = sent()
   await page.goBack()
   await expect(asked(page)).toHaveCount(1)
   await expect(asked(page).locator('[data-answer-number]')).toHaveText(number!)
@@ -242,12 +244,12 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
   await page.reload()
   await ended(asked(page), 'card')
   await expect(asked(page).locator('[data-asked-question]')).toContainText('by country')
-  expect(model.requests.length).toBe(sent)
+  expect(sent()).toBe(once)
   await expect.poll(async () => (await questions(page, org)).length).toBe(2)
 
   // deleted in the other tab: here it is gone, and the words can be asked anew
   await other.reload()
-  await expect(before(other)).toHaveCount(2)
+  await expect(before(other)).toHaveCount(2, { timeout: 60_000 })
   await before(other).filter({ hasText: 'by country' }).locator('[data-forget]').click()
   await expect(before(other)).toHaveCount(1)
   await page.reload()

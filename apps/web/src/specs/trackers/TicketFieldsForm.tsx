@@ -9,6 +9,7 @@ import { SPECS_LINK } from '../components/specs-styles'
 import { FILTER_FROM, fieldKey, onlyFor } from './ticket-fields-model'
 import type { TicketFieldsForm } from './use-ticket-fields'
 import { useTrackerWords } from './words'
+import { holdsWords } from '../../shell/find-words'
 import './ticket-fields.css'
 
 export interface TicketFieldsProps {
@@ -34,8 +35,7 @@ interface ControlProps {
 function Choices({ field, value, disabled, id, onSay }: ControlProps) {
   const { t } = useTrackerWords('')
   const [filter, setFilter] = useState('')
-  const wanted = filter.trim().toLowerCase()
-  const shown = field.options.filter(option => option.name.toLowerCase().includes(wanted))
+  const shown = field.options.filter(option => holdsWords(filter, option.name))
   return (
     <>
       {field.options.length >= FILTER_FROM && <input type="search" value={filter} disabled={disabled} onChange={event => setFilter(event.target.value)} placeholder={t('specs.trackers.fields.find')} aria-label={t('specs.trackers.fields.findIn', { name: field.name })} data-ticket-field-find="" />}

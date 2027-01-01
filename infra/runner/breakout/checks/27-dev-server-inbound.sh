@@ -22,7 +22,7 @@ console.log(JSON.stringify([
   { tool: "bash", input: { command: process.env.LOOK } },
 ]))')" || exit 2
 out="$(driver agent --tools "$steps")" || { stop_server; exit 2; }
-# From the runner, as uid 10001: the sandbox bases are its own /tmp/nxsbx-* folders
+# From the runner, as uid 10001: the sandbox bases are its own folders in /tmp/.nexgile-work
 outside="$(process 'find /tmp -path "*/inbound/*" -name in.sock -type s 2> /dev/null')"
 stop_server
 echo "$out" | cut -c1-300

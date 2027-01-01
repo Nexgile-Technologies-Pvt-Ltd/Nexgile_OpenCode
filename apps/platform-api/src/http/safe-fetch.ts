@@ -32,7 +32,8 @@
  */
 import { BlockList, isIP } from 'node:net'
 import type { OutgoingKind } from '@nexgile/platform-client'
-import { allowedInside, isClosed, proxyResolves } from '../modules/installation/gate.ts'
+import { allowedInside, isClosed, proxyResolves, tellHeldBack } from '../modules/installation/gate.ts'
+import { heldBack } from '../modules/installation/held-back.ts'
 import { addressesOfName, firstToConnect } from './name-addresses.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
@@ -47,7 +48,7 @@ export class SafeFetchError extends Error {
   constructor(
     readonly reason: SafeFetchReason,
     message: string,
-    /** The blocked range (`address_blocked`), the redirect status (`redirect`) or the kind (`closed`); never a token or a body. */
+    /** The blocked range (`address_blocked`), the redirect status (`redirect`), the kind (`closed`) or what the network here had against it (`network`); never a token or a body. */
     readonly detail?: string,
   ) {
     super(message)
@@ -390,7 +391,9 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions): Pr
     } catch (err) {
       if (timeout.aborted) throw timedOut()
       if (err instanceof SafeFetchError) throw err
-      throw new SafeFetchError('network', 'the host could not be reached')
+      const held = heldBack(err, url)
+      if (held) tellHeldBack(url.host, held.why)
+      throw new SafeFetchError('network', held?.words ?? 'the host could not be reached', held?.why)
     }
     if (res.status < 300 || res.status >= 400 || opts.answerRedirect) break
     await res.body?.cancel().catch(() => {})

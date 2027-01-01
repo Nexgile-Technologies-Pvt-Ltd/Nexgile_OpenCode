@@ -27,6 +27,8 @@ export interface ExportRow extends ChainRow {
   hash: string
   /** For the CSV `actor_name` column (current members only, see search.ts). */
   display_name: string | null
+  /** For the CSV `target_name` column: what the target was called then (named.ts). Null: it has no name for whoever asked. */
+  target_name: string | null
 }
 
 export function exportEventRecord(row: ExportRow): AuditPlatformEventRecord {
@@ -114,6 +116,8 @@ export const CSV_COLUMNS = [
   'details',
   'chain_seq',
   'chain_hash',
+  // At the end: programs may count the columns
+  'target_name',
 ] as const
 
 const csvLine = (cells: readonly unknown[], separator?: CsvSeparator): string => (separator ? csvLines([cells], separator) : `${cells.map(csvCell).join(',')}\n`)
@@ -152,6 +156,7 @@ export function csvEventLine(n: number, row: ExportRow, separator?: CsvSeparator
     details: JSON.stringify(guardFormulaStrings(sortKeysDeep(row.details ?? {}))),
     chain_seq: Number(row.seq_text),
     chain_hash: row.hash,
+    target_name: row.target_name,
   }
   return csvLine(CSV_COLUMNS.map((column) => cells[column]), separator)
 }

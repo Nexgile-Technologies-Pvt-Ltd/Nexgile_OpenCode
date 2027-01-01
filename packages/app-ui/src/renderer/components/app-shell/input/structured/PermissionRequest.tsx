@@ -5,7 +5,7 @@ import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
-import { approvalReason } from '@nexgile/shared/threads/approvals'
+import { approvalReason, valuesBeside } from '@nexgile/shared/threads/approvals'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import { permissionToolName } from '@nexgile/ui'
@@ -160,7 +160,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             <DecisionPreview>{writtenOut(request.command)}</DecisionPreview>
           )}
           {/* What the tool would be called with */}
-          {request.arguments && <PermissionArguments list={request.arguments} />}
+          <PermissionArguments list={valuesBeside(request.type, request.command, request.arguments)} />
           {request.change && <FileChangePreview change={request.change} />}
         </DecisionDetails>
       </DecisionBody>

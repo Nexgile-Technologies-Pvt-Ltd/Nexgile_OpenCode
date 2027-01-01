@@ -76,11 +76,12 @@ export async function watchById(tx: OrgTx, id: string, { lock = false } = {}): P
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = ${id} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ? { ...row } : null
 }
-/** Those of a person, the last one first. `after`: the last one of the page before. */
+/** Those of a person, the last one first: by when it was made, because its id is made up by the page. `after`: the last one of the page before. */
 export async function watchesOf(tx: OrgTx, personId: string, { numberId, after, limit }: { numberId?: string | undefined; after?: string | undefined; limit: number }): Promise<WatchRow[]> {
   const rows = await tx.named('company_map.watched_numbers')<WatchRow>`
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.person_id = ${personId} and (${numberId ?? null}::text is null or w.number_id = ${numberId ?? null})
-      and (${after ?? null}::uuid is null or w.id < ${after ?? null}::uuid) order by w.id desc limit ${limit}`
+      and (${after ?? null}::uuid is null or (w.created_at, w.id) < (select b.created_at, b.id from company_map_number_watches b where b.org_id = ${tx.orgId} and b.person_id = ${personId} and b.id = ${after ?? null}))
+    order by w.created_at desc, w.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 /** One after the other, so that nobody has more than the limit. */

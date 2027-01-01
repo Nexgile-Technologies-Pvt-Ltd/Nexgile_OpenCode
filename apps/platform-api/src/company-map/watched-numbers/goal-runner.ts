@@ -20,7 +20,7 @@ import { runnerPrincipal, runnerRoute } from '../../modules/runners/control-hand
 import { giveNumber, listNumbers, NoValue } from '../numbers/give.ts'
 import { isWatching, ownRowsIn, whyOf } from './clock.ts'
 import { goalMeasured, goalStands } from './goals.ts'
-import { type Hearing, hearingOf } from './hearing.ts'
+import { type Hearing, hearingOf, hearingsOf } from './hearing.ts'
 import * as store from './store.ts'
 
 type Routes = typeof ROUTES
@@ -34,8 +34,9 @@ const CHANGED = 'The number was changed in the company map while it was asked.'
 async function whoMayNot(env: DataEnv, tx: OrgTx, { workspaceId, projectId, numberId }: { workspaceId: string; projectId: string; numberId: string }, others: readonly string[]): Promise<string | null> {
   const [home] = await tx.named('company_map.goal_in_channel')<{ id: string }>`select id from cowork_chat_homes where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and project_id = ${projectId} limit 1`
   if (home) return IN_A_CHANNEL
+  const hearings = hearingsOf(env, tx, [numberId])
   for (const id of others) {
-    if (await hearingOf(env, tx, id, numberId)) continue
+    if ((await hearings(id))(numberId)) continue
     const [person] = await tx.named('company_map.goal_reader')<{ name: string }>`select left(coalesce(nullif(display_name, ''), primary_email::text), 200) as name from users where id = ${id}`
     return `${person?.name ?? 'Somebody'} can read this workstream and may not ask for the number. Its value is only there when everybody in the workspace may ask for it.`
   }

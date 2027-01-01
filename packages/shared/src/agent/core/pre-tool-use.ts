@@ -122,6 +122,7 @@ import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
 import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
+import { agentScriptCommand, agentScriptsRunApart, isTransformDataToolName } from '../../sandbox/script-launch.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
 import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
@@ -898,7 +899,8 @@ function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   if (isSaveInEditor(ctx.toolName)) return checkSaveInEditorCall(ctx);
-  const result = withHandedOver(askedByRules(ctx, runChecks(ctx)), ctx);
+  const own = withHandedOver(askedByRules(ctx, runChecks(ctx)), ctx);
+  const result = isTransformDataToolName(ctx.toolName) && !agentScriptsRunApart() ? checkScriptCall(ctx, own) : own;
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
@@ -1182,6 +1184,26 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
       return { type: 'allow' };
   }
 }
+
+/**
+ * `transform_data` where nothing keeps its script apart (`agentScriptsRunApart`): the script can do whatever the person can, so it is judged exactly as that
+ * Bash command, beside what holds for the tool itself (`own`).
+ */
+function checkScriptCall(ctx: PreToolUseInput, own: PreToolUseCheckResult): PreToolUseCheckResult {
+  if (own.type !== 'allow' && own.type !== 'modify' && own.type !== 'prompt') return own;
+  const command = agentScriptCommand(ctx.input);
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: SCRIPT_CALL } });
+  if (shell.type === 'block') return { ...shell, reason: `This computer has no sandbox for scripts, so transform_data counts as the command that it is. ${shell.reason}` };
+  if (shell.type !== 'prompt') return own;
+  return {
+    ...shell,
+    description: shell.alwaysAsk === 'rules' ? shell.description : `${SCRIPT_CALL}: ${command}`,
+    reason: shell.reason ?? 'This computer has no sandbox for scripts, so this one can do whatever you can.',
+    modifiedInput: undefined,
+  };
+}
+
+const SCRIPT_CALL = 'Run a script';
 
 /** `save_in_editor` (CLI-3) writes what the person typed into their file: judged exactly as an edit of that file, so that nothing is saved that may not be edited. */
 function checkSaveInEditorCall(ctx: PreToolUseInput): PreToolUseCheckResult {

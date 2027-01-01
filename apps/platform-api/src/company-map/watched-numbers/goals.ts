@@ -71,7 +71,7 @@ interface GoalRow extends Pick<NumberGoal, 'id' | 'workspaceId' | 'workstream' |
   meaning: string | null
 }
 
-/** The goals that this number is, in the workspaces in which this person may be. They may ask for it: whoever calls this has looked. */
+/** The goals that this number is, in the workspaces in which this person may be. Whoever calls this looks whether they may ask for it, before it gives them anything. */
 export async function goalsOfNumber(tx: OrgTx, userId: string, numberId: string, limit: number): Promise<NumberGoal[]> {
   const rows = await tx.named('company_map.goals_of_number')<GoalRow>`
     select g.id, g.workspace_id as "workspaceId", left(g.workstream, 300) as workstream, g.slug, g.way, g.target, g.until::text as until, g.unit, g.is_paused as "isPaused", g.days, g.first_value as first, g.value,

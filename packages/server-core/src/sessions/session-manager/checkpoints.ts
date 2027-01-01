@@ -15,7 +15,7 @@
  */
 
 import { existsSync } from '@nexgile/shared/utils/guarded-fs'
-import { mkdir, readFile, rename, rm, writeFile } from '@nexgile/shared/utils/guarded-fs-promises'
+import { mkdir, readFile, rename, rm } from '@nexgile/shared/utils/guarded-fs-promises'
 import { isAbsolute, join, relative } from 'path'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -55,7 +55,7 @@ import { findPiCutBeforePrompt } from './pi-session-cut'
 import type { ManagedSession } from './managed-session'
 import { assertPersonsPrompt } from '../persons-prompt'
 import type { SessionManager } from '../SessionManager'
-import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
+import { writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** Where a restore moves the Pi session files it forks from (inside the checkpoints folder, so it stays out of the Files panel). */
 const RESTORED_BACKEND_DIR = '.restored-backend'
@@ -306,8 +306,7 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
     // The dropped turns' checkpoints stay until the undo is let go of (an undo brings them back).
     await dropRestoreUndo(sessionPath)
     await mkdir(getCheckpointsRoot(sessionPath), { recursive: true })
-    mustNotLeadOut(restoreUndoPath(sessionPath))
-    await writeFile(restoreUndoPath(sessionPath), JSON.stringify(undo), 'utf8')
+    writeProjectFile(restoreUndoPath(sessionPath), JSON.stringify(undo))
   } else {
     await deleteCheckpointTurns(sessionPath, turnIds)
   }

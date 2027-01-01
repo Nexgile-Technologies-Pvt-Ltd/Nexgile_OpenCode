@@ -71,6 +71,8 @@ export interface AgentChatTurnPromptInput {
   contracts?: boolean
   /** DSI-4: `specs.terms` is on: the turn reads the project's list of terms, and proposes terms when it may write. */
   terms?: boolean
+  /** USE-5: `cloud.company_map` is on: `list_terms` reads the company map too. */
+  companyMap?: boolean
   /** SCP-5: `specs.quality_targets` is on: the turn reads the quality questions, and suggests the answers when it may write. */
   quality?: boolean
   /** SCP-1: `specs.demands` is on: the turn reads the source of a list of demands, and proposes what it asks for when it may write. */
@@ -114,7 +116,7 @@ export interface AgentChatTurnPromptInput {
 /** The turn's three prompts, each within `maxChars`. */
 export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
   const { base, messages, summary = null } = input
-  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, ...(input.oneQuestion ? { oneQuestion: true } : {}), testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, casesAvailable: input.cases === true, questionSetsAvailable: input.questionSets === true, openPointsAvailable: input.openPoints === true, outsideActionsAvailable: input.outsideActions === true, changeRequestsAvailable: input.changeRequests === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
+  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, ...(input.oneQuestion ? { oneQuestion: true } : {}), testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, mapAvailable: input.companyMap === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, casesAvailable: input.cases === true, questionSetsAvailable: input.questionSets === true, openPointsAvailable: input.openPoints === true, outsideActionsAvailable: input.outsideActions === true, changeRequestsAvailable: input.changeRequests === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {

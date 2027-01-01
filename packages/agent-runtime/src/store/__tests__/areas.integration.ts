@@ -233,6 +233,7 @@ const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
+const SEEN = { connection: 'ledgerly', package: 'refunds', kind: 'read', tool: 'get-invoice', shape: 'one' } as const
 const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null, account: { id: '1', name: 'Agents' }, granted: 'read', at }
 const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
 const CHECK = { connection: TESTED.connection, id: '01950000-0000-7000-8000-0000000c4ec0', app: 'todoist', of: 'theirs', what: 'changes' as const, lasts: false, by: PERSON, at, ...SEALED }
@@ -1226,6 +1227,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getPersonAccess: { call: (tx) => store.getPersonAccess(tx, ACCESS.connection, PERSON, { hold: true }), answer: null },
   changePersonAccess: { call: (tx) => store.changePersonAccess(tx, ACCESS.connection, PERSON, { end: 'over' }, at), answer: false },
   countPersonAccess: { call: (tx) => store.countPersonAccess(tx), answer: new Map() },
+  deleteOldAnswersSeen: { call: (tx) => store.deleteOldAnswersSeen(tx, new Date('2099-01-01T00:00:00Z')), answer: 0 },
+  endOtherShapes: { call: (tx) => store.endOtherShapes(tx, { ...SEEN, shape: 'another' }, new Date('2099-01-01T00:00:00Z')), answer: false },
+  lockAnswersSeen: { call: (tx) => store.lockAnswersSeen(tx, SEEN, at), answer: { fields: {}, works: null, told: null } },
+  putAnswersSeen: { call: (tx) => store.putAnswersSeen(tx, SEEN, { fields: {}, works: null, told: 'theirs' }, at), answer: undefined },
   noteConnectionUse: { call: (tx) => store.noteConnectionUse(tx, LOOK.connection, at), answer: undefined },
   listConnectionUses: { call: (tx) => store.listConnectionUses(tx), answer: new Map() },
   // connection-tests.ts
@@ -3248,6 +3253,8 @@ beforeAll(async () => {
     await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
     await store.putConnectionLook(tx, LOOK)
     await store.noteConnectionUse(tx, LOOK.connection, at)
+    await store.lockAnswersSeen(tx, SEEN, at)
+    await store.putAnswersSeen(tx, SEEN, { fields: { iban: { came: 3 } }, works: { came: 4 }, told: 'works' }, at)
     await store.putConnectionTest(tx, TESTED)
     await store.beginConnectionCheck(tx, CHECK)
     await store.takeConnectionCheck(tx, CHECK.connection, CHECKER.holder, { now: at, until: new Date('2029-01-01') })
@@ -3861,6 +3868,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
       expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
       expect(await store.listConnectionUses(tx)).toEqual(new Map([[LOOK.connection, at]]))
+      expect(await store.lockAnswersSeen(tx, SEEN, at)).toEqual({ fields: { iban: { came: 3 } }, works: { came: 4 }, told: 'works' })
       expect(await store.listConnectionTests(tx)).toEqual([{ connection: TESTED.connection, of: 'theirs', test: TESTED.test, by: null, at, goodAt: null, refusedSince: at }])
       expect(await store.countConnectionWaits(tx)).toEqual(new Map([[WANTED.connection, 1]]))
       // one is at work on the check of the connection, and the calls above reach it here

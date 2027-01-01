@@ -1,7 +1,6 @@
 /** What is not right yet in an entry, for people who write it in a form (CMP-4): a field without a value is missing, an entry that is not there is named, and the rest is a sentence of the format. */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { CompanyMapKind } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { fieldWord } from '../studio/form/labels'
 import { fieldLabel, placeInText } from '../studio/ontology/entry-words'
@@ -25,7 +24,7 @@ function placeWords(t: TFunction, kind: MapKind, content: Readonly<Record<string
     const [side, name] = inside
     return [place, ...(name === undefined ? [] : side === 'when' ? [lineWords(t, content.input, name)] : side === 'then' ? [lineWords(t, content.output, name)] : inside)].join(', ')
   }
-  const part = partOfKind(kind as CompanyMapKind)
+  const part = partOfKind(kind)
   const word = (path: readonly string[]) => (part === null || first === 'input' || first === 'output' ? path.at(-1)! : fieldWord(t, part, [...path]))
   return [fieldLabel(t, kind, first!), ...rest.flatMap((name, index) => (/^\d+$/.test(name) ? [] : [word([first!, ...rest.slice(0, index + 1)])]))].join(', ')
 }

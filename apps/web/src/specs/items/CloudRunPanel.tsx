@@ -208,7 +208,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [stopping, setStopping] = useState(false)
-  const [most, setMost] = useKeptMost('cloud-runs', RUNS_READ)
+  const [most, setMost] = useKeptMost('cloud-runs', RUNS_READ, '', true)
   const live = useRef(true)
   const { failed } = useLastWords()
   const order = useAnswerOrder()

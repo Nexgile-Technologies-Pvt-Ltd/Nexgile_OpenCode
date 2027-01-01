@@ -11,13 +11,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, labelWords } from '@nexgile/platform-client'
 import { isObject, lineOf, listOf, numberIdOf } from '../jira/fields.ts'
+import type { LabelsPutOn } from '../client.ts'
 import { personOf } from './store.ts'
-
-export interface LabelsPutOn {
-  /** The account as `tracker_people` has it; null: the tracker has to be asked. */
-  account: string | null
-  labels: string[]
-}
 
 const labelsNow = (account: string | null, before: readonly string[], after: readonly string[]): (LabelsPutOn & { account: string }) | null => {
   const had = new Set(before.map(labelWords))

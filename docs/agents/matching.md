@@ -131,6 +131,20 @@ The page shows how many were new, and how many pairs do not hold any more.
 
 A source that is away is asked again after 5, 10, 20, 40 and 60 minutes, until the morning. The pairs of the night before stay.
 
+## In a Runtime
+
+An agent in a [Runtime](runtime.md) has to count the same way as Cowork. So a package can have matches too (`ontology/matches/`, [the format](package-format.md#matches)), and a project of Studio [takes them from the company map](from-company-map.md) with the thing that they belong to. A question over several sources uses them where its area has the part `across`.
+
+The package holds the rule and never a pair, because a pair is two keys of customers, and a package goes to other people and into Git. So each question that needs a match reads both lists, with the identity of the agent and the rights of the person who asks, over the limits of both connections. The lists are compared in the closed process and forgotten. The two keys of each sure pair stay in the memory of the program for ten minutes, and count only for a question that has read the very same lists, letter by letter. So many people who ask at once wait for one comparison.
+
+- **Each list has up to 50,000 records.** With more of them the answer is the one that the numbers alone give, and it says so. There are no kept pairs in a Runtime.
+- **Who may not see one of the lists as a whole gets no pair**, and the answer says so. The same holds when the access to a source differs from person to person, when the source or its connection gives less than the whole list for one question, and when agents may not join by one of the fields that are compared (`agents_may`).
+- **When a source is away, or the machine has no memory left, there is no answer.** Without the pairs it would be another number than a minute before and a minute later.
+- **The record names the match and the two lists**, `m3` and `m4` beside the parts of the answer: which connection, how many records, how many bytes, how long. It holds no name, no address and no key.
+- **What people said about doubtful pairs in Cowork stays there.** An answer names two customers. So where people have decided many pairs, or taught the match another border, Cowork can count a few records that a Runtime leaves out. Whoever wants the same border in both writes it into the match (`sure`).
+
+It takes time: two lists of 10,000 and 12,000 records need about 5 seconds for the first question, and lists of 1,600 and 12,000 about 2. Every further question with the same lists needs none of it.
+
 ## When it finds nothing
 
 Everything that can be known before is asked before the first record is read: whether both lists are there, how many records they have, what the limits of the connection allow, and whether the machine has the memory. Each of these has a sentence that says what to do:

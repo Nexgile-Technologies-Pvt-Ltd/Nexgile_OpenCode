@@ -22,6 +22,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsProblem } from '../specs-errors'
 import { DEFAULTS, inOrder, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
 import { useFocusWhenFree } from './useRowForm'
+import { holdsWords } from '../../shell/find-words'
 import './knowledge-labels.css'
 
 const ICON_BUTTON = 'inline-flex size-7 items-center justify-center rounded-md border border-border disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -167,8 +168,8 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
   const focusAdd = useFocusWhenFree(busy, () => add.current)
   const labels = inOrder(list.labels)
   const hasSearch = labels.length >= LABEL_SEARCH_FROM
-  const wanted = hasSearch ? search.trim().toLowerCase() : ''
-  const shown = wanted ? labels.filter((l) => labelName(l.name, t).toLowerCase().includes(wanted) || (l.seenAs ?? '').toLowerCase().includes(wanted)) : labels
+  const wanted = hasSearch ? search.trim() : ''
+  const shown = labels.filter((l) => holdsWords(wanted, labelName(l.name, t), l.seenAs ?? ''))
   /** One change at a time: the next one starts from what the last one left. */
   const run = async (call: () => Promise<Saved>): Promise<Saved | null> => {
     if (busy) return null

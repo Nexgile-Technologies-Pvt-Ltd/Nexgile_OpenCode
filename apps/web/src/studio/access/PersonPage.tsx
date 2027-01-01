@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, type StudioPersonAccess, type StudioPersonProject, type StudioPersonProjects } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
@@ -111,6 +112,7 @@ function Card({ name, title, text, children }: { name: string; title: string; te
 }
 
 function About({ access: { person, groups, units, answersFor, onlyManagerOf, keys }, orgId, orgSlug, isMe }: { access: StudioPersonAccess; orgId: string; orgSlug: string; isMe: boolean }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const passesOn = useFlag(HANDOVER_FLAG, orgId)
   /** Each unit once: somebody can look after it by themselves and through a group. */

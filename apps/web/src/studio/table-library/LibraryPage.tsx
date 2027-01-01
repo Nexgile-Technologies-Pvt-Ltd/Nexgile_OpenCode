@@ -3,7 +3,7 @@
  * use, written once. A table comes out of a project, so nothing is made here. The list stands beside the table that is open. On a narrow page,
  * each of them has the page for itself.
  */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search, Table2 } from 'lucide-react'
@@ -71,7 +71,7 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
   const query = new URLSearchParams(useShellSearch())
-  const [search, waits] = [startOf(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
+  const [search, waits] = [startOfMaybe(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
   const isWide = useMedia(WIDE)
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.decisionTables.list', { params: { orgId } }, { signal }), [client, orgId]))
   /** While the list is read again, the one of before stays. */

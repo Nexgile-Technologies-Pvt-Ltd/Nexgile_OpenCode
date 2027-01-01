@@ -13,7 +13,6 @@
  */
 import { LINEAR_HOST } from './linear/host.ts'
 import { commentAnchorOf } from './linear/fields.ts'
-import type { LabelsPutOn } from './sync/labeled.ts'
 import type { TrackerCategory, TrackerChange, TrackerFieldKind, TrackerFieldRef, TrackerLevel, TrackerLink, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority } from '@nexgile/platform-client'
 
 export interface TrackerProjectRef {
@@ -154,6 +153,13 @@ export interface TicketQuery {
   size: number
   /** For a client with `outside`: the ids of those tickets that the copy has. They come with the last page, when they changed. */
   outside?: readonly string[]
+}
+
+/** Labels that a change put on a ticket, and whose account did it (sync/labeled.ts). Here, since a browser test reads this file's types, and none of the server comes with them. */
+export interface LabelsPutOn {
+  /** The account as `tracker_people` has it; null: the tracker has to be asked. */
+  account: string | null
+  labels: string[]
 }
 
 export interface TrackerClient {

@@ -15,11 +15,11 @@
  * All three files use `inclusion: always`.
  */
 
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { existsSync, mkdirSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, extname, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { getProjectSteeringDir } from '../nexgile-project/paths.ts';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 export const FOUNDATION_STEERING_DOCS = ['product', 'tech', 'structure'] as const;
 export type FoundationSteeringDoc = (typeof FOUNDATION_STEERING_DOCS)[number];
@@ -402,8 +402,7 @@ export function generateSteeringDocs(projectRoot: string, options: GenerateSteer
       skipped.push(path);
       continue;
     }
-    mustNotLeadOut(path);
-    writeFileSync(path, renderers[doc](analysis), 'utf-8');
+    writeProjectFile(path, renderers[doc](analysis));
     written.push(path);
   }
   return { steeringDir, written, skipped, analysis };

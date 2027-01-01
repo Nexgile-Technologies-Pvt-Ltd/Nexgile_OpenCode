@@ -2044,6 +2044,44 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 - **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
 - **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
 
+### MATCH_ELSEWHERE
+
+A part of a thing names a match that does not go from its object to the object of another part. None of its records would find its partner, so every number over this part would leave all of them out.
+
+`ontology/matches/callers-and-accounts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ from: { object: caller, changed: changed_on }
+-to: { object: branch }
+-compare:
+-  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
+-  - { as: name, from: [name], to: [name] }
++to: { object: account, changed: updated_on }
++compare:
++  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
++  - { as: name, from: [name], to: [company] }
+   - { as: town, from: [town], to: [town] }
+```
+
+- **The check says:** The match "callers-and-accounts" goes from "caller" to "branch", and not from "caller" to another part of "customer".
+- **Repair:** Name a match in line 7 of ontology/things/customer.yaml that goes from "caller" to the object of another part.
+
+### MATCH_NOT_USED
+
+**A warning.** No question can use the pairs of a match: it compares a field that may not join two tables, or the records of a list have no key of one field. To compare two lists by a name or a phone is a way to join them. Where nobody has allowed it, records without a number stay without a partner.
+
+`ontology/objects/caller.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: { type: integer, title: Number of the caller, description: A number of the support alone., agents_may: [show, join] }
+-name: { type: string, title: Name, agents_may: [show] }
++name: { type: string, title: Name, agents_may: [show, join] }
+ town: { type: string, title: Town, agents_may: [show, group, join] }
+```
+
+- **The check says:** "name" of "caller" is compared here, and the field does not say "join". No question gets a pair of this match.
+- **Repair:** Add "join" to "agents_may" of "name" in ontology/objects/caller.yaml, or take "name" out in line 8 of ontology/matches/callers-and-accounts.yaml.
+
 ### NO_FIRST_ROW
 
 Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it. Another row could count each time, and with it another month, another number of stars and another answer.

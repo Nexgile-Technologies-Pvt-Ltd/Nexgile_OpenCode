@@ -1,6 +1,7 @@
 /**
  * USE-10 (#2474): Ask, one line for everybody, without a workspace (docs/cloud/company-map-ask.md), on the local stack with a made-up company in its PostgreSQL and a scripted model.
  */
+import { type FakeTurn, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, inCountry, line, openAsk, questionOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
@@ -111,4 +112,40 @@ test('on Home a question for a number goes to Ask, and in the chat of Cowork its
   await expect(chat.locator('[data-answer-kept]')).toHaveCount(0)
   await ended(cards.first(), 'card')
   await expect(cards.first().locator('[data-answer-number]')).toHaveText(number!)
+})
+
+test('in the chat of Cowork what was asked last stays in sight when the answer above it comes later, and the same words again are counted again', async ({ page, org, scriptedModel }) => {
+  let go = () => {}
+  const held = new Promise<void>((done) => { go = done })
+  const says = answersWith([['by country', byCountry()], ['How many customers', counted()]])
+  const model = await scriptedModel((body, ...rest) => {
+    const turn = says(body, ...rest) as FakeTurn
+    return offeredToolName(body, /^ask_company_data$/) === undefined && questionOf(body).includes('by country') ? { ...turn, holdUntil: held } : turn
+  })
+  await useModel(org, model)
+  // about as low as the window of a small notebook: a chart above moves what is below it out of the window
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await page.goto(`/o/${org.slug}/agents/open`)
+  const chat = page.locator('[data-direct-chat]')
+  const cards = chat.locator('[data-asked-in-chat] [data-asked]')
+  const say = async (text: string) => { const box = chat.getByRole('textbox'); await box.fill(text, { timeout: 60_000 }); await box.press('Enter'); await expect(chat.locator('.home-chat-bubble').last()).toHaveText(text) }
+  await say('How many customers do we have by country?')
+  await expect(cards).toHaveCount(1)
+  await say('How many customers do we have?')
+  await expect(cards).toHaveCount(2)
+  await ended(cards.last(), 'card')
+  await expect(cards.first()).toHaveAttribute('data-asked-state', 'asking')
+  go()
+  await ended(cards.first(), 'card')
+  await expect(cards.last().locator('[data-answer-number]')).toBeInViewport()
+  await shot(page, 'chat-in-sight')
+
+  // no model is asked whether the card above is enough
+  const handedOver = () => model.requests.filter(({ body }) => offeredToolName(body, /^ask_company_data$/) !== undefined).length
+  const times = handedOver()
+  await say('How many customers do we have')
+  await expect(cards).toHaveCount(3)
+  await ended(cards.last(), 'card')
+  await expect(cards.last().locator('[data-answer-number]')).toBeInViewport()
+  expect(handedOver()).toBe(times)
 })

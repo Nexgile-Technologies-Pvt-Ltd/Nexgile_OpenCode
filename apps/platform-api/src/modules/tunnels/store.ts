@@ -59,8 +59,11 @@ export async function wantedState(db: Db, orgId: string, workspaceId: string): P
 /** With what somebody asked for a ticket: the sign-in of a program on one computer, or a token. It has to hold as long as the line is open. */
 export type SignIn = { grant: string; family: string } | { token: string }
 
-/** Whoever this sign-in belongs to, as they would come to a route now; null: it is over, or the person is not there any more. */
-export async function whoIsIt(db: Db, orgId: string, userId: string, by: SignIn, at: Date): Promise<Principal | null> {
+/**
+ * Whoever this sign-in belongs to, as they would come to a route now; null: it is over, or the person is not there any more. Without a `family` the sign-in of the
+ * program counts on any computer (modules/computers, whose app ends a share by itself when its person signs out there).
+ */
+export async function whoIsIt(db: Db, orgId: string, userId: string, by: SignIn | { grant: string; family?: undefined }, at: Date): Promise<Principal | null> {
   if ('grant' in by) {
     const [row] = await db.withUser(userId, (tx) => tx.named('tunnels.grant')<{ clientId: string; clientName: string; scopes: string[]; providerId: string | null; providerUntil: Date | null }>`
       select g.client_id as "clientId", c.client_name as "clientName", g.scopes, g.identity_provider_id as "providerId", g.identity_provider_until as "providerUntil"
@@ -68,9 +71,9 @@ export async function whoIsIt(db: Db, orgId: string, userId: string, by: SignIn,
       where g.id = ${by.grant} and g.user_id = ${userId} and g.revoked_at is null and c.disabled_at is null
         and u.disabled_at is null and u.suspended_at is null and u.deleted_at is null`, { name: 'tunnels.grant' })
     // who signs out on a computer ends this sign-in, and keeps what the app may do on the others
-    if (!row || !(await isFamilyAlive(db, by.grant, by.family, at))) return null
+    if (!row || (by.family !== undefined && !(await isFamilyAlive(db, by.grant, by.family, at)))) return null
     const { clientId, clientName, scopes, providerId, providerUntil } = row
-    return { kind: 'oauth', userId, clientId, clientName, grantId: by.grant, familyId: by.family, scopes, resource: '', expiresAt: 0, identityProviderId: providerUntil && providerUntil > at ? providerId : null }
+    return { kind: 'oauth', userId, clientId, clientName, grantId: by.grant, familyId: by.family ?? '', scopes, resource: '', expiresAt: 0, identityProviderId: providerUntil && providerUntil > at ? providerId : null }
   }
   const [row] = await db.withOrg(orgId, (tx) => tx.named('tunnels.token')<{ kind: 'personal' | 'service'; scopes: string[]; role: 'admin' | 'editor' | 'viewer' | null; isPersonThere: boolean }>`
     select t.kind, t.scopes, t.service_role as role, coalesce(u.disabled_at is null and u.suspended_at is null and u.deleted_at is null, false) as "isPersonThere"

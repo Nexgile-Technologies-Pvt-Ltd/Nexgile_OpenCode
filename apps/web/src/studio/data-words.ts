@@ -4,21 +4,11 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { i18n } from '@nexgile/shared/i18n'
 import { formatLanguageName } from '../format'
 import * as v from './changes/values'
 import type { Phrase, Speaker } from './changes/values'
 import type { Column } from './reshape/recipes'
 import { expressionWords, fixedCondition, type StepTitles } from './words'
-
-/**
- * A draft can hold any text where the format has a few words, and any field. A word that is none of ours stands for itself: asking for its
- * text would load every other string of the app and report a missing one.
- */
-export const speakerOf = (t: TFunction, titles: StepTitles): Speaker => ({
-  t: ((key: string, values?: Record<string, unknown>) => (i18n.exists(key, values) ? t(key, values) : key)) as unknown as TFunction,
-  titles,
-})
 
 type Fields = { [name: string]: Json | undefined }
 const fieldsOf = (value: Json | undefined): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})

@@ -34,6 +34,28 @@ valid: { from: 2027-01-01, until: null }
 ]
 const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
 
+/** The same in the package with a match (#2511). */
+const byName = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'client-by-name', at, changes })
+const MATCH = 'ontology/matches/callers-and-accounts.yaml'
+const BRANCH = `id: branch
+title: Branches
+description: The branches of our own company.
+table: branches
+key: [id]
+fields:
+  id: { type: integer, title: Number, agents_may: [show, join] }
+  name: { type: string, title: Name, agents_may: [show, join] }
+  town: { type: string, title: Town, agents_may: [show, group, join] }
+questions:
+  connection: crm
+  rows:
+    - { who: role:sales-head, all: true }
+state: approved
+source: { kind: database, ref: crm, place: branches }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+`
+
 export const MAP_EXAMPLES: readonly Example[] = [
   // a code of its own
   of('PART_ELSEWHERE', 'a-part-in-another-source', { file: CUSTOMER, path: 'in.erp.source' }, erp('erp: { source: support, object: kna1, key: kunnr, zeros: none }')),
@@ -42,6 +64,12 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('KEY_NOT_JOINED', 'a-key-that-may-not-join', { file: CUSTOMER, path: 'in.crm.key' }, swap('ontology/objects/account.yaml', 'agents_may: [show, join]', 'agents_may: [show]')),
   of('KEYS_NOT_ALIKE', 'a-new-number-that-is-a-day', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'zeros: none, moved_to: new_ref', 'moved_to: since'), swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: [show, join]')),
   of('KEY_NOT_JOINED', 'a-new-number-that-may-not-join', { file: CUSTOMER, path: 'in.support.moved_to' }, swap('ontology/objects/client.yaml', "twice.', agents_may: [show, join]", "twice.', agents_may: [show]")),
+  byName('MATCH_ELSEWHERE', 'a-match-of-other-objects', { file: CUSTOMER, path: 'in.support.match' }, swap(MATCH, 'to: { object: account, changed: updated_on }', 'to: { object: branch }'), swap(MATCH, 'to: [company]', 'to: [name]'), write('ontology/objects/branch.yaml', BRANCH)),
+  byName('MATCH_NOT_USED', 'a-name-that-may-not-join', { file: MATCH, path: 'compare[0].from[0]' }, swap('ontology/objects/caller.yaml', 'title: Name, agents_may: [show, join]', 'title: Name, agents_may: [show]')),
+  byName('MATCH_NOT_USED', 'a-list-with-a-key-of-two-fields', { file: MATCH, path: 'from.object' }, swap('ontology/objects/caller.yaml', 'key: [id]', 'key: [id, town]')),
+  byName('UNKNOWN_NAME', 'a-match-that-is-not-there', { file: CUSTOMER, path: 'in.support.match' }, swap(CUSTOMER, 'match: callers-and-accounts', 'match: callers-and-acounts')),
+  byName('UNKNOWN_NAME', 'a-match-with-a-list-that-is-not-there', { file: MATCH, path: 'from.object' }, swap(MATCH, 'from: { object: caller, changed: changed_on }', 'from: { object: callers }'), swap(CUSTOMER, ', match: callers-and-accounts', '')),
+  byName('UNKNOWN_OBJECT_FIELD', 'a-match-that-compares-no-field', { file: MATCH, path: 'compare[1].to[0]' }, swap(MATCH, 'from: [town], to: [town]', 'from: [town], to: [city]')),
   of('NO_FIRST_ROW', 'the-first-one-by-a-name', { file: CUSTOMER, path: 'in.support.first_by' }, swap(CUSTOMER, 'first_by: since', 'first_by: name')),
   of('NO_FIRST_ROW', 'the-first-one-by-a-day-that-nobody-may-use', { file: CUSTOMER, path: 'in.support.first_by' }, swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: never')),
   of('FIELD_TWO_KINDS', 'a-name-that-is-a-number', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', 'name: { type: string,', 'name: { type: integer,')),

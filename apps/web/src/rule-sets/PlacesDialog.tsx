@@ -20,6 +20,7 @@ import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
 import { useRequest } from './use-request'
 import { placeName, PLACE_WORDS, type Words } from './words'
+import { holdsWords } from '../shell/find-words'
 
 export const PLACE_ICONS: Record<RulePlace, LucideIcon> = { repository: GitBranch, group: Users, directory: Building2, workspace: Monitor, task: CalendarClock, automation: Bot, door: DoorOpen }
 /** Below this many a search is no help. */
@@ -138,7 +139,7 @@ function Give({ orgId, set, words, isPersonal, round, onGiven }: { orgId: string
   const isFull = chosen.length >= RULE_SET_LIMITS.give
   // A personal space has one person, so no groups
   const kinds = RULE_PLACES.filter((one) => !isPersonal || (one !== 'group' && one !== 'directory'))
-  const shown = kind === 'door' && asked ? answer?.found.filter((one) => placeName(one, words).toLowerCase().includes(asked.toLowerCase())) : answer?.found
+  const shown = kind === 'door' && asked ? answer?.found.filter((one) => holdsWords(asked, placeName(one, words))) : answer?.found
 
   const toggle = (one: RulePlaceCandidate) => {
     setProblem(null)

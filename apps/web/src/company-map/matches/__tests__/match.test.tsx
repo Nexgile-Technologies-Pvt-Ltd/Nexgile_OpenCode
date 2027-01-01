@@ -202,9 +202,14 @@ describe('the entry of a match beside the others of the map', () => {
     expect(rowsOf(t, 'match', { compare: 'everything' }).map(({ lines }) => lines)).toEqual([['everything']])
   })
 
-  test('a change of it is shown in whole lines', () => {
+  test('a change of it is said in whole sentences, and in whole lines as long as something is missing in it', () => {
     const after = { ...clients, compare: [clients.compare[0]!, { as: 'phone', from: ['tel'], to: ['phone'] }], look: '0.5' }
-    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after })).toEqual([
+    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after }).map((line) => (line.form === 'sentence' ? [line.risk, line.sentence.pieces.map(({ text }) => text).join('')] : line))).toEqual([
+      ['unclear', 'These fields are compared now: name: company with name; phone: tel with phone. Before: name: company with name; street: street and house_no with street.'],
+      ['neutral', 'A person now looks at a pair from 50% on.'],
+    ])
+    const open = (content: object) => ({ id: 'it', ...content, to: {} })
+    expect(changeLines(t, 'match', open(clients), open(after))).toEqual([
       { form: 'values', label: 'What is compared', before: 'name: company with name; street: street and house_no with street', after: 'name: company with name; phone: tel with phone' },
       { form: 'values', label: 'A person looks from', before: null, after: '0.5' },
     ])

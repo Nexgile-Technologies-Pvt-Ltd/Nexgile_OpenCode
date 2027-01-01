@@ -98,9 +98,9 @@ export function countsOf(facts: Iterable<FeatureFacts>): Record<FeatureFilter, n
 }
 
 /** The features that the title and the filters ask for. */
-export function hitsOf(nodes: readonly FeatureTreeNode[], facts: ReadonlyMap<string, FeatureFacts> | null, { filter, only, locale }: { filter: string; only: readonly FeatureFilter[]; locale: string }): FeatureTreeNode[] {
+export function hitsOf(nodes: readonly FeatureTreeNode[], facts: ReadonlyMap<string, FeatureFacts> | null, { filter, only }: { filter: string; only: readonly FeatureFilter[] }): FeatureTreeNode[] {
   return nodes.filter((n) => {
-    if (!titleMatches(n.title, filter, locale) && !lettersMatch(facts?.get(n.id)?.letters, filter)) return false
+    if (!titleMatches(n.title, filter) && !lettersMatch(facts?.get(n.id)?.letters, filter)) return false
     if (!facts || only.length === 0) return true
     const own = facts.get(n.id)
     return own !== undefined && passes(own, only)

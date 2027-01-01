@@ -36,6 +36,19 @@ describe('which mails it means', () => {
     expect(await w.out('read-mail', { mail: all[1].mail, withFiles: false })).toMatchObject({ subject: 'Second' })
   })
 
+  test('one that a program has written says so, and one of a customer that came through a group does not', async () => {
+    await comes('Away', { headers: { 'X-Auto-Response-Suppress': 'All', 'Auto-Submitted': 'auto-generated' } })
+    await comes('Through a group', { headers: { 'List-Id': '<support.fabrikam.test>', Precedence: 'list' } })
+    const found = async (version: string) => {
+      const answer = await w.connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version, since: new Date(w.now().getTime() - 10 * MINUTE), until: w.now(), chosen: {} })
+      if (!answer.ok) throw new Error(answer.message)
+      return answer.entries.map(({ output }) => [output.subject, output.isAutomatic]).sort()
+    }
+    expect(await found('2')).toEqual([['Away', true], ['Through a group', false]])
+    // a release that was made before this was known gets what it was tested with
+    expect((await found('1')).map(([, isAutomatic]) => isAutomatic)).toEqual([undefined, undefined])
+  })
+
   test('nothing new is no trouble, and a draft, a mail that was sent and one in another folder are none', async () => {
     expect(await entries()).toEqual([])
     await w.done('draft-mail', { to: [OTTO], subject: 'A draft', text: 'Hello' })
@@ -93,7 +106,7 @@ describe('which mails it means', () => {
     const { id } = await comes('Gone')
     await comes('There')
     w.onTheWay(async ([method, url], send) => {
-      if (method === 'GET' && url.searchParams.get('$select')?.endsWith(',body') && decodeURIComponent(url.pathname).includes('/messages/')) {
+      if (method === 'GET' && url.searchParams.get('$select')?.includes(',body') && decodeURIComponent(url.pathname).includes('/messages/')) {
         const answer = await send()
         const { subject } = (await answer.clone().json()) as { subject: string }
         return subject === 'Gone' ? Response.json({ error: { code: 'ErrorItemNotFound', message: 'The specified object was not found in the store.' } }, { status: 404 }) : answer

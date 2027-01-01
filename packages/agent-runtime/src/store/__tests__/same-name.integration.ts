@@ -93,6 +93,21 @@ const BARE: Readonly<Record<string, string>> = {
   'person-requests.ts': 'the name is looked for in what is kept',
 }
 
+test('a connection that knew ten people finds the names of 3,000 over their index too', async () => {
+  await only(...Array.from({ length: 10 }, (_, n) => ({ id: `first-${n}`, name: `First ${n}` })))
+  // the same connection all the time: it keeps the plan that it has made while hardly anybody was here
+  await owner`analyze people`
+  await owner`select count(shown_name(p)) from people p`
+  await owner`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) select 'many-' || n, ${IDP}, 'many-' || n, 'many-' || n || '@acme.test', 'Many ' || n, ${AT}, ${AT} from generate_series(1, 3000) n`
+  const read = async (): Promise<number> => Number(((await owner`select pg_stat_force_next_flush(), pg_stat_clear_snapshot(), seq_tup_read as n from pg_stat_user_tables where relname = 'people'`) as [{ n: string }])[0].n)
+  await read()
+  const before = await read()
+  expect(((await owner`select count(shown_name(p))::int as n from (select * from people where id like 'many-%' order by id limit 50) p`) as [{ n: number }])[0].n).toBe(50)
+  await read()
+  // once to find the fifty, and not once for each of them
+  expect((await read()) - before).toBeLessThanOrEqual(3_010)
+})
+
 test('no other query of the store gives the bare name of a person', async () => {
   const folder = new URL('..', import.meta.url).pathname
   const found = new Set<string>()

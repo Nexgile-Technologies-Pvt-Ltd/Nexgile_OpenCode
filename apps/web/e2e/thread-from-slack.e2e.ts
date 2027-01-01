@@ -6,6 +6,8 @@
  * mentions the bot below it, links their account, answers the question of the thread with a button, and gets the pull request. They go on in the app, which
  * Slack says above the next answer, and merge there, which the message of the end says from then on.
  *
+ * "Allow for this thread" that somebody pressed in Slack covers what Slack could have shown, and no push by force: that one waits for the app.
+ *
  * AUT-2 (#2349, docs/cloud/start-a-task.md): a task of the workspace listens to a channel. A message with a word starts it, and one that somebody marks with an
  * emoji. What each filter does, and who may not, is in `apps/platform-api/src/cowork/task-triggers/__tests__/chat-triggers.integration.ts`.
  */
@@ -141,6 +143,52 @@ test('a mistake with a picture in a channel: mentioned, asked, answered, pull re
   // what it said before stays there
   await slack.waitFor(CHANNEL, ts, 'It stands in the notes now.')
   await keep('state-merged')
+  expect((await slack.state()).problems).toEqual([])
+})
+
+test('"Allow for this thread" in a channel covers the next command, and never a push by force', async ({ page, org, requestGuard, fakeGithub, scriptedModel }, testInfo) => {
+  requestGuard.allow(MADE_UP_SLACK)
+  const commands = ['git reset --hard HEAD', 'git reset --hard HEAD~0', 'git push --force origin HEAD']
+  let answers: string[] = []
+  const model = await scriptedModel(plays((body, done) => {
+    answers = toolResultTexts(body)
+    return commands[done] ? bash(body, commands[done]) : report(body, 'Nothing was pushed by force.')
+  }))
+  await slack.reset()
+  await turnDoors(org, true)
+  await setChatPrograms(page.request, org, true)
+  const { installed } = await createReadyWorkspace(page, org, { fakeGithub, model })
+  await connectSlack(page, org)
+  await slack.does('channel', { name: CHANNEL, people: ['mia'] })
+  await slack.does('invite', { person: 'mia', channel: CHANNEL })
+  await page.goto(`/o/${org.slug}/settings/chat-programs`)
+  const row = page.getByRole('table', { name: words('rooms.title') }).getByRole('row').filter({ hasText: CHANNEL })
+  await row.locator('[data-chat-change]').click()
+  const form = page.getByRole('dialog')
+  await form.locator('[data-chat-repository]').selectOption({ label: installed.repositories[0]!.fullName })
+  await form.getByLabel(words('shows.code'), { exact: true }).check()
+  await form.locator('[data-chat-save]').click()
+  await expect(form).toHaveCount(0)
+
+  const { ts } = await slack.does('say', { person: 'mia', channel: CHANNEL, text: 'tidy up the branch' })
+  await slack.waitFor(CHANNEL, ts, 'Connect your account first')
+  await linkSlackAccount(page, 'mia', (await slack.under(CHANNEL, ts))[0]!.user)
+
+  const first = await slack.waitFor(CHANNEL, ts, commands[0]!)
+  await slack.press('mia', CHANNEL, first, 'Allow for this thread')
+  // the second command ran without a question, and the third waits where a button of Slack does not reach it
+  const last = await slack.waitFor(CHANNEL, ts, 'It asks for an approval that is given in the app only.')
+  expect(answers).toHaveLength(2)
+  for (const answer of answers) expect(answer).toContain('HEAD is now at')
+  expect(last.buttons.map((one) => one.words)).toEqual(['Open in Cowork'])
+
+  await page.goto(last.buttons[0]!.link!)
+  const ask = page.getByTestId('thread-ask').filter({ visible: true }).first()
+  await expect(ask).toContainText(commands[2]!, { timeout: 60_000 })
+  await shot(page, testInfo, 'waits-in-the-app')
+  await ask.getByTestId('thread-ask-deny').click()
+  await slack.waitFor(CHANNEL, ts, 'Nothing was pushed by force.')
+  expect(answers).toHaveLength(3)
   expect((await slack.state()).problems).toEqual([])
 })
 

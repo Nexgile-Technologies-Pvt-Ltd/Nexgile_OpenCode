@@ -6,6 +6,7 @@ import type { FlagKey, GoalChange, GoalLink, GoalLinkState, GoalRequirement, Goa
 import { goalId } from '@nexgile/spec-model/goals'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { holdsWords } from '../../shell/find-words'
 
 export const GOALS_FLAG = 'specs.goals' satisfies FlagKey
 
@@ -100,8 +101,7 @@ export const goalsToChoose = (goals: readonly SpecGoal[]): SpecGoal[] => goals.f
 
 /** Whether a goal has these words in it, or is called so: `GOAL-3`, `3`, `phone order`. */
 export function matchesGoal(goal: Pick<SpecGoal, 'number' | 'words'>, query: string): boolean {
-  const all = `${goalId(goal.number)} ${goal.words}`.toLowerCase()
-  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => all.includes(word))
+  return holdsWords(query, goalId(goal.number), goal.words)
 }
 
 /** The start of a long goal, for a place with little room. */

@@ -282,7 +282,7 @@ export async function namersOf(tx: OrgTx, open: OpenSources, table: MapTable, na
   return rows.map(({ kind, id, names: all }) => ({ key: { kind, id }, names: all }))
 }
 
-/** The links and the things that name one of these (`object/order`), and are not out. */
+/** The links and the things that name one of these (`object/order`), and are not out. A match that a part needs is named by its thing. */
 export async function entriesBeside(tx: OrgTx, names: readonly string[], open: OpenSources): Promise<MapRow[]> {
   if (names.length === 0) return []
   const rows = await tx.named('company_map.beside')<EntryRow>`

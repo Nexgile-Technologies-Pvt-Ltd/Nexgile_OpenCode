@@ -2,6 +2,7 @@
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { LookFor } from '@nexgile/ui/look-for'
 import { type ReactNode, useEffect, useId, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -65,6 +66,8 @@ const TONES: Record<WorkbenchAct['end'], Tone> = { done: 'good', failed: 'plain'
 function Act({ act: { number, act, at, by, does, on, end, code, says: said, output, reached, refused, packages, files: handed, approval, ms, isLeftOut }, area, run, files, times }: Place & { act: WorkbenchAct }) {
   const { t, language } = useTexts()
   const [isShown, setShown] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const isCommand = does === 'run' || does === 'start'
   const says = saysMore({ says: said })
   const fact = (name: string, value: ReactNode): ReactNode => <p className="wrap-anywhere"><span className="text-secondary">{name}</span> {value}</p>
@@ -82,7 +85,7 @@ function Act({ act: { number, act, at, by, does, on, end, code, says: said, outp
           {end !== 'done' && <span className="text-secondary">{end === 'failed' && code !== null ? t('workbenches.end.code', { code }) : t(`workbenches.end.${end}`)}</span>}
           <time dateTime={at} className="text-secondary tabular-nums">{times.time(at)}</time>
         </summary>
-        {isShown && (
+        {(isShown || isSearched) && (
           <div className="space-y-2 border-t border-subtle bg-sunken px-4 py-3 text-label">
             {isCommand && on && on.length > 80 && <Written title={t('runs.fact.command')} text={on} role="group" />}
             {says && <p className="break-words">{visible(says)}</p>}

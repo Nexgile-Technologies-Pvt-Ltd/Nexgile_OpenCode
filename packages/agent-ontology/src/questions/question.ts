@@ -121,10 +121,10 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       const value = `r.${sql.quoted(keys[source.key]!)}`
       const own = placed.get(source.key) ?? place(isNumber(key, column) ? sql.written(value) : value, keys[source.key]!)
       placed.set(source.key, own)
-      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart)
+      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart, sql.dayRead)
     }
     const { uses, read } = asks[at]!
-    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
+    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))

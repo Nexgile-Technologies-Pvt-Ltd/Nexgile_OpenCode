@@ -9,6 +9,7 @@ import { addPerson } from './callers.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, Talker, type Took, wordsOf } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(90_000)
 
@@ -163,7 +164,7 @@ describe('the summary', () => {
     const looks = (await areaEvents('conversation.read')).length
     const { body } = await rita.ask('GET', `${path}?number=1`)
     expect(body.text).toMatch(new RegExp(`Keep ${SECRET} with \\[card 1 [a-z]{5}\\]`))
-    expect(JSON.stringify(body)).not.toContain('4111')
+    expect(withoutIds(body)).not.toContain('4111')
     expect((await areaEvents('conversation.read')).slice(looks)).toMatchObject([{ actorId: rita.who.id, details: { conversation: first.conversation, person: tom.who.id, summary: 1 } }])
     expect((await rita.ask('GET', `${path}?number=9`)).body.error.reason).toBe('no_such_summary')
     expect((await rita.ask('GET', `/all-conversations/${crypto.randomUUID()}/summary`)).status).toBe(404)

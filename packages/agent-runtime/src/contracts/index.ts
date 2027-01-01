@@ -8,7 +8,7 @@
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
 export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
-export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
+export type { AppEntry, AppStartWanted, DoneThere, ThingHere, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
 export { type ConnectionTest, notAsked, notTested, type OldOne, type Said, saidNo, saidYes, TEST_QUESTIONS, type TestAsked, type TestQuestion, TestSheet, type TestStep, withOldOne } from './connection-test.ts'
 export { type AskedBoxes, BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, BROWSER, CODE_REFUSALS, COMPUTER, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal, type ServiceState, WORKBENCH } from './boxes.ts'

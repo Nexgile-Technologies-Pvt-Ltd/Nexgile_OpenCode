@@ -8,14 +8,16 @@ const isFirstHalf = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
 const isSecondHalf = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff
 
 /** The first `most` places of a text, or one fewer where a sign would be cut in half. */
-export function startOf(text: string, most: number): string
-export function startOf<T extends null | undefined>(text: string | T, most: number): string | T
-export function startOf(text: string | null | undefined, most: number): string | null | undefined {
-  if (text === null || text === undefined || text.length <= most) return text
+export function startOf(text: string, most: number): string {
+  if (text.length <= most) return text
   if (most <= 0) return ''
   const end = Math.floor(most)
   return text.slice(0, isFirstHalf(text.charCodeAt(end - 1)) && isSecondHalf(text.charCodeAt(end)) ? end - 1 : end)
 }
+
+/** The same for a text that can be missing. `startOf` refuses one that is not there, as `slice` does: what a system left out must not pass for a text. */
+export const startOfMaybe = <T extends string | null | undefined>(text: T, most: number): string | Extract<T, null | undefined> =>
+  (typeof text === 'string' ? startOf(text, most) : text) as string | Extract<T, null | undefined>
 
 /** The last `most` places of a text, or one fewer where a sign would be cut in half. */
 export function endOf(text: string, most: number): string {

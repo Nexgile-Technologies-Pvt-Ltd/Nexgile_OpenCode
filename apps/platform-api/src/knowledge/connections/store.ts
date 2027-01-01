@@ -12,6 +12,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { isQuiet, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
+import { syncSoon } from '../sync.ts'
 import { toolJson, toolRows, type ToolRow } from '../systems/store.ts'
 import { validityOn } from '../validity/switch.ts'
 import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
@@ -277,8 +278,8 @@ export async function storeOwnerColumn(tx: OrgTx, id: string, column: string | n
 
 /** Each source that is copied lists everything again: a listing only names what changed. */
 async function listAgain(tx: OrgTx, connectionId: string, at: Date): Promise<void> {
-  await tx.named('knowledge.connections.list_again')`
-    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  const rows = await tx.named('knowledge.connections.list_again')<{ id: string }>`select id from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id`
+  for (const { id } of rows) await syncSoon(tx, id, at, { all: true })
 }
 
 /** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */

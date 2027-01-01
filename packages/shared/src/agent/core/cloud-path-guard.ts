@@ -11,8 +11,8 @@
  *
  * The deny list: `/proc`, `/sys`, `/run/nexgile`, `/run/nexgile-bootstrap`, the volume's identity and lease files
  * (`<data>/.nexgile-volume.json`, `<data>/.lease`), the config folder's top-level `*.json` and `*.jsonl` files and
- * its `credentials.enc*` files, its `browser/` folder (RUN-06's profiles), and the Claude CLI's
- * `<home>/.claude/.credentials.json`. The session's own folders and thread worktrees in the config folder stay
+ * its `credentials.enc*` files, its `browser/` folder (RUN-06's profiles), the Claude CLI's
+ * `<home>/.claude/.credentials.json`, and what the runner's processes keep in `/tmp` for one chat (`sandbox/work-folders.ts`). The session's own folders and thread worktrees in the config folder stay
  * readable. The desktop never sets the forced mode, so its file tools are unchanged.
  *
  * A session that is kept apart (`setSessionKeptApart`: an answer of the Specs agent, whose workspace works for a whole
@@ -20,7 +20,9 @@
  * there are other people's chats. The files that `call_llm`, `spawn_session` and `send_agent_message` attach go by the
  * same list as those of the file tools, for every session.
  *
- * This is a guard, not a boundary: the agent process is not in bubblewrap, and the container is the boundary (D2).
+ * It answers before the tool opens the file, and a command can put a link there in between. What a tool gets then is held by two more things (#2305): Pi's file
+ * tools go by the file that they have open (`project-files.ts`), and the Claude program, and whatever searches, starts without a view of these places
+ * (`sandbox/agent-view.ts`). The container is the boundary to everybody else (D2).
  */
 
 import { readdirSync } from 'node:fs';
@@ -30,6 +32,7 @@ import { resolveConfigDir } from '../../config/paths.ts';
 import { engineTempRoot } from '../../sandbox/engine-output.ts';
 import { ORG_PLUGINS_DIR } from '../../plugins/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
+import { WORK_FOLDERS } from '../../sandbox/work-folders.ts';
 import { realPlace } from '../../utils/file-place.ts';
 import { isSessionKeptApart } from '../session-scoped-tool-callback-registry.ts';
 import { filesHandedOver, placesOf } from './handed-over.ts';
@@ -73,6 +76,8 @@ export function cloudDenyList(folders: CloudDenyFolders): CloudDenyEntry[] {
     { path: join(resolve(folders.homeDir), '.claude', '.credentials.json'), pathClass: 'home', kind: 'file' },
     // Of each chat alone (CTL-8); `cloudFileToolRefusal` lets the chat's own through
     { path: engineTempRoot(), pathClass: 'run', kind: 'tree' },
+    // The `/tmp` of each chat's commands, and what an agent's process loads (#2305)
+    { path: WORK_FOLDERS, pathClass: 'run', kind: 'tree' },
   ];
 }
 
@@ -113,7 +118,8 @@ function inside(path: string, root: string): boolean {
 function isConfigTopFile(path: string, configDir: string): boolean {
   if (dirname(path) !== configDir) return false;
   const name = basename(path);
-  return name.endsWith('.json') || name.endsWith('.jsonl') || name.startsWith('credentials.enc');
+  // With what is made of them: `config.json.bak-<date>`, and the file that takes the place of one while it is written
+  return /\.jsonl?(\.|$)/.test(name) || name.startsWith('credentials.enc');
 }
 
 function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass | null {
@@ -229,6 +235,19 @@ export interface CloudPathGuardContext {
   homeDir?: string;
 }
 
+/** What is closed to the file tools of one session: the list in force, without what the engine keeps for this chat, and with the other chats for one that is kept apart. */
+export function closedToFileTools(ctx: Omit<CloudPathGuardContext, 'cwd'>, ownTemp = true): CloudDenyEntry[] {
+  const temp = engineTempRoot();
+  const own = ownTemp && ctx.sessionId ? join(temp, ctx.sessionId) : null;
+  const list = getCloudDenyList(ctx.env ?? process.env)
+    .map(entry => (own && entry.path === temp ? { ...entry, except: [own, realPlace(own)] } : entry));
+  if (isSessionKeptApart(ctx.sessionId)) {
+    const config = list.find(entry => entry.kind === 'config-top')?.path ?? resolveConfigDir(ctx.env ?? process.env);
+    list.push(keptApartDenyEntry(config, ctx.sessionPath));
+  }
+  return list;
+}
+
 type Observer = (refusal: CloudPathRefusal & { sessionId?: string }) => void;
 let observer: Observer | null = null;
 
@@ -248,15 +267,8 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
     const attached = tool ? null : filesHandedOver(toolName, input);
     if (!tool && !attached) return null;
     const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
-    const temp = engineTempRoot();
-    const ownTemp = ctx.sessionId ? join(temp, ctx.sessionId) : null;
-    const list = getCloudDenyList(ctx.env ?? process.env)
-      .map(entry => (ownTemp && tool && entry.path === temp ? { ...entry, except: [ownTemp, realPlace(ownTemp)] } : entry));
+    const list = closedToFileTools(ctx, !!tool);
     if (attached) list.push(engineChats(home));
-    if (isSessionKeptApart(ctx.sessionId)) {
-      const config = list.find(entry => entry.kind === 'config-top')?.path ?? resolveConfigDir(ctx.env ?? process.env);
-      list.push(keptApartDenyEntry(config, ctx.sessionPath));
-    }
     const raw = (tool ? input[tool.field] : undefined) ?? input.path ?? input.file_path ?? input.notebook_path;
     const given = typeof raw === 'string' && raw.trim() ? resolve(ctx.cwd, expandHome(raw.trim(), home)) : null;
     let pathClass: CloudPathClass | null = null;

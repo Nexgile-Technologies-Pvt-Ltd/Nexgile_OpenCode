@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type ApprovalPolicy } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ChangeWords } from '../contracts/ContractChanges'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -107,7 +108,7 @@ export function ContractsToApprove({ contracts, states, policy, reasons, touched
 function Changes({ asks, asked, given, touched, busy, onGiven }: { asks: readonly ReasonAsk[]; asked: boolean; given: Readonly<Record<string, string>>; touched: boolean; busy: boolean; onGiven(given: Readonly<Record<string, string>>): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [shown, setShown] = useState(ASKS_SHOWN)
+  const [shown, setShown] = useMoreLines(ASKS_SHOWN)
   const listed = asked ? asks : asks.filter((ask) => ask.change !== null)
   if (listed.length === 0) return null
   const missing = new Set(asked ? missingReasons(asks, given).map((ask) => ask.id) : [])

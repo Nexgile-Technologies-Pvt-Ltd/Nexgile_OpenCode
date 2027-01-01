@@ -3,7 +3,7 @@
  * somebody else, sees each skill that stands there, and takes several in with one press. They wait for a second person. Below stands what is newer where
  * the skills of the library come from, and which addresses the organisation allows.
  */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, CircleCheck } from 'lucide-react'
@@ -156,7 +156,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
   const id = useId()
   const search = useShellSearch()
   // the address of the page keeps the link: a reload, or a sign-in in between, brings it back
-  const [address, setAddress] = useState(() => startOf(new URLSearchParams(search).get('address'), STUDIO_SKILL_SOURCE_LIMITS.address) ?? '')
+  const [address, setAddress] = useState(() => startOfMaybe(new URLSearchParams(search).get('address'), STUDIO_SKILL_SOURCE_LIMITS.address) ?? '')
   const [isMissing, setMissing] = useState(false)
   const [seen, setSeen] = useState<Seen | null>(null)
   const [choices, setChoices] = useState<Choices>(new Map())

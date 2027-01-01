@@ -339,9 +339,10 @@ function cutLine(line: Line): Line[] {
   if (line.text.length <= LONGEST_BLOCK) return [line]
   const parts: Line[] = []
   for (let from = 0; from < line.text.length; ) {
-    const piece = line.text.slice(from, from + LONGEST_BLOCK)
-    const last = piece.length < LONGEST_BLOCK ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
-    const length = last > LONGEST_BLOCK / 2 || piece.length < LONGEST_BLOCK ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
+    const piece = startOf(line.text.slice(from, from + LONGEST_BLOCK + 1), LONGEST_BLOCK)
+    const isLast = from + piece.length === line.text.length
+    const last = isLast ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
+    const length = last > LONGEST_BLOCK / 2 || isLast ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
     parts.push({ from: line.from + from, to: line.from + from + length, text: line.text.slice(from, from + length) })
     from += length
   }

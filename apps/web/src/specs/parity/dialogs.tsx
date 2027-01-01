@@ -25,6 +25,7 @@ import { insideParityPlan } from '../inside'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
 import { ALONE, describedBy, Field, useAction } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
@@ -336,8 +337,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
   }, [ruleLists.value])
   const list = rule ? (ruleLists.value ?? kept) : (side.value?.nodes.map((n) => ({ id: n.id, name: n.title, text: null, indent: n.level - 1 })) ?? null)
   const choices = { value: list, problem: side.problem ?? ruleLists.problem }
-  const words = q.trim().toLowerCase()
-  const shown = (list ?? []).filter((c) => words === '' || chosen.has(c.id) || `${c.name} ${c.text ?? ''}`.toLowerCase().includes(words))
+  const shown = (list ?? []).filter((c) => chosen.has(c.id) || holdsWords(q, c.name, c.text ?? ''))
   const others = rule && side.value ? side.value.nodes.filter((n) => !from.includes(n)) : []
   const titles = documentsApart(side.value?.nodes ?? [])
   const tooMany = chosen.size > PARITY_LIMITS.pairsPerItem

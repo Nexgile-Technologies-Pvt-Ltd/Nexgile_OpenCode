@@ -2865,6 +2865,39 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "means": {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          "names": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "was": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "isGone": {
+                                  "type": "boolean",
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -3370,6 +3403,39 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "means": {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          "names": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "was": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "isGone": {
+                                  "type": "boolean",
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -5449,6 +5515,132 @@
                     "waits",
                     "isStopped",
                     "since"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/audit-events/things": {
+      "get": {
+        "operationId": "audit.things",
+        "security": [
+          {
+            "bearerAuth": [
+              "audit:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "audit:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "type": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "named": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              "was": {
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              "isGone": {
+                                "type": "boolean",
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "lastAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "named",
+                          "lastAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ],
                   "additionalProperties": false
                 }
@@ -25749,6 +25941,16 @@
               "default": "",
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
             }
           },
           {
@@ -60746,7 +60948,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -60761,6 +60963,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -62249,7 +62454,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -62264,6 +62469,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -66189,7 +66397,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -66204,6 +66412,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -68270,7 +68481,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -68285,6 +68496,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -74234,7 +74448,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -74249,6 +74463,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -76003,7 +76220,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -76018,6 +76235,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -77702,7 +77922,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -77717,6 +77937,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -79618,7 +79841,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -79633,6 +79856,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -138274,7 +138500,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -138289,6 +138515,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -139787,7 +140016,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -139802,6 +140031,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -143488,7 +143720,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -143503,6 +143735,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -144937,7 +145172,7 @@
                           },
                           "readingReport": {
                             "minItems": 1,
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -144952,6 +145187,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -160708,7 +160946,7 @@
                                   },
                                   "readingReport": {
                                     "minItems": 1,
-                                    "maxItems": 30,
+                                    "maxItems": 50,
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -160723,6 +160961,9 @@
                                             "struck_text",
                                             "open_changes",
                                             "comments",
+                                            "form_answers",
+                                            "signatures",
+                                            "put_on_top",
                                             "hidden_sheets",
                                             "hidden_cells",
                                             "hidden_slides",
@@ -207012,6 +207253,7 @@
                                     "object",
                                     "thing",
                                     "word",
+                                    "match",
                                     "variant"
                                   ]
                                 },
@@ -229627,6 +229869,7 @@
                 "object",
                 "thing",
                 "word",
+                "match",
                 "variant"
               ]
             }
@@ -229727,6 +229970,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -229882,6 +230126,7 @@
                                   "object",
                                   "thing",
                                   "word",
+                                  "match",
                                   "variant"
                                 ]
                               },
@@ -230027,6 +230272,7 @@
                                   "object",
                                   "thing",
                                   "word",
+                                  "match",
                                   "variant"
                                 ]
                               },
@@ -230244,6 +230490,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -230351,6 +230598,7 @@
                             "object",
                             "thing",
                             "word",
+                            "match",
                             "variant"
                           ]
                         },
@@ -230956,6 +231204,7 @@
                                       "object",
                                       "thing",
                                       "word",
+                                      "match",
                                       "variant"
                                     ]
                                   },
@@ -231232,6 +231481,7 @@
                                 "object",
                                 "thing",
                                 "word",
+                                "match",
                                 "variant"
                               ]
                             },
@@ -231482,6 +231732,7 @@
                                       "object",
                                       "thing",
                                       "word",
+                                      "match",
                                       "variant"
                                     ]
                                   },
@@ -231816,6 +232067,7 @@
                                       "object",
                                       "thing",
                                       "word",
+                                      "match",
                                       "variant"
                                     ]
                                   },
@@ -232039,6 +232291,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -232181,7 +232434,8 @@
                             "read",
                             "object",
                             "thing",
-                            "word"
+                            "word",
+                            "match"
                           ]
                         },
                         "content": {
@@ -232414,6 +232668,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -232581,7 +232836,8 @@
                             "read",
                             "object",
                             "thing",
-                            "word"
+                            "word",
+                            "match"
                           ]
                         },
                         "content": {
@@ -232793,6 +233049,7 @@
                 "object",
                 "thing",
                 "word",
+                "match",
                 "variant"
               ]
             },
@@ -232830,6 +233087,7 @@
                         "object",
                         "thing",
                         "word",
+                        "match",
                         "variant"
                       ]
                     },
@@ -233039,6 +233297,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -234100,6 +234359,7 @@
                 "object",
                 "thing",
                 "word",
+                "match",
                 "variant"
               ]
             },
@@ -235085,6 +235345,7 @@
                               "object",
                               "thing",
                               "word",
+                              "match",
                               "variant"
                             ]
                           },
@@ -275456,6 +275717,7 @@
                                       "object",
                                       "thing",
                                       "word",
+                                      "match",
                                       "variant"
                                     ]
                                   },
@@ -275523,6 +275785,7 @@
                                     "object",
                                     "thing",
                                     "word",
+                                    "match",
                                     "variant"
                                   ]
                                 },

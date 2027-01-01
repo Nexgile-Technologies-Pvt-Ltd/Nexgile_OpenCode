@@ -14,6 +14,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { callersProblem, currentOf, routesToChoose, type CallersProblem } from './model'
 import { MeanwhileNotice } from './MeanwhileNotice'
 import { AREA, FAULT, FIELD, HINT, LABEL } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const L = API_CALLER_LIMITS
 /** Routes to choose from, drawn at once: a large API has more, and the search finds them. */
@@ -73,8 +74,7 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
   const missing = { name: name.trim() === '', contact: contact.trim() === '' }
   const tooMany = chosen.length > L.routesPerCaller
   const known = routesToChoose(caller?.routes ?? [], routes)
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean)
-  const matching = known.filter((route) => words.every((word) => route.toLowerCase().includes(word)))
+  const matching = known.filter((route) => holdsWords(find, route))
   const shown = matching.slice(0, CHOICES)
 
   async function save() {

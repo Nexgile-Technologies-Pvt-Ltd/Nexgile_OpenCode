@@ -11,7 +11,7 @@ import type { PlatformConfig } from '../../../config.ts'
 import { safeFetch } from '../../../http/safe-fetch.ts'
 import { createLogger } from '../../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../../../specs/store.ts'
-import { allowedInside, fetchOut, isClosed, leave, setAllowedInside, setClosed } from '../gate.ts'
+import { allowedInside, fetchOut, isClosed, leave, onHeldBack, setAllowedInside, setClosed } from '../gate.ts'
 import { Installation } from '../installation.ts'
 import { NO_INSTALLATION } from '../settings.ts'
 import type { NamedVersion } from '../versions.ts'
@@ -131,6 +131,27 @@ describe('what may go out', () => {
     } finally {
       await inside.stop()
       setAllowedInside({})
+    }
+  })
+
+  test('what the proxy or the certificates of the company hold back stands in the log, each host once in ten minutes', async () => {
+    const { config, db, auditSink } = w.app().deps
+    const said: string[] = []
+    const logger = { warn: (_words: string, about: { event?: string; host?: string; why?: string }) => void (about.event === 'installation_call_held_back' && said.push(`${about.host} ${about.why}`)), info: () => {}, error: () => {} } as never
+    let at = 1_000_000
+    const watched = new Installation({ config: { ...config, singleOrg: true }, db, auditSink, logger, now: () => at })
+    const refused = () => safeFetch('https://git.nowhere.test/api', { out: 'git_host', resolve: async () => ['93.184.216.34'], fetch: async () => { throw Object.assign(new Error('Proxy refused to open a tunnel: 403 Forbidden'), { code: 'ERR_PROXY_TUNNEL' }) } }).catch(() => null)
+    await watched.start()
+    try {
+      for (let times = 0; times < 3; times++) await refused()
+      expect(said).toEqual(['git.nowhere.test proxy_refused'])
+      at += 10 * 60_000
+      await refused()
+      expect(said).toHaveLength(2)
+    } finally {
+      await watched.stop()
+      setAllowedInside({})
+      onHeldBack(() => {})
     }
   })
 

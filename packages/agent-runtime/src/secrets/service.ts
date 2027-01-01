@@ -1,4 +1,5 @@
 /** What the key services have in common: one call with a limit of time and size, and what its end means. */
+import { whyBroken } from '../http/broken.ts'
 import type { Fetch } from '../http/index.ts'
 import { SecretUnreadable, MOST_BYTES } from './unreadable.ts'
 
@@ -46,7 +47,9 @@ export async function ask(fetch: Fetch, service: string, url: string, init: Requ
   } catch (error) {
     if (error instanceof SecretUnreadable) throw error
     signal?.throwIfAborted()
-    throw limit.aborted ? away(`did not answer within ${ASK_WITHIN_MS / 1000} seconds`) : away(`cannot be reached (${codeOf(error)})`)
+    if (limit.aborted) throw away(`did not answer within ${ASK_WITHIN_MS / 1000} seconds`)
+    const { message } = whyBroken(error, service.replace(/^The /, 'the '))
+    throw new SecretUnreadable('away', message.charAt(0).toUpperCase() + message.slice(1))
   }
   if (status >= 500 || status === 408 || status === 412 || status === 429 || status === 472 || status === 473) throw away(`has a problem (HTTP ${status})`)
   if (status >= 300 && status < 400) throw new SecretUnreadable('not_allowed', `${service} sends the question to another address (HTTP ${status}). Write the right address into the settings.`)

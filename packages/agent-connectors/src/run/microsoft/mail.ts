@@ -32,6 +32,8 @@ export interface Mail {
   parentFolderId?: string
   body?: { contentType?: string; content?: string }
   attachments?: Attached[]
+  /** Only when it is asked for. */
+  internetMessageHeaders?: Array<{ name: string; value: string }> | null
 }
 export interface Attached { '@odata.type'?: string; id: string; name?: string | null; contentType?: string | null; size?: number; isInline?: boolean }
 export interface Folder { id: string; displayName: string; parentFolderId?: string; childFolderCount?: number; totalItemCount?: number; unreadItemCount?: number }

@@ -240,7 +240,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'link' | 'number' | 'thing' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: 'object' | 'link' | 'number' | 'thing' | 'match' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -300,7 +300,7 @@ export class PreparedRelease {
       connection,
       own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),
-      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things' } as const)[kind]][name] ?? null)),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things', match: 'matches' } as const)[kind]][name] ?? null)),
       operation: operationFor(connection, read.call as Read['call'] & JsonObject),
       person: ofPersonIn(read),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],

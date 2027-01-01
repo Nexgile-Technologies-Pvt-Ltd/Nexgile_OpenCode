@@ -5,6 +5,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { HelpdeskWorld } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -69,7 +70,7 @@ test('a critical rule stops an answer, a high one asks a person, and what keeps 
   // both rules in one question to the model, and nothing that is hidden
   expect(world.heard).toHaveLength(3)
   expect(readRulesQuestion(world.heard[0]!.asked[0]!).rules).toEqual(['Promises a return', 'Discounts, large ones'])
-  expect(JSON.stringify(world.heard)).not.toContain('3704')
+  expect(withoutIds(world.heard)).not.toContain('3704')
   // the yes of a person counts for this text and no other one
   const yes = await ask({ text: 'For you it is 40 percent off.', yes: { ticket: asked.body.ask.ticket, by: 'Mia' } })
   expect(yes.body.result).toBe('go_on')

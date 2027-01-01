@@ -44,7 +44,8 @@ for (const [id, { thing, formula, unit }] of Object.entries(MORE)) {
 }
 const read = readPackage(files)
 if (!read.ok) throw new Error(read.problems.map(({ message }) => message).join('\n'))
-const map: PackageModel = read.package.model
+// the sums that are made by hand know no pairs: what the two matches find is tested in both-worlds.integration.ts
+const map: PackageModel = { ...read.package.model, matches: {} }
 const reach = new Reach(map)
 
 const DAYS = ['year', 'quarter', 'month', 'week', 'day'] as const

@@ -80,7 +80,8 @@ export function personToolRefusal(sessionId: string, call: PersonCall): string |
   return (call.source === undefined ? undefined : refusedTo(sessionId, 'sources')) ?? (merges(call) ? refusedTo(sessionId, 'merge') : undefined);
 }
 
-const merges = (call: PersonCall): boolean => call.source !== undefined
+/** Whether it merges a change, has it merged later by itself, or brings one into the main branch. */
+export const merges = (call: PersonCall): boolean => call.source !== undefined
   ? toolMerges(call.tool ?? '', call.input ?? {}) || toolWritesToMain(call.tool ?? '', call.input ?? {}, host?.mainBranches?.())
   : typeof call.command === 'string' && mergesChange(call.command, host?.mainBranches?.() ?? []);
 
@@ -133,9 +134,11 @@ const WRITES = /^(?:-X|--request=|--method=)?(?:POST|PUT|PATCH|DELETE)$/i;
 /** Options that send something: `gh`, `glab` and `curl` then change something, without a method. */
 const SENDS = /^(?:-f|-F|-d|--field|--raw-field|--form|--input|--data(?:-\w+)?|--json|--post-data|--body-data)(?:=|$)|^-[fFd]./;
 
+const writesThroughApi = (args: readonly string[]): boolean => args.some((arg) => API_BRANCH.test(arg)) && args.some((arg) => WRITES.test(arg) || SENDS.test(arg));
+
 function writesToBranch(words: readonly string[], branches: readonly string[]): boolean {
   const args = withPlainAddresses(words);
-  if (!args.some((arg) => API_BRANCH.test(arg)) || !args.some((arg) => WRITES.test(arg) || SENDS.test(arg))) return false;
+  if (!writesThroughApi(args)) return false;
   const sent = args.join('\n');
   const named = branches.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   return new RegExp(String.raw`\bgit/refs/heads/(?:${named})(?=$|[\s?])|["']?\b(?:branch|branchName|ref|name)["']?\s*[:=]\s*["']?(?:refs/heads/)?(?:${named})(?=$|["'\s,&}])`, 'm').test(sent)
@@ -155,11 +158,28 @@ export function toolMerges(tool: string, input: Record<string, unknown>): boolea
 
 /** One that puts files into a repository without Git, such as `push_files`. */
 const FILE_TOOL = /(?:push|create|update|delete|put|write)[_.-]?(?:(?:or|and)[_.-]?update[_.-]?)?(?:files?|commits?)(?:$|[_.-])/i;
+/** The branch that it names; '' when it names a repository and no branch, which is then the main one; null for a tool that is about other files. */
+function branchOfFileTool(tool: string, input: Record<string, unknown>): string | null {
+  if (!FILE_TOOL.test(tool)) return null;
+  const branch = ['branch', 'branchName', 'branch_name', 'ref'].map((key) => input[key]).find((given) => typeof given === 'string' && given !== '');
+  if (typeof branch === 'string') return branch.replace(/^refs\/heads\//, '');
+  return Object.keys(input).some((key) => /^(?:repo(?:sitory)?|project)(?:[_-]?(?:id|name|slug|path))?$/i.test(key)) ? '' : null;
+}
+const asksGitApi = (input: Record<string, unknown>): string[] | null => (typeof input.path === 'string' && typeof input.method === 'string' ? [input.path, input.method, JSON.stringify(input)] : null);
+
 /** Whether a tool of a connected source changes the main branch without Git. */
 export function toolWritesToMain(tool: string, input: Record<string, unknown>, mainBranches: readonly string[] = []): boolean {
   const branches = ['main', 'master', ...mainBranches];
-  if (typeof input.path === 'string' && typeof input.method === 'string' && writesToBranch([input.path, input.method, JSON.stringify(input)], branches)) return true;
-  return FILE_TOOL.test(tool) && ['branch', 'branchName', 'branch_name', 'ref'].some((key) => typeof input[key] === 'string' && branches.includes(input[key].replace(/^refs\/heads\//, '')));
+  const asked = asksGitApi(input);
+  if (asked && writesToBranch(asked, branches)) return true;
+  const branch = branchOfFileTool(tool, input);
+  return branch !== null && (branch === '' || branches.includes(branch));
+}
+
+/** Whether a tool of a connected source brings commits to a Git server without Git, to any branch. */
+export function toolWritesCommits(tool: string, input: Record<string, unknown>): boolean {
+  const asked = asksGitApi(input);
+  return (asked !== null && writesThroughApi(withPlainAddresses(asked))) || branchOfFileTool(tool, input) !== null;
 }
 
 /** The simple commands of a line, with the name of each program and its words. */
@@ -190,13 +210,17 @@ export function mergesRequest({ name, args }: { name: string; args: readonly str
 /** Whether a command line merges a pull request at the Git server: `mergesChange` without what goes to the main branch directly. */
 export const mergesPullRequest = (command: string): boolean => mayMerge(command) && commandsOf(command).some((one) => mergesRequest(one, command));
 
+const asksApiOf = ({ name, args }: { name: string; args: readonly string[] }): boolean => WEB.has(name) || ((name === 'gh' || name === 'glab') && args.includes('api'));
+/** Whether a command line brings commits to a Git server through its API, to any branch. */
+export const writesCommits = (command: string): boolean => mayMerge(command) && commandsOf(command).some((one) => asksApiOf(one) && writesThroughApi(withPlainAddresses(one.args)));
+
 /** Whether a command line brings a change into the main branch at the Git server. */
 export function mergesChange(command: string, mainBranches: readonly string[] = []): boolean {
   if (!mayMerge(command)) return false;
   const branches = ['main', 'master', ...mainBranches];
   return commandsOf(command).some((one) => mergesRequest(one, command)
     || (one.name === 'git' && pushesTo(one.args, new Set(branches)))
-    || ((WEB.has(one.name) || ((one.name === 'gh' || one.name === 'glab') && one.args.includes('api'))) && writesToBranch(one.args, branches)));
+    || (asksApiOf(one) && writesToBranch(one.args, branches)));
 }
 
 /** A tool of a Git server's source that approves a change, such as `approve_merge_request`. */

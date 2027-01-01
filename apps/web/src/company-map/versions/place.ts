@@ -22,6 +22,15 @@ function momentOf(value: string | null): string | null {
   const time = Date.parse(value)
   return Number.isNaN(time) ? null : new Date(time).toISOString()
 }
+
+/** The day of a moment, by the clock of whoever looks at it. */
+export const dayOf = (at: Date): string => [String(at.getFullYear()).padStart(4, '0'), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-')
+/** The place in which stands what counted at the end of this day. Null: not a whole day yet, as while somebody types the year, or one that is still to come. */
+export function placeOfDay(day: string, now: Date): Pick<VersionsPlace, 'to'> | null {
+  const end = new Date(`${day}T23:59:59.999`)
+  if (Number.isNaN(end.getTime()) || end.getFullYear() < 2000 || day > dayOf(now)) return null
+  return { to: day === dayOf(now) ? null : end.toISOString() }
+}
 const ENTRY = new RegExp(`^(?:${COMPANY_MAP_KINDS.join('|')})/[^/,\\s]{1,64}$`)
 
 export function versionsPlaceOf(search: string): VersionsPlace {

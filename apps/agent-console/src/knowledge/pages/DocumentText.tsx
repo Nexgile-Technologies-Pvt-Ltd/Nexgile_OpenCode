@@ -1,6 +1,7 @@
 /** The text of a document in its parts, as an agent gets it: each with the page or the chapter where it stands, and its tables as tables. */
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { endOf, startOf } from '@nexgile/agent-spec/cut'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { changedWords } from '@nexgile/agent-spec/words'
 import { OutsideText } from '../../inbox/pages/Values.tsx'
@@ -22,7 +23,7 @@ interface PartOfText {
 export function DocumentText({ texts, type, part = null, below }: { texts: readonly PartOfText[]; type: string; part?: number | null; below?(number: number): ReactNode }) {
   const all = useTexts()
   const { t } = all
-  const [most, setMost] = useState(Math.max(FIRST_PARTS, part ?? 0))
+  const [most, setMost] = useMoreLines(Math.max(FIRST_PARTS, part ?? 0))
   const marked = useRef<HTMLLIElement>(null)
   useLayoutEffect(() => {
     marked.current?.focus({ preventScroll: true })

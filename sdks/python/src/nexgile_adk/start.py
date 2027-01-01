@@ -70,16 +70,19 @@ def _trigger(
     at_once: int | None,
     per_hour: int | None,
     again: TryAgain | None = None,
+    about: Condition[Given] | None = None,
+    in_a_row: int | None = None,
     /,
     **more: object,
 ) -> Trigger:
-    limit = written(at_once=at_once, per_hour=per_hour) or None
+    limit = written(at_once=at_once, per_hour=per_hour, in_a_row=in_a_row) or None
     return Trigger(
         written(
             id=checked_id(id, "a start"),
             title=title,
             kind=kind,
             case_key=maybe_expression(case_key, Given()),
+            about=maybe_expression(about, Given()),
             limit=limit,
             try_again=None if again is None else again.value,
             **more,
@@ -106,10 +109,21 @@ def manual(
 
 
 def api(
-    id: str, *, title: str | None = None, case_key: Condition[Given] | None = None, at_once: int | None = None, per_hour: int | None = None
+    id: str,
+    *,
+    title: str | None = None,
+    case_key: Condition[Given] | None = None,
+    about: Condition[Given] | None = None,
+    at_once: int | None = None,
+    per_hour: int | None = None,
+    in_a_row: int | None = None,
 ) -> Trigger:
-    """Another program starts it."""
-    return _trigger(id, "api", title, case_key, at_once, per_hour)
+    """Another program starts it.
+
+    ``about`` says what a start is about, such as the number of the order: ``about=lambda c: c.input.order``. With it the Runtime sees when a run
+    begins because of the work of the run before. After ``in_a_row`` of them, 20 when nothing is written, the next one waits until a person has looked.
+    """
+    return _trigger(id, "api", title, case_key, at_once, per_hour, None, about, in_a_row)
 
 
 def event(
@@ -118,12 +132,17 @@ def event(
     *,
     title: str | None = None,
     case_key: Condition[Given] | None = None,
+    about: Condition[Given] | None = None,
     at_once: int | None = None,
     per_hour: int | None = None,
+    in_a_row: int | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
-    """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key."""
-    return _trigger(id, "event", title, case_key, at_once, per_hour, try_again, proof=proof)
+    """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key.
+
+    ``about`` and ``in_a_row`` are as for `api`.
+    """
+    return _trigger(id, "event", title, case_key, at_once, per_hour, try_again, about, in_a_row, proof=proof)
 
 
 def app(
@@ -136,8 +155,10 @@ def app(
     with_: Mapping[str, Value] | None = None,
     input: Mapping[str, Value] | Callable[[Answered], Mapping[str, Value]] | None = None,
     case_key: Condition[Given] | None = None,
+    about: Condition[Given] | None = None,
     at_once: int | None = None,
     per_hour: int | None = None,
+    in_a_row: int | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
     """Something that has happened at a ready system starts it: ``start.app("task-done", to_do, "task-finished", "1")``.
@@ -145,6 +166,8 @@ def app(
     The catalogue says which starts a system has, what can be chosen with ``with_`` (fixed values, such as only this project), and what is known of
     what has happened. A field of the input that has the same name there goes in by itself. ``input`` holds the others:
     ``input=lambda c: {"name": c.output.title}``.
+
+    The connection says by itself what it is about. ``about`` says more, and ``in_a_row`` is as for `api`.
     """
     given = None if input is None else value_with(input, Answered())
     return _trigger(
@@ -155,6 +178,8 @@ def app(
         at_once,
         per_hour,
         try_again,
+        about,
+        in_a_row,
         connection=connection.id,
         start=start,
         version=version,

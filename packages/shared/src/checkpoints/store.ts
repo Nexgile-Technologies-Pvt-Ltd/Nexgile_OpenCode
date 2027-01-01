@@ -17,9 +17,9 @@
  */
 
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { mustNotLeadOut, readProjectFile } from '../agent/core/project-files.ts'
+import { makeProjectFolder, readProjectFile, removeProjectFile, replaceProjectFile, writeProjectFile } from '../agent/core/project-files.ts'
 
 export const CHECKPOINTS_DIR = 'checkpoints'
 export const CHECKPOINT_MANIFEST_FILE = 'manifest.json'
@@ -135,11 +135,9 @@ function withSessionLock<T>(sessionPath: string, fn: () => Promise<T>): Promise<
   return run
 }
 
-async function writeFileAtomic(path: string, data: string | Buffer): Promise<void> {
-  await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
-  await writeFile(tmp, data)
-  await rename(tmp, path)
+function writeFileAtomic(path: string, data: string | Buffer): void {
+  makeProjectFolder(dirname(path))
+  replaceProjectFile(path, data)
 }
 
 function isEnoent(error: unknown): boolean {
@@ -171,7 +169,7 @@ export async function readCheckpointManifest(sessionPath: string, turnId: string
 }
 
 async function saveManifest(sessionPath: string, manifest: CheckpointManifest): Promise<void> {
-  await writeFileAtomic(manifestPath(sessionPath, manifest.turnId), JSON.stringify(manifest, null, 2))
+  writeFileAtomic(manifestPath(sessionPath, manifest.turnId), JSON.stringify(manifest, null, 2))
 }
 
 function newManifest(turnId: string): CheckpointManifest {
@@ -237,7 +235,7 @@ export function captureFileBeforeEdit(
         try {
           const content = await readProjectFile(absPath)
           const blob = `${manifest.files.length}.bin`
-          await writeFileAtomic(join(turnDir(sessionPath, turnId), 'blobs', blob), content)
+          writeFileAtomic(join(turnDir(sessionPath, turnId), 'blobs', blob), content)
           entry.blob = blob
           entry.size = content.length
           entry.sha256 = sha256(content)
@@ -257,7 +255,7 @@ export function captureFileBeforeEdit(
 async function fingerprint(path: string, maxBytes = MAX_CHECKPOINT_FILE_BYTES): Promise<string | undefined> {
   try {
     const stat = await lstat(path)
-    return stat.isFile() && stat.size <= maxBytes ? sha256(await readFile(path)) : undefined
+    return stat.isFile() && stat.size <= maxBytes ? sha256(await readProjectFile(path)) : undefined
   } catch (error) {
     return isEnoent(error) ? 'absent' : undefined
   }
@@ -386,7 +384,7 @@ export async function applyCheckpointRestore(sessionPath: string, plan: Checkpoi
       if (item.action === 'skip') {
         result.skipped.push(item.path)
       } else if (item.action === 'delete') {
-        await rm(item.path, { force: true })
+        removeProjectFile(item.path)
         result.deleted.push(item.path)
       } else if (item.action === 'write') {
         const baseline = await getTurnBaseline(sessionPath, item.turnId, item.path)
@@ -394,9 +392,8 @@ export async function applyCheckpointRestore(sessionPath: string, plan: Checkpoi
           result.skipped.push(item.path)
           continue
         }
-        mustNotLeadOut(item.path)
-        await mkdir(dirname(item.path), { recursive: true })
-        await writeFile(item.path, baseline.content)
+        makeProjectFolder(dirname(item.path))
+        writeProjectFile(item.path, baseline.content)
         result.written.push(item.path)
       }
     } catch (error) {

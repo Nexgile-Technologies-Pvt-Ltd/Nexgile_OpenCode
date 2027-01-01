@@ -11,6 +11,12 @@ import { columns, type Table } from './tables.ts'
 
 export const REGION_CODES = { North: 'N', South: 'S', East: 'O', West: 'W' } as const
 export const GROUP_CODES = ['TIS', 'STE', 'DEC', 'WAN', 'GAR', 'BIR', 'SCH', 'ERS'] as const
+/** What the ERP calls a product in German. */
+const inGerman = ({ name, group }: Pick<Company['products'][number], 'name' | 'group'>): string => `${GERMAN_GROUPS[GROUPS.indexOf(group)]!} ${name.split(' ').slice(-2).join(' ')}`
+const REGION_NAMES = [['N', 'Nord', 'North'], ['S', 'Süd', 'South'], ['O', 'Ost', 'East'], ['W', 'West', 'West']] as const
+/** The German names of products, groups and regions, each with the English one: a list with either of them has the same lines. */
+export const englishByGerman = ({ products }: Pick<Company, 'products'>): Map<string, string> =>
+  new Map([...products.map((product) => [inGerman(product), product.name] as const), ...GERMAN_GROUPS.map((name, at) => [name, GROUPS[at]!] as const), ...REGION_NAMES.map(([, german, english]) => [german, english] as const)])
 const GERMAN_GROUPS = ['Tischleuchten', 'Stehleuchten', 'Deckenleuchten', 'Wandleuchten', 'Gartenleuchten', 'Leuchtmittel', 'Schirme', 'Ersatzteile']
 const STATE_CODES = ['A', 'C', 'X'] as const
 const CHANNEL_CODES = ['10', '20', '30'] as const
@@ -59,10 +65,10 @@ export function erpTables(company: Company): Table[] {
     {
       // a name in two languages: who forgets the language counts everything twice
       schema, name: 'MAKT', key: ['MATNR', 'SPRAS'], columns: columns({ MATNR: 'char:18', SPRAS: ['char:1', 'Sprache: D, E'], 'MAKTX!': 'text:60' }), links: [{ columns: ['MATNR'], to: 'MARA', toColumns: ['MATNR'] }],
-      rows(put) { for (const { no, name, group } of products) { put(matnr(no), 'E', name); put(matnr(no), 'D', `${GERMAN_GROUPS[GROUPS.indexOf(group)]!} ${name.split(' ').slice(-2).join(' ')}`) } },
+      rows(put) { for (const { no, name, group } of products) { put(matnr(no), 'E', name); put(matnr(no), 'D', inGerman({ name, group })) } },
     },
     { schema, name: 'T023T', key: ['MATKL', 'SPRAS'], columns: columns({ MATKL: 'char:3', SPRAS: 'char:1', 'WGBEZ!': 'text:40' }), rows(put) { GROUP_CODES.forEach((code, at) => { put(code, 'E', GROUPS[at]!); put(code, 'D', GERMAN_GROUPS[at]!) }) } },
-    { schema, name: 'TVKBT', key: ['VKBUR'], columns: columns({ VKBUR: 'char:1', 'BEZEI!': 'text:20' }), rows(put) { for (const [code, name] of [['N', 'Nord'], ['S', 'Süd'], ['O', 'Ost'], ['W', 'West']]) put(code!, name!) } },
+    { schema, name: 'TVKBT', key: ['VKBUR'], columns: columns({ VKBUR: 'char:1', 'BEZEI!': 'text:20' }), rows(put) { for (const [code, name] of REGION_NAMES) put(code, name) } },
     {
       schema, name: 'TCURR', note: 'Umrechnungskurse je Monat', key: ['GDATU', 'FCURR'], columns: columns({ GDATU: ['date', 'erster Tag des Monats'], FCURR: 'char:3', 'UKURS!': ['rate', 'so viele Euro für eins der Währung'] }),
       rows(put) { for (const [month, rate] of rates) put(`${1970 + Math.floor(month / 12)}-${filled((month % 12) + 1, 2)}-01`, 'USD', (rate / 10_000).toFixed(4)) },

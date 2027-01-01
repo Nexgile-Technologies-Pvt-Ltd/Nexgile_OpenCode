@@ -4,7 +4,7 @@
  * engine has worked out the answer, and then it is gone.
  */
 import { type AppService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath, Taken } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
@@ -356,7 +356,7 @@ export class AppSession implements Session {
   async whoAmI(signal: AbortSignal): Promise<string | null> {
     const { app, options: { readMs } } = this
     const name = await this.within(signal, readMs, (inTime) => { app.client.begin(); return app.whoAmI?.(inTime) ?? Promise.resolve(null) }).catch((error: unknown) => { signal.throwIfAborted(); if (error instanceof SqlFailure) return null; throw error })
-    return startOf(name?.trim(), 300) || null
+    return startOfMaybe(name?.trim(), 300) || null
   }
 
   /** Nothing here can write, so nothing is tried. What the account may do is said by the system (`account`). */

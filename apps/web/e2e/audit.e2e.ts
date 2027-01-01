@@ -567,6 +567,13 @@ test.describe('at 390 px', () => {
       }
       await r.fulfill({ response: answer, json: body })
     })
+    // somebody who is a member is called as the list of members says it
+    await page.route(`**/api/v1/orgs/${org.id}/members?**`, async r => {
+      const answer = await r.fetch()
+      const body = (await answer.json()) as { items: Array<{ displayName: string | null }> }
+      for (const item of body.items) item.displayName = name
+      await r.fulfill({ response: answer, json: body })
+    })
     await page.goto(auditPage(org))
     await expect(created(page).locator('[data-audit-actor]')).toHaveText(name)
     await expect(created(page).locator('[data-audit-summary]')).toContainText('🧪')

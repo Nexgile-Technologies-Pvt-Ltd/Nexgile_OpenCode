@@ -44,7 +44,7 @@ export function googleReasonOf(res: Pick<SystemAnswer, 'json'>): string | null {
     return null
   }
   for (const list of [error?.errors, error?.details]) {
-    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100)
+    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100).replace(/[\ud800-\udbff]$/, '')
   }
   return null
 }

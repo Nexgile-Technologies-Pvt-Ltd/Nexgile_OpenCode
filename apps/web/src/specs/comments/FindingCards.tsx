@@ -308,7 +308,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
           {mayDismiss && <NotAProblemButton name={name} isOpen={isAsking} onOpen={setIsAsking} />}
           {isAsking && mayDismiss && (
             <div className="basis-full pt-1">
-              <NotAProblemForm name={name} onOpen={setIsAsking} onReason={(reason) => onNotAProblem(finding.id, reason)} />
+              <NotAProblemForm id={finding.id} name={name} onOpen={setIsAsking} onReason={(reason) => onNotAProblem(finding.id, reason)} />
             </div>
           )}
         </div>

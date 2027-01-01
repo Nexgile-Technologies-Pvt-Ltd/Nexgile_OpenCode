@@ -5,11 +5,12 @@
  * right before a change, each new record has a number that is known before it leaves, and whatever goes out twice is there once. What an agent looks
  * for does not count among the searches of people (`analytics: false`).
  */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, sent, textsIn } from './asking.ts'
 import { inAnswer, isNotThere, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { isHeldAsNumber, jsonOfText } from './fields.ts'
 import type { AppFunction, AppFunctions, AskHow, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownPart } from './shown.ts'
 
@@ -47,7 +48,7 @@ const writtenOf = (row: Row): Written[] => Object.entries(row).flatMap(([field, 
 const recordOf = (row: Row): JsonObject => ({ record: row.objectID, values: writtenOf(row) as unknown as Json })
 /** "Chair with arms (chair-17)" */
 function calledOf(row: JsonObject, id: string | null): string {
-  const name = startOf(NAMES.map((one) => row[one]).find(isText)?.trim(), 200)
+  const name = startOfMaybe(NAMES.map((one) => row[one]).find(isText)?.trim(), 200)
   return name === undefined ? (id ?? '') : id === null ? name : `${name} (${id})`
 }
 const linesOf = (row: JsonObject): string => Object.entries(row).filter(([field]) => field !== 'objectID').map(([field, value]) => `${field}: ${textOf(value)}`).join('\n')
@@ -64,6 +65,7 @@ function valueIn({ field, value: given, as }: { field: string; value?: Json; as?
     case 'empty': return null
     case 'number': {
       if (!/^-?\d+(\.\d+)?$/.test(text.trim())) throw wrong()
+      if (!isHeldAsNumber(text.trim())) throw new BadInput(`"${field}" has more digits than a number can hold. Say as: text when it may be one.`)
       return Number(text)
     }
     case 'yes_no': {
@@ -73,9 +75,9 @@ function valueIn({ field, value: given, as }: { field: string; value?: Json; as?
     }
     case 'json':
       try {
-        return JSON.parse(text) as Json
-      } catch {
-        throw wrong()
+        return jsonOfText(`"${field}"`, text)
+      } catch (error) {
+        throw error instanceof BadInput ? error : wrong()
       }
   }
 }

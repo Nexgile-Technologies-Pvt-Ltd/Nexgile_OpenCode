@@ -22,7 +22,7 @@ import { STUDIO_CONFLICT_KINDS, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, Stud
 import { studioPeople } from './studio-rights.ts'
 
 /** What goes from one to the other. */
-export const STUDIO_SHARED_KINDS = ['object', 'thing', 'link', 'number', 'word'] as const
+export const STUDIO_SHARED_KINDS = ['object', 'thing', 'link', 'number', 'word', 'match'] as const
 export type StudioSharedKind = (typeof STUDIO_SHARED_KINDS)[number]
 
 export const STUDIO_COMPANY_MAP_LIMITS = {
@@ -173,8 +173,11 @@ export const StudioTakeEffect = z.strictObject({
   refused: z.array(StudioSharedKey.extend({ title: z.string().nullable(), why: z.enum(STUDIO_NOT_TAKEN) })),
   /** `new`: this connection is written into connections.yaml. `there`: the project has it. */
   sources: z.array(SourceName.extend({ connection: z.string(), is: z.enum(['there', 'new']) })),
-  /** Tables that are new in the project and of which everybody who may ask the source sees all rows in the map, and the roles of the project to choose from for `rowsFor`. */
-  rows: z.strictObject({ tables: Count, roles: z.array(RoleSchema).max(L.named) }),
+  /**
+   * Tables that are new in the project and for which the map has no rule about rows, and the roles of the project to choose from for `rowsFor`. `own`: the names of the sources that show each person
+   * only their own rows of them. That rule stands on the connection of the platform, so it does not come along.
+   */
+  rows: z.strictObject({ tables: Count, roles: z.array(RoleSchema).max(L.named), own: z.array(z.string()) }),
   /** Everybody in the project reads what is taken. `closed`: the names of the sources that not all of them may ask. */
   readers: z.strictObject({ people: Count, closed: z.array(z.string()) }),
   /** Entries that rest on a document which not everybody in the project may open: its name and its words stay in the map. */

@@ -103,10 +103,32 @@ export function oneCurrency(askable: Askable, added: AddedUp, currency: string):
   return `${ONE_CURRENCY} ${currency} count here, and what "${added.used.table.title}" has in another currency is left out.${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
 }
 
+/** With this ends the note of a number that leaves out what has come to an end since the time that a question names. */
+export const GONE_SINCE = 'is left out, also of the time that this question names.'
+const ENDED = /(?<!\bnot\s)\bis_missing\(\s*([\w-]+)\.([\w-]+)\s*\)/g
+/**
+ * "How many customers ordered in 2025" with the number "Customers", which takes only those who have not left: whoever left in 2026 ordered in 2025 and is missing. Only a day of what the rows belong to,
+ * such as the customer of an order: "not paid yet" of the invoices themselves is what somebody asks for.
+ */
+function goneSince({ used, chosen = [] }: CheckedQuestion, { tables, numbers, overThings }: Askable): string[] {
+  const inside = new Set(chosen.flatMap((one) => one.tables.map(({ as }) => as)))
+  if (!used.periods.some(({ field }) => !inside.has(sideOf(field)))) return []
+  return used.numbers.flatMap((id) => {
+    const number = numbers.find((one) => one.id === id) ?? overThings?.numbers.find((one) => one.id === id)
+    const where = number?.written.where ?? ''
+    if (!number || /\bor\b/.test(where)) return []
+    const ends = [...where.matchAll(ENDED)].flatMap(([, of, name]) => {
+      const field = tables.find((table) => table.id === of)?.fields[name!]
+      return field && isDay(field) ? [`"${field.title}"`] : []
+    })
+    return ends.length === 0 ? [] : [`"${number.title}" counts only what has no ${ends.join(' and no ')} until today. What has one by now ${GONE_SINCE}`]
+  })
+}
+
 /** What the answer says of it. `text`: the query as it was written. */
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE)
-  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable)].filter((one) => one !== null)
 }

@@ -46,7 +46,7 @@
 
     &.underline:not(.text-destructive, .text-on-accent, :disabled, [aria-disabled="true"]) {
       color: var(--accent-text);
-      font-weight: 500;
+      font-weight: var(--font-weight-medium, 500);
     }
 
     &:hover:not(:disabled, [aria-disabled="true"], .text-destructive, .text-on-accent) {
@@ -96,10 +96,12 @@ html {
   --webui-css-zoom: 1;
 }
 
-/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
-[data-comes-below] {
-  opacity: 0 !important;
-  pointer-events: none;
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`). On paper it is there */
+@media not print {
+  [data-comes-below] {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
 }
 
 /* For the moment in which the page turns light or dark (`shell/theme.ts`) */

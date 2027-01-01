@@ -13,7 +13,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, matches: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -24,6 +24,7 @@ const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).pack
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
 // only its agent: what stands around it is in the others
 models.push({ name: 'v1/lamp-help', model: versionOf({ agents: readPackage(example('v1/lamp-help')).package.model.agents }).model as AgentPackage })
+models.push({ name: 'v1/client-by-name', model: versionOf({ matches: readPackage(example('v1/client-by-name')).package.model.matches }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -32,6 +33,9 @@ const LIKE: [RegExp, string[]][] = [
   [/^90d$/, ['9d']],
   [/^\d+ days$/, ['12 months']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
+  // from where on a pair is sure, and which field says when a record was changed
+  [/^0\.[5-9]\d*$/, ['0.7', '0.97']],
+  [/^(changed|updated)_on$/, ['other_day']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
   [/^[A-Z]{3}$/, ['JPY']],

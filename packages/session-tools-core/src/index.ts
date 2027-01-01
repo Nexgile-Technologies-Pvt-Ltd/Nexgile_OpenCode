@@ -523,7 +523,7 @@ export {
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
 export { createSanitizedEnv, createScriptRuntimeEnv, definedEnv } from './runtime/sandbox-env.ts';
-export { applyScriptIsolation } from './runtime/script-isolation.ts';
+export { applyScriptIsolation, canIsolateAgentScripts } from './runtime/script-isolation.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
 export type { LookAt3dModelToolArgs } from './handlers/look-at-3d-model.ts';

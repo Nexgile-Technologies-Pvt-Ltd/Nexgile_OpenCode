@@ -184,7 +184,7 @@ desk:
 - **Making a company that is there** would change it over there, without a word. So the action looks first and refuses. Intercom's search and its pages show a company only once a customer belongs to it. "Read a company by your own number" always finds it.
 - **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
 - A deleted customer, company or ticket cannot be brought back.
-- **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.
+- **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes. After 20 runs [in a row](starts.md#runs-in-a-row), the next one waits for a person.
 
 ## Salesforce
 

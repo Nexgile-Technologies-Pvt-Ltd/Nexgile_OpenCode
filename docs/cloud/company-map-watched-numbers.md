@@ -12,7 +12,7 @@ Everybody can watch a number who may [ask the company map](company-map-ask.md) f
 4. Say who hears it. At first that is only you.
 5. Press **Watch**.
 
-All your watches are on the page **Watched numbers** of the map, with the last value of each and what it did at each look.
+All your watches are on the page **Watched numbers** of the map, with the last value of each and what it did at each look. They stand by the name of their number.
 
 ## When it says something
 

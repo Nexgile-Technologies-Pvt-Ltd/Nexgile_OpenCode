@@ -17,6 +17,7 @@ import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJ
 import { codeOf } from '../../shell/errors'
 import { agentProblem, isActive, type AgentProblem } from './model'
 import { noteAgentRefusal } from './readiness'
+import type { PickableSource } from './sources'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
@@ -32,10 +33,20 @@ export interface Composing {
   selection: AgentJobSelection | null
 }
 
+/** What somebody has written and chosen in the box, and not sent. */
+export interface BegunJob {
+  instruction: string
+  picked: readonly PickableSource[]
+}
+const NOTHING_BEGUN: BegunJob = { instruction: '', picked: [] }
+const isSameBox = (a: Composing, b: Composing): boolean => (a.kind ?? 'refine') === (b.kind ?? 'refine') && JSON.stringify(a.selection) === JSON.stringify(b.selection)
+
 export interface AgentJobState {
   /** The document's newest job; null when it has none; undefined until the first read answered. */
   job: AgentJob | null | undefined
   composing: Composing | null
+  /** It stays while the panel shows another tab; a new box starts empty. */
+  begun: BegunJob
   /** A create or cancel is on its way. */
   busy: boolean
   problem: AgentProblem | null
@@ -67,6 +78,8 @@ export interface AgentJobStore {
   start(body: Omit<CreateAgentJobBody, 'selection'> & { selection?: AgentJobSelection | undefined }): Promise<boolean>
   compose(c: Composing): void
   closeComposer(): void
+  /** Somebody writes in the box, or chooses a source in it. */
+  write(part: Partial<BegunJob>): void
   cancel(): Promise<void>
   /** Shows a sentence without a request (a passage too long for Ask agent). */
   showProblem(problem: AgentProblem | null): void
@@ -82,7 +95,7 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   const pollMs = o.pollMs ?? POLL_MS
   const newKey = o.newKey ?? createIdempotencyKey
   const listeners = new Set<() => void>()
-  let state: AgentJobState = { job: undefined, composing: null, busy: false, problem: null, finishedVersion: 0 }
+  let state: AgentJobState = { job: undefined, composing: null, begun: NOTHING_BEGUN, busy: false, problem: null, finishedVersion: 0 }
   let timer: unknown = null
   let delay = pollMs
   let stopped = false
@@ -185,7 +198,7 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
         if (stopped) return false
         generation++
         delay = pollMs
-        set({ job: answer.job, composing: null, busy: false })
+        set({ job: answer.job, composing: null, begun: NOTHING_BEGUN, busy: false })
         schedule()
         return true
       } catch (error) {
@@ -204,10 +217,14 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     },
 
     compose(c) {
-      set({ composing: c, problem: null })
+      // the same button again, with the box still open: what stands in it stays
+      set({ composing: c, begun: state.composing && isSameBox(state.composing, c) ? state.begun : NOTHING_BEGUN, problem: null })
     },
     closeComposer() {
-      set({ composing: null })
+      set({ composing: null, begun: NOTHING_BEGUN })
+    },
+    write(part) {
+      set({ begun: { ...state.begun, ...part } })
     },
 
     async cancel() {

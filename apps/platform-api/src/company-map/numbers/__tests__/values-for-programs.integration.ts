@@ -114,6 +114,25 @@ describe('what can be asked', () => {
     const pages = await m.x.api.call(m.editor, 'GET', `${m.mapPath}/numbers?limit=2`)
     expect([pages.body.numbers.length, pages.body.next, (await m.x.api.call(m.editor, 'GET', `${m.mapPath}/numbers?limit=2&after=open-share`)).body.numbers.map(({ id }: { id: string }) => id)]).toEqual([2, 'open-share', ['turnover']])
     expect((await m.x.api.call(m.editor, 'GET', `${m.mapPath}/numbers?search=SHARE%20open`)).body.numbers.map(({ id }: { id: string }) => id)).toEqual(['open-share'])
+    // one by its id: also where its words are those of others, which would stand before it
+    const one = async (id: string, call: (path: string) => Promise<{ body: any }> = (path) => m.x.api.call(m.editor, 'GET', path)) => { const { body } = await call(`${m.mapPath}/numbers?id=${id}&limit=1`); return [body.numbers.map(({ id }: { id: string }) => id), body.next, body.total] }
+    expect([await one('turnover'), await one('turn'), await one('turnover', (path) => token.call('GET', path))]).toEqual([[['turnover'], null, 1], [[], null, 0], [['turnover'], null, 1]])
+  })
+
+  test('a number with the longest name is given as any other, also to a token with the longest one', async () => {
+    // its 119th character is the first half of an emoji: whatever is cut stays a text
+    const title = `${'Complaints of our customers '.repeat(5).slice(0, 118)}${'🚚'.repeat(41)}`
+    await m.change('number/complaints', { title })
+    try {
+      const long = await m.token(m.editor, { name: 'x'.repeat(80), numbers: [{ id: 'complaints' }] })
+      const mine = await m.x.api.call(m.editor, 'GET', m.value('complaints'))
+      expect([mine.status, mine.body.number?.title, mine.body.value]).toEqual([200, title, String(COMPLAINTS.length)])
+      expect((await value('', 'complaints', long)).body.value).toBe(String(COMPLAINTS.length))
+      const titles = (await m.sql`select title from data_questions_across where org_id = ${m.x.A} order by asked_at desc, id desc limit 2`).map(({ title }: { title: string }) => title)
+      expect(titles).toEqual([`Asked by the API token "${'x'.repeat(80)}": ${title}`.slice(0, 119) + '…', `${title.slice(0, 118)}…`])
+      // and so does each question to a source
+      expect((await m.sql`select title from data_questions where org_id = ${m.x.A} and char_length(title) > 120`)).toHaveLength(0)
+    } finally { await m.change('number/complaints', { title: 'Complaints' }) }
   })
 
   test('a field that says something about a person is private', async () => {

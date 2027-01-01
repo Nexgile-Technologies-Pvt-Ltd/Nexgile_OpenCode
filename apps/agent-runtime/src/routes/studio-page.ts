@@ -5,6 +5,7 @@
  */
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { pairingCodeIn, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import { getStudioLink, getStudioReleases, listReleases, ROLES } from '@nexgile/agent-runtime/store'
 import { leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { ASK_DAYS } from '@nexgile/agent-runtime/studio-trust'
@@ -80,13 +81,17 @@ function assertDecides(runtime: Runtime, caller: Caller): void {
 }
 
 const AT_ONCE = 200
+/** Areas that are read at the same time: one after the other, whoever has two hundred of them waits for seconds, and the others who ask the database meanwhile need their connections. */
+const AREAS_AT_ONCE = 4
 
 /** What is active in the areas of the caller, by the id of each key that has signed it: all of it, because somebody who takes a key away looks here for what stands still then. */
 async function activeByKey({ store, settings }: Runtime, caller: Caller): Promise<Map<string, z.output<typeof StudioPage>['keys'][number]['active']>> {
   const found = new Map<string, z.output<typeof StudioPage>['keys'][number]['active']>()
   if (caller.kind !== 'person') return found
-  for (const { id: areaId, name: areaName } of settings.areas.filter(({ id }) => caller.areas.has(id))) {
-    const active = await store.inArea(areaId, async (tx) => {
+  const mine = settings.areas.filter(({ id }) => caller.areas.has(id))
+  const active = new Map<string, Awaited<ReturnType<typeof listReleases>>>()
+  await eachOf(mine, AREAS_AT_ONCE, async ({ id: areaId }) => {
+    active.set(areaId, await store.inArea(areaId, async (tx) => {
       const all: Awaited<ReturnType<typeof listReleases>> = []
       for (;;) {
         const last = all.at(-1)
@@ -94,8 +99,10 @@ async function activeByKey({ store, settings }: Runtime, caller: Caller): Promis
         all.push(...page)
         if (page.length < AT_ONCE) return all
       }
-    }, 'studio.active')
-    for (const { package: name, version, keyIds, openRuns } of active) {
+    }, 'studio.active'))
+  })
+  for (const { id: areaId, name: areaName } of mine) {
+    for (const { package: name, version, keyIds, openRuns } of active.get(areaId)!) {
       for (const id of keyIds) found.set(id, [...(found.get(id) ?? []), { area: { id: areaId, name: areaName }, package: name, version, openRuns }])
     }
   }

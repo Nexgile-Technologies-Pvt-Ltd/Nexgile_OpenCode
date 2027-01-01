@@ -350,9 +350,16 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'leading' || (path.length === 2 && path[0] === 'leads')) return Object.keys(fieldsAt(file, ['in'])).map((name) => ({ name }))
       if (path[0] !== 'in') return null
       const own = (): Name[] => fieldsOfObject(here, textAt(file, [...path.slice(0, 2), 'object']))
-      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' || last === 'first_by' ? own() : last === 'moved_to' ? own().filter(({ name }) => name !== textAt(file, [...path.slice(0, 2), 'key'])) : null
+      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'match' ? things(here, 'matches') : last === 'key' || last === 'first_by' ? own() : last === 'moved_to' ? own().filter(({ name }) => name !== textAt(file, [...path.slice(0, 2), 'key'])) : null
       if (path.length !== 4) return null
       return path[2] === 'fields' ? own() : path[2] === 'key' ? own().filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name)) : null
+    }
+    case 'matches': {
+      if (where === 'from.object' || where === 'to.object') return things(here, 'objects').filter(({ name }) => name !== textAt(file, [path[0] === 'from' ? 'to' : 'from', 'object']))
+      const side = path[0] === 'compare' ? path[2] : path[0]
+      if (side !== 'from' && side !== 'to') return null
+      const own = (): Name[] => fieldsOfObject(here, textAt(file, [side, 'object']))
+      return where === `${side}.changed` ? own() : path[0] === 'compare' && path.length === 4 ? own().filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name)) : null
     }
     case 'words': return where === 'stands_for.thing' ? things(here, 'things') : where === 'stands_for.number' ? things(here, 'numbers') : null
     case 'rules':

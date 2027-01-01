@@ -10,6 +10,7 @@ The switch is the one of the map, `cloud.company_map`.
 
 - **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
 - **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- **What counted on** a day: with more versions than the first part of the list shows, a field above it takes a day and opens the version that counted at its end, by the clock of the reader. An older version says since when it counted.
 - A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
 - **Below the two versions**, on a phone below the list, stands each project of Studio that has a copy of the map: of which version, what is newer for it, and the buttons to take it ([a project and the company map](../agents/from-company-map.md)).
 

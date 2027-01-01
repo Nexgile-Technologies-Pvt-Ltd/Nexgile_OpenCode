@@ -14,7 +14,7 @@ import {
 
 
 import type { Disagreement } from "./collect"
-import { mustNotLeadOut, readProjectText } from "../agent/core/project-files.ts"
+import { makeProjectFolder, readProjectText, replaceProjectFile } from "../agent/core/project-files.ts"
 
 /**
  * Reading and writing a design-system folder (AR-10, #1101). The format is
@@ -283,14 +283,6 @@ export function writeDesignSystemFolder(
 
 /** Writes `data` to `file` through a temporary file and a rename, making its folder first. */
 function writeFileAtomic(file: string, data: string | Uint8Array): void {
-	mustNotLeadOut(file)
-	fs.mkdirSync(path.dirname(file), { recursive: true })
-	const temp = `${file}.${process.pid}.${Date.now()}.tmp`
-	fs.writeFileSync(temp, data)
-	try {
-		fs.renameSync(temp, file)
-	} catch (error) {
-		fs.rmSync(temp, { force: true })
-		throw error
-	}
+	makeProjectFolder(path.dirname(file))
+	replaceProjectFile(file, data)
 }

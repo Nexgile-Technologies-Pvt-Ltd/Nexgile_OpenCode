@@ -28,7 +28,7 @@ import { SearchAsField } from './SearchAs.tsx'
 import { useMoved } from './use-moved.ts'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
-const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
+const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).KnownAnswers }
 
 /** Only for whoever comes from the page of a run. */
 const FROM_RUN = { path: 'knowledge-bases/from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'inside', 'sending')).FromRun }

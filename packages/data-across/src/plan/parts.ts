@@ -133,13 +133,13 @@ export class Part {
     return this.group.tables.find(({ as }) => as === tableOf(path))!.table.fields[fieldOf(path)]!
   }
 
-  asks(question: CheckedQuestion, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
+  asks({ today }: Pick<CheckedQuestion, 'today'>, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
     const { tables: [lead, ...others], where, chosen } = this.group as Group & { tables: [UsedTable, ...UsedTable[]] }
     return {
       isPart: true,
       tables: [{ as: lead.as, id: lead.table.id, isOptional: false, on: null }, ...others.map((one) => inSource(one))], where: together(where),
       ...(chosen.length > 0 && { chosen: chosen.map(({ isNot, tables: [first, ...more], only, where }): CheckedChoice => ({ isNot, tables: [inSource({ ...first!, on: { ...first!.on!, only } }), ...more.map((one) => inSource(one))], where: together(where) })) }),
-      keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today: question.today,
+      keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today,
       used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
     }
   }

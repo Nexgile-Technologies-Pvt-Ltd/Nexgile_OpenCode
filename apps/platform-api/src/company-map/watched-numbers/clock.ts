@@ -29,7 +29,7 @@ import { openMap } from '../across/map.ts'
 import { seenEntries } from '../counting.ts'
 import { numberAsker, tokensOf } from '../numbers/chosen.ts'
 import { type GivenNumber, giveNumber, NoValue } from '../numbers/give.ts'
-import { type Hearing, hearingOf } from './hearing.ts'
+import { type Hearing, hearingOf, hearingsOf } from './hearing.ts'
 import { changeOf, holds, judge } from './judge.ts'
 import { channelHears } from './says.ts'
 import * as store from './store.ts'
@@ -285,9 +285,10 @@ async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, 
   }
   const closed = { ...open, numberId: null, title: null, unit: null, limit: null, value: null, before: null, change: null, from: null, to: null, sources: [], missing: undefined }
   const heard = { people: 0, closed: 0, rooms: 0 }
+  const hearings = hearingsOf(env, tx, [watch.numberId])
   for (const person of new Set([...(watch.me ? [watch.personId] : []), ...people])) {
     const isMaker = person === watch.personId
-    const mayAsk = isMaker || (await hearingOf(env, tx, person, watch.numberId)) !== null
+    const mayAsk = isMaker || (await hearings(person))(watch.numberId) !== null
     // whoever is in the organisation no more hears nothing
     if (!isMaker && !mayAsk && (await memberNow(tx, person)) === null) continue
     await env.notifier.notify(tx, { type: 'company_map.number_told', orgId: tx.orgId, recipients: [person], payload: { ...(mayAsk ? open : closed), by: isMaker ? null : by }, dedupeKey: `watched-number:${look.id}` })

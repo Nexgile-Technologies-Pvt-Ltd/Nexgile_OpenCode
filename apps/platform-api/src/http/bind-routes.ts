@@ -758,7 +758,7 @@ function buildResponse(
   config: PlatformConfig,
   redirectOrigins: ReadonlySet<string>,
   /** What stays open ends when its caller may not be here any more (CTL-4). */
-  until?: (body: ReadableStream) => ReadableStream,
+  until: (body: ReadableStream) => ReadableStream,
   takes?: string,
 ): Response {
   const headers = new Headers()
@@ -792,7 +792,7 @@ function buildResponse(
       headers.set('Content-Type', 'text/event-stream; charset=utf-8')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Accel-Buffering', 'no')
-      return new Response(until ? until(o.body as ReadableStream) : (o.body as ReadableStream), { status: 200, headers })
+      return new Response(until(o.body as ReadableStream), { status: 200, headers })
     }
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -1056,9 +1056,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
-    // CTL-4, LST-3: a stream of an organisation ends once its list keeps the caller out, or its own sign-in is a must that they did not use
-    const streamOf = orgRule && (input.params as { orgId: string }).orgId
-    const until = streamOf ? (body: ReadableStream) => untilEnded(body, [onceOutside(deps.addressLists, ctx.principal, streamOf), deps.openStreams.onceToSignIn(ctx.principal, streamOf)]) : undefined
+    // CTL-4, LST-3: an event stream ends once a request of its caller would be refused: they signed out, or the organisation is halted, keeps their address out, or wants its own sign-in
+    const streamOf = orgRule ? (input.params as { orgId: string }).orgId : null
+    const until = (body: ReadableStream) => untilEnded(body, [...(streamOf ? [onceOutside(deps.addressLists, ctx.principal, streamOf)] : []), deps.openStreams.onceRefused(ctx.principal, streamOf)])
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {

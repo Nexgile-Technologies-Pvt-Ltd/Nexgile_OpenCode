@@ -255,6 +255,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${(after?.look as string | undefined) ?? null}::text is null or look > ${(after?.look as string | undefined) ?? null}::text)
       order by look limit ${limit}`,
   },
+  // END-5: what things of Studio were called that are deleted, or have another name since
+  audit_names: {
+    columns: ['org_id', 'id', 'until', 'name', 'is_gone', 'project_id', 'unit_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_audit_names')<Row>`
+      select org_id, id, to_char(until at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as until, name, is_gone, project_id, unit_id from audit_names
+      where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or (id, until) > (${afterId(after)}::uuid, ${afterId(after, 'until')}::timestamptz))
+      order by id, audit_names.until limit ${limit}`,
+  },
   audit_proofs: {
     columns: ['id', 'org_id', 'asked_by', 'asked_at', 'ended_at', 'state', 'rows_checked', 'last_seq', 'until_at', 'broken_seq', 'broken_at', 'why'],
     page: (tx, after, limit) => tx.named('privacy.export_t_audit_proofs')<Row>`

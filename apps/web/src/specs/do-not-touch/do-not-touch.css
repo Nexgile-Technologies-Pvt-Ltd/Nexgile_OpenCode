@@ -8,7 +8,7 @@
   border-radius: .25rem;
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-decoration: underline;
   text-underline-offset: 2px;
 
@@ -44,7 +44,7 @@
   gap: .25rem 1rem;
   margin-block-start: .25rem;
 
-  & > a { display: inline-flex; min-height: 1.5rem; align-items: center; color: var(--accent-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+  & > a { display: inline-flex; min-height: 1.5rem; align-items: center; color: var(--accent-text); font-weight: var(--font-weight-medium, 500); text-decoration: underline; text-underline-offset: 2px; }
   & > a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   @media (pointer: coarse) { & > a { min-height: 2.75rem; } }
 }

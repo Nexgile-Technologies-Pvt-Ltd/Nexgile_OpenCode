@@ -12,6 +12,7 @@ import {
 } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import { browserTimeZone, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -96,6 +97,7 @@ interface AgentsViewProps {
 }
 
 function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org

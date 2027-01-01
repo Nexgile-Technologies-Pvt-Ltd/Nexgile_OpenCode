@@ -2,7 +2,7 @@
  * What agents and programs have written in the area: all entries, or those that say what somebody asks, and below them what belongs to the memory. The
  * address has the search in it.
  */
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -38,7 +38,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
   const asked = address.query()
   const [search, after] = [asked.get('search')?.trim() ?? '', asked.get('after') ?? '']
   const { from, which } = fromAsked(asked)
-  const kind = startOf(asked.get('kind')?.trim(), 60) ?? ''
+  const kind = startOfMaybe(asked.get('kind')?.trim(), 60) ?? ''
   const isFinding = search !== ''
   const known = useAnswer<'memory.entries' | 'memory.find'>(isFinding ? 'memory.find' : 'memory.entries', { params: { area }, query: { ...which, ...(kind && { kind }), ...(isFinding ? { search } : { ...(after && { after }), limit: PAGE }) } })
   const { data } = known

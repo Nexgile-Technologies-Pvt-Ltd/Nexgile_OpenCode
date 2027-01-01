@@ -88,6 +88,8 @@ export interface Asked {
   answer: DataRows | null
   /** It was asked, and something that it names is gone from the database since it was read last. `question.message` says what. */
   hasChanged?: boolean
+  /** ACR-9: its turn did not come, so the source itself said nothing to it. */
+  hadNoTurn?: boolean
   /** With `answer`: of which tables only a part was read, and which. */
   part?: RowsPart[]
   /** ACR-9: so many places one person has at this source at most, when it got its turn among those of everybody. */
@@ -656,7 +658,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
       isInRecord = true
       goesOn()
       const no = await hasItsTurn()
-      if (no) return await notAsked(no.no, no.names)
+      if (no) return { ...(await notAsked(no.no, no.names)), hadNoTurn: turn === null }
     }
     return await asked(turn ?? freeTurn(AT_ONCE))
   } finally {

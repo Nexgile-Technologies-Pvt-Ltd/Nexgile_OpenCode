@@ -131,6 +131,12 @@ describe('script-executor', () => {
       expect(result.stdout).toContain('hello from script');
     });
 
+    it('keeps a letter whose bytes come in two pieces', async () => {
+      const halves = `const say = async (to: 1 | 2, text: string) => { for (const byte of Buffer.from(text)) { require('node:fs').writeSync(to, Buffer.from([byte])); await Bun.sleep(25) } }`;
+      writeFileSync(join(workspaceDir, 'slow.ts'), `${halves}\nawait say(1, 'Grüße 👍'); await say(2, 'für 京')`);
+      expect(await executeScriptAction(action({ script: 'slow.ts' }), ctx())).toMatchObject({ success: true, stdout: 'Grüße 👍', stderr: 'für 京' });
+    });
+
     it('reports non-zero exits as failure with stderr', async () => {
       writeFileSync(join(workspaceDir, 'fail.ts'), 'console.error("boom"); process.exit(3)');
       const result = await executeScriptAction(action({ script: 'fail.ts' }), ctx());

@@ -1,0 +1,50 @@
+#!/bin/sh
+# agent-view <program> [<argument>...]: runs a program of an agent that is not in the sandbox of its commands, without a view of what the runner keeps for
+# others (#2305). The engine's file tools are asked about a path before they open it (agent/core/cloud-path-guard.ts), and between the two a command can put a
+# link in the place of the file. In here the link leads to an empty folder.
+#
+#   NEXGILE_VIEW_HIDDEN   folders and files, with ":" between them, a folder before what is in it: each folder is empty and read-only, each file is empty
+#   NEXGILE_VIEW_SHOWN    folders right in those that are there all the same: what belongs to this chat, or to everybody
+#   NEXGILE_VIEW_FIXED    folders in which nothing can be changed
+#   NEXGILE_VIEW_PROGRAM  the program, for a caller that can name one without arguments only; the arguments are its then
+#
+# In a user namespace of its own it also reads nothing of the processes of other chats in /proc, such as the variables that they began with. The program keeps
+# this process id, its folder and its environment, without these variables. Exits 125, without starting it, when one of them could not be done. Commands still
+# get their sandbox inside (bubblewrap in this namespace). Without NEXGILE_VIEW_HIDDEN the program starts as it is.
+if [ -n "${NEXGILE_VIEW_PROGRAM:-}" ]; then set -- "$NEXGILE_VIEW_PROGRAM" "$@"; fi
+unset NEXGILE_VIEW_PROGRAM
+if [ "$#" -eq 0 ]; then
+  echo "agent-view: no program" >&2
+  exit 125
+fi
+if [ -z "${NEXGILE_VIEW_HIDDEN:-}" ]; then exec "$@"; fi
+# By their own path: the PATH here is the program's
+exec /usr/bin/unshare --user --map-current-user --mount --keep-caps -- /bin/sh -c '
+# The newer calls of mount(8) are not among those that a runner may make
+export LIBMOUNT_FORCE_MOUNT2=always
+at="$(pwd -P)" || exit 125
+set -f
+IFS=:
+# What a volume was mounted with stays: a namespace of its own may take nothing of that away
+fix() { /usr/bin/mount -c -o remount,bind,ro,nosuid,nodev "$1" 2>/dev/null || /usr/bin/mount -c -o remount,bind,ro,nosuid,nodev,noexec "$1"; }
+for folder in $NEXGILE_VIEW_FIXED; do
+  if [ -d "$folder" ]; then /usr/bin/mount -c --rbind "$folder" "$folder" && fix "$folder" || exit 125; fi
+done
+for hidden in $NEXGILE_VIEW_HIDDEN; do
+  if [ -d "$hidden" ]; then
+    # What this user may not enter, the program may not either
+    cd -- "$hidden" 2>/dev/null || continue
+    /usr/bin/mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec none "$hidden" || exit 125
+    # From here the folders below the empty one still are there by their relative names
+    for shown in $NEXGILE_VIEW_SHOWN; do
+      if [ "${shown%/*}" != "$hidden" ] || [ ! -d "./${shown##*/}" ]; then continue; fi
+      /usr/bin/mkdir -- "$shown" && /usr/bin/mount -c --rbind "./${shown##*/}" "$shown" || exit 125
+    done
+    fix "$hidden" || exit 125
+  elif [ -e "$hidden" ]; then
+    /usr/bin/mount -c --bind /dev/null "$hidden" || exit 125
+  fi
+done
+cd -- "$at" || exit 125
+unset LIBMOUNT_FORCE_MOUNT2 NEXGILE_VIEW_HIDDEN NEXGILE_VIEW_SHOWN NEXGILE_VIEW_FIXED IFS
+exec /usr/bin/setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- "$@"' agent-view "$@"

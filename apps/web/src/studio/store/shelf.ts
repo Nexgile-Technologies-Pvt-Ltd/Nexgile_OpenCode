@@ -3,7 +3,7 @@
  * and the projects of the organisation as one kind of thing, its addresses, and what a search and the filters find.
  */
 import { findProjects, INDUSTRIES, READY, type Found, type Industry, type ReadyId } from '@nexgile/agent-spec/app-store'
-import { startOf } from '@nexgile/agent-spec/cut'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_STORE_AREAS, type StudioGivenProject, type StudioStoreArea, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import { holdsWords } from '../../shell/find-words'
@@ -86,7 +86,7 @@ export const isWanted = ({ search, area, industry, alone, whose }: Wanted): bool
 export function wantedOf(query: string): Wanted {
   const params = new URLSearchParams(query)
   return {
-    search: startOf(params.get('search'), 200) ?? '',
+    search: startOfMaybe(params.get('search'), 200) ?? '',
     area: STUDIO_STORE_AREAS.find((area) => area === params.get('area')) ?? null,
     industry: INDUSTRIES.find((industry) => industry === params.get('industry')) ?? null,
     alone: params.get('needs') === 'nothing',

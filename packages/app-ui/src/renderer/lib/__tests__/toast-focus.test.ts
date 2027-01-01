@@ -1,6 +1,6 @@
 /** Who goes from a notice to a field stays there (`toast-focus.ts`); a page of a few parts stands for the DOM. `inbox.e2e.ts` has it in a browser. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { watchToastFocus } from '../toast-focus'
+import { watchFocusInToasts, watchToastFocus } from '../toast-focus'
 
 class FakeElement extends EventTarget {
   constructor(readonly inList: boolean) { super() }
@@ -74,5 +74,30 @@ describe('watchToastFocus', () => {
     key('keydown', 'Tab')
     leave(notice, null)
     expect(doc.activeElement).toBe(before)
+  })
+
+  it('tells whether the keyboard is in a notice, and a step from one notice to the next is no moment outside', () => {
+    const told: boolean[] = []
+    const end = watchFocusInToasts((isIn) => told.push(isIn), doc as unknown as Document)
+    const go = (from: FakeElement | null, to: FakeElement | null) => {
+      for (const [type, target, relatedTarget] of [['focusout', from, to], ['focusin', to, from]] as const) {
+        if (target === null) continue
+        const event = Object.assign(new Event(type), { relatedTarget })
+        Object.defineProperty(event, 'target', { value: target })
+        doc.dispatchEvent(event)
+      }
+    }
+    go(before, notice)
+    expect(told.splice(0)).toEqual([true, true])
+    go(notice, new FakeElement(true))
+    expect(told.splice(0)).toEqual([true, true])
+    go(notice, next)
+    expect(told.splice(0)).toEqual([false, false])
+    go(null, notice)
+    go(notice, null)
+    expect(told.splice(0)).toEqual([true, false])
+    end()
+    go(before, notice)
+    expect(told).toEqual([])
   })
 })

@@ -46,8 +46,8 @@ export interface NumberOffer {
 
 export const isUnit = (by: string): by is CompanyMapNumberUnit => (DAY_SPLITS as readonly string[]).includes(by)
 
-/** Everything that whoever this map is open for may ask, by the id. One of which a part is closed for them is not there. */
-export function offersOf({ askable }: Pick<OpenMap, 'askable'>): Map<string, NumberOffer> {
+/** Everything that whoever this map is open for may ask, by the id. One of which a part is closed for them is not there. `only`: of these, for whoever needs no others. */
+export function offersOf({ askable }: Pick<OpenMap, 'askable'>, only?: ReadonlySet<string>): Map<string, NumberOffer> {
   const { overThings } = askable
   if (!overThings) return new Map()
   const { map, reach } = overThings
@@ -65,8 +65,9 @@ export function offersOf({ askable }: Pick<OpenMap, 'askable'>): Map<string, Num
       id, name, title, description, also, unit, noDays: days.isPossible ? number.noDays : days.why, table, day, splits: splits.toSorted((a, b) => (a.by < b.by ? -1 : 1)).slice(0, L.splits), adds: addsOf(askable, number), starts: [...new Set(number.parts.map(({ object }) => object))], objects: objectsOfNumber(number),
     })
   }
-  for (const one of askable.numbers) add(one, tables.get(one.table)?.seen === null ? null : checkAcross(one.id, map, reach).number, one.table, one.day)
-  for (const one of overThings.numbers) add(one, one.number, null, null)
+  const isAsked = ({ id }: { id: string }): boolean => only === undefined || only.has(id)
+  for (const one of askable.numbers) if (isAsked(one)) add(one, tables.get(one.table)?.seen === null ? null : checkAcross(one.id, map, reach).number, one.table, one.day)
+  for (const one of overThings.numbers) if (isAsked(one)) add(one, one.number, null, null)
   return all
 }
 

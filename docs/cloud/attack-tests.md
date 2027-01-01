@@ -54,7 +54,7 @@ reports and the lists of their requests: download first what you want to keep. A
 findings stays there.
 
 **The repository** that the app at this address is built from can be chosen when the target is added, or later on its
-card. What a run gets in by then becomes a finding of that repository. Without one, the holes stand on the page of the run
+card. Each way in that a run finds then becomes a finding of that repository. Without one, the holes stand on the page of the run
 alone. Somebody who may not open the repository is told that there is one, without its name.
 
 You prove ownership one of two ways, chosen when you add the target:
@@ -62,7 +62,7 @@ You prove ownership one of two ways, chosen when you add the target:
 - **A file.** Put the token in a file at `https://<address>/.well-known/nexgile-attack-test.txt`.
 - **A DNS entry.** Put the token in a TXT record at `_nexgile-attack-test.<address>`.
 
-The token is shown once, when the target is added. When it is lost, remove the target and add it again: it gets a new one.
+The token is shown once, when the target is added, and stored only encrypted. When it is lost, remove the target and add it again: it gets a new one.
 
 Cowork looks at the proof again when a run is asked for, and once more when it begins. If a proof is gone, nothing starts, and
 the card of the target says so.

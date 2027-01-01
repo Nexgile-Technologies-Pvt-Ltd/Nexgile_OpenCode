@@ -160,11 +160,13 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
     // archive or an email that somebody adds as a document (FIL-3). And the speech model, which its worker loads with the first dictation in the
     // browser (EVR-3). And what draws a 3D model, which the viewer loads with the first one (SHW-8).
+    // And how dates are written in each other language, which the first page in one of them waits for (EVR-5).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
       'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime', '@huggingface/transformers',
       'three', 'three/addons/environments/RoomEnvironment.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/loaders/MTLLoader.js', 'three/addons/loaders/OBJLoader.js',
+      ...['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN'].map((code) => `date-fns/locale/${code}`),
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

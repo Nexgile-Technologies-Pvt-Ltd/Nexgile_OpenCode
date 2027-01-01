@@ -112,7 +112,7 @@ export function acrossReadTests(system: string, put: (rows: FigureRows) => Promi
     /** `isLarge`: each table says that it has millions of rows, and then no system that can choose them is asked for all. */
     async function ask(query: string, { roles = ['finance-lead'], signal = AbortSignal.timeout(120_000), isLarge = false, taking }: { roles?: readonly string[]; signal?: AbortSignal; isLarge?: boolean; taking?: (into: RowsInto, connection: string) => RowsInto } = {}): Promise<Answered> {
       const { question, tables } = checked(query, roles)
-      const all = { question, tables, asker: { ...MIA, roles: [...roles] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
+      const all = { question, tables, matches: {}, asker: { ...MIA, roles: [...roles] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
       const planned = planOf(all)
       if (!planned.ok) throw new Error(planned.message)
       return askAcross(all, planned.plan, {

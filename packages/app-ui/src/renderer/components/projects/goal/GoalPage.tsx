@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { withUnit, type GoalAction, type GoalFile, type GoalView } from '@nexgile/shared/threads/goals'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
@@ -256,7 +257,7 @@ const ROWS = 50
 function Values({ file, steps }: { file: GoalFile; steps: GoalSteps }) {
   const { t, i18n } = useTranslation()
   const [isShown, setIsShown] = useState(false)
-  const [most, setMost] = useState(ROWS)
+  const [most, setMost] = useMoreLines(ROWS)
   const notCounted = useNotCounted()
   const { goal, values } = file
   const when = useMemo(() => new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short', timeZone: goal.timeZone }), [i18n.resolvedLanguage, goal.timeZone])
@@ -314,7 +315,7 @@ const SEARCHED = 10
 function Tried({ rows, steps, threads, onOpenThread }: { rows: TriedRow[]; steps: GoalSteps; threads: GoalPageProps['threads']; onOpenThread: GoalPageProps['onOpenThread'] }) {
   const { t } = useTranslation()
   const [words, setWords] = useState('')
-  const [most, setMost] = useState(TRIED)
+  const [most, setMost] = useMoreLines(TRIED)
   const found = useMemo(() => searchedRows(rows, words), [rows, words])
   return (
     <Card aria-labelledby="goal-tried" data-testid="goal-tried" className="space-y-2">

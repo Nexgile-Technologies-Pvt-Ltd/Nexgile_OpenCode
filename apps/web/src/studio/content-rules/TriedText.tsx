@@ -1,8 +1,9 @@
 /** What came of a text (SAF-2): the text as a model reads it, and a line for each thing that was found in it. */
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
 import type { StudioTriedText } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { JudgedFinds } from './JudgedFinds'
@@ -44,7 +45,7 @@ export function ReadsCard({ of, place, isOld }: { of: Answered | null; place: Co
 /** The text with signs in the place of what is hidden. */
 export function Reads({ reads, title }: { reads: StudioTriedText['reads']; title: string }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(PARTS)
+  const [shown, setShown] = useMoreLines(PARTS)
   const isLong = reads.length > shown || reads.reduce((sum, part) => sum + (typeof part === 'string' ? part.length : 0), 0) > 2_000
   return (
     <>

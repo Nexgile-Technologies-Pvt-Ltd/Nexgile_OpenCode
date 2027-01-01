@@ -121,7 +121,8 @@ describe('what is in the picture', () => {
       const drawn = [...keys(scene.boxes), ...keys(scene.lines.filter(({ key }) => key.startsWith('link/')))]
       expect([...new Set(rows)].sort()).toEqual([...new Set(drawn)].sort())
     }
-  })
+    // eight pictures of 190 objects, each laid out from nothing
+  }, 30_000)
 })
 
 describe('the way between two entries', () => {

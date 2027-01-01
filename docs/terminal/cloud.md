@@ -73,7 +73,7 @@ nexgile cloud watch 0198a1b2-c3d4
 ```
 
 You see what the thread says and does. When it asks something, answer there: `y` or `n`, the number of an answer, or your own words. When it needs your yes for a command or a change, you see
-all of it first, and choose `y` (once), `a` (the same later in this thread) or `n`. A few things are allowed only in the app, such as a merge; then you get the link.
+all of it first, and choose `y` (once), `a` (the same later in this thread) or `n`. A few things are allowed only in the app, such as a merge, also after an `a`; then you get the link.
 
 Ctrl+C leaves, and the thread goes on. When the network is away the program tries again by itself and misses nothing. If somebody answers in the app first, the question goes away.
 

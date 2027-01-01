@@ -141,7 +141,7 @@ describe('what an agent got of a file', () => {
 
   test('there is a word for everything that a reader can say, and none for what a later Runtime says', () => {
     const codes: Record<NoteCode, true> = {
-      struck_text: true, open_changes: true, comments: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
+      struck_text: true, open_changes: true, comments: true, form_answers: true, signatures: true, put_on_top: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
       formulas_left_out: true, attachments_left_out: true, pictures: true, charts: true, unseen: true, recognised: true, unsure_words: true,
       files_password: true, files_refused: true, files_damaged: true, files_left_out: true, files_other: true, files_empty: true,
     }

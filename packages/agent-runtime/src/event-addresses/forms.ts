@@ -4,6 +4,7 @@
  * names the documents.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Json } from '../contracts/json.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkSignature, keyOfSecret, LEAST_SECRET_BYTES, MOST_AGE_MS, signatureOf } from '../triggers/signature.ts'
@@ -107,7 +108,7 @@ const one = (names: Array<string | null>, id: string | null, at: Date | null, bo
 /** What somebody has written into an example. Null: it is no JSON, and the address will say so. */
 function jsonOf(text: string): Json {
   try {
-    return JSON.parse(text) as Json
+    return parseJson(text)
   } catch {
     return null
   }

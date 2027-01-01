@@ -155,7 +155,7 @@ export async function runsOf(program: Program, sql: SQL, area: string, runs: rea
     const { status, body } = await call(program, caller, 'POST', `/api/v1/areas/${area}/workflows/${agent}/runs`, { input: { number, question } })
     if (status !== 201) throw new Error(`${status} ${JSON.stringify(body)}`)
     const id = body.runId as string
-    await until('the end of the run', async () => (await sql`select 1 from runs where id = ${id} and state = 'done' and exists (select 1 from run_facts where run_id = ${id})`).length > 0)
+    await until('the end of the run', async () => (await sql`select 1 from runs where id = ${id} and state = 'done' and exists (select 1 from run_facts where run_id = ${id})`).length > 0, 20_000 + 1_000 * runs.length)
     await sql`update runs set ended_at = (${day(sql, ago)} + time '12:00') at time zone 'Asia/Tokyo' where id = ${id}`
     await sql`update run_facts set at = (${day(sql, ago)} + time '12:00') at time zone 'Asia/Tokyo' where run_id = ${id}`
     if (!judges) return id

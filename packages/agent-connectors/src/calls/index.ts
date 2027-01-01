@@ -1,5 +1,6 @@
 export * from './answer.ts'
 export * from './asks.ts'
+export * from './circle.ts'
 export * from './event.ts'
 export * from './fill.ts'
 export * from './html.ts'

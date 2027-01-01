@@ -15,7 +15,7 @@ export const OPERATORS: ReadonlySet<string> = new Set([
   '$dateToParts', '$dateFromParts', '$dateFromString', '$year', '$month', '$dayOfMonth', '$isoDayOfWeek',
 ])
 /** Names of a value inside of an expression. What the database calls so itself, such as `$$ROOT`, is not among them. */
-const VARIABLES = /^\$\$(?:t\d+|i\d*|d|f|n|p|s|this|value)(?:\.|$)/
+const VARIABLES = /^\$\$(?:t\d+|i\d*|d|f|n|p|s|w|this|value)(?:\.|$)/
 
 export class NotAllowed extends Error {
   override name = 'NotAllowed'

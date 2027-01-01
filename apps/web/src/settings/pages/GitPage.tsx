@@ -86,6 +86,7 @@ import type { HostConnected } from './HostConnectionDialog'
 import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
 import { RelayedConnection } from './RelayedConnection'
 import { RelayGitDialog } from './RelayGitDialog'
+import { holdsWords } from '../../shell/find-words'
 
 /** After "Refresh list" is queued, and again and again after a new connection, the list is read this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
@@ -694,7 +695,7 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, command
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{
               label: t('web.settings.git.search'),
-              match: (repo, text) => repo.fullName.toLowerCase().includes(text.toLowerCase()),
+              match: (repo, text) => holdsWords(text, repo.fullName),
               onSearch: search,
             }}
             name={`repositories-${inst.accountLogin}`}

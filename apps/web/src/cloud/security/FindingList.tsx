@@ -12,8 +12,10 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { CodeFindingRow } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useWhole } from '../../printing'
 import { ShellLink } from '../../shell/ShellLink'
 import { useListInPage } from '../../specs/components/long-list'
+import { eachRow } from '../../specs/views/model/grid-nav'
 import { SeverityMark, StateMark } from './parts'
 import { canRepair } from './RepairDialog'
 import { countedWords, cweWords, foundByWords, placeWords } from './words'
@@ -104,6 +106,7 @@ export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, o
   const [active, setActive] = useState(0)
   const wantsFocus = useRef(false)
   const list = useRef<HTMLUListElement>(null)
+  const isWhole = useWhole()
   // on a phone the page scrolls, beside an open finding the list itself
   const page = useListInPage(list, true)
   const stop = Math.max(0, Math.min(active, rows.length - 1))
@@ -116,7 +119,7 @@ export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, o
     getItemKey: (index) => rows[index]!.id,
     overscan: 8,
     // the row with the Tab stop is drawn also when it is scrolled away
-    rangeExtractor: useCallback((range: Range) => { const drawn = defaultRangeExtractor(range); return drawn.includes(stop) || rows.length === 0 ? drawn : [...drawn, stop].sort((a, b) => a - b) }, [stop, rows.length]),
+    rangeExtractor: useCallback((range: Range) => { const drawn = defaultRangeExtractor(range); return isWhole ? eachRow(rows.length) : drawn.includes(stop) || rows.length === 0 ? drawn : [...drawn, stop].sort((a, b) => a - b) }, [isWhole, stop, rows.length]),
   })
   page.window.current = virtualizer
   const items = virtualizer.getVirtualItems()

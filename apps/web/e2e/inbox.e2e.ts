@@ -177,6 +177,39 @@ test('who goes from a toast to a field stays in it, and gets back to the field b
   expect(await page.evaluate(() => (document.activeElement as HTMLElement).getBoundingClientRect().top)).toBeLessThan(80)
 })
 
+test('with Tab in a notice that stands behind another one, both of them open (#2215)', async ({ page, org }) => {
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  const labels = ['First', 'Second']
+  for (const label of labels) {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label })
+    await expect(toasts(page).filter({ hasText: label })).toBeAttached()
+    // with the keyboard in the first one it does not go while the second is on its way
+    if (label === 'First') await page.keyboard.press('Alt+KeyT')
+  }
+  await expect(toasts(page)).toHaveCount(2)
+  // back on the page: one of them lies on the other
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  await expect(page.locator('[data-sonner-toast][data-expanded="true"]')).toHaveCount(0)
+
+  const reached = new Set<string>()
+  for (let press = 0; press < 60; press++) {
+    await page.keyboard.press('Tab')
+    const at = await page.evaluate(() => document.activeElement?.closest('[data-sonner-toast]')?.textContent ?? null)
+    if (at === null) { if (reached.size > 0) break; continue }
+    reached.add(labels.find((label) => at.includes(label))!)
+    // what has the focus is what lies there, and not the notice in front of it
+    await expect.poll(() => page.evaluate(() => {
+      const own = document.activeElement!
+      const { left, top, width, height } = own.getBoundingClientRect()
+      const there = document.elementFromPoint(left + width / 2, top + height / 2)
+      return there !== null && own.contains(there) && [...own.children].every((one) => getComputedStyle(one).opacity === '1')
+    })).toBe(true)
+  }
+  expect([...reached].sort()).toEqual(labels)
+  // once the keyboard is elsewhere they lie on each other again
+  await expect(page.locator('[data-sonner-toast][data-expanded="true"]')).toHaveCount(0)
+})
+
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
   noDialogs(page)
   const workspace = await ownWorkspace(org, fakeGithub)

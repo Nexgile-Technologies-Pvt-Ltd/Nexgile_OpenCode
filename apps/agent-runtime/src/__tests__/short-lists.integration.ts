@@ -10,6 +10,7 @@ import { addPerson, call, type TestCaller } from './callers.ts'
 import { activateOpenInvoices, type FinanceSystem, financeSystem, madeUpInvoices, type OpenInvoice, paysWhatIsDue } from './open-invoices.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -135,7 +136,7 @@ test('no value can begin a line of its own, and what the content checks hide is 
   const rows = dataIn(list!) as unknown as OpenInvoice[]
   expect(rows).toHaveLength(40)
   expect(rows[1]!.supplier).toBe(evil)
-  expect(list).not.toContain('0532')
+  expect(withoutIds(list)).not.toContain('0532')
   expect(rows[2]!.supplier).toMatch(/^Pay to \[.+\], please$/)
   expect(list!.split('\n').filter((line) => /^ {2}2026-/.test(line))).toHaveLength(40)
 })

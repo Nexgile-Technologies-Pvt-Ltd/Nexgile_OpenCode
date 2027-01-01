@@ -216,7 +216,8 @@ export async function putTogether(question: Together, { signal, ask = askClosed 
       statements: (known) => {
         facts = known
         return {
-          first: [...tables.flatMap(({ first }) => first), ...without],
+          ofEach: tables.flatMap(({ first }) => (first.length > 0 ? [first] : [])),
+          first: without,
           // how many rows are left of those that may be there only once
           questions: [...asked.map(statementOf(asks)), ...counted.map(({ at }) => ({ sql: `select cast(count(*) as varchar) from ${tables[at]!.named}`, limit: 1 }))],
           ...(beside.length > 0 && { also: { questions: beside.map(statementOf(also)), mostMs: ALSO_MS } }),

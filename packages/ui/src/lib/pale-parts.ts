@@ -144,7 +144,7 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         // an entry of a menu or a list may be filled
         if (at === one && !part && one.matches('[role="option"], [role^="menuitem"]')) lines.push(style.backgroundColor)
         // the edge between two parts of a page shows it with a line that stands in it
-        if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+        if (one.matches('[role="separator"]') && (part || (at !== one && one.contains(at) && style.opacity !== '0'))) lines.push(style.backgroundColor)
         // a part of a drawing has its line in the drawing. The sign on a button has one too, always
         if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
         return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))

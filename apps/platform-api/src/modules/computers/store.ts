@@ -106,11 +106,6 @@ export async function used(tx: OrgTx, id: string, at: Date): Promise<void> {
   await tx.named('computers.used')`update computers set used_at = ${at} where org_id = ${tx.orgId} and id = ${id} and (used_at is null or used_at < ${at})`
 }
 
-export async function isTokenAlive(tx: OrgTx, tokenId: string, at: Date): Promise<boolean> {
-  const [row] = await tx.named('computers.token')<{ alive: boolean }>`select revoked_at is null and expires_at > ${at} as alive from api_tokens where org_id = ${tx.orgId} and id = ${tokenId}`
-  return row?.alive === true
-}
-
 // ---- the rules of the organisation ----
 
 export interface KeptRules { reach: ComputerReach; revision: number }

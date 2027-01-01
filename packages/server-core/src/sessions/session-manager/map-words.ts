@@ -10,7 +10,7 @@
  * - **Whose:** in a chat of several people anybody may answer. It is kept only when the person answered for whom the turn works.
  * - **Where nobody watches** (an automation, a thread, a sub-task) nobody is asked: the agent reads beside the tables that the word is unclear, and says so.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isThreadSession } from '@nexgile/shared/agent'
 import { type AgentMapWord, oneLine } from '@nexgile/shared/databases'
@@ -19,7 +19,7 @@ import type { UserQuestion, UserQuestionAnswer } from '@nexgile/session-tools-co
 import { isBackgroundSubtask } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
-import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
+import { makeProjectFolder, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 export type AskPerson = (question: Extract<UserQuestion, { kind: 'followup' }>) => Promise<UserQuestionAnswer>
 /** `keep`: what the person chose. */
@@ -50,8 +50,12 @@ async function askedBefore(managed: ManagedSession): Promise<string[]> {
   return Array.isArray(read) ? read.filter((word) => typeof word === 'string') : []
 }
 async function rememberAsked(managed: ManagedSession, words: readonly string[]): Promise<void> {
-  await mkdir(getSessionDataPath(managed.workspace.rootPath, managed.id), { recursive: true }).catch(() => undefined)
-  await (async () => { mustNotLeadOut(askedFile(managed)); await writeFile(askedFile(managed), JSON.stringify(words)) })().catch((error) => sessionLog.warn(`[databases] session ${managed.id}: which words were asked about was not kept: ${(error as { code?: string }).code ?? 'error'}`))
+  try {
+    makeProjectFolder(getSessionDataPath(managed.workspace.rootPath, managed.id))
+    writeProjectFile(askedFile(managed), JSON.stringify(words))
+  } catch (error) {
+    sessionLog.warn(`[databases] session ${managed.id}: which words were asked about was not kept: ${(error as { code?: string }).code ?? 'error'}`)
+  }
 }
 
 /** What the words of this message mean, asked back where nobody can tell. Never throws. */

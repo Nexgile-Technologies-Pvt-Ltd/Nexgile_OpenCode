@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { Ellipsis, GitMerge, Lock, PencilLine, Plus, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
 import { DropdownMenuItem } from '@radix-ui/react-dropdown-menu'
 import type { StudioBranch, StudioBranches } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
@@ -46,6 +48,7 @@ export interface BranchesProps {
 }
 
 function Row({ branch, isHere, main, orgSlug, may, hasMany, into, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; /** The branch into which this one is brought: the next step of the way, or the main one. */ into: StudioBranch | undefined; may: StudioBranches['may']; hasMany: boolean } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { id, name, isMain, lastChange, git } = branch
   const inGit = git && IN_GIT[git.state]
@@ -140,7 +143,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
   const into = list.next ? branches.find((branch) => branch.id === list.next) : here.isMain ? branches.find((branch) => branch.id !== here.id) : main
   const [words, setWords] = useFindInAddress('branch')
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const found = useMemo(() => (words.trim() === '' ? branches : branches.filter(({ name }) => holdsWords(words, name))), [branches, words])
   /** Somebody else who works on another branch, to say it with a name. */

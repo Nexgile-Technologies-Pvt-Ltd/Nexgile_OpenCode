@@ -6,6 +6,7 @@ import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTerm
 import { hasWords, termKey, termLanguageOf } from '@nexgile/spec-model/terms'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { holdsWords } from '../../shell/find-words'
 
 /** Whose list the tab shows: this project's (with the organisation's under it), or the organisation's own. */
 export type TermsScope = 'project' | 'organisation'
@@ -147,8 +148,7 @@ export interface ShownTerm {
 export function shownTerms(items: readonly SpecTerm[], query: string): ShownTerm[] {
   const own = items.filter((item) => item.scope === 'project')
   const base = items.filter((item) => item.scope === 'organisation')
-  const wanted = query.normalize('NFC').trim().toLowerCase()
-  const matches = (item: SpecTerm) => !wanted || [item.term, item.meaning, item.codeName ?? '', ...item.allowed, ...item.avoid].some((text) => text.normalize('NFC').toLowerCase().includes(wanted))
+  const matches = (item: SpecTerm) => holdsWords(query, item.term, item.meaning, item.codeName ?? '', ...item.allowed, ...item.avoid)
   return items
     .filter(matches)
     .map((term) => ({

@@ -2,6 +2,7 @@
  * What stands beside a conversation (TLK-1, docs/agents/sheets.md): for the agent that makes it, and for the person who looks at it and changes it by hand.
  * It lies with the conversation, encrypted with the same key, and with the signs of what the area hides. So everybody who reads one sees what they may.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { isFiltered, SHEET_LIMITS, type SheetContent, textOfSheet, viewOf, withByHand } from '@nexgile/agent-spec/sheets'
 import { signsIn } from '../content-checks/signs.ts'
 import { type Clock, isHiddenFromAgents, type Json, type Observations, type RunScope } from '../contracts/index.ts'
@@ -302,10 +303,10 @@ function asBefore(now: SheetContent, before: SheetContent): SheetContent {
 const NO_SUCH_SHEET = refused('no_such_sheet', 'This is not there any more.')
 
 /** What a program has printed: a list when it is written as JSON, and else a text, in which there is no list. */
-function printed(output: Json): Json {
+export function printed(output: Json): Json {
   const { output: text } = output as { output: string }
   try {
-    return JSON.parse(text) as Json
+    return parseJson(text)
   } catch {
     return text
   }
