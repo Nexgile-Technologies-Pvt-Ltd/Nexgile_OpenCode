@@ -69,6 +69,8 @@ type Ask = (one: DraftModelRequest) => Promise<Record<string, unknown> | null>
 export class SaidNumbers {
   constructor(private readonly work: DraftWork, private readonly ready: Ready | null, private readonly papers: DraftPapers | null) {}
   get model(): string { return this.ready?.selected.model ?? '' }
+  /** Everything that the papers say. */
+  async sentences(): Promise<string[]> { return (await this.papers?.sentences() ?? []).map(({ text, word }) => `${word}. ${text}`) }
 
   /**
    * The map in which a claim with three letters is one claim, and a customer with an old and a new number one customer. It is asked before the numbers, so that each of them counts a thing once.

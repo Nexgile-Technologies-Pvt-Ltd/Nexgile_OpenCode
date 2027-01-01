@@ -319,6 +319,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
         for (const paper of papers) files.push(await addPaper({ x, P: x.P }, { ...paper, by: me }))
         const before = await x.w.t.admin`select count(*)::int as n from data_questions`
         const env = draftEnv(app.deps)
+        const { now } = x.w.clock
         try {
           const { start } = await call<CompanyMapDraftRuns>('GET', '')
           const id = Bun.randomUUIDv7()
@@ -337,7 +338,8 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
           const entries = (await x.w.t.admin`select kind, entry_id as id, state, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
           const asked = (await x.w.t.admin`select coalesce(reason, state) as what, count(*)::int as n from (select * from data_questions order by asked_at, id offset ${before[0]!.n as number}) later group by 1 order by 1`) as unknown as Array<{ what: string; n: number }>
           return { run, entries, seconds: Math.round((performance.now() - began) / 100) / 10, asked: Object.fromEntries(asked.map(({ what, n }) => [what, n])) }
-        } finally { env.sessions.close() }
+          // a minute of waiting can end the day, and then other invoices are overdue than those that the right map was asked about
+        } finally { env.sessions.close(); x.w.clock.now = now }
       },
       async valueOf(number, days) {
         const env = draftEnv(app.deps)

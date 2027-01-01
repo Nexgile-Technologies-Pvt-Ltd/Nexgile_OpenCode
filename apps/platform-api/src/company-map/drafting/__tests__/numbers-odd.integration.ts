@@ -58,7 +58,7 @@ test('each number has the value that its view gives, whatever its tables are cal
   expect(values).toEqual({
     // the two amounts with 38 digits take each other away to the last digit
     'Summe Betrag €': same('10.25'), Buchungen: same('6'), [`it's`]: same('2'), limit: same('820'), weight_kg: same('3.5'), pieces_scanned: same(String(scanned)),
-    refunds: { state: 'proposed', value: null, there: null, notTried: 'nothing_there' },
+    refunds: { state: 'proposed', value: '0', there: null, notTried: 'no_rows' },
   })
   expect((await w.erpShop.admin.query('select count(*)::int as n from sales."order"')).rows[0].n).toBe(40)
 }, 110_000)

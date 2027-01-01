@@ -12,7 +12,7 @@
  */
 import {
   calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, withLimit, withNeeds, withoutRows, type WithRows,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
@@ -40,11 +40,12 @@ const NOT_USED = 400
 const MOST_CHOICES = L.options - 1
 /** So many limits a person is asked about: a list of them is work that nobody does. */
 const MOST_LIMITS = 6
-/** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open. */
-const MOST_ROWS = 5
+/** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open, and for a mark for all of one system. */
+const MOST_ROWS = 6
 const KEPT = 'numbers'
 /** The answers about rows of which nobody has written down whether they count. */
 const LEFT_OUT = 'out'
+const COUNTED = 'in'
 const LEAVE_OUT = 'No, leave it out'
 const COUNTS = 'Yes, it counts'
 const EACH = 'each'
@@ -208,7 +209,7 @@ export class DraftNumbers {
     const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
     // what one of them needs of a table is there for all
     const map = withObjects(now.flatMap(({ number }) => number.objects))
-    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
+    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map, await this.said.sentences()).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
     const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
     return now.filter(({ number, paper, means }) => {
       const first = placeIn.get(number.tables[0]!)
@@ -226,11 +227,13 @@ export class DraftNumbers {
       const asked = before.find(({ question: { rows } }) => rows?.key === open.key && rows.numbers.includes(one.number.id))
       const answer = asked ? asked.answer ?? (asked.isUsed ? MAP_DRAFT_UNKNOWN : null) : isAsked ? null : MAP_DRAFT_UNKNOWN
       if (answer === null) { one.rows.push(open); continue }
-      const said = answer === LEFT_OUT ? withoutRows(one.number, open, map) : null
+      const counted = withAllRows(one.number, open, map)
+      const said = answer === LEFT_OUT && counted === null ? withoutRows(one.number, open, map) : answer === COUNTED ? counted : null
       const measure = said && measureIn(said, map)
       if (said && measure) one.number = { ...one.number, said, measure }
       const question = sayRows(open, [one.number.title], map)
-      if (answer === MAP_DRAFT_UNKNOWN) one.unsaid.push(question)
+      // a sentence of the company stands for as long as nobody was asked whether it holds here
+      if (answer === MAP_DRAFT_UNKNOWN) { if (asked || counted === null) one.unsaid.push(question) }
       else one.answers.push({ question, answer: answer === LEFT_OUT ? LEAVE_OUT : COUNTS })
     }
   }
@@ -243,7 +246,7 @@ export class DraftNumbers {
       if (own.length === 0) return []
       const object = map.objects[open.object]!
       const question: store.AskedQuestion = {
-        text: sayRows(open, own.map(({ title }) => title), map), because: '', ...(own[0]!.source !== null && { source: own[0]!.source }), numbers: own.map(({ id }) => id), options: [{ id: LEFT_OUT, text: LEAVE_OUT }, { id: 'in', text: COUNTS }],
+        text: sayRows(open, own.map(({ title }) => title), map), because: '', ...(own[0]!.source !== null && { source: own[0]!.source }), numbers: own.map(({ id }) => id), options: [{ id: LEFT_OUT, text: LEAVE_OUT }, { id: COUNTED, text: COUNTS }],
         rows: { key: open.key, numbers, like: open.like, table: object.title, column: object.fields[open.field]?.title ?? open.field, values: open.values },
       }
       return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(this.work.env.now()) }]

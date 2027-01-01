@@ -82,7 +82,7 @@ What the programs propose for the map, before a person looks, held against the r
 
 ## Drafts of the agent
 
-[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. What it asks in its own words is answered with "I do not know".
+[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. Its question "do the parcels of test accounts count?" gets the answer of whoever is in charge of these numbers in the right map, and what the right map does not know is "I do not know", as is everything that it asks in its own words.
 
 ```sh
 bun run map:drafts                                                 # the programs alone. Costs nothing, 30 seconds
@@ -94,12 +94,17 @@ bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it
 
 - **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
 - **Numbers** are counted in the runs that read the papers of the company too. The draft and the right map have to give the same value for November, for the third quarter and for all there is, however the formula is written. **By another day** counts the same rows on another day. **Wrong** has the name of a number of the right map and gives something else. Numbers that nobody in the right map has are not counted.
-- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it, because nobody proposes them yet.
+- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it.
+
+The three runs of `eccb8b8e2+` are bad for two reasons, and both are repaired. The first one broke on a number that goes from a customer to the one record that belongs to it. The two after it read the texts of the map that had stood there before them, because what was known of an entry was kept by the count of its changes and not by what it says.
 
 <!-- drafts: written by `bun run map:drafts --write` -->
 
 | Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 3 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 14 of 33, 1 by another day, 2 wrong | 21 of 22 | 9 | 9 | 45 | 439 | 0 | 0.083 | 214.5 | 48 | 175 |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 2 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 13 of 33, 6 wrong | 20 of 22 | 6 | 5 | 37 | 396 | 0 | 0.067 | 174.1 | 38 | 175 |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 1 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 0 of 33, 0 wrong | 21 of 22 | 1 | 0 | 56 | 429 | 0 | 0.091 | 222.8 | 36 | 175 |
 | 2027-01-01 | `7c2008988+` | `programs` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | without papers | not asked | 1 | 0 | 0 | 336 | 0 | 0.000 | 26.6 | 29 | 175 |
 | 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 3 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 21 of 22 | 1 | 3 | 15 | 358 | 0 | 0.017 | 59.9 | 37 | 175 |
 | 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 2 | 49 of 49 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 20 of 22 | 1 | 3 | 21 | 348 | 0 | 0.016 | 63.1 | 37 | 175 |

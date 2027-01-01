@@ -1,18 +1,20 @@
 /**
  * What nobody has written down, and two numbers say in different ways (DRF-2, docs/cloud/company-map-drafts.md). The turnover leaves out what was cancelled, because a glossary says so, and no
  * sentence says it of the number of orders. A model has an opinion about that, and a person knows it: so they are asked once for all numbers over the same rows, because the lead of logistics may count
- * the parcels of a test account, and the lead of finance not its invoices.
+ * the parcels of a test account, and the lead of finance not its invoices. "Test accounts count nowhere" is the word of one department, so they are asked too where a model took it over into the tables
+ * of another system, which knows nothing of that mark.
  */
 import { namesInText, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
-import { leadingPart } from '@nexgile/agent-spec/schema'
+import { leadingPart, type BusinessObject } from '@nexgile/agent-spec/schema'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { overThings } from './homes.ts'
+import { stemsOf } from '../../papers/stems.ts'
 import { columnIn, conditionsIn, parsed } from './parts.ts'
 import type { ModelNumber } from './said.ts'
 import { measureIn } from './same.ts'
-import { fieldNamed, shownNames, isPartOf, type At, type Home, type ShownNames } from './shown.ts'
+import { fieldNamed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
 
-/** What some numbers leave out and others do not say. */
+/** What some numbers leave out and others do not say, or leave out without a word of their own for it. */
 export interface OpenRows {
   /** The same in each run, for as long as the map calls it so. */
   key: string
@@ -22,10 +24,12 @@ export interface OpenRows {
   values: string[] | null
   /** The title of a number that leaves it out. */
   like: string
+  /** Another number over the same table leaves it out, or for a mark one of the same system: two that stand beside each other contradict each other, and so they are asked about first. */
+  isBeside: boolean
   /** The numbers of which it is open, by their ids. */
   numbers: string[]
 }
-type Counted = Pick<ModelNumber, 'id' | 'title' | 'said' | 'objects'>
+type Counted = Pick<ModelNumber, 'id' | 'title' | 'said' | 'objects'> & { tables?: readonly string[] }
 
 /** So many numbers have to leave it out: what only one of them does is what it is about, such as the opportunities that are open. */
 const LEAVE_IT_OUT = 2
@@ -35,33 +39,42 @@ const STATE = 40
 type Rows = Pick<OpenRows, 'object' | 'field' | 'values'>
 const keyOf = ({ object, field, values }: Rows): string => `${object}.${field} ${values === null ? 'marked' : JSON.stringify(values)}`
 
-/** `others`: numbers of views and answers, which leave out what the company leaves out today. Those that wait for a limit are asked about it already. */
-export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 'objects'>[], map: MapForNumbers): OpenRows[] {
+/**
+ * `others`: numbers of views and answers, which leave out what the company leaves out today. Those that wait for a limit are asked about it already.
+ * `sentences`: everything that the papers say. Where one of them speaks of a mark and of these rows in one breath, as in "without the orders of our test accounts", nothing is open.
+ */
+export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 'objects'>[], map: MapForNumbers, sentences: readonly string[] = []): OpenRows[] {
   const names = shownNames(map)
-  const all = [...others.map((one): Counted => ({ ...one, objects: [] })), ...numbers].flatMap((one) => { const home = homeIn(one.said, map); return home ? [{ one, home, leaves: leavesOut(one.said, home, map, names), used: columnsOf(one.said, home, map, names) }] : [] })
+  const all = [...others.map((one): Counted => ({ ...one, objects: [] })), ...numbers].flatMap((one) => { const home = homeIn(one.said, map); return home ? [{ one, home, table: map.objects[one.tables?.[0] ?? ''] ?? home.object, leaves: leavesOut(one.said, home, map, names), used: columnsOf(one.said, home, map, names) }] : [] })
   const found = new Map<string, OpenRows & { times: number }>()
   for (const { one, leaves } of all) for (const { object, field, values } of leaves) {
     const key = keyOf({ object, field, values })
     const before = found.get(key)
     if (before) before.times++
-    else found.set(key, { key, object, field, values, like: one.title, numbers: [], times: 1 })
+    else found.set(key, { key, object, field, values, like: one.title, isBeside: false, numbers: [], times: 1 })
   }
   const own = new Set(numbers.filter(({ limit }) => limit === null).map(({ id }) => id))
   // of one column the values that most of them leave out
   const columns = new Set<string>()
-  return [...found.values()].filter(({ times }) => times >= LEAVE_IT_OUT).toSorted((a, b) => b.times - a.times).flatMap(({ times, ...rows }): OpenRows[] => {
+  return [...found.values()].filter(({ times }) => times >= LEAVE_IT_OUT).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
     const column = `${rows.object}.${rows.field}`
     if (columns.has(column)) return []
     columns.add(column)
     // an invoice that leaves out "X" by its own column has said it, and its order says the same
     const isSaid = (leaves: readonly Rows[]): boolean => rows.values !== null && leaves.some(({ values }) => values?.join('\n') === rows.values!.join('\n'))
     // a parcel belongs to a test account as its order does, and what was cancelled is the order and not the parcel
-    const isNear = ({ thing, object }: Home): boolean => rows.values === null || object.id === rows.object || (thing !== null && isPartOf(thing, map.objects[rows.object]!))
-    const open = all.filter(({ one, home, used, leaves }) => own.has(one.id) && isNear(home) && !used.has(column) && !isSaid(leaves) && withoutRows(one, rows, map) !== null)
-    // the open and the lost deals are each a number of their own, beside all of them: a state that does not count is left out by most
-    if (rows.values !== null && times <= open.length) return []
-    return [...Map.groupBy(open, ({ home: { object } }) => object.id)].map(([over, those]): OpenRows => ({ ...rows, key: `${rows.key} over ${over}`, numbers: those.map(({ one }) => one.id) }))
-  }).toSorted((a, b) => b.numbers.length - a.numbers.length)
+    const isNear = ({ thing }: Home, { id }: BusinessObject): boolean => rows.values === null || id === rows.object || (thing !== null && [id, rows.object].every((each) => isPartOf(thing, map.objects[each]!)))
+    const isOfOther = (table: BusinessObject): boolean => rows.values === null && table.questions?.connection !== map.objects[rows.object]!.questions?.connection
+    const open = all.filter(({ one, home, table, used, leaves }) => own.has(one.id) && isNear(home, table) && (leaves.some((each) => keyOf(each) === rows.key)
+      ? isOfOther(table) && !sentences.some((text) => speaksOf(text, rows, table, map))
+      : !used.has(column) && !isSaid(leaves) && withoutRows(one, rows, map) !== null))
+    // the open and the lost deals are each a number of their own, beside all of them: states that do not count are left out by most. One state alone, such as "cancelled", is asked about all the same
+    if (rows.values !== null && rows.values.length > 1 && times <= open.length) return []
+    // the lead of logistics answers for everything in the warehouse, and not for each table of it
+    const placeOf = (table: BusinessObject): string => (rows.values === null ? table.questions?.connection ?? table.id : table.id)
+    const left = new Set(all.filter(({ leaves }) => leaves.some((one) => keyOf(one) === rows.key)).map(({ table }) => placeOf(table)))
+    return [...Map.groupBy(open, ({ table }) => placeOf(table))].map(([over, those]): OpenRows => ({ ...rows, key: `${rows.key} over ${over}`, isBeside: left.has(over), numbers: those.map(({ one }) => one.id) }))
+  }).toSorted((a, b) => Number(b.isBeside) - Number(a.isBeside) || b.numbers.length - a.numbers.length)
 }
 
 /** The number without these rows. Null: its rows do not lead to what would say it. */
@@ -81,6 +94,31 @@ export function withoutRows<Of extends Counted>(number: Of, { object, field, val
     if (measureIn(said, now)) return said
   }
   return null
+}
+
+/** The number with these rows, when it leaves them out. Null: it does not. */
+export function withAllRows<Of extends Counted>({ said, objects }: Of, { object, field }: Pick<Rows, 'object' | 'field'>, map: MapForNumbers): SaidNumber | null {
+  const now = { ...map, objects: { ...map.objects, ...Object.fromEntries(objects.map((one) => [one.id, one])) } }
+  const home = homeIn(said, now)
+  const all = said.where === undefined ? null : conditionsIn(said.where)
+  if (!home || !all) return null
+  const names = shownNames(now)
+  const isMark = (condition: string): boolean => { const expr = parsed(condition); const name = expr.kind === 'not' ? columnIn(expr.of) : null; const at = name === null ? null : fieldNamed(now, names, home, name); return at?.object === object && at.field === field }
+  const left = all.filter((one) => !isMark(one))
+  if (left.length === all.length) return null
+  const { where: _before, ...rest } = said
+  return { ...rest, ...(left.length > 0 && { where: left.join(' and ') }) }
+}
+
+/** The words "flag" and "mark" tell nothing of what is marked. */
+const OF_MARKS: ReadonlySet<string> = new Set(['is', 'has', 'flag', 'mark', 'marker', 'indicator', 'kennzeichen', 'markierung'])
+/** "Without the orders of our test accounts" speaks of this mark and of these rows. */
+function speaksOf(text: string, { object, field }: Rows, table: BusinessObject, { objects, things }: Pick<MapForNumbers, 'objects' | 'things'>): boolean {
+  const said = new Set(stemsOf(text))
+  const marked = objects[object]!
+  const ofMark = [field.replaceAll('_', ' '), marked.fields[field]?.title ?? ''].map((name) => stemsOf(name).filter((one) => !OF_MARKS.has(one))).filter((all) => all.length > 0)
+  const own = new Set([...ofMark.flat(), ...stemsOf(marked.title)])
+  return ofMark.some((all) => all.every((one) => said.has(one))) && stemsOf([table, ...Object.values(things).filter((one) => isPartOf(one, table))].map(({ title }) => title).join(' ')).some((one) => !own.has(one) && said.has(one))
 }
 
 /** The question to a person, with the numbers by their titles. */

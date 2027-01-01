@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftNumber, CompanyMapDraftRun } from '@nexgile/platform-client'
+import { viewerNow } from '../../across/propose.ts'
+import { draftedMap } from '../numbers/map.ts'
 import { type DraftWorld, draftWorld } from './draft-world.ts'
 import { CRM, ERP, KNOWN, LAST, OF_A_ROW } from './numbers-world.ts'
 
@@ -64,6 +66,18 @@ describe('numbers out of 14 views of two systems', () => {
     // they are decided together, after the tables on which they rest
     expect(run.groups.at(-1)).toMatchObject({ kind: 'numbers', title: '', entries: { length: 7 } })
     expect(JSON.stringify(run)).not.toMatch(OF_A_ROW)
+  }, 60_000)
+
+  test('a table is read as it stands in the map now, also where a map that was made anew has another text under the same revision', async () => {
+    await drafted()
+    const titles = () => w.env.db.withOrg(w.A, async (tx) => {
+      const change = { objects: new Map(), numbers: [], standing: { owner: `person:${w.P.editor.userId}`, valid: { from: '2027-01-01', until: null } } }
+      const { askable } = await draftedMap(tx, await viewerNow(w.env, tx, { orgId: w.A, userId: w.P.editor.userId }), change)
+      return new Set(Object.values(askable.overThings!.map.objects).map(({ title }) => title))
+    }, { name: 'test.titles' })
+    expect((await titles()).size).toBeGreaterThan(2)
+    await w.w.t.admin`update company_map_entries set content = jsonb_set(content::jsonb, '{title}', '"Made anew"')::json where org_id = ${w.A} and kind = 'object'`
+    expect(await titles()).toEqual(new Set(['Made anew']))
   }, 60_000)
 
   test('of two views that say different things both are shown, a person says which one counts, and no second draft is made for what they did not choose', async () => {
