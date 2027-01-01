@@ -11,7 +11,7 @@ type Rules = Readonly<Record<SurveyLanguage | 'other', RegExp>>
 /** A line that begins a loop, or hands each entry of a list to something. */
 const LOOPS: Rules = {
   typescript: /\b(?:for|while)\s*(?:await\s*)?\(|\.(?:forEach|map|flatMap|filter|reduce|reduceRight|some|every|find|findIndex|sort|toSorted)\(\s*(?:async\b|\(|[\w$]+\s*=>|function\b)|\{#each\b|\bv-for\b|\*ngFor\b/,
-  python: /^\s*(?:async\s+)?(?:for|while)\b.*:|[[({,=]\s*[^\]})]*\bfor\s+[\w, ()]+\s+in\b/,
+  python: /^\s*(?:async\s+)?(?:for|while)\b.*:|[[({,=][^\]})]{0,300}\bfor\s[\w, ()]{1,200}\sin\b/,
   java: /\b(?:for|while)\s*\(|\.(?:forEach|map|flatMap|filter|peek|mapToObj|mapToInt|anyMatch|allMatch|noneMatch|associateWith|sortedBy)\s*[({]/,
   csharp: /\b(?:for|foreach|while)\s*\(|\.(?:Select|SelectMany|Where|ForEach|Any|All|First|FirstOrDefault|OrderBy|Sum)\(\s*(?:async\s*)?\(?\w+\)?\s*=>/,
   go: /^\s*for\b/,

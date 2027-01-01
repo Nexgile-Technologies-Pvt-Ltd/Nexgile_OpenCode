@@ -33,12 +33,12 @@ const GENERIC = new Set([
 /** LNG-3: the headings a document in German or French starts with; one of them as it is says nothing either. */
 const STARTER_HEADINGS = new Set(SPEC_LANGUAGES.filter((language) => language !== 'en').flatMap((language) => starterHeadings(language).map((heading) => heading.toLowerCase())))
 
-const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/gm
+const HEADING = /^#{1,6}\s+(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$/gm
 /** Fenced code blocks: a `# comment` in one is not a heading. */
 const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?^\1[^\n]*$/gm
 
 /** A numbered label in front of a heading ("Requirement 1:", "Task 2.", "User story 3 -"): only what follows it says something. */
-const LABEL = /^(?:requirement|req|user story|story|task|bug|issue|step|phase)\s*\d+(?:\.\d+)*\s*[:.)-]?\s+(?=\S)/i
+const LABEL = /^(?:requirement|req|user story|story|task|bug|issue|step|phase)\s*\d+(?:\.\d+)*(?:\s*[:.)-])?\s+(?=\S)/i
 
 /** The words of a heading worth searching, or '' when every word is generic. */
 function headingText(heading: string): string {

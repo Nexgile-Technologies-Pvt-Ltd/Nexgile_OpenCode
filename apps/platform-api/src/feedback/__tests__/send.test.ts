@@ -68,6 +68,7 @@ describe('what an application says', () => {
       ['(https://shop.example/a.js#x:1:2)', '(https://shop.example/a.js:1:2)'],
       ['wss://live.example/socket?ticket=abc', 'wss://live.example/socket'],
       ['https://shop.example/basket', 'https://shop.example/basket'],
+      ['https://old.example/https://shop.example/pay?token=abc now', 'https://old.example/https://shop.example/pay now'],
       ['Is it broken? Yes: 5', 'Is it broken? Yes: 5'],
       ['', ''],
     ]

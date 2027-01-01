@@ -7,9 +7,14 @@ import { TRACKER_LIMITS } from '@nexgile/platform-client'
 import { markdownHere } from './azure/texts.ts'
 import { cut } from './jira/fields.ts'
 
+/*
+ * Anybody writes an issue of a public repository, and the platform reads it between everybody's requests: no pattern here looks at the rest of the text
+ * again from each place where it could begin.
+ */
+
 /** A block of code: the text between two of them is every third part of a split. */
 const CODE = /(^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S])))/m
-const PICTURE = /<img\b[^>]{0,2000}>/gi
+const PICTURE = /<img\b[^<>]{0,2000}>/gi
 /** GitLab writes the size of a picture behind it. */
 const SIZE = /(!\[[^\]\n]{0,1000}\]\([^()\n]{1,2000}\))\{[^{}\n]{1,200}\}/g
 

@@ -218,7 +218,7 @@ interface Section {
   lines: string[]
 }
 
-const ATX = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/
+const ATX = /^ {0,3}(#{1,6})(?:\s+(?!\s)(.+?)(?<!\s))??\s*(?:(?<!#)#+\s*)?$/
 const HTML_HEADING = /^\s*<h([1-6])\b[^>]*>(.*?)<\/h\1>\s*$/i
 const BOLD_LINE = /^\s*(?:\*\*|__)([^*_]+?):?(?:\*\*|__):?\s*$/
 const LIST = /^\s*(?:[-*+]|\d+[.)])(?:\s+|$)/

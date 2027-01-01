@@ -78,7 +78,7 @@ export function currencyOfFormatCode(formatCode: string): string | undefined {
   const code = formatCode.replace(/\[\$-[^\]]*\]/g, '')
   const named = /\[\$([A-Z]{3})\b/.exec(code) ?? /"\s?([A-Z]{3})\s?"/.exec(code)
   if (named) return named[1]
-  for (const [, ofCountry, country = '', quoted] of code.matchAll(/\[\$([^\]-]+)(?:-0*([0-9A-Fa-f]+))?\]|"([^"]*)"/g)) {
+  for (const [, ofCountry, country = '', quoted] of code.matchAll(/\[\$([^\]-]+)(?:-0*([1-9A-Fa-f][0-9A-Fa-f]*|(?<=0)))?\]|"([^"]*)"/g)) {
     const sign = (ofCountry ?? quoted ?? '').trim()
     const known = CODE_IN_COUNTRY.get(`${sign} ${country.toUpperCase()}`) ?? CODE_OF_WORD.get(sign) ?? codeOfPrefix(sign)
     if (known !== undefined) return known

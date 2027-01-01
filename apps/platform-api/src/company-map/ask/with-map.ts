@@ -147,7 +147,7 @@ async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted 
  * when somebody said that the rows are to be counted.
  */
 export function countedIn(query: string, isOfRows: boolean): { query: string; isCount: boolean } {
-  const inside = /^\s*select\s+count\s*\(\s*\*\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s*\(\s*(select\b[\s\S]*)\)\s*(?:(?:as\s+)?[\w"]+)?\s*;?\s*$/i.exec(query)?.[1]
+  const inside = /^\s*select\s+count\s*\(\s*\*\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s*\(\s*(select\b[\s\S]*)\)\s*(?:(?:as\s+)?[\w"]+\s*)?(?:;\s*)?$/i.exec(query)?.[1]
   if (inside !== undefined) return { query: inside.trim(), isCount: true }
   return { query, isCount: isOfRows && !(/^\s*select\s+(?:round\s*\(\s*)?count\s*\(/i.test(query) && !/\bgroup\s+by\b/i.test(query)) }
 }

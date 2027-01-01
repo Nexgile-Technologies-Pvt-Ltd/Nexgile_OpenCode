@@ -1092,7 +1092,7 @@ function fileOperands(words: readonly string[]): string[] | undefined {
 }
 
 /** One `s` command with ordinary flags; `w`/`e` flags write a file or run a command. */
-const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gGiIpPmM0-9]*$/s;
+const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gGiIpPmM0-9]*$/s;
 
 /**
  * The files an in-place `sed` edits, when its script only substitutes (`sed -i 's/a/b/g' f`).

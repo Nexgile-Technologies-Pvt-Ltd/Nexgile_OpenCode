@@ -203,10 +203,10 @@ export function headingsOfMarkdown(markdown: string): PickedHeading[] {
       continue
     }
     if (fence !== null) continue
-    const h = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
-    if (!h) continue
-    const text = plainHeading(h[1]!)
-    const slug = agentChatHeadingSlug(h[1]!)
+    const h = /^\s{0,3}#{1,6}\s+(?:(?:#+\s*)?$|(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$)/.exec(line)
+    if (!h?.[1]) continue
+    const text = plainHeading(h[1])
+    const slug = agentChatHeadingSlug(h[1])
     if (!slug || seen.has(slug)) continue
     seen.add(slug)
     out.push({ text, slug })

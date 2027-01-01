@@ -177,14 +177,34 @@ export interface CredentialLines {
 
 const KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 const KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-/** A line of a key: its letters without a word between them, as a quote, a list item or a table's cell too; or a header such as `Proc-Type: 4,ENCRYPTED`. */
-const KEY_LINE = /^[\s>|*+-]{0,200}(?:[A-Za-z0-9+/=\\]{16,}|[A-Za-z0-9+/]{1,64}={1,2}|(?:Proc-Type|DEK-Info|Version|Comment|Hash): .*)[\s|\\]{0,400}$/;
+const KEY_LETTERS = /^[A-Za-z0-9+/=\\]{16,}$/;
+const KEY_LAST_LETTERS = /^[A-Za-z0-9+/]{0,64}={1,2}$/;
+const KEY_HEADER = /^(?:Proc-Type|DEK-Info|Version|Comment|Hash): /;
+const AROUND_BEFORE = /[\s>|*+-]/;
+const AROUND_AFTER = /[\s|\\]/;
+
+/**
+ * A line of a key: its letters without a word between them, as a quote, a list item or a table's cell too; or a header such as `Proc-Type: 4,ENCRYPTED`.
+ * A `+` and a backslash stand around a line and in it. Counted from both ends, because one pattern for all three parts tries every way to share them out.
+ */
+function isKeyLine(line: string): boolean {
+  let from = 0;
+  while (from < line.length && AROUND_BEFORE.test(line[from]!)) from++;
+  let to = line.length;
+  while (to > from && AROUND_AFTER.test(line[to - 1]!)) to--;
+  if (KEY_HEADER.test(line.slice(from, from + 20))) return true;
+  let first = from;
+  while (first > 0 && line[first - 1] === '+') first--;
+  let last = to;
+  while (line[last] === '\\') last++;
+  return KEY_LETTERS.test(line.slice(first, last)) || (line[first] !== '=' && KEY_LAST_LETTERS.test(line.slice(from, to)));
+}
 
 /** The line where the private key ends that begins at `from` (indexes of `lines`): at its END line, or without one where its lines stop. */
 function endOfKey(lines: readonly string[], from: number): number {
   for (let i = from; i < lines.length && (i === from || !KEY_BEGIN.test(lines[i]!)); i++) if (KEY_END.test(lines[i]!)) return i;
   let last = from;
-  for (let i = from + 1; i < lines.length && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i++) if (lines[i]!.trim() !== '') last = i;
+  for (let i = from + 1; i < lines.length && (lines[i]!.trim() === '' || isKeyLine(lines[i]!)); i++) if (lines[i]!.trim() !== '') last = i;
   return last;
 }
 
@@ -195,7 +215,7 @@ function endOfKey(lines: readonly string[], from: number): number {
 function startOfKey(lines: readonly string[], end: number): number | null {
   let first: number | null = null;
   let i = end - 1;
-  for (; i >= 0 && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
+  for (; i >= 0 && (lines[i]!.trim() === '' || isKeyLine(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
   return i >= 0 && KEY_BEGIN.test(lines[i]!) ? null : first;
 }
 

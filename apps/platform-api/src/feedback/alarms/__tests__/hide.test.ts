@@ -60,3 +60,11 @@ test('nothing of the kind is left anywhere in the words of an alarm', () => {
   expect(all.length).toBeGreaterThan(200)
   for (const s of secrets) expect(all).not.toContain(s)
 })
+
+test('words that somebody wrote to hold the server up are read in a moment', () => {
+  for (const part of ['https://', 'a://[', 'password:', 'sk-']) {
+    const began = performance.now()
+    hideIn(part.repeat(Math.ceil(200_000 / part.length)))
+    expect([part, performance.now() - began < 3_000]).toEqual([part, true])
+  }
+})

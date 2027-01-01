@@ -330,7 +330,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
 
   // Locate `## section` (case-insensitive) and its extent (up to the next `## ` heading)
   const lines = body.split('\n');
-  const headingRe = /^##\s+(.*?)\s*$/;
+  const headingRe = /^##\s+(?!\s)((?:\S(?:.*\S)?)?)\s*$/;
   let start = -1;
   let heading = section;
   for (let i = 0; i < lines.length; i++) {

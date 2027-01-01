@@ -64,7 +64,9 @@ function formOf(entries: ReadonlyArray<[string, string]>): Read {
   const fields = new Map<string, string | string[]>()
   for (const [name, value] of entries) {
     const there = fields.get(name)
-    fields.set(name, there === undefined ? value : [...(Array.isArray(there) ? there : [there]), value])
+    // the same list: a form can say one name a hundred thousand times
+    if (Array.isArray(there)) there.push(value)
+    else fields.set(name, there === undefined ? value : [there, value])
   }
   return { ok: true, content: { kind: 'form', value: Object.fromEntries(fields) } }
 }

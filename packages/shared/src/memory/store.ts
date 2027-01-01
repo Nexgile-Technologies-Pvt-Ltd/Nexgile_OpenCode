@@ -116,7 +116,7 @@ export function splitSections(content: string): MemorySection[] {
   lines.forEach((line, index) => {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     if (inFence) return;
-    const match = /^##\s+(.+?)\s*$/.exec(line);
+    const match = /^##\s+(\S(?:.*\S)?)\s*$/.exec(line);
     if (match) {
       close(index);
       current = { heading: match[1]!, start: index };

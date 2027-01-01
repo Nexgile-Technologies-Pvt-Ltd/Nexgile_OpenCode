@@ -92,7 +92,7 @@ function valueOf(field: string, value: string): Said | 'valid' | null {
 
 /** `Status: Draft`, `Dokumentstatus – Entwurf`; the name of the field and what follows. */
 function fieldIn(line: string): { field: string; value: string } | null {
-  const [, field, value] = /^([^:：–—|]{2,40}?)\s*(?:[:：]|\s[–—-]\s)\s*(.+)$/u.exec(line) ?? []
+  const [, field, value] = /^([^:：–—|]{2,40}?)\s*(?:[:：]|\s[–—-]\s)\s*(?!\s)(.+)$/u.exec(line) ?? []
   return field !== undefined && value !== undefined && STATUS_FIELD.test(bare(field)) ? { field, value } : null
 }
 
