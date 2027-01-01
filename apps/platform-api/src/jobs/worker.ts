@@ -200,8 +200,11 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
       const half = Math.ceil(concurrency / 2)
+      /** A line has more than the worker had room for. A place that gets free meanwhile is its, at the next look, and not one for work that may wait. */
+      let isFull = false
       const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
-        let free = Math.min(places, concurrency - running.size)
+        const room = concurrency - running.size
+        let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
           const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
@@ -211,11 +214,13 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           free -= ask
         }
         others ||= free === 0
+        isFull ||= free === 0 && room <= places
       }
       // null: the kinds without places of their own
       const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
       const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
       for (const places of inOrder) {
+        if (isFull && rank(places) === 2) break
         if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
         else await claim(unshared, null, concurrency)
       }
