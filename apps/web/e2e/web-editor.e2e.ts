@@ -171,7 +171,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     const eddies = await openInBrowser(eddie.page, guards)
     await expect(eddies.locator('.minimap').filter({ visible: true })).toHaveCount(1)
 
-    // Olivia has something that is not saved yet; Eddie saves the same file; then she wants to save hers
+    // Olivia has something that is not saved yet; Eddie saves the same file; then she wants to save hers. Without this the editor saves by itself after a second
+    await command(page, 'File: Toggle Auto Save')
     await olivias.locator('.view-line', { hasText: 'Item is one line' }).click()
     await page.keyboard.press('End')
     await page.keyboard.type(' OLIVIA')
