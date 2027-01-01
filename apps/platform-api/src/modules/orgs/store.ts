@@ -179,7 +179,7 @@ export function encodeCursor(us: string, id: string): string {
 export function decodeCursor(cursor: string | undefined): Cursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(\d{1,18})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2] as string)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   }

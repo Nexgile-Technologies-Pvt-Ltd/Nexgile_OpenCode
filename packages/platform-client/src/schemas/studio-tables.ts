@@ -40,6 +40,8 @@ const L = STUDIO_TABLES_LIMITS
 
 const Count = z.number().int().min(0)
 const Name = z.string().min(1).max(100)
+/** As the connections of an area are named in the settings of a Runtime. */
+const ConnectionName = Name.regex(/^[a-z0-9][a-z0-9-]*$/, 'is a name: small letters, digits and "-"')
 const TableName = z.string().min(1).max(L.name)
 
 export const StudioDatabase = z.strictObject({
@@ -91,7 +93,7 @@ export const StudioTablesPlaces = z.strictObject({
 })
 export type StudioTablesPlaces = z.infer<typeof StudioTablesPlaces>
 
-const at = { runtimeId: Id, area: Name, connection: Name }
+const at = { runtimeId: Id, area: Name, connection: ConnectionName }
 export const StudioTablesAsk = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('list'), ...at }),
   z.strictObject({

@@ -223776,7 +223776,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       }
                     },
                     "required": [
@@ -223807,7 +223808,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       },
                       "tables": {
                         "minItems": 1,
@@ -223881,7 +223883,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       },
                       "entries": {
                         "minItems": 1,
@@ -249505,7 +249508,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       }
                     },
                     "required": [
@@ -249536,7 +249540,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       },
                       "kind": {
                         "type": "string",
@@ -249573,7 +249578,8 @@
                       "connection": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
                       },
                       "of": {
                         "type": "string",

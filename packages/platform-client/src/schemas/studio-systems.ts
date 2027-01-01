@@ -27,6 +27,8 @@ export const STUDIO_SYSTEMS_LIMITS = {
 const L = STUDIO_SYSTEMS_LIMITS
 
 const Name = z.string().min(1).max(100)
+/** As the connections of an area are named in the settings of a Runtime. */
+const ConnectionName = Name.regex(/^[a-z0-9][a-z0-9-]*$/, 'is a name: small letters, digits and "-"')
 
 export const StudioSystem = z.strictObject({
   runtimeId: Id,
@@ -63,7 +65,7 @@ export const StudioSystemsPlaces = z.strictObject({
 })
 export type StudioSystemsPlaces = z.infer<typeof StudioSystemsPlaces>
 
-const at = { runtimeId: Id, area: Name, connection: Name }
+const at = { runtimeId: Id, area: Name, connection: ConnectionName }
 const ChoiceName = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 const Within = z.record(ChoiceName, z.string().min(1).max(L.value)).refine((all) => Object.keys(all).length <= L.within, { message: `At most ${L.within} of them.` })
 export const StudioSystemsAsk = z.discriminatedUnion('do', [

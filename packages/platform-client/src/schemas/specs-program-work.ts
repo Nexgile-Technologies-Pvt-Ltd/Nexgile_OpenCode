@@ -73,7 +73,7 @@ export const TakeBackProgramWorkBody = z.strictObject({
 })
 export type TakeBackProgramWorkBody = z.infer<typeof TakeBackProgramWorkBody>
 
-const EntryParams = z.strictObject({ orgId: Id, projectId: Id, entryId: z.string().regex(/^[1-9][0-9]{0,18}$/) })
+const EntryParams = z.strictObject({ orgId: Id, projectId: Id, entryId: z.string().regex(/^[1-9][0-9]{0,17}$/) })
 
 const BASE = '/api/v1/orgs/:orgId/spec-projects/:projectId/program-work/:entryId'
 

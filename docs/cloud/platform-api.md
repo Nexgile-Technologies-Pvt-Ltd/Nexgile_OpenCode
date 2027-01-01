@@ -612,7 +612,7 @@ Every error answer has one shape (`ApiErrorBody` in `@nexgile/platform-client`):
 ```
 
 The service never sends display text for people; the web app maps `code` to the i18n key in `ERROR_CODES`.
-A string with U+0000, which PostgreSQL cannot keep, is refused with 400 `validation_failed` wherever a schema let it pass.
+A string with U+0000 and a day in the year 0, which PostgreSQL cannot keep, are refused with 400 `validation_failed` wherever a schema let them pass.
 
 These are the codes every route may answer. A module's own codes (`sso_required`, `limit_reached`, `release_frozen`
 and about 150 more) are in the same registry, `packages/platform-client/src/errors.ts`, with their status and i18n key.

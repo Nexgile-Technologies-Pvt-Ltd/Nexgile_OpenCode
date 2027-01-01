@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_ERROR_CODES, type SpecsMcpErrorCode, type SpecsMcpToolError } from '@nexgile/platform-client/mcp-tools'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { ApiError, unstorableText } from '../http/errors.ts'
+import { ApiError, unstorableValue } from '../http/errors.ts'
 import { SpecsForbidden, specsRolesWith } from '../specs/authz.ts'
 
 /** Thrown inside a tool to answer a tool error with this code. */
@@ -155,7 +155,7 @@ export function toolErrorOf(err: unknown): CallToolResult | null {
     if (code === 'not_found') return toolError('not_found')
     if (code) return toolError(code, saidByIssues(err) ?? err.message, Object.keys(details).length > 0 ? details : undefined)
   }
-  const unstorable = unstorableText(err)
+  const unstorable = unstorableValue(err)
   return unstorable && toolError('invalid_input', unstorable.message)
 }
 
