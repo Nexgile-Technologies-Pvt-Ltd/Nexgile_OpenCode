@@ -84,6 +84,7 @@ describe('bun run db:migrate', () => {
       'audit_export_locks',
       'audit_looks_seen',
       'audit_month_actors',
+      'audit_names',
       'audit_person_countries',
       'audit_person_quarters',
       'audit_proofs',

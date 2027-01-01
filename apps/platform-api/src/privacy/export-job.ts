@@ -406,6 +406,8 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
       format: 'jsonl',
       filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [], kind: null },
       actor: { type: 'user', id: ctx.userId },
+      // JSON Lines name nobody
+      reader: {},
       request: { ip: null, userAgent: null, requestId: null },
       version: d.config.version,
       now: d.now,

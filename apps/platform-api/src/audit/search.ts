@@ -17,13 +17,14 @@
  *   the organisation: anyone else (a person who left, a deleted account) is `displayName: null`; the row keeps the id.
  *   They are read with one `id = any(…)` query per page, not a subquery per row: under row-level security PostgreSQL
  *   cannot use the primary key for a per-row expression that is not leakproof (a cast), and scanned `users` once per
- *   row.
+ *   row. What an entry is about is named in the same way (named.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AUDIT_DEFAULT_RANGE_DAYS, AUDIT_MAX_RANGE_DAYS, type AuditEventSummary, type AuditKind } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { actionsOfKind } from './kinds.ts'
+import { meaningOf, namesIn } from './named.ts'
 
 const DAY_MS = 86_400_000
 
@@ -282,9 +283,12 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  const [names, tokens] = [await displayNames(tx, items), await tokenNames(tx, items)]
+  const [names, tokens, namesOf] = [await displayNames(tx, items), await tokenNames(tx, items), await namesIn(tx, items)]
   return {
-    items: items.map((r) => summaryOf(r, names, tokens)),
+    items: items.map((r) => {
+      const means = meaningOf(r.action)
+      return { ...summaryOf(r, names, tokens), ...(means === undefined ? {} : { means }), names: namesOf(r) }
+    }),
     nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
   }
 }

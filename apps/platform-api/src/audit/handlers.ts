@@ -12,7 +12,7 @@
  * taken after authorization, from the path, so people outside the organisation cannot use up its allowance.
  */
 import type { ROUTES } from '@nexgile/platform-client'
-import { memberIdOf, orgScope } from '../authz/authorize.ts'
+import { isServiceToken, memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -111,6 +111,7 @@ export function auditHandlers(deps: AppDeps): {
           timeZone: body.timeZone,
           filters,
           actor: actorOf(ctx),
+          reader: { userId: memberIdOf(ctx.principal) ?? undefined, isServiceToken: isServiceToken(ctx.principal) },
           request: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },
           version: deps.config.version,
           now: deps.now,

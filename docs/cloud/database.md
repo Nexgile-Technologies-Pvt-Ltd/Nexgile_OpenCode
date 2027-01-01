@@ -2873,6 +2873,9 @@ The base tables:
   until its id is known, so that a lost answer makes no second one. Expand only: one column that is empty at first.
 - `0847_wanted_while_open.sql` (#2506, [../specs/knowledge.md](../specs/knowledge.md)) adds `wanted` to `knowledge_sync_runs`: what somebody asked of a source while it was being copied. The run that is
   open began before, so it keeps the wish, and the next one starts as soon as it has ended. Expand only: one column that is empty at first.
+- `0846_audit_names.sql` (END-5, [what an entry of the audit log is about](audit-log.md#what-an-entry-is-about)) adds `audit_names`, on the tenant convention with `guest_limit`, `project_access` and
+  `unit_access`: what a thing of Studio, a group or a unit was called that is deleted or has another name since. Triggers `audit_name_keep` on their tables write it, in the transaction that
+  deletes or renames; the request role only reads it. Expand only: the version before leaves the table alone.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

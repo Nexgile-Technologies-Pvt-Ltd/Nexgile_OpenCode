@@ -87,6 +87,13 @@ export const AuditExportBody = z.strictObject({
 /** The content types of `audit.export`, by format. */
 export const AUDIT_EXPORT_CONTENT_TYPES = { jsonl: 'application/x-ndjson', csv: 'text/csv' } as const
 
+/**
+ * What a thing is called that an entry names by its id: the name that it has now. `was`: what it was called until after the entry was written, when that is
+ * another one; the entry of a new name has the old one here. `isGone`: it is deleted, and this was its last name.
+ */
+export const AuditNamed = z.strictObject({ name: z.string().max(500), was: z.string().max(500).optional(), isGone: z.literal(true).optional() })
+export type AuditNamed = z.infer<typeof AuditNamed>
+
 export const AuditEventItem = z.strictObject({
   id: Id,
   occurredAt: Timestamp,
@@ -115,6 +122,13 @@ export const AuditEventItem = z.strictObject({
   sealed: z.boolean(),
   /** Its position in the chain (null until sealed). */
   chainSeq: z.number().int().min(1).nullable(),
+  /** What the action means, in English. Only in `audit.list`, and left out for an action that this version of the platform does not know. */
+  means: z.string().max(2000).optional(),
+  /**
+   * The names of the people, the groups, the units and the things of Studio that the target and the details name by their ids, by id (END-5). Only in `audit.list`; an id
+   * without a name is of something else, or of something that the caller may not see.
+   */
+  names: z.record(Id, AuditNamed).optional(),
 })
 
 export const AuditEventsPage = Page(AuditEventItem)

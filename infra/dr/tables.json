@@ -84,6 +84,9 @@
   "audit_month_actors": {
     "optional": true
   },
+  "audit_names": {
+    "optional": true
+  },
   "audit_person_countries": {
     "optional": true
   },

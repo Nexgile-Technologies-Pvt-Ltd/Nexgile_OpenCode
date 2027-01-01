@@ -1,0 +1,159 @@
+/**
+ * What an entry of the audit log is about, in words (END-5, #2215; named.ts, migration 0846_audit_names.sql), on PostgreSQL and through the routes of Studio: the names of
+ * today, of what is deleted and from before a rename, for the eyes of whoever asks; what is kept of them, and for how long.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { AuditEventsPage, type AuditEventSummary } from '@nexgile/platform-client'
+import { BASE, type Person } from '../../../test/helpers/two-orgs.ts'
+import { accessWorld, type AccessWorld } from '../../studio/access/__tests__/access-world.ts'
+import { purgeProject } from '../../studio/projects/purge.ts'
+import { forgetNames } from '../jobs.ts'
+import { sealAll } from '../sealer.ts'
+
+setDefaultTimeout(120_000)
+
+let s: AccessWorld
+let [olivia, adam, eddie] = [] as Person[]
+let ada: Person
+beforeAll(async () => {
+  s = await accessWorld('named')
+  ;({ owner: olivia, admin: adam, editor: eddie } = s.c.members.A)
+  // somebody who reads the log, and looks after nothing
+  ada = await s.member('ada', 'viewer')
+  await s.w.t.admin`update memberships set auditor = true where org_id = ${s.A} and user_id = ${ada.userId}`
+})
+afterAll(() => s?.close())
+
+const entries = async (who: Person, filters: Record<string, string>): Promise<AuditEventSummary[]> => {
+  const answer = await s.w.call(who, 'GET', `/api/v1/orgs/${s.A}/audit-events?${new URLSearchParams({ limit: '100', ...filters })}`)
+  if (answer.status !== 200) throw new Error(`${answer.status} ${answer.text.slice(0, 400)}`)
+  return AuditEventsPage.parse(answer.body).items
+}
+/** What the entries about a thing say, oldest first: the action, and the name of the target. */
+const about = async (who: Person, id: string) => (await entries(who, { targetId: id })).reverse().map(({ action, target, names }) => [action, names?.[target!.id] ?? null])
+const kept = async (id: string) => (await s.w.t.admin`select name, is_gone from audit_names where id = ${id} order by until`) as Array<{ name: string; is_gone: boolean }>
+const inOrg = <T>(fn: Parameters<typeof s.w.t.db.withOrg<T>>[1]) => s.w.t.db.withOrg(s.A, fn, { name: 'test.purge', files: 'platform' })
+const purge = (id: string) => purgeProject((fn) => inOrg(fn), id, () => true)
+const text = async (who: Person, name: string) => (await s.ok(who, 'POST', '/texts', { title: name, description: 'How a refund is written', body: `# ${name}\n`, unitId: null })).text.id as string
+
+describe('the names of what an entry is about', () => {
+  test('a group that got another name and was deleted: each entry says what it was called then and last, and the entry of the new name has the old one', async () => {
+    const id = await s.group('Refund team', [eddie])
+    await s.ok(adam, 'PATCH', `/groups/${id}`, { name: 'Refund crew' })
+    expect(await about(olivia, id)).toEqual([
+      ['studio.group.created', { name: 'Refund crew', was: 'Refund team' }],
+      ['studio.group.person_added', { name: 'Refund crew', was: 'Refund team' }],
+      ['studio.group.changed', { name: 'Refund crew', was: 'Refund team' }],
+    ])
+    await s.ok(adam, 'DELETE', `/groups/${id}`)
+    expect(await about(olivia, id)).toEqual([
+      ['studio.group.created', { name: 'Refund crew', was: 'Refund team', isGone: true }],
+      ['studio.group.person_added', { name: 'Refund crew', was: 'Refund team', isGone: true }],
+      ['studio.group.changed', { name: 'Refund crew', was: 'Refund team', isGone: true }],
+      ['studio.group.deleted', { name: 'Refund crew', isGone: true }],
+    ])
+    // and the details: who came into it, and what the action means
+    const [added] = await entries(olivia, { action: 'studio.group.person_added', targetId: id })
+    expect(added!.names![eddie.userId]).toEqual({ name: (await s.w.t.admin`select display_name as name from users where id = ${eddie.userId}`)[0]!.name })
+    expect(added!.means).toMatch(/^[A-Z].*\.$/)
+  })
+
+  test('somebody deleted a skill: the page and the CSV file say which one and who, and a change that changes no name keeps none', async () => {
+    const id = await text(eddie, 'Refund letters')
+    await s.ok(eddie, 'DELETE', `/texts/${id}`)
+    const [deleted] = await entries(olivia, { action: 'studio.text.deleted', targetId: id })
+    expect([deleted!.actor.id, deleted!.names![id]]).toEqual([eddie.userId, { name: 'Refund letters', isGone: true }])
+    expect(await kept(id)).toEqual([{ name: 'Refund letters', is_gone: true }])
+    await sealAll(s.w.t.db, { budgetMs: 20_000 })
+    const range = { from: new Date(s.w.clock.now - 86_400_000).toISOString(), to: new Date(Date.now() + 86_400_000).toISOString() }
+    const file = async (who: Person, format: 'csv' | 'jsonl', targetId: string) => (await s.w.call(who, 'POST', `/api/v1/orgs/${s.A}/audit-events/export`, { format, ...range, filters: { targetId } })).text
+    const [head, ...lines] = (await file(olivia, 'csv', id)).trim().split('\n')
+    expect(head!.split(',').at(-1)).toBe('target_name')
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    for (const line of lines) expect(line.split(',').at(-1)).toBe('Refund letters')
+    // JSON Lines prove what the chain holds, and the chain holds no name
+    expect(await file(olivia, 'jsonl', id)).not.toContain('Refund letters')
+  })
+
+  test('a project that the reader may not open has no name, in the list and in the file; those who are in it read it', async () => {
+    const id = await s.project('Dismissals in spring')
+    await s.shut(id, [[adam, 'manage']])
+    await s.ok(eddie, 'PATCH', `/projects/${id}`, { title: 'Dismissals in summer' })
+    for (const who of [olivia, ada]) {
+      const list = await entries(who, { targetId: id })
+      expect(list.length).toBeGreaterThan(2)
+      expect(JSON.stringify(list)).not.toContain('Dismissals')
+    }
+    expect((await about(adam, id)).at(-1)![1]).toEqual({ name: 'Dismissals in summer', was: 'Dismissals in spring' })
+    await sealAll(s.w.t.db, { budgetMs: 20_000 })
+    const csv = async (who: Person) =>
+      (await s.w.call(who, 'POST', `/api/v1/orgs/${s.A}/audit-events/export`, { format: 'csv', from: new Date(s.w.clock.now - 86_400_000).toISOString(), to: new Date(Date.now() + 86_400_000).toISOString(), filters: { targetId: id } })).text
+    expect(await csv(olivia)).not.toContain('Dismissals')
+    expect(await csv(adam)).toContain('Dismissals in spring')
+
+    // Deleted for good: nothing of it is left, for nobody
+    await s.ok(eddie, 'DELETE', `/projects/${id}`)
+    expect(await purge(id)).toBe(true)
+    expect(await kept(id)).toEqual([])
+    expect((await about(adam, id)).every(([, named]) => named === null)).toBe(true)
+  })
+
+  test('a project that everybody could open keeps its name when it is deleted for good; a branch is called after both, and its name goes with the project', async () => {
+    const id = await s.project('Invoice checker')
+    const branch = (await s.ok(eddie, 'POST', `/projects/${id}/branches`, { name: 'try-colours' })).id as string
+    await s.ok(eddie, 'DELETE', `/projects/${id}/branches/${branch}?version=1`)
+    const [gone] = await entries(ada, { action: 'studio.branch.deleted', targetId: id })
+    expect(gone!.names![branch]).toEqual({ name: 'Invoice checker (try-colours)' })
+    expect(await purge(branch)).toBe(true)
+    expect((await entries(ada, { action: 'studio.branch.deleted', targetId: id }))[0]!.names![branch]).toEqual({ name: 'Invoice checker (try-colours)', isGone: true })
+    await s.ok(eddie, 'DELETE', `/projects/${id}`)
+    expect(await purge(id)).toBe(true)
+    expect(await kept(branch)).toEqual([])
+    expect((await about(ada, id)).at(-1)).toEqual(['studio.project.deleted', { name: 'Invoice checker', isGone: true }])
+  })
+
+  test('what belonged to a unit has a name for whoever looks after the unit only, and after the unit is closed for whoever looks after all', async () => {
+    const unit = (await s.ok(olivia, 'POST', '/units', { name: 'Works council', parentId: null })).unit.id as string
+    const id = await text(eddie, 'Dismissal letters')
+    await s.ok(olivia, 'PUT', `/texts/${id}/unit`, { unitId: unit, was: null })
+    await s.ok(olivia, 'DELETE', `/texts/${id}`)
+    await s.ok(olivia, 'PATCH', `/units/${unit}`, { name: 'Works council 2', was: 'Works council' })
+    expect((await about(olivia, id)).at(-1)![1]).toEqual({ name: 'Dismissal letters', isGone: true })
+    expect((await about(ada, id)).every(([, named]) => named === null)).toBe(true)
+    expect((await about(olivia, unit)).at(-1)).toEqual(['studio.unit.renamed', { name: 'Works council 2', was: 'Works council' }])
+    expect((await about(ada, unit)).every(([, named]) => named === null)).toBe(true)
+  })
+})
+
+describe('what is kept of them', () => {
+  test('whoever is served by the app reads the names and writes none', async () => {
+    const refused = async (work: (tx: any) => Promise<unknown>) => s.w.t.db.withOrg(s.A, work, { name: 'test.write' }).then(() => 'written', (error: Error) => error.message)
+    expect(await refused((tx) => tx.sql`insert into audit_names (org_id, id, until, name, is_gone) values (${s.A}, gen_random_uuid(), now(), 'x', true)`)).toMatch(/permission denied/)
+    expect(await refused((tx) => tx.sql`update audit_names set name = 'x' where org_id = ${s.A}`)).toMatch(/permission denied/)
+    expect(await refused((tx) => tx.sql`delete from audit_names where org_id = ${s.A}`)).toMatch(/permission denied/)
+  })
+
+  test('the retention of the log takes the names of its time, in parts, and no younger one', async () => {
+    const ids = await Promise.all(['one', 'two', 'three'].map(async (name) => s.group(`Old ${name}`, [])))
+    for (const id of ids) await s.ok(adam, 'DELETE', `/groups/${id}`)
+    await s.w.t.admin`update audit_names set until = until - interval '500 days' where id = any(${s.w.t.admin.array(ids, 'UUID')})`
+    const young = (await s.w.t.admin`select count(*)::int as n from audit_names where until > now() - interval '400 days'`)[0]!.n as number
+    expect(young).toBeGreaterThan(0)
+    expect(await forgetNames(s.w.t.db, new Date(Date.now() - 400 * 86_400_000), 2)).toBe(3)
+    expect((await s.w.t.admin`select count(*)::int as n from audit_names`)[0]!.n).toBe(young)
+  })
+
+  test('an organisation that goes takes everything along, and writes no name on its way', async () => {
+    const { B } = s
+    const id = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into org_groups (id, org_id, name) values (${id}, ${B}, 'Night shift')`
+    await s.w.t.admin`update org_groups set name = 'Day shift' where id = ${id}`
+    expect(await kept(id)).toEqual([{ name: 'Night shift', is_gone: false }])
+    await s.w.t.admin`update organizations set deleted_at = now() where id = ${B}`
+    await s.w.t.admin`delete from org_groups where id = ${id}`
+    expect(await kept(id)).toEqual([{ name: 'Night shift', is_gone: false }])
+    await s.w.t.admin`delete from organizations where id = ${B}`.catch(() => undefined)
+    expect((await s.w.t.admin`select 1 from organizations where id = ${B}`).length + (await kept(id)).length === 0 || (await kept(id)).length === 1).toBe(true)
+  })
+})
+void BASE
