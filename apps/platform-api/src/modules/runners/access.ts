@@ -225,11 +225,12 @@ export async function lockMembership(tx: OrgTx, userId: string): Promise<Standin
 /**
  * In a statement with the workspace as `w`: its owner is a member of the organisation, and has their place in it. Leaving takes the place away and stops the
  * workspace until an administrator gives it to somebody; whoever comes back has no place there before that, so the workspace is still one whose owner left.
- * The workspaces of agents have no list of people.
+ * A place that is closed because of a repository (CTL-5) is a place: the others go on there. The workspaces of agents have no list of people.
  */
 export const ownerIsThereRow = (tx: Pick<Tx, 'fragment'>) => tx.fragment`(
   exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
-  and (w.kind <> 'interactive' or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})))`
+  and (w.kind <> 'interactive' or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
+    or exists (select 1 from workspace_access_held a where a.org_id = w.org_id and a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})))`
 
 /** False once the owner of the workspace left, also when they came back. The machine of a thread belongs to whoever has the workspace of the thread. */
 export async function ownerIsThere(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'threadOf'>): Promise<boolean> {

@@ -13,7 +13,7 @@ import { coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
 import { configureCoworkThreads, configuredThreadsEnv, startThread } from '../src/cowork/threads/service.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
 import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
-import { peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
+import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
@@ -173,6 +173,29 @@ describe('who comes into a workspace', () => {
     } finally {
       x.s.gitlab.people.all.get('olivia.m')!.roles.set(71, 'guest')
     }
+  })
+
+  test('the others go on with a workspace that is closed for its owner: it starts for them, and nobody reads that its owner left', async () => {
+    const ws = await x.workspace(p.olivia, [pay], [[p.rita, 'editor']])
+    await x.sweep()
+    expect(await x.placesOf(ws)).toEqual(['olivia closed:no_access', 'rita editor'])
+    const shown = async () => {
+      const one = (await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).body.workspace.owner.left
+      const list = (await x.call(p.rita, 'GET', url('/workspaces'))).body.items.find((w: { id: string }) => w.id === ws).owner.left
+      return [one, list, !(await inOrg((tx) => ownerIsThere(tx, { id: ws, threadOf: null })))]
+    }
+    expect(await shown()).toEqual([false, false, false])
+    // she is there still, so nobody takes it over
+    expect((await x.call(p.adam, 'POST', url(`/workspaces/${ws}/transfer`), { toUserId: p.rita.userId })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'owner_is_member' } })
+    // once she is off the list of the organisation she has left it, as before
+    await x.g.w.t.admin`delete from memberships where org_id = ${x.org.id} and user_id = ${p.olivia.userId}`
+    try {
+      expect(await shown()).toEqual([true, true, true])
+    } finally {
+      await x.g.w.t.admin`insert into memberships (org_id, user_id, role) values (${x.org.id}, ${p.olivia.userId}, 'editor') on conflict do nothing`
+    }
+    // and whoever comes back has no place there before somebody gives it to them
+    expect(await shown()).toEqual([true, true, true])
   })
 
   test('a workspace whose owner left goes to somebody who may not read all of it as a closed one', async () => {

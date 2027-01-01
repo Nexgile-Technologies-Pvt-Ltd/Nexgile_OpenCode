@@ -216,6 +216,7 @@ describe('a person and their account', () => {
     try {
       later(2)
       expect((await x.access(p.olivia, [alpha], 'now')).no).toEqual({ 'octo-org/alpha': 'sso' })
+      expect((await x.g.w.t.admin`select state from person_git_accounts where org_id = ${x.org.id} and user_id = ${p.olivia.userId} and provider = 'github'`).map((a: { state: string }) => a.state)).toEqual(['sso'])
       await Bun.sleep(5)
       await x.link(p.olivia, 'GitHub')
       expect((await x.access(p.olivia, [alpha], 'now')).readable).toEqual([alpha])
