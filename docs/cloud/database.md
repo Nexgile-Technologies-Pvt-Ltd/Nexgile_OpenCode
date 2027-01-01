@@ -2869,6 +2869,8 @@ The base tables:
   ended within two days, so that a beginning that arrives after its own end does not stay open. Expand only: one column with a default.
 - `0843_sso_client_secret_ends.sql` (END-5, [a new client secret](single-sign-on.md#a-new-client-secret)) adds the last day of an OpenID Connect client secret to `org_identity_providers`, and the next
   secret while it waits for its first sign-in. Expand only: five columns that can be null, and a check that the next secret is whole or not there.
+- `0844_asked_page.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md#for-operators)) adds `asked` to `spec_publications`: the page or file that Confluence or SharePoint was asked for,
+  until its id is known, so that a lost answer makes no second one. Expand only: one column that is empty at first.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

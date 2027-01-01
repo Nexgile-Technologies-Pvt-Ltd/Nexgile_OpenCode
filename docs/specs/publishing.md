@@ -163,7 +163,12 @@ These take a session, not an API token. A place is tried at most 60 times an hou
   One spec asks for all that are due there, and the others wait for it. A 429 stops everything to that place for as long as `Retry-After` says.
   A check that finds the place well again makes everything due that failed or waits because of it.
 - **Only what changed is written.** Each page's id and a digest of what was written are stored in `published_pages`; Nexgile changes a page
-  only by an id that the document system answered when Nexgile made it. It never looks for a page by its title to write into it.
+  only by an id that the document system answered when Nexgile made it. It never looks for a page by its title to write into it, with one
+  exception: what follows.
+- **An answer that gets lost** after a page was made (`spec_publications.asked`): before a new page or file is asked for, its name and a digest
+  of what it says are noted. When no answer came, the next run looks for that name first. It goes on with the page only if it is in its
+  first version and says exactly what was sent, and with the file only if it has as many bytes as were sent. Any other one is somebody
+  else's: it stays as it is, and ours gets the project's key.
 - **The rights are looked at again** once a day, before the first publication to a place, or before its pages are looked at.
 - **What was changed there** (SRC-18): before each publication, and once a day (`look_at`), the job reads the version of each page. When
   it is another one than ours, it reads both versions and compares their text in the file maker's process (60 seconds and 768 MB at most).

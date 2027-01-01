@@ -98,6 +98,15 @@ export async function pageThere(kind: WikiKind, id: string): Promise<{ title: st
   return { title: page.title, body: page.body.storage.value, version: page.version.number }
 }
 
+/** The id of a page by its title; null when there is none. */
+export async function pageCalled(kind: WikiKind, title: string): Promise<string | null> {
+  const cloud = kind === 'confluence_cloud'
+  const res = await server.ask(`${ADDRESS[kind]}${cloud ? '/api/v2/pages' : '/rest/api/content'}?${new URLSearchParams({ title })}`, {
+    headers: { authorization: cloud ? `Basic ${btoa(`reader@fabrikam.test:${READER}`)}` : `Bearer ${READER}` },
+  })
+  return ((await res.json()) as { results: Array<{ id: string }> }).results[0]?.id ?? null
+}
+
 // ── the world ────────────────────────────────────────────────────────────────
 
 /** `relaysOf`: the service of the relays, for a Confluence that one of them reaches. */
