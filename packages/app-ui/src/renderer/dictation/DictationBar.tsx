@@ -53,7 +53,7 @@ function Choice<T extends string>({ label, value, onChange, shown, className, ch
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className={shown === undefined ? 'h-control w-full min-w-0 appearance-none truncate rounded-md bg-raised pl-2.5 pr-6 text-label text-foreground shadow-elev-1 outline-none' : 'absolute inset-0 size-full cursor-pointer opacity-0'}
+        className={shown === undefined ? 'h-control w-full min-w-0 appearance-none truncate rounded-md border border-[color:var(--border-control)] bg-raised pl-2.5 pr-6 text-label text-foreground outline-none' : 'absolute inset-0 size-full cursor-pointer opacity-0'}
       >
         {children}
       </select>

@@ -227,7 +227,7 @@ function HunkControls({
                 setAsking(false)
               }
             }}
-            className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[0.8125rem] text-foreground shadow-minimal outline-none placeholder:text-foreground/65"
+            className="flex-1 min-w-0 resize-none rounded-[6px] border border-[color:var(--border-control)] bg-background px-2 py-1.5 text-[0.8125rem] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent placeholder:text-foreground/65"
           />
           <ReviewButton kind="neutral" type="submit" disabled={!question.trim()} aria-label={t('turnReview.sendQuestion')}>
             {t('turnReview.send')}

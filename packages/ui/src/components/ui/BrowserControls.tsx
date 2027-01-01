@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils'
 import { readableUrl } from '../../lib/readable-url'
 import { selectSoon } from '../../lib/select-on-focus'
 import { useTranslation } from 'react-i18next'
+import { coloursOn } from './browser-bar-colours'
 import { Spinner } from './LoadingIndicator'
 import { TWEEN } from '../../motion/presets'
 
@@ -102,48 +103,6 @@ function safeCssColor(color: string | null | undefined): string | null {
   return trimmed
 }
 
-/**
- * Parse a CSS color to sRGB relative luminance (0–1).
- * Handles hex (#rgb, #rrggbb) and rgb/rgba (comma or space separated).
- * Returns null for unparseable formats (oklch, lch, etc.).
- */
-function colorLuminance(color: string): number | null {
-  let r: number, g: number, b: number
-  // hex
-  const hm = /^#([0-9a-f]{3,8})$/i.exec(color)
-  if (hm) {
-    const h = hm[1]
-    if (!h) return null
-
-    if (h.length === 3) {
-      r = Number.parseInt(h.charAt(0).repeat(2), 16)
-      g = Number.parseInt(h.charAt(1).repeat(2), 16)
-      b = Number.parseInt(h.charAt(2).repeat(2), 16)
-    } else if (h.length >= 6) {
-      r = Number.parseInt(h.slice(0, 2), 16)
-      g = Number.parseInt(h.slice(2, 4), 16)
-      b = Number.parseInt(h.slice(4, 6), 16)
-    } else {
-      return null
-    }
-  } else {
-    // rgb/rgba — comma or space separated
-    const rm = color.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/)
-    if (!rm) return null
-
-    const rStr = rm[1]
-    const gStr = rm[2]
-    const bStr = rm[3]
-    if (!rStr || !gStr || !bStr) return null
-
-    r = Number(rStr)
-    g = Number(gStr)
-    b = Number(bStr)
-  }
-  const toLinear = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
-  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
-}
-
 /** Half of the default URL bar max-width (600px), used for CSS max() centering calc */
 const HALF_MAX_WIDTH = 300
 
@@ -231,9 +190,9 @@ export function BrowserControls({
     [controlledUrl],
   )
 
-  const safeThemeColor = safeCssColor(themeColor)
-  const themeLum = safeThemeColor ? colorLuminance(safeThemeColor) : null
-  const isDarkBg = themeLum != null && themeLum < 0.4
+  const asked = safeCssColor(themeColor)
+  const onTheme = asked ? coloursOn(asked) : null
+  const safeThemeColor = onTheme ? asked : null
   const useWindowCenter = leftClearance != null
 
   /* Shared: reload / stop button */
@@ -267,15 +226,14 @@ export function BrowserControls({
           className={cn(
             'w-full rounded-[8px] bg-transparent px-3 pl-8 text-[0.8125rem] text-foreground/70 outline-none transition-[background-color,border-color,box-shadow,color]',
             compact ? 'h-[28px]' : 'h-[30px]',
-            !safeThemeColor && (isFocused
-              ? 'bg-background border border-transparent shadow-minimal'
-              : 'border border-foreground/5'),
-            safeThemeColor && 'border border-transparent',
+            'border',
+            !safeThemeColor && 'border-[color:var(--border-control)]',
+            !safeThemeColor && isFocused && 'bg-background ring-2 ring-accent',
           )}
           style={safeThemeColor ? {
-            color: isFocused ? (isDarkBg ? '#fff' : '#000') : 'var(--tb-fg)',
-            borderColor: 'var(--tb-input-border)',
-            ...(isFocused ? { boxShadow: '0 0 0 1.5px var(--tb-focus-ring)' } : {}),
+            color: 'var(--tb-fg)',
+            borderColor: 'var(--tb-fg-muted)',
+            ...(isFocused ? { boxShadow: '0 0 0 1.5px var(--tb-fg)' } : {}),
           } : undefined}
           spellCheck={false}
           autoComplete="off"
@@ -327,14 +285,12 @@ export function BrowserControls({
       )}
       data-themed={safeThemeColor ? '' : undefined}
       style={{
-        ...(safeThemeColor ? {
+        ...(safeThemeColor && onTheme ? {
           backgroundColor: safeThemeColor,
-          borderColor: isDarkBg ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-          '--tb-fg': isDarkBg ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.7)',
-          '--tb-fg-muted': isDarkBg ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.35)',
-          '--tb-hover': isDarkBg ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-          '--tb-input-border': isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)',
-          '--tb-focus-ring': isDarkBg ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.15)',
+          borderColor: onTheme.line,
+          '--tb-fg': onTheme.words,
+          '--tb-fg-muted': onTheme.signs,
+          '--tb-hover': onTheme.hover,
         } : {}),
         transition: 'background-color 200ms ease, border-color 200ms ease',
       } as React.CSSProperties}

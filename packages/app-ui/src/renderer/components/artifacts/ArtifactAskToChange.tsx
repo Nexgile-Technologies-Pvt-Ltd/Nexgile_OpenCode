@@ -426,7 +426,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
             aria-label={t('artifacts.ask.slideField')}
             value={field}
             onChange={(e) => setField(e.target.value as SlideField | '')}
-            className="mb-2 h-8 w-full rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem]"
+            className="mb-2 h-8 w-full rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-[0.8125rem]"
             data-testid="artifact-ask-field"
           >
             <option value="">{t('artifacts.ask.wholeSlide')}</option>
