@@ -86,16 +86,16 @@ export function Papers({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg 
   return (
     <section aria-labelledby={id} className={CARD} data-papers={papers.length}>
       <h2 id={id} className={SECTION_TITLE}>{t(`companyMap.agent.papers.title.${!isActive(run) ? 'over' : run.sources.length === 0 ? 'alone' : 'too'}`)}</h2>
-      <ul role="list" className="flex min-w-0 flex-col gap-3">{shown.map((paper, at) => <Paper key={paper.file ?? `closed ${at}`} paper={paper} org={org} isOpen={at === first} />)}</ul>
+      <ul role="list" className="flex min-w-0 flex-col gap-3">{shown.map((paper, at) => <Paper key={paper.file ?? `closed ${at}`} paper={paper} org={org} isOpen={at === first} isOver={!isActive(run)} />)}</ul>
       {left > 0 && <button type="button" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)} className={`${LINK} w-fit rounded-sm text-label-sm pointer-coarse:min-h-11`} data-more-papers="">{isWhole ? t('companyMap.agent.group.fewer') : t('companyMap.agent.group.more', { count: left, number: formatNumber(left) })}</button>}
     </section>
   )
 }
-function Paper({ paper, org, isOpen }: { paper: CompanyMapDraftPaper; org: CurrentOrg; isOpen: boolean }) {
+function Paper({ paper, org, isOpen, isOver }: { paper: CompanyMapDraftPaper; org: CurrentOrg; isOpen: boolean; isOver: boolean }) {
   const { t } = useTranslation()
   const hrefOf = usePaperHref(org.orgId)
   const { file, name, quotes } = paper
-  const { text, chip, tone } = paperWords(t, paper)
+  const { text, chip, tone } = paperWords(t, paper, isOver)
   const href = file === null ? null : hrefOf(file)
   return (
     <li className="flex min-w-0 flex-col gap-2" data-paper={file ?? ''} data-paper-state={paper.state} data-paper-used={paper.used}>

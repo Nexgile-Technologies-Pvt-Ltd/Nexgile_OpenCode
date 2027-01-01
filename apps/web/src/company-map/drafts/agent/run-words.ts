@@ -121,10 +121,13 @@ export function pointWords(t: TFunction, { why, source, of, count, said }: Compa
   return t(`companyMap.agent.point.${why}`, { source: name ?? '', of: written(of ?? ''), count: count ?? 0, number: formatNumber(count ?? 0) })
 }
 
-/** What became of a document: where it is from with what it gave, or why it gave nothing, and the same in a word. */
-export function paperWords(t: TFunction, { state, from, used, dropped, newer }: Pick<CompanyMapDraftPaper, 'state' | 'from' | 'used' | 'dropped' | 'newer'>): { text: string; chip: string; tone: Tone } {
+/**
+ * What became of a document: where it is from with what it gave, or why it gave nothing, and the same in a word. `isOver`: the sentences are placed when the sources are read, so a draft that still
+ * goes on does not say of a document that nothing of it is used.
+ */
+export function paperWords(t: TFunction, { state, from, used, dropped, newer }: Pick<CompanyMapDraftPaper, 'state' | 'from' | 'used' | 'dropped' | 'newer'>, isOver = true): { text: string; chip: string; tone: Tone } {
   if (state !== 'read') return { text: state === 'waiting' ? written(from ?? '') : t(`companyMap.agent.papers.why.${state}`), chip: t(`companyMap.agent.papers.is.${state}`), tone: state === 'waiting' ? 'busy' : state === 'unread' || state === 'no_text' ? 'warn' : 'quiet' }
-  const gave = [from === null ? null : written(from), used === 0 ? t('companyMap.agent.papers.nothing') : t('companyMap.agent.papers.used', { count: used, number: formatNumber(used) }), dropped === 0 ? null : t('companyMap.agent.papers.dropped', { count: dropped, number: formatNumber(dropped) })]
+  const gave = [from === null ? null : written(from), used === 0 ? (isOver ? t('companyMap.agent.papers.nothing') : null) : t('companyMap.agent.papers.used', { count: used, number: formatNumber(used) }), dropped === 0 ? null : t('companyMap.agent.papers.dropped', { count: dropped, number: formatNumber(dropped) })]
   return newer > 0
     ? { text: [t('companyMap.agent.papers.newer', { count: newer, number: formatNumber(newer) }), ...gave.slice(1)].filter(Boolean).join(' · '), chip: t('companyMap.agent.papers.is.old'), tone: 'warn' }
     : { text: gave.filter(Boolean).join(' · '), chip: t('companyMap.agent.papers.is.read'), tone: 'good' }

@@ -5921,6 +5921,7 @@
   "companyMap.agent.papers.newer_one": "A newer one says something else",
   "companyMap.agent.papers.newer_other": "{{number}} newer ones say something else",
   "companyMap.agent.papers.nothing": "no sentence used",
+  "companyMap.agent.papers.saidNothing": "It found no sentence in these documents that says what a word, a number or a table means.",
   "companyMap.agent.papers.some": "Some of its sentences",
   "companyMap.agent.papers.title.alone": "It reads these documents",
   "companyMap.agent.papers.title.over": "It read these documents",

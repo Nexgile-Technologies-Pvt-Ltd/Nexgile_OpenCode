@@ -177,7 +177,7 @@ function Groups({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg }) {
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.agent.groups.title')}</h2>
         {run.drafts > 0 && <p className="text-label-sm text-secondary tabular-nums">{t('companyMap.agent.groups.open', { open: formatNumber(run.openDrafts), all: formatNumber(run.drafts) })}</p>}
       </div>
-      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state === 'done' ? 'companyMap.agent.groups.nothingNew' : 'companyMap.agent.groups.nothing')}</p>}
+      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state !== 'done' ? 'companyMap.agent.groups.nothing' : run.papers.length > 0 && run.papers.every(({ used }) => used === 0) && run.sources.length === 0 ? 'companyMap.agent.papers.saidNothing' : 'companyMap.agent.groups.nothingNew')}</p>}
       {(isDrawn ? run.groups : run.groups.slice(0, AT_ONCE)).map((group) => <Group key={group.id} group={group} run={run} org={org} />)}
     </section>
   )

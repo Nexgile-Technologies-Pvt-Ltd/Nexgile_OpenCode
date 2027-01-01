@@ -138,9 +138,17 @@ describe('the documents that it reads (DRF-3)', () => {
       expect([state, text.length > 5, chip.length > 2, RAW.exec(`${text} ${chip}`)?.[0] ?? null]).toEqual([state, true, true, null])
     }
   })
+  test('as long as the agent works, no document is said to be of no use: its sentences are placed at the end', () => {
+    expect(paperWords(t, paper({ used: 0 })).text).toContain('no sentence used')
+    expect(paperWords(t, paper({ used: 0 }), false).text).toBe('Sales papers')
+    expect(textOf(page(reads([paper({ used: 0, quotes: [] })], { state: 'asking' })))).not.toContain('no sentence used')
+  })
   test('with documents alone it has no steps of a source, and its title says that it reads', () => {
     const alone = reads([paper()], { sources: [], groups: [], openQuestions: 0 })
     expect([titleWords(t, alone), titleWords(t, { ...alone, state: 'done' })]).toEqual(['The agent reads 1 document', 'The agent read 1 document'])
+    const without = { sources: [], state: 'done' as const, groups: [], drafts: 0, openDrafts: 0, questions: [] }
+    expect(textOf(page(reads([paper({ used: 0, quotes: [] })], without)))).toContain('It found no sentence in these documents')
+    expect(textOf(page(reads([paper()], without)))).toContain('It found nothing new: everything is in the map already.')
     expect(stepLines(t, { ...alone, steps: [] }).map(({ do: what }) => what)).toEqual(['papers', 'rest'])
     expect(progressOf({ ...alone, steps: [{ do: 'papers', isDone: false, papers: 1, of: 4, sentences: 0, dropped: 0 }] })).toBe(13)
     expect(textOf(page(alone))).toContain('It reads these documents Sales handbook.pdf')
