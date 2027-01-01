@@ -362,7 +362,9 @@ test('the sign-in ends while a form is filled in: the words wait for the same pe
   await openTask(page, ws, id)
   await find(page, 'work label', 'work_item_labeled')
   await field(page, 'projectId').getByRole('button', { name: p.name }).click()
+  // Enter: the sign-in page can be there before a press that leaves the field; half a word is below
   await field(page, 'labels').getByRole('textbox').fill('a-label-that-took-long-to-find')
+  await field(page, 'labels').getByRole('textbox').press('Enter')
   await signInEnds(page, form(page).locator('[data-trigger-try]'))
   await signInAs(page, ws.org.owner.email, pageOf(ws, `automations/scheduled/automation/${id}`))
   await expect(form(page)).toBeVisible({ timeout: 60_000 })
