@@ -49,10 +49,10 @@ export async function beginSession({ runtime, request }: Context, issuer: string
     // the browser forgets its old session now, so that one ends
     const old = before === null ? null : await findSignIn(tx, sha256(before), at)
     if (old) await endSignIn(tx, old.id, at)
-    await giveSettingsRoles(tx, clock, row.id, roles, at)
+    const { kept } = await giveSettingsRoles(tx, clock, row.id, roles, at)
     const refreshToken = person.refreshToken === null ? null : seal(settings.encryptionKeys, refreshPlace(id), person.refreshToken)
     await addSignIn(tx, { id, personId: row.id, tokenHash: sha256(token), groups: person.groups, refreshToken, at, endsAt: new Date(at.getTime() + lasts) })
-    return row
+    return { ...row, kept }
   }, 'sign_in')
   if (typeof found === 'string') {
     // no name: the page has the number of the request, and whoever asks for help says it
@@ -60,6 +60,8 @@ export async function beginSession({ runtime, request }: Context, issuer: string
     return { not: found }
   }
   if (person.groupsLeftOut) log.warn('groups_left_out', { person: found.id })
+  // nobody else says it: they are in no list of the Console, because they have no role
+  for (const { area, role, before } of found.kept) log.warn('address_of_who_left', { person: found.id, area, role, before })
   // how many, and not which: null is for a service that does not name them, which nobody sees otherwise
   log.info('signed_in', { person: found.id, signIn: id, groups: person.namesGroups ? person.groups.length : null, canBeAskedAgain: person.refreshToken !== null })
   return { cookie: cookie(settings.address, cookieName(settings.address), token, Math.floor(lasts / 1000)) }

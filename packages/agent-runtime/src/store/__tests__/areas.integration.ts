@@ -86,6 +86,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endSignIn: 'as findSignIn',
   takeSignInsToCheck: 'the sign-in service is asked for people, who belong to several areas',
   deleteOldGroupRoles: 'as setGroupRoles',
+  rolesOfWhoLeft: 'as setGroupRoles: which of these roles are of somebody who had the address before',
   appendAreaEventIn: 'as setGroupRoles: what it changed stands in the record of each area',
   deleteOldSignIns: 'cleaning up',
   findAccessKey: 'a program comes with its key, which says itself for which area it is',

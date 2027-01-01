@@ -98,11 +98,12 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
   // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
   await sqlOf(tx)`
-    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
     on conflict do nothing`
   const [row] = await sqlOf(tx)<PersonRow>`
-    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
     on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
+      email_since = case when lower(people.email) is distinct from lower(excluded.email) then excluded.email_since else people.email_since end,
       directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
       deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
     returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
@@ -130,8 +131,10 @@ export async function findPersonOfToken(tx: AdminTx, { issuer, subject, director
 }
 
 /** The name and the address as the sign-in service says them now. It is no visit of the person. */
-export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
-  await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
+export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }, at = new Date()): Promise<void> {
+  await sqlOf(tx)`
+    update people set name = ${now.name}, email = ${now.email}, email_since = case when lower(email) is distinct from lower(${now.email}::text) then ${at}::timestamptz else email_since end
+    where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
 }
 
 /** Of made-up people whose id is like this, whom nobody has used since then, the name and the address are deleted. The number stays, for what was done as them. */
@@ -251,6 +254,26 @@ const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFra
 export async function hasLeft(tx: AdminTx, area: string, personId: string): Promise<boolean> {
   const part = partOf(tx)
   return (await sqlOf(tx)<{ left: boolean }>`select ${hasLeftNow(tx, part`${area}`, part`${personId}`)} as "left"`)[0]!.left
+}
+
+/**
+ * Those of these roles that the settings give to an address, and that were meant for somebody else: a person of the same sign-in service had the address
+ * before, was not here any more when this one came with it, and has left (their account is closed, or an administrator has said it). `before`: who that was.
+ * What this person has already, or has had through their address, stays theirs.
+ */
+export async function rolesOfWhoLeft(tx: AdminTx, personId: string, roles: readonly RoleOfSettings[]): Promise<Array<{ area: string; role: string; before: string }>> {
+  const byAddress = roles.filter(({ through }) => through === 'email')
+  if (byAddress.length === 0) return []
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<{ area: string; role: string; before: string }>`
+    select distinct on (x.area, x.role) x.area, x.role, o.id as before from jsonb_to_recordset(${JSON.stringify(byAddress)}::text::jsonb) as x (area text, role text)
+      join people p on p.id = ${personId}
+      join people o on lower(o.email) = lower(p.email) and o.issuer = p.issuer and o.id <> p.id and coalesce(p.email_since, p.created_at) > greatest(o.last_seen_at, o.email_since)
+        and (o.directory_id is null or o.directory_id is distinct from p.directory_id)
+    where (o.deactivated_at is not null or ${hasLeftNow(tx, part`x.area`, part`o.id`)})
+      and not exists (select from area_roles r where r.area_id = x.area and r.person_id = p.id and r.role = x.role)
+      and not exists (select from area_events e where e.area_id = x.area and e.type = 'role.given' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id and e.details ->> 'role' = x.role and e.details ->> 'through' = 'email')
+    order by x.area, x.role, o.last_seen_at desc`)
 }
 
 /**

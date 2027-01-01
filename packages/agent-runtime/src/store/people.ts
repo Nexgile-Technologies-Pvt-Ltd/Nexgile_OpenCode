@@ -43,6 +43,8 @@ export interface AreaPerson {
   /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */
   shownName: string
   email: string | null
+  /** Since when somebody else has this address, when this person was not here since then. No email goes to them from then on. */
+  addressTakenAt: Date | null
   lastSeenAt: Date | null
   roles: Array<{ role: string; source: RoleSource; since: Date; givenBy: string | null; /** Null: this was no person, or nobody knows them here. */ givenByName: string | null; reason: string | null; through: string | null }>
 }
@@ -65,6 +67,7 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
     name: string
     shownName: string
     email: string | null
+    addressTakenAt: Date | null
     lastSeenAt: Date | null
     roles: string
   }
@@ -77,7 +80,7 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
   ] as const
   const rows = await sqlOf(tx)<Raw>`
     with givers as materialized (select o.id, shown_name(o) as name from people o where o.id in (select g.given_by from area_roles g where g.area_id = ${tx.area}))
-    select p.id, p.name, shown_name(p) as "shownName", p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source, 'since', r.given_at, 'givenBy', r.given_by, 'givenByName', b.name, 'reason', r.reason, 'through', r.through) order by r.role, r.source)::text as roles
+    select p.id, p.name, shown_name(p) as "shownName", p.email, address_taken_at(p) as "addressTakenAt", p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source, 'since', r.given_at, 'givenBy', r.given_by, 'givenByName', b.name, 'reason', r.reason, 'through', r.through) order by r.role, r.source)::text as roles
     from area_roles r join people p on p.id = r.person_id left join givers b on b.id = r.given_by
     where r.area_id = ${tx.area} and p.deactivated_at is null ${wanted[0]} ${wanted[1]} ${wanted[2]}
     group by p.id order by ${byLetters(tx, part`p.name`)}, p.id limit ${pageSize(limit, 1000, 1000)}`
@@ -231,7 +234,8 @@ export async function listRoleTimes(tx: AreaTx, { personId, role, search, during
       select 'now:' || r.person_id || ':' || r.role || ':' || r.source as key, r.person_id as person, r.role, r.source, r.through, r.given_at as since, r.given_by, r.reason, null::timestamptz as until, null::text as taken_by, null::text as taken_reason, null::text as "end"
       from area_roles r where r.area_id = ${tx.area}
       union all
-      select 'was:' || e.number, e.details ->> 'person', e.details ->> 'role', coalesce(e.details ->> 'source', 'hand'), e.details ->> 'through', coalesce((e.details ->> 'since')::timestamptz, g.at), coalesce(e.details ->> 'givenBy', g.actor_id),
+      -- as long as the longest number, so that of several changes at one moment the last one comes first, also the tenth after the ninth
+      select 'was:' || lpad(e.number::text, 19, '0'), e.details ->> 'person', e.details ->> 'role', coalesce(e.details ->> 'source', 'hand'), e.details ->> 'through', coalesce((e.details ->> 'since')::timestamptz, g.at), coalesce(e.details ->> 'givenBy', g.actor_id),
         coalesce(e.details ->> 'givenReason', g.details ->> 'reason'), e.at, e.actor_id, e.details ->> 'reason', case when e.details ->> 'hasLeft' = 'true' then 'left' when e.details ->> 'away' = 'true' then 'away' when e.actor_kind = 'system' then 'settings' else 'taken' end
       from area_events e left join lateral (
         select g.at, g.actor_id, g.details from area_events g
