@@ -14,7 +14,7 @@ import { clean, fitLine, type Line } from '../screen/text'
 import { cloudHelp, parseCloudArgs, type CloudArgs } from './args'
 import { openCloud, surely, type CloudClient, type Out } from './client'
 import { linesOf, messageJson, rowsOf, snake, text, threadJson } from './show'
-import { open, placesOf, shortId, threadOf, type Found } from './where'
+import { inEach, placesOf, shortId, threadOf, type Found } from './where'
 
 interface Given {
   args: CloudArgs
@@ -120,8 +120,7 @@ async function watchIt(given: Given): Promise<ExitCode> {
 async function list({ args, cloud: client, output, org }: Given): Promise<ExitCode> {
   if (args.rest.length) throw new UsageError('nexgile cloud list takes no words. nexgile cloud watch <thread> shows one.')
   const limit = Math.min(args.limit ?? 25, 1_000)
-  const places = open(await placesOf(client, org))
-  const all = (await Promise.all(places.map(async ({ organisation }) => {
+  const all = (await inEach(await placesOf(client, org), async (organisation) => {
     const found: Found[] = []
     let cursor: string | null = null
     do {
@@ -131,7 +130,7 @@ async function list({ args, cloud: client, output, org }: Given): Promise<ExitCo
       cursor = page.nextCursor
     } while (cursor !== null && found.length < limit)
     return found
-  }))).flat().toSorted((a, b) => Date.parse(b.thread.updatedAt) - Date.parse(a.thread.updatedAt)).slice(0, limit)
+  })).toSorted((a, b) => Date.parse(b.thread.updatedAt) - Date.parse(a.thread.updatedAt)).slice(0, limit)
   if (args.isJson) { output.out(JSON.stringify(all.map(({ organisation, thread }) => threadJson(organisation, thread)))); return EXIT.done }
   if (!all.length) {
     output.note(args.state ? 'There is no thread in this state.' : args.isEveryone ? 'There is no thread yet.' : 'You have no thread there yet. nexgile cloud run "task" --here starts one, and --everyone shows those of others.')

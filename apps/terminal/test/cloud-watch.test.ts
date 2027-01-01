@@ -57,6 +57,23 @@ describe('a person at the terminal', () => {
     expect([output.outs, output.notes]).toEqual([[], []])
   })
 
+  test('hears that a thread waits for its turn when it lasts, and not when it was over at once', async () => {
+    const thread = threads.add({ state: 'starting', endedAt: null, startedAt: null })
+    const ending = begin(thread, { every: 300 })
+    await until(() => threads.asks('threads.read').length > 0, 5_000, () => 'Nobody looks at the thread.')
+    threads.change(thread.id, { state: 'queued' })
+    await until(() => threads.asks('threads.read').length > 1, 5_000, () => 'Nobody looks again.')
+    threads.change(thread.id, { state: 'working' })
+    threads.say(thread.id, 'agent', 'I look at it.')
+    await person.sees('I look at it.')
+    expect(person.text).not.toContain('waits for a place')
+    threads.change(thread.id, { state: 'queued' })
+    await person.sees('waits for a place')
+    threads.change(thread.id, DONE)
+    expect(await ending).toBe(0)
+    expect(person.text.split('waits for a place')).toHaveLength(2)
+  })
+
   test('chooses by number, or answers in own words; an empty line is no answer', async () => {
     const thread = working(question('Which one?', ['The first', 'The second', 'Both']))
     const ending = begin(thread)

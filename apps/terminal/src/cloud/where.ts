@@ -33,11 +33,28 @@ export async function placesOf(cloud: CloudClient, org: string | undefined, remo
   return found
 }
 
-/** Those where the caller may work. Where there is none, the error says for each why. */
-export function open(places: CoworkThreadPlace[]): CoworkThreadPlace[] {
-  const usable = places.filter((one) => one.refused === null)
+/** Those where the caller may start something. Where there is none, the error says for each why. */
+export function open(places: CoworkThreadPlace[], isUsable = (one: CoworkThreadPlace) => one.refused === null): CoworkThreadPlace[] {
+  const usable = places.filter(isUsable)
   if (!usable.length) throw new CloudRefusedError(`No thread can be started or followed from here:\n${reasons(places)}`, { status: 403, code: 'forbidden' })
   return usable
+}
+
+/** Looks into each organisation. Whoever may start nothing there may still follow the threads that they may see: a viewer, for one. */
+export async function inEach<T>(places: CoworkThreadPlace[], look: (organisation: Organisation) => Promise<T[]>): Promise<T[]> {
+  const readable = open(places, (one) => one.refused === null || one.refused === 'rights')
+  let refusal: CloudRefusedError | null = null
+  const found = await Promise.all(readable.map(async ({ organisation, refused }) => {
+    try {
+      return await look(organisation)
+    } catch (error) {
+      if (refused === null || !(error instanceof CloudRefusedError) || error.refusal.status !== 403) throw error
+      refusal = error
+      return null
+    }
+  }))
+  if (refusal !== null && found.every((one) => one === null)) throw refusal as CloudRefusedError
+  return found.flatMap((one) => one ?? [])
 }
 
 export interface Target {
@@ -96,9 +113,8 @@ export const shortId = (id: string): string => id.slice(0, SHOWN)
 
 export async function threadOf(cloud: CloudClient, wanted: string, org: string | undefined): Promise<Found> {
   if (!ID.test(wanted)) throw new UsageError(`${clean(wanted)} is no id of a thread: they begin like 0198a1b2-c3d4, and four characters are enough. nexgile cloud list shows them.`)
-  const places = open(await placesOf(cloud, org))
-  const found = (await Promise.all(places.map(async ({ organisation }) =>
-    (await surely(() => cloud.call('threads.list', { params: { orgId: organisation.id }, query: { id: wanted, limit: 5 } }))).items.map((thread) => ({ organisation, thread }))))).flat()
+  const found = await inEach(await placesOf(cloud, org), async (organisation) =>
+    (await surely(() => cloud.call('threads.list', { params: { orgId: organisation.id }, query: { id: wanted, limit: 5 } }))).items.map((thread) => ({ organisation, thread })))
   if (!found.length) throw new FailedError(`There is no thread ${wanted} that you may see. nexgile cloud list shows yours.`)
   const [first, ...others] = found
   if (others.length) throw new UsageError(`Several threads begin with ${wanted}:\n${found.map(({ thread }) => `  ${thread.id}  ${clean(thread.title)}`).join('\n')}`)

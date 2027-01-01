@@ -64,7 +64,10 @@ const FLAGS: readonly Flag[] = [
   { names: ['--send-changes'], of: ['run'], help: 'With --here: what is not pushed goes along', set: (args) => { args.isSent = true } },
   { names: ['--push'], of: ['run'], help: 'With --here: push the commits of the branch first', set: (args) => { args.isPushed = true } },
   { names: ['--without-changes'], of: ['run'], help: 'With --here: what is not pushed stays here', set: (args) => { args.isWithout = true } },
-  { names: ['--workspace'], value: 'id', of: ['run'], help: 'In this workspace', set: (args, value) => { args.workspace = value } },
+  { names: ['--workspace'], value: 'id', of: ['run'], help: 'In this workspace; its id stands in its address in the app', set: (args, value) => {
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) throw new UsageError(`"${value}" is no id of a workspace. It stands in the address of the workspace in the app.`)
+    args.workspace = value.toLowerCase()
+  } },
   { names: ['--mode'], value: 'plan|manual|auto', of: ['run'], help: 'What the thread may do without asking', set: (args, value) => {
     const mode = MODES[value.toLowerCase() as keyof typeof MODES]
     if (!mode) throw new UsageError(`A thread in the cloud takes the modes plan, manual and auto, not "${value}".`)

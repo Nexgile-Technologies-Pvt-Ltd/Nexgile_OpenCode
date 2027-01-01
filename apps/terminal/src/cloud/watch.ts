@@ -59,6 +59,8 @@ class Watching {
   /** What is being asked now, or was answered and is not over yet. */
   private question: string | null = null
   private readonly answered = new Set<string>()
+  /** What it waits for, which is told once it has lasted for a moment: most of it is over before anybody has read it */
+  private passing: Line | null = null
 
   constructor(private readonly o: WatchOptions) {
     this.thread = o.found.thread
@@ -111,7 +113,7 @@ class Watching {
     const isOther = next.state !== this.thread.state || next.pause !== this.thread.pause
     this.thread = next
     this.tell({ type: 'thread', ...threadJson(this.o.found.organisation, next) })
-    if (isOther && (next.state === 'queued' || next.state === 'starting' || next.pause)) this.show([[stateOf(next)]])
+    if (isOther) this.passing = next.state === 'queued' || next.state === 'starting' || next.pause ? [stateOf(next)] : null
   }
 
   /** What was written since the last look. */
@@ -313,7 +315,7 @@ class Watching {
       }
       const woke = await Promise.race([changed.then(() => true), pause(this.o.every ?? 2_000), broken])
       if (this.isDone) return EXIT.interrupted
-      if (woke === true) { changed = this.nextState(); changed.catch(() => {}) }
+      if (woke === true) { changed = this.nextState(); changed.catch(() => {}) } else if (this.passing) { this.show([this.passing]); this.passing = null }
     }
   }
 

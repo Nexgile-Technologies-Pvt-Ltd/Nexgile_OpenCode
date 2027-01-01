@@ -3,15 +3,15 @@
  * is taken as it is there. One that both changed is merged, and where both changed the same lines it becomes a conflict of Git: markers in the file,
  * and the three versions in the index. Before a file with work that is not committed changes, what the folder held goes into the stash.
  *
- * Nothing is written before everything is known: first the conflicts stand in the index, then the files are written. Whoever is killed in between
- * starts it again, and what is there already is not touched.
+ * Nothing is written before everything is known: first the conflicts stand in the index, then each file takes its place in one step. Whoever is killed
+ * in between starts it again: no file is ever half written, and what is there already is not touched.
  */
-import { lstat, mkdtemp, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import type { CoworkThread } from '@nexgile/platform-client/schemas/cowork-threads'
 import type { CoworkThreadPatch, CoworkThreadPatchText } from '@nexgile/platform-client/schemas/cowork-threads-api'
-import { git, gitLine, gitSays, MoveGitError, nameOf, zeroEnded } from '@nexgile/server-core/chat-moves/git-call'
+import { git, gitLine, gitSays, nameOf, zeroEnded } from '@nexgile/server-core/chat-moves/git-call'
 import { inFolder, type GitPlace } from '@nexgile/server-core/chat-moves/git-look'
 import { FailedError } from '../exit-codes'
 import { clean } from '../screen/text'
@@ -142,28 +142,35 @@ const timeOf = async (at: string): Promise<string> => {
   return stat ? `${stat.mtimeNs} ${stat.size} ${stat.mode}` : ''
 }
 
+const inTheWay = (path: string, what: string): never => { throw new FailedError(`${clean(path)}: ${what}, so what the thread made cannot go there. Nothing was changed.`) }
+
+/** The first thing above a file that is no folder. */
+async function notFolderAbove(root: string, path: string): Promise<{ path: string; isLink: boolean } | null> {
+  const names = path.split('/')
+  for (let depth = 1; depth < names.length; depth++) {
+    const above = names.slice(0, depth).join('/')
+    const stat = await lstat(inFolder(root, above)).catch(() => null)
+    if (stat === null) return null
+    if (!stat.isDirectory()) return { path: above, isLink: stat.isSymbolicLink() }
+  }
+  return null
+}
+
 /** What lies in the folder now, as `git add` would keep it. Says no when something is in the way that is no file. */
 async function oursOf(place: GitPlace, dir: string, changes: Change[]): Promise<Ours> {
   const { root } = place
   const isCaseBlind = (await gitLine(root, ['config', '--type=bool', '--get', 'core.ignorecase'])) === 'true'
   const times = new Map<string, string>()
   const present: string[] = []
-  const inTheWay = (path: string, what: string): never => { throw new FailedError(`${clean(path)}: ${what}, so what the thread made cannot go there. Nothing was changed.`) }
-  for (const { path, result } of changes) {
-    const names = path.split('/')
-    for (let depth = 1; depth < names.length; depth++) {
-      const above = names.slice(0, depth).join('/')
-      const stat = await lstat(inFolder(root, above)).catch(() => null)
-      if (stat === null) break
-      // A link would lead out of the folder
-      if (!stat.isDirectory()) inTheWay(above, stat.isSymbolicLink() ? 'it is a link here' : 'it is a file here')
-    }
+  for (const { path } of changes) {
+    // A link would lead out of the folder: what lies behind it is not this file
+    if (await notFolderAbove(root, path)) { times.set(path, ''); continue }
     const at = inFolder(root, path)
     const stat = await lstat(at).catch(() => null)
-    if (stat?.isDirectory()) { if (result !== null && result.mode !== SUBMODULE) inTheWay(path, 'it is a folder here'); continue }
+    if (stat?.isDirectory()) { times.set(path, await timeOf(at)); continue }
     if (stat && !stat.isFile() && !stat.isSymbolicLink()) inTheWay(path, 'it is no file here')
     if (isCaseBlind) {
-      const name = names.at(-1)!
+      const name = path.slice(path.lastIndexOf('/') + 1)
       const other = (await readdir(dirname(at)).catch(() => [])).find((one) => one !== name && one.toLowerCase() === name.toLowerCase())
       if (other !== undefined) inTheWay(path, `the folder has ${clean(other)}, and this system takes the two for the same file`)
     }
@@ -192,29 +199,30 @@ interface Decided extends AppliedFile {
   stages?: { base: Version; theirs: Version }
 }
 
-async function merged(root: string, dir: string, { path, ours, base, theirs, label }: { path: string; ours: NonNullable<Version>; base: Version; theirs: NonNullable<Version>; label: string }): Promise<{ becomes: Version; isConflict: boolean }> {
-  const put = async (name: string, one: Version) => {
-    const at = join(dir, name)
-    await writeFile(at, one ? await git(root, ['cat-file', 'blob', one.sha]) : '')
-    return at
-  }
-  const files = [await put('a', ours), await put('b', base), await put('c', theirs)]
-  const mode = base && ours.mode === base.mode ? theirs.mode : ours.mode
-  const labels = ['your file', 'before the thread', label].flatMap((one) => ['-L', one])
-  const merge = async (more: string[]) => git(root, ['merge-file', '-p', '-q', ...more, ...labels, ...files])
-  const keep = async (bytes: Buffer): Promise<Version> => ({ mode, sha: (await git(root, ['hash-object', '-w', '--stdin'], { input: bytes })).toString('latin1').trim() })
-  try {
-    return { becomes: await keep(await merge([])), isConflict: false }
-  } catch (error) {
-    if (!(error instanceof MoveGitError)) throw error
-  }
-  // Git ends with the number of conflicts, and the text with its markers is then an answer, not a failure
-  const text = await conflictText(root, [...labels, ...files])
-  return text === null ? { becomes: ours, isConflict: true } : { becomes: await keep(text), isConflict: true }
+interface ToMerge {
+  path: string
+  ours: NonNullable<Version>
+  base: Version
+  theirs: NonNullable<Version>
 }
 
-/** The file with Git's markers in it, or null for one that is no text. */
-async function conflictText(root: string, words: string[]): Promise<Buffer | null> {
+/** The contents of versions, by their id. One Git for all of them: a folder can have hundreds of files that both changed. */
+async function contentsOf(root: string, shas: string[]): Promise<Map<string, Buffer>> {
+  const found = new Map<string, Buffer>()
+  if (!shas.length) return found
+  const output = await git(root, ['cat-file', '--batch'], { input: shas.map((sha) => `${sha}\n`).join('') })
+  for (let at = 0; at < output.length;) {
+    const end = output.indexOf(10, at)
+    const [sha = '', kind, size] = output.subarray(at, end).toString('latin1').split(' ')
+    if (kind !== 'blob') throw new FailedError('Git does not find what the thread made. Nothing was changed.')
+    found.set(sha, output.subarray(end + 1, end + 1 + Number(size)))
+    at = end + 1 + Number(size) + 1
+  }
+  return found
+}
+
+/** Git's merge of one file: the text, and whether it has conflicts. Null for one that is no text. */
+async function mergeOf(root: string, words: string[]): Promise<{ text: Buffer; isConflict: boolean } | null> {
   const { spawn } = await import('node:child_process')
   const { gitEnv } = await import('@nexgile/server-core/chat-moves/git-call')
   return new Promise((done, failed) => {
@@ -222,8 +230,42 @@ async function conflictText(root: string, words: string[]): Promise<Buffer | nul
     const chunks: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => { chunks.push(chunk) })
     child.once('error', failed)
-    child.once('close', (code) => done(code !== null && code > 0 && code < 128 ? Buffer.concat(chunks) : null))
+    // It ends with the number of conflicts, and above 127 with an error
+    child.once('close', (code) => done(code === null || code > 127 ? null : { text: Buffer.concat(chunks), isConflict: code > 0 }))
   })
+}
+
+const AT_ONCE = 4
+const IN_MEMORY = 50
+
+/** Merges what both changed. The new contents are in Git's store afterwards, and nothing in the folder has changed. */
+async function mergeAll(root: string, dir: string, files: ToMerge[], label: string): Promise<Map<string, { becomes: Version; isConflict: boolean }>> {
+  const merged = new Map<string, { becomes: Version; isConflict: boolean }>()
+  const labels = ['your file', 'before the thread', label].flatMap((one) => ['-L', one])
+  for (let from = 0; from < files.length; from += IN_MEMORY) {
+    const some = files.slice(from, from + IN_MEMORY)
+    const contents = await contentsOf(root, [...new Set(some.flatMap(({ ours, base, theirs }) => [ours.sha, theirs.sha, ...(base ? [base.sha] : [])]))])
+    const made: Array<{ file: ToMerge; at: string; isConflict: boolean }> = []
+    const one = async (file: ToMerge, i: number) => {
+      const put = async (name: string, version: Version) => {
+        const at = join(dir, `${name}${i}`)
+        await writeFile(at, version ? contents.get(version.sha)! : '')
+        return at
+      }
+      const found = await mergeOf(root, [...labels, await put('a', file.ours), await put('b', file.base), await put('c', file.theirs)])
+      if (!found) { merged.set(file.path, { becomes: file.ours, isConflict: true }); return }
+      const at = join(dir, `m${i}`)
+      await writeFile(at, found.text)
+      made.push({ file, at, isConflict: found.isConflict })
+    }
+    for (let i = 0; i < some.length; i += AT_ONCE) await Promise.all(some.slice(i, i + AT_ONCE).map((file, j) => one(file, i + j)))
+    if (!made.length) continue
+    const shas = (await git(root, ['hash-object', '-w', '--no-filters', '--stdin-paths'], { input: made.map(({ at }) => `${at}\n`).join('') })).toString('latin1').trim().split('\n')
+    made.forEach(({ file: { path, ours, base, theirs }, isConflict }, i) => {
+      merged.set(path, { becomes: { mode: base && ours.mode === base.mode ? theirs.mode : ours.mode, sha: shas[i]! }, isConflict })
+    })
+  }
+  return merged
 }
 
 async function decide(root: string, dir: string, changes: Change[], { versions }: Ours, label: string): Promise<Decided[]> {
@@ -231,27 +273,50 @@ async function decide(root: string, dir: string, changes: Change[], { versions }
   const own = changes.filter((one) => !isSame(one.base, one.sent))
   const isOther = own.length > 0 && own.every((one) => isSame(versions.get(one.path) ?? null, one.base) && !isSame(one.base, one.sent))
   const decided: Decided[] = []
+  const both: ToMerge[] = []
   for (const { path, base, sent, result } of changes) {
     const ours = versions.get(path) ?? null
-    const change = result === null ? 'deleted' as const : (isOther ? base : sent) === null ? 'added' as const : 'modified' as const
     const before = isOther ? base : sent
+    const change = result === null ? 'deleted' as const : before === null ? 'added' as const : 'modified' as const
     const put = (kind: AppliedFile['result'], becomes: Version, stages?: Decided['stages']) => { decided.push({ path, change, result: kind, ours, becomes, ...(stages ? { stages } : {}) }) }
     if (isSame(before, result)) continue
     if (ours?.mode === SUBMODULE || base?.mode === SUBMODULE || result?.mode === SUBMODULE) { put('skipped', ours); continue }
     if (isSame(ours, result)) { put('there', ours); continue }
     if (isSame(ours, before)) { put('taken', result); continue }
-    // Both changed it
     if (isFile(ours) && isFile(result) && (before === null || isFile(before))) {
-      const { becomes, isConflict } = await merged(root, dir, { path, ours, base: before, theirs: result, label })
-      if (isConflict) put('conflict', becomes, { base: before, theirs: result })
-      else if (isSame(becomes, ours)) put('there', ours)
-      else put('merged', becomes)
+      // Both changed it: what becomes of it is filled in below
+      both.push({ path, ours, base: before, theirs: result })
+      put('merged', ours)
       continue
     }
     // One of the two deleted it, or it is a link: nobody can merge that, and the file that there is stays
     put('conflict', ours ?? result, { base: before, theirs: result })
   }
-  return decided
+  const merged = await mergeAll(root, dir, both, label)
+  const asked = new Map(both.map((one) => [one.path, one]))
+  return decided.map((one) => {
+    const found = one.result === 'merged' ? merged.get(one.path) : undefined
+    if (!found) return one
+    const { base, theirs } = asked.get(one.path)!
+    if (found.isConflict) return { ...one, result: 'conflict' as const, becomes: found.becomes, stages: { base, theirs } }
+    return isSame(found.becomes, one.ours) ? { ...one, result: 'there' as const } : { ...one, becomes: found.becomes }
+  })
+}
+
+/** A thread may make a folder of a file, or the other way round. Then the old one has to go as a whole, and nothing of the person may be in it. */
+async function makeSureOfRoom(root: string, decided: Decided[]): Promise<void> {
+  const gone = new Set(decided.filter((one) => one.becomes === null).map((one) => one.path))
+  for (const { path, ours, becomes, result } of decided) {
+    if (becomes === null || result === 'skipped' || isSame(ours, becomes)) continue
+    const above = await notFolderAbove(root, path)
+    if (above && !gone.has(above.path)) inTheWay(above.path, above.isLink ? 'it is a link here' : 'it is a file here')
+    if (above || !(await lstat(inFolder(root, path)).catch(() => null))?.isDirectory()) continue
+    for (const inside of await readdir(inFolder(root, path), { recursive: true, withFileTypes: true })) {
+      if (inside.isDirectory()) continue
+      const name = relative(root, join(inside.parentPath, inside.name)).split(sep).join('/')
+      if (!gone.has(name)) inTheWay(path, 'it is a folder here')
+    }
+  }
 }
 
 const PERSON = { GIT_AUTHOR_NAME: 'nexgile', GIT_AUTHOR_EMAIL: 'nexgile@localhost', GIT_COMMITTER_NAME: 'nexgile', GIT_COMMITTER_EMAIL: 'nexgile@localhost' }
@@ -277,6 +342,70 @@ async function removeFile(root: string, path: string): Promise<void> {
   await unlink(inFolder(root, path)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error })
   for (let above = dirname(path); above !== '.'; above = dirname(above)) {
     if (!(await rmdir(inFolder(root, above)).then(() => true, () => false))) return
+  }
+}
+
+/** Takes the place of what is there in one step. A program that looks at the file just then, such as a virus scanner, holds it for a moment on Windows. */
+async function moveInto(from: string, to: string): Promise<void> {
+  for (let tries = 0; ; tries++) {
+    try {
+      await rename(from, to)
+      return
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code === 'EXDEV') break
+      if (tries === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error
+      await new Promise((done) => { setTimeout(done, 50) })
+    }
+  }
+  // The folder of Git lies on another disk: the file is made beside its place first
+  const beside = `${to}.nexgile-${process.pid}`
+  try {
+    if ((await lstat(from)).isSymbolicLink()) await symlink(await readlink(from), beside)
+    else await copyFile(from, beside)
+    await rename(beside, to)
+  } catch (error) {
+    await rm(beside, { force: true })
+    throw error
+  }
+}
+
+/** A folder in which nothing but empty folders is left, where a file is to go. A file in it stays, and then the folder does too. */
+async function removeEmpty(at: string): Promise<void> {
+  for (const inside of await readdir(at, { withFileTypes: true })) if (inside.isDirectory()) await removeEmpty(join(at, inside.name))
+  await rmdir(at)
+}
+
+const BESIDE = 'nexgile-apply-'
+
+/** What somebody left behind whose program was killed. Another one may be at work, so a young one stays. */
+async function tidy(gitDir: string): Promise<void> {
+  for (const name of await readdir(gitDir)) {
+    if (!name.startsWith(BESIDE)) continue
+    const at = join(gitDir, name)
+    const age = Date.now() - await stat(at).then((one) => one.mtimeMs, () => Date.now())
+    if (age > 3_600_000) await rm(at, { recursive: true, force: true })
+  }
+}
+
+/** Git makes the files beside the folder, with the line ends, the links and the rights that this system has, and then each takes its place. */
+async function writeFiles({ root, gitDir }: GitPlace, dir: string, files: Array<{ path: string; becomes: NonNullable<Version> }>): Promise<void> {
+  if (!files.length) return
+  await tidy(gitDir)
+  const env = { GIT_INDEX_FILE: join(dir, 'after') }
+  await git(root, ['read-tree', '--empty'], { env })
+  await git(root, ['update-index', '-z', '--index-info'], { env, input: `${files.map(({ path, becomes }) => `${becomes.mode} ${becomes.sha} 0\t${path}`).join('\0')}\0` })
+  const beside = await mkdtemp(join(gitDir, BESIDE))
+  try {
+    await git(root, ['checkout-index', '--force', '--all', `--prefix=${beside.split(sep).join('/')}/`], { env })
+    for (const { path } of files) {
+      const to = inFolder(root, path)
+      await mkdir(dirname(to), { recursive: true })
+      if ((await lstat(to).catch(() => null))?.isDirectory()) await removeEmpty(to)
+      await moveInto(inFolder(beside, path), to)
+    }
+  } finally {
+    await rm(beside, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 }
 
@@ -308,6 +437,7 @@ export async function apply({ folder, thread, patch, isCheck }: ApplyOptions): P
     const decided = await decide(root, dir, changes, ours, `thread ${shortId(thread.id)}`)
     const files = decided.map(({ path, change, result }) => ({ path, change, result }))
     const written = decided.filter((one) => !isSame(one.ours, one.becomes) || one.result === 'conflict')
+    await makeSureOfRoom(root, decided)
     if (isCheck || !written.length) return { files, kept: null }
 
     for (const { path } of written) {
@@ -331,15 +461,9 @@ export async function apply({ folder, thread, patch, isCheck }: ApplyOptions): P
       ])
       await git(root, ['update-index', '-z', '--index-info'], { input: `${lines.join('\0')}\0` })
     }
-    const env = { GIT_INDEX_FILE: join(dir, 'after') }
-    await git(root, ['read-tree', '--empty'], { env })
-    const put = written.filter((one) => one.becomes !== null && !isSame(one.ours, one.becomes))
-    if (put.length) {
-      await git(root, ['update-index', '-z', '--index-info'], { env, input: `${put.map(({ path, becomes }) => `${becomes!.mode} ${becomes!.sha} 0\t${path}`).join('\0')}\0` })
-      // Git writes them: with the line ends, the links and the rights that this system has
-      await git(root, ['checkout-index', '--force', '--all'], { env })
-    }
+    // What goes makes room for what comes, where a file became a folder
     for (const { path, becomes } of written) if (becomes === null) await removeFile(root, path)
+    await writeFiles(place, dir, written.flatMap(({ path, ours: mine, becomes }) => (becomes !== null && !isSame(mine, becomes) ? [{ path, becomes }] : [])))
     return { files, kept }
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })

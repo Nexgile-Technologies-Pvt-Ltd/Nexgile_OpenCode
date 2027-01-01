@@ -155,8 +155,13 @@ describe('with a token, as on a build server', () => {
     threads.places[1]!.refused = 'rights'
     expect((await world.run(['cloud', 'run', 'x', '--repo', 'acme/shop'], { env })).code).toBe(0)
     threads.places[0]!.refused = 'off'
-    const none = await world.run(['cloud', 'list'], { env })
+    const none = await world.run(['cloud', 'run', 'x', '--repo', 'acme/shop'], { env })
     expect([none.code, none.err]).toEqual([1, 'No thread can be started or followed from here:\nAcme (acme-dev): threads from outside the app are not switched on there.\nGlobex (globex-dev): you may not start threads there, or no workspace was named for the token.\n'])
+    // Somebody who may only look still sees what the platform lets them see, and hears its own words where it lets them see nothing
+    const seen = await world.run(['cloud', 'list'], { env })
+    expect([seen.code, seen.out]).toEqual([0, expect.stringContaining('Two')])
+    threads.refuse('threads.list', 403, 'forbidden', 'The token has no workspace')
+    expect(await world.run(['cloud', 'list'], { env })).toMatchObject({ code: 1, out: '', err: expect.stringContaining('The token has no workspace.') })
   })
 })
 

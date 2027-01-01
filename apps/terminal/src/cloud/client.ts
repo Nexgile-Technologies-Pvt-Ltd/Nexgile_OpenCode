@@ -55,7 +55,8 @@ function fieldsOf(details: unknown): string[] {
 
 function refused(host: string, route: string, { status, code, message, details, requestId, retryAfterSeconds }: CloudThreadsRefusal): Error {
   if (status === 429 || status >= 500) return new CloudAwayError(host, retryAfterSeconds)
-  const said = clean(message).replace(`${route}: `, '').trim()
+  // The client itself compares what goes out with the API: there is no status then, and its words speak of a schema
+  const said = status === 0 && code === 'validation_failed' ? 'This cannot be sent' : clean(message).replace(`${route}: `, '').trim()
   const sentence = said === '' ? `${host} refused this (${status}).` : /[.!?]$/.test(said) ? said : `${said}.`
   return new CloudRefusedError([`${sentence[0]!.toUpperCase()}${sentence.slice(1)}`, ...fieldsOf(details), ...(requestId && status === 403 ? [`(${clean(requestId)})`] : [])].join(' '), { status, code })
 }

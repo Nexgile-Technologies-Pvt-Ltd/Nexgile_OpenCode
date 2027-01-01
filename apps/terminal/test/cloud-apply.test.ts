@@ -3,7 +3,7 @@
  * is that something of the person is gone.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CoworkThreadPatch } from '@nexgile/platform-client/schemas/cowork-threads-api'
 import { apply, changedOf, type Applied } from '../src/cloud/apply'
@@ -185,9 +185,34 @@ describe('a folder with work of the person', () => {
     expect(applied!.kept).toBeNull()
   })
 
+  test('a file that the thread made a folder of, and a folder that it made a file of', async () => {
+    const { mine, thread } = repos({ 'one.ts': 'one\n', 'two/a.ts': 'a\n', 'two/b/c.ts': 'c\n', 'README.md': 'Read me\n' })
+    // Something empty of the person is in nobody's way
+    mkdirSync(join(mine.path, 'two/empty'))
+    const patch = thread((folder) => { folder.git('rm', '-q', '-r', 'one.ts', 'two'); folder.write({ 'one.ts/inside.ts': 'inside\n', two: 'two\n' }) })
+    expect(results(await bring(mine, patch, { isCheck: true }))).toEqual({ 'one.ts': 'taken', 'one.ts/inside.ts': 'taken', two: 'taken', 'two/a.ts': 'taken', 'two/b/c.ts': 'taken' })
+    expect(mine.status).toEqual([])
+    await bring(mine, patch)
+    expect([mine.read('one.ts/inside.ts'), mine.read('two')]).toEqual(['inside\n', 'two\n'])
+    expect(results(await bring(mine, patch))).toEqual({ 'one.ts': 'there', 'one.ts/inside.ts': 'there', two: 'there', 'two/a.ts': 'there', 'two/b/c.ts': 'there' })
+  })
+
+  test('nothing is left beside the files, and what a killed program left goes after a while', async () => {
+    const { mine, thread } = repos()
+    const old = join(mine.path, '.git', 'nexgile-apply-old')
+    const young = join(mine.path, '.git', 'nexgile-apply-young')
+    for (const at of [old, young]) mkdirSync(at)
+    utimesSync(old, new Date(0), new Date(0))
+    await bring(mine, thread((folder) => { folder.write({ 'README.md': 'new\n' }) }))
+    expect(readdirSync(join(mine.path, '.git')).filter((name) => name.startsWith('nexgile'))).toEqual(['nexgile-apply-young'])
+    expect(mine.status).toEqual([' M README.md'])
+  })
+
   test.each([
     ['a folder where the thread made a file', (f: Folder) => { f.write({ 'thing/inside.txt': 'mine\n' }) }, (f: Folder) => { f.write({ thing: 'x\n' }) }, 'it is a folder here'],
     ['a file where the thread made a folder', (f: Folder) => { f.write({ thing: 'mine\n' }) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'it is a file here'],
+    ['a folder with a file of the person where the thread made a file of it', (f: Folder) => { f.write({ 'src/mine.ts': 'mine\n' }) }, (f: Folder) => { f.git('rm', '-q', '-r', 'src'); f.write({ src: 'x\n' }) }, 'src: it is a folder here'],
+    ['a changed file that the thread made a folder of', (f: Folder) => { f.write({ 'src/old.ts': 'mine\n' }) }, (f: Folder) => { f.git('rm', '-q', 'src/old.ts'); f.write({ 'src/old.ts/a.md': 'x\n' }) }, 'src/old.ts: it is a file here'],
     ['a link out of the folder', (f: Folder) => { symlinkSync('/tmp', join(f.path, 'thing')) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'it is a link here'],
   ] as const)('%s: refused, and not even the other files change', async (_, mineMade, theirsMade, words) => {
     const { mine, thread } = repos()
