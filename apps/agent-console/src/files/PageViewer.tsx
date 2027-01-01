@@ -45,6 +45,8 @@ export interface PageViewerProps {
   onCorrected?(): Promise<void>
   /** On the page of the file alone: what was found stands beside the picture. Elsewhere a link leads there. */
   isAlone?: boolean
+  /** Of the headings in it. Left out: those below the heading of the part of a page that shows the file. */
+  level?: Level
   /** On that page: what stands beside both of them. */
   beside?: ReactNode
 }
@@ -168,7 +170,7 @@ interface ReadPageProps extends Omit<PageViewerProps, 'goTo'> {
   refreshPages(): Promise<void>
 }
 
-function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false, beside }: ReadPageProps) {
+function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false, level = isAlone ? 'h2' : 'h3', beside }: ReadPageProps) {
   const known = useAnswer('files.page', { params: { area, file: file.id, page: number } }, { every: (last) => askAgainIn(last?.everything?.state) })
   const { data, at, refresh } = known
   const again = async (): Promise<void> => void (await Promise.all([refresh(), refreshPages(), onCorrected?.()]))
@@ -186,7 +188,7 @@ function ReadPage({ area, file, page: number, listed, reading, refreshPages, onC
   }, [listed])
   return (
     <KnownPart known={known} isSecond>
-      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} beside={beside} />}
+      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} level={level} beside={beside} />}
     </KnownPart>
   )
 }
@@ -195,14 +197,14 @@ interface OnePageProps extends Pick<ReadPageProps, 'area' | 'file' | 'values' | 
   page: PageView
   at: number | null
   isAlone: boolean
+  level: Level
   refresh(): Promise<void>
 }
 
-function Page({ area, file, page, at, refresh, values, title, reading, isAlone, beside }: OnePageProps) {
+function Page({ area, file, page, at, refresh, values, title, reading, isAlone, level, beside }: OnePageProps) {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   const sheet = `sheet${useId().replace(/\W/g, '')}`
-  const level = isAlone ? 'h2' : 'h3'
   const [chosen, setChosen] = useState<{ word: number } | { place: Placed } | { piece: number } | null>(null)
   const focusOn = useFocusAfterDrawing()
   const box = useRef<HTMLDivElement>(null)
