@@ -61,6 +61,11 @@ export interface JobPlaces {
    * something that few can have at a time (a converter) then waits in the queue, where whoever comes with one is not behind a hundred.
    */
   isFirst?: boolean
+  /**
+   * LST-4: somebody waits for these as for a job without places of its own, and only their length keeps them to some of the places: of both, those go
+   * first that got nothing for longer. Behind all others they would stand still for as long as a noisy sender keeps the line of those full.
+   */
+  isInTurn?: boolean
 }
 
 export interface JobKindDefinition {

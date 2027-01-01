@@ -441,7 +441,7 @@ export async function tellLost(): Promise<number> {
 }
 
 /** An address may be slow: these jobs leave half of the worker to the others. */
-const AT_CALLERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_CALLERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCallbackJob(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'

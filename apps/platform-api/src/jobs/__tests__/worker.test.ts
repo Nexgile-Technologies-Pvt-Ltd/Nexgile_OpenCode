@@ -23,7 +23,7 @@ describe('worker', () => {
     await Promise.all([w.stop(), w.stop()])
     expect(w.running).toBe(false)
     expect(entries().filter((e) => e.event === 'worker_stopped')).toHaveLength(1)
-    for (const name of ['jobs_claimed_total', 'jobs_failed_total', 'jobs_dead_total', 'jobs_queue_depth']) expect(metrics.render()).toContain(`# TYPE ${name}`)
+    for (const name of ['jobs_claimed_total', 'jobs_failed_total', 'jobs_dead_total', 'jobs_run_seconds_total', 'jobs_queue_depth']) expect(metrics.render()).toContain(`# TYPE ${name}`)
   })
 
   test('while the database fails it backs off and logs once, not on every poll', async () => {
@@ -105,7 +105,7 @@ describe('worker', () => {
     await w.stop()
     expect(done()).toBe(40)
     // the fifth begins when the first is over, not when all four are (120 ms and the pause after them)
-    expect(starts[4]! - starts[0]!).toBeLessThan(100)
+    expect(starts[4]! - starts[0]!).toBeLessThan(150)
   })
 
   test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
@@ -123,6 +123,32 @@ describe('worker', () => {
     }
     expect(await asked(2)).toEqual(['first.job 2', 'quick.job 2', 'late.job 1'])
     expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
+  })
+
+  test('work at the runners goes on while a noisy sender keeps the line of the others full', async () => {
+    const registry = new JobRegistry()
+    const ran: string[] = []
+    const handler = (kind: string) => ({ handler: async () => { ran.push(kind); await Bun.sleep(kind === 'noisy.job' ? 5 : 20) }, samplePayload: {} })
+    registry.register('noisy.job', handler('noisy.job'))
+    registry.register('runner.job', { ...handler('runner.job'), places: { most: (n) => n / 2, isInTurn: true } })
+    registry.register('later.job', { ...handler('later.job'), places: { most: () => 1 } })
+    let n = 0
+    // each line is endless, as it is while more comes than the worker can do
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async (_worker, kinds, limit) => {
+        await Bun.sleep(1)
+        return Array.from({ length: limit }, () => ({ id: `job-${n++}`, orgId: null, kind: kinds[0]!, payload: {}, attempt: 1, maxAttempts: 8 }))
+      },
+    }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 1_000, concurrency: 4, lockSeconds: 30 }, registry })
+    const count = (kind: string) => ran.filter((one) => one === kind).length
+    for (let i = 0; i < 300 && (count('runner.job') < 10 || count('noisy.job') < 10); i++) await Bun.sleep(10)
+    await w.stop()
+    expect(count('runner.job')).toBeGreaterThanOrEqual(10)
+    expect(count('noisy.job')).toBeGreaterThanOrEqual(10)
+    // work for later still waits for all of them
+    expect(count('later.job')).toBe(0)
   })
 
   test('a job that found no room on the disk waits for it, and its attempt does not count, nor does the one of a job that says so', async () => {

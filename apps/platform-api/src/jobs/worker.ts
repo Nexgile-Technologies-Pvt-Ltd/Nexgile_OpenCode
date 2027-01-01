@@ -12,7 +12,7 @@
  * and with it whatever waits for it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
- * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
+ * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_run_seconds_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
 import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue, type JobsRan } from '@nexgile/db'
@@ -94,6 +94,7 @@ export interface JobMetrics {
   claimed: Counter
   failed: Counter
   dead: Counter
+  seconds: Counter
   depth: Gauge
 }
 
@@ -102,6 +103,7 @@ export function createJobMetrics(registry: MetricsRegistry): JobMetrics {
     claimed: registry.counter('jobs_claimed_total', 'Jobs claimed by this worker, by kind.', ['kind']),
     failed: registry.counter('jobs_failed_total', 'Job attempts that threw, by kind.', ['kind']),
     dead: registry.counter('jobs_dead_total', 'Jobs that failed their last attempt, by kind.', ['kind']),
+    seconds: registry.counter('jobs_run_seconds_total', 'How long the jobs held a place of this worker, by kind. All of them together in a second, by its places: how full it is.', ['kind']),
     depth: registry.gauge('jobs_queue_depth', 'Jobs waiting to run (queued or waiting for a retry), by kind.', ['kind']),
   }
 }
@@ -133,6 +135,9 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
+  /** The claim in which the kinds of these places got something last. */
+  const gotLast = new Map<JobPlaces | null, number>()
+  let claims = 0
   let stopping = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let pollAt = 0
@@ -194,26 +199,25 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
       const half = Math.ceil(concurrency / 2)
-      const claim = async (kinds: string[], places: number) => {
+      const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
         let free = Math.min(places, concurrency - running.size)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
           const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
           for (const job of jobs) startJob(job)
+          if (jobs.length > 0) gotLast.set(of, ++claims)
           if (jobs.length < ask) return
           free -= ask
         }
         others ||= free === 0
       }
-      const claimShared = async (isFirst: boolean) => {
-        for (const [places, kinds] of shared) {
-          const most = places.most(concurrency)
-          if ((places.isFirst === true && most < concurrency) === isFirst) await claim(kinds, most - (taken.get(places) ?? 0))
-        }
+      // null: the kinds without places of their own
+      const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
+      const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
+      for (const places of inOrder) {
+        if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
+        else await claim(unshared, null, concurrency)
       }
-      await claimShared(true)
-      await claim(unshared, concurrency)
-      await claimShared(false)
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
       await tellUntold()
@@ -282,6 +286,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       Math.max(500, (lockSeconds * 1000) / 3),
     )
     const run = (async () => {
+      const since = performance.now()
       let end: End = null
       try {
         if (!def) throw new Error(`no handler for job kind ${job.kind}`)
@@ -309,6 +314,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         log.warn('Could not record how the job ended; the database hears it when it answers again', { event: 'job_finish_failed', err })
       } finally {
         running.delete(job.id)
+        metrics.seconds.inc({ kind: job.kind }, (performance.now() - since) / 1000)
         ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.

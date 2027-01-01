@@ -570,7 +570,7 @@ async function room(payload: Record<string, unknown>, ctx: JobContext): Promise<
 }
 
 /** Reaching a runner may take minutes: these jobs leave half of the worker to the others. */
-const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCoworkThreadJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
