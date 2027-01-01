@@ -3346,6 +3346,34 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
   `bun run --cwd apps/agent-console build`. CI does it before the tests.
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
 
+### Tests on another day
+
+`bun run test:day` runs tests as if it were another day, on Linux:
+
+```bash
+bun run test:day 2028-02-29 apps/platform-api/src/specs/release-fixes      # unit tests (`bun test` with these files)
+bun run test:day 2027-03-28 --at=01:30 --zone=Europe/Berlin packages/spec-model   # in the night when the clock jumps
+bun run test:day +45 --db specs/handoff                                    # database tests, 45 days from now
+```
+
+With `--db`, or with the name of an `*.integration.ts` file, it is `test:platform` with a PostgreSQL of its own that has
+the same clock. That one is kept in `infra/.data/another-day` and runs only as long as the tests do; no
+`TEST_DATABASE_URL` is needed. Worth a look are a 29 February, a 31st (three months after it there is no 31st), a
+Sunday, the first day of a year, and the two nights when the clock jumps.
+
+- Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
+  PostgreSQL never ends a statement at its `statement_timeout`.)
+- What a test starts as a program of its own with a short environment has today's clock. So the tests that kill a
+  whole service (`*-killed.integration.ts`) can fail for that reason alone. The times of files are today's as well.
+
+A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
+
+- Count the day from today (`new Date(Date.now() + 30 * 86_400_000)`), or give the code a clock that stands still. Write
+  a day in full only where it is over already and has to be, or where nothing compares it with today.
+- "In three months" is not 90 days, and not what JavaScript makes of it: for `setUTCMonth` three months after 31 January
+  are 1 May, for PostgreSQL 30 April.
+- Words on a page can depend on the year: in January a day of last month is written with its year.
+
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
 database copied from the template in about 50 ms, `withOrg` overhead about 0.4 ms per transaction at p95.
 

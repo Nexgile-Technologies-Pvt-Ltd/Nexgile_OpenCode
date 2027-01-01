@@ -80,6 +80,7 @@
     "db:migrate": "bun packages/db/src/migrate.ts up",
     "admin": "bun run --cwd apps/platform-api admin",
     "test:platform": "bun scripts/run-platform-integration-tests.ts",
+    "test:day": "bun scripts/on-another-day.ts",
     "test:clients": "bun --no-env-file scripts/agent-clients/run.ts",
     "test:ready-code": "bun --no-env-file scripts/agent-clients/ready.ts",
     "test:libraries": "bun test --timeout 180000 --max-concurrency 5 ./scripts/libraries/__tests__/libraries.integration.ts",
