@@ -188,6 +188,7 @@ The app shows each of these in grey, with the reason.
 | `open` says that it may not, in a command of a workspace | It would start a program outside of the sandbox. Start the file inside of the app, `Name.app/Contents/MacOS/Name`. |
 | *The account … is one of its administrators* | Take it out of that group. |
 | *Nobody is signed in as …* | Only the Screen panel and programs with a window need it. [See above](#the-screen-panel). |
+| *Xcode on this Mac has not answered yet* | Nothing: after a start of the Mac, or with a new Xcode, its first answer takes a few minutes. Then the phones come by themselves. |
 | *This Mac has no Xcode with a simulator* | Install Xcode, open it once, and take *iOS* under Settings, Components. |
 | A build fails with *cannot access the file* | Something holds it: a virus scanner, or a program that the build started before. Stop the workspace; that ends everything it started. |
 

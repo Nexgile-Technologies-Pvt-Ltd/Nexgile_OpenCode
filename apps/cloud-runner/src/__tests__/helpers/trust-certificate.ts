@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs'
 import { win32 } from 'node:path'
 
 const KEYCHAIN = '/Library/Keychains/System.keychain'
-const RIGHT = 'com.apple.trust-settings.admin'
 
 function run(file: string, ...args: string[]): void {
   const { status, stdout, stderr, error } = spawnSync(file, args, { encoding: 'utf8', timeout: 60_000, windowsHide: true })
@@ -25,13 +24,10 @@ export function trustCertificate(file: string): () => void {
     return () => run(certutil, '-delstore', 'Root', print)
   }
   if (process.platform === 'darwin') {
-    // without this right a window asks somebody
-    run('sudo', '-n', 'security', 'authorizationdb', 'write', RIGHT, 'allow')
+    // root may do it for the whole computer without a window that asks somebody. Since macOS 26 nobody may change the rule for that window, and taking the
+    // trust back (`-t`, `remove-trusted-cert`) opens it: the certificate alone goes, and what trusts it then trusts nothing
     run('sudo', '-n', 'security', 'add-trusted-cert', '-d', '-r', 'trustRoot', '-k', KEYCHAIN, file)
-    return () => {
-      run('sudo', '-n', 'security', 'delete-certificate', '-Z', print, '-t', KEYCHAIN)
-      run('sudo', '-n', 'security', 'authorizationdb', 'remove', RIGHT)
-    }
+    return () => run('sudo', '-n', 'security', 'delete-certificate', '-Z', print, KEYCHAIN)
   }
   return () => {}
 }
