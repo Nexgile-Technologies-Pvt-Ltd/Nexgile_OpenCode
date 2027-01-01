@@ -43,8 +43,21 @@ export async function hasLoaded(page: Page, within = 15_000): Promise<void> {
 
 export interface LayoutProblem { kind: 'sideways' | 'cut' | 'cut hint' | 'broken word' | 'outside' | 'on top'; text: string; where: string }
 
+/** Waits until what can be pressed stands still: a panel that slides in makes room step by step, and no picture between two steps is the page. */
+async function standsStill(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const seen = window as unknown as { placesBefore?: string }
+    const places = [...document.querySelectorAll('button, a[href], input, select, textarea')].map((one) => { const { x, y, width } = one.getBoundingClientRect(); return `${x},${y},${width}` }).join(' ')
+    const isStill = seen.placesBefore === places
+    seen.placesBefore = places
+    return isStill
+  }, undefined, { polling: 150, timeout: 5_000 }).catch(() => undefined)
+  await page.evaluate(() => void delete (window as unknown as { placesBefore?: string }).placesBefore)
+}
+
 /** `except`: places whose own rule is to cut, such as a list of names, or that scroll by themselves. */
 export async function layoutProblems(page: Page, except = ''): Promise<LayoutProblem[]> {
+  await standsStill(page)
   return page.evaluate(({ except }) => {
     const found: LayoutProblem[] = []
     const seen = new Set<string>()
@@ -104,7 +117,7 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
       if (one.element.contains(two.element) || two.element.contains(one.element) || one.element.parentElement !== two.element.parentElement) continue
       const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left)
       const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top)
-      if (wide > 3 && high > 3) say('on top', `${one.element.textContent} / ${two.element.textContent}`, one.element)
+      if (wide > 3 && high > 3) say('on top', [one, two].map(({ element }) => element.textContent?.trim() || element.getAttribute('aria-label') || element.outerHTML.slice(0, 80)).join(' / '), one.element)
     }
     return found
   }, { except })

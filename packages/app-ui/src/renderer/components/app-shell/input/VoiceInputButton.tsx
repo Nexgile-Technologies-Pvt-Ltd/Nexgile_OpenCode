@@ -214,7 +214,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
           <button
             type="button"
             // Not on a phone: it has one microphone, or its system chooses, and the row below the text has no room for both
-            className={cn(CHIP, 'w-6 -ml-1 in-data-compact:pointer-coarse:hidden')}
+            className={cn(CHIP, 'w-6 -ml-0.5 in-data-compact:pointer-coarse:hidden')}
             disabled={disabled || busy}
             aria-label={t('voice.options')}
             data-testid="voice-options"
