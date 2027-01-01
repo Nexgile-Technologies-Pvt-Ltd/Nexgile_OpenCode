@@ -24,7 +24,7 @@ import { scriptedAgent, type Plants } from './agent.ts'
 import { propose } from './proposals.ts'
 import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
 import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
-import { openMeasuredWorld, readOneSource, WAYS, type MeasuredWorld, type RealModel, type Way } from './world.ts'
+import { openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type MeasuredWorld, type RealModel, type Way } from './world.ts'
 
 const AT_ONCE = { scripted: 6, real: 4 } as const
 
@@ -67,7 +67,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
   const world = await openMeasuredWorld({ way, model, seed, say })
   const made: Run[] = []
   try {
-    if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(plants && { plants }) })
+    if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(way === 'map' && { overTheMap: readOverTheMap() }), ...(plants && { plants }) })
     const whole = ASKERS[0]
     const asking = people === 'all' ? ASKERS : [whole]
     const right = new Map(asking.map((mail) => [mail, [answersOf(world.company, questions, mail), answersOf(world.company, questions, mail, 'number')] as const]))
@@ -130,7 +130,7 @@ if (import.meta.main) {
   const say = (line: string): void => void process.stdout.write(`${line}\n`)
   const runs: Run[] = []
   for (const way of ways) runs.push(...await measure({
-    way, model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: whole('runs', values.model ? 3 : 1), people: people as 'all' | 'one', seed: whole('number', FIXED_NUMBER), most: Number(values.most) / ways.length, ...(values.only ? { only: values.only.split(',') } : { proposals: !values.model }), say,
+    way, model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: whole('runs', values.model ? 3 : 1), people: people as 'all' | 'one', seed: whole('number', FIXED_NUMBER), most: Number(values.most) / ways.length, ...(values.only ? { only: values.only.split(',') } : { proposals: !values.model && way === 'tables' }), say,
   }))
   if (values.write) { if (values.only) wrongUse('A part of the questions is not written down: leave --only out'); say(`Written: ${addRuns(runs)}`) }
   process.exit(0)

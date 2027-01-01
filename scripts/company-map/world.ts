@@ -256,3 +256,5 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
 
 export interface OneSource { id: string; source: string; sql: string; check_sql: string; label?: string }
 export const readOneSource = (): OneSource[] => parse(readFileSync(join(import.meta.dir, 'one-source.yaml'), 'utf8')) as OneSource[]
+export interface OverTheMap { id: string; query: string; row?: 'how_many'; label?: string; value?: string }
+export const readOverTheMap = (): OverTheMap[] => parse(readFileSync(join(import.meta.dir, 'over-the-map.yaml'), 'utf8')) as OverTheMap[]
