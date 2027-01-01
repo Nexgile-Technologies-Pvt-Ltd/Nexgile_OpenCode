@@ -12,6 +12,8 @@ const SLOW_AFTER = 30
 const USUAL = 1
 
 interface ValuesProps {
+  /** The id of the heading of the role. */
+  of: string
   draft: Draft
   role: Role
   connections: readonly Connection[]
@@ -19,7 +21,7 @@ interface ValuesProps {
   change(draft: Draft): void
 }
 
-export function Values({ draft, role, connections, isOpen, change }: ValuesProps) {
+export function Values({ of, draft, role, connections, isOpen, change }: ValuesProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -69,7 +71,7 @@ export function Values({ draft, role, connections, isOpen, change }: ValuesProps
         </label>
       </div>
       <details className="text-label">
-        <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.values.more')}</summary>
+        <summary aria-describedby={of} className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.values.more')}</summary>
         <div className="mt-3 space-y-4">
           {hasList && (
             <label className="flex flex-wrap items-center gap-2">

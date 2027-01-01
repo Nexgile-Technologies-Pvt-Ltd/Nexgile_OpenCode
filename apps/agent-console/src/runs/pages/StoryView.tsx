@@ -85,7 +85,7 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
         <Dot tone={line.tone} className="mt-2" />
         <span id={id} className="min-w-0 break-words">{line.text}</span>
       </p>
-      <Values facts={line.facts} state={line.values} bytes={line.bytes} />
+      <Values facts={line.facts} state={line.values} bytes={line.bytes} of={id} />
       {line.values === 'too_large' && eventsPath !== undefined && (
         <p className="ml-4 text-label">
           <Link to={eventsPath} className="underline underline-offset-2">
@@ -129,8 +129,8 @@ export function useWanted<E extends HTMLElement>(isWanted: boolean) {
   return box
 }
 
-/** The values of a sentence, or why they are not there. */
-export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; state: ValueState; bytes?: number }) {
+/** The values of a sentence, or why they are not there. `of`: the id of the sentence. */
+export function Values({ facts, state, bytes = 0, of }: { facts: readonly Fact[]; state: ValueState; bytes?: number; of?: string }) {
   const { t, language } = useTexts()
   return (
     <>
@@ -155,7 +155,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
                   {more && ` · ${more}`}
                   <GivenFiles text={text} />
                   {pages.map(({ name, to, is }) => (
-                    <Link key={to} to={to} className="ms-2 underline underline-offset-2">
+                    <Link key={to} to={to} aria-describedby={of} className="ms-2 underline underline-offset-2">
                       {is !== undefined ? name : t('runs.fact.asRead', { title: name })}
                     </Link>
                   ))}

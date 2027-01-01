@@ -126,7 +126,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
               </div>
               {data.findings.length === 0 && <Notice>{nothingOn(t, after, t('memoryRepair.nothing'))}</Notice>}
               <FindingList key={what} area={area} timeZone={data.timeZone} findings={data.findings} mayRepair={mayRepair} at={known.at} refresh={refresh} />
-              {data.findings.length > 0 && <AreaClock timeZone={data.timeZone} />}
+              <AreaClock timeZone={data.timeZone} />
               <ListPages
                 label={t('memoryRepair.pages')}
                 back={after ? { text: t('memory.newest'), go: () => address.go(pathOf({})) } : null}

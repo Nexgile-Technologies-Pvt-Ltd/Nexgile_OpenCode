@@ -13,6 +13,7 @@ import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Proposal, Setting } from '../../settings/words.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button, type Look } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -215,6 +216,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     <Notice title={t('connect.behind', { who: visible(setting.change.by.name ?? setting.change.by.id), at: momentIn(language, Date.parse(setting.change.at), held?.timeZone) })}>
       <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(setting.change.reason) })}</p>
       <p>{t('connect.behind.next')}</p>
+      <AreaClock timeZone={held?.timeZone} of="here" />
     </Notice>
   )
   const done = useRef<Saved | null>(null)

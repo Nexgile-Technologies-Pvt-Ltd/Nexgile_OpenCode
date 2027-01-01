@@ -31,13 +31,10 @@ const SAYS_IT = /<AreaClock\b|\bt\('(?:access\.times\.more|agents\.(?:cost\.)?zo
 const NEED_NOT: Readonly<Record<string, string>> = {
   'agents/pages/AgentPage.tsx': 'the days of the filter, beside a sum',
   'case-tests/sets/MakeTests.tsx': 'a name that somebody can change',
-  'connections/pages/NewDocumentSystem.tsx': 'there is nothing yet that has a time',
-  'databases/pages/NewDatabase.tsx': 'there is nothing yet that has a time',
   'kept/pages/KeptPage.tsx': 'its times are those of the person',
   'memory/pages/ServiceDifferences.tsx': 'it shows no time',
   'models/makers/AddMaker.tsx': 'its test is of this moment',
   'models/makers/ModelsOf.tsx': 'its test is of this moment',
-  'other-agents/pages/AddAgent.tsx': 'there is nothing yet that has a time',
   'pages/Starts.tsx': 'the city stands beside each time',
   'quality/rounds/JudgeRuns.tsx': 'a name that somebody can change',
   'schedules/pages/ByClock.tsx': 'each schedule has a clock of its own, and its city stands beside it',

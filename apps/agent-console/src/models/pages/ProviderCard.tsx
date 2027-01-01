@@ -180,7 +180,7 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
             </div>
           )}
           {mayTest && (tested.length > 0 || isAdministrator) && (
-            <Tests connection={connection} timeZone={timeZone} isFirst={all.length === 0 && connection.from === 'page'} isUsed={all.length > 0} ask={isAdministrator ? (model) => void run([plain(name, model)]) : null} isTesting={running > 0} />
+            <Tests of={id} connection={connection} timeZone={timeZone} isFirst={all.length === 0 && connection.from === 'page'} isUsed={all.length > 0} ask={isAdministrator ? (model) => void run([plain(name, model)]) : null} isTesting={running > 0} />
           )}
         </>
       )}
@@ -241,7 +241,8 @@ function State({ connection, isTesting }: { connection: Connection; isTesting: b
   )
 }
 
-function Tests({ connection, timeZone, isFirst, isUsed, ask, isTesting }: { connection: Connection; timeZone: string; isFirst: boolean; isUsed: boolean; ask: ((model: string) => void) | null; isTesting: boolean }) {
+/** `of`: the id of the heading of the connection. */
+function Tests({ of, connection, timeZone, isFirst, isUsed, ask, isTesting }: { of: string; connection: Connection; timeZone: string; isFirst: boolean; isUsed: boolean; ask: ((model: string) => void) | null; isTesting: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { tested, kind } = connection
@@ -264,7 +265,7 @@ function Tests({ connection, timeZone, isFirst, isUsed, ask, isTesting }: { conn
           {(shared) => <input {...shared} ref={field} value={model} maxLength={2048} autoComplete="off" autoCapitalize="none" spellCheck={false} dir="ltr" onChange={(event) => setModel(event.target.value)} />}
         </Field>
       </div>
-      <Button type="submit" disabled={isTesting}>
+      <Button type="submit" aria-describedby={of} disabled={isTesting}>
         {t('models.test')}
       </Button>
     </form>
@@ -272,7 +273,7 @@ function Tests({ connection, timeZone, isFirst, isUsed, ask, isTesting }: { conn
   if (isFirst) return form
   return (
     <details>
-      <summary className="flex min-h-9 items-center text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t(tested.length > 0 ? 'models.provider.tested' : isUsed ? 'models.provider.test.other' : 'models.provider.test.one')}</summary>
+      <summary aria-describedby={of} className="flex min-h-9 items-center text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t(tested.length > 0 ? 'models.provider.tested' : isUsed ? 'models.provider.test.other' : 'models.provider.test.one')}</summary>
       <div className="space-y-3 pt-1">
         {tested.length > 0 && (
           <ul className="space-y-1 text-label">

@@ -174,12 +174,12 @@ function Row({ area, one, times }: { area: string; one: Again; times: Times }) {
           <div key={action.id} className="mt-1" data-action={action.state}>
             <p className="flex items-baseline gap-2 break-words">
               <Dot tone={tone} className="translate-y-[-1px]" />
-              <span className="min-w-0">
+              <span id={`look-${action.id}`} className="min-w-0">
                 {(actions.length > 1 || action.title !== title) && `${visible(action.title)}: `}
                 {text}
               </span>
             </p>
-            {action.canLook && <LookNow area={area} action={action.id} wasDone={action.state === 'done'} times={times} />}
+            {action.canLook && <LookNow area={area} action={action.id} wasDone={action.state === 'done'} times={times} of={`look-${action.id}`} />}
           </div>
         )
       })}

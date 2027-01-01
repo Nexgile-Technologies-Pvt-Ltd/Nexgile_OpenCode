@@ -4,7 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
-import { Choices, Field } from '../../ui/PageField.tsx'
+import { Choices, Field, nameOfField } from '../../ui/PageField.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { chosenOf, type Draft, type Entry, type FormField, isShown, type Pair, YES } from '../form.ts'
 import { choiceWords, type FormWords, hintIn, labelIn, OF_SERVICE } from '../words.ts'
@@ -215,13 +215,13 @@ export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile }:
   return (
     <>
       <textarea {...given} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
-      {hasFile && <TextOfFile set={set} longest={longest} />}
+      {hasFile && <TextOfFile of={given.id} set={set} longest={longest} />}
     </>
   )
 }
 
-/** Takes the text of a file, and says when there is none in it. */
-export function TextOfFile({ set, longest = LARGEST_FILE }: { set(text: string): void; longest?: number }) {
+/** Takes the text of a file, and says when there is none in it. `of`: the id of the field that gets it. */
+export function TextOfFile({ of, set, longest = LARGEST_FILE }: { of: string; set(text: string): void; longest?: number }) {
   const { t } = useTexts()
   const [problem, setProblem] = useState(false)
   const read = async (file: File | undefined): Promise<void> => {
@@ -236,7 +236,7 @@ export function TextOfFile({ set, longest = LARGEST_FILE }: { set(text: string):
     <>
       <label className="mt-1 block text-label text-secondary">
         <span className="me-2">{t('connect.file')}</span>
-        <input type="file" className="max-w-full pointer-coarse:min-h-11" onChange={(event) => void read(event.target.files?.[0])} />
+        <input type="file" aria-describedby={nameOfField(of)} className="max-w-full pointer-coarse:min-h-11" onChange={(event) => void read(event.target.files?.[0])} />
       </label>
       <div role="alert" className="text-label font-medium text-destructive empty:hidden">
         {problem && t('connect.file.noText')}

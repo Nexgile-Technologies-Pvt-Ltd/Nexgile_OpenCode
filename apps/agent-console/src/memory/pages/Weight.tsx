@@ -17,11 +17,12 @@ export function WeightCell({ weight }: { weight: WeightNow }) {
   )
 }
 
-export function WeightLines({ weight, isSaid, timeZone }: { weight: WeightNow; isSaid: boolean; timeZone: string }) {
+/** `of`: the id of the heading of the entry. */
+export function WeightLines({ weight, isSaid, timeZone, of }: { weight: WeightNow; isSaid: boolean; timeZone: string; of: string }) {
   const texts = useTexts()
   return (
     <details className="mt-1 text-label">
-      <summary className="cursor-pointer underline-offset-2 hover:underline">
+      <summary aria-describedby={of} className="cursor-pointer underline-offset-2 hover:underline">
         {texts.t('memories.weight.today')} <WeightCell weight={weight} />
       </summary>
       <ul className="mt-1 list-disc space-y-0.5 ps-5 text-secondary">

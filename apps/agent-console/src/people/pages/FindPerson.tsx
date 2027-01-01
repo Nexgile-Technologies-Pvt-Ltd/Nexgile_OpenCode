@@ -44,7 +44,7 @@ export function FindPerson({ area, people, at, refresh, onDone }: { area: string
           {({ className, ...shared }) => (
             <span className="flex gap-3">
               <input {...shared} type="email" className={className} autoComplete="off" maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} />
-              <Button type="submit" className="shrink-0" disabled={state.kind === 'asks'}>
+              <Button type="submit" aria-describedby="find-person" className="shrink-0" disabled={state.kind === 'asks'}>
                 {t('access.find')}
               </Button>
             </span>

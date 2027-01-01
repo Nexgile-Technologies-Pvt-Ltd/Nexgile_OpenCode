@@ -106,11 +106,11 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
       </div>
       {children}
       <OneVersion area={area} timeZone={timeZone} version={now} isNow />
-      {weight !== null && !isOver && <WeightLines weight={weight} isSaid={now.by === null && (now.program ?? null) !== null} timeZone={timeZone} />}
+      {weight !== null && !isOver && <WeightLines weight={weight} isSaid={now.by === null && (now.program ?? null) !== null} timeZone={timeZone} of={id} />}
       {(!isHeld || isOver) && <p className="mt-1 text-label text-secondary">{t(isOver ? 'memories.held.over' : 'memory.until', { at: momentIn(language, Date.parse(until), timeZone) })}</p>}
       {before.length > 0 && (
         <details className="mt-2">
-          <summary className="cursor-pointer text-label underline-offset-2 hover:underline">{t('memory.before', { count: before.length })}</summary>
+          <summary aria-describedby={id} className="cursor-pointer text-label underline-offset-2 hover:underline">{t('memory.before', { count: before.length })}</summary>
           <ul className="mt-2 space-y-3">
             {before.map((version) => (
               <li key={version.version}>

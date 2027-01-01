@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 
 const SRC = join(import.meta.dir, '../..')
-const PRESSED = new Set(['Button', 'button', 'ReasonDialog', 'Link', 'LinkButton', 'a'])
+const PRESSED = new Set(['Button', 'button', 'ReasonDialog', 'Link', 'LinkButton', 'a', 'summary'])
 const TELLS = ['aria-describedby', 'aria-label', 'aria-labelledby', 'named', 'of']
 
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -30,10 +30,13 @@ function saysTheSame(node: ts.Node, opening: Opening): boolean {
   return words.length === 1 && ALWAYS.test(words[0]!)
 }
 
+/** Buttons that belong together, with a name of their own. */
+const isNamedGroup = ({ attributes: { properties } }: Opening): boolean => properties.some((one) => one.getText() === 'role="group"') && properties.some((one) => one.name !== undefined && TELLS.includes(one.name.getText()))
+
 /** Drawn once for each entry: inside of `.map(…)`, or in a part whose whole is an `<li>`. */
 function isInEach(node: ts.Node): boolean {
   for (let parent = node.parent; parent; parent = parent.parent) {
-    if (ts.isJsxElement(parent) && ['Row', 'tr'].includes(parent.openingElement.tagName.getText())) return false
+    if (ts.isJsxElement(parent) && (['Row', 'tr'].includes(parent.openingElement.tagName.getText()) || isNamedGroup(parent.openingElement))) return false
     if (ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && ['map', 'flatMap'].includes(parent.expression.name.text)) return true
     if (ts.isJsxElement(parent) && parent.openingElement.tagName.getText() === 'li' && !openingAbove(parent)) return true
     if (ts.isFunctionDeclaration(parent)) return false

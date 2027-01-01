@@ -181,7 +181,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
           </p>
         )}
         {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} canAdd={canAdd} change={change} />}
-        {role.writes && lines.length > 0 && <Values draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
+        {role.writes && lines.length > 0 && <Values of={id} draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
         {notTaken.map((sentence) => (
           <p key={sentence} className="text-label">
             {sentence}

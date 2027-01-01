@@ -112,7 +112,7 @@ function System({ area, app, actions, connections }: { area: AreaOfMe; app: AppD
         <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />
       </div>
       <p className="text-label text-secondary">{t('connections.together.uses')}</p>
-      <ActionChips area={area.id} app={app} actions={actions} />
+      <ActionChips area={area.id} app={app} actions={actions} of={`with-${app.id}`} />
       <Leaves app={app} />
       <Costs app={app} />
       <LetIn app={app} />

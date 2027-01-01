@@ -51,12 +51,12 @@ function One({ setting, mayChange, ...rest }: Shared & { setting: Setting }) {
         {settingName(texts, name)}
       </h3>
       <div className="text-label">
-        <Value name={name} value={value} />
+        <Value name={name} value={value} of={`setting-${name}`} />
       </div>
       <p className="text-label text-secondary">{t(fromOf(setting))}</p>
       {from === 'both' && (
         <div className="text-label text-secondary">
-          <span>{t('changes.inFile')}</span> <Value name={name} value={file} />
+          <span id={`setting-${name}-file`}>{t('changes.inFile')}</span> <Value name={name} value={file} of={`setting-${name} setting-${name}-file`} />
         </div>
       )}
       {(may === 'locked' || may === 'unknown') && <p className="mt-1 text-label font-medium">{t(`changes.may.${may}`)}</p>}
