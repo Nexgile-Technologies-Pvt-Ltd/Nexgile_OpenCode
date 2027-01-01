@@ -45,13 +45,24 @@ import {
   normalizeServerEntry,
   mcpSettingsOf,
 } from './parse.ts'
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts'
+import { makeProjectFolder, readProjectText, writeProjectFile } from '../agent/core/project-files.ts'
 export * from './parse.ts'
 export * from './project-files.ts'
 export * from './project.ts'
 export type { McpConfigScope } from './types.ts'
 
 export const MCP_CONFIG_FILE_NAME = 'mcp.json'
+
+/** The person's own file is one of the app's settings; every other one is in a folder that a command can change. */
+function writeServers(path: string, raw: Record<string, unknown>, servers: Record<string, unknown>): void {
+  const text = `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`
+  if (path === getUserMcpConfigPath()) {
+    mkdirSync(dirname(path), { recursive: true })
+    return writeFileSync(path, text, 'utf-8')
+  }
+  makeProjectFolder(dirname(path))
+  writeProjectFile(path, text)
+}
 
 /** The URL scheme and path of install links. */
 export const MCP_INSTALL_LINK_PREFIX = 'nexgilecode://mcp/install'
@@ -251,9 +262,7 @@ export function addServerToMcpConfig(path: string, server: Pick<McpJsonServer, '
   const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
   const replaced = server.name in servers
   servers[server.name] = serializeServerEntry(server.entry)
-  mkdirSync(dirname(path), { recursive: true })
-  if (path !== getUserMcpConfigPath()) mustNotLeadOut(path)
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return { replaced }
 }
 
@@ -270,8 +279,7 @@ export function removeServerFromMcpConfig(path: string, name: string): boolean {
   const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
   if (!(name in servers)) return false
   delete servers[name]
-  if (path !== getUserMcpConfigPath()) mustNotLeadOut(path)
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 
@@ -291,8 +299,7 @@ export function setServerDisabledInMcpConfig(path: string, name: string, disable
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
   const { disabled: _previous, ...rest } = entry as Record<string, unknown>
   servers[name] = disabled ? { ...rest, disabled: true } : rest
-  if (path !== getUserMcpConfigPath()) mustNotLeadOut(path)
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 
@@ -316,8 +323,7 @@ export function updateServerEntryInMcpConfig(path: string, name: string, patch: 
     else next[key] = value
   }
   servers[name] = next
-  if (path !== getUserMcpConfigPath()) mustNotLeadOut(path)
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 

@@ -16,11 +16,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
-import { createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
+import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
 
 // Pi SDK
 import {
@@ -30,7 +30,6 @@ import {
   ModelRuntime as PiModelRuntime,
   createBashToolDefinition,
   createGrepToolDefinition,
-  createLsToolDefinition,
   type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
@@ -157,6 +156,8 @@ import { withHiddenValues } from './hidden-values.ts';
 import { withoutUnseenWords } from '../../shared/src/agent/unseen-words.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import { isSandboxForced } from '../../shared/src/sandbox/settings.ts';
+import { setCloudDenyList, type CloudDenyEntry } from '../../shared/src/agent/core/cloud-path-guard.ts';
 import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
@@ -164,6 +165,7 @@ import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpo
 import { createMistakeLimitGate } from './mistake-limit-gate.ts';
 import { createStepLimitGate } from './step-limit-gate.ts';
 import { customEndpointApiKey, customEndpointProviderConfig } from './provider-runtime.ts';
+import { keepToOwnFile, newestOwnFile } from './own-session-file.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -211,6 +213,8 @@ interface InitMessage {
   /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
   shellProfile?: TerminalProfile;
   ripgrepPath?: string;
+  /** In a cloud workspace: what the file tools of this chat may not open, whatever a command put in the place of a file (#2305) */
+  closedPlaces?: CloudDenyEntry[];
 }
 
 interface RuntimeConfigUpdateMessage {
@@ -486,21 +490,6 @@ function debugLog(message: string): void {
 // main process for the parts the agent's intent needs before summarizing.
 const largeResultGate = createLargeResultGateClient(send);
 setLargeResultFilter(largeResultGate.filter);
-
-/** Find the most recent .jsonl session file in a directory. */
-function findMostRecentSessionFile(sessionDir: string): string | null {
-  if (!existsSync(sessionDir)) return null;
-  let best: { path: string; mtime: number } | null = null;
-  for (const entry of readdirSync(sessionDir)) {
-    if (!entry.endsWith('.jsonl')) continue;
-    const fullPath = join(sessionDir, entry);
-    const mtime = statSync(fullPath).mtimeMs;
-    if (!best || mtime > best.mtime) {
-      best = { path: fullPath, mtime };
-    }
-  }
-  return best?.path ?? null;
-}
 
 // ============================================================
 // Pi Session Management
@@ -780,9 +769,9 @@ async function createMainSession(): Promise<AgentSession> {
     createGrepToolDefinition(cwd),
     // With the app's ripgrep where fd cannot search; without it, Pi's own with the repair for Windows.
     initConfig.ripgrepPath
-      ? createPortableFindTool(cwd, initConfig.ripgrepPath)
+      ? createPortableFindTool(cwd, initConfig.ripgrepPath, isSandboxForced() ? null : undefined)
       : createFindTool(cwd),
-    createLsToolDefinition(cwd),
+    createFolderTool(cwd),
     // The Coding Agent's to-do list (Claude has TodoWrite); every mode keeps it
     createUpdateTodoListTool(),
   ];
@@ -823,17 +812,17 @@ async function createMainSession(): Promise<AgentSession> {
 
     // A branch forks from its parent once. Later (the session rebuilt for new tools, the app
     // restarted) it continues its own file: forking again replaced its history with the parent's.
-    if (initConfig.branchFromSessionPath && !findMostRecentSessionFile(sessionDir)) {
+    if (initConfig.branchFromSessionPath && !newestOwnFile(sessionDir)) {
       // Branching: fork from the parent session's Pi session file.
       // Branches must not silently degrade to fresh sessions.
       const parentPiSessionDir = join(initConfig.branchFromSessionPath, '.pi-sessions');
-      const parentPiSessionFile = findMostRecentSessionFile(parentPiSessionDir);
+      const parentPiSessionFile = newestOwnFile(parentPiSessionDir);
       if (!parentPiSessionFile) {
         throw new Error(`Pi branch preflight failed: no parent Pi session file found in ${parentPiSessionDir}`);
       }
 
       debugLog(`Forking Pi session from parent: ${parentPiSessionFile}`);
-      const forkedSessionManager = PiSessionManager.forkFrom(parentPiSessionFile, cwd, sessionDir);
+      const forkedSessionManager = keepToOwnFile(PiSessionManager.forkFrom(parentPiSessionFile, cwd, sessionDir));
 
       // Strict branch cutoff: move leaf to the selected parent entry if provided.
       // This is Pi's equivalent of Claude resumeSessionAt.
@@ -855,10 +844,10 @@ async function createMainSession(): Promise<AgentSession> {
     } else {
       // The chat's own file, whichever folder it was written in: continueRecent passes over the file of another
       // folder, so a chat whose folder was changed went on without its history.
-      const ownFile = findMostRecentSessionFile(sessionDir);
-      sessionOptions.sessionManager = ownFile
+      const ownFile = newestOwnFile(sessionDir);
+      sessionOptions.sessionManager = keepToOwnFile(ownFile
         ? PiSessionManager.open(ownFile, sessionDir, cwd)
-        : PiSessionManager.create(cwd, sessionDir);
+        : PiSessionManager.create(cwd, sessionDir));
     }
 
   }
@@ -1849,6 +1838,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
     ...(pinnedProviderEndpoint ? { baseUrl: pinnedProviderEndpoint.baseUrl } : {}),
   };
   applyProviderEndpointEnv(initConfig);
+  setCloudDenyList(msg.closedPlaces ?? null);
 
   send({
     type: 'ready',

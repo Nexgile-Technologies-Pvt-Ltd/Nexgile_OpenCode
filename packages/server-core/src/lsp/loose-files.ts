@@ -9,9 +9,10 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** More than anybody names alike in a folder without a project; those that import the file itself come first */
 export const MAX_LOOSE_FILES = 300
@@ -92,7 +93,7 @@ export async function looseFilesWith({ root, path, name, extensions, projectFile
     if (importers.length >= MAX_LOOSE_FILES) break
     const info = await stat(each).catch(() => null)
     if (!info?.isFile() || info.size > MAX_FILE_BYTES) continue
-    const text = await readFile(each, 'utf8').catch(() => null)
+    const text = await readProjectFile(each).then(bytes => bytes.toString('utf8'), () => null)
     if (text === null) continue
     if (importsIt.test(text)) importers.push({ path: each, text })
     else if (others.length < MAX_LOOSE_FILES && text.includes(name)) others.push({ path: each, text })

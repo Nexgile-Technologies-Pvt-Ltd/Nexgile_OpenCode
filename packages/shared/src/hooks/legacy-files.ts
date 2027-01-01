@@ -5,11 +5,12 @@
  * nothing runs them.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
+import { existsSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, join } from 'node:path';
 import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
 import { isValidHookId, parseHookDefinition } from './schema.ts';
 import type { HookFileScope, HookLoadIssue, HooksLoadResult, LoadedHook } from './types.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 /** The folder older hook files of a scope live in. */
 export function getHooksDir(scope: HookFileScope, projectRoot: string): string {
@@ -20,7 +21,7 @@ export function getHooksDir(scope: HookFileScope, projectRoot: string): string {
 export function readHookFile(filePath: string, id: string, scope: HookFileScope): { hook?: LoadedHook; issue?: HookLoadIssue } {
   let text: string;
   try {
-    text = readFileSync(filePath, 'utf-8');
+    text = readProjectText(filePath);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { issue: { id, scope, filePath, messages: [`Could not read the file: ${message}`] } };

@@ -49,6 +49,7 @@ import * as control from './pi-agent/control.ts'
 import * as miniAndErrors from './pi-agent/mini-and-errors.ts'
 import { getProxyEnvVars } from '../config/proxy-env.ts'
 import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
+import { AGENT_VIEW_ENV } from '../sandbox/agent-view.ts'
 import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
 import { OWN_SECRETS_ROOT_ENV } from '../sandbox/session-secrets.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
@@ -92,7 +93,7 @@ export function buildPiSubprocessEnv(input: {
     ...input.awsEnv,
     ...providerEnv,
     // RUN-16: the subprocess needs these and the connection's provider variables, its Bash commands must not get them
-    ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(input.awsEnv), ...Object.keys(providerEnv), OWN_SECRETS_ROOT_ENV].join(',') } : {}),
+    ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(input.awsEnv), ...Object.keys(providerEnv), OWN_SECRETS_ROOT_ENV, ...AGENT_VIEW_ENV].join(',') } : {}),
     // Pass session dir for cross-process toolMetadataStore
     ...(input.sessionDir ? { NEXGILE_SESSION_DIR: input.sessionDir } : {}),
     // Propagate debug mode

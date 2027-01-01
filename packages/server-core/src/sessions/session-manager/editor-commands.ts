@@ -16,7 +16,7 @@
  * SessionManager methods; the class delegates to them.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
@@ -35,7 +35,7 @@ import { generateMessageId } from '@nexgile/shared/protocol'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
-import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
+import { makeProjectFolder, removeProjectFile, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 const GOAL_FILE = 'goal.json'
 
@@ -92,12 +92,11 @@ function writeSessionGoal(managed: ManagedSession, goal: SessionGoal | null): vo
   const path = goalPath(managed)
   try {
     if (!goal) {
-      rmSync(path, { force: true })
+      removeProjectFile(path)
       return
     }
-    mustNotLeadOut(path)
-    mkdirSync(join(path, '..'), { recursive: true })
-    writeFileSync(path, `${JSON.stringify(goal, null, 2)}\n`)
+    makeProjectFolder(join(path, '..'))
+    writeProjectFile(path, `${JSON.stringify(goal, null, 2)}\n`)
   } catch (error) {
     sessionLog.warn(`[goal] Could not save the goal of session ${managed.id}:`, error)
   }

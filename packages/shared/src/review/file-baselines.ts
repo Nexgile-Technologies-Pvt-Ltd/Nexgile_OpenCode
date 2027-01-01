@@ -10,12 +10,12 @@
  */
 
 import { existsSync } from '../utils/guarded-fs.ts'
-import { mkdir, readFile, stat, writeFile } from '../utils/guarded-fs-promises.ts'
+import { readFile, stat } from '../utils/guarded-fs-promises.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getSessionPath } from '../sessions/storage.ts'
 import { readTextBytes, type TextForm } from '../utils/text-file.ts'
-import { readProjectFile } from '../agent/core/project-files.ts'
+import { makeProjectFolder, readProjectFile, replaceProjectFile } from '../agent/core/project-files.ts'
 
 /** Tools whose calls change a file named in their input. */
 export const REVIEWABLE_FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
@@ -122,8 +122,8 @@ export async function captureFileBaselineForTool(options: CaptureFileBaselineOpt
       ...snapshot,
       capturedAt: Date.now(),
     }
-    await mkdir(dir, { recursive: true })
-    await writeFile(target, JSON.stringify(baseline), 'utf-8')
+    makeProjectFolder(dir)
+    replaceProjectFile(target, JSON.stringify(baseline))
     return baseline
   } catch (error) {
     onDebug?.(`file baseline capture failed for ${toolName} (${toolCallId}): ${error}`)

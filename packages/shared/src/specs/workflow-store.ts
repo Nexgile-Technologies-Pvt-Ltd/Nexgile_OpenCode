@@ -9,9 +9,8 @@
  */
 import { existsSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, resolve } from 'path';
-import { atomicWriteFileSync } from '../utils/files.ts';
 import { canWritePhase, docKindForFile, gateBlockReason, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { readProjectText, replaceProjectFile } from '../agent/core/project-files.ts';
 
 export const WORKFLOW_FILE = 'workflow.json';
 
@@ -30,8 +29,7 @@ export function readWorkflowState(specDir: string): SpecWorkflowState | null {
 }
 
 export function writeWorkflowState(specDir: string, state: SpecWorkflowState): void {
-  mustNotLeadOut(workflowStatePath(specDir));
-  atomicWriteFileSync(workflowStatePath(specDir), `${JSON.stringify(state, null, 2)}\n`);
+  replaceProjectFile(workflowStatePath(specDir), `${JSON.stringify(state, null, 2)}\n`);
 }
 
 /** `<anything>/.nexgile/specs/<name>/<file>` → spec dir, name and file; null otherwise. */

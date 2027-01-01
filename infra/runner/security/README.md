@@ -409,6 +409,23 @@ Not yet under `limit-run`: the Claude Code subprocess (the Agent SDK starts it, 
 commands and the terminal. RUN-16's sandbox launcher and RUN-07's terminal put `limit-run` in front of each
 command they run; the runner sets `NEXGILE_COMMAND_NPROC` for them.
 
+### The agent's own program
+
+An agent's commands run in the sandbox. Its file tools do not: they are part of the program of the engine, which runs beside the runner with the same user.
+They are asked about each path before they open it (`packages/shared/src/agent/core/cloud-path-guard.ts`), and a command can put a link there in between. So
+what they open is held by two more things.
+
+- **The program for all models but Claude** reads, lists and writes by the file that it has open (`packages/shared/src/agent/core/project-files.ts`): the
+  open file says where it is, which no command can change any more. What it starts to search, it starts through `agent-view`.
+- **The Claude program** starts through `agent-view` as a whole, as its file tools are in it.
+
+`agent-view` (`apps/cloud-runner/bin/agent-view`) starts a program in a user and a mount namespace of its own, and then takes every capability from it. What the
+runner keeps for other people and chats is an empty folder there, with the part of this chat in it. Of `/data` and of the runner's settings only the folders are
+there, so its own files at the top of them are not; `/run/nexgile` can be read and not changed; the variables of other processes cannot be read in `/proc`. It
+adds about a tenth of a second to the start of the program. Which folders that are is in `apps/cloud-runner/src/agent-view.ts`, and `agent-view.test.ts` fails
+for a folder that commands do not see and nobody decided about. A folder that the runner makes for a chat is emptied and not replaced as long as the chat is
+there, as a program that runs for hours has the folder itself in view; when a folder comes to the settings, the next message starts the program anew.
+
 ## Disk
 
 Every 30 s the runner reads how full the volume (`/data`) and `/tmp` are, as `df` counts (blocks in use over
@@ -600,9 +617,10 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
 | 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
 | 48 | agent, then the runner and its gateway | (stack with `BREAKOUT_STACK_PARTS=all` only, #2297) with a container, a window, a database and a phone at the same moment, where the container and the window began before the other two: from a command, a container and a program in the database, the files, sockets and ports of each other, the phone's own service and `/dev/kvm`; 15 folders and devices of the others as a mount of a container; as the runner finds them, the network, rights and environment of each part and which folders it sees and writes; every port of the workspace and its gateway from that gateway and the neighbour; all the memory that a container gets, after which the database, the phone, Docker, the screen and the runner go on |
+| 49 | terminal, then the agent | (LST-5) while a command swaps a file and a folder for links to another person's secrets, thousands of times a minute, the agent reads, lists, searches and writes there: no answer holds the secret, and nothing is written beside it |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
-adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47.
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47, LST-5 adds 49.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder

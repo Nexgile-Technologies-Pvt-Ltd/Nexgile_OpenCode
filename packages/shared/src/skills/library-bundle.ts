@@ -21,11 +21,12 @@
  */
 
 import { createHash } from 'crypto';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { lstatSync, mkdirSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import { gunzipSync } from 'zlib';
 import { parseSkillMd, safeJoin, unsafePathReason } from './marketplace/validate.ts';
 import { SKILL_NAME_MAX, SKILL_NAME_PATTERN } from './settings-view.ts';
+import { readProjectBytes } from '../agent/core/project-files.ts';
 
 /** Most files one bundle holds. */
 export const LIBRARY_BUNDLE_MAX_FILES = 200;
@@ -386,7 +387,7 @@ export function packSkillFolder(dir: string, name: string): Uint8Array {
       if (files.length + 1 > LIBRARY_BUNDLE_MAX_FILES) throw new LibraryBundleError('too_many_files', `The skill has more than ${LIBRARY_BUNDLE_MAX_FILES} files.`);
       total += stat.size;
       if (total > LIBRARY_BUNDLE_MAX_BYTES) throw new LibraryBundleError('too_large', `The skill's files are past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
-      const bytes = rel === 'SKILL.md' ? namedAsFolder(readFileSync(full), name) : readFileSync(full);
+      const bytes = rel === 'SKILL.md' ? namedAsFolder(readProjectBytes(full), name) : readProjectBytes(full);
       files.push({ path: rel, bytes, executable: fileIsExecutable(stat.mode, bytes) });
     }
   };

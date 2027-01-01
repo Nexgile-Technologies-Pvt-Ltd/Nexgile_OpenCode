@@ -1,8 +1,9 @@
 /** Reading a folder that somebody else filled (CLI-9): a repository, a home folder. Only plain files, only inside it, only up to a size. */
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from '../utils/guarded-fs.ts';
+import { lstatSync, readdirSync, realpathSync, statSync } from '../utils/guarded-fs.ts';
 import { join, relative, sep, isAbsolute } from 'node:path';
 import { SETUP_FILE_BYTES, type SetupNote } from './types.ts';
+import { readProjectBytes } from '../agent/core/project-files.ts';
 
 export const fingerprint = (...parts: Array<string | Buffer>): string => {
   const hash = createHash('sha256');
@@ -90,7 +91,7 @@ export class Files {
     const size = this.size(path);
     if (size > limit) return { note: tooBig(size, limit) };
     let bytes: Buffer;
-    try { bytes = readFileSync(this.at(path)); } catch (error) { return { note: { key: 'broken', params: { reason: (error as NodeJS.ErrnoException).code ?? 'read' } } }; }
+    try { bytes = readProjectBytes(this.at(path)); } catch (error) { return { note: { key: 'broken', params: { reason: (error as NodeJS.ErrnoException).code ?? 'read' } } }; }
     if (bytes.includes(0)) return { note: { key: 'notText' } };
     return { text: bytes.toString('utf-8').replace(/^\uFEFF/, '') };
   }
@@ -100,7 +101,7 @@ export class Files {
 
   bytes(path: string): Buffer | null {
     if (this.kind(path) !== 'file') return null;
-    try { return readFileSync(this.at(path)); } catch { return null; }
+    try { return readProjectBytes(this.at(path)); } catch { return null; }
   }
 }
 

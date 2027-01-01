@@ -1,10 +1,11 @@
-import { rm, writeFile } from 'fs/promises'
+import { rm } from 'fs/promises'
 import { dirname } from 'path'
 import type { StoredSession, SessionHeader } from './types.js'
 import { getSessionFilePath, ensureSessionsDir, ensureSessionDir } from './storage.js'
 import { toPortablePath } from '../utils/paths.js'
 import { createSessionHeader, makeSessionPathPortable, readSessionHeader, replaceSessionFile, rewriteSessionHeader } from './jsonl.js'
 import { debug } from '../utils/debug.js'
+import { writeOwnFileAsync } from '../sandbox/own-files.ts'
 
 interface PendingWrite {
   data: StoredSession
@@ -196,7 +197,7 @@ class SessionPersistenceQueue {
       try {
         const tmpFile = filePath + '.tmp'
         try {
-          await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
+          await writeOwnFileAsync(tmpFile, lines.join('\n') + '\n')
         } catch (error) {
           // Half a copy only takes the room that is missing
           await rm(tmpFile, { force: true }).catch(() => {})

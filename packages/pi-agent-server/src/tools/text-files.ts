@@ -8,15 +8,22 @@
  *   have, a file whose characters are broken already, and a file that is no text.
  * - `write` over such a file keeps the set too. Over any file it keeps the byte order mark and the Windows line endings,
  *   as Pi's `edit` does: without them every line of a file from an older .NET project would show as changed.
+ *
+ * In a cloud workspace they, and `ls`, go by the file that they have open (#2305, shared `agent/core/project-files.ts`): the path was asked about a moment
+ * before, and a command may have put a link to somebody else's file there since.
  */
-import { constants } from 'node:fs';
-import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { access, stat } from 'node:fs/promises';
 import {
   createEditToolDefinition,
+  createLsToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
+  detectSupportedImageMimeTypeFromFile,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
+import { isFileClosedToTools, isFolderClosedToTools, makeProjectFolder, readProjectFile, readProjectFolder, readProjectPieces, withProjectFile, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
+import { isSandboxForced } from '../../../shared/src/sandbox/settings.ts';
 import { isWrittenByEditor } from '../through-editor.ts';
 import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextFileRead } from '../../../shared/src/utils/text-file.ts';
 
@@ -24,6 +31,9 @@ import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextF
 const LOOK_INTO_BYTES = 5 * 1024 * 1024;
 
 const MARK = '\ufeff';
+
+const readFile = (path: string) => readProjectFile(path, isFileClosedToTools);
+const writeFile = async (path: string, content: string | Uint8Array) => writeProjectFile(path, content, isFileClosedToTools);
 
 const isPlainUtf8 = (read: TextFileRead): boolean => read.form.charset === 'utf-8';
 
@@ -48,12 +58,12 @@ function kept(content: string, before: TextFileRead): { content: string; kept: s
 async function writeKeepingForm(path: string, text: string): Promise<string[]> {
   const before = await readFile(path).then(readTextBytes, () => null);
   if (!before) {
-    await writeFile(path, text, 'utf-8');
+    await writeFile(path, text);
     return [];
   }
   const next = kept(text, before);
   if (isPlainUtf8(before)) {
-    if (!await isWrittenByEditor(path, next.content)) await writeFile(path, next.content, 'utf-8');
+    if (!await isWrittenByEditor(path, next.content)) await writeFile(path, next.content);
     return next.kept;
   }
   const missing = missingCharacters(next.content, before.form);
@@ -92,7 +102,7 @@ export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
       const own = createWriteToolDefinition(cwd, {
         operations: {
           writeFile: async (path, content) => { same = await writeKeepingForm(path, content); },
-          mkdir: folder => mkdir(folder, { recursive: true }).then(() => {}),
+          mkdir: async folder => makeProjectFolder(folder, isFileClosedToTools),
         },
       }) as ToolDefinition<any, any>;
       const result = await own.execute(id, input, signal, onUpdate, ctx);
@@ -103,7 +113,12 @@ export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
 }
 
 export function createTextReadTool(cwd: string): ToolDefinition<any, any> {
-  const pi = createReadToolDefinition(cwd) as ToolDefinition<any, any>;
+  const pi = createReadToolDefinition(cwd, isSandboxForced() ? { operations: {
+    access: path => access(path, constants.R_OK),
+    readFile,
+    createReadStream: path => readProjectPieces(path, isFileClosedToTools),
+    detectImageMimeType: path => withProjectFile(path, detectSupportedImageMimeTypeFromFile, isFileClosedToTools),
+  } } : undefined) as ToolDefinition<any, any>;
   const otherCharset = async (path: string): Promise<TextFileRead | null> => {
     const info = await stat(path);
     if (!info.isFile() || info.size > LOOK_INTO_BYTES) return null;
@@ -136,6 +151,10 @@ export function createTextReadTool(cwd: string): ToolDefinition<any, any> {
       return { ...result, content: [...result.content, { type: 'text', text: note }] };
     },
   } as ToolDefinition<any, any>;
+}
+
+export function createFolderTool(cwd: string): ToolDefinition<any, any> {
+  return createLsToolDefinition(cwd, isSandboxForced() ? { operations: { exists: existsSync, stat, readdir: async path => readProjectFolder(path, isFolderClosedToTools) } } : undefined);
 }
 
 /** The file is one that Pi's own tool reads. */

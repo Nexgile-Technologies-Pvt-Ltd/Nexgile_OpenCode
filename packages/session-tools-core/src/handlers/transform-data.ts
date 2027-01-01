@@ -10,6 +10,7 @@
 
 import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
+import { randomUUID } from 'node:crypto';
 import { successResponse, errorResponse } from '../response.ts';
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -85,8 +86,8 @@ export async function handleTransformData(
   // Write script to temp file
   const ext = args.language === 'python3' ? '.py' : '.js';
   // In the data folder, not the system's temporary one: a sandbox has a temporary folder of its own
-  const tempScript = join(scriptTempDir(dataDir), `craft-transform-${ctx.sessionId}-${Date.now()}${ext}`);
-  writeFileSync(tempScript, args.script, 'utf-8');
+  const tempScript = join(scriptTempDir(dataDir), `craft-transform-${ctx.sessionId}-${randomUUID()}${ext}`);
+  writeFileSync(tempScript, args.script, { encoding: 'utf-8', flag: 'wx' });
 
   try {
     // Build command from shared runtime resolver

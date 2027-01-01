@@ -5,7 +5,7 @@
  * What comes from the repository (commit texts, old lines, comments, names of files) stands inside one `<untrusted_…>`
  * tag, with credentials masked. Who wrote a commit is never part of an answer: the commit is.
  */
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
@@ -18,6 +18,7 @@ import { git } from './git.ts'
 import { codeHistory, type CodeHistory, type CodeHistoryEnd, type CodeHistoryProblem, type LineChange, type LinesAt } from './history.ts'
 import { CODE_HISTORY_LIMITS } from './limits.ts'
 import { align } from './lines.ts'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** A reason somebody wrote in a comment, as the code graph keeps it. */
 export interface CodeComment {
@@ -79,7 +80,7 @@ export function pathInside(root: string, folder: string, file: string): string |
 function presentText(path: string): string | null {
   try {
     if (real(path) !== path || !statSync(path).isFile() || statSync(path).size > CODE_HISTORY_LIMITS.fileBytes) return null
-    return readFileSync(path, 'utf8')
+    return readProjectText(path)
   } catch {
     return null
   }

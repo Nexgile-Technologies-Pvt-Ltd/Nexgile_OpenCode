@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, isAbsolute } from 'node:path';
 import { getGlobalHooksJsonPath, getProjectHooksJsonPath } from './hooks-file.ts';
+import { createProjectFile, makeProjectFolder } from '../agent/core/project-files.ts';
 
 export type HooksJsonFileScope = 'global' | 'project';
 
@@ -125,7 +126,12 @@ export function ensureHooksJsonFile(scope: HooksJsonFileScope, projectRoot: stri
   }
   const path = hooksJsonPathFor(scope, projectRoot);
   if (existsSync(path)) return { path, created: false };
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, starterHooksJson(scope), { encoding: 'utf-8', flag: 'wx' });
+  if (scope === 'global') {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, starterHooksJson(scope), { encoding: 'utf-8', flag: 'wx' });
+  } else {
+    makeProjectFolder(dirname(path));
+    createProjectFile(path, starterHooksJson(scope));
+  }
   return { path, created: true };
 }

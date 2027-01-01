@@ -73,7 +73,8 @@ export async function handleRenderTemplate(
 
   const outputFileName = `${args.source}-${args.template}-${Date.now()}.html`;
   const outputPath = join(dataDir, outputFileName);
-  writeFileSync(outputPath, rendered, 'utf-8');
+  // Never over what is there: a command of the chat could have put a link under the next names
+  writeFileSync(outputPath, rendered, { encoding: 'utf-8', flag: 'wx' });
 
   // Build response
   const lines: string[] = [];

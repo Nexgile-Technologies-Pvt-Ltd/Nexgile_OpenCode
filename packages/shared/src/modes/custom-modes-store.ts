@@ -14,7 +14,7 @@
  * the next read. Node only.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from '../utils/guarded-fs.ts';
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveConfigDir } from '../config/paths.ts';
@@ -36,7 +36,7 @@ import {
   type ModesListing,
 } from './custom-modes.ts';
 import { customModesSettingsSchema, modeConfigSchema, type ModeConfig } from './types.ts';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { makeProjectFolder, readProjectText, replaceProjectFile, writeProjectFile } from '../agent/core/project-files.ts';
 
 export const NEXGILEMODES_FILE_NAME = '.nexgilemodes';
 export const GLOBAL_CUSTOM_MODES_FILE_NAME = 'custom_modes.yaml';
@@ -331,11 +331,8 @@ export function listModes(location: ModesLocation & { projectRoot: string }): Mo
 // ---------------------------------------------------------------------------
 
 function writeFileAtomic(file: string, content: string): void {
-  mustNotLeadOut(file);
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(temp, content, 'utf-8');
-  renameSync(temp, file);
+  makeProjectFolder(dirname(file));
+  replaceProjectFile(file, content);
   readCache.delete(file);
 }
 
@@ -527,9 +524,8 @@ export function ensureRulesFile(slug: string | null, scope: CustomModeSource, lo
     : scope === 'global' ? join(resolveConfigDir(), ALL_MODES_RULES_FOLDER) : location.projectRoot ? join(location.projectRoot, '.nexgile', ALL_MODES_RULES_FOLDER) : undefined;
   if (!folder) throw new Error(slug && !/^[a-zA-Z0-9-]+$/.test(slug) ? `"${slug}" is not a valid mode slug.` : 'Open a folder to keep rules in it.');
   const file = join(folder, 'rules.md');
-  mustNotLeadOut(file);
-  mkdirSync(folder, { recursive: true });
-  if (!existsSync(file)) writeFileSync(file, '');
+  makeProjectFolder(folder);
+  if (!existsSync(file)) writeProjectFile(file, '');
   return file;
 }
 
@@ -648,9 +644,8 @@ export function importModes(yamlContent: string, source: CustomModeSource, locat
     for (const file of rulesFiles as Array<{ relativePath?: unknown; content?: unknown }>) {
       const target = safeRulePath(folder, file?.relativePath);
       if (!target || typeof file?.content !== 'string') continue;
-      mustNotLeadOut(target);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, file.content, 'utf-8');
+      makeProjectFolder(dirname(target));
+      writeProjectFile(target, file.content);
     }
   }
   return { ok: true, slug: entries[0]?.mode.slug, replaced };

@@ -14,6 +14,7 @@
  * a Bedrock key): it is told their names in `COMMAND_ENV_DENY_ENV`, and its sandboxed Bash removes them
  * (`stripDeniedCommandEnv`).
  */
+import { delimiter } from 'node:path'
 
 export type CommandEnvRule = (name: string) => boolean
 
@@ -67,7 +68,10 @@ export const COMMAND_ENV_DENY_ENV = 'NEXGILE_COMMAND_ENV_DENY'
  */
 export const SECRET_ENV_NAMES_ENV = 'NEXGILE_SECRET_ENV_NAMES'
 
-/** `env` without the names `COMMAND_ENV_DENY_ENV` lists, and without that variable itself. */
+/** The folder on the `PATH` of an agent's process that is for its own file tools (`agent-view.ts`). */
+export const AGENT_SEARCH_ENV = 'NEXGILE_VIEW_SEARCH'
+
+/** `env` without the names `COMMAND_ENV_DENY_ENV` lists, without that variable itself, and without the folder of the file tools' own programs. */
 export function stripDeniedCommandEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const denied = new Set((env[COMMAND_ENV_DENY_ENV] ?? '').split(',').map(name => name.trim()).filter(Boolean))
   denied.add(COMMAND_ENV_DENY_ENV)
@@ -75,5 +79,7 @@ export function stripDeniedCommandEnv(env: Readonly<Record<string, string | unde
   for (const [name, value] of Object.entries(env)) {
     if (value !== undefined && !denied.has(name)) out[name] = value
   }
+  const search = env[AGENT_SEARCH_ENV]
+  if (search && out.PATH) out.PATH = out.PATH.split(delimiter).filter(folder => folder !== search).join(delimiter)
   return out
 }

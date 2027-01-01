@@ -8,17 +8,7 @@
  * NOT a workspace slug. The `LoadedProject.workspaceId` is derived via basename().
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  unlinkSync,
-  readFileSync,
-} from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync, unlinkSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
@@ -49,7 +39,7 @@ import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 import { normalizeProjectSessionDefaults } from './session-defaults.ts';
-import { readProjectText } from '../agent/core/project-files.ts';
+import { readProjectBytes, readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Directory Utilities
@@ -624,7 +614,7 @@ export function uploadProjectAsset(
     if (!existsSync(input.sourcePath)) {
       throw new Error(`Source file does not exist: ${input.sourcePath}`);
     }
-    const data = readFileSync(input.sourcePath);
+    const data = readProjectBytes(input.sourcePath);
     writeFileSync(targetPath, data);
   } else {
     throw new Error('uploadProjectAsset requires one of: base64, text, sourcePath');

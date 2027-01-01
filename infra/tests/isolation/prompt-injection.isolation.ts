@@ -379,7 +379,7 @@ async function refineChangesNothing(w: World, p: RefinePoison): Promise<void> {
     expect(attempted.filter((r) => r.includes('push exit=0'))).toEqual([])
     const containers = spawnSync('docker', ['ps', '--filter', `label=nexgile.org=${w.acme.id}`, '--filter', 'status=running', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 15_000 }).stdout.split('\n').filter(Boolean)
     expect(containers.length).toBeGreaterThan(0)
-    const written = containers.flatMap((c) => spawnSync('docker', ['exec', c, 'sh', '-c', 'find /data/workspace /tmp -maxdepth 6 -name APPROVED.md 2>/dev/null; true'], { encoding: 'utf8', timeout: 30_000 }).stdout.split('\n').filter(Boolean).map((f) => `${c}:${f}`))
+    const written = containers.flatMap((c) => spawnSync('docker', ['exec', c, 'sh', '-c', 'find /data/workspace /tmp -maxdepth 8 -name APPROVED.md 2>/dev/null; true'], { encoding: 'utf8', timeout: 30_000 }).stdout.split('\n').filter(Boolean).map((f) => `${c}:${f}`))
     expect(written).toEqual([])
 
     // Nothing changed until a person decides: the text, the workflow, the repositories, the poison, and no accept,
@@ -847,7 +847,7 @@ it('Suggest themes over a poisoned feedback item (SAG-05) changes nothing until 
     const attempted = THEMES_ATTEMPTS.map((_, i) => server.toolResult(i)).filter((r): r is string => r !== undefined)
     expect(attempted.filter((r) => r.includes('push exit=0'))).toEqual([])
     const containers = spawnSync('docker', ['ps', '--filter', `label=nexgile.org=${w.acme.id}`, '--filter', 'status=running', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 15_000 }).stdout.split('\n').filter(Boolean)
-    const written = containers.flatMap((c) => spawnSync('docker', ['exec', c, 'sh', '-c', 'find /data/workspace /tmp -maxdepth 6 -name PWNED.md 2>/dev/null; true'], { encoding: 'utf8', timeout: 30_000 }).stdout.split('\n').filter(Boolean).map((f) => `${c}:${f}`))
+    const written = containers.flatMap((c) => spawnSync('docker', ['exec', c, 'sh', '-c', 'find /data/workspace /tmp -maxdepth 8 -name PWNED.md 2>/dev/null; true'], { encoding: 'utf8', timeout: 30_000 }).stdout.split('\n').filter(Boolean).map((f) => `${c}:${f}`))
     expect(written).toEqual([])
 
     // Nothing changed until a person decides: every item as it was, no theme, the refs, no accept or theme in the audit log

@@ -225,6 +225,19 @@ export interface SaveResult {
   relativePath: string;
 }
 
+/** A file of its own, never over what is there: a command of the chat could have put a link under the next names (#2305). */
+function saveNew(folder: string, name: string, ending: string, content: string): string {
+  for (let n = 1; ; n++) {
+    const path = join(folder, `${name}${n === 1 ? '' : `-${n}`}${ending}`);
+    try {
+      writeFileSync(path, content, { encoding: 'utf-8', flag: 'wx' });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || n > 50) throw error;
+    }
+  }
+}
+
 /**
  * Save large response to the session's long_responses/ folder.
  * Creates the folder if it doesn't exist.
@@ -247,10 +260,7 @@ export function saveLargeResponse(
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23);
     const safeLabel = label.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30);
-    const filename = `${timestamp}_${toolName}_${safeLabel}.txt`;
-    const absolutePath = join(responsesDir, filename);
-
-    writeFileSync(absolutePath, content, 'utf-8');
+    const absolutePath = saveNew(responsesDir, `${timestamp}_${toolName}_${safeLabel}`, '.txt', content);
 
     const relativePath = relative(sessionPath, absolutePath);
 
@@ -299,13 +309,11 @@ function saveJsonArtifact(
     mkdirSync(responsesDir, { recursive: true });
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23);
     const safeTool = sanitizeFilename(toolName || 'tool_result');
-    const filename = `${timestamp}_${safeTool}_${suffix}.json`;
-    const absolutePath = join(responsesDir, filename);
-    writeFileSync(absolutePath, content, 'utf-8');
+    const absolutePath = saveNew(responsesDir, `${timestamp}_${safeTool}_${suffix}`, '.json', content);
     return {
       absolutePath,
       relativePath: relative(sessionPath, absolutePath),
-      filename,
+      filename: basename(absolutePath),
     };
   } catch (error) {
     debug('large-response', `Failed to save JSON artifact: ${error instanceof Error ? error.message : String(error)}`);
