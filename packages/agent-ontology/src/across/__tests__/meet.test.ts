@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NoAnswer } from '../../checks/rows.ts'
+import { SqlFailed } from '../../from-sql/connection.ts'
+import { ConnectionLost } from '../../from-sql/describe.ts'
 import type { KeyEnds, KeyPlace } from '../keys.ts'
 import { findKeyRule, findKeyRules, type KeyEnd } from '../meet.ts'
 import { sayMeeting, sayRule } from '../say.ts'
@@ -11,13 +13,13 @@ const padded = (length: number) => (number: number) => String(number).padStart(l
 const isFilled = (key: RawKey) => key.every((text) => text !== null && text.trim() !== '')
 
 /** A source that holds its keys in memory. Its keys have gaps, as those of a real one have. */
-function end(source: string, keys: readonly RawKey[], more: { isKey?: boolean; days?: readonly string[]; fails?: NoAnswer } = {}): KeyEnd {
+function end(source: string, keys: readonly RawKey[], more: { isKey?: boolean; days?: readonly string[]; fails?: NoAnswer | Error; stops?: Error; believed?: number } = {}): KeyEnd {
   const filled = keys.map((key, at) => ({ key, rows: 1, day: more.days?.[at] ?? null })).filter(({ key }) => isFilled(key))
-  const answer = async <T>(value: T) => (more.fails ? { ok: false as const, why: more.fails } : { ok: true as const, value })
+  const answer = async <T>(value: T, isLater = true) => { if (more.fails instanceof Error) throw more.fails; if (isLater && more.stops) throw more.stops; return (more.fails ? { ok: false as const, why: more.fails } : { ok: true as const, value }) }
   return {
-    source, table: { name: source }, columns: keys[0]!.map((_, at) => `col${at}`), ...(more.days ? { day: 'since' } : {}),
+    source, table: { name: source, rows: { count: more.believed ?? keys.length, how: 'statistics' } }, columns: keys[0]!.map((_, at) => `col${at}`), ...(more.days ? { day: 'since' } : {}),
     ask: {
-      count: () => answer({ rows: keys.length, empty: keys.length - filled.length, long: 0, keys: filled.length, isKey: more.isKey ?? true }),
+      count: () => answer({ rows: keys.length, empty: keys.length - filled.length, long: 0, keys: filled.length, isKey: more.isKey ?? true }, false),
       look: (_: KeyPlace, most: number) => answer(filled.slice(0, most).map(({ key }) => key)),
       keys: (_: KeyPlace, most: number, ends?: KeyEnds) => { const found = ends ? filled.filter(({ key }) => ends.in.some((one) => key[ends.column]!.toUpperCase().endsWith(one))) : filled; return answer({ all: !ends && found.length <= most, keys: found.slice(0, most) }) },
     },
@@ -91,6 +93,26 @@ describe('several sources', () => {
     }
   })
 
+  test('one that stops in the middle, or lets its account in no more, disturbs no other one', async () => {
+    const ways: [{ fails?: Error; stops?: Error }, string][] = [
+      [{ fails: new ConnectionLost('gone') }, 'TICKETS could not be looked at. The database does not answer any more.'],
+      [{ stops: new ConnectionLost('gone') }, 'TICKETS could not be looked at. The database does not answer any more.'],
+      [{ stops: new SqlFailed('28P01', 'password of kim') }, 'TICKETS could not be looked at. The database does not let its account in any more, so somebody has to enter the password anew.'],
+    ]
+    for (const [more, sentence] of ways) {
+      const met = await findKeyRules(end('CRM', CRM), [end('TICKETS', ERP, more), end('ERP', ERP)])
+      expect(met.map(({ ok }) => ok)).toEqual([false, true])
+      expect(sayMeeting(met[0]!, { lead: 'CRM', other: 'TICKETS' })).toEqual([sentence])
+      // is it the leading one, no rule can be found for anybody
+      const without = await findKeyRules(end('CRM', CRM, more), [end('ERP', ERP), end('TICKETS', ERP)])
+      expect(without.map((one) => (one.ok ? '' : one.why))).toEqual(['not_asked', 'not_asked'])
+    }
+  })
+
+  test('a mistake in a question of ours is no answer, but an error', async () => {
+    await expect(findKeyRules(end('CRM', CRM), [end('ERP', ERP, { fails: new SqlFailed('42601', 'syntax error') })])).rejects.toThrow('syntax error')
+  })
+
   test('an empty source has no key', async () => {
     const [met] = await findKeyRules(end('CRM', CRM), [end('ERP', [[null], ['']])])
     expect(met).toEqual({ ok: false, why: 'no_keys', source: 'ERP' })
@@ -100,6 +122,27 @@ describe('several sources', () => {
     const met = await findKeyRules(end('CRM', CRM), [end('ERP', ERP), end('TICKETS', withGaps(numbers(1000, 2600, (number) => `c${number}`), 6))])
     const rules = met.map((one) => (one.ok ? sayRule(one.lead) : one.why))
     expect(new Set(rules).size).toBe(1)
+  })
+})
+
+describe('a source with very many rows', () => {
+  const orders = Array.from({ length: 3_000 }, (_, at): RawKey => [padded(10)(1000 + (at % 1_500))])
+  const huge = (source: string, keys: readonly RawKey[]) => end(source, keys, { believed: 200_000_000, isKey: false })
+
+  test('a part of it is asked, and nobody says that the others have no partner', async () => {
+    const met = await findKeyRule(end('CRM', CRM), huge('ORDERS', orders))
+    if (!met.ok) throw new Error(met.why)
+    expect(met.proof).toMatchObject({ all: false, other: { partOf: 200_000_000 } })
+    const said = sayMeeting(met, { lead: 'CRM', other: 'ORDERS' })
+    expect(said[0]).toContain('keys of ORDERS')
+    expect(said[1]).toBe('ORDERS is very large: 3,000 of about 200,000,000 rows were looked at.')
+    expect(said.join(' ')).not.toMatch(/keys of CRM \(/)
+  })
+
+  test('are all of them so large, the smallest one is asked as a whole', async () => {
+    const met = await findKeyRule(end('CRM', CRM, { believed: 100_000_000 }), huge('ORDERS', orders))
+    expect(met.proof?.lead.partOf).toBeUndefined()
+    expect(met.proof?.other.partOf).toBe(200_000_000)
   })
 })
 
@@ -136,7 +179,7 @@ describe('the same part of two large tables', () => {
     expect(met.proof.lead.looked).toBeLessThanOrEqual(4_000)
     expect(met.proof.lead.looked).toBeGreaterThan(1_000)
     expect(met.proof.lead.one / met.proof.lead.looked).toBeGreaterThan(0.75)
-    expect(sayMeeting(met, names)).toContainEqual(expect.stringMatching(/^Only a part was looked at, the same one on both sides: \d,\d{3} of 80,000 keys of CRM and \d,\d{3} of 81,\d{3} keys of ERP\.$/))
+    expect(sayMeeting(met, names)).toContainEqual(expect.stringMatching(/^Not every key was compared, but the same part on both sides: \d,\d{3} of 80,000 keys of CRM and \d,\d{3} of 81,\d{3} keys of ERP\.$/))
   })
 
   test('the ends of a number are not taken from what stands behind it', () => {

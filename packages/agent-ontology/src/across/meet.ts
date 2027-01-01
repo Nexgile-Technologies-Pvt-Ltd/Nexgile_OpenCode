@@ -3,7 +3,9 @@
  *
  * Each source is asked over the connection that was opened for it, with its limits. No key leaves this file.
  */
-import type { NoAnswer } from '../checks/rows.ts'
+import type { Answer, NoAnswer } from '../checks/rows.ts'
+import { SqlFailed } from '../from-sql/connection.ts'
+import { ConnectionLost } from '../from-sql/describe.ts'
 import { findRules, type Found, type NoRule } from './find-rule.ts'
 import type { KeyCount, KeyEnds, KeyPlace, KeyQuestions, SomeKeys } from './keys.ts'
 import { keyBy, type KeyRule } from './rule.ts'
@@ -14,6 +16,9 @@ import type { KeySide, RawKey } from './tried.ts'
 
 /** Keys of each side that are compared, when nobody says another number. */
 export const MOST_KEYS = 10_000
+/** From so many rows on, the database is asked about a part of the table. Is every source so large, the smallest one is asked as a whole. */
+const VERY_LARGE = 20_000_000
+const PART = 1_000_000
 /** Keys that show what the keys of a large table look like. */
 const LOOKED_AT = 2_000
 
@@ -23,9 +28,14 @@ export interface KeyEnd extends KeyPlace {
   ask: KeyQuestions
 }
 
+/** `lost`: it is away or stopped in the middle. `no_login`: its account or password does not count any more. */
+export type NotHeard = NoAnswer | 'lost' | 'no_login'
 export interface SideCount {
   source: string
+  /** Rows that were counted. */
   rows: number
+  /** They are a part of a table with about so many. Then nobody knows how many keys of the other side have no partner. */
+  partOf?: number
   empty: number
   /** Rows with a text there that is too long for a key. */
   long: number
@@ -48,33 +58,69 @@ export interface Proof {
 export type Meeting =
   /** `split`: with a rule for each shape of one side more keys would meet. */
   | { ok: true; lead: KeyRule; other: KeyRule; byChance: number; proof: Proof; examples: ExamplePair[]; split?: Split }
-  | ({ ok: false; proof?: Proof; split?: Split } & (NoRule | { why: 'not_asked'; source: string; because: NoAnswer } | { why: 'no_keys'; source: string } | { why: 'no_ends' }))
+  | ({ ok: false; proof?: Proof; split?: Split } & (NoRule | { why: 'not_asked'; source: string; because: NotHeard } | { why: 'no_keys'; source: string } | { why: 'no_ends' }))
 
 class NotAsked extends Error {
-  constructor(readonly source: string, readonly because: NoAnswer) { super('not asked') }
+  constructor(readonly end: KeyEnd, readonly because: NotHeard) { super('not asked') }
 }
-const must = <T>(source: string, answer: { ok: true; value: T } | { ok: false; why: NoAnswer }): T => { if (!answer.ok) throw new NotAsked(source, answer.why); return answer.value }
+/** PostgreSQL and Redshift, MySQL and MariaDB, SQL Server, Oracle. */
+const NO_LOGIN: ReadonlySet<string> = new Set(['28000', '28P01', '1045', 'ER_ACCESS_DENIED_ERROR', '18456', '1017', 'ORA-01017'])
+/** The answer of a source, or that there is none: then the others go on. */
+async function must<T>(end: KeyEnd, asked: Promise<Answer<T>>): Promise<T> {
+  let answer: Answer<T>
+  try {
+    answer = await asked
+  } catch (error) {
+    if (error instanceof ConnectionLost) throw new NotAsked(end, 'lost')
+    if (error instanceof SqlFailed && NO_LOGIN.has(String(error.code))) throw new NotAsked(end, 'no_login')
+    throw error
+  }
+  if (!answer.ok) throw new NotAsked(end, answer.why)
+  return answer.value
+}
 
 interface Side { end: KeyEnd; count: KeyCount }
 interface Compared { lead: SomeKeys; others: SomeKeys[]; all: boolean; sameEnd: number }
 
+export interface MeetOptions {
+  /** Keys of each side that are compared. */
+  most?: number
+  /** Rows from which on a part is enough, and how many that are. */
+  veryLarge?: number
+  part?: number
+}
+
 /** The rule of the leading source and one for each of the others. A source that does not answer says so, and the others go on. */
-export async function findKeyRules(lead: KeyEnd, others: readonly KeyEnd[], { most = MOST_KEYS }: { most?: number } = {}): Promise<Meeting[]> {
-  const failedWith = (error: unknown): Meeting => { if (error instanceof NotAsked) return { ok: false, why: 'not_asked', source: error.source, because: error.because }; throw error }
+export async function findKeyRules(leading: KeyEnd, following: readonly KeyEnd[], { most = MOST_KEYS, veryLarge = VERY_LARGE, part = PART }: MeetOptions = {}): Promise<Meeting[]> {
+  const rowsOf = ({ table }: KeyEnd) => table.rows.count ?? 0
+  const smallest = [leading, ...following].reduce((small, end) => (rowsOf(end) < rowsOf(small) ? end : small))
+  const [lead, ...others] = [leading, ...following].map((end) => (end !== smallest && rowsOf(end) >= veryLarge ? { ...end, part } : end)) as [KeyEnd, ...KeyEnd[]]
+  const failedWith = (error: unknown): Meeting => { if (error instanceof NotAsked) return { ok: false, why: 'not_asked', source: error.end.source, because: error.because }; throw error }
   const count = async (end: KeyEnd): Promise<Side | Meeting> => {
     try {
-      const counted = must(end.source, await end.ask.count(end))
+      const counted = await must(end, end.ask.count(end))
       return counted.keys === 0 ? { ok: false, why: 'no_keys', source: end.source } : { end, count: counted }
     } catch (error) { return failedWith(error) }
   }
   const [own, all] = await Promise.all([count(lead), Promise.all(others.map(count))])
   if ('ok' in own) return others.map(() => own)
-  const asked = all.filter((side): side is Side => !('ok' in side))
-  let met: Meeting[]
-  try { met = asked.length === 0 ? [] : await meetAll(own, asked, most) } catch (error) { const why = failedWith(error); met = asked.map(() => why) }
-  return all.map((side) => ('ok' in side ? side : met[asked.indexOf(side)]!))
+  const met = new Map<Side, Meeting>()
+  for (let asked = all.filter((side): side is Side => !('ok' in side)); asked.length > 0; ) {
+    try {
+      const found = await meetAll(own, asked, most)
+      asked.forEach((side, at) => met.set(side, found[at]!))
+      break
+    } catch (error) {
+      const why = failedWith(error)
+      // one of the others stopped in the middle: it says so, and the rest goes on without it
+      const gone = asked.filter(({ end }) => end === (error as NotAsked).end)
+      for (const side of gone.length > 0 ? gone : asked) met.set(side, why)
+      asked = gone.length > 0 ? asked.filter((side) => !gone.includes(side)) : []
+    }
+  }
+  return all.map((side) => ('ok' in side ? side : met.get(side)!))
 }
-export const findKeyRule = async (lead: KeyEnd, other: KeyEnd, options?: { most?: number }): Promise<Meeting> => (await findKeyRules(lead, [other], options))[0]!
+export const findKeyRule = async (lead: KeyEnd, other: KeyEnd, options?: MeetOptions): Promise<Meeting> => (await findKeyRules(lead, [other], options))[0]!
 
 async function meetAll(own: Side, others: readonly Side[], most: number): Promise<Meeting[]> {
   let best: Meeting[] | undefined
@@ -92,13 +138,13 @@ const sideOf = ({ keys }: SomeKeys, { end, count: { isKey } }: Side): KeySide =>
 /** The keys to compare: all of them, or slices of both sides in one way after the other, until a rule fits. */
 async function* comparisons(own: Side, others: readonly Side[], most: number): AsyncGenerator<Compared> {
   const sides = [own, ...others]
-  const ask = async (side: Side, ends?: KeyEnds): Promise<SomeKeys> => must(side.end.source, await side.end.ask.keys(side.end, most, ends))
+  const ask = async (side: Side, ends?: KeyEnds): Promise<SomeKeys> => must(side.end, side.end.ask.keys(side.end, most, ends))
   if (sides.every(({ count }) => count.keys <= most)) {
     const [lead, ...rest] = await Promise.all(sides.map((side) => ask(side)))
     yield { lead: lead!, others: rest, all: true, sameEnd: 0 }
     return
   }
-  const looks = await Promise.all(sides.map(async (side) => must(side.end.source, await side.end.ask.look(side.end, LOOKED_AT))))
+  const looks = await Promise.all(sides.map((side) => must(side.end, side.end.ask.look(side.end, LOOKED_AT))))
   const columnsOf = (at: number) => sides[at]!.end.columns.map((_, column) => column).toReversed()
   const ways = looks.map((keys, at) => columnsOf(at).flatMap((column) => waysOf(textsOf(keys, column)).map((way) => ({ column, way }))))
   const largest = Math.max(...sides.map(({ count }) => count.keys))
@@ -139,9 +185,9 @@ function prove(lead: Side & { keys: SomeKeys; rule: KeyRule }, other: Side & { k
     const partners = keys.map(({ common }) => (common === null ? 0 : (there.get(common) ?? 0)))
     const different = new Set(keys.flatMap(({ common }) => (common === null ? [] : [common])))
     return {
-      source: end.source, rows: count.rows, empty: count.empty, long: count.long, keys: count.keys, looked: keys.length,
+      source: end.source, rows: count.rows, ...(end.part === undefined ? {} : { partOf: end.table.rows.count! }), empty: count.empty, long: count.long, keys: count.keys, looked: keys.length,
       one: partners.filter((n) => n === 1).length, none: partners.filter((n) => n === 0).length, several: partners.filter((n) => n > 1).length, same: keys.filter(({ common }) => common !== null).length - different.size,
     }
   }
-  return { lead: countOf(lead, left, rowsOf(right)), other: countOf(other, right, rowsOf(left)), all: all && lead.keys.all && other.keys.all }
+  return { lead: countOf(lead, left, rowsOf(right)), other: countOf(other, right, rowsOf(left)), all: all && [lead, other].every(({ end, keys }) => keys.all && end.part === undefined) }
 }

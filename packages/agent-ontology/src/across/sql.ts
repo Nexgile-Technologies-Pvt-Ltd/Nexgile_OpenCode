@@ -1,5 +1,11 @@
 /** What a question about keys needs of each database beside `QuestionSql`: a key as a text whose letters count one by one, without the blanks around it. */
-import type { ColumnSort } from '../from-sql/plain.ts'
+import { bigquerySql } from '../from-sql/bigquery.ts'
+import { databricksSql } from '../from-sql/databricks.ts'
+import { mysqlSql } from '../from-sql/mysql.ts'
+import { oracleSql } from '../from-sql/oracle.ts'
+import { tableIn, type ColumnSort, type PlainSql } from '../from-sql/plain.ts'
+import { redshiftSql } from '../from-sql/redshift.ts'
+import { snowflakeSql } from '../from-sql/snowflake.ts'
 import type { SqlEngine } from '../from-sql/describe.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 
@@ -43,7 +49,8 @@ const mysqlKey = (name: string, sort: ColumnSort) => `trim(convert((${text('mysq
 const mysql = usual(mysqlKey, 'char_length', (key, place) => `locate(${place}, ${key})`, (key) => `sha2(${key}, 256)`)
 
 export const KEY_SQL: Readonly<Record<SqlEngine, KeySql>> = {
-  postgresql: usual((name, sort) => `btrim((${text('postgresql')(name, sort)})::text) collate "C"`, 'length', QUESTION_SQL.postgresql.position, (key) => `sha256(convert_to(${key}, 'UTF8'))`),
+  postgresql: usual((name, sort) => `btrim((${text('postgresql')(name, sort)})::text) collate "C"`, 'length', QUESTION_SQL.postgresql.position, // a server with rules for its cryptography has no md5, and a text with a \ in it is no list of bytes
+    (key) => `sha256(replace(${key}, chr(92), '/')::bytea)`),
   sqlserver: usual((name, sort) => `ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`),
   mysql, mariadb: mysql,
   oracle: {
@@ -60,4 +67,15 @@ export const KEY_SQL: Readonly<Record<SqlEngine, KeySql>> = {
   bigquery: warehouse('bigquery', ''),
   databricks: warehouse('databricks', 'UTF8_BINARY'),
   redshift: warehouse('redshift', 'cs'),
+}
+
+/** Some rows of a table with very many: a part by chance where the system can give one, and its newest rows where it cannot. */
+export const PART_SQL: Readonly<Record<SqlEngine, PlainSql['part']>> = {
+  postgresql: ({ columns, table, where, rows, large }) => `select ${columns} from ${tableIn(QUESTION_SQL.postgresql, table)} f${large ? ` tablesample system (${large.percent}) repeatable (1)` : ''}${where === null ? '' : ` where ${where}`} limit ${rows}`,
+  sqlserver: ({ columns, table, where, rows, large }) => `select top (${rows}) ${columns} from ${tableIn(QUESTION_SQL.sqlserver, table)} as f${large ? ` tablesample system (${large.percent} percent) repeatable (1)` : ''}${where === null ? '' : ` where ${where}`}`,
+  mysql: mysqlSql.part, mariadb: mysqlSql.part, oracle: oracleSql.part, snowflake: snowflakeSql.part, bigquery: bigquerySql.part,
+  // the sample stands in front of the name here, and the statement check reads it only where there is none
+  databricks: ({ table, large, ...part }) => (large === null ? databricksSql.part({ table, large, ...part }) : `select ${part.columns} from (select * from ${tableIn(databricksSql, table)} tablesample (${large.percent} percent)) as f${part.where === null ? '' : ` where ${part.where}`} limit ${part.rows}`),
+  // `random()` would be asked for each row of the table, and the statement check knows no function that gives another answer each time. The first rows come from every part of the cluster
+  redshift: (part) => redshiftSql.part({ ...part, large: null }),
 }

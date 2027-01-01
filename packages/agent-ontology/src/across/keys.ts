@@ -17,7 +17,7 @@ import { whyOf as whyOfSqlServer } from '../from-sql/sqlserver.ts'
 import { answered, type Answer, type OnlyWhen } from '../checks/rows.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 import type { RawKey } from './tried.ts'
-import { KEY_SQL } from './sql.ts'
+import { KEY_SQL, PART_SQL } from './sql.ts'
 
 /** Nobody writes a longer key, and a column with texts of a megabyte is not to go through the memory of anybody. */
 export const LONGEST_KEY = 200
@@ -28,6 +28,10 @@ export interface KeyPlace {
   columns: readonly string[]
   /** Only rows in which another column has this value. */
   when?: OnlyWhen
+  /** About so many rows of a table with very many. What was counted is counted among those. */
+  part?: number
+  /** That part are its first rows and not some by chance: of a view, and where a column is hidden, no system gives the others. */
+  firstRows?: true
   /** A column with the day on which a row was made. With it, each key comes with its first day. */
   day?: string
 }
@@ -77,11 +81,14 @@ export function keyQuestions(connection: SqlConnection, engine: SqlEngine): KeyQ
   const isOnce = ({ table, columns }: KeyPlace): boolean => HOLDS_KEYS.has(engine) && isUnique(table, columns)
   const sortOf = (table: TableDescription, name: string) => columnOf(table, name) ?? UNKNOWN_SORT
   /** The keys of all rows as `k0`, `k1`. `values`: what stands beside the query. */
-  const all = ({ table, columns, when, day }: KeyPlace, values: string[], withDay = false): string => {
-    const where = when === undefined ? '' : ` where ${keySql.key(`f.${sql.quoted(when.column)}`, sortOf(table, when.column))} = ${place(values, when.equals)}`
+  const all = ({ table, columns, when, day, part, firstRows }: KeyPlace, values: string[], withDay = false): string => {
+    const where = when === undefined ? null : `${keySql.key(`f.${sql.quoted(when.column)}`, sortOf(table, when.column))} = ${place(values, when.equals)}`
     const keys = columns.map((name) => keySql.key(`f.${sql.quoted(name)}`, sortOf(table, name)))
     const isLong = (key: string) => `${keySql.letters(key)} > ${LONGEST_KEY}`
-    return `all_keys as (select ${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f${where})`
+    const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''}`
+    if (part === undefined) return `all_keys as (select ${shown} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f${where === null ? '' : ` where ${where}`})`
+    const percent = Math.min(100, Math.max(0.000_001, (100 * part) / Math.max(1, table.rows.count ?? 0)))
+    return `all_keys as (${PART_SQL[engine]({ columns: shown, table, where, rows: part, large: firstRows || table.kind === 'view' || table.rows.count === null ? null : { percent: percent.toFixed(6), key: table.primaryKey } })})`
   }
   /** A day as a number, `20260331`: each system writes a day as a text in a way of its own. */
   const dayOf = (name: string): string => `(${sql.part('year', name)} * 10000 + ${sql.part('month', name)} * 100 + ${sql.part('day', name)})`

@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
-import { findKeyRule, findKeyRules, keyBy, keyQuestions, type KeyEnd, type Meeting, type Split } from '@nexgile/agent-ontology/across'
+import { findKeyRule, findKeyRules, keyBy, keyQuestions, sayMeeting, type KeyEnd, type Meeting, type Split } from '@nexgile/agent-ontology/across'
 import type { SqlConnection, SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { SQL } from 'bun'
@@ -202,6 +202,66 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       }, 120_000)
     }
 
+    if (large !== null && MANY[engine]) {
+      test('of a table with very many rows a part is asked, and the sentence says so', async () => {
+        await crm.run(`create table ${t('few')} as select 'C-' || lpad((n * 3)::text, 8, '0') as no from generate_series(1, 9000) n`)
+        const q = QUESTION_SQL[engine].quoted
+        await erp.run(MANY[engine]!(`${q(erp.schema)}.${q(t('orders'))}`, 200_000, 9_000))
+        const other = await erp.end(t('orders'), ['no'])
+        expect(other.table.rows.count).toBeGreaterThan(150_000)
+        const met = expectRule(await findKeyRule(await crm.end(t('few'), ['no']), other, { veryLarge: 100_000, part: 40_000 }))
+        expect(met.proof.all).toBe(false)
+        expect(met.proof.other.partOf).toBe(other.table.rows.count!)
+        expect(met.proof.other.rows).toBeGreaterThan(20_000)
+        expect(met.proof.other.rows).toBeLessThanOrEqual(40_000)
+        expect(met.proof.other).toMatchObject({ none: 0, several: 0 })
+        const said = sayMeeting(met, { lead: 'CRM', other: 'ERP' })
+        expect(said[0]).toMatch(/^[\d,]+ of [\d,]+ keys of ERP \(100%\) find a partner in CRM\.$/)
+        expect(said[1]).toMatch(/^ERP is very large: [\d,]+ of about [\d,]+ rows were looked at\.$/)
+        // that a customer has no order in the part says nothing
+        expect(said.join(' ')).not.toContain('find none')
+      }, 60_000)
+    }
+
+    if (READER[engine]) {
+      test('an account that may only read is enough, and one that may not read the table says so', async () => {
+        const secret = `Px9read${id}Aa`
+        const user = `reads_${id}`
+        const server = await start()
+        const { schema, url } = server as MeaningsServer & { url: string }
+        const table = `${QUESTION_SQL[engine].quoted(schema)}.${QUESTION_SQL[engine].quoted(t('readable'))}`
+        try {
+          await server.run(MANY[engine]!(table, 300))
+          for (const text of READER[engine]!.make(user, secret, schema)) await server.run(text)
+          const asReader = new URL(url)
+          Object.assign(asReader, { username: user, password: secret })
+          const opened = open({ ...server, url: asReader.href }, 'reads')
+          try {
+            const reads = sourceOf(engine, 'READS', server, opened)
+            await server.run(READER[engine]!.grant(user, table))
+            const at = await reads.end(t('readable'), ['no'])
+            const met = expectRule(await findKeyRule(await crm.end(t('few'), ['no']), at))
+            expect(met.proof.other).toMatchObject({ none: 0, same: 0 })
+            expect(reads.asked.length).toBeGreaterThan(1)
+            await server.run(READER[engine]!.grant(user, table).replace('grant', 'revoke').replace(' to ', ' from '))
+            const not = await findKeyRule(await crm.end(t('few'), ['no']), at)
+            expect(not).toEqual({ ok: false, why: 'not_asked', source: 'READS', because: 'no_right' })
+            expect(sayMeeting(not, { lead: 'CRM', other: 'READS' })).toEqual(['READS could not be looked at. The account may not read it.'])
+          } finally { await opened.close() }
+        } finally {
+          for (const text of READER[engine]!.drop(user, schema)) await server.run(text)
+          await server.close()
+        }
+      }, 120_000)
+    }
+
+    test('this system knows how a part of a table is asked', async () => {
+      const other = await erp.end(t('KNA1'), ['KUNNR'])
+      const met = expectRule(await findKeyRule(await crm.end(t('accounts'), ['account_no']), { ...other, table: { ...other.table, rows: { count: 1_000, how: 'statistics' } } }, { veryLarge: 950, part: 999 }))
+      expect(met.proof.other.partOf).toBe(1_000)
+      expect(met.proof.other.looked).toBeGreaterThan(500)
+    }, 60_000)
+
     test('each statement only reads', () => {
       for (const text of [...crm.asked, ...erp.asked]) expect(text).toMatch(/^with all_keys as \(select [^;]*$/)
       expect(crm.asked.length).toBeGreaterThan(5)
@@ -209,9 +269,22 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
   })
 }
 
-/** A table `no` with the numbers 3, 6, 9 … written with ten digits, without one in ten of them. */
-const MANY: Partial<Record<SqlEngine, (place: string, rows: number) => string>> = {
-  postgresql: (place, rows) => `create table ${place} as select lpad((n * 3)::text, 10, '0') as no from generate_series(1, ${rows}) n where (n::bigint * 7919) % 101 >= 10`,
-  mysql: (place, rows) => `set session cte_max_recursion_depth = 2000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 1499) select lpad((a.i * 1500 + b.i + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 1500 + b.i < ${rows} and ((a.i * 1500 + b.i + 1) * 7919) % 101 >= 10`,
-  sqlserver: (place, rows) => `select right('0000000000' + cast(value * 3 as varchar(10)), 10) as no into ${place} from generate_series(1, ${rows}) where (cast(value as bigint) * 7919) % 101 >= 10`,
+/** A table `no` with the numbers 3, 6, 9 … written with ten digits, without one in ten of them. `of`: so many different ones, which come again and again. */
+const MANY: Partial<Record<SqlEngine, (place: string, rows: number, of?: number) => string>> = {
+  postgresql: (place, rows, of = rows) => `create table ${place} as select lpad(((n % ${of} + 1) * 3)::text, 10, '0') as no from generate_series(0, ${rows - 1}) n where (n::bigint * 7919) % 101 >= 10; analyze ${place}`,
+  mysql: (place, rows, of = rows) => `set session cte_max_recursion_depth = 2000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 1499) select lpad(((a.i * 1500 + b.i) % ${of} + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 1500 + b.i < ${rows} and ((a.i * 1500 + b.i) * 7919) % 101 >= 10; analyze table ${place}`,
+  sqlserver: (place, rows, of = rows) => `select right('0000000000' + cast((value % ${of} + 1) * 3 as varchar(10)), 10) as no into ${place} from generate_series(0, ${rows - 1}) where (cast(value as bigint) * 7919) % 101 >= 10`,
+}
+
+/** An account that may sign in and read one table, and nothing else. */
+const READER: Partial<Record<SqlEngine, { make(user: string, secret: string, schema: string): string[]; grant(user: string, table: string): string; drop(user: string, schema: string): string[] }>> = {
+  postgresql: {
+    make: (user, secret, schema) => [`create role ${user} login password '${secret}'`, `grant usage on schema ${schema} to ${user}`], grant: (user, table) => `grant select on ${table} to ${user}`,
+    drop: (user) => [`drop owned by ${user}`, `drop role ${user}`],
+  },
+  mysql: { make: (user, secret) => [`create user ${user} identified by '${secret}'`], grant: (user, table) => `grant select on ${table} to ${user}`, drop: (user) => [`drop user ${user}`] },
+  sqlserver: {
+    make: (user, secret) => [`create login ${user} with password = '${secret}'`, `create user ${user} for login ${user}`], grant: (user, table) => `grant select on ${table} to ${user}`,
+    drop: (user) => [`drop user ${user}`, `drop login ${user}`],
+  },
 }
