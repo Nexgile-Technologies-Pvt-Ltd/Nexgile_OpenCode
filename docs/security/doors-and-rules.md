@@ -251,7 +251,7 @@ Each person sees what their own account may read at the Git host. The person has
 | Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
 | Terminal | `This workspace is closed for you` | `authz.denied`, repository_rights |
 | SSH | `This workspace is closed for you` | `authz.denied`, repository_rights |
-| Preview | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| Preview | `"state":"ask"` | Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no. |
 
 ### Person has left
 

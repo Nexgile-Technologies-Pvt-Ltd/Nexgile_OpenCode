@@ -11,7 +11,7 @@ import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 const WAIT_MS = 45_000
 const LOOK_MS = 500
 
-const NOT_THEIRS = 'Not started: a task that begins by itself works for whoever the workspace belongs to, and they may not start work here now. Their roles in the organisation do not have the right "Start threads", or they left.'
+const NOT_THEIRS = 'Not started: a task that begins by itself works for whoever the workspace belongs to, and they may not start work here now. Their roles in the organisation do not have the right "Start threads", this workspace has a repository that they may not read at its Git host, or they left.'
 const NOT_KNOWN = 'Not started: the platform did not say whether whoever the workspace belongs to may start work here.'
 
 /** Why nothing begins by itself now, or null. */

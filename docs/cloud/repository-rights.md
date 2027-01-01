@@ -17,7 +17,8 @@ Under **Settings**, **Git**, the card **Which repositories does a person see?** 
 | **What the person may read at the host** | Each person sees and takes only what their own account may read at GitHub, GitLab, Azure DevOps or Bitbucket. The host is asked again at each opening and every hour. |
 
 Before the second answer is saved, the page says how many people have linked an account. Whoever has linked none sees only public repositories from that moment, and the workspaces
-in which they work close for them until they link one. They get a message that asks for it. So tell your people first, and let them link their accounts.
+in which they work close for them before the page says "saved", also what they have open there. They get a message that asks for it. So tell your people first, and let them link their
+accounts. Whoever has linked one stays in until their Git host answered for them, which takes seconds.
 
 An Owner or Admin changes the rule, here or through the [settings API](/guides/settings-api) (`git.repositories`). Each change has an entry in the audit log.
 
@@ -39,8 +40,8 @@ repositories stay closed for everybody, and the card names the server.
 | Bitbucket Cloud | [The person's permissions in the workspace](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) | `read`, `write` or `admin` |
 | Bitbucket Data Center | [The repositories that the person can see](https://developer.atlassian.com/server/bitbucket/rest/) | The repository is in the list |
 
-- On a page an answer of the last ten minutes counts. An older one is shown, and asked for again behind the page. At a door (somebody opens a workspace, makes one, or starts a thread) the
-  host is asked when its answer is older than a minute.
+- On a page an answer of the last ten minutes counts. An older one is shown, and asked for again behind the page. At a door (somebody opens a workspace, makes one, or starts a thread, also
+  with a program that connects to the workspace directly) the host is asked when its answer is older than a minute.
 - Whoever has a place in a workspace is asked for again before an hour is over, also while they keep it open.
 - **When the host does not answer**, what it said last holds for an hour. Then what is there stays closed, and the page says that the host does not answer. It opens with the next answer.
 - A public repository is open to everybody in the organisation, and nobody is asked.

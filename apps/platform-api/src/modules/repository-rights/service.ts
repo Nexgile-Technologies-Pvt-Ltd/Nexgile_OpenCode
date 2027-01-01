@@ -105,6 +105,8 @@ const ASKED_MS = 30_000
 const ASKED_MAX = 10_000
 /** How long the audit log needs no second row of a page that asks for the same again. */
 const TOLD_MS = 3_600_000
+/** So many people lose their places side by side, when the organisation chooses to go by each person. */
+const CLOSES_AT_ONCE = 8
 /** People on the list of one workspace, and then some. */
 const PLACES_MAX = 1_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -310,8 +312,8 @@ export class RepositoryRights {
     await this.settle(who.orgId, { userId: who.userId })
   }
 
-  /** Somebody opens a workspace, or does something there: what they may read is looked at again, and their place is closed or open by it. */
-  private async beforeWorkspace(who: Who, workspaceId: string): Promise<void> {
+  /** Somebody opens a workspace, a line to it, or does something there: what they may read is looked at again, and their place is closed or open by it. */
+  async beforeWorkspace(who: Who, workspaceId: string): Promise<void> {
     const key = `${who.orgId} ${who.userId} ${workspaceId}`
     const now = this.deps.now()
     if (now < (this.lately.get(key) ?? 0)) return
@@ -329,6 +331,35 @@ export class RepositoryRights {
   /** The organisation chose the other rule: that somebody was asked for under the one before says nothing now. */
   ruleChanged(orgId: string): void {
     for (const key of this.lately.keys()) if (key.startsWith(orgId)) this.lately.delete(key)
+  }
+
+  /**
+   * The organisation goes by each person from now on: who has linked no account at any host is out of the workspaces with private repositories with the choice itself.
+   * No host has to be asked for that, and a slow one keeps nobody in. The others stay until their host answered for them (`sweepOrganisation`).
+   */
+  async closeWithoutAccount(orgId: string): Promise<number> {
+    const people = await this.deps.db.withOrg(
+      orgId,
+      (tx) => tx.named('repository_rights.with_a_place')<{ userId: string }>`
+        select distinct a.user_id as "userId" from workspace_access a join workspaces w on w.id = a.workspace_id and w.kind = 'interactive' and w.state not in ('deleting', 'deleted')
+        where a.org_id = ${tx.orgId} and not exists (select 1 from person_git_accounts g where g.org_id = a.org_id and g.user_id = a.user_id) order by 1`,
+      { name: 'repository_rights.with_a_place' },
+    )
+    let closed = 0
+    await inTurns(people, CLOSES_AT_ONCE, async ({ userId }) => {
+      const { held } = await this.read({ orgId, userId }, async (tx) => {
+        const linked = await tx.named('repository_rights.has_login')`select 1 from user_git_identities where user_id = ${userId}::uuid limit 1`
+        return linked.length > 0 ? { held: 0 } : this.settleIn(tx, { userId })
+      })
+      closed += held
+    })
+    return closed
+  }
+
+  /** Why no line opens, when it is because of what the person may read; null: for another reason. `isRepeat`: the audit log has it from less than an hour ago. */
+  async lineClosed(who: Who, workspaceId: string): Promise<{ error: ApiError; isRepeat: boolean } | null> {
+    const closed = await this.read(who, (tx) => closedPlace(tx, workspaceId, who.userId))
+    return closed && { error: workspaceClosed(closed), isRepeat: this.isToldAgain(['line', who.orgId, who.userId, workspaceId].join(' ')) }
   }
 
   /** Runs `fn` for a person who sees no repository but those that they may read. For what is asked in their name and is no route: a tool, a chat program. */

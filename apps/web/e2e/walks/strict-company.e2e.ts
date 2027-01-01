@@ -37,8 +37,8 @@ import { ELSEWHERE, ELSEWHERE_HOST, insideOf, letsIn, mergeFor, officeOf, openLi
 const THREADS_AN_HOUR = 1_000
 /** So much of one person works in one workspace at once: each agent is a program of its own, a door from outside starts two, and the smallest machine has room for seven. */
 const AGENTS_AT_ONCE = 3
-/** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/rule-sets.md). */
-const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
+/** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/repository-rights.md, docs/cloud/rule-sets.md). */
+const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || row === 'authz.denied repository_rights' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
 const HOUR = 3_600_000
 const mayStart = (): number => {
   try {
@@ -62,7 +62,7 @@ const OUTSIDE: Partial<Record<DoorId, CoworkThreadDoor>> = { api: 'api', mcp: 'm
 const APP = 'Basket of the shop'
 
 /** One workspace of the walk, and what is inside it. */
-interface Room { workspace: Workspace; engine: string; projectId: string; owner: Person; line: Line; chat: string; app?: string; tasks: Record<string, string>; addresses: Record<string, string> }
+interface Room { workspace: Workspace; engine: string; projectId: string; owner: Person; line: Line; watched?: Line; chat: string; app?: string; tasks: Record<string, string>; addresses: Record<string, string> }
 const words = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Looks again and again until there is something, or the time is over. */
@@ -152,6 +152,7 @@ test('what a company forbids is refused at every door for the reason of its rule
   const isTried = (name: keyof typeof owners) => name === 'olivia' || RULES_TRIED.some((rule) => WHO[rule] === owners[name])
   // one after the other: what a workspace needs at its start is what this machine has least of
   for (const [name, owner] of Object.entries(owners) as Array<[keyof typeof owners, Person]>) if (isTried(name)) rooms[name] = await runs(owner, await makes(owner))
+  if (rooms.quinn) expect(told(await quinn.ask('PUT', `${at}/workspaces/${rooms.quinn.workspace.id}/access/${olivia.userId}`, { role: 'editor' }))).toMatch(/^20/)
   for (const guest of [hanna, pia, sami, leo, quinn]) expect(told(await olivia.ask('PUT', `${at}/workspaces/${rooms.olivia.workspace.id}/access/${guest.userId}`, { role: 'editor' }))).toMatch(/^20/)
   // two whose rule goes with them into the workspace of somebody else; Ben has no place where he writes in a shared chat
   const hosts = { max: rooms.olivia, ben: rooms.max ?? rooms.rita ?? rooms.nora }
@@ -416,10 +417,23 @@ test('what a company forbids is refused at every door for the reason of its rule
     return { through: came === 'round', says: came ?? `nothing for two minutes: ${told(await who.ask('GET', `${path}/entries`))}` }
   }
 
+  /** The list of a task, also of somebody whose own workspace is closed for them: Olivia has a place there. */
+  const lists = async (room: Room): Promise<Line> => {
+    const own = await pageOf(room).catch((error: unknown) => {
+      if (room.owner !== quinn) throw error
+      return null
+    })
+    if (own) return own
+    if (!room.watched || room.watched.closed !== null) {
+      room.watched = await openLine(olivia, org.id, room.workspace.id)
+      await room.watched.call('window:switchWorkspace', room.engine)
+    }
+    return room.watched
+  }
   /** What the history of a task says about a time that began nothing, or went wrong, after `since`. */
   async function leftOut(room: Room, task: string, since: number): Promise<string | null> {
     try {
-      const [entry] = await (await pageOf(room)).call<Array<{ ts: string | number; ok?: boolean; skipped?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
+      const [entry] = await (await lists(room)).call<Array<{ ts: string | number; ok?: boolean; skipped?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
       return entry && Number(new Date(entry.ts)) >= since && (entry.ok === false || entry.skipped) ? JSON.stringify(entry) : null
     } catch {
       // its owner may not look any more

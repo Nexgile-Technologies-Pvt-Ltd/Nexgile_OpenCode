@@ -408,6 +408,14 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     req: { requestId: string; clientIp: string; userAgent: string | null; log: Logger },
   ): Promise<Authorized> => {
     const g = config.gateway
+    const who = { orgId, userId: principal.userId }
+    // CTL-5: a line is a door of its own, also for a program that never asked for the workspace before. A Git host that does not answer keeps nobody out who was in an hour ago
+    await deps.rights.beforeWorkspace(who, workspaceId)
+    const noPlace = async (): Promise<Authorized> => {
+      const closed = await deps.rights.lineClosed(who, workspaceId)
+      if (!closed?.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: closed ? 'repository_rights' : 'resource' })
+      return closed ? { kind: 'denied', status: 403, error: closed.error } : { kind: 'no_access' }
+    }
     const result = await deps.authorizer.inOrg(
       principal,
       'workspace.connect',
@@ -449,13 +457,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
       }
+      if (status === 403 && result.decision.reason === 'resource') return noPlace()
       if (!result.decision.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
       return { kind: 'denied', status, error: status === 404 ? new ApiError('not_found') : deniedError(result.decision, 'You were not added to this workspace.') }
     }
-    if (result.value.kind === 'no_access') {
-      await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: 'resource' })
-    }
-    return result.value
+    return result.value.kind === 'no_access' ? noPlace() : result.value
   }
 
   /** A reserved row waits PENDING_OPEN_MS for its socket's `open` (a token connection's socket is open already). */

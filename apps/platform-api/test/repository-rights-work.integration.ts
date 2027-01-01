@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import { MyPersonalSecrets, RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAccessList, type WorkspaceAccessEntry } from '@nexgile/platform-client'
+import { dbAuthorizer } from '../src/authz/authorize.ts'
 import { standingIn } from '../src/authz/own-roles.ts'
 import { repositoriesFor } from '../src/cowork/chat/repositories.ts'
 import { Access } from '../src/cowork/task-triggers/access.ts'
@@ -13,6 +14,8 @@ import { coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
 import { configureCoworkThreads, configuredThreadsEnv, startThread } from '../src/cowork/threads/service.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
 import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
+import { createGateway } from '../src/modules/gateway/index.ts'
+import { PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
 import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
@@ -269,6 +272,72 @@ describe('who comes into a workspace', () => {
     } finally {
       await x.g.w.t.admin`delete from feature_flags where key = ${TUNNELS_FLAG}`
       await x.app.deps.flags.refresh()
+    }
+  })
+})
+
+describe('what was open when the company chose the rights of each person', () => {
+  /** A line to a workspace, as a page opens it, and a program that never asked for the workspace before. */
+  const gateway = () => createGateway({ ...x.app.deps, authorizer: dbAuthorizer(x.g.w.t.db) }, { instanceId: 'rights-gw', timers: false })
+  const line = async (of: ReturnType<typeof gateway>, who: Person, ws: string) => {
+    const origin = x.app.deps.config.allowedOrigins[0]!
+    const answer = await of.route.upgrade(
+      new Request(`${origin.replace(/^http/, 'ws')}${url(`/workspaces/${ws}/rpc`)}`.replace(/^ws/, 'http'), { headers: { cookie: who.cookie, origin, upgrade: 'websocket', connection: 'Upgrade' } }),
+      undefined as never, { requestId: Bun.randomUUIDv7(), clientIp: '127.0.0.1' } as never,
+    )
+    return answer instanceof Response ? { status: answer.status, body: (await answer.json()) as { error: { message: string; details?: { reason?: string } } } } : { status: 101, body: null }
+  }
+  const refusedLines = async (who: Person, ws: string) => ((await x.g.w.t.admin`
+    select details ->> 'reason' as reason from audit_events where org_id = ${x.org.id} and action = 'authz.denied' and actor_id = ${who.userId} and details ->> 'action' = 'workspace.connect' and target_id = ${ws}
+    order by occurred_at, id`) as Array<{ reason: string }>).map((row) => row.reason)
+
+  test('whoever linked no account is out when the choice is saved, however slow the host is; who linked one stays until it answered', async () => {
+    const ws = await x.workspace(p.rita, [main, pay], [[p.adam, 'editor'], [p.olivia, 'viewer']])
+    // commits carry the name of each person here, so the accounts stay linked while the list holds
+    const identity = (is: 'person' | 'bot') => x.call(p.owner, 'PUT', url('/git/settings'), { commits: { identity: is } })
+    await switchOn(PERSON_COMMITS_FLAG)
+    expect((await identity('person')).status).toBe(200)
+    expect((await x.choose('list')).status).toBe(200)
+    await x.rights.settled()
+    expect(await x.placesOf(ws)).toEqual(['adam editor', 'olivia viewer', 'rita owner'])
+    later(2)
+    x.s.gitlab.set({ latencyMs: 1_500 })
+    try {
+      expect((await x.call(p.owner, 'PUT', url('/git/settings'), { repositories: { by: 'person' } })).status).toBe(200)
+      expect(await x.placesOf(ws)).toEqual(['adam closed:not_linked', 'olivia viewer', 'rita owner'])
+      await x.rights.settled()
+      expect(await x.placesOf(ws)).toEqual(['adam closed:not_linked', 'olivia closed:no_access', 'rita owner'])
+    } finally {
+      x.s.gitlab.set({ latencyMs: 0 })
+      await identity('bot')
+    }
+  })
+
+  test('a line to the workspace asks the host as every other door, says why it stays shut, and the audit log has it once an hour', async () => {
+    const ws = await x.workspace(p.rita, [main, pay], [[p.olivia, 'viewer']])
+    const gw = gateway()
+    try {
+      await x.rights.settled()
+      expect((await line(gw, p.rita, ws)).status).toBe(101)
+      // the right is lost at the host, and nothing but the line is asked for
+      await withoutPay(async () => {
+        later(2)
+        const shut = await line(gw, p.rita, ws)
+        expect([shut.status, shut.body?.error.details?.reason]).toEqual([403, 'repository_rights'])
+        expect(shut.body!.error.message).not.toContain('pay')
+        expect((await line(gw, p.rita, ws)).status).toBe(403)
+        expect(await refusedLines(p.rita, ws)).toEqual(['repository_rights'])
+        later(61)
+        expect((await line(gw, p.rita, ws)).status).toBe(403)
+        expect(await refusedLines(p.rita, ws)).toEqual(['repository_rights', 'repository_rights'])
+      })
+      later(2)
+      expect((await line(gw, p.rita, ws)).status).toBe(101)
+      // somebody who was never added reads what they always read, each time in the log
+      for (let i = 0; i < 2; i++) expect((await line(gw, p.adam, ws)).body?.error.message).toBe('You were not added to this workspace.')
+      expect(await refusedLines(p.adam, ws)).toEqual(['resource', 'resource'])
+    } finally {
+      await gw.shutdown()
     }
   })
 })

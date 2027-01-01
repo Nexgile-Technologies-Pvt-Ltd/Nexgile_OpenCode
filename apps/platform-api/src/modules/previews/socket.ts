@@ -54,7 +54,7 @@ class Link {
     const { preview } = this.who.visitor
     this.stops.push(
       () => clearInterval(pings),
-      this.door.watch(preview.id, () => {
+      this.door.watch(preview, () => {
         this.door.visitor(preview.name, this.who.pass, this.who.from).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
       }),
     )

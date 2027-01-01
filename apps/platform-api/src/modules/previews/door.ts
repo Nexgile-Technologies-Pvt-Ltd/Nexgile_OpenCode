@@ -27,6 +27,7 @@ import { isDbUnavailable } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { showsEdgeSecret } from '../../http/middleware/edge-secret.ts'
 import { NOT_REACHED_HEADER } from '../own-machines/loopback.ts'
+import { WORKSPACE_ACCESS_CHANNEL } from '../runners/access.ts'
 import { caFileReader } from '../runners/tls-ca-file.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
@@ -147,7 +148,7 @@ const keyOf = (name: string, pass: string, { address }: CameFrom): string => `${
 
 export class PreviewsDoor {
   readonly metrics: PreviewMetrics
-  private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null>; previewId?: string }>()
+  private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null>; previewId?: string; workspaceId?: string }>()
   private readonly ways = new Map<string, { at: number; to: string; way: Promise<Way | null> }>()
   private readonly names = new Map<string, { until: number; token: Promise<string> }>()
   readonly places: Places
@@ -160,8 +161,8 @@ export class PreviewsDoor {
   private readonly tlsCa: () => string | null
   private readonly starting: Starting
   /** What to do when a preview changed, by its id: what is open looks again. */
-  private readonly watching = new Map<string, Set<() => void>>()
-  private subscription: Promise<{ unlisten(): Promise<void> } | null> | null = null
+  private readonly watching = new Map<string, { workspaceId: string; looks: Set<() => void> }>()
+  private subscription: Promise<Array<{ unlisten(): Promise<void> }> | null> | null = null
 
   constructor(readonly o: DoorOf) {
     const { deps, previews } = o
@@ -178,7 +179,11 @@ export class PreviewsDoor {
   /** Hears of changes that other copies of the platform make. Without it they hold a few seconds later (`KNOWN_MS`, `RECHECK_MS`). */
   listen(): Promise<unknown> {
     const { db, logger } = this.o.deps
-    this.subscription ??= db.listen(PREVIEW_CHANGED_CHANNEL, (id) => this.changed(id), { onListen: () => this.known.clear() }).catch((err: unknown) => {
+    const onListen = () => this.known.clear()
+    this.subscription ??= Promise.all([
+      db.listen(PREVIEW_CHANGED_CHANNEL, (id) => this.changed(id), { onListen }),
+      db.listen(WORKSPACE_ACCESS_CHANNEL, (payload) => this.placeChanged(payload), { onListen }),
+    ]).catch((err: unknown) => {
       logger.warn('The door of the previews cannot listen for changes; it asks again instead', { event: 'preview_listen_failed', err })
       return null
     })
@@ -186,26 +191,38 @@ export class PreviewsDoor {
   }
 
   async close(): Promise<void> {
-    await (await this.subscription)?.unlisten().catch(() => {})
+    await Promise.all(((await this.subscription) ?? []).map((one) => one.unlisten().catch(() => {})))
   }
 
   /** Somebody ended or changed it: nothing that is known of it counts any more, and what is open is looked at now. */
   changed(id: string): void {
     this.ways.delete(id)
     for (const [key, { previewId }] of this.known) if (previewId === undefined || previewId === id) this.known.delete(key)
-    for (const look of [...(this.watching.get(id) ?? [])]) look()
+    for (const look of [...(this.watching.get(id)?.looks ?? [])]) look()
   }
 
-  /** Calls `look` every few seconds and when the preview changed; what it gives back ends that. */
-  watch(id: string, look: () => void): () => void {
-    const mine = this.watching.get(id) ?? new Set()
+  /** Somebody's place in a workspace was given, changed or taken away: what is known of whoever visits its previews counts no more, and what is open there is looked at now. */
+  private placeChanged(payload: string): void {
+    let workspaceId: unknown
+    try {
+      workspaceId = (JSON.parse(payload) as { workspace_id?: unknown }).workspace_id
+    } catch {
+      return
+    }
+    for (const [key, { workspaceId: of }] of this.known) if (of === undefined || of === workspaceId) this.known.delete(key)
+    for (const { workspaceId: of, looks } of [...this.watching.values()]) if (of === workspaceId) for (const look of [...looks]) look()
+  }
+
+  /** Calls `look` every few seconds, when the preview changed, and when somebody's place in its workspace did; what it gives back ends that. */
+  watch({ id, workspaceId }: Pick<PreviewRow, 'id' | 'workspaceId'>, look: () => void): () => void {
+    const mine = this.watching.get(id) ?? { workspaceId, looks: new Set() }
     this.watching.set(id, mine)
-    mine.add(look)
+    mine.looks.add(look)
     const timer = setInterval(look, this.recheckMs)
     return () => {
       clearInterval(timer)
-      mine.delete(look)
-      if (mine.size === 0 && this.watching.get(id) === mine) this.watching.delete(id)
+      mine.looks.delete(look)
+      if (mine.looks.size === 0 && this.watching.get(id) === mine) this.watching.delete(id)
     }
   }
 
@@ -304,10 +321,10 @@ export class PreviewsDoor {
     if (!found) {
       if (this.known.size >= MOST_KNOWN) this.known.clear()
       const visitor = this.lookUp(name, hashOfPass(pass), from)
-      const mine: { at: number; visitor: Promise<Visitor | null>; previewId?: string } = found = { at: this.o.deps.now(), visitor }
+      const mine: { at: number; visitor: Promise<Visitor | null>; previewId?: string; workspaceId?: string } = found = { at: this.o.deps.now(), visitor }
       this.known.set(key, mine)
       // Only a good answer is kept
-      visitor.then((one) => { if (one) mine.previewId = one.preview.id; else if (this.known.get(key) === mine) this.known.delete(key) }, () => { if (this.known.get(key) === mine) this.known.delete(key) })
+      visitor.then((one) => { if (one) [mine.previewId, mine.workspaceId] = [one.preview.id, one.preview.workspaceId]; else if (this.known.get(key) === mine) this.known.delete(key) }, () => { if (this.known.get(key) === mine) this.known.delete(key) })
     }
     const visitor = await found.visitor
     return visitor && this.o.isOn(visitor.orgId, visitor.preview.kind) && !this.isOutside(visitor, from) ? visitor : null
@@ -618,7 +635,7 @@ export class PreviewsDoor {
     }
     // The app decides how long it takes between two pieces, and the runner ends what is silent for ten minutes
     meta.allowSilence(0)
-    const unwatch = this.watch(preview.id, () => {
+    const unwatch = this.watch(preview, () => {
       this.visitor(preview.name, pass, from).then((still) => { if (!still) ending.abort(new Error('ended')) }, () => {})
     })
     const over = () => {

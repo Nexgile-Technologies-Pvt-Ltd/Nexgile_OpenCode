@@ -657,6 +657,29 @@ describe('it ends', () => {
     expect(rows.map((row: { action: string }) => row.action)).toEqual(['preview.created', 'preview.opened', 'preview.ended'])
   })
 
+  test('at once for somebody who loses their place in the workspace, also what they have open; the others go on', async () => {
+    const { owner, editor } = people()
+    const id = await all.workspace({ access: [[editor, 'editor']] })
+    const there = await all.share(id, { audience: 'workspace' })
+    const [theirs, mine] = [await all.enter(there, editor), await all.enter(there, owner)]
+    const statusOf = async (cookie: string) => (await all.go(there, '/', { cookie, headers: PAGE })).status
+    const open = async (cookie: string) => {
+      const ws = all.socket(there, '/', { cookie })
+      const closed = new Promise<void>((resolve) => ws.addEventListener('close', () => resolve()))
+      await new Promise((resolve) => ws.addEventListener('open', resolve))
+      return { ws, closed }
+    }
+    const [one, two] = [await open(theirs.cookie), await open(mine.cookie)]
+    expect([await statusOf(theirs.cookie), await statusOf(mine.cookie)]).toEqual([200, 200])
+    // the clock stands: what was known of them a moment ago would go on counting
+    expect((await all.app.call(owner, 'DELETE', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${id}/access/${editor.userId}`)).status).toBeLessThan(300)
+    await one.closed
+    expect(await statusOf(theirs.cookie)).toBe(303)
+    expect(await statusOf(mine.cookie)).toBe(200)
+    expect(two.ws.readyState).toBe(WebSocket.OPEN)
+    two.ws.close()
+  })
+
   test('with its time, its chat, its workspace, and the rights of who made it', async () => {
     const { owner, editor, admin } = people()
     const make = async () => {
