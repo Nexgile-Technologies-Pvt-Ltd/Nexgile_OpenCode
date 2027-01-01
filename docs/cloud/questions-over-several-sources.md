@@ -100,6 +100,8 @@ A program counts all of this, and no model has a say in it. It is the same on a 
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
 - **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
   the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
+- **A share that looks into a second source for each row.** "Returns that were paid back on time" has every return of the warehouse, and the money of the north alone: nearly all the others look
+  as if nobody had paid. So beside the number stands which table was seen whole and which one only in part, and that the number can be wrong.
 - **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
   they may not see, and the card says so. It tells nobody whether there is one.
 - **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say

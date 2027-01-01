@@ -18,7 +18,7 @@ describe('the sentence', () => {
     expect(missingWords(one, 'de')).toEqual({ key: 'dataAnswer.missing.lost', values: { count: 3, without: '3', rows: '1.204', share: shareInWords(one, 'de'), of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP' } });
     expect([keysWords(one, 'en'), keysWords({ ...one, keys: 0 }, 'en'), keysWords({ ...one, keys: 1 }, 'en')?.values.count]).toEqual([null, null, 1]);
     const { rows: _rows, without: _without, keys: _keys, level: _level, kind: _kind, ...names } = one;
-    expect(notCountedText([{ ...names, why: 'rights' }])).toEqual(['Nobody counted how many rows of "Complaint" in "Support" have no "Customer" in "ERP", because the person who asks may see only some rows there. They would not be seen in this answer.']);
+    expect(notCountedText([{ ...names, why: 'rights' }])).toEqual(['Nobody counted how many rows of "Complaint" in "Support" have no "Customer" in "ERP", because the person who asks may see only some rows there. They would not be in this answer, or stand in it without what comes from there.']);
   });
   it('is one for all that nobody counted for the same reason', () => {
     const of = (name: string, why: 'rights' | 'failed') => ({ of: name, in: 'ERP', partner: 'Customer', partnerIn: 'CRM', why });

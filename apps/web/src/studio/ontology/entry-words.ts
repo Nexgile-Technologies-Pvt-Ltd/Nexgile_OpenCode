@@ -7,7 +7,8 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema, bordersOf, type Missing } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
-import { formatList, formatNumber, formatPercent } from '../../format'
+import { lengthInWords } from '@nexgile/shared/databases/answer-words'
+import { activeLanguage, formatList, formatNumber, formatPercent } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
@@ -126,6 +127,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   where: one(v.rowsCondition),
   unit: one(v.plain),
   day: one(v.plain),
+  looks_back: (value) => [lengthInWords(String(value), activeLanguage())],
   known: one(v.known),
   rates: (value, say) => [(fieldsOf(value).object === undefined ? v.ratesOfObject : v.ratesOfNumber)(value, say)],
   question: one(v.plain),

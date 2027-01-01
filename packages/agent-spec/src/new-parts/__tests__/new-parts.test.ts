@@ -134,7 +134,7 @@ describe('what of a package came with new parts', () => {
   })
   test('of the map over several sources is found at each place: things, words, and the sides of a link, how many of its rows have no partner, and the number that name a thing, a table of rates, and where a copy comes from', () => {
     const found = newPartsIn(filesOf(join(fixtureRoot, 'one-customer'))).filter(({ groups }) => groups.includes('map')).map(({ file, path }) => [file.split('/')[1], path.join('.')].join(' '))
-    expect([...new Set(found)].sort()).toEqual(['links company_map', 'links from.key_rule', 'links from.thing', 'links missing', 'links to.key_rule', 'links to.thing', 'numbers company_map', 'numbers rates', 'numbers thing', 'objects company_map', 'objects rates', 'things ', 'words '])
+    expect([...new Set(found)].sort()).toEqual(['links company_map', 'links from.key_rule', 'links from.thing', 'links missing', 'links to.key_rule', 'links to.thing', 'numbers company_map', 'numbers looks_back', 'numbers rates', 'numbers thing', 'objects company_map', 'objects rates', 'things ', 'words '])
   })
   test('is named with its file and its place, and not again for what stands inside of it', () => {
     expect(inFixture('parts-offer').map(({ file, path, name, groups }) => `${file} ${path.join('.')} ${name}: ${groups.join()}`)).toEqual(['workflows/offer.yaml steps.0 kind: plan: flw', 'workflows/offer.yaml steps.1 kind: data: flw'])

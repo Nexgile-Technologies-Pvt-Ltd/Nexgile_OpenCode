@@ -127,7 +127,7 @@ const WHY: Readonly<Record<AnswerNotCounted['why'], string>> = {
   rights: 'because the person who asks may see only some rows there', too_large: 'because too much would be read for that alone', not_possible: 'because a row counts here only together with others', failed: 'because a source gave no answer to that in time',
 };
 export const notCountedText = (all: readonly AnswerNotCounted[]): string[] => byWhy(all).map(([why, some]) =>
-  `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be seen in this answer.`);
+  `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be in this answer, or stand in it without what comes from there.`);
 
 /** The same for an agent, where a source is away. Null: nothing of the question is left. */
 export const withoutText = ({ alone }: AnswerInstead): string | null =>

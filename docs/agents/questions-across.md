@@ -83,7 +83,7 @@ Whoever plans with `partners: { extraParts }` gets beside the answer how many ro
 - **When many of those that were chosen have no partner either**, such as customers with a contract who never had a claim, the rows are counted from their own side too (`Plan.instead`, parts with `isIfNeeded`). What is missing has no partner on both sides, so it is never more than the fewer of the two.
 - **Each link and each part of a thing can have its own borders** (`missing: { beside, no_number }` in the [map](package-format.md)). Without them it is said below the answer up to 2 %, beside the number above that, and above 20 % there is no number. A list is given in any case, because it shows who is there.
 - **Who may see only some of the partners** hears that nobody counted, and not how many.
-- **Who may see only some rows of one table and all of another one** hears what that does to the answer (`packages/data-across/src/plan/rights.ts`): that two numbers in it do not count the same rows, and where a row without a partner can have one that they may not see. Cowork and the Runtime both say it.
+- **Who may see only some rows of one table and all of another one** hears what that does to the answer (`packages/data-across/src/plan/rights.ts`): that two numbers in it do not count the same rows, that one number looks for each row of a table which they see whole into one which they see in part, and where a row without a partner can have one that they may not see. Cowork and the Runtime both say it.
 - **Rows that a join inside one source leaves out are not counted.** That source joins them itself, as in each question to it alone.
 
 ## What happens

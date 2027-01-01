@@ -64,7 +64,21 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   if ([TENS, claims, ORDERS].some((words) => words.test(line) && !words.test(ofThePerson))) return null
   if (numbers !== 'time' && AS_WORDS.test(line) && !(numbers === 'none' && /^(?:percent|prozent|per cent|pour cent|por ciento)$/iu.test(line)) && !AS_WORDS.test(question)) return null
   if ((line.match(NAMES) ?? []).some((name) => !known.hasName(name))) return null
-  return line
+  return numbers === 'time' ? monthAsAsked(line, question) : line
+}
+
+/** The names of the months in the languages in which people ask, and the number of each. */
+const MONTH_OF: ReadonlyMap<string, number> = new Map(['en', 'de', 'fr', 'es', 'it', 'pt', 'nl'].flatMap((language) => {
+  const name = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 12 }, (_, at) => [name.format(new Date(Date.UTC(2026, at, 15))).toLowerCase(), at] as const)
+}))
+/** A small model writes "Dezember 2026" below an English question, because the papers of the company are German. It is the month that the person wrote, so it stands there in their word. */
+function monthAsAsked(line: string, question: string): string {
+  const [, name, year] = /^(\p{L}+) (\d{4})$/u.exec(line) ?? []
+  const month = name === undefined ? undefined : MONTH_OF.get(name.toLowerCase())
+  if (month === undefined) return line
+  const asked = [...question.matchAll(/(\p{L}+)\s+(?:de\s+|of\s+)?(\d{4})(?!\d)/gu)].findLast(([, word, of]) => of === year && MONTH_OF.get(word!.toLowerCase()) === month)?.[1]
+  return asked === undefined || asked.toLowerCase() === name!.toLowerCase() ? line : `${asked[0]!.toUpperCase()}${asked.slice(1)} ${year}`
 }
 
 /** The part of the question that the model means, as the person wrote it. Null: it is not in there. */

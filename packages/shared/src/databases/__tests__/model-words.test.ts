@@ -64,6 +64,20 @@ describe('words of a model on a card', () => {
     expect(shown('11 % of it', 120, 'time', time)).toBeNull()
     expect(shown('12', 120, 'time', time)).toBeNull()
   })
+  test('a month stands in the language of the question, when it is the one that the question names', () => {
+    const time = known().add(daysIn("where d >= '2026-12-01' and d < '2027-01-01'"))
+    const said = (period: string, question: string): string | null => shown(period, 120, 'time', time, question)
+    expect(said('Dezember 2026', 'Turnover of December 2026 by country')).toBe('December 2026')
+    expect(said('December 2026', 'Umsatz im Dezember 2026 nach Land')).toBe('Dezember 2026')
+    expect(said('December 2026', 'Chiffre d’affaires de décembre 2026')).toBe('Décembre 2026')
+    expect(said('December 2026', '¿Ventas en diciembre de 2026?')).toBe('Diciembre 2026')
+    // another month or year, a word of the same language, no month at all, and more than a month stay as they are
+    expect(said('Dezember 2026', 'Turnover of November 2026 by country')).toBe('Dezember 2026')
+    expect(said('Dezember 2026', 'Turnover of December 2025 and of last month')).toBe('Dezember 2026')
+    expect(said('December 2026', 'turnover december 2026')).toBe('December 2026')
+    expect(said('Dezember 2026', 'Turnover last month')).toBe('Dezember 2026')
+    expect(said('November und Dezember 2026', 'Turnover of November and December 2026')).toBe('November und Dezember 2026')
+  })
   test('what is said about a second way has no number but a year that is known', () => {
     expect(shown('As the sum of its days, from sales.orders', 300, 'said', known())).toBe('As the sum of its days, from sales.orders')
     expect(shown('From the closed months of 2026', 300, 'said', known())).toBe('From the closed months of 2026')

@@ -272,7 +272,7 @@ describe('amounts in several currencies', () => {
     const own = rows()
     own.order = own.order!.map((one) => ({ ...one, currency: `${one.currency}  ` }))
     const memory = new Memory(company(), own)
-    const padded = { part: memory.part.bind(memory), firstDay: memory.firstDay.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
+    const padded = { today: memory.today, part: memory.part.bind(memory), firstDay: memory.firstDay.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
     const { lines } = await workOut([checked(company(), 'turnover')], [WHOLE], padded)
     expect(writtenWith(lines[0]!.values[0]!.value!, 2)).toBe('497.87')
   })
@@ -285,7 +285,7 @@ describe('amounts in several currencies', () => {
   })
   test('are refused when a source answers with no number', async () => {
     const memory = new Memory(company(), rows())
-    const broken = { part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }
+    const broken = { today: memory.today, part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }
     await expect(workOut([checked(company(), 'orders')], [WHOLE], broken)).rejects.toThrow('A source has answered "many" where a number should be.')
   })
 })

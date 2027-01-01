@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'bun:test'
 import { askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
-import { looksEmpty, notTheSame, planQuestion } from '../index.ts'
+import { halfSeen, looksEmpty, notTheSame, planQuestion, sayRights } from '../index.ts'
 
 const askable = askableOf(THREE_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
 const { tables, overThings } = askable
-const checked = (sql: string): CheckedQuestion => {
-  const found = checkQuestion(sql, askable, { today: THREE_TODAY, limit: 200 })
+const checked = (sql: string, map = askable): CheckedQuestion => {
+  const found = checkQuestion(sql, map, { today: THREE_TODAY, limit: 200 })
   if (!found.ok) throw new Error(`${sql}: ${found.problems[0]!.message}`)
   return found.question
 }
@@ -57,5 +57,26 @@ describe('numbers that do not count the same rows', () => {
   })
   test('not where both are seen whole, or both in part, or there is one alone', () => {
     expect([told(SHARE), told(SHARE, 'invoice', 'ticket'), told('select turnover', 'invoice'), told('select count(*) as n from invoice', 'invoice')]).toEqual([null, null, null, null])
+  })
+})
+
+describe('a number that looks into a second table for each of its rows', () => {
+  // every debtor of the ERP, and the language that Support knows of them
+  const german = { ...THREE_MAP.numbers.turnover!, id: 'german', title: 'Speaks German', object: undefined, thing: 'customer', formula: '100 * count(language == "de") / count()', where: undefined, day: undefined } as unknown as typeof THREE_MAP.numbers[string]
+  const wider = askableOf({ ...THREE_MAP, numbers: { ...THREE_MAP.numbers, german } }, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+  const { map } = wider.overThings!
+  const titles = { number: (id: string) => map.numbers[id]?.title ?? id, object: (id: string) => map.objects[id]?.title ?? id }
+  const question = checked('select german', wider)
+  const HALF = '"Speaks German" counts all rows of "Debtor", and the person who asks may see only some rows of "Client". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.'
+  const told = (...some: string[]): string[] => halfSeen(question, titles, (id) => some.includes(id))
+  test('says so where all of its own rows are seen and only some of the others', () => expect(told('client')).toEqual([HALF]))
+  test('not where all are seen, where its own are seen in part too, and of a number with one table', () => {
+    expect([told(), told('debtor'), told('client', 'debtor'), halfSeen(checked('select turnover'), titles, () => true), halfSeen(checked('select count(*) as n from invoice'), titles, () => true)]).toEqual([[], [], [], [], []])
+  })
+  test('and with everything else that is said about rights, each sentence once', () => {
+    const parts = [{ id: 'p0', connection: 'support', title: 'Client', tables: [{ id: 'client', title: 'Client' }], asks: { tables: [] } }]
+    const plan = { plan: { parts, last: null } as unknown as Parameters<typeof looksEmpty>[0], seesSome: () => true }
+    expect(sayRights(question, map, [plan, plan])).toEqual([HALF])
+    expect(sayRights(question, map, [{ ...plan, seesSome: () => false }])).toEqual([])
   })
 })

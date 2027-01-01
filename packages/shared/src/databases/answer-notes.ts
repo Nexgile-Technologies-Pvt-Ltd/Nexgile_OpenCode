@@ -29,6 +29,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, every, some], language) => ({ every: quotedList(every!, language), some: quotedList(some!, language) }),
   },
   {
+    key: 'dataAnswer.says.halfSeen', isBeside: true, is: /^"(.+)" counts all rows of "(.+)", and the person who asks may see only some rows of (".+")\. What they may not see counts here as if it were not there, so this number can be wrong\.$/,
+    read: ([, number, of, partner], language) => ({ number: number!, of: of!, partner: quotedList(partner!, language) }),
+  },
+  {
     key: 'dataAnswer.says.countedAlways', isBeside: true, is: /^Counted over all days: the time in this query chooses only among the rows of (.+?), and (".+") ha(?:s|ve) none here\.$/,
     read: ([, of, numbers], language) => ({ of: listed(of!, language), numbers: quotedList(numbers!, language) }),
   },

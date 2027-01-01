@@ -46,6 +46,8 @@ const ALWAYS_SAYS = 'Counted over all days: Turnover and Claims. The period in t
 const TWICE = 'Counted by "customer_no" of order: two of them can stand for one and the same of "Customer", and then it counts twice. To count each once, join customer and take customer.account_no.';
 const TWICE_SAYS = 'Each different “customer_no” of order counts here. One entry of “Customer” can have two of them, and then it counts twice.';
 const APART = '"Shipping cost" and "Claims" count all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.';
+const HALF = '"Returns paid back on time" counts all rows of "Returns that arrived", and the person who asks may see only some rows of "Money paid back" and "Customers of the ERP". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.';
+const HALF_SAYS = 'All rows of “Returns that arrived” count in Returns paid back on time, and you may see only some rows of Money paid back and Customers of the ERP. What you may not see counts here as if it were not there, so this number can be wrong.';
 const APART_SAYS = 'All rows count in Shipping cost and Claims, and only those that you may see in Turnover. So they are not about the same, and what is worked out of both can be wrong.';
 
 describe('what is said beside the rows', () => {
@@ -64,7 +66,7 @@ describe('what is said beside the rows', () => {
     expect(isKnownNote('Something new was left out. Say so.')).toBe(false);
   });
   it('leaves out what stands elsewhere on the card, what is said twice, and too much', () => {
-    const missing = ['3 of 1,204 rows of "Complaint" in "Support" (0.2 %) have no "Customer" in "ERP", so they are not in this answer.', 'Nobody counted how many rows of "Complaint" in "Support" have no "Customer" in "ERP", because it took too long. They would not be seen in this answer.'];
+    const missing = ['3 of 1,204 rows of "Complaint" in "Support" (0.2 %) have no "Customer" in "ERP", so they are not in this answer.', 'Nobody counted how many rows of "Complaint" in "Support" have no "Customer" in "ERP", because it took too long. They would not be in this answer, or stand in it without what comes from there.'];
     const own = ['Only the rows that you may see: orders. There can be others, and nothing here counts them.', 'ERP: Only the rows that you may see: orders. There can be others, and nothing here counts them.', 'The person who asks may see only some rows of "Orders". This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".'];
     const from = ['CRM: This database is a copy, which is 12 s behind.', 'This database is a copy, which can be a little behind.', 'CRM: Salesforce was asked 3 times and gave 1,204 rows for this answer.'];
     const two = 'The ERP says 3 and the CRM says 4.';
@@ -93,6 +95,10 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], APART]);
     expect(isKnownNote(APART)).toBe(true);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [APART_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it('has beside the number that a part of what it looks for is not for whoever reads', () => {
+    expect(isKnownNote(HALF)).toBe(true);
+    expect(restsInWords(cardOf([NOTES[1]![0], HALF]), 'en', t)).toEqual({ beside: [HALF_SAYS], below: [NOTES[1]![1]], from: [] });
   });
   it('has beside the number that it is of all days, where the question named a time', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
