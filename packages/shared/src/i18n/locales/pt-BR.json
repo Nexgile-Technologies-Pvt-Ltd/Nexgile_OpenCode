@@ -6409,6 +6409,7 @@
   "companyMap.agent.numbers.tried.limit": "não está claro: {{choices}}?",
   "companyMap.agent.numbers.tried.other": "{{value}}, e lá {{there}}",
   "companyMap.agent.numbers.tried.otherHidden": "diferente de lá",
+  "companyMap.agent.numbers.tried.rounded": "{{value}}, e lá {{there}}, por causa do arredondamento",
   "companyMap.agent.numbers.tried.rows": "não está claro: “{{what}}” conta?",
   "companyMap.agent.numbers.tried.same.answer": "{{value}}, como naquela resposta",
   "companyMap.agent.numbers.tried.same.paper": "{{value}}, como no documento",

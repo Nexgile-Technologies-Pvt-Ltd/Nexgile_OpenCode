@@ -5987,6 +5987,7 @@
   "companyMap.agent.numbers.tried.limit": "不明: {{choices}}？",
   "companyMap.agent.numbers.tried.other": "{{value}}、そこでは{{there}}",
   "companyMap.agent.numbers.tried.otherHidden": "そことは同じではありません",
+  "companyMap.agent.numbers.tried.rounded": "{{value}}、そこでは丸められて{{there}}",
   "companyMap.agent.numbers.tried.rows": "不明: 「{{what}}」は数えますか？",
   "companyMap.agent.numbers.tried.same.answer": "{{value}}、その回答と同じ",
   "companyMap.agent.numbers.tried.same.paper": "{{value}}、ドキュメントと同じ",

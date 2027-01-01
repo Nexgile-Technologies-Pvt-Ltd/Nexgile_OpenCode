@@ -19,7 +19,7 @@ import { entryKey, type EntryContent, originOf } from '@nexgile/agent-ontology/e
 import { fieldForColumn, placeOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { isCurrency, type Tables, thingOfRows, thingsIn } from '@nexgile/agent-ontology/from-queries'
 import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/agent-spec/meanings'
-import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
+import type { BusinessObject, MapThing, WrittenDay } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapDraftNumber, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
 import { type CompanyFind, mapSeenBy, putFinds, takeBack } from '../../drafts.ts'
@@ -27,7 +27,7 @@ import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
 import * as store from '../store.ts'
 import { draftedMap, type NewNumber } from './map.ts'
-import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers } from './places.ts'
+import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers, type TableInMap } from './places.ts'
 import type { SaidByModel, SaidNumbers } from './said.ts'
 import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told } from './tries.ts'
 
@@ -163,12 +163,14 @@ export class DraftNumbers {
       statements.set(id, statement)
       places.push({ id, kind: 'question', connection, name: null, query, times })
     }
-    const keysOf = (place: string): string[] | null => {
+    const inMap = (place: string): TableInMap | null => {
       const object = objects.get(place)
-      const fields = object?.fields as Record<string, { column?: string }> | undefined
-      return Array.isArray(object?.key) ? (object.key as string[]).map((name) => fields?.[name]?.column ?? name) : null
+      if (!object) return null
+      const fields = (object.fields ?? {}) as Record<string, { column?: string; written?: WrittenDay }>
+      const keys = Array.isArray(object.key) ? (object.key as string[]).map((name) => fields[name]?.column ?? name) : null
+      return { keys, days: new Map(Object.entries(fields).flatMap(([name, { column, written }]) => (written ? [[column ?? name, written] as const] : []))) }
     }
-    const tables = read.tables(keysOf)
+    const tables = read.tables(inMap)
     if (!this.kept.noProcedures?.includes(connection)) {
       const counting = await readProcedures(source, tables)
       if (counting?.length === 0) (this.kept.noProcedures ??= []).push(connection)
@@ -403,11 +405,11 @@ export class DraftNumbers {
     }
     const shown = (text: string | null): string | null => (text === null || isOwn ? null : shorter(text))
     if ('why' in there) { this.why = there.why; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }
-    if (value.value !== null && there.value !== null && !isTheSame(value.value, there.value)) {
+    if (value.value !== null && there.value !== null && !isTheSame(value.value, there.value, there.of)) {
       // a source that is written to all day has moved on between the two questions
       const [again, second] = [await askThere(), await ask()]
       if (!('why' in again) && !('why' in second) && again.value !== null && second.value !== null && again.days?.from === days?.from) {
-        if (isTheSame(second.value, again.value)) { kept.there[id] = again; kept.own[key] = second; return { from: days?.from ?? null, to: days?.to ?? null, value: shown(second.value), there: shown(again.value), isSame: true, percent: 0 } }
+        if (isTheSame(second.value, again.value, again.of)) { kept.there[id] = again; kept.own[key] = second; return { from: days?.from ?? null, to: days?.to ?? null, value: shown(second.value), there: shown(again.value), isSame: true, percent: 0 } }
         // no further apart than each of them moves by itself: nobody can say whether they are the same
         const moved = Math.max(...[[again.value, there.value], [second.value, value.value]].map(([now, before]) => Math.abs(Number(now) - Number(before))))
         if (!isTheSame(again.value, there.value) && (isTheSame(second.value, value.value) || Math.abs(Number(value.value) - Number(there.value)) <= moved)) { this.why = 'changes'; kept.there[id] = { why: 'changes' }; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }

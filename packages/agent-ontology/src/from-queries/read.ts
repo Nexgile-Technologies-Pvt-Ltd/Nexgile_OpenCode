@@ -79,6 +79,9 @@ function typeOf(value: unknown): string {
 const OPERATORS: Readonly<Record<string, (left: Sql, right: Sql) => Sql>> = {
   Plus: (left, right) => ({ is: 'math', op: '+', left, right }), Minus: (left, right) => ({ is: 'math', op: '-', left, right }),
   Multiply: (left, right) => ({ is: 'math', op: '*', left, right }), Divide: (left, right) => ({ is: 'math', op: '/', left, right }),
+  Modulo: (left, right) => ({ is: 'call', name: 'mod', args: [left, right] }),
+  // `a div b`
+  MyIntegerDivide: (left, right) => ({ is: 'call', name: 'div', args: [left, right] }),
   Eq: (left, right) => ({ is: 'compare', op: '==', left, right }), NotEq: (left, right) => ({ is: 'compare', op: '!=', left, right }),
   Lt: (left, right) => ({ is: 'compare', op: '<', left, right }), LtEq: (left, right) => ({ is: 'compare', op: '<=', left, right }),
   Gt: (left, right) => ({ is: 'compare', op: '>', left, right }), GtEq: (left, right) => ({ is: 'compare', op: '>=', left, right }),

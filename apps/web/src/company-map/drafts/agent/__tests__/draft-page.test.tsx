@@ -283,6 +283,9 @@ describe('the numbers that it proposes (DRF-2)', () => {
     const hidden = { from: '2026-11-01', to: '2026-11-30', value: null, there: null, percent: null }
     const words = (isSame: boolean | null, all = [number('a', { tried: { ...hidden, isSame } })]) => triedWords(t, all[0]!, all)?.text ?? null
     expect([words(true), words(false), words(null)]).toEqual(['the same as there', 'not the same as there', null])
+    // a view that rounds each of its lines is a few cents off
+    const rounded = [number('a', { tried: { ...number('a').tried!, value: '683736.22' } })]
+    expect(triedWords(t, rounded[0]!, rounded)).toEqual({ text: '€683,736.22, and there €683,736.19, because it is rounded', tone: 'good' })
     const two = APART.map((one) => ({ ...one, differs: null, tried: { ...hidden, isSame: true } }))
     expect(triedWords(t, two[0]!, two)?.text).toBe('counted in different ways')
     expect(textOf(page(found(two, { questions: [WHICH_NUMBER] })))).not.toMatch(/1,0[04]0/)

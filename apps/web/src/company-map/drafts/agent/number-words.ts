@@ -52,9 +52,12 @@ export function triedWords(t: TFunction, number: CompanyMapDraftNumber, all: rea
   if (!tried) return null
   const value = tried.value === null ? null : valueInWords(tried.value, unit)
   if (tried.isSame === null) return value === null ? null : { text: t('companyMap.agent.numbers.tried.alone', { value }), tone: 'quiet' }
+  const there = tried.there === null ? null : valueInWords(tried.there, unit)
+  // a view that rounds each of its lines is a few cents off, and whoever compares the two sees it
+  if (tried.isSame && value !== null && there !== null && there !== value) return { text: t('companyMap.agent.numbers.tried.rounded', { value, there }), tone: 'good' }
   if (tried.isSame) return { text: value === null ? t('companyMap.agent.numbers.tried.sameHidden') : t(`companyMap.agent.numbers.tried.same.${place?.kind ?? 'view'}`, { value }), tone: 'good' }
   return {
-    text: value === null || tried.there === null ? t('companyMap.agent.numbers.tried.otherHidden') : t('companyMap.agent.numbers.tried.other', { value, there: valueInWords(tried.there, unit) }), tone: 'warn',
+    text: value === null || there === null ? t('companyMap.agent.numbers.tried.otherHidden') : t('companyMap.agent.numbers.tried.other', { value, there }), tone: 'warn',
   }
 }
 /** Why nothing was compared, or why it is not proposed. Null: there is nothing to say. */

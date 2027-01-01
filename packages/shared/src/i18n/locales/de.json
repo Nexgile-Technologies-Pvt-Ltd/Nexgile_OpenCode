@@ -6198,6 +6198,7 @@
   "companyMap.agent.numbers.tried.limit": "unklar: {{choices}}?",
   "companyMap.agent.numbers.tried.other": "{{value}}, und dort {{there}}",
   "companyMap.agent.numbers.tried.otherHidden": "nicht dasselbe wie dort",
+  "companyMap.agent.numbers.tried.rounded": "{{value}}, und dort {{there}}, weil dort gerundet wird",
   "companyMap.agent.numbers.tried.rows": "unklar: zählt „{{what}}“?",
   "companyMap.agent.numbers.tried.same.answer": "{{value}}, wie in dieser Antwort",
   "companyMap.agent.numbers.tried.same.paper": "{{value}}, wie im Dokument",

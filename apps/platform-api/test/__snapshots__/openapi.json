@@ -28929,6 +28929,14 @@
                             "own_rows",
                             "rows_not_set"
                           ]
+                        },
+                        "unsaidClock": {
+                          "maxItems": 5000,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 300
+                          }
                         }
                       },
                       "required": [

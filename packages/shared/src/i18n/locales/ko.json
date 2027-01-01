@@ -5987,6 +5987,7 @@
   "companyMap.agent.numbers.tried.limit": "불분명: {{choices}}?",
   "companyMap.agent.numbers.tried.other": "{{value}}, 그리고 그곳에는 {{there}}",
   "companyMap.agent.numbers.tried.otherHidden": "그곳과 다름",
+  "companyMap.agent.numbers.tried.rounded": "{{value}}, 그곳에는 반올림되어 {{there}}",
   "companyMap.agent.numbers.tried.rows": "불분명: “{{what}}”이 포함되나요?",
   "companyMap.agent.numbers.tried.same.answer": "{{value}}, 그 답변과 같음",
   "companyMap.agent.numbers.tried.same.paper": "{{value}}, 문서와 같음",

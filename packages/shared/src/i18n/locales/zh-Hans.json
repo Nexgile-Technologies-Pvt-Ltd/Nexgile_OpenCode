@@ -5987,6 +5987,7 @@
   "companyMap.agent.numbers.tried.limit": "不清楚：{{choices}}？",
   "companyMap.agent.numbers.tried.other": "{{value}}，而那里{{there}}",
   "companyMap.agent.numbers.tried.otherHidden": "与那里不同",
+  "companyMap.agent.numbers.tried.rounded": "{{value}}，而那里因四舍五入为{{there}}",
   "companyMap.agent.numbers.tried.rows": "不清楚：“{{what}}”计入吗？",
   "companyMap.agent.numbers.tried.same.answer": "{{value}}，与该回答一致",
   "companyMap.agent.numbers.tried.same.paper": "{{value}}，与文档一致",
