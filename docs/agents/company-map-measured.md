@@ -64,18 +64,18 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- proposals: written by `bun run map:measure --write` -->
 
-### `scripted`, tables, 2027-01-01, `cf3e348f1+`
+### `scripted`, tables, 2027-01-01, `f899ded18+`
 
-**50 of 60 proposals are right before a person looks (83 of 100)**, in 14.6 seconds.
+**50 of 50 proposals are right before a person looks (100 of 100)**, in 15.2 seconds.
 
 | What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
 | --- | --- | --- | --- | --- |
-| Tables | 22 of 30 | 22 of 22 | `crm: orders_export`, `crm: user_regions`, `erp: CUST_ALL`, `erp: ZREGION`, `erp: v_delivery_month`, `erp: v_margin`, `erp: v_sales_month`, `warehouse: SALES_MONTHLY` |  |
-| Links inside a system | 16 of 18 | 16 of 17 | `crm: orders_export(account_no) → crm: accounts(account_no)`, `erp: ZREGION(VKBUR) → erp: TVKBT(VKBUR)` | `product-product-group` |
+| Tables | 22 of 22 | 22 of 22 |  |  |
+| Links inside a system | 16 of 16 | 16 of 17 |  | `product-product-group` |
 | Links between systems | 6 of 6 | 6 of 8 |  | `account-region`, `target-region` |
 | Things that several systems know | 2 of 2 | 2 of 2 |  |  |
 | Rules of their keys | 4 of 4 | 4 of 4 |  |  |
-| Records without a common number | 6942 of 6942 | 6942 of 15378 |  |  |
+| Records without a common number | 15269 of 15269 | 15269 of 15378 |  |  |
 
 <!-- end of proposals -->
 
@@ -87,6 +87,7 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `f899ded18+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `a97574e3f+` | `deepseek-flash` | notes | 1 | 6 of 10 | 3 of 70 | 0 of 20 | 20 of 20 | 26 | 0 | 47 | 18 | not asked | 13.9 s | 0.78 |
 | 2027-01-01 | `a97574e3f+` | `deepseek-flash` | tables | 1 | 5 of 10 | 4 of 70 | 0 of 20 | 19 of 20 | 35 | 0 | 52 | 5 | not asked | 12.5 s | 0.42 |
