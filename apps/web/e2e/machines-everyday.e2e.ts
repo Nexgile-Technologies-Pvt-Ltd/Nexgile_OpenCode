@@ -27,7 +27,7 @@ const SWITCHES = [
 ]
 const PHONE = { width: 390, height: 844 }
 
-const allOn = async (org: TestOrg, isOn: boolean) => { for (const flag of SWITCHES) await setFlag(flag, isOn ? '--allow-org' : '--remove-allow-org', org.slug) }
+const allOn = async (org: TestOrg, isOn: boolean) => { for (const flag of SWITCHES) await setFlag(flag, ...(isOn ? ['--enabled', 'true', '--allow-org'] : ['--remove-allow-org']), org.slug) }
 
 test.use({ viewport: PHONE, hasTouch: true })
 test.afterEach(({ page, org }) => setLanguages(page.request, org, false))

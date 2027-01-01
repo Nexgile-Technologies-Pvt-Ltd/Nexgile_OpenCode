@@ -494,7 +494,7 @@ export class ThreadsService {
           ...(this.host.stacks ? { stacks: this.host.stacks } : {}),
           ...(this.goals ? { goalMoney: (project, thread) => this.goals!.moneyFor(project, thread), goalStep: (project, thread, usd) => { this.goals!.stepSeen(project, thread, usd) } } : {}),
           // MCH-2: a machine that one thread has does not see which names the threads elsewhere took
-          worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), log: line => this.host.log?.info(line) }) : undefined),
+          worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), withIgnored: true, log: line => this.host.log?.info(line) }) : undefined),
           github: this.githubCli,
           ...(guest ? { only: { threadId: guest.threadId, messageProject: (_sessionId, input) => guest.messageProject(input) } } : {}),
           // THR-16: a thread's new PR is read by the watcher at once.

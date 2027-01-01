@@ -123,6 +123,8 @@ describe('a host that does not do what it should', () => {
     const { id } = await x.start(ws, 'flaky')
     await x.running(ws, id)
     expect(x.runner.held.size).toBe(0)
+    // From the third one on without what is in the databases, which may be why they do not go through.
+    expect(x.provider.copySources.filter((source) => source.workspaceId === ws).map((source) => source.withoutDatabases ?? false)).toEqual([false, false, true, true])
     // Every hold had its release.
     expect(x.runner.calls.filter((c) => c.workspaceId === ws && c.channel === HOLD)).toHaveLength(3)
     expect(x.runner.calls.filter((c) => c.workspaceId === ws && c.channel === RELEASE)).toHaveLength(3)

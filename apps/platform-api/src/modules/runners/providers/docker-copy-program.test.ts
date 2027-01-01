@@ -54,8 +54,8 @@ test.if(isLinux)('a file that a program writes without a pause does not stop the
   expect(readFileSync(join(copied, 'busy.log')).equals(readFileSync(busy))).toBe(true)
 }, 60_000)
 
-test('the disk of a build carries Docker\'s images, a thread\'s copy does not; both carry the system packages (MCH-5)', async () => {
-  const keeps = async (isEnvironment?: boolean) => {
+test('the disk of a build carries Docker\'s images, a thread\'s copy does not; both carry the system packages (MCH-5) and the databases (MCH-6), which a thread can do without', async () => {
+  const keeps = async (source: { isEnvironment?: boolean; withoutDatabases?: boolean }) => {
     let order = { keeps: [] as string[], leaves: [] as string[] }
     const copies = new DockerVolumeCopies({
       image: 'runner', exec: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -64,9 +64,11 @@ test('the disk of a build carries Docker\'s images, a thread\'s copy does not; b
         return { say: () => {}, hear: async () => '{"event":"ready"}', ended: async () => ({ code: 0, stderr: '' }), kill: () => {} }
       },
     })
-    await copies.begin(newCopyRef(), { orgId: 'o', workspaceId: '0197a000-0000-7000-8000-000000000002', ...(isEnvironment === undefined ? {} : { isEnvironment }) })
+    await copies.begin(newCopyRef(), { orgId: 'o', workspaceId: '0197a000-0000-7000-8000-000000000002', ...source })
     expect(order.leaves).toContain('home/.local/config/docker/config.json')
-    return [order.keeps.includes('system'), order.keeps.includes('containers')]
+    return ['system', 'side-services/settings', 'side-services/data', 'containers'].filter((folder) => order.keeps.includes(folder)).map((folder) => folder.split('/').at(-1))
   }
-  expect([await keeps(true), await keeps(false), await keeps()]).toEqual([[true, true], [true, false], [true, false]])
+  expect(await keeps({ isEnvironment: true })).toEqual(['system', 'settings', 'data', 'containers'])
+  expect(await keeps({})).toEqual(['system', 'settings', 'data'])
+  expect(await keeps({ withoutDatabases: true })).toEqual(['system', 'settings'])
 })
