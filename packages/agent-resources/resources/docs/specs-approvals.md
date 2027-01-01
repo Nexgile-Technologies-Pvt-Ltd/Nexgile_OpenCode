@@ -29,7 +29,8 @@ opens its document.
 4. Confirm. With the last approval that is needed, the document becomes read only for everyone and the next step
    begins. Editors can still suggest changes.
 
-- You approve the text that you see. If somebody changed it since, the approval is refused and the newer text is shown.
+- You approve the text that was there when you opened the dialog. If somebody else changed it since, nothing is approved yet:
+  the dialog says so, your note stays, and the next press approves the newer text.
 - Suggestions that wait block an approval, unless the settings say otherwise: decide them first
   ([Editing specs](./specs-editing.md#suggestions)). So does an open point that concerns the spec.
 - **Withdraw my approval** takes it back while the step still waits for more.
