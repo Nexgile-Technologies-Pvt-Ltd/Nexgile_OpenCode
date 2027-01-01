@@ -96,7 +96,8 @@ sign-in, injection, addresses, files, and limits. It proves a hole with the **sm
 its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages — and beyond the telling, the
 run itself refuses any request whose address names a destructive, bulk or sending action (delete, wipe, reset, shut down, charge, broadcast, pull everything down, a
 load test). It reads the address in every way it can be written (`deleteAll`, `delete-all`, `%64elete`), what the query orders
-(`?action=delete`, `?_method=DELETE`), SQL that destroys (`DROP TABLE`, `DELETE FROM`) and inner addresses inside a request in
+(`?action=delete`, `?_method=DELETE`), the same in the body or in a header
+(`{"action": "delete"}`, a GraphQL mutation, `X-HTTP-Method-Override`), SQL that destroys (`DROP TABLE`, `DELETE FROM`) and inner addresses inside a request in
 any notation (`http://2130706433/`). Such a request is written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched.
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
