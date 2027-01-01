@@ -188,6 +188,17 @@ in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). Each wi
 tabs; one that a test never closes is not looked at. All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
 
+### The files that a page gives
+
+```bash
+NEXGILE_E2E_KEEP_FILES=/tmp/files bun run test:e2e:web -- specs-tests.e2e.ts --project=chromium
+```
+
+Each file that somebody saves in a test stays in that folder, under the name that the browser gives it and below the title of its test
+(`@nexgile/ui/keep-files`). The tests read such a file with the code that wrote it; from here Excel, LibreOffice or a reader of PDFs can open it.
+On a machine without a language (`LANG` is empty, as in a container) put `LANG=C.UTF-8` before it, or Chromium calls each file whose name has an umlaut
+`download`.
+
 ## Fixtures
 
 Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:

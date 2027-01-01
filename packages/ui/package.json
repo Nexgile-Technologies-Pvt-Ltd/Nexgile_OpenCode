@@ -101,6 +101,7 @@
     "./wrong-clock": "./src/lib/wrong-clock.ts",
     "./composed-typing": "./src/lib/composed-typing.ts",
     "./high-contrast": "./src/lib/high-contrast.ts",
+    "./keep-files": "./src/lib/keep-files.ts",
     "./looks-at-end": "./src/lib/looks-at-end.ts",
     "./pale-parts": "./src/lib/pale-parts.ts",
     "./jumps": "./src/lib/jumps.ts",
