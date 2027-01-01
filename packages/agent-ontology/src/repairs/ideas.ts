@@ -67,6 +67,8 @@ function withoutScale(formula: string, tree: Expr, text: string): string | null 
   const left = isBy(tree.right) ? tree.left : tree.op === '*' && isBy(tree.left) ? tree.right : null
   return left && formula.slice(left.from, left.to)
 }
+/** Words of three letters and more, and every number. */
+const wordsIn = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]{3,}|\p{N}+/gu) ?? []
 const quoted = (value: string | number | boolean): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
 
 class Ideas {
@@ -84,7 +86,7 @@ class Ideas {
     this.map = map
     this.asked = asked
     this.numbers = new Map(map.flatMap(({ kind, id, content }) => (kind === 'number' && typeof content.formula === 'string' ? [[id, content as NumberText] as const] : [])))
-    this.words = new Set(fold(asked.words).match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+    this.words = new Set(wordsIn(asked.words))
     const [now, right] = [asked.now, asked.right].map((one) => (one === null ? null : exactOf(one)))
     const difference = now && right ? minus(right, now) : null
     this.isMore = difference === null || difference.over === 0n ? null : difference.over > 0n
@@ -234,7 +236,7 @@ class Ideas {
       const field = own && last !== null && Object.hasOwn(own.fields, last) ? own.fields[last]! : undefined
       if (!field) continue
       for (const [other, what] of Object.entries(own!.fields)) {
-        if (other === last || sortOf(what) !== sortOf(field) || (isNumberField(field) && !mayUse(what, 'add_up')) || !isOpenField(what)) continue
+        if (other === last || sortOf(what) !== sortOf(field) || (isNumberField(field) && mayUse(field, 'add_up') && !mayUse(what, 'add_up')) || !isOpenField(what)) continue
         set('meaning', isNumberField(field) ? 4 : 1, [other], { formula: number.formula.slice(0, part.from) + before + other + number.formula.slice(part.to) })
       }
     }
@@ -333,7 +335,7 @@ class Ideas {
       else if (kind === 'thing') this.leads(id, content as EntryContent & Pick<MapThing, 'in' | 'leads'>)
     }
     const seen = new Set<string>()
-    const said = (about: string[]): number => (about.some((text) => (fold(text).match(/[\p{L}\p{N}]{3,}/gu) ?? []).some((word) => [...this.words].some((one) => one === word || (Math.min(one.length, word.length) >= 4 && (one.startsWith(word) || word.startsWith(one)))))) ? 2 : 0)
+    const said = (about: string[]): number => (about.some((text) => wordsIn(text).some((word) => [...this.words].some((one) => one === word || (Math.min(one.length, word.length) >= 4 && (one.startsWith(word) || word.startsWith(one)))))) ? 2 : 0)
     return this.found
       .map((one, at) => ({ one, at, weight: one.weight + said(one.about) }))
       .toSorted((a, b) => b.weight - a.weight || a.at - b.at)

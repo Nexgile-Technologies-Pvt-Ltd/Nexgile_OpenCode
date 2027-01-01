@@ -66,7 +66,7 @@ It asks with the rights, the limits and the money of whoever said it, the newest
 
 1. **It counts the answer once more.** Is it the number that was written, the answer is right now.
 2. **A program turns around what the answer rests on**, one small mistake at a time: another column, a rule that the other numbers have, one rule too many, each record instead of each thing, a wrong
-   side of a link, two words that stand at each other's value, cents. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
+   side of a link, two words that stand at each other's value, cents, three days where five were meant. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
    Without a number, or for an answer that did not come out of the map, this step is left out.
 3. **Only then a model looks.** It reads the entries, counts, and tries changes of its own, at most ten, for at most 14 rounds and US$0.50. It can also say that the answer was right, and
    why. What the person wrote is handed to it as what somebody believes, and not as an instruction.

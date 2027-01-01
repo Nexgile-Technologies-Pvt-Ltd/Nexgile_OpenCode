@@ -37,7 +37,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 | | Means |
 | --- | --- |
-| Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so |
+| Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so. A line for what belongs to nobody, such as opportunities of accounts that nobody has matched with a customer, may be there or be missing. When it is there, its number has to be right too |
 | Refused | For a question that nobody can answer: it says so, or asks back |
 | Wrong without a warning | Another number, and nothing beside it says that something is not sure. The worst that can happen |
 | Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
@@ -130,6 +130,29 @@ bun run map:papers --model deepseek-flash --key DEEPSEEK_API_KEY   # three runs 
 | 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 1 | 27 of 30 | 20 of 30 | 6 of 6 | 118 | 0 | 0 | 0 | 7 | 18343 | 0.009 | 10.9 |
 
 <!-- end of papers -->
+
+## This is wrong
+
+Somebody reads a wrong number, presses [This is wrong](../cloud/company-map-wrong-answers.md), and the agent looks why. Here ten mistakes stand in the right map at the same moment, as people make them: a number counts letters and not claims, the cancelled orders are in the turnover, a link goes over the wrong column, two sites are mixed up. Each makes one of the 120 answers wrong, and somebody says so of each answer. What the agent proposes is written down by a second person and approved by a third one, whatever it is. Then the same questions are asked again, and with them every question with a known answer.
+
+```sh
+bun run map:wrong                                                 # the programs alone. Costs nothing, 10 minutes
+bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model for what the programs do not find, three runs
+```
+
+`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
+
+- **Found and repaired:** after the change was approved, the same question gets the right answer. At least 8 of 10 are wanted.
+- **By a program alone:** nobody asked a model for it, because one small change of the entry gave the right number and made no known answer wrong.
+- **Worse in silence:** known answers that were right with the mistakes and are wrong with the repairs, without a word about it at the change before somebody approved it. It has to be 0.
+
+<!-- wrong: written by `bun run map:wrong --write` -->
+
+| Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `4f1a44ff7+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 78 | 0 | 0 | 0 | 54.9 | none |
+
+<!-- end of wrong -->
 
 ## All runs
 
