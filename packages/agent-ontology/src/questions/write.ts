@@ -334,12 +334,12 @@ export class RowsWriter {
   private minutesBetween(from: string, to: string): string {
     const [start, end] = [from, to].map((name) => this.minuteParts(name)) as [MinuteParts, MinuteParts]
     const shift = start.shift === end.shift && /^-?\d+$/.test(start.shift) ? '' : ` + ${end.shift} - ${start.shift}`
-    return `(${this.sql.daysBetween(start.day, end.day)} * 1440 + (${end.hour} - ${start.hour}) * 60 + (${end.minute} - ${start.minute})${shift})`
+    return `(${this.sql.daysBetween(start.day, end.day)} * ${this.sql.minutesOfDay ?? '1440'} + (${end.hour} - ${start.hour}) * 60 + (${end.minute} - ${start.minute})${shift})`
   }
   /** The minutes since the first moment of that Monday, by the clock of UTC: for a time that another source is asked for too. */
   private minuteOf(name: string): string {
     const { day, hour, minute, shift } = this.minuteParts(name)
-    return `(${this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), day)} * 1440 + ${hour} * 60 + ${minute}${shift === '0' ? '' : ` + ${shift}`})`
+    return `(${this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), day)} * ${this.sql.minutesOfDay ?? '1440'} + ${hour} * 60 + ${minute}${shift === '0' ? '' : ` + ${shift}`})`
   }
   private minuteParts(name: string): MinuteParts {
     const column = this.column(name)
