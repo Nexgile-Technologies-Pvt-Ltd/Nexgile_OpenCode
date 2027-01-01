@@ -16,6 +16,7 @@
     "./internal": "./src/internal/index.ts",
     "./mcp-tools": "./src/mcp-tools.ts",
     "./cowork-mcp-tools": "./src/cowork-mcp-tools.ts",
+    "./company-map-mcp-tools": "./src/company-map-mcp-tools.ts",
     "./errors": "./src/errors.ts",
     "./newer-answers": "./src/newer-answers.ts",
     "./routes": "./src/routes.ts",

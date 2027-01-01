@@ -1418,6 +1418,8 @@ describe('browser build', () => {
       './schemas/*': './src/schemas/*.ts',
       // Studio's part of it, which its pages load instead (`routesOf`)
       './studio-routes': './src/studio-routes.ts',
+      // USE-8: the tools for the company map, which only the server reads
+      './company-map-mcp-tools': './src/company-map-mcp-tools.ts',
       // and the company map's
       './company-map-routes': './src/company-map-routes.ts',
       // and the skill library's, whose file is not among the schemas

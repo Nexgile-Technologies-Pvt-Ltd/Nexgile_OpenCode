@@ -11129,8 +11129,8 @@ export const AUDIT_ACTIONS = {
   },
   'company_map.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),
-    description: 'A person changed how many people have to approve an entry of the company map about an action that cannot be taken back.',
+    details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }).optional(), otherTools: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional() }),
+    description: 'A person changed how many people have to approve an entry of the company map about an action that cannot be taken back (`peopleForFinal`), or whether other AI tools may read the map and ask the sources with it (`otherTools`).',
     sample: { peopleForFinal: { from: 2, to: 3 } },
   },
   'company_map.approved_fast': {

@@ -106,9 +106,11 @@ export interface MapHead {
   /** The number of the last write. */
   changes: number
   peopleForFinal: number
+  /** Other AI tools are let in (USE-8). */
+  otherTools: boolean
 }
 
-const headColumns = (tx: OrgTx) => tx.fragment`version, version_at as "versionAt", changes::float8 as changes, people_for_final as "peopleForFinal"`
+const headColumns = (tx: OrgTx) => tx.fragment`version, version_at as "versionAt", changes::float8 as changes, people_for_final as "peopleForFinal", other_tools as "otherTools"`
 
 /** Holds the map until the end of the transaction. The first write makes its row. */
 export async function lockMap(tx: OrgTx): Promise<MapHead> {
@@ -119,11 +121,11 @@ export async function lockMap(tx: OrgTx): Promise<MapHead> {
 
 export async function readHead(tx: OrgTx): Promise<MapHead> {
   const [head] = await tx.named('company_map.head')<MapHead>`select ${headColumns(tx)} from company_maps where org_id = ${tx.orgId}`
-  return head ?? { version: 0, versionAt: null, changes: 0, peopleForFinal: 2 }
+  return head ?? { version: 0, versionAt: null, changes: 0, peopleForFinal: 2, otherTools: true }
 }
 
-export async function setPeopleForFinal(tx: OrgTx, people: number): Promise<void> {
-  await tx.named('company_map.settings')`update company_maps set people_for_final = ${people} where org_id = ${tx.orgId}`
+export async function setSettings(tx: OrgTx, { peopleForFinal, otherTools }: Pick<MapHead, 'peopleForFinal' | 'otherTools'>): Promise<void> {
+  await tx.named('company_map.settings')`update company_maps set people_for_final = ${peopleForFinal}, other_tools = ${otherTools} where org_id = ${tx.orgId}`
 }
 
 /** One write of the map: its number, and the version that it makes when something counts that did not before, or not any more. */

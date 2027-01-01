@@ -175,6 +175,8 @@ export const CompanyMapList = z.strictObject({
     approvers: Count,
     /** The caller is the only person of the organisation, and so approves what they wrote themselves. */
     alone: z.boolean(),
+    /** Whether other AI tools may read the map and ask with it, each with the rights that its person gave it (USE-8). */
+    otherTools: z.boolean(),
   }),
   may: CompanyMapMay,
   /** Open entries that the caller has approved as they are, and that wait for somebody else now. The riskiest first, in the order of the list. */
@@ -359,8 +361,11 @@ export const CompanyMapConflict = z.strictObject({
 })
 export type CompanyMapConflict = z.infer<typeof CompanyMapConflict>
 
-export const CompanyMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3) })
+export const CompanyMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3), otherTools: z.boolean() })
 export type CompanyMapSettings = z.infer<typeof CompanyMapSettings>
+/** What is left out stays as it is. */
+export const CompanyMapSettingsChange = CompanyMapSettings.partial().refine((change) => Object.keys(change).length > 0, { message: 'Nothing is named that changes.' })
+export type CompanyMapSettingsChange = z.input<typeof CompanyMapSettingsChange>
 
 /** A content that is not saved. `id`: of the entry that it would change, so that the names it has in the map count. */
 export const CompanyMapTry = z.strictObject({ kind: Kind, id: EntryId.optional(), content: Content })
@@ -471,7 +476,7 @@ const people = { auth: 'session', scope: 'org' } as const
 
 export const COMPANY_MAP_ROUTES = {
   'companyMap.list': defineRoute({ ...reads, id: 'companyMap.list', method: 'GET', path: MAP, params: ofOrg, query: CompanyMapQuery, response: CompanyMapList }),
-  'companyMap.settings': defineRoute({ ...people, id: 'companyMap.settings', method: 'PATCH', path: MAP, params: ofOrg, body: CompanyMapSettings, response: CompanyMapSettings }),
+  'companyMap.settings': defineRoute({ ...people, id: 'companyMap.settings', method: 'PATCH', path: MAP, params: ofOrg, body: CompanyMapSettingsChange, response: CompanyMapSettings }),
   /** `lastEventId`: where to go on when the `Last-Event-ID` header cannot be sent, which is a new stream after an error. `window`: what the page calls this stream, to say with it that it looks at the graph. */
   'companyMap.events': defineRoute({ ...people, id: 'companyMap.events', method: 'GET', path: `${MAP}/events`, params: ofOrg, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), window: Id.optional() }), response: { kind: 'sse' } }),
   'companyMap.create': defineRoute({ ...people, id: 'companyMap.create', method: 'POST', path: `${MAP}/entries`, params: ofOrg, body: CompanyMapCreate, response: CompanyMapDecided, status: 201, idempotency: 'supported', maxBodyBytes: L.entryBytes }),

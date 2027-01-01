@@ -75,7 +75,7 @@ export async function enter(deps: McpToolDeps, ctx: McpToolContext, org: McpOrga
   }
 }
 
-function refused(reason: string, slug: string): OrganisationRefuses {
+export function refused(reason: string, slug: string): OrganisationRefuses {
   switch (reason) {
     case 'suspended':
       return new OrganisationRefuses('forbidden', `The organisation ${slug} is suspended.`, { reason: 'org_suspended', organisation: slug })

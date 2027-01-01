@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Db } from '@nexgile/db'
 import { createLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
-import { consentView, leftOutScopes, redirectHostOf } from '../consent.ts'
+import { consentView, leftOutScopes, NOWHERE, redirectHostOf, type ToolPlaces } from '../consent.ts'
 import { createOAuthMetrics } from '../metrics.ts'
 import { withQuery, type ConsentRequest } from '../store.ts'
 import { readForm, revokeRequest, tokenRequest, type FormRead } from '../token.ts'
@@ -23,6 +23,9 @@ const deps = () => ({
   deviceOpen: false,
   meta: { ip: '10.0.0.1', userAgent: null, requestId: 'r' },
 })
+/** The organisations in which the threads of Cowork are open to other tools. */
+const threadsIn = (...cowork: string[]): ToolPlaces => ({ ...NOWHERE, cowork })
+const NOTHING_ON = { cowork: false, map: [] }
 const form = (text: string) => readForm(text) as Extract<FormRead, { ok: true }>
 
 describe('the form body', () => {
@@ -140,26 +143,41 @@ describe('the consent view', () => {
   test('the scopes of Cowork (DOR-3): where they count is named, a person without such an organisation is not asked for them, and one who is asked for nothing else is told so', () => {
     const all = { ...base, scopes: ['specs:read', 'specs:write', 'cowork:read', 'cowork:write'] as typeof base.scopes }
     const scopesIn = (view: ReturnType<typeof consentView>) => view.scopes.map(({ scope }) => scope)
-    const there = consentView(all, ['Acme Dev'])
+    const there = consentView(all, threadsIn('Acme Dev'))
     expect([scopesIn(there), there.coworkIn]).toEqual([['specs:read', 'specs:write', 'cowork:read', 'cowork:write'], ['Acme Dev']])
-    const notThere = consentView(all, [])
+    const notThere = consentView(all)
     expect(scopesIn(notThere)).toEqual(['specs:read', 'specs:write'])
     expect(notThere).not.toHaveProperty('coworkIn')
-    const only = consentView({ ...base, scopes: ['cowork:read', 'cowork:write'] }, [])
+    const only = consentView({ ...base, scopes: ['cowork:read', 'cowork:write'] })
     expect([scopesIn(only), only.coworkIn]).toEqual([['cowork:read', 'cowork:write'], []])
     // who does not ask for them hears nothing of them
-    expect(consentView(base, ['Acme Dev'])).toEqual(consentView(base))
-    expect(consentView(all, Array.from({ length: 30 }, (_, i) => `Org ${i}`)).coworkIn).toHaveLength(20)
-    expect(leftOutScopes(all.scopes, false)).toEqual(['cowork:read', 'cowork:write'])
-    expect([leftOutScopes(all.scopes, true), leftOutScopes(base.scopes, false), leftOutScopes(['cowork:read'], false)]).toEqual([[], [], []])
+    expect(consentView(base, threadsIn('Acme Dev'))).toEqual(consentView(base))
+    expect(consentView(all, threadsIn(...Array.from({ length: 30 }, (_, i) => `Org ${i}`))).coworkIn).toHaveLength(20)
+    expect(leftOutScopes(all.scopes, NOTHING_ON)).toEqual(['cowork:read', 'cowork:write'])
+    expect([leftOutScopes(all.scopes, { cowork: true, map: [] }), leftOutScopes(base.scopes, NOTHING_ON), leftOutScopes(['cowork:read'], NOTHING_ON)]).toEqual([[], [], []])
+  })
+
+  test('the scopes of the company map (USE-8): each counts for itself, and the page names the organisations whose map it is about', () => {
+    const all = { ...base, scopes: ['specs:read', 'company_map:read', 'data:read', 'company_map:write'] as typeof base.scopes }
+    const scopesIn = (view: ReturnType<typeof consentView>) => view.scopes.map(({ scope }) => scope)
+    const there = consentView(all, { ...NOWHERE, map: ['Acme Dev'], mapScopes: ['company_map:read', 'company_map:write', 'data:read'] })
+    expect([scopesIn(there), there.mapIn, 'coworkIn' in there]).toEqual([[...all.scopes], ['Acme Dev'], false])
+    // no organisation of theirs lets other tools ask its systems: nobody is asked for that
+    const onlyMap = consentView(all, { ...NOWHERE, map: ['Acme Dev'], mapScopes: ['company_map:read', 'company_map:write'] })
+    expect(scopesIn(onlyMap)).toEqual(['specs:read', 'company_map:read', 'company_map:write'])
+    expect(scopesIn(consentView(all, threadsIn('Acme Dev')))).toEqual(['specs:read'])
+    expect(consentView(all)).not.toHaveProperty('mapIn')
+    const only = consentView({ ...base, scopes: ['company_map:read'] })
+    expect([scopesIn(only), only.mapIn]).toEqual([['company_map:read'], []])
+    expect(leftOutScopes(all.scopes, { cowork: true, map: ['company_map:read'] })).toEqual(['data:read', 'company_map:write'])
   })
 
   test('the terminal (CLI-2) asks for them as our own program: in the list, with the word to approve, and without the card of other tools', () => {
     const ours = { ...base, clientKind: 'first_party' as const, clientId: 'nexgile-desktop-cloud', clientUri: null, scopes: ['specs:read', 'cowork:read', 'cowork:write', 'cowork:approve'] as typeof base.scopes }
-    const there = consentView(ours, ['Acme Dev'])
+    const there = consentView(ours, threadsIn('Acme Dev'))
     expect(there.scopes.map(({ scope }) => scope)).toEqual(ours.scopes)
     expect(there).not.toHaveProperty('coworkIn')
-    expect(leftOutScopes(ours.scopes, false)).toEqual(['cowork:read', 'cowork:write', 'cowork:approve'])
-    expect(consentView(ours, []).scopes.map(({ scope }) => scope)).toEqual(['specs:read'])
+    expect(leftOutScopes(ours.scopes, NOTHING_ON)).toEqual(['cowork:read', 'cowork:write', 'cowork:approve'])
+    expect(consentView(ours).scopes.map(({ scope }) => scope)).toEqual(['specs:read'])
   })
 })

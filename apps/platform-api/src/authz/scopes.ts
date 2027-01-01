@@ -30,6 +30,9 @@
  * CLI-2 opens the API for threads to `cowork:read` and `cowork:write` of our own program, and adds `cowork:approve`, which is first-party only: a
  * person answers in the terminal what a thread asks to be allowed. No API token has a scope for that.
  *
+ * USE-8 adds the OAuth scopes `company_map:read`, `company_map:write` and `data:read`: the company map, and questions to the company's sources with its words, for
+ * other AI tools at `/mcp`. They are the API token scopes of those names.
+ *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
  * - `workspaces:write` includes `workspace.list`: starting and stopping are authorised as `workspace.list` plus the
@@ -144,6 +147,10 @@ export const OAUTH_SCOPE_ACTIONS = {
   'cowork:write': SCOPES['threads:write'],
   // CLI-2: a person's answer from the terminal (first-party only); no API token has the like
   'cowork:approve': ['workspace.list', 'cowork.approve'],
+  // USE-8: the company map and the company's sources from other AI tools. What somebody writes there is a proposal
+  'company_map:read': SCOPES['company_map:read'],
+  'company_map:write': SCOPES['company_map:write'],
+  'data:read': SCOPES['data:read'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 /** An OAuth scope that opens the same as an API token scope of another name. */

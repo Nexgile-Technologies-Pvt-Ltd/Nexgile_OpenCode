@@ -58,6 +58,8 @@ export interface AskingAcross {
   readers?: readonly string[] | undefined
   /** The most lines of the answer. */
   lines?: number
+  /** Told how its parts are, each time that one of them is another way than before: for whoever waits (USE-8). */
+  onParts?: (parts: readonly PartRecord[]) => void
   /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet. Undefined: what counts now. */
   mapAt?: string | undefined
   /** Another map than what counts today, for whoever compares two texts of it (versions/side.ts). It is opened once more before the answer is given. */
@@ -77,6 +79,8 @@ export interface AcrossAnswer {
   facts: string[]
   /** The plan in the words of a person, one sentence for each step. */
   plan: string[]
+  /** The columns by which the lines stand in order, the first one first. Empty: in no order. Null: by something that is not in the answer. */
+  orderedBy: number[] | null
 }
 export interface AskedAcross {
   question: AcrossRow
@@ -189,6 +193,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   /** One after the other: what is written last is how it is. */
   let writes: Promise<unknown> = Promise.resolve()
   const goesOn = (): void => {
+    asking.onParts?.(records)
     writes = writes.then(() => env.db.withOrg(orgId, async (tx) => (await acrossGoesOn(tx, id, records, new Date(env.now()))) && (await askerNow(tx, asking)) !== null, { name: 'data_across.goes_on' }))
       .then((isSo) => { if (!isSo) stop.abort() })
       // the database of the platform is away for a moment: the question goes on
@@ -216,7 +221,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
       plan: question.across ? tellPlans(begun.map(({ plan }) => plan), nameOf) : tellPlan(begun[0]!.plan, nameOf),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    answer = { ...lines, facts: factsOf(question, lines.rows, lines.isCut), ...(beside === null ? plain : await lookFurther(beside, all.rows, plain)) }
+    answer = { ...lines, facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...(beside === null ? plain : await lookFurther(beside, all.rows, plain)) }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -390,6 +395,11 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   }
 }
 
+/** Where in the answer that stands by which its lines are in order. */
+function orderOf({ order, columns }: CheckedQuestion): number[] | null {
+  const places = order.map(({ by }) => columns.findIndex(({ from }) => Bun.deepEquals(from, by)))
+  return places.includes(-1) ? null : places
+}
 function noPart({ records }: Planned, { part, state, reason, message }: NoPart): No {
   const { name } = records.get(part)!
   return reason === null ? new No(state, 'too_much', message) : new No(state, 'part', `"${name}" gave no answer, so there is none to the whole question. ${message}`)

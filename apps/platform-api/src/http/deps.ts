@@ -41,6 +41,7 @@ import { OpenStreams } from '../modules/sso/open-streams.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
+import { mapScopesOpen } from '../mcp/company-map/scopes.ts'
 import { createMcpMetrics } from '../mcp/metrics.ts'
 import { scopesOf } from '../modules/oauth/metadata.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
@@ -709,7 +710,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         now,
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
-        scopesToAskFor: () => (flags.isOpenForAnybody('cloud.start_outside') ? scopesOf(true) : null),
+        scopesToAskFor: () => {
+          const [cowork, map] = [flags.isOpenForAnybody('cloud.start_outside'), mapScopesOpen(flags)]
+          return cowork || map.length > 0 ? scopesOf(cowork, map) : null
+        },
       }),
       apiTokens,
       {
@@ -719,6 +723,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         sessionCookie: apiTokenDeps.sessionCookie,
         metrics: createMcpMetrics(metrics.registry),
         startsOutside: (orgId, userId) => flags.isEnabled('cloud.start_outside', { orgId, userId }),
+        isMapThere: () => flags.isOpenForAnybody('cloud.company_map'),
+        hasMap: (orgId, userId) => flags.isEnabled('cloud.company_map', { orgId, ...(userId !== undefined && { userId }) }),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
     ), config.trustProxyHops),
