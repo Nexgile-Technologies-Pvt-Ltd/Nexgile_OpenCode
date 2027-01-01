@@ -224,6 +224,21 @@ describe('what lies under the mouse', () => {
     const way = wayOf(plain.lines.find(({ word }) => word === 'contains')!, view.zoom)!
     expect(markAt(plain, view, SIZE, onScreen(view, SIZE, way[1]), 2)).toEqual({ is: 'line', key: 'Order-Product-contains' })
   })
+  test('a way is wider than the lines of what is open, and another way as long as the first one takes its place', () => {
+    const scene = sceneOf(example())
+    // from so far away only the words of strong lines are written
+    const camera = { ...fits(scene), zoom: 0.49 }
+    const at = (...keys: string[]) => {
+      const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, chosen: 'Order', way: new Set(keys) }, measure)
+      const wide = shapes.flatMap((shape) => (shape.is === 'line' ? [shape.wide] : [])).sort((a, b) => b - a)
+      return { most: wide[0]!, then: wide[1]!, words: shapes.flatMap((shape) => (shape.is === 'text' ? [shape.text] : [])).join(' ') }
+    }
+    const line = (word: string) => scene.lines.find((one) => one.word === word)!
+    const [first, second] = ['goes to', 'is signed by 0.93'].map((word) => { const { key, from, to } = line(word); return at(from, key, to) })
+    expect(first!.most).toBeGreaterThan(first!.then * 1.5)
+    expect([first!.words.includes('goes to'), first!.words.includes('is signed by 0.93')]).toEqual([true, false])
+    expect([second!.words.includes('goes to'), second!.words.includes('is signed by 0.93')]).toEqual([false, true])
+  })
   test('a finger between two boxes means the nearer one', () => {
     const scene = sceneOf({ boxes: [box('a'), box('b')], lines: [], places: new Map([['a', { x: 0, y: 0 }], ['b', { x: 0, y: 70 }]]) })
     const camera = { x: 0, y: 0, zoom: 1 }

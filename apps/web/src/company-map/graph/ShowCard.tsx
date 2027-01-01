@@ -13,6 +13,8 @@ export interface ShowCardProps {
   names: Names | undefined
   wanted: Wanted
   groups: readonly Pick<GraphGroup, 'name'>[]
+  /** How many stand alone in the whole map. */
+  alone: number
   onChange(change: Partial<Wanted>): void
   /** Beside its heading, such as a button that closes it. */
   end?: ReactNode
@@ -37,7 +39,7 @@ function counted(entries: readonly GraphEntry[], of: (entry: GraphEntry) => read
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => Number(a.value === '') - Number(b.value === '') || b.count - a.count || (a.value < b.value ? -1 : 1))
 }
 
-export function ShowCard({ entries, names, wanted, groups, onChange, end, children }: ShowCardProps) {
+export function ShowCard({ entries, names, wanted, groups, alone, onChange, end, children }: ShowCardProps) {
   const { t } = useTranslation()
   const heading = useId()
   const { areas, sources, owners, kinds, states } = useMemo(() => ({
@@ -99,13 +101,19 @@ export function ShowCard({ entries, names, wanted, groups, onChange, end, childr
           {t('companyMap.graph.filter.apart')}
         </label>
       )}
+      {(alone > 0 || wanted.isAlone) && (
+        <label className="flex min-w-0 cursor-pointer items-center gap-2 text-label-sm pointer-coarse:min-h-11">
+          <input type="checkbox" checked={wanted.isAlone} onChange={(event) => onChange({ isAlone: event.target.checked })} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-alone={alone} />
+          {t('companyMap.graph.filter.alone', { count: alone })}
+        </label>
+      )}
       {(isFiltered(wanted) || wanted.words !== '') && <SecondaryButton className="self-start" onClick={() => onChange(EVERYTHING)} data-show-all="">{t('companyMap.graph.filter.reset')}</SecondaryButton>}
       {children}
     </section>
   )
 }
 /** No filter. How it is grouped stays. */
-export const EVERYTHING: Partial<Wanted> = { kinds: NOTHING_WANTED.kinds, states: NOTHING_WANTED.states, source: null, area: null, owner: null, words: '' }
+export const EVERYTHING: Partial<Wanted> = { kinds: NOTHING_WANTED.kinds, states: NOTHING_WANTED.states, source: null, area: null, owner: null, isAlone: false, words: '' }
 
 function Chips({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()

@@ -2,13 +2,14 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { FIRST_KINDS, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
+import { FIRST_KINDS, GRAPH_KINDS, type GraphEntry, graphKey, graphOf } from '@nexgile/agent-ontology/graph'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { company, CORNERS, EXAMPLE } from '../../../dev/map-sample'
 import { filterOf, isFiltered, NOTHING_WANTED, searchOf, type Wanted, wantedOf } from '../address'
 import { Beside } from '../Beside'
 import { MapList } from '../MapList'
 import { type Shown, useShown, whereIs } from '../picture'
+import { findWay } from '../use-way'
 import type { MapAnswer } from '../source'
 import { groupWord, nameOf, ownerWord, wordOf } from '../words'
 
@@ -29,25 +30,26 @@ describe('the address', () => {
   test('keeps everything that somebody has chosen, and nothing that is as at the beginning', () => {
     expect(searchOf(NOTHING_WANTED)).toBe('')
     expect(wantedOf('')).toEqual(NOTHING_WANTED)
-    const all: Wanted = { entry: 'link/placed-by', by: 'owner', folded: ['role:sales-head', '', 'a, b & c=d'], kinds: ['object', 'word'], states: ['draft', 'outdated'], source: 'ERP & more', area: '', owner: 'person:1', isApart: true, isList: true, words: 'café 100%' }
+    const all: Wanted = { entry: 'link/placed-by', by: 'owner', folded: ['role:sales-head', '', 'a, b & c=d'], kinds: ['object', 'word'], states: ['draft', 'outdated'], source: 'ERP & more', area: '', owner: 'person:1', isApart: true, isAlone: true, way: { from: 'object/order', to: 'thing/customer' }, isList: true, words: 'café 100%' }
     expect(wantedOf(searchOf(all))).toEqual(all)
     expect(wantedOf(`?${searchOf(all)}`)).toEqual(all)
   })
   test('forgets folded groups when nothing is in groups', () => {
     expect(searchOf({ ...NOTHING_WANTED, folded: ['ERP'] })).toBe('')
   })
-  test.each(['entry=../../etc', 'entry=Object/x', 'entry=javascript:alert(1)', 'by=phase', 'view=table', 'kinds=', 'states=approved,secret', 'entry=%', `q=${'x'.repeat(5_000)}`, 'fold=x&fold=x'])('takes anything that somebody writes into it: %p', (search) => {
+  test.each(['entry=../../etc', 'entry=Object/x', 'entry=javascript:alert(1)', 'by=phase', 'view=table', 'kinds=', 'states=approved,secret', 'entry=%', 'from=object/a', 'to=object/a', 'from=object/a&to=../../etc', 'from=&to=', `q=${'x'.repeat(5_000)}`, 'fold=x&fold=x'])('takes anything that somebody writes into it: %p', (search) => {
     const wanted = wantedOf(search)
     expect(wanted.entry).toBeNull()
     expect(wanted.by).toBeNull()
+    expect(wanted.way).toBeNull()
     expect(wanted.words.length).toBeLessThanOrEqual(200)
     expect(wantedOf(searchOf(wanted))).toEqual({ ...wanted, folded: [] })
   })
   test('knows whether something is left out: more kinds than at the beginning is no filter', () => {
     expect(isFiltered(NOTHING_WANTED)).toBe(false)
     expect(isFiltered({ ...NOTHING_WANTED, kinds: [...FIRST_KINDS, 'rule'], isApart: true, words: 'x' })).toBe(false)
-    for (const less of [{ kinds: ['object'] }, { states: ['approved'] }, { source: 'ERP' }, { area: '' }, { owner: 'role:x' }] satisfies Array<Partial<Wanted>>) expect(isFiltered({ ...NOTHING_WANTED, ...less })).toBe(true)
-    expect(filterOf({ ...NOTHING_WANTED, area: '' })).toEqual({ kinds: FIRST_KINDS, isApart: false, area: '' })
+    for (const less of [{ kinds: ['object'] }, { states: ['approved'] }, { source: 'ERP' }, { area: '' }, { owner: 'role:x' }, { isAlone: true }] satisfies Array<Partial<Wanted>>) expect(isFiltered({ ...NOTHING_WANTED, ...less })).toBe(true)
+    expect(filterOf({ ...NOTHING_WANTED, area: '' })).toEqual({ kinds: FIRST_KINDS, isApart: false, isAlone: false, area: '' })
   })
 })
 
@@ -100,13 +102,36 @@ describe('what is in the picture', () => {
   })
   test('the list and the picture hold the same entries, whatever is chosen', () => {
     const many = company(190)
-    for (const wanted of [{}, { source: 'ERP' }, { states: ['draft'] }, { area: 'Sales', kinds: ['object'] }, { by: 'area' }, { isApart: true }, { owner: 'role:stock-head', by: 'source' }] satisfies Array<Partial<Wanted>>) {
+    for (const wanted of [{}, { source: 'ERP' }, { states: ['draft'] }, { area: 'Sales', kinds: ['object'] }, { by: 'area' }, { isApart: true }, { owner: 'role:stock-head', by: 'source' }, { isAlone: true }] satisfies Array<Partial<Wanted>>) {
       const { graph, folded, scene } = shown(many, wanted)
       const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList more={{ keys: new Set(), state: 'done' }} graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} names={undefined} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
       const rows = [...html.matchAll(/data-list-row="([^"]+)"/g)].map(([, key]) => key!)
       const drawn = [...keys(scene.boxes), ...keys(scene.lines.filter(({ key }) => key.startsWith('link/')))]
       expect([...new Set(rows)].sort()).toEqual([...new Set(drawn)].sort())
     }
+  })
+})
+
+describe('the way between two entries', () => {
+  const everything = (entries: readonly GraphEntry[], isApart = false) => graphOf(entries, { kinds: GRAPH_KINDS, isApart })
+  const find = (from: string, to: string, wanted: Partial<Wanted> = {}, entries: readonly GraphEntry[] = EXAMPLE) => {
+    const found = findWay(shown(entries, wanted).graph, everything(entries, wanted.isApart), { from, to })
+    return found.is === 'there' ? `${found.isHidden ? 'hidden: ' : ''}${found.way.boxes.map(({ title }) => title).join(', ')}` : found.is
+  }
+  test('goes through what is shown as long as there is one', () => expect(find('object/invoice', 'object/complaint')).toBe('Invoice, Customer, Complaint'))
+  test('says so when the filters leave out a part of it, or one of its ends', () => {
+    for (const wanted of [{ kinds: ['object', 'link'] }, { kinds: ['object', 'thing'] }, { source: 'Support' }, { isAlone: true }] satisfies Array<Partial<Wanted>>) expect(find('object/invoice', 'object/complaint', wanted)).toBe('hidden: Invoice, Customer, Complaint')
+  })
+  test('what stands in the box of a thing is there with the thing, also when things are not shown', () => {
+    expect(find('object/support-client', 'object/invoice')).toBe('Customer, Invoice')
+    expect(find('object/crm-account', 'object/erp-customer')).toBe('same')
+    expect(find('object/crm-account', 'thing/customer')).toBe('same')
+    // each stands by itself then, and what joins them is the thing that they are
+    expect(find('object/complaint', 'object/invoice', { isApart: true })).toBe('Complaint, Client, Customer, Customer master, Invoice')
+  })
+  test('there is none, or one of the two is not there: a line is no end either', () => {
+    expect(find('object/invoice', 'object/island', {}, [...EXAMPLE, { kind: 'object', id: 'island', title: 'Island', state: 'approved', sources: [] }])).toBe('none')
+    for (const key of ['object/never-was', 'link/signed-by']) expect([find('object/invoice', key), find(key, 'object/invoice')]).toEqual(['gone', 'gone'])
   })
 })
 

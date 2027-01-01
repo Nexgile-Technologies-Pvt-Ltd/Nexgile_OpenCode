@@ -124,9 +124,15 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   /** Both ends of this line are seen. */
   goToLine(key: string): void {
     const line = this.scene.lines.find((one) => one.key === key)
-    if (!line) return
-    const ends = [line.a, line.b]
-    const edges = { left: Math.min(...ends.map(({ x }) => x)) - BOX.width, right: Math.max(...ends.map(({ x }) => x)) + BOX.width, top: Math.min(...ends.map(({ y }) => y)) - BOX.height, bottom: Math.max(...ends.map(({ y }) => y)) + BOX.height }
+    if (line) this.goToAll([line.a, line.b])
+  }
+  /** All the boxes of a way are seen, as near as that is possible. */
+  goToWay(keys: readonly string[]): void {
+    const boxes = keys.flatMap((key) => this.scene.box.get(key) ?? [])
+    if (boxes.length > 0) this.goToAll(boxes)
+  }
+  private goToAll(spots: readonly Point[]): void {
+    const edges = { left: Math.min(...spots.map(({ x }) => x)) - BOX.width, right: Math.max(...spots.map(({ x }) => x)) + BOX.width, top: Math.min(...spots.map(({ y }) => y)) - BOX.height, bottom: Math.max(...spots.map(({ y }) => y)) + BOX.height }
     const { x, y, zoom } = seesAll(edges, this.free(), READABLE)
     this.lookAt({ x, y }, zoom)
   }

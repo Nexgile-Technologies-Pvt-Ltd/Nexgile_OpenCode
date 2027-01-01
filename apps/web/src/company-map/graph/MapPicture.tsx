@@ -14,6 +14,8 @@ export interface PictureHandle {
   showAll(): void
   /** Leads to a box or a line, near enough to be read. */
   goTo(key: string): void
+  /** Shows all of these boxes, as far away as that needs. */
+  goToWay(keys: readonly string[]): void
   /** Moves the picture only when something lies over it, or when it is not on the screen. */
   bring(key: string): void
   focus(key: string): void
@@ -27,6 +29,8 @@ export interface MapPictureProps {
   scene: Scene
   /** The box or the line that is open. */
   chosen: string | null
+  /** The boxes and the lines of the way that somebody looks for. */
+  way?: ReadonlySet<string>
   /** In pixels: what lies over the picture at its edges. */
   inset: { top: number; right: number; bottom: number; left: number }
   /** The part of its height, from below, over which a sheet lies. */
@@ -60,6 +64,7 @@ const MOST_FACES = 3
 /** So many buttons at once. Beyond it the picture shows too much to be read anyway, and the arrow keys bring the others. */
 const MOST_BUTTONS = 150
 export const STEP = 1.35
+const NO_WAY: ReadonlySet<string> = new Set()
 /** In the place of a key: whatever comes first. */
 const ANY = ''
 /** A little before a box opens, so that what is in it is there then. */
@@ -81,7 +86,7 @@ interface Stop {
   far?: string
 }
 
-export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
+export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
   const { t } = useTranslation()
   const help = useId()
   const stage = useRef<MapStage | null>(null)
@@ -163,18 +168,23 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
     look()
   }, [rows, look])
   const pointedKey = pointed?.mark.key ?? null
-  useEffect(() => stage.current?.mark({ chosen, pointed: pointedKey, way: new Set() }), [chosen, pointedKey, scene, canDraw])
+  useEffect(() => stage.current?.mark({ chosen, pointed: pointedKey, way }), [chosen, pointedKey, way, scene, canDraw])
 
   const goTo = (key: string): void => (scene.box.has(key) ? stage.current?.goToBox(key) : stage.current?.goToLine(key))
+  const buttonOf = (key: string): HTMLElement | null => over.current?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(key)}"]`) ?? null
   const focus = (key: string): void => {
-    wanted.current = key
     setAt(key)
     stage.current?.bringBox(key)
+    // it may have its button already, and then nothing is drawn anew that would give it the focus
+    const button = buttonOf(key)
+    wanted.current = button ? null : key
+    button?.focus({ preventScroll: true })
   }
   useImperativeHandle(handle, () => ({
     closer: (factor) => stage.current?.zoomBy(factor),
     showAll: () => stage.current?.showAll(),
     goTo, focus,
+    goToWay: (keys) => stage.current?.goToWay(keys),
     bring: (key) => (scene.box.has(key) ? stage.current?.bringBox(key) : stage.current?.bringLine(key)),
     svg: (title, lines) => stage.current?.asSvg({ title, lines }) ?? null,
     png: async (lines) => stage.current?.asPng(lines) ?? null,
@@ -198,7 +208,7 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
   useLayoutEffect(() => {
     if (wanted.current === ANY) wanted.current = first ?? null
     if (wanted.current === null) return
-    const button = over.current?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(wanted.current)}"]`)
+    const button = buttonOf(wanted.current)
     if (!button) return
     wanted.current = null
     button.focus({ preventScroll: true })

@@ -29,13 +29,19 @@ of a group is shortened or left out.
 - **Open an entry**: press it. What it is in plain words, who is responsible and what it goes with stands beside the graph. Each line leads to the entry at its other end, so the map
   can be walked without the picture. Under it is the way to all of the entry, in the tab Entries, where it is also decided. An entry that was read in a document says so (*Said in*).
 - **Show less or more**: by kind, state, source, area and who is responsible. What is left closes up, and stands again where it was when everything is shown.
+- **Find the way between two entries**: open one, press **Find the way from here**, and press the other one, or find it by its name. The shortest way is drawn strongly, all of it is on the
+  screen, and its steps stand beside it as sentences: *Invoice goes to Customer, Complaint comes from Customer*. Each step leads to what it names. Of two ways that are as long the one over approved links
+  is taken, before one over proposals, and one over a word or a number only when there is no other. When what you chose under **Show** leaves out a part of the way, it says so and shows it with one
+  press. It goes only through what you may see.
+- **See what stands alone**: **Only what stands alone** leaves the things and objects that no link joins with another one, and the numbers and words that speak about nothing. Often a link is
+  missing there, or the entry is not needed.
 - **Group** by source, by area or by who is responsible. A folded group says how many entries are in it, and its lines say how many they stand for. What stands in several sources is
   in the group of the one that leads. A number or a word that no source has is in the group of what it speaks about. Documents, code and tools are where something was said, and make
   no group.
 - **As a list** shows the same entries with the same filters.
 - **Take along**: as a picture (PNG), as a drawing (SVG), or on paper. Below it stand the organisation, the day, and whether something was left out.
 
-The address of the page keeps the open entry, the filters and the groups. Whoever gets the link sees the same, as far as they may. Back goes back to the entry before.
+The address of the page keeps the open entry, the filters, the groups and the way. Whoever gets the link sees the same, as far as they may. Back goes back to the entry before.
 
 ### A large map
 
@@ -64,7 +70,7 @@ when that person has nothing open. It is over when somebody leaves the page, is 
 | Tab | The picture is one stop. |
 | Arrow keys | The next box in that direction. |
 | Enter | Opens the entry, or folds and unfolds a group. |
-| Esc | Closes the entry. The focus goes back to its box. |
+| Esc | Closes what was opened last: the entry, then the way. The focus goes back to its box. |
 | + and −, 0 | Closer, farther away, everything. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
 | Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
@@ -147,7 +153,7 @@ minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, 
 | `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
 | `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries, `?sample=20000` a large one; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 
-Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. A large map has
+Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`; the way between two entries has `way.test.ts` and `apps/web/e2e/company-map-way.e2e.ts`. A large map has
 `packages/agent-picture/src/map/__tests__/far.test.ts`, `packages/agent-ontology/src/graph/__tests__/short.test.ts` (an entry read alone gives the same map as reading all of it, in 300 maps made by
 chance), `parts.integration.ts` and `apps/web/e2e/company-map-large.e2e.ts`; several people have `looking.integration.ts` and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),

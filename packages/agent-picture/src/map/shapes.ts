@@ -77,6 +77,8 @@ const ROW = 17
 const HEAD = 62
 
 const edgeOf = (state: MapState, look: MapLook): string => (state === 'draft' ? look.draft : state === 'outdated' ? look.outdated : look.edge)
+/** A line on the way from one box to another is this much wider: more than the lines of an open box, which are strong too. */
+const ON_WAY = 2.6
 const DASH: Record<MapState, readonly number[] | undefined> = { plain: undefined, draft: [5, 4], outdated: [2, 3] }
 
 /** How high a box is from here, in units of the picture. */
@@ -313,15 +315,16 @@ function namesOf(scene: Scene, zoom: number, measure: Measure): NamePlace[] {
 /** What is worked out once for a picture that only moves. */
 interface Kept {
   name: string
+  way: ReadonlySet<string>
   words: WordPlace[]
   names: NamePlace[]
 }
 const kept = new WeakMap<Scene, Kept>()
 function textsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure): Kept {
-  const name = `${zoom} ${marked.chosen} ${marked.pointed} ${marked.held ? `${marked.held.at.x} ${marked.held.at.y}` : ''} ${marked.way.size}`
+  const name = `${zoom} ${marked.chosen} ${marked.pointed} ${marked.held ? `${marked.held.at.x} ${marked.held.at.y}` : ''}`
   const before = kept.get(scene)
-  if (before?.name === name) return before
-  const now = { name, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure) : [] }
+  if (before?.name === name && before.way === marked.way) return before
+  const now = { name, way: marked.way, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure) : [] }
   kept.set(scene, now)
   return now
 }
@@ -350,7 +353,7 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     const to = isMarked ? strong : shapes
     const dash = DASH[line.state]
     const wide = line.count === undefined ? (line.isQuiet ? 1 : 1.5) * Math.min(Math.max(zoom, 0.45), 1.2) : 0.6 + Math.log10(line.count) * (line.word === undefined ? 0.7 : 1)
-    to.push({ is: 'line', points, stroke, wide: wide * (isMarked ? 1.6 : 1), ...(dash && { dash }) })
+    to.push({ is: 'line', points, stroke, wide: wide * (marked.way.has(line.key) ? ON_WAY : isMarked ? 1.6 : 1), ...(dash && { dash }) })
     if (!line.isQuiet && zoom >= 0.35) to.push({ is: 'head', at: points[2], angle: Math.atan2(points[2].y - points[1].y, points[2].x - points[1].x), size: 7 * Math.min(Math.max(zoom, 0.6), 1.2), fill: stroke })
   }
   shapes.push(...strong)

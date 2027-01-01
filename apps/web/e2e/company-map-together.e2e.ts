@@ -9,7 +9,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { asOther, box, changes, connectHelpDesk, middle, openGraph, readEntry, rename, rests, save, smallMap } from './support/company-map-graph.ts'
+import { asOther, box, changes, connectHelpDesk, graphPath, middle, openGraph, readEntry, rename, rests, save, smallMap } from './support/company-map-graph.ts'
 import { askable, setCompanyMap } from './support/company-map-ask.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
@@ -70,6 +70,11 @@ test('each sees who else looks and what they have open; both change something at
         await expect(who(victor)).toHaveText(en('companyMap.graph.lookers.two', { name: 'Adam Admin', other: 'Eddie Editor' }), SOON)
         await expect(victor.locator('[data-faces-at], [data-map-lookers] [data-goes-to]')).toHaveCount(0)
         expect(await victor.content()).not.toMatch(/turnover/i)
+        // a link to the way between two entries says of what is not for them the same as of what never was
+        for (const ends of ['from=number/turnover&to=object/buyer', 'from=object/never-was&to=object/nor-this']) {
+          await victor.goto(graphPath(org, ends))
+          await expect(victor.locator('[data-map-way]')).toHaveText(new RegExp(`${en('companyMap.graph.way.label')}${en('companyMap.graph.way.gone')}$`.replaceAll('.', '\\.')))
+        }
       })
       await expect(who(adam)).toHaveText(one('Eddie Editor'), SOON)
 

@@ -4,7 +4,6 @@
  */
 import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import { inForce, isFull, takeOut, takeOutStep } from '@nexgile/agent-ontology/edit'
@@ -16,6 +15,7 @@ import { MapWords } from '../../../studio/ontology/map-text'
 import { isGroup, keepUnsent, unsentOf } from '../../../studio/unsent'
 import { COMPANY_WORDS } from '../../words'
 import type { MapAnswer, MapView, Places } from '../source'
+import { PickBanner } from '../PickBanner'
 import type { Own } from '../picture'
 import { nameOf } from '../words'
 import { type About, NOTHING_ABOUT, readAbout } from './about'
@@ -252,14 +252,12 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
       </>
     ),
     banner: (picking || looking !== null) && (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-map-picking={picking?.is ?? ''}>
-        <p role="status" dir="auto" className="min-w-0 flex-1 basis-60 wrap-anywhere">
-          {picking ? t(`companyMap.graph.edit.pick.${picking.is}`, { title: titleOf(picking.from) }) : t('companyMap.graph.edit.looking', { title: titleOf(looking!) })}
-          {picking && isNoEnd && <strong className="block font-medium">{t('companyMap.graph.edit.pick.notThis')}</strong>}
-        </p>
+      <PickBanner
+        is={picking?.is ?? ''} text={picking ? t(`companyMap.graph.edit.pick.${picking.is}`, { title: titleOf(picking.from) }) : t('companyMap.graph.edit.looking', { title: titleOf(looking!) })}
+        problem={picking !== null && isNoEnd && t('companyMap.graph.edit.pick.notThis')} onStop={() => { setPicking(null); look.current?.abort(); setLooking(null) }}
+      >
         {picking?.is === 'link' && <SecondaryButton onClick={() => pick(picking.from)} data-pick-itself="">{t('companyMap.graph.edit.pick.itself')}</SecondaryButton>}
-        <SecondaryButton className="gap-1.5" onClick={() => { setPicking(null); look.current?.abort(); setLooking(null) }} data-pick-stop=""><X aria-hidden="true" className="size-4" />{t('common.cancel')}</SecondaryButton>
-      </div>
+      </PickBanner>
     ),
     card: (
       <MapWords.Provider value={COMPANY_WORDS}>
