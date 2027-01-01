@@ -1276,6 +1276,11 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       continue
     }
     const log = existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''
+    // Only on this branch: every part that does not start is shown, and the rest goes on
+    if (part.name !== 'runtime' && part.name !== 'signin') {
+      console.error(`DOES NOT START: ${part.name} (${child.exitCode}): ${log.trim().split('\n').slice(-12).join('\n').slice(0, 2000)}`)
+      continue
+    }
     return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 60 seconds' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
   }
 
