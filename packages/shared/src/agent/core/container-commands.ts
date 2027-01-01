@@ -1,5 +1,5 @@
 /**
- * Which words of a Docker or Podman line name files of this machine, and which name files in the container.
+ * Which words of a Docker, Podman or kubectl line name files of this machine, and which name files in the container.
  *
  * `docker run -v "$PWD/site:/site" -w /site shop:test` asked as "Writes outside the connected folders (/site)", so a
  * thread in the cloud waited on a person who had nothing to decide (a day with the machines, #2402). A folder that the
@@ -73,24 +73,38 @@ function readOption(word: string): { option: string; value?: string; takesNext: 
   return rest === '' ? { option, takesNext: true } : { option, value: rest.replace(/^=/, ''), takesNext: false };
 }
 
-/** The files of `docker cp`: `web:/var/log/x` is in the container, `C:\x` and `./a` are on this machine. */
+/** Options of `kubectl cp` that take the next word as their value, beside those that stand before every subcommand. */
+const POD_OPTIONS = new Set(['-c', '--container', '--retries']);
+
+/** The files of `cp`: `web:/var/log/x` and `shop/web-0:/x` are in a container, `C:\\x` and `./a` are on this machine. */
 function copied(argv: readonly string[], from: number): ContainerLine {
-  const operands = argv.map((word, index) => ({ word, index })).slice(from).filter(({ word }) => !word.startsWith('-'));
+  const operands: Array<{ word: string; index: number }> = [];
+  for (let index = from; index < argv.length; index += 1) {
+    const length = POD_OPTIONS.has(argv[index]!) ? 2 : optionLength(argv, index);
+    if (length === 0) operands.push({ word: argv[index]!, index });
+    else index += length - 1;
+  }
   return {
-    hostFiles: operands.flatMap(({ word, index }) => /^[\w][\w.-]+:/.test(word) ? []
+    hostFiles: operands.flatMap(({ word, index }) => /^(?:\w[\w.-]*\/)?\w[\w.-]+:/.test(word) ? []
       : [index === operands.at(-1)!.index ? { word, access: 'write' as const } : { word, access: 'read' as const, all: true as const }]),
     settled: new Set(operands.map(({ index }) => index - 1)),
   };
 }
 
+/** `kubectl exec web-0 -- cat /etc/hosts`: what stands behind the `--` runs in the pod. */
+function inPod(argv: readonly string[], from: number): ContainerLine | null {
+  const at = argv.indexOf('--', from);
+  return at === -1 ? null : { hostFiles: [], settled: new Set(argv.map((_, index) => index).slice(at)) };
+}
+
 /**
- * Reads the line of `docker run`, `create`, `exec` and `cp`, of Podman's, and of `docker compose`. Null for every other
- * line, and for one with an option that is not known: its words are then read as those of any program, which asks sooner.
- * The numbers in `settled` count the arguments, without the program.
+ * Reads the line of `docker run`, `create`, `exec` and `cp`, of Podman's, of `docker compose`, and of `kubectl exec` and
+ * `cp`. Null for every other line, and for one with an option that is not known: its words are then read as those of any
+ * program, which asks sooner. The numbers in `settled` count the arguments, without the program.
  */
 export function containerLine(argv: readonly string[]): ContainerLine | null {
   const name = commandBaseName(argv[0] ?? '');
-  if (!/^(?:docker|docker-compose|podman)$/.test(name)) return null;
+  if (!/^(?:docker|docker-compose|podman|kubectl|oc)$/.test(name)) return null;
   const words = name === 'docker-compose' ? ['docker', ...argv.slice(1)] : argv;
   let at = 1;
   const passOptions = () => {
@@ -104,6 +118,7 @@ export function containerLine(argv: readonly string[]): ContainerLine | null {
   }
   const does = words[at];
   if (does === 'cp') return copied(words, at + 1);
+  if (name === 'kubectl' || name === 'oc') return does === 'exec' ? inPod(words, at + 1) : null;
   if (does !== 'run' && does !== 'exec' && !(does === 'create' && group !== 'compose' && name !== 'docker-compose')) return null;
 
   const hostFiles: HostFile[] = [];

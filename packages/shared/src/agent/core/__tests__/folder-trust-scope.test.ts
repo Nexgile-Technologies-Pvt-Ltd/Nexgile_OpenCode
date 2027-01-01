@@ -366,12 +366,14 @@ describe('folder confinement (CW-41)', () => {
       'docker compose -f compose.yaml exec -T web pytest /app/tests', 'docker-compose run --rm web ls /app', 'docker-compose -f compose.yaml exec web ls /app', 'docker cp web:/var/log/web.log out/web.log',
       'docker run --mount type=bind,source=./site,target=/site,readonly web', 'docker run --mount type=volume,src=data,dst=/data web', `docker cp "${outside}/hosts" web:/etc/hosts`,
       'docker run --env-file .env web', 'sudo docker container run web ls /etc', 'docker ps -a',
+      'kubectl exec web-0 -- cat /etc/hosts', 'kubectl -n shop exec -it deploy/web -c app -- ls /var/log', 'oc exec web-0 -- ls /etc', 'kubectl cp shop/web-0:/var/log/web.log out/web.log -c app', 'kubectl cp out/hosts shop/web-0:../../../../etc/hosts', `kubectl cp "${outside}/hosts" web-0:/etc/hosts`,
     ]) expect({ command, asked: see(command) }).toEqual({ command, asked: null });
     for (const command of [
       `docker run -v "${outside}:/x" web`, `docker run -v ${outside}:/x:ro web`, `docker run -v${outside}:/x web`, `docker run -v=${outside}:/x web`, `docker run --volume=${outside}:/x web ls`,
       `docker run -dv ${outside}:/x web`, `docker run --mount type=bind,source=${outside},target=/x web`, `docker run --mount "type=volume,src=data,dst=/x,volume-opt=o=bind,volume-opt=device=${outside}" web`,
       `docker run --device=${outside}:/dev/x web`, `docker run --cidfile ${outside}/id web`, `docker run -w /app web ls > ${outside}/a.txt`, `docker compose run -v ${outside}:/x web`,
       `docker cp web:/etc/hosts ${outside}/hosts`, `docker cp web:/etc/hosts ./hosts > ${outside}/a.txt`, 'docker run -v ..:/x web', 'docker run -v "$PWD/../..:/x" web', 'docker run -v "$(pwd)/..":/x web',
+      `kubectl cp web-0:/etc/hosts ${outside}/hosts -c app`, `kubectl cp web-0:/etc/hosts ${outside}/hosts --retries 3`, `kubectl exec -f ${outside}/pod.yaml -- ls`, `kubectl exec web-0 -- ls > ${outside}/a.txt`, `kubectl apply -f ${outside}/web.yaml`, `docker cp ./web:x ${outside}/hosts`,
       // An option that is not known: every word counts again
       `podman run --rootfs ${outside} ls`, `docker run --new-option x -w ${outside} web`,
     ]) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });

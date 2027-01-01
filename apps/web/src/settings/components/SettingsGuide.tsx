@@ -9,7 +9,8 @@ export function SettingsGuide({ guide, section }: { guide: GuideId; section?: st
       href={`${guidePath(guide)}${section ? `#${section}` : ''}`}
       target="_blank"
       rel="noreferrer noopener"
-      className="font-medium text-accent underline underline-offset-4"
+      // It stands at the end of a sentence: its room for a thumb lies above and below the line, so nothing moves for it
+      className="font-medium text-accent underline underline-offset-4 max-sm:py-3.5 pointer-coarse:py-3.5"
       data-settings-guide={guide}
     >
       {t('web.settings.connections.guideOpen')}
