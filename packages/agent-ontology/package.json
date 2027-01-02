@@ -22,6 +22,6 @@
   },
   "devDependencies": {
     "@guanmingchiu/sqlparser-ts": "0.64.0",
-    "fflate": "0.8.3"
+    "fflate": "0.8.4"
   }
 }
