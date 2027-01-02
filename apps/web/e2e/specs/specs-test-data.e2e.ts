@@ -25,6 +25,7 @@ import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { isStorage } from '../support/storage.ts'
+import { holds } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -189,9 +190,9 @@ test('made up: the press in the dialog asks the agent, once; a draft on every bo
   await expect(drawer(editor)).toContainText(en('specs.tests.data.ask.request', { what: 'Rule BR-4117, policies unpaid for 61 days' }))
   await expect(question(editor)).toHaveValue('')
   await expect(editor).toHaveURL((at) => at.search === '')
-  // the first question of a project starts its machine
-  await expect(drawer(editor).getByText('ok', { exact: true })).toBeVisible({ timeout: 120_000 })
-  expect(sends, 'it went once').toBe(1)
+  // the first question of a project starts its machine, so only where there are runner containers it is answered
+  if (runnerContainers()) await expect(drawer(editor).getByText('ok', { exact: true })).toBeVisible({ timeout: 120_000 })
+  await holds(() => sends, 1, 2_000, 'how often it went')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
 
