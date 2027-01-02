@@ -1221,6 +1221,13 @@ describe('destructiveGit (HND-07)', () => {
     'git remote set-url origin https://example.com/other.git',
     'git config remote.origin.push refs/heads/x:refs/heads/main',
     'gh repo sync --force',
+    // Behind a pipe where the program before it hands git its words.
+    'echo push | xargs git',
+    'echo push | sudo xargs git',
+    'echo push | parallel git',
+    'echo push | git {}',
+    'xargs -a words.txt git',
+    "sh -c 'echo push | xargs git'",
   ])('counts %s', (command) => {
     expect(destructiveGit(command, LINUX)).toBe(true);
   });
@@ -1236,6 +1243,12 @@ describe('destructiveGit (HND-07)', () => {
     'git switch -c nexgile/thread-1a2b3c4d/fix',
     'npm test && git add -A',
     'gh pr create --base main --head nexgile/thread-1a2b3c4d/fix --title x --body-file -',
+    // A `git` without a word behind a pipe runs nothing, and most often it is no command but the end of a pattern.
+    "ps aux | grep -E 'composer|git' | grep -v grep | head -20",
+    "cat .github/workflows/ci.yml | grep -E 'run|git'",
+    'grep -rn "svn|git" src',
+    "grep -cE 'a|git|b' notes.txt",
+    'echo push | git',
   ])('leaves %s to the reviewer', (command) => {
     expect(destructiveGit(command, LINUX)).toBe(false);
   });

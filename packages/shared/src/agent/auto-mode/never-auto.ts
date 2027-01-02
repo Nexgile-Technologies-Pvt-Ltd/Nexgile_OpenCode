@@ -727,7 +727,11 @@ class Reader {
       // `push --force`. Only the line's own program is read this way, never a
       // bare `git` scanned as another command's operand (`dnf install git`),
       // so `chain` is checked and the scans are not (finding N4).
-      if ((piped || cutBySubstitution || this.readsArgumentsFromFile(chain)) && this.dynamicGitSubcommand(chain)) {
+      // Piped straight into a `git` without a word it is not either: git reads
+      // no subcommand from its input, and prints its help. This is how the
+      // pattern of `ps aux | grep -E 'composer|git'` reads, which stopped a thread.
+      const isOnlyGit = !cutBySubstitution && chain.length === 1 && chain[0]!.key === 'git' && chain[0]!.args.length === 0;
+      if ((piped || cutBySubstitution || this.readsArgumentsFromFile(chain)) && !isOnlyGit && this.dynamicGitSubcommand(chain)) {
         found.add('destructive_git');
       }
 
