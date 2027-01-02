@@ -44,10 +44,11 @@ const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'c
 /**
  * What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. Left out are tables that the
  * program writes by itself all the time; what they are made of, such as events and runs, is looked at. So is `refused_requests`, which counts for the
- * auditor what was refused.
+ * auditor what was refused, and `answers_seen`, into which the program writes half a minute later what it has counted of the answers of business
+ * systems to the runs that the preparations have begun (packages/agent-runtime/src/gateway/answers.ts).
  */
 async function standing(): Promise<string> {
-  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds', 'refused_requests') order by 1`) as Array<{ name: string }>
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds', 'refused_requests', 'answers_seen') order by 1`) as Array<{ name: string }>
   const sums = await Promise.all(names.map(async ({ name }) => {
     // whoever reads a page was seen: that is written down once a minute, as in `sign_ins`
     const row = name === 'people' ? `(to_jsonb(t) - 'last_seen_at')::text` : 't::text'
@@ -120,7 +121,12 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
     const { path } = await ROUTE_FIXTURES[route.id]!.request(program, ROLES, mighty)
     const answer = await call(program, { id: '', headers: { cookie: mighty.headers.cookie!, origin: 'https://evil.example' } }, 'GET', path)
     const { headers } = answer
-    expect([route.id, [...headers.keys()].filter((name) => name.startsWith('access-control-'))]).toEqual([route.id, []])
+    const opened = [...headers].filter(([name]) => name.startsWith('access-control-'))
+    // the description of this API is the same for everybody, also without a cookie: an automation tool in a browser reads it. No browser gives another site an answer to somebody's cookie for "*"
+    if (route.id === 'api.describe') {
+      expect(opened).toEqual([['access-control-allow-origin', '*']])
+      expect(JSON.stringify(answer.body)).toBe(JSON.stringify((await call(program, { id: '', headers: {} }, 'GET', path)).body))
+    } else expect([route.id, opened]).toEqual([route.id, []])
     // a page or a sheet that an agent has made is shown in a frame of the Console itself, and only there: in a sandbox without scripts, forms and connections
     const frames = ['files.shown', 'conversations.sheet_shown', 'conversations.read_sheet_shown'].includes(route.id) ? /^sandbox; default-src 'none'; .*script-src 'none'; connect-src 'none'; form-action 'none'; .*frame-ancestors 'self'$/ : /frame-ancestors 'none'/
     expect([route.id, headers.get('content-security-policy')]).toEqual([route.id, expect.stringMatching(frames)])
