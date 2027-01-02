@@ -30175,6 +30175,46 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** Which rules ask people for approvals, the one that asks most first: how often people said yes and no, and how many of them were up to an amount. Of the last 90 days, when no number is given. Without tests. It names no person and no case. */
+  'approvals.asked_often': {
+    params: {
+      area: string
+    }
+    query: {
+      days?: number
+    }
+    body: undefined
+    answer: {
+      from: string
+      to: string
+      isCut: boolean
+      counted: number
+      rules: Array<{
+        package: string
+        packageTitle: string | null
+        workflow: string
+        workflowTitle: string | null
+        rule: string
+        title: string | null
+        when: string | null
+        asked: number
+        yes: number
+        no: number
+        wanted: number
+        nobody: number
+        withdrawn: number
+        waiting: number
+        amounts: Array<{
+          currency: string
+          steps: Array<{
+            upTo: string
+            decided: number
+            no: number
+          }>
+        }>
+      }>
+    }
+  }
   /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
   'runs.rows': {
     params: {
@@ -31266,6 +31306,7 @@ export interface ApiRoutes {
         isOwn: boolean
         hasSaidYes: boolean
         goesAt: string | null
+        isFarAbove: boolean
         run: string
         caseKey: string
         subject: string | null
@@ -31568,6 +31609,13 @@ export interface ApiRoutes {
       standInAskedAt: string | null
       passedOn: boolean
       handedOverBy: string | null
+      farAbove: Array<{
+        what: "amount" | "currency" | "people" | "records"
+        before: number
+        highest: string
+        half: string | null
+        since: string
+      }>
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32151,6 +32199,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32642,6 +32697,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33131,6 +33193,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -37819,6 +37888,7 @@ rechecks.look +1rechecks/* oa
 .end +3* oa
 .again +3* oa
 .file 3* bpoua
+approvals.asked_often 1* boua
 runs.rows 1runs/*
 run_files.list 1run-files
 .make +2

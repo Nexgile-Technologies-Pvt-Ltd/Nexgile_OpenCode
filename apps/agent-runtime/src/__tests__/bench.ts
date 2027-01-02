@@ -1972,8 +1972,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     else for (const { stopId } of await switches.list(area)) await switches.lift(area, stopId, reason, by)
   },
   /** What another person does in another tab: `yes` or `no` with a `reason`. */
-  async decide({ approval, person, answer, reason = null }) {
-    return await program!.runtime.approvals.decide({ areaId: 'finance', approvalId: approval, person, answer, reason })
+  async decide({ area = 'finance', approval, person, answer, reason = null }) {
+    return await program!.runtime.approvals.decide({ areaId: area, approvalId: approval, person, answer, reason })
   },
   async answerQuestion({ question, person, answer }) {
     return await program!.runtime.questions.answer({ areaId: 'finance', questionId: question, person, answer })

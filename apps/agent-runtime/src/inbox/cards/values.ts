@@ -44,6 +44,15 @@ export class CardWriter {
     return day(new Date(at)) === day(this.now) ? this.format({ timeStyle: 'short' }, new Date(at)) : this.moment(at)
   }
 
+  /** The day of a moment, where people are. */
+  dayOf(at: Date | string): string {
+    return this.format({ dateStyle: 'medium' }, new Date(at))
+  }
+
+  number(number: string): string {
+    return new Intl.NumberFormat(LOCALE[this.language]).format(Number(number))
+  }
+
   day(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }

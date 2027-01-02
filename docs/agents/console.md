@@ -510,11 +510,14 @@ The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the n
 
 An email links to `inbox/<id>`, an approval or a question.
 
+Builders, operators, auditors and administrators have a link **Which rules ask people most** below the list (`inbox/asked-often`): [approvals.md](approvals.md#a-rule-that-asks-too-often).
+
 ### An approval
 
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
+| How far it is above the ones before that got a yes, when it is: a notice that the buttons wait for, and a mark in the list | [approvals.md](approvals.md#far-above-the-ones-before) |
 | The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |

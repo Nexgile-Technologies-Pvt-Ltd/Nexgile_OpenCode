@@ -236208,6 +236208,292 @@
         "x-feature": "runs"
       }
     },
+    "/api/v1/areas/{area}/asked-often": {
+      "get": {
+        "tags": [
+          "approvals"
+        ],
+        "operationId": "approvals.asked_often",
+        "summary": "Which rules ask people for approvals, the one that asks most first: how often people said yes and no, and how many of them were up to an amount. Of the last 90 days, when no number is given. Without tests. It names no person and no case.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    },
+                    "counted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "format": "int64"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workflow": {
+                            "type": "string"
+                          },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "when": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "asked": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "yes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "no": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "wanted": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "nobody": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "withdrawn": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "waiting": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "upTo": {
+                                        "type": "string"
+                                      },
+                                      "decided": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "format": "int64"
+                                      },
+                                      "no": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "format": "int64"
+                                      }
+                                    },
+                                    "required": [
+                                      "upTo",
+                                      "decided",
+                                      "no"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "steps"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "workflow",
+                          "workflowTitle",
+                          "rule",
+                          "title",
+                          "when",
+                          "asked",
+                          "yes",
+                          "no",
+                          "wanted",
+                          "nobody",
+                          "withdrawn",
+                          "waiting",
+                          "amounts"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "isCut",
+                    "counted",
+                    "rules"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/runs/rows": {
       "get": {
         "tags": [
@@ -244178,6 +244464,9 @@
                             ],
                             "format": "date-time"
                           },
+                          "isFarAbove": {
+                            "type": "boolean"
+                          },
                           "run": {
                             "type": "string",
                             "minLength": 1,
@@ -244212,6 +244501,7 @@
                           "isOwn",
                           "hasSaidYes",
                           "goesAt",
+                          "isFarAbove",
                           "run",
                           "caseKey",
                           "subject",
@@ -246042,6 +246332,47 @@
                         "null"
                       ]
                     },
+                    "farAbove": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "amount",
+                              "currency",
+                              "people",
+                              "records"
+                            ]
+                          },
+                          "before": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "highest": {
+                            "type": "string"
+                          },
+                          "half": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "before",
+                          "highest",
+                          "half",
+                          "since"
+                        ]
+                      }
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -247238,6 +247569,7 @@
                     "standInAskedAt",
                     "passedOn",
                     "handedOverBy",
+                    "farAbove",
                     "notReached",
                     "askedAt",
                     "until",
@@ -249755,6 +250087,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -250951,6 +251324,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",
@@ -252789,6 +253163,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -253985,6 +254400,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",
@@ -255804,6 +256220,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -257000,6 +257457,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",

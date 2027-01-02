@@ -27,6 +27,34 @@ Some changes wait for a person, also where the package asks for no approval: a p
 
 For some actions the input does not say what a yes does: a letter from a template, a change of 200 records, a lead that becomes a customer. A ready connection then [asks its system first](ready-connections.md#what-the-person-sees-before-the-yes), and the page shows the finished text, the words that stand there now where it takes their place, who gets it, who is left out and why, what is there already and what it costs. The yes is for exactly this. The system is asked once more when the yes is there. When it says something else by then, because somebody changed the template or a receiver no longer wants mail, nothing is sent, and the people are asked again with what has changed. The record keeps what was shown with the decision.
 
+## Far above the ones before
+
+For weeks the refunds were of 40 euros or so, and two hundred of them got a yes. The next one is of 12,000. Whoever has said yes two hundred times does not see that by themselves, so the page says it below the amount: "Far above the ones before. Since 4 Oct 2026, people said yes to 212 like it. The highest was EUR 900.00, and half were EUR 48.00 or less." The list of the inbox has a mark for it, and the cards in a conversation and in a [chat program](#in-a-chat-program) say it too. The buttons come after that sentence.
+
+- **What is compared.** The amount, the number of people to whom something goes, and the number of records that it changes, as [the system says them](#what-would-come-of-it). An amount in a currency in which there was none before is said too.
+- **With what.** Requests of the last 90 days that got their yes: for the same rule, in the same workflow, asked of the same role. So nobody reads here what other roles are asked for. Tests are compared with tests, and no area with another one.
+- **When.** There have to be ten of them at least. It has to be above every one of them, and by half, or ten times what is in the middle. A little more than ever before is not said: what stands there every week is read by nobody.
+- **It stays as it was.** It is worked out when somebody is asked, and everybody who looks at the request later reads the same.
+- **It waits alone.** Where a package lets people decide equal small ones together (`approval.together`), such a one is never among them.
+
+It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
+
+## A rule that asks too often
+
+Somebody who is asked 400 times and says yes 400 times does not read the next one either. The page **Which rules ask people most** (`inbox/asked-often`, a link below the list of the inbox, for builders, operators, auditors and administrators) shows each rule of the last 30 or 90 days or the last year, the one that asks most first: how often people said yes and no, how often nobody answered, and when the rule asks. For rules with an amount, a table says what a limit would change:
+
+| If nobody were asked up to | People would not be asked about | Of these, somebody said no to |
+| --- | --- | --- |
+| EUR 20.00 | 210 of 412 | 0 |
+| EUR 50.00 | 380 of 412 | 0 |
+| EUR 20,000.00 | all 412 | 5 |
+
+Where nobody has said no to at least half of them up to an amount, the page says so in a sentence, and where nobody has ever said no, it asks whether a person is needed each time. It says nothing about a rule with fewer than 20 answers. Whoever owns the package then changes the condition `approval.when`, and the next release has it.
+
+**It is about rules and not about people.** The page and its route (`GET /api/v1/areas/<area>/asked-often?days=90`) name nobody who decided and no case, and they do not say how long somebody took. The Runtime counts that nowhere. Amounts stand there in round steps, never the one of a case. Tests and what takes an action back are left out, and of more than 50,000 requests the newest are counted.
+
+**Whoever presses faster than they can read hears it.** When somebody says yes to ten requests in a row, each within three seconds after its buttons stood there, the next page tells them so, once and calmly: if there is nothing to read in them, the rule asks too often. Only the open page knows it. It is not stored, not even in the browser, it is not sent, and nobody else is told. It holds nothing up: every yes counts as before.
+
 ## Who may decide
 
 The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.

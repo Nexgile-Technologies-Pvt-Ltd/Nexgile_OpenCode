@@ -11,7 +11,7 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
+  addApproval, addDecision, addQuestion, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
   lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn, untilWords } from '../stops/index.ts'
@@ -89,11 +89,15 @@ export class PostgresApprovals implements Approvals {
       const standIn = run.isTry || request.people.standInRole === null ? null : whoOf(request.people.standInRole)
       const { clock, ...until } = askedUntil(this.deps, areaId, now, request.people)
       const plan = planOf(now, { ...until, hasStandIn: standIn !== null }, timesIn(this.deps, areaId)(clock))
+      const sizes = { amount: request.amount, people: request.shows?.people ?? null, records: request.shows?.records ?? null }
+      const asks = { rule: request.askedBy, effect: request.effect, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role) }
+      // what takes an action back is as large as the action, and who tries a draft changes nothing
+      const above = run.isTry || isOver || isUndoKey(request.requestKey) ? [] : await farAbove(tx, { runId, ...asks, ...sizes, at: now })
       await addApproval(
         tx,
         {
-          ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
-          effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
+          ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, title: request.title,
+          ...asks, ...sizes, farAbove: above, request: kept, standIn,
           peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null, clock,
         },
@@ -165,7 +169,7 @@ export class PostgresApprovals implements Approvals {
       if (!mine && answer === 'yes' && row.goesAt !== null) return { kind: 'late', row }
       const wrongTime = goesAt === null ? null : timeProblem(goesAt, latestOf(request, row, now), now)
       if (wrongTime) return wrongTime
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input))
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove)
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, at: now,

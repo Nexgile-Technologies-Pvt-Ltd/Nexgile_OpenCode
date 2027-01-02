@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, ownApproval, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -349,6 +350,44 @@ test('QAL-1: what is still wrong or empty in the text is said before the approva
     await expect(dialog).toHaveCount(0)
     await expect.poll(chosen).toContain('Send the link')
   })
+})
+
+test('headings that were never on the screen are named before the approval, a press goes there, and nobody is held up', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await setUp(team, {})
+  const lines = Array.from({ length: 14 }, (_, at) => `Sentence ${at + 1} of this part says what happens to a link that is too old.`).join('\n\n')
+  await seedDocument(team, target.documents.requirements!, `# Requirements Document\n\n${Array.from({ length: 8 }, (_, at) => `## Part ${at + 1}\n\n${lines}`).join('\n\n')}\n`)
+  const { page } = team.owner
+  const dialog = page.locator('[data-settings-dialog="approve-phase"]')
+  const away = dialog.locator('[data-approve-away]')
+  const part = (at: number) => editorContent(page).getByRole('heading', { name: `Part ${at}`, exact: true })
+  const sent: string[] = []
+  page.on('request', (request) => void sent.push(`${request.url()} ${request.postData() ?? ''}`))
+  await openSpec(page, team, target.project.key, target.spec.slug)
+  await expect(part(8)).toBeAttached()
+
+  await pressStep(page, 'requirements', 'approve')
+  await expect(away).toContainText(/^[67] of 9 headings have not been on your screen since you opened this page\. That does not hold up the approval, and nobody else is told\. The first:/)
+  await expect(away.getByRole('button')).toHaveCount(3)
+  await expect(dialog.locator('[data-approve-confirm]')).toBeEnabled()
+  await expectNoSeriousViolations(page)
+  await away.getByRole('button').first().click()
+  await expect(dialog).toHaveCount(0)
+  await expect(part(3).or(part(2)).first()).toBeInViewport()
+
+  // whoever goes through the text hears nothing more about it
+  for (let at = 1; at <= 8; at++) {
+    await part(at).scrollIntoViewIfNeeded()
+    // a heading that only rushes by does not count
+    await holds(async () => await part(at).isVisible(), true, 700, `part ${at}`)
+  }
+  await pressStep(page, 'requirements', 'approve')
+  await expect(dialog.locator('[data-approve-suggestions]')).toBeVisible()
+  await expect(away).toHaveCount(0)
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('Part 8')
+  await dialog.locator('[data-approve-confirm]').click()
+  await expect(page.getByText(en('specs.approvals.said.approved', { file: en('specs.approvals.document.requirements') }))).toBeVisible()
+  expect(sent.filter((one) => one.includes('/approve')).map((one) => one.slice(one.indexOf(' ') + 1)).join()).not.toMatch(/Part|away|screen/)
 })
 
 test('AC6: on an approved document, rejecting a suggestion keeps the approval; accepting one asks first, then reopens the phase', async ({ browser, specsTeam }) => {

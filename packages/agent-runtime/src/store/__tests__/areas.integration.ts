@@ -2530,6 +2530,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findPersonOfDirectory: { call: (tx) => store.findPersonOfDirectory(tx, 'tenant/sales').then((person) => person?.roles), answer: [] },
   listPeopleFor: { call: (tx) => store.listPeopleFor(tx, { roles: ['operator'], people: [PERSON, 'sam@example.com'] }), answer: [] },
   lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false, isTry: false } },
+  farAbove: { call: (tx, ids) => store.farAbove(tx, { runId: ids.runId, rule: 'r', role: 'operator', effect: 'final', amount: { value: '9', currency: 'EUR' }, people: 9, records: 9, at: new Date('2030-01-01') }), answer: [] },
+  askedOften: { call: (tx) => store.askedOften(tx, { from: new Date(0), to: new Date('2030-01-01') }), answer: { counted: 0, rules: [] } },
   addApproval: { call: (tx, ids) => store.addApproval(tx, approvalIn(ids.runId, 'new')), answer: 'refused' },
   lockApprovalsLike: { call: (tx, ids) => store.lockApprovalsLike(tx, { runId: ids.runId, requestKey: 'refund/1', digest: 'x' }), answer: [] },
   getApproval: { call: async (tx) => [await store.getApproval(tx, 'approval'), await store.getApproval(tx, 'approval', 'wait'), await store.getApproval(tx, 'approval', 'skip')], answer: [null, null, null] },
@@ -3901,6 +3903,7 @@ describe('no function reaches a row of another area', () => {
   test('the calls above are real: in their own area the same ids are found', async () => {
     await t.store.inArea('sales', async (tx) => {
       expect((await store.getRun(tx, ids.runId))?.id).toBe(ids.runId)
+      expect((await store.askedOften(tx, { from: new Date(0), to: new Date('2030-01-01') })).rules).toMatchObject([{ package: 'refunds', rule: 'r', asked: 3, yes: 2, waiting: 1 }])
       expect([await store.isRunDeleted(tx, ids.runId), await store.isRunDeleted(tx, ids.goneId)]).toEqual([false, true])
       expect((await store.getRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
       expect((await store.holdRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
@@ -4274,6 +4277,7 @@ const READS_MANY: Record<string, string> = {
   findCaseWithKey: 'a program meets a key for the first time, once',
   takeCaseKeys: 'an administrator has everything encrypted anew, page by page',
   hurryNotices: 'the emails of the last days, once at the start of a program',
+  askedOften: 'counts what every rule has asked in the last weeks, when somebody opens that page',
   listInbox: 'puts everything that is open for a person in its order',
   countInbox: 'as listInbox',
   listOpenAsked: 'looks at everything that is open, once after somebody got a role or lost one',

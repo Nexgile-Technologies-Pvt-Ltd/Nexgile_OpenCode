@@ -338,6 +338,7 @@ rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
 rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
 rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
 rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+approvals.asked_often GET /api/v1/areas/{area}/asked-often
 runs.rows GET /api/v1/areas/{area}/runs/rows
 run_files.list GET /api/v1/areas/{area}/run-files
 run_files.make POST /api/v1/areas/{area}/run-files

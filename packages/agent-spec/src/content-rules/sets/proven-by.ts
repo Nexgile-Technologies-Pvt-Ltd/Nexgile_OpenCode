@@ -9,6 +9,7 @@ export const PROVEN_BY = {
   judgesAGroup: { file: 'apps/agent-runtime/src/__tests__/judges-a-group.integration.ts', name: 'reaches the person, and the record has a note about it, without its words' },
   groups: { file: 'packages/agent-spec/src/fairness/__tests__/compare.test.ts', name: 'an agent that treats two groups differently is found, and one that does not is not blamed' },
   approvals: { file: `${RUNTIME}/people/__tests__/approvals.integration.ts`, name: 'asked, given and used; the run is told, and every step is in the record' },
+  unusual: { file: `${RUNTIME}/people/__tests__/far-above.integration.ts`, name: 'an amount far above all that got their yes before says so, with the highest, the one in the middle and the day of the first' },
   stops: { file: `${RUNTIME}/stops/__tests__/stored-stops.integration.ts`, name: 'stands in the record of its area with who and why, and so does its end; one of the Runtime in every open area' },
   record: { file: `${RUNTIME}/record/__tests__/check.integration.ts`, name: 'passes for a record that nobody touched, before and after a list, and says how much no list covers' },
   forged: { file: `${RUNTIME}/record/__tests__/check.integration.ts`, name: 'find what the chain alone cannot: a run that was written again with right digests' },
