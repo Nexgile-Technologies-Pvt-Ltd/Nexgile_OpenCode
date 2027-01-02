@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test'
 declare global { interface Window { __heard?: string[] } }
 
 /** Before the first page is opened. */
-export const listen = (page: Page): Promise<void> => page.addInitScript(() => {
+export const listen = (page: Page): Promise<unknown> => page.addInitScript(() => {
   const heard: string[] = window.__heard = []
   const words = (of: Element | null) => (of?.textContent ?? '').replace(/\s+/g, ' ').trim()
   const last = new WeakMap<Element, string>()

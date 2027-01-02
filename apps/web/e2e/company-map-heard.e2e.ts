@@ -2,10 +2,11 @@
  * PRV-6 (#2481): the company map for somebody who does not see the page, on the local stack: what is said after a press, what has the focus then, and how each page is called.
  * With a real screen reader the map is tested in `by-ear/map.e2e.ts`.
  */
+import type { Page } from '@playwright/test'
 import { after, answersWith, askable, asked, call, counted, ended, inCountry, line, openAsk, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { begin, entriesPath, openEntries, ORDER, saveDraft, sendDrafts } from './support/company-map.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
-import { expect, type Page, test } from './support/fixtures.ts'
+import { expect, test } from './support/fixtures.ts'
 import { forget, heard, listen } from './support/heard.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { en } from './support/session-checks.ts'
