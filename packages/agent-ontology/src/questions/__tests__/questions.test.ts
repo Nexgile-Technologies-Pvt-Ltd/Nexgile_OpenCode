@@ -171,16 +171,43 @@ describe('the clock of the company', () => {
     const shifts = shiftsOf({ from: 'UTC', to: 'Europe/London' }, '2027-03-31')
     const all = summersOf(shifts)
     expect([shifts.length > 230, all.length < 20]).toEqual([true, true])
-    const [ahead, newest, winter, allSummer] = all as [(typeof all)[0], Extract<(typeof all)[0], { years: unknown }>, (typeof all)[0], (typeof all)[0]]
+    const [ahead, newest, winter, allSummer] = all as [(typeof all)[0], Extract<(typeof all)[0], { others: unknown }>, (typeof all)[0], (typeof all)[0]]
     expect(ahead).toBe(shifts[0]!)
-    expect({ ...newest, years: [newest.years[0], newest.years.at(-1)] }).toEqual({
-      since: '1972-01-01 00:00:00', minutes: 0, other: 60, years: [{ year: 2036, spans: [[minuteInYear(3, 30, 1, 0), minuteInYear(10, 26, 0, 59)]] }, { year: 1972, spans: [[minuteInYear(3, 19, 2, 0), minuteInYear(10, 29, 1, 59)]] }],
+    expect({ ...newest, others: newest.others.map(({ minutes, years }) => ({ minutes, years: [years[0], years.at(-1)] })) }).toEqual({
+      since: '1972-01-01 00:00:00', minutes: 0, others: [{ minutes: 60, years: [{ year: 2036, spans: [[minuteInYear(3, 30, 1, 0), minuteInYear(10, 26, 0, 59)]] }, { year: 1972, spans: [[minuteInYear(3, 19, 2, 0), minuteInYear(10, 29, 1, 59)]] }] }],
     })
     // from February 1968 to October 1971 it was summer there
     expect([winter, allSummer]).toEqual([{ since: '1971-10-31 02:00:00', minutes: 0 }, { since: '1968-02-18 02:00:00', minutes: 60 }])
     // the winter of the south lies in the middle of the year, and two clocks can differ in two parts of it
-    expect(summersOf(shiftsOf({ from: 'UTC', to: 'Australia/Sydney' }, '2027-03-31'))[1]).toMatchObject({ minutes: 660, other: 600 })
-    expect(summersOf(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31')).slice(1).find((one) => 'years' in one)).toMatchObject({ minutes: 360, other: 300, years: expect.arrayContaining([{ year: 2026, spans: [expect.anything(), expect.anything()] }]) })
+    expect(summersOf(shiftsOf({ from: 'UTC', to: 'Australia/Sydney' }, '2027-03-31'))[1]).toMatchObject({ minutes: 660, others: [{ minutes: 600 }] })
+  })
+  test('two clocks that are not changed on the same days have years of one rule too', () => {
+    const newest = (from: string, to: string) => {
+      const one = summersOf(shiftsOf({ from, to }, '2027-03-31'))[1]!
+      if (!('others' in one)) throw new Error('a change that stands alone')
+      return { since: one.since, minutes: one.minutes, others: one.others.map(({ minutes, years }) => [minutes, years.length, years.find(({ year }) => year === 2026)?.spans.length ?? 0]) }
+    }
+    expect(newest('America/New_York', 'Europe/Berlin')).toEqual({ since: '1946-01-01 00:00:00', minutes: 360, others: [[420, 31, 0], [300, 87, 2]] })
+    expect(newest('Europe/Berlin', 'Australia/Sydney')).toEqual({ since: '1972-01-01 00:00:00', minutes: 600, others: [[540, 65, 2], [480, 57, 1]] })
+  })
+  test('put together, the changes say the same of every time', () => {
+    const at = (all: ReturnType<typeof summersOf>, time: string): number => {
+      const one = all.find(({ since }) => since === null || time >= since)!
+      const [year, month, date, hour, minute] = time.split(/\D/).map(Number) as [number, number, number, number, number]
+      const inYear = minuteInYear(month, date, hour, minute)
+      if ('others' in one) return one.others.find(({ years }) => years.some((each) => each.year === year && each.spans.some(([from, to]) => inYear >= from && inYear <= to)))?.minutes ?? one.minutes
+      return one.months ? one.months[month - 1]! : one.minutes
+    }
+    const later = (time: string, minutes: number) => new Date(Date.parse(`${time.replace(' ', 'T')}Z`) + minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ')
+    const zones = ['UTC', 'America/New_York', 'Europe/Berlin', 'Australia/Sydney', 'Europe/London', 'Europe/Lisbon', 'Australia/Lord_Howe', 'America/St_Johns', 'Asia/Kolkata']
+    for (const from of zones) for (const to of zones) {
+      if (from === to) continue
+      const shifts = shiftsOf({ from, to }, '2027-03-31')
+      const all = summersOf(shifts)
+      // a minute before each change, at it, and an hour later; and each time 50 days later, where nothing happens
+      const times = shifts.flatMap(({ since }) => (since?.endsWith(':00') ? [-61, -1, 0, 1, 59, 60, 72_000].map((minutes) => later(since, minutes)) : []))
+      expect([from, to, times.filter((time) => at(all, time) !== at(shifts, time))]).toEqual([from, to, []])
+    }
   })
   test('a midnight that somebody kept as a moment stays on its day, whenever and wherever it was', () => {
     // each of these clocks has a history of its own: two summers in one year, a war, a day that was left out, parts of a minute, a summer that goes by the moon
@@ -192,7 +219,7 @@ describe('the clock of the company', () => {
         const [year, month, date, hour, minute] = begin.split(/\D/).map(Number) as [number, number, number, number, number]
         const one = all.find(({ since }) => since === null || begin >= since)!
         const at = minuteInYear(month, date, hour, minute)
-        const minutes = 'years' in one ? (one.years.find((each) => each.year === year)?.spans.some(([from, to]) => at >= from && at <= to) ? one.other : one.minutes) : one.months ? one.months[month - 1]! : one.minutes
+        const minutes = 'others' in one ? (one.others.find(({ years }) => years.find((each) => each.year === year)?.spans.some(([from, to]) => at >= from && at <= to))?.minutes ?? one.minutes) : one.months ? one.months[month - 1]! : one.minutes
         const there = new Date(Date.parse(`${begin.replace(' ', 'T')}Z`) + minutes * 60_000).toISOString().slice(0, 16).replace('T', ' ')
         // and until ten years from now it is midnight there, but where a clock went forward at midnight
         if (there.slice(0, 10) !== writeDay(day) || (year < 2036 && !/ 0[01]:0[01]$/.test(there))) throw new Error(`${zone}: ${writeDay(day)} began at ${begin}, and that is ${there}`)

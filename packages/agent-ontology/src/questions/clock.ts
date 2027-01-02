@@ -165,15 +165,16 @@ function byMonths(shifts: readonly Shift[], year: number): Shift[] {
   return [{ since, minutes: months[0]!, months }, ...counted]
 }
 
-/** Years in which a clock is put forward and back again, all of them from the same difference to the same other one. */
+/** Years in which a clock is put forward and back again, all of them with the same difference on the first day of January and on the last one of December. */
 export interface Summers {
   since: string | null
   /** In each of them on the first day of January. */
   minutes: number
-  /** Between the two changes: in the north in summer, and in the south in winter. */
-  other: number
-  /** The newest one first. `spans`: from the first minute of the other difference to its last one, as `minuteInYear` writes them. */
-  years: Array<{ year: number; spans: Array<readonly [from: number, to: number]> }>
+  /**
+   * Each other difference, with the years that have it, the newest one first: of one clock in the north the one in summer, and in the south the one in winter. Two clocks that are not changed on
+   * the same days have two or three of them in a year. `spans`: from the first minute of the other difference to its last one, as `minuteInYear` writes them.
+   */
+  others: Array<{ minutes: number; years: Array<{ year: number; spans: Array<readonly [from: number, to: number]> }> }>
 }
 /** 25 October, 01:30 is 10250130. */
 export const minuteInYear = (month: number, day: number, hour: number, minute: number): number => ((month * 100 + day) * 100 + hour) * 100 + minute
@@ -186,16 +187,27 @@ export function summersOf(shifts: readonly Shift[]): Array<Shift | Summers> {
   const all: Array<Shift | Summers> = []
   const byYear = Map.groupBy(shifts.filter(({ since, months }) => since !== null && !months).reverse(), ({ since }) => Number(since!.slice(0, 4)))
   const oldest = shifts.at(-1)!
+  const changesOf = new Map<Shift | Summers, Shift[]>()
   all.push(oldest)
   let minutes = oldest.minutes
   for (const [year, changes] of byYear) {
-    const other = changes[0]!.minutes
-    const isRegular = changes.length % 2 === 0 && changes.every((change, at) => change.minutes === (at % 2 === 0 ? other : minutes))
-    if (!isRegular) { all.push(...changes); minutes = changes.at(-1)!.minutes; continue }
-    const spans = changes.flatMap(({ since }, at) => (at % 2 === 0 ? [[inYear(since!), inYear(minuteBefore(changes[at + 1]!.since!))] as const] : []))
-    const last = all.at(-1)!
-    if ('years' in last && last.minutes === minutes && last.other === other) last.years.unshift({ year, spans })
-    else all.push({ since: `${year}-01-01 00:00:00`, minutes, other, years: [{ year, spans }] })
+    if (changes.at(-1)!.minutes !== minutes) { all.push(...changes); minutes = changes.at(-1)!.minutes; continue }
+    let last = all.at(-1)!
+    if (!('others' in last) || last.minutes !== minutes) {
+      all.push((last = { since: `${year}-01-01 00:00:00`, minutes, others: [] }))
+      changesOf.set(last, [])
+    }
+    changesOf.get(last)!.unshift(...[...changes].reverse())
+    const spans = changes.slice(0, -1).map((change, at) => ({ minutes: change.minutes, span: [inYear(change.since!), inYear(minuteBefore(changes[at + 1]!.since!))] as const }))
+    for (const [other, those] of Map.groupBy(spans.filter((one) => one.minutes !== minutes), (one) => one.minutes)) {
+      const all = last.others.find((one) => one.minutes === other) ?? { minutes: other, years: [] }
+      if (all.years.length === 0) last.others.push(all)
+      all.years.unshift({ year, spans: those.map(({ span }) => span) })
+    }
   }
-  return [...shifts.filter(({ months }) => months), ...all.reverse()]
+  // a few years are shorter as they are
+  const short = all.reverse().flatMap((one) => ('others' in one && changesOf.get(one)!.length < WORTH * conditionsOf(one) ? changesOf.get(one)! : [one]))
+  return [...shifts.filter(({ months }) => months), ...short]
 }
+const WORTH = 8
+const conditionsOf = ({ others }: Summers): number => others.reduce((all, { years }) => all + Math.max(...years.map(({ spans }) => spans.length)), 0)
