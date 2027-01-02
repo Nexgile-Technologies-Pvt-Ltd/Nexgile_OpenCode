@@ -31,7 +31,7 @@ import { textArray } from '../specs/work-items/rules.ts'
 import { addComment } from '../specs/work-items/service.ts'
 import type { HandoffEnv } from './service.ts'
 import { secondsUntil } from './steps-shown.ts'
-import { isFinal, isUuid, readRun, runActor, stepsOfRound, tryOfRound, type RunRow, type StepModel, type StepRow } from './store.ts'
+import { closedToRuns, isFinal, isUuid, readRun, runActor, stepsOfRound, tryOfRound, type RunRow, type StepModel, type StepRow } from './store.ts'
 
 export type RunStepsInput = z.infer<typeof WorkItemThreadStepsData>
 export type RunStepsResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate' | 'no_steps'
@@ -130,7 +130,7 @@ const reasonOf = (code: string | undefined): CloudRunStepReason | null => ((CLOU
 async function postPlan(env: HandoffEnv, tx: OrgTx, run: RunRow, plan: string): Promise<boolean> {
   const actor = runActor(run)
   const text = plan.trim()
-  if (!actor || !run.workItemId || !text) return false
+  if (!actor || !run.workItemId || !text || (await closedToRuns(tx, run.projectId))) return false
   try {
     await addComment(tx, env.work, actor, run.workItemId, { body: `**Plan of the cloud run**\n\n${workItemSyncText(text, CLOUD_RUN_STEP_LIMITS.planChars)}` })
     return true

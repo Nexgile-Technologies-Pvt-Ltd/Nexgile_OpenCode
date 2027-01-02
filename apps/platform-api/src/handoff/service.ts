@@ -57,7 +57,7 @@ import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runs
 import { wordOf } from './models.ts'
 import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
-import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
+import { activeRunOfItem, closedToRuns, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
 import { repositoryArchived } from './workspaces.ts'
 import { requireBudget } from '../modules/usage/budget-gate.ts'
 
@@ -635,7 +635,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
     tx,
   )
   const actor = runActor(row)
-  if (f.commentOnItem && actor && row.workItemId) {
+  if (f.commentOnItem && actor && row.workItemId && !(await closedToRuns(tx, row.projectId))) {
     const why = (row.errorCode && NOT_STARTED_WORDS[row.errorCode]) || message || 'the runner refused it'
     const what = f.status === 'refused' ? 'was refused' : row.startedAt ? 'failed' : 'did not start'
     const body = runText(`The cloud run ${what}: ${why}${/[.!?]$/.test(why) ? '' : '.'}`) as string

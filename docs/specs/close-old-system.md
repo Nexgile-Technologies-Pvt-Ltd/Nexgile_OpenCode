@@ -80,7 +80,7 @@ From then on
 - **its [automations](automations.md#limits-and-switches) rest**: none starts, and what one was doing is canceled within a minute, as nobody could turn
   them off there. They go on when the system is opened again;
 - **its agents stop**: one that is at work ends within seconds and writes nothing more, one that waits for its turn does not begin, and work that goes
-  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too, and what the agent did so far stays on its branch.
+  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too: what the agent did so far stays on its branch, and its work item stays as it was.
   The same is so for an agent that [got its work from a ticket](../cloud/agents-in-tickets.md): it says in the ticket why it stopped, and after that it writes nothing there.
   An agent that [runs test cases](tests.md#running-cases-with-the-agent) or goes through a [lost program](lost-programs.md) stops within seconds as well: what it recorded stays, and no picture comes afterwards.
   What they wrote before stays, and what an agent is asked in [Ask the agent](ask-the-agent.md) about the project is answered as before. An answer that
