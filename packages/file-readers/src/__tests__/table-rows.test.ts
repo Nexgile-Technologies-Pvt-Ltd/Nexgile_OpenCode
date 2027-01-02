@@ -31,6 +31,12 @@ describe('a cell', () => {
     // hidden by its format, and there all the same
     expect(one(formatted(12, 0), { formats: [';;;'] })).toEqual({ kind: 'number', shown: '12', exact: '12' })
   })
+  test('that a library wrote for a formula is none', () => {
+    expect(one(formula('A1*2', 0), { calculates: 'library' })).toEqual({ kind: 'not_calculated' })
+    expect(one(formula('A1*2', 7), { calculates: 'library' })).toMatchObject({ kind: 'number', exact: '7' })
+    expect(one(0, { calculates: 'library' })).toMatchObject({ kind: 'number', exact: '0' })
+    expect(one(formula('A1*2', 0), { calculates: 'excel' })).toMatchObject({ kind: 'number', exact: '0' })
+  })
   test('of a day has the day, whatever its format shows of it, counted from 1900 or from 1904', () => {
     const at = (value: number, format: string, since1904 = false) => one(formatted(value, 0), { formats: [format], since1904 })
     expect(at(46_391, 'dd.mm.yyyy')).toEqual({ kind: 'number', shown: '2027-01-04', exact: '46391', day: '2027-01-04', time: '00:00:00' })

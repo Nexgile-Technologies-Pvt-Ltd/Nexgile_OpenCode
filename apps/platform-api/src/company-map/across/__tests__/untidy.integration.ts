@@ -50,7 +50,13 @@ afterAll(async () => { await a?.close() }, 60_000)
 /** `120.50` and `120.5` are one number. */
 const plain = (value: unknown): string | null => (value === null || value === undefined ? null : /^-?\d+\.\d+$/.test(String(value)) ? String(value).replace(/\.?0+$/, '') : String(value))
 const shopSays = async (sql: string): Promise<Array<Array<string | null>>> => (await a.crmShop.admin.query({ text: sql, rowMode: 'array' })).rows.map((row: unknown[]) => row.map(plain))
+/** The orders here end in April, their last "until" is in August, and an answer over their days says so. These tests are about the other notes (that one: until.integration.ts). */
+const isOfEnd = (note: string): boolean => /^The newest "(?:made_\w+|until)" of the rows of "Order" is 2026-0[48]-\d\d[ ,]/.test(note)
 async function answerTo(question: string): Promise<{ rows: Array<Array<string | null>>; notes: string[] }> {
+  const { notes, rows } = await allOf(question)
+  return { rows, notes: notes.filter((note) => !isOfEnd(note)) }
+}
+async function allOf(question: string): Promise<{ rows: Array<Array<string | null>>; notes: string[] }> {
   const { question: asked, answer } = await a.ask(question)
   if (!answer) throw new Error(`${question}\n${asked.message}`)
   return { rows: answer.rows.map((row) => row.map(plain)), notes: answer.notes }
@@ -66,7 +72,7 @@ describe('the list of the tables', () => {
   test('a type that the company made is what the type below it holds, and its name stays where it holds words of its own', async () => {
     const types = new Map(((await tableOf('crm', 'order')).columns as Row[]).map(({ name, type }) => [name, type]))
     expect([types.get('net'), types.get('state'), types.get('Order No')]).toEqual(['numeric(12,2)', 'character varying(20)', 'character(10)'])
-    expect(types.get('kind')).toBe('grown.order_kind')
+    expect(types.get('kind')).toBe(`enum('web', 'shop', 'It''s a gift')`)
     expect(types.get('mail')).toMatch(/^(?:public\.)?citext$/)
   })
 })
@@ -142,6 +148,8 @@ describe('times without a zone', () => {
   test('are taken as UTC as long as nobody said more, and the answer says so', async () => {
     const answer = await answerTo(MADE)
     expect(answer).toEqual({ rows: await byClock(`(made_at at time zone 'UTC' at time zone 'Europe/Berlin')`), notes: [NOTE] })
+    // both stand there: up to when the orders go, and by which clock
+    expect((await allOf(MADE)).notes).toEqual([expect.stringMatching(/^The newest "made_at" of the rows of "Order" is 2026-04-0\d /), NOTE])
     expect((await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).notes).toEqual([NOTE])
     // over two sources, and where its minutes are held against a time that has a zone
     expect((await answerTo(`select carrier, count(*) from "order" where made_at < '2026-04-01' group by carrier`)).notes).toEqual([NOTE])
@@ -157,7 +165,10 @@ describe('times without a zone', () => {
     const tables = await tableOf('crm', 'order')
     const after = await zone('Europe/Berlin')
     expect([after.state, after.settings?.time_zone, after.version]).toEqual(['ready', 'Europe/Berlin', before.version + 1])
-    expect(await tableOf('crm', 'order')).toEqual(tables)
+    // only what said that nobody had named a clock is gone
+    const { unsaidClock, ...known } = tables
+    expect(unsaidClock).toEqual(['made_at'])
+    expect(await tableOf('crm', 'order')).toEqual(known)
     // the clock of the database is that of the company, so a month is what the database calls one
     expect(await answerTo(MADE)).toEqual({ rows: await byClock('made_at'), notes: [] })
     expect(await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).toEqual({ rows: await shopSays(`select count(*) from grown."order" where made_at >= '2026-04-01'`), notes: [] })

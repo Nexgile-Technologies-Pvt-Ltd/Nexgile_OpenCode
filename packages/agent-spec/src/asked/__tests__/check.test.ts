@@ -463,6 +463,12 @@ describe('tables together', () => {
   })
 })
 
+test('a column that is held against itself says nothing about any row, and is refused with what to write', () => {
+  const ask = (where: string): string[] => said(`select count(*) from order where ${where}`)
+  for (const wrong of ['order_day = order_day', 'net_amount >= order.net_amount', 'days_between(order_day, order_day) <= 14']) expect([wrong, ask(wrong)]).toEqual([wrong, [expect.stringContaining('is held against itself, which says nothing about any row. Write the other column that is meant.')]])
+  for (const right of ['days_between(order_day, today()) <= 14', 'net_amount > 5', "order_day = '2026-12-31'"]) expect([right, ask(right)]).toEqual([right, []])
+})
+
 describe('groups and order', () => {
   test('every column without a function is grouped by, by its name, its place or itself', () => {
     const question = asked("select date_trunc('month', order_day) as month, region, turnover from order group by month, 2 order by 3 desc, month limit 5")

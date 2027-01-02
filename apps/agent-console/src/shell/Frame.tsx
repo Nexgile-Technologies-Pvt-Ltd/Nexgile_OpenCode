@@ -6,6 +6,7 @@ import { hasWork, isInNavigation, PAGE_GROUPS, type PageGroup, PAGES, type AreaO
 import { areaPath, workPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
+import { TestMark } from '../ui/ForTests.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
@@ -117,6 +118,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
           {PRODUCT}
         </Link>
         {me.areas.length > 0 && (me.areas.length === 1 && area ? <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p> : <AreaChoice areas={me.areas} area={area} pathOf={({ id }) => areaPath(id, ...(page ? [page] : []))} />)}
+        <TestMark area={area} />
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span title={me.name} className="min-w-0 truncate text-label text-secondary">{me.name}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}

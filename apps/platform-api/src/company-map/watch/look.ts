@@ -65,11 +65,12 @@ export async function isCutAt(tx: OrgTx, way: SourceWay): Promise<boolean> {
   return row?.isCut ?? false
 }
 
+const asItIs = ({ name, type, named }: SourceTable['columns'][number]): SourceTable['columns'][number] => ({ name, type, ...(named !== undefined && { named }) })
 async function listOf(tx: OrgTx, way: SourceWay): Promise<{ tables: SourceTable[]; isCut: boolean }> {
   const isCut = await isCutAt(tx, way)
-  if (way.kind === 'runtime') return { tables: (await toldTables(tx, way, null)).map(({ schema, name, kind, columns }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })) })), isCut }
+  if (way.kind === 'runtime') return { tables: (await toldTables(tx, way, null)).map(({ schema, name, kind, columns }) => ({ schema, name, kind, columns: columns.map(asItIs) })), isCut }
   const tables = await allTables(tx, way.connectionId!)
-  return { tables: tables.map(({ schema, name, kind, columns, others }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })), ...(others.length > 0 && { others: [...others] }) })), isCut }
+  return { tables: tables.map(({ schema, name, kind, columns, others }) => ({ schema, name, kind, columns: columns.map(asItIs), ...(others.length > 0 && { others: [...others] }) })), isCut }
 }
 
 const digestOfText = (text: string): string => createHash('sha256').update(text).digest('base64url')

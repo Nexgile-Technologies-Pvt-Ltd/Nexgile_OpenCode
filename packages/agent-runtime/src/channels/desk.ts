@@ -15,6 +15,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { nameOfSign, withoutStrange } from '@nexgile/agent-spec/signs'
 import { pause } from '../clock/index.ts'
+import { areaInWords, isForTests, testSentence } from '../for-tests/index.ts'
 import { inboxLink } from '../people/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
@@ -419,7 +420,7 @@ export class ChannelDesk {
         if (place === null) continue
         const language = person.language ?? 'en'
         const day = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: area.timeZone, dateStyle: 'long' })
-        const text = say(language, 'roles_end', { area: area.name, seen: day.format(seenAt), days: String(days), until: day.format(Math.max(until.getTime(), now)) })
+        const text = say(language, 'roles_end', { area: areaInWords(area.name, isForTests(area), language), seen: day.format(seenAt), days: String(days), until: day.format(Math.max(until.getTime(), now)) })
         await this.write(areaId, (tx) => this.out(tx, areaId, { kind, channelPersonId: id }, key, place, { text, buttons: [{ label: say(language, 'sign_in_button'), link: inboxLink(this.deps.address, areaId) }] }, true), 'channels.roles_end')
       } catch (error) {
         this.deps.log.warn('channels.roles_end_not_told', { area: areaId, channel: kind, error: nameOf(error) })
@@ -565,7 +566,7 @@ export class ChannelDesk {
     const { person, area } = await store.inArea(areaId, async (tx) => ({ person: await personOfChannel(tx, row.kind, event.person.id), area: (await getArea(tx))! }), 'channels.who')
     const all = hasRole(person) ? await talks.agents(areaId, person) : []
     const agents = of.agents.flatMap((id) => all.find((agent) => agent.id === id)?.title ?? [])
-    const { place, message } = this.words({ event, of }, agents.length > 0 ? 'added_known' : 'added', { area: area.name, agents: agents.join(', ') })
+    const { place, message } = this.words({ event, of }, agents.length > 0 ? 'added_known' : 'added', { area: areaInWords(area.name, isForTests(area), event.language), agents: agents.join(', ') })
     await this.write(areaId, async (tx) => {
       if (await endChannelEvent(tx, row.id, { result: 'added', at: clock.now() })) await this.out(tx, areaId, { kind: row.kind, channelPersonId: null }, `added:${sha256(place).slice(0, 32)}`, place, message)
     }, 'channels.added')
@@ -588,7 +589,7 @@ export class ChannelDesk {
     const [all, waiting] = isHere ? [await talks.agents(areaId, person), await waitsFor?.(areaId, person, MOST_ON_PAGE)] : [[], undefined]
     const time = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: area.timeZone, dateStyle: 'medium', timeStyle: 'short' })
     await channel.showHome?.(outside.outsideId, {
-      language, text: say(language, isHere ? 'home_ask' : outside.personId === null ? 'home_who' : 'home_no_role'),
+      language, text: [...testSentence(isForTests(area), language), say(language, isHere ? 'home_ask' : outside.personId === null ? 'home_who' : 'home_no_role')].join(' '),
       agents: agents.flatMap((id) => all.find((one) => one.id === id) ?? []).map(({ title, description = null }) => ({ title, description })),
       waiting: waiting ? { ...waiting, entries: waiting.entries.map(({ until, ...entry }) => ({ ...entry, until: time.format(until) })) } : null,
       buttons: outside.personId === null ? [{ label: say(language, 'sign_in_button'), choice: SIGN_IN }] : [],
@@ -1010,7 +1011,7 @@ export class ChannelDesk {
     const place = row.privatePlace ?? (await of.channel.openPrivate(row.outsideId))
     await this.write(areaId, async (tx) => {
       const area = (await getArea(tx))!
-      await this.out(tx, areaId, { kind, channelPersonId: row.id }, `test:${Bun.randomUUIDv7()}`, place, { text: say(language, 'test', { area: area.name, person: person.name }) }, true)
+      await this.out(tx, areaId, { kind, channelPersonId: row.id }, `test:${Bun.randomUUIDv7()}`, place, { text: say(language, 'test', { area: areaInWords(area.name, isForTests(area), language), person: person.name }) }, true)
     }, 'channels.test')
     return 'sent'
   }

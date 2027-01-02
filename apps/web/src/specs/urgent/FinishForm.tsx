@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { URGENT_FIX_LIMITS, type CloseUrgentFixBody, type TestCaseSummary, type UrgentFix } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { FoundMore } from '../components/FoundMore'
 import { ShellLink } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -46,7 +47,7 @@ export interface FinishViewProps {
   fix: UrgentFix
   values: FinishValues
   /** The project's test cases that match; null: Tests are off here. */
-  cases: { q: string; items: readonly TestCaseSummary[]; status: 'loading' | 'ready' | 'error' } | null
+  cases: { q: string; items: readonly TestCaseSummary[]; isMore?: boolean; status: 'loading' | 'ready' | 'error' } | null
   busy: boolean
   onChange(change: Partial<FinishValues>): void
   onSearch(q: string): void
@@ -113,6 +114,7 @@ export function FinishView({ orgSlug, projectKey, fix, values, cases, busy, onCh
                 ) : (
                   <p className="text-foreground/70" role="status">{t(cases.status === 'loading' ? 'specs.urgentFixes.finish.casesLoading' : cases.status === 'error' ? 'specs.urgentFixes.finish.casesFailed' : cases.q.trim() ? 'specs.urgentFixes.finish.casesNoMatch' : 'specs.urgentFixes.finish.casesNone')}</p>
                 )}
+                <FoundMore count={cases.isMore && cases.status === 'ready' ? cases.items.length : null} />
               </div>
             )}
             {choice('none', t('specs.urgentFixes.finish.noTest'))}
@@ -137,7 +139,7 @@ export function FinishView({ orgSlug, projectKey, fix, values, cases, busy, onCh
 export function FinishForm({ client, orgId, projectId, testsOn, onFinish, ...props }: Omit<FinishViewProps, 'values' | 'cases' | 'onChange' | 'onSearch' | 'onFinish'> & { client: SpecsClient; orgId: string; projectId: string; testsOn: boolean; onFinish(body: CloseUrgentFixBody): void }) {
   const [values, setValues] = useState<FinishValues>(EMPTY_FINISH)
   const [q, setQ] = useState('')
-  const [cases, setCases] = useState<{ items: readonly TestCaseSummary[]; status: 'loading' | 'ready' | 'error' }>({ items: [], status: 'loading' })
+  const [cases, setCases] = useState<{ items: readonly TestCaseSummary[]; isMore: boolean; status: 'loading' | 'ready' | 'error' }>({ items: [], isMore: false, status: 'loading' })
   const searching = testsOn && values.test === 'case'
   useEffect(() => {
     if (!searching) return
@@ -145,8 +147,8 @@ export function FinishForm({ client, orgId, projectId, testsOn, onFinish, ...pro
     const words = q.trim()
     const timer = setTimeout(() => {
       client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: SHOWN, groupBy: 'none', ...(words ? { q: words } : {}) } }).then(
-        page => live && setCases({ items: page.items, status: 'ready' }),
-        () => live && setCases({ items: [], status: 'error' }),
+        page => live && setCases({ items: page.items, isMore: page.nextCursor !== null, status: 'ready' }),
+        () => live && setCases({ items: [], isMore: false, status: 'error' }),
       )
     }, words ? SEARCH_SETTLE_MS : 0)
     return () => {

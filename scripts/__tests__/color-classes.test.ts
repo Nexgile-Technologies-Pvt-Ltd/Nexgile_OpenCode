@@ -92,6 +92,23 @@ describe('the line of the focus', () => {
     expect(gone).toEqual([])
   })
 
+  it('is more than an edge that takes another colour: one pixel in another colour says nothing to whoever sees no colours', async () => {
+    // a card that is pressed as a whole may turn its edge too: the link on it has the line
+    const isOnlyAnEdge = (classes: string) => /(?<![\w-])focus(?:-visible|-within)?:border-(?:focus|accent|ring|foreground|border)(?![\w-])/.test(classes) && !/(?<![\w-])(?:focus|has-)[^\s]*:(?:ring|inset-ring|outline)(?:-\d|-\[\d|(?![\w-]))/.test(classes) && !/hover:(?:border-accent|bg-accent-tint)/.test(classes)
+    expect(['outline-none focus:border-focus', 'focus-within:border-focus', 'focus:border-focus focus-visible:outline-2', 'focus-within:border-focus hover:border-accent', 'focus:border-focus focus:outline-none', 'focus-visible:outline-2', 'focus-within:border-focus has-[textarea:focus-visible]:outline-2'].map(isOnlyAnEdge)).toEqual([true, true, false, false, true, false, false])
+    const pale: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(root, folder) })) {
+        // the box of a message says its line in the next string; the playground is a page for whoever builds the app
+        if (/__tests__|\/playground\/|composer-styles\.ts$/.test(file)) continue
+        const text = await Bun.file(join(root, folder, file)).text()
+        if (!/focus[a-z-]*:border-/.test(text)) continue
+        for (const [classes] of text.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) if (isOnlyAnEdge(classes)) pale.push(`${folder}/${file}: ${classes.slice(0, 120)}`)
+      }
+    }
+    expect(pale).toEqual([])
+  })
+
   it('does not take the colour of a filled button either: it is made for the words on it, and has less than 3 to 1 on a dark page in six of the themes', async () => {
     expect(focusLines('.a { &:focus-visible { outline: 2px solid var(--x); } &:not(:focus-visible) { box-shadow: none; } } .b:focus { color: red; border-color: blue }')).toEqual(['outline: 2px solid var(--x)', 'border-color: blue'])
     const pale: string[] = []

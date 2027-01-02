@@ -6,6 +6,7 @@
  * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
+import { isForTests } from '../../for-tests/index.ts'
 import {
   addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
@@ -22,6 +23,7 @@ import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
 import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
+import { replyFor, replyToOf } from './reply.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -125,10 +127,11 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
 
   const ids = taken.notices.map(({ id }) => id)
   const { lines, design } = await withOwnWords(deps, areaId, taken.lines)
-  const inMail = { area: taken.area, lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
+  const { name, timeZone } = taken.area
+  const inMail = { area: { name, timeZone, isForTests: isForTests(taken.area) }, replyTo: replyToOf(taken.area), lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
   const { subject, text } = mailText(inMail)
   try {
-    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, reply: replyFor(inMail.replyTo), ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))

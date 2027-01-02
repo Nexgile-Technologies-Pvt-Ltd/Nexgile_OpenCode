@@ -7,15 +7,17 @@
  */
 import type { BudgetToSee } from '../budgets/index.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
+import { areaInWords, isForTests } from '../for-tests/index.ts'
 import type { Mailer } from '../people/mail/mailer.ts'
 import { MailRefused } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
+import { replyFor, replyToOf } from '../people/mail/reply.ts'
 import { type Answered, sendOutside, sendSigned, type SendDeps } from '../programs/send.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import { openSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  addAlertMessages, addressesOfLeft, addTrouble, type AlertMessageKind, type AlertMessageRow, type AlertTimeRow, type AreaTx, delayAlertMessage, deleteOldAlerts, deleteTrouble, dropAlertTimes, endAlertMessage, endAlertMessages, getAlertSecrets, getArea,
+  addAlertMessages, addressesOfLeft, addTrouble, type AlertMessageKind, type AlertMessageRow, type AlertTimeRow, type AreaRow, type AreaTx, delayAlertMessage, deleteOldAlerts, deleteTrouble, dropAlertTimes, endAlertMessage, endAlertMessages, getAlertSecrets, getArea,
   getPersonInArea, giveAlertBack, hasAlertWork, holdAlertRound, LAST_WAY, listAlertMessages, listAlertTimesNow, listConnections, listConnectionTests, listIdentities, listPeopleFor, listTakenByNobody, type NewAlertMessage, type PersonInArea, putAlertTime,
   type Store, takeAlert, takeAlertLook, takeAlertMessages, wasAlertOver, isOfPeople,
 } from '../store/index.ts'
@@ -110,6 +112,9 @@ interface Around {
   rules: AlertRules
 }
 
+/** Every message names its area, and with that says when it is there for tests. */
+const saidArea = (area: Pick<AreaRow, 'id' | 'name' | 'settings'>): Said['area'] => ({ id: area.id, name: areaInWords(area.name, isForTests(area)) })
+
 /** Both are about the same secret with a day, which was not renewed in between. */
 const isLaterNotice = (one: Pick<AlertTimeRow, 'about'>, before: Pick<AlertTimeRow, 'about'>): boolean =>
   one.about.days !== undefined && before.about.days !== undefined && one.about.what === before.about.what && one.about.named === before.about.named && one.about.setting === before.about.setting
@@ -160,8 +165,8 @@ export class AlertDesk {
     const [budgets, stopped] = [asks('budget') ? await budgetsOf(areaId) : [], asks('queue_long') && (await isStopped(areaId))]
     await store.inArea(areaId, async (tx) => {
       if (!(await holdAlertRound(tx, now))) return
-      const { name, timeZone } = (await getArea(tx))!
-      const around: Around = { now, timeZone, area: { id: areaId, name }, rules }
+      const { timeZone, ...area } = (await getArea(tx))!
+      const around: Around = { now, timeZone, area: saidArea(area), rules }
       const times = Map.groupBy(await listAlertTimesNow(tx), ({ alert }) => alert)
       for (const [alert, rule] of Object.entries(rules)) {
         const its = (times.get(alert) ?? []).filter(({ overAt }) => overAt === null)
@@ -425,8 +430,8 @@ export class AlertDesk {
     await store.inArea(areaId, async (tx) => {
       if (!(await endAlertMessage(tx, message.id, 'failed', { status, code }, at))) return
       const time = (await listAlertTimesNow(tx)).find(({ id }) => id === message.timeId)
-      const { name, timeZone } = (await getArea(tx))!
-      if (time) await this.wayFailed(tx, time, { ...message, status, code }, { now: at, timeZone, area: { id: areaId, name }, rules })
+      const { timeZone, ...area } = (await getArea(tx))!
+      if (time) await this.wayFailed(tx, time, { ...message, status, code }, { now: at, timeZone, area: saidArea(area), rules })
       else await addTrouble(tx, { code: NOT_SENT, about: { alert: message.alert, way: wayName(message) }, message: `The alert "${message.alert}" was over, and that could not be sent ${WAY_WORDS[message.by]}: ${reasonOf({ status, code })}.`, at })
     }, 'alerts.failed')
   }
@@ -436,17 +441,19 @@ export class AlertDesk {
     if (message.by === 'email') {
       const person = message.personId === null ? null : await this.options.store.inArea(areaId, (tx) => getPersonInArea(tx, message.personId!), 'alerts.person')
       const to = message.personId === null ? message.target : person?.active && person.roles.length > 0 ? person.email : null
-      return to === null ? failed('no_address') : await this.mail(message.id, to, said, link)
+      return to === null ? failed('no_address') : await this.mail(areaId, message.id, to, said, link)
     }
     const secrets = await this.secretsOf(areaId, message.alert, message.way)
     if (typeof secrets === 'string') return failed(secrets)
     return await this.call(message, secrets, { id: message.id, said, link, more: { id: message.timeId }, at: message.createdAt }, signal)
   }
 
-  private async mail(id: string, to: string, said: Said, link: string): Promise<Pick<Answered, 'status' | 'code' | 'isTaken' | 'waitMs'>> {
-    if (this.options.mailer === null) return failed('no_mail')
+  private async mail(areaId: string, id: string, to: string, said: Said, link: string): Promise<Pick<Answered, 'status' | 'code' | 'isTaken' | 'waitMs'>> {
+    const { mailer, store } = this.options
+    if (mailer === null) return failed('no_mail')
+    const replyTo = replyToOf((await store.inArea(areaId, getArea, 'alerts.area'))!)
     try {
-      await this.options.mailer.send({ id, to, ...emailOf(said, link) })
+      await mailer.send({ id, to, ...emailOf(said, link, replyTo), reply: replyFor(replyTo) })
       return { status: null, code: null, isTaken: true, waitMs: null }
     } catch (error) {
       return failed(error instanceof MailRefused ? 'refused' : codeOf(error))
@@ -510,13 +517,13 @@ export class AlertDesk {
    */
   async test(areaId: string, alert: string, tell: readonly AlertWay[], { secrets, by }: { secrets: Readonly<Record<string, string>>; by: PersonInArea }): Promise<TestedWay[]> {
     const { store, clock } = this.options
-    const { name } = (await store.inArea(areaId, getArea, 'alerts.area'))!
-    const said = testSaying({ id: areaId, name }, alert)
+    const area = (await store.inArea(areaId, getArea, 'alerts.area'))!
+    const said = testSaying(saidArea(area), alert)
     const link = this.linkOf(areaId)
     const tested = await Promise.all(tell.map(async (way): Promise<TestedWay> => {
       const [key, id] = [wayKey(way), Bun.randomUUIDv7()]
       let answered: Pick<Answered, 'status' | 'code' | 'isTaken'>
-      if (way.by === 'email') answered = by.email === null ? failed('no_address') : await this.mail(id, by.email, said, link)
+      if (way.by === 'email') answered = by.email === null ? failed('no_address') : await this.mail(areaId, id, by.email, said, link)
       else {
         const its = Object.hasOwn(secrets, key) ? [secrets[key]!] : await this.secretsOf(areaId, alert, key)
         answered = typeof its === 'string' ? failed(its) : await this.call({ by: way.by, target: way.by === 'webhook' ? way.address : way.name }, its, { id, said, link, more: {}, at: clock.now() })

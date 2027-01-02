@@ -2,6 +2,7 @@
  * The text of a page of a PDF with what stands on top of it (`pdf-on-top.ts` of `@nexgile/file-readers`): the answers of a form behind their questions, what
  * somebody has typed or drawn over the page, and comments. This runs only in processes of their own.
  */
+import { AttachedNames } from '@nexgile/file-readers/attached-names'
 import { codeOf, lettersOn, onTopOf, type PageOnTop, type PdfiumOnTop, type PdfLetter } from '@nexgile/file-readers/pdf-on-top'
 import { listed, type Placed, placedOn } from '@nexgile/file-readers/pdf-placed'
 import { plainWords } from '@nexgile/agent-spec/documents'
@@ -13,6 +14,11 @@ const SIGNS = { struckStart: '\uE000', struckEnd: '\uE001' }
 /** What was found on all pages of a file. */
 export class OnPages {
   private readonly counts = new Map<Noticed['code'], number>()
+  /** Of the files that are attached at a place on a page. */
+  readonly files: string[] = []
+
+  /** `names`: those of the files that belong to the PDF as a whole are in them already. */
+  constructor(private readonly names = new AttachedNames()) {}
 
   /** `text`: the page as it was read, with `\n` between its lines. `isPicture`: what it shows is no text of its own. */
   add(pdfium: PdfiumOnTop, of: PageOnTop, text: string, isPicture: boolean): string {
@@ -22,6 +28,7 @@ export class OnPages {
     for (const thing of things) {
       const code = thing.kind === 'struck' ? 'struck_text' : codeOf(thing)
       if (code) this.count(code)
+      if (thing.kind === 'file') this.files.push((thing.text = this.names.next(thing.text)))
     }
     const letters = isPicture ? [] : lettersOn(pdfium, of.page)
     // whoever fills in a form cannot write our signs into it

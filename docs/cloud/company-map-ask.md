@@ -118,8 +118,15 @@ one of its other words. The model hears the same of every other question. When i
 | --- | --- |
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
+| A time only behind a number in `ORDER BY` or `HAVING`: the largest customers of 2025, each beside what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it, and no time of its own |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
 | Something that a person names and the model never looks at: new customers "who sent a claim", without the claims | The model is told once. A table that each row leads to is not missing, such as the customer of a claim |
+| Customers whom a number of the company names, such as "our active customers", where the model counts for everybody | The model is told once which condition takes only them: the one by which the number knows them |
+| One time of two: "the turnover of the fourth quarter with customers who sent a claim in 2026", with the claims of all years | The model is told once. It is not told when one time is named, or when each of them stands somewhere |
+| Two things that only belong to the same customer, such as "orders that came out of a call" in a map where no link leads from one to the other | The model is told once that the map does not say which of them belong together, and that it can say so |
+| `EXISTS` for the one customer of an order, where most of the customers that fit are not known to the source of the orders | There is no number, and the model is told once that `JOIN` counts the same: then only orders without their customer are missing. When these are too many as well, the person reads why there is no number |
+| A code, a long number or a span of time that the question says and the query does not: the whole stock for "L-20: pieces in stock?", all claims for "within 14 days" | The model is told once. Nothing is said where the query has the days worked out, or where the sentence of the company's number has them |
+| Customers who have left, taken out though nobody asked for it | The card says below the number which rows are not counted here. So two answers that differ say why |
 | The number of claims, where the model itself says that customers are counted | The model is told once that a customer can have several. The unit on the card is that of what was counted |
 | A sum of its own, where the number of the company leaves rows out that are in it | The model is told once which rows these are. Nothing is said where both count the same |
 | `state <> 'done'`, where most numbers of the company leave out the cancelled ones | It leaves something out, and not the same, so the model is told once |
@@ -150,6 +157,9 @@ colour of the chart, because each row has it once. Of two different numbers a ca
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
 model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+A 0 for today can also mean that last night nobody filled the table. Then the card says beside it [up to when the table goes](questions-over-several-sources.md#what-stands-with-each-answer). Without a
+map this is asked of the source only after a 0, and only when the statement is one SELECT that names its days, such as `sold_on >= '2027-01-02'`.
 
 When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
 cut off.

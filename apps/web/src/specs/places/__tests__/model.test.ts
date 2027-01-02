@@ -6,7 +6,7 @@ import { cellAt, cellWords, chosenIn, clampAt, columnsIn, everything, EXPLAIN_KE
 import { F, ofFeature, P, places, PLACES } from './fixtures'
 
 const words = en as Record<string, string>
-const t = (key: string, values: Record<string, unknown> = {}) => (words[key] ?? `?${key}`).replace(/\{\{(\w+)\}\}/g, (_, n: string) => String(values[n]))
+const t = (key: string, values: Record<string, unknown> = {}) => (words[key] ?? words[`${key}_${values.count === 1 ? 'one' : 'other'}`] ?? `?${key}`).replace(/\{\{(\w+)\}\}/g, (_, n: string) => String(values[n]))
 const failed = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code, message: 'x', details } as ConstructorParameters<typeof PlatformApiError>[0])
 const matrix = matrixOf(places())
 const nameOf = (c: (typeof matrix.columns)[number]) => placeName(c.place, c.n + 1, t)
@@ -156,7 +156,10 @@ describe('one feature for a place', () => {
 
 describe('what the API refuses', () => {
   test('has a sentence, and the page reads again when it showed something old', () => {
-    expect(placesProblem(failed(409, 'conflict', { reason: 'place_exists', at: [1, 7] }), ['Peru', 'France'])).toEqual({ key: 'specs.places.add.exists', stale: true, values: { names: 'France' } })
+    expect(placesProblem(failed(409, 'conflict', { reason: 'place_exists', at: [1, 7] }), { names: ['Peru', 'France'], t })).toEqual({ key: 'specs.places.add.exists', stale: true, values: { names: 'France' } })
+    // the first five are named, the others are counted
+    const many = Array.from({ length: 7 }, (_, n) => `Place ${n}`)
+    expect(placesProblem(failed(409, 'conflict', { reason: 'place_exists', at: [0, 1, 2, 3, 4, 5, 6] }), { names: many, t }).values).toEqual({ names: 'Place 0, Place 1, Place 2, Place 3, Place 4, and 2 more' })
     expect(placesProblem(failed(409, 'conflict', { reason: 'places_undone' }))).toEqual({ key: 'specs.places.undo.again', stale: true })
     expect(placesProblem(failed(409, 'conflict', { reason: 'places_step_answered' }))).toEqual({ key: 'specs.places.step.answered', stale: true })
     expect(placesProblem(failed(404, 'not_found'))).toEqual({ key: 'specs.places.problem.gone', stale: true })

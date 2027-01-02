@@ -21,7 +21,7 @@ import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { changedIn, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
 import { withoutDoubleSums, withOwnCounts } from './sums.ts'
-import { columnsNamed, sayUnusual } from './usual.ts'
+import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -95,6 +95,8 @@ export interface CheckedQuestion {
   isPart?: true
   /** It only asks since when there are rows of a table, for a number that holds several of them against each other. */
   isFirstDay?: true
+  /** It asks for the rates of currencies. The newest one holds until there is another, so a table of them ends nowhere. */
+  isOfRates?: true
   /**
    * It asks only for what another question counts too much (`packages/data-across/src/numbers/apart.ts`). A row that has no partner in one of these tables, by their name here, is not in this
    * question, and so it stays in the answer.
@@ -268,7 +270,7 @@ class Check {
     if (sorted.length === 0 && isGrouped) sorted.push(...this.keys.map((_, key) => ({ by: { key }, isDescending: false })))
     this.hints(where)
     const partly = this.onlySomeRows()
-    if (isGrouped || chosen.length > 0) this.countedMore()
+    if (isGrouped || chosen.length > 0) this.countedMore(chosen)
     return {
       ok: true, always,
       question: {
@@ -280,9 +282,10 @@ class Check {
   }
 
   /** Who counts without a number of the company hears what these numbers leave out: of the rows that are counted, and of those that are looked for. */
-  private countedMore(): void {
+  private countedMore(chosen: readonly CheckedChoice[]): void {
     if (this.numbers.size > 0) return
-    const tables = new Set([...this.scope.used.slice(0, 1), ...this.countedBeside(), ...this.choices.used()].map(({ table }) => table))
+    const looked = new Set(lookedIn(this.scope.askable, chosen))
+    const tables = new Set([...this.scope.used.slice(0, 1), ...this.countedBeside(), ...this.choices.used().filter(({ table }) => looked.has(table.id))].map(({ table }) => table))
     for (const note of sayUnusual(this.scope.askable, [...tables], this.text)) this.notes.add(note)
   }
 

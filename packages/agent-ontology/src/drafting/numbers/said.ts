@@ -20,7 +20,7 @@ import { nameKey, stemsOf, standsIn } from '../../papers/stems.ts'
 import { daysBack, lookingBack } from './back.ts'
 import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
 import { happenedIn, saysItsDay } from './happened.ts'
-import { calledIn, isQuantity, namesMoney } from './names.ts'
+import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 import type { NumbersGiven } from './question.ts'
@@ -231,6 +231,11 @@ class Reader {
     const at = (name: string): At | null => this.inText(home, name)
     const inWhere = where === '' ? null : this.named(where, home, false)
     saysNothing(inFormula.expr)
+    for (const name of summedAlone(inFormula.expr)) {
+      const one = at(name)
+      const column = one && this.names.column(one.object, one.field)
+      if (column && saysNothingAddedUp(column)) stop(`Each row has a "${column}" of its own, and all of them added up say nothing. Take average(${name}), or leave the number out.`)
+    }
     const used = [...new Set([...inFormula.names, ...(inWhere?.names ?? [])].flatMap(({ name, isNumber }) => (isNumber ? [] : [name])))].flatMap((name) => at(name) ?? [])
     // each number of a share has a day of its own
     const dayAt = day === '' ? null : this.fieldAt(home, day) ?? (isOfOthers(formula) ? null : stop(`There is no column "${day}" for "day".`))
@@ -641,6 +646,8 @@ function wordsOfColumn(name: string, field: ObjectField): string[] {
 function addedIn(formula: Expr): string[] {
   return [...new Set([...everyPart(formula)].flatMap((part) => (part.kind === 'call' && (part.name === 'sum' || part.name === 'average') && part.args[0] ? [...everyPart(part.args[0])].flatMap((one) => columnIn(one) ?? []) : [])))]
 }
+/** Columns that are added up as they stand, without anything that they are multiplied with. */
+const summedAlone = (formula: Expr): string[] => [...everyPart(formula)].flatMap((part) => (part.kind === 'call' && part.name === 'sum' && part.args[0] ? columnIn(part.args[0]) ?? [] : []))
 /** Whether only one currency is left. */
 const fixes = (where: Expr | null, currency: string): boolean =>
   where !== null && [...everyPart(where)].some((part) => part.kind === 'compare' && part.op === '==' && [part.left, part.right].some((one) => { const name = columnIn(one); const own = name?.slice(name.lastIndexOf('.') + 1); return own !== undefined && (own === currency || isCurrency(own)) }))

@@ -4,6 +4,7 @@ import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
+import { useInTests } from './ForTests.tsx'
 import { linksTo } from './links-to.ts'
 import { Notice } from './Notice.tsx'
 import { PRODUCT } from './product.ts'
@@ -34,11 +35,13 @@ export interface PageProps {
 export function Page({ title, of: own, open = null, part, known, above, actions, children }: PageProps) {
   const around = useContext(Whose)
   const of = own ?? around
+  const isForTests = useInTests()
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = open !== null ? `${open} · ${title}` : title === of ? title : `${title} · ${of}`
-  }, [title, of, open])
+    // first, so that a narrow tab, the history and the head of a printed page show it
+    document.title = `${isForTests ? 'Test: ' : ''}${open !== null ? `${open} · ${title}` : title === of ? title : `${title} · ${of}`}`
+  }, [title, of, open, isForTests])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return

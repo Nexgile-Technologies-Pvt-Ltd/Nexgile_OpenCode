@@ -9,7 +9,7 @@ import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
-import type { AskedExpr, CompareSign } from './parse.ts'
+import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { PERIOD_HELP, periodOf, unitAround, type Days, type PeriodUnit } from './periods.ts'
 import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
@@ -35,6 +35,8 @@ const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 
 const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
 /** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
+/** What makes another text out of one. */
+const MAKES_TEXT = new Set(['replace', 'regexp_replace', 'translate', 'lpad', 'rpad', 'left', 'right', 'substring', 'substr', 'mid', 'concat', 'split_part', 'format', 'to_char'])
 const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
 const isMinute = (expr: AskedExpr | undefined): boolean => (expr?.kind === 'text' ? /^(?:mi|minutes?)$/i.test(expr.value) : expr?.kind === 'name' && expr.table === null && /^(?:mi|minutes?)$/i.test(expr.name))
 const TREE_OP: Readonly<Record<CompareSign, CompareOp>> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
@@ -216,7 +218,13 @@ export class Rows {
     return value.type.is === 'text' ? value : this.fail('wrong_type', 'Only a text has a beginning and parts.', of)
   }
 
+  /** `days_between(o.sent_on, o.sent_on) <= 14` holds for every row, and looks like the condition that was asked for. */
+  private notItself(one: AskedExpr, other: AskedExpr, spot: Spot): void {
+    const [a, b] = [one, other].map((side) => (side.kind === 'name' ? this.scope.columnIfAny(side.table, side.name, side) : null))
+    if (a && b && a.path === b.path) this.fail('wrong_arguments', `Here "${a.name}" is held against itself, which says nothing about any row. Write the other column that is meant. When it is one of another table, bring this table along with JOIN.`, spot)
+  }
   compared(op: CompareSign, left: AskedExpr, right: AskedExpr, spot: Spot): Expr {
+    this.notItself(left, right, spot)
     if (left.kind === 'nothing' || right.kind === 'nothing') this.fail('wrong_type', 'Nothing is equal to NULL. Write IS NULL or IS NOT NULL.', spot)
     const [a, b] = [this.constant(left), this.constant(right)]
     if (a !== null && b !== null) return this.known(op, a, b, spot)
@@ -435,6 +443,7 @@ export class Rows {
       const isTurned = !TIMES_BETWEEN.has(name) && !isMinute(args[0])
       const times = TIMES_BETWEEN.has(name) ? args : isTurned ? [args[1]!, args[0]!] : args.slice(1)
       if (times.length !== 2) return this.fail('wrong_arguments', `Write ${name}(first_time, last_time).`, expr)
+      this.notItself(times[0]!, times[1]!, expr)
       const minutes = call('minutes_between', times.map((arg) => this.timeColumn(arg)), expr)
       if (name !== 'hours_between') return whole(minutes)
       return { type: { is: 'number', isWhole: false, money: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
@@ -442,13 +451,16 @@ export class Rows {
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'
       if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
-      const days = (args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args).map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
+      const two = args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args
+      this.notItself(two[0]!, two[1]!, expr)
+      const days = two.map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
       // datediff(last, first) of MySQL, and date_diff(last, first, day) of BigQuery
       const isTurned = (name === 'datediff' && args.length === 2) || (name === 'date_diff' && unitIn(args[0]) === null)
       return whole(call('days_between', isTurned ? [days[1]!, days[0]!] : days, expr))
     }
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
     if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
+    if (MAKES_TEXT.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Ask for the column itself. ${AS_THEY_STAND}`, expr)
     return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }

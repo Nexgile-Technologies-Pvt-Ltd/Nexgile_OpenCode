@@ -28,6 +28,8 @@ A value that is not there is never a fall: only **has no value** tells of it.
 Where more than 2 % of its rows have no partner in another source, the email says so right behind the value: a number can fall because a system does not know its customers yet. Above 20 %
 there is no value, and the message says why ([What stands with each answer](questions-over-several-sources.md#what-stands-with-each-answer)).
 
+Where nobody filled the table last night, a number of yesterday falls to 0 too. The message says then up to which day its table goes ([Up to when a table goes](../agents/questions.md#up-to-when-a-table-goes)), so look there first.
+
 **A source that is away is never a fall either.** It is asked again after 5, 10, 20, 40 and then every 60 minutes, for at most 12 hours and never into the next look. Then this look is left out, and you hear once that there was no answer. The next look comes at its usual time.
 
 ## The other choices
@@ -82,7 +84,7 @@ It stops by itself, and tells you why, when
 | --- | --- |
 | you may not ask for the number any more | Ask for the right, and let it go on |
 | the number does not count in the map any more | Choose another one |
-| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables. Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
+| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables, or somebody said [by which clock a source writes its times](data-connections.md#times-without-a-zone). Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
 | a source began to show each person their own rows, and others would hear the value | Watch it for yourself alone |
 
 Another name, a better description or another person who is responsible does not stop it.

@@ -44,6 +44,22 @@ describe('what only PostgreSQL has', () => {
     expect((await read('with_function'))!.uses).toEqual({ tables: [], hasFunctions: true })
   })
 
+  test('a type that the company made is what it holds, and its name stands beside it', async () => {
+    const many = Array.from({ length: 60 }, (_, n) => `Zustand ${n}`)
+    await shop.admin.query(`
+      create type shop.state as enum ('new', 'it''s paid', 'a (b), c'); create type shop.long as enum (${many.map((one) => `'${one}'`).join(', ')});
+      create domain shop.euros as numeric(12, 2); create domain shop.price as shop.euros check (value > 0); create domain shop.step as shop.state;
+      create table shop.made (state shop.state, step shop.step, states shop.state[], long shop.long, price shop.price, plain numeric(12, 2), area box);
+      grant select on shop.made to ${shop.reader}`)
+    const WORDS = `enum('new', 'it''s paid', 'a (b), c')`
+    const types = Object.fromEntries((await read('made'))!.columns.map(({ name, type, named }) => [name, [type, named]]))
+    expect(types).toEqual({
+      state: [WORDS, 'shop.state'], step: [WORDS, 'shop.step'], states: [`${WORDS}[]`, 'shop.state[]'], long: [expect.stringMatching(/^enum\('Zustand 0', .*'Zustand \d+', …\)$/), 'shop.long'],
+      price: ['numeric(12,2)', 'shop.price'], plain: ['numeric(12,2)', undefined], area: ['box', undefined],
+    })
+    expect(types.long![0]!.length).toBeLessThanOrEqual(280)
+  })
+
   test('two thousand tables are asked for in a few questions', async () => {
     await shop.admin.query(`create schema many; grant usage on schema many to ${shop.reader}; do $$ begin for n in 1..2000 loop execute format('create table many.t%s (id int, mail text)', n); end loop; end $$; grant select on all tables in schema many to ${shop.reader}`)
     const began = performance.now()

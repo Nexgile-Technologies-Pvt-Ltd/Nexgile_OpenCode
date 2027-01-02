@@ -245,7 +245,7 @@ const whole = ({ place: { table, columns } }: KeyColumn) => ({ table, columns })
 const NO_DAY: Newest = { row: null, change: null }
 const ROWS_COME = ['created', 'day', 'invoice day']
 async function newestDay({ source, table }: Profile, today: string): Promise<Newest> {
-  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind, written }) => (kind === 'moment' || holdsDay({ kind, ...(written && { written }) })) && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
+  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind, written, notAsked }) => !notAsked && (kind === 'moment' || holdsDay({ kind, ...(written && { written }) })) && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
   const [come, change] = [columnsFor(ROWS_COME), columnsFor(['changed'])]
   if (come.length + change.length === 0) return NO_DAY
   const days = await heard(source.ask.newest(table, [...come, ...change], today))

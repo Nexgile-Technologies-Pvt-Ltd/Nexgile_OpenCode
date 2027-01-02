@@ -13,6 +13,7 @@ import * as salesforce from '../../../../../../packages/agent-runtime/src/connec
 import * as serviceNow from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/servicenow-world.ts'
 import { bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
 import { chanceTests, type ChanceShop, postgresShop } from './by-chance.ts'
+import { numberTests } from './numbers-by-chance.ts'
 
 const QUESTIONS = Number(process.env.TEST_CHANCE_QUESTIONS ?? 40)
 let [apps, business] = [null as unknown as FakeApps, null as unknown as FakeBusiness]
@@ -21,7 +22,7 @@ afterAll(async () => { await apps?.stop(); await business?.stop() })
 
 /** Where the fields of the CRM and of the support of `world.ts` stand in the tables that the four made-up systems have a place for. */
 const TABLES: Readonly<Record<string, { name: 'Account' | 'Opportunity'; fields: Readonly<Record<string, string>> }>> = {
-  account: { name: 'Account', fields: { id: 'Id', number: 'City', name: 'Name', region: 'Region__c', rating: 'Seats', goal: 'Revenue', is_active: 'IsActive', since: 'CloseDate', changed: 'CreatedDate' } },
+  account: { name: 'Account', fields: { id: 'Id', number: 'City', name: 'Name', region: 'Region__c', rating: 'Seats', goal: 'Revenue', is_active: 'IsActive', since: 'CloseDate', changed: 'CreatedDate', merged_into: 'Moved', entered: 'Entered' } },
   contact: { name: 'Opportunity', fields: { id: 'Id', account_id: 'AccountId', surname: 'Name', age: 'Seats' } },
   client: { name: 'Account', fields: { id: 'Seats', language: 'Name', score: 'Revenue' } },
   ticket: { name: 'Opportunity', fields: { id: 'Seats', client_no: 'City', opened: 'CreatedDate', state: 'StageName', severity: 'Level', minutes: 'Amount', company: 'Notes', invoice_no: 'Invoice', surname: 'Name' } },
@@ -30,8 +31,9 @@ const isOwnId = (id: string, field: string): boolean => TABLES[id]!.fields[field
 const IDS: Readonly<Record<DataApp, (table: 'Account' | 'Opportunity', at: number) => string>> = { salesforce: salesforce.idOf, dynamics: dynamics.idOf, servicenow: serviceNow.idOf, sap: (table, at) => `${table[0]}${at}` }
 
 function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
-  // an account of Salesforce has no day of its own, so the company has added one
-  const nameOf = (id: string, field: string): string => (system === 'salesforce' && field === 'since' ? 'Since__c' : TABLES[id]!.fields[field]!)
+  // the fields of its own that the company has added to an account of Salesforce
+  const ADDED: Readonly<Record<string, string>> = system === 'salesforce' ? { since: 'Since__c', merged_into: 'Moved__c', entered: 'Entered__c' } : {}
+  const nameOf = (id: string, field: string): string => ADDED[field] ?? TABLES[id]!.fields[field]!
   const tables: MadeUpTable[] = []
   const way = CONNECTIONS[system]
   let made: Awaited<ReturnType<typeof way>> | null = null
@@ -91,4 +93,9 @@ function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
 /** The customers in the one, the tickets in the other, and the invoices in a PostgreSQL. */
 const BOTH: ReadonlyArray<readonly [crm: DataApp, support: DataApp]> = [['salesforce', 'servicenow'], ['servicenow', 'dynamics'], ['dynamics', 'sap']]
 for (const [crm, support] of BOTH) chanceTests(`${crm}, ${support} and a PostgreSQL`, async () => ({ crm: appShop(crm), support: appShop(support, 'America/New_York'), close: async () => undefined }), QUESTIONS)
-for (const system of DATA_APPS) chanceTests(`${system} and two PostgreSQL`, async () => ({ crm: appShop(system), support: await postgresShop(), close: async () => undefined }), QUESTIONS)
+for (const system of DATA_APPS) {
+  const beside = async () => ({ crm: appShop(system), support: await postgresShop(), close: async () => undefined })
+  chanceTests(`${system} and two PostgreSQL`, beside, QUESTIONS)
+  // an amount has two digits there, and a rate more
+  numberTests(`${system} and two PostgreSQL`, beside, Math.ceil(QUESTIONS / 2), { ratesAt: 'desk', ignoresCase: system !== 'sap' })
+}

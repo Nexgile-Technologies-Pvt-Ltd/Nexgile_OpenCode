@@ -89,8 +89,8 @@ Every hour counts, also at night and on weekends. An approval with `deadline: 24
 ```yaml
 approval:
   when: always
-  by: finance-lead
-  stand_in: finance-head
+  by: role:finance-lead
+  stand_in: role:finance-head
   deadline: 1d
   clock: working_days
 ```
@@ -101,7 +101,7 @@ approval:
 | `working_days` | Each day on which people work, from midnight to midnight | With `deadline: 1d` the stand-in is asked on Monday at 15:00, and it is over on Tuesday at 15:00 |
 | `working_hours` | Only the hours in which people work. `deadline` and `give_up` stand there in hours or minutes, because a day of work has not 24 hours | With `deadline: 8h` and work from 09:00 to 17:00 the same |
 
-It holds for the reminders, the stand-in and the last end, for a question back, and for `remind` and `end` of [people outside](outside-answers.md). The places are the `approval` of an action, a step of the kind `ask`, and what is asked about a [plan](plans.md), a [computer](computers.md) and a [workbench](workbench.md). The `deadline` of a workflow, the `timeout` of a step and a step that waits go by every hour. The check of a package counts a weekend when it looks whether the case has enough time ([NO_TIME_LEFT](checks.md#no_time_left)).
+It holds for the reminders, the stand-in and the last end, for a question back, and for `remind` and `end` of [people outside](outside-answers.md). The places are the `approval` of an action, a step of the kind `ask`, and what is asked about a [plan](plans.md), a [computer](computer.md) and a [workbench](workbench.md). The `deadline` of a workflow, the `timeout` of a step and a step that waits go by every hour. The check of a package counts a weekend when it looks whether the case has enough time ([NO_TIME_LEFT](checks.md#no_time_left)).
 
 **When people work** is said by an administrator of the area, in the Console under **People and keys**, **When people work**, or in the settings file:
 
@@ -210,6 +210,17 @@ A package can bring [words of its own](outside-answers.md#an-email-in-your-own-w
 - **After a repair, start the program.** When the mail server takes emails then, everything that did not go out before goes out within a minute, also what was given up, if it is still needed. So [another password of the mailbox](change-secrets.md#the-login-of-the-mail-server) costs no email.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
+
+### When somebody answers an email
+
+An answer by email decides nothing, whatever it says and whoever it comes from: anybody can write one in the name of somebody else. Only a press on the page counts, because there the Runtime knows who presses, or a [person outside](outside-answers.md) has proved with a code that the mailbox is theirs.
+
+People answer all the same, with "Yes, that is fine", and then wait. So every email says what becomes of it: those to your people, those to customers and suppliers, those with a code, an [alert](alerts.md) and a [report](usage.md).
+
+- **Without a setting** the email says that nobody reads a reply. Where it asks for something, that stands right below the button. And while somebody writes a reply, "Nobody reads replies" stands in the address line, in place of a name. What they send goes to the address in `from`.
+- **With `replyTo`** ([settings](runtime.md#settings)) the reply goes to this address, and the email says that too, and that the reply does not count as the answer. Take a mailbox that somebody reads each day, such as the one of the team to which the area belongs: `areas.<id>.replyTo`. `mail.replyTo` is for all areas that name none.
+
+The Runtime reads no mailbox by itself, and never this one.
 
 ### When an email does not go out
 

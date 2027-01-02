@@ -25,20 +25,24 @@ export interface MailToDesign {
   } | null
   /** The title of the package and the name of the area. */
   who: string
+  /** Who reads an answer by email. Nobody without it. */
+  replyTo?: string | null
 }
 
 /** The page of the organization that stands in front of ours gets the way to it behind the #, which no browser sends to a server. */
 export const throughFront = (front: string | null, link: string): string => (front === null ? link : `${front}#continue=${encodeURIComponent(link)}`)
 
 /** `front`: the page of the design, when the area allows it. The way to say no and the address in words lead to our page at once, whatever stands in front. */
-export function wordsToDesign({ language, subject, paragraphs, asks, who }: MailToDesign, front: NonNullable<MailDesign['front']> | null): DesignedWords {
+export function wordsToDesign({ language, subject, paragraphs, asks, who, replyTo = null }: MailToDesign, front: NonNullable<MailDesign['front']> | null): DesignedWords {
   const [around, more] = [AROUND[language], MORE[language]]
   const isPlain = asks?.button === undefined && asks?.no === undefined
   return {
     language, title: subject, paragraphs, facts: asks?.facts ?? [],
     button: asks && { words: asks.button ?? around.open, link: throughFront(front, isPlain ? asks.links.open : asks.links.yes) },
     no: asks && (asks.no === undefined ? { words: more.noOnPage, link: null } : { words: asks.no, link: asks.links.no }),
-    who: [more.asks(who), ...(asks ? [around.only(untilWords(asks.until.at, language, asks.until.timeZone))] : []), around.program],
+    who: asks
+      ? [around.reply(replyTo, true), more.asks(who), around.only(untilWords(asks.until.at, language, asks.until.timeZone)), around.program]
+      : [more.asks(who), `${around.program} ${around.reply(replyTo, false)}`],
     address: asks && { words: more.address, link: asks.links.open },
   }
 }

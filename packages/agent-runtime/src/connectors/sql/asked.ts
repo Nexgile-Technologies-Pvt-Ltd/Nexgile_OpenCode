@@ -4,8 +4,8 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { hiddenIn, NotWritten, pipelineText, QUESTION_SQL, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
-import { everyTableOf } from '@nexgile/agent-spec/asked'
+import { hiddenIn, type KnownReaches, NotWritten, pipelineText, QUESTION_SQL, reachesOf, saidOfReach, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
@@ -88,6 +88,17 @@ export function hidingIn(asked: AskedOperation, described: ReadonlyMap<string, T
   const { refused, notes } = hiddenIn(asked.asks, tablesIn(asked, described), said)
   if (refused !== null) throw new SqlFailure('refused', 'values_hidden', refused)
   return notes
+}
+
+/** What the answer has to say about tables that end before the days of the question: one note for each. `isFile`: no job fills them. It never rejects. */
+export async function endingIn({ asks, tables, asker, person }: Pick<AskedOperation, 'asks' | 'tables' | 'asker' | 'person'>, known: KnownReaches, ask: (small: CheckedQuestion) => Promise<Array<Array<string | null>>>, isFile = false): Promise<string[]> {
+  const reaches = reachesOf(asks).map((reach) => {
+    const { place, fields, zone, seen, given } = tables.find(({ id }) => id === reach.id)!
+    // the rules about rows can name the person, those of the map and those of the database
+    const isPartly = seen.where !== null || person !== undefined
+    return { ...reach, fields, zone: zone ?? 'UTC', key: [place, given, ...(isPartly ? [seen.where, asker] : [])], isPartly }
+  })
+  return (await known.missingOf(reaches, asks.today, ask)).map(({ of, missing }) => saidOfReach(of, missing, { isPartly: of.isPartly, isFile }))
 }
 
 /** Of a question to documents a database has no text, so it goes there in a form of its own. */

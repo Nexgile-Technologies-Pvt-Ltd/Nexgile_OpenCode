@@ -32,7 +32,7 @@ const MADE = { path: 'files/made', load: async () => (await withLateTexts(import
 /** Loaded with the first chart, table or document that stands beside a conversation. */
 const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
 /** Loaded with the first answer that was judged. */
-const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
 const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.values', 'inbox.what', 'inbox.when')).ApprovalCard }
 const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.values', 'inbox.when')).QuestionCard }

@@ -1,5 +1,3 @@
-import type { AnswerClock } from '@nexgile/agent-spec/schema'
-import type { AnswerTimes } from '@nexgile/agent-spec/work-times'
 import type { PackageKind } from './benches.ts'
 import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
@@ -30,10 +28,13 @@ export interface AskedPeople {
   ours?: true
 }
 
+/** Which part of the time counts for an answer: the words of a package (docs/agents/approvals.md#only-while-people-work). */
+export type AnswerClock = 'working_days' | 'working_hours'
+
 /** How the time of an answer runs in an area. Whoever asks works out with it when the time is over. */
 export interface RunsTime {
   /** Without it, as where nobody has said when people work. */
-  times?(areaId: string, clock: AnswerClock | undefined): AnswerTimes
+  times?(areaId: string, clock: AnswerClock | undefined): { later(from: Date, ms: number): Date; between(from: Date, to: Date): number; middle(from: Date, to: Date): Date }
 }
 
 /** As in the format of a package (`MAIL_KINDS`, `MAIL_LANGUAGES`): the kinds of values that an area has to allow, and the languages around the words. */

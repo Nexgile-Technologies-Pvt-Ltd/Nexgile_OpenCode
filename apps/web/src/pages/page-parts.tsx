@@ -130,6 +130,8 @@ export function Notice({ tone = 'error', children, id }: { tone?: 'error' | 'inf
     <div
       id={id}
       role={tone === 'error' ? 'alert' : 'status'}
+      // what came of a press is brought into the window like why it was not done (`@nexgile/ui/answer-in-sight`)
+      data-press-result={tone === 'info' ? '' : undefined}
       className={`rounded-md border px-3 py-2 text-label-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-border bg-foreground/[0.03] text-foreground'}`}
     >
       {children}

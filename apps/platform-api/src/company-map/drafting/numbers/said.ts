@@ -137,7 +137,7 @@ export class SaidNumbers {
     return {
       lines,
       given: {
-        map: await this.forModel(map, ready), sentences: lines.map(({ text, word, paper, dated }, at) => ({ id: `s${at + 1}`, text, word, paper, dated })),
+        language: work.run.about.language, map: await this.forModel(map, ready), sentences: lines.map(({ text, word, paper, dated }, at) => ({ id: `s${at + 1}`, text, word, paper, dated })),
         sourceOf: ({ questions }) => work.sources.find(({ connection }) => connection === questions?.connection)?.name ?? '', isOpen: ({ questions }) => questions !== undefined && connections.has(questions.connection),
       },
     }

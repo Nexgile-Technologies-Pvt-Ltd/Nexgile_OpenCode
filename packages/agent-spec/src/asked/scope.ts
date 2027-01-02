@@ -128,7 +128,7 @@ export class Scope {
     }
     for (const { table, called } of others) {
       const [whole, part] = isPartOf(own.table, table) ? [table.name, own.called] : isPartOf(table, own.table) ? [own.table.name, called] : []
-      if (whole !== undefined) return fail('unknown_link', `${whole} is made of ${part} and other tables, so a row of ${whole} has the columns of ${part} already. Leave ${part} out, and take its columns from ${whole}.`, spot)
+      if (whole !== undefined) return fail('unknown_link', `${whole} is made of ${part} and other tables, so a row of ${whole} has the columns of ${part} already. Leave ${part} out, and take its columns from ${whole}.${pairs === null || ways.length === 0 ? '' : ` To look for rows of ${part} that belong to no ${whole}, write NOT EXISTS with ${written(ways[0]!)}.`}`, spot)
     }
     if (fitting.length > 1) return fail('two_meanings', `There are several links between these tables. Say which one is meant with ON: ${fitting.map(written).join(', or ')}.`, spot)
     const known = ways.length > 0 ? `Known is ${[...new Set(ways.map(written))].join(', or ')}.` : `${own.table.name} has a link to ${listOf(this.partnersOf(own.table)) || 'no other table'}.`

@@ -18,7 +18,7 @@ const finder = (starts: readonly string[]) => {
 }
 
 describe('where the routes of an area are', () => {
-  for (const [{ name, starts }, atLeast] of ROUTE_PARTS_AREAS.map((area, at) => [area, [1_400, 500][at]!] as const)) test(`each of ${name} is found, in a table that has it: else its page loads the schemas of all routes`, async () => {
+  for (const [{ name, starts }, atLeast] of ROUTE_PARTS_AREAS.map((area, at) => [area, [1_400, 500, 100][at]!] as const)) test(`each of ${name} is found, in a table that has it: else its page loads the schemas of all routes`, async () => {
     const found = finder(starts)
     const ids = Object.keys(ROUTES).filter((id) => starts.some((start) => id.startsWith(start)))
     expect(ids.length).toBeGreaterThan(atLeast)
@@ -33,11 +33,11 @@ describe('where the routes of an area are', () => {
     expect(wrong).toEqual([])
   })
 
-  for (const { module, name, starts } of ROUTE_PARTS_AREAS) test(`every route that a page of ${name} calls is among them: one that is not loads all 2,900 and their 370 files, and the page waits half a second for its answer`, () => {
+  for (const { module, name, from, starts } of ROUTE_PARTS_AREAS) test(`every route that a page of ${name} calls is among them: one that is not loads all 2,900 and their 370 files, and the page waits half a second for its answer`, () => {
     const src = resolve(import.meta.dir, '../../src')
     const area = `${dirname(resolve(import.meta.dir, '../../../..', module.slice(1)))}/`.replace(/\\/g, '/')
     const seen = new Set<string>()
-    const stack = [`${area}routes.tsx`]
+    const stack = [`${area}${from}`]
     const known = [...starts, ...SHELL_PARTS, ...NOT_ASKED]
     const missing = new Map<string, string>()
     while (stack.length > 0) {
@@ -57,7 +57,8 @@ describe('where the routes of an area are', () => {
         if (found && found.startsWith(src.replace(/\\/g, '/')) && !found.endsWith('/shell/routes.tsx')) stack.push(found)
       }
     }
-    expect(seen.size).toBeGreaterThan(500)
+    // the company map has fewer pages
+    expect(seen.size).toBeGreaterThan(name === 'MAP_ROUTE_PARTS' ? 400 : 500)
     expect([...missing].map(([id, file]) => `${id} in ${file}`)).toEqual([])
   })
 

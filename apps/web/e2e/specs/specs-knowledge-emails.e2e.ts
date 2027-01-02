@@ -72,7 +72,7 @@ test('a saved email becomes a file for itself and one for each attached file; ea
   // the email's row: how many files, and what is not here
   const toggle = (await openFile(editor, 'Offer.eml')).locator('[data-knowledge-attached-toggle]')
   await expect(toggle).toHaveText('2 attached files')
-  await expect(await openFile(editor, 'Offer.eml')).toContainText('Files attached to this email are not here (1).')
+  await expect(await openFile(editor, 'Offer.eml')).toContainText('Files attached to this one are not here (1).')
   await toggle.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect((await list(editor, 'Offer.eml')).locator('li')).toHaveText(['Offer - Limits.eml', 'Offer - prices.csv'])

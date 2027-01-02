@@ -528,6 +528,40 @@
                           "isCheck": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "isForTests": {
+                            "type": "boolean",
+                            "const": true
+                          },
+                          "absence": {
+                            "type": "object",
+                            "properties": {
+                              "firstDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "lastDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "isNow": {
+                                "type": "boolean"
+                              },
+                              "saidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "self",
+                                  "administrator"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "firstDay",
+                              "lastDay",
+                              "isNow",
+                              "saidBy"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -655,6 +689,10 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "isForTests": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "content": {
                       "type": "object",
@@ -5293,6 +5331,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -5367,6 +5415,461 @@
           "approver",
           "operator",
           "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/me/absence": {
+      "put": {
+        "operationId": "me.set_absence",
+        "summary": "You are away for some days, in every area in which you have a role: what waits goes to those who are here, and you hear of it when you are back. It takes the place of what was said before. Nobody is asked why.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "lastDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "lastDay"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "firstDay": "2027-08-02",
+                "lastDay": "2027-08-13"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "areas": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "areas"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "areas": [
+                    "finance"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "me.end_absence",
+        "summary": "You are back, in every area, also when an administrator said that you are away. What still waits for you comes now.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/people/{person}/absence": {
+      "put": {
+        "operationId": "people.set_absence",
+        "summary": "Somebody is away for some days, such as somebody who is ill and cannot say it: what waits goes to those who are here. It gives nobody a right. They can end it themselves.",
+        "description": "Needs the role administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "lastDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "lastDay"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "firstDay": "2027-08-02",
+                "lastDay": "2027-08-13"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ]
+      },
+      "delete": {
+        "operationId": "people.end_absence",
+        "summary": "Somebody is here again in this area, or will not be away after all.",
+        "description": "Needs the role administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
           "administrator"
         ]
       }
@@ -6355,6 +6858,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -7244,6 +7757,16 @@
                     "entra"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -11029,6 +11552,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -12196,6 +12729,16 @@
                     "today"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -21824,6 +22367,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -24552,6 +25105,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -26923,6 +27486,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -27081,6 +27654,16 @@
                     "callers"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -27804,6 +28387,16 @@
           },
           "304": {
             "description": "It is still the one of `if-none-match`"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "There is no agent at this address"
@@ -28624,6 +29217,16 @@
                     "connections"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -29692,6 +30295,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -30396,6 +31009,16 @@
                     "links"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -31968,6 +32591,43 @@
                               }
                             ]
                           },
+                          "absence": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "firstDay": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                  },
+                                  "lastDay": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                  },
+                                  "isNow": {
+                                    "type": "boolean"
+                                  },
+                                  "saidBy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "self",
+                                      "administrator"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "firstDay",
+                                  "lastDay",
+                                  "isNow",
+                                  "saidBy"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "roles": {
                             "type": "array",
                             "items": {
@@ -31981,6 +32641,17 @@
                                   "type": "string",
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "untilDay": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "source": {
                                   "type": "string",
@@ -32031,6 +32702,7 @@
                               "required": [
                                 "role",
                                 "since",
+                                "untilDay",
                                 "source",
                                 "through",
                                 "givenBy",
@@ -32047,6 +32719,7 @@
                           "email",
                           "addressTakenAt",
                           "lastSeenAt",
+                          "absence",
                           "roles"
                         ],
                         "additionalProperties": false
@@ -32205,6 +32878,16 @@
                     "everywhere"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -32432,7 +33115,7 @@
     "/api/v1/areas/{area}/people/{person}/roles/{role}": {
       "put": {
         "operationId": "people.give_role",
-        "summary": "Gives a person a role in the area by hand. The person has to have signed in once.",
+        "summary": "Gives a person a role in the area by hand, until somebody takes it. The person has to have signed in once.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -32676,7 +33359,7 @@
     "/api/v1/areas/{area}/people/{person}/roles": {
       "post": {
         "operationId": "people.change_role",
-        "summary": "Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays.",
+        "summary": "Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. With `untilDay` the role ends by itself after that day; given again it has the other end, or none. The last administrator of an area stays.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -32721,6 +33404,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "untilDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   }
                 },
                 "required": [
@@ -32943,6 +33630,16 @@
                     "roles"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -33215,6 +33912,17 @@
                               }
                             ]
                           },
+                          "untilDay": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "end": {
                             "anyOf": [
                               {
@@ -33224,7 +33932,8 @@
                                   "left",
                                   "settings",
                                   "away",
-                                  "closed"
+                                  "closed",
+                                  "over"
                                 ]
                               },
                               {
@@ -33274,6 +33983,7 @@
                           "givenBy",
                           "reason",
                           "until",
+                          "untilDay",
                           "end",
                           "takenBy",
                           "takenReason"
@@ -34904,6 +35614,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -35305,6 +36025,16 @@
                     "missing"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -38536,6 +39266,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -39198,6 +39938,16 @@
                     "proposals"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -43981,6 +44731,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -45083,6 +45843,16 @@
                     "policies"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -49162,6 +49932,16 @@
                     "agents"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -62483,6 +63263,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -75686,6 +76476,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -82821,6 +83621,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -83568,6 +84378,16 @@
                       "lookedAt": "2027-01-04T12:20:00.000Z"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -84700,6 +85520,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -85365,6 +86195,16 @@
                     "mayDecide"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -91240,6 +92080,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -94864,6 +95714,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -96476,6 +97336,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -97225,6 +98095,16 @@
                     "more"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -157114,6 +157994,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -159850,6 +160740,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -159927,6 +160827,16 @@
         "responses": {
           "204": {
             "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "not_signed_in",
@@ -160013,6 +160923,16 @@
         "responses": {
           "204": {
             "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "not_signed_in",
@@ -160801,6 +161721,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -161456,6 +162386,16 @@
                     "timeZone"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -162440,6 +163380,16 @@
           "204": {
             "description": "Done"
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -162693,6 +163643,16 @@
                     "timeZone"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -167382,6 +168342,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -171337,6 +172307,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -172362,6 +173342,16 @@
                     "onlyInFile"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -173564,6 +174554,16 @@
                     "proposals"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -178160,6 +179160,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -178365,6 +179375,16 @@
                     "isNewer"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -178849,6 +179869,16 @@
                     "waiting"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -183145,6 +184175,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -183345,6 +184385,16 @@
                     "areas"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -184402,6 +185452,16 @@
                     "list"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -188121,6 +189181,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -189188,6 +190258,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -189697,6 +190777,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "realSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -189714,7 +190800,8 @@
                     "files",
                     "examples",
                     "connections",
-                    "classes"
+                    "classes",
+                    "realSystems"
                   ],
                   "additionalProperties": false
                 }
@@ -192966,6 +194053,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "realSystems": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
@@ -192994,7 +194087,8 @@
                           "missed",
                           "wrong",
                           "last",
-                          "lastAt"
+                          "lastAt",
+                          "realSystems"
                         ],
                         "additionalProperties": false
                       }
@@ -193515,6 +194609,16 @@
                     "twoPeople"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -194887,6 +195991,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -194915,7 +196025,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     },
@@ -197506,6 +198617,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -197534,7 +198651,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     }
@@ -198665,6 +199783,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -198693,7 +199817,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     },
@@ -201928,6 +203053,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -203065,6 +204200,16 @@
                     "twoPeople"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -214759,6 +215904,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -215896,6 +217051,16 @@
                     "timeZone"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -217862,6 +219027,16 @@
                     "lookedBy": null,
                     "links": []
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -235172,6 +236347,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -235441,6 +236626,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -235585,6 +236780,16 @@
                     }
                   ],
                   "quiet": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -241683,6 +242888,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -243328,6 +244543,16 @@
                     "offered"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -245802,6 +247027,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -247037,6 +248272,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -247313,6 +248558,16 @@
         "responses": {
           "204": {
             "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "not_signed_in",
@@ -251551,6 +252806,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -251745,6 +253010,9 @@
                         "title"
                       ],
                       "additionalProperties": false
+                    },
+                    "realSystem": {
+                      "type": "string"
                     },
                     "takesBack": {
                       "type": "boolean"
@@ -253397,6 +254665,9 @@
                         }
                       ]
                     },
+                    "passedOn": {
+                      "type": "boolean"
+                    },
                     "handedOverBy": {
                       "type": [
                         "string",
@@ -254772,6 +256043,7 @@
                     "isTheirsAlone",
                     "standIn",
                     "standInAskedAt",
+                    "passedOn",
                     "handedOverBy",
                     "askedAt",
                     "until",
@@ -255841,6 +257113,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "realSystem": {
+                          "type": "string"
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -257492,6 +258767,9 @@
                             }
                           ]
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -258867,6 +260145,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "askedAt",
                         "until",
@@ -259242,6 +260521,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "realSystem": {
+                          "type": "string"
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -260893,6 +262175,9 @@
                             }
                           ]
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -262268,6 +263553,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "askedAt",
                         "until",
@@ -262624,6 +263910,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "realSystem": {
+                          "type": "string"
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -264275,6 +265564,9 @@
                             }
                           ]
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -265650,6 +266942,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "askedAt",
                         "until",
@@ -267062,6 +268355,9 @@
                         }
                       ]
                     },
+                    "passedOn": {
+                      "type": "boolean"
+                    },
                     "to": {
                       "type": "array",
                       "items": {
@@ -268020,6 +269316,7 @@
                     "role",
                     "standIn",
                     "standInAskedAt",
+                    "passedOn",
                     "to",
                     "outside",
                     "outsideRule",
@@ -268466,6 +269763,9 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "passedOn": {
+                          "type": "boolean"
                         },
                         "to": {
                           "type": "array",
@@ -269425,6 +270725,7 @@
                         "role",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "to",
                         "outside",
                         "outsideRule",
@@ -269962,6 +271263,16 @@
                     "total"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -272605,6 +273916,10 @@
                         },
                         "timeZone": {
                           "type": "string"
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -273216,6 +274531,10 @@
                         },
                         "timeZone": {
                           "type": "string"
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -273891,6 +275210,10 @@
                             },
                             "timeZone": {
                               "type": "string"
+                            },
+                            "isForTests": {
+                              "type": "boolean",
+                              "const": true
                             }
                           },
                           "required": [
@@ -274938,6 +276261,16 @@
                     "sends"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -276991,6 +278324,16 @@
                     "mayBring"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -279630,6 +280973,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -282255,6 +283608,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -283567,6 +284930,10 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -285577,6 +286944,16 @@
           "304": {
             "description": "It is still the one of `if-none-match`"
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "There is no agent at this address"
           },
@@ -285633,6 +287010,16 @@
         "responses": {
           "200": {
             "description": "A JSON Web Key Set."
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "There is no agent at this address"
@@ -286154,6 +287541,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -286479,6 +287876,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -286645,6 +288052,16 @@
                     "until"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -286886,6 +288303,16 @@
         "responses": {
           "204": {
             "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "not_signed_in",
@@ -287932,6 +289359,16 @@
                     "waiting"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

@@ -7,6 +7,7 @@ import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { headThatCounts } from '../store.ts'
+import { clocksBehind } from '../unsaid-clocks.ts'
 
 export interface WatchRow {
   id: string
@@ -250,8 +251,8 @@ export async function dropOldLooks(tx: Tx, before: Date, limit: number): Promise
 // ── what it means ────────────────────────────────────────────────────────────
 
 /**
- * A digest of what this number means today: of its own text, and of each that it rests on, with what decides its value only (`valueText`). Another title, a right of a column, or a new column
- * that the number does not name leaves it as it is. Null: the number does not count in the map now.
+ * A digest of what this number means today: of its own text, and of each that it rests on, with what decides its value only (`valueText`), and by which clock the sources write its times, when
+ * somebody has said it. Another title, a right of a column, or a new column that the number does not name leaves it as it is. Null: the number does not count in the map now.
  */
 export async function meaningOf(tx: OrgTx, numberId: string): Promise<string | null> {
   const { version } = await headThatCounts(tx)
@@ -263,5 +264,6 @@ export async function meaningOf(tx: OrgTx, numberId: string): Promise<string | n
     rests(name) as (select ${name}::text union select o from rests r join texts t on t.name = r.name cross join unnest(t.names) o)
     select t.kind, t.name, t.content from rests r join texts t on t.name = r.name order by t.name collate "C"`
   if (!rows.some((row) => row.name === name)) return null
-  return createHash('sha256').update(valueText(rows.map(({ kind, content }) => ({ kind, content: JSON.parse(content) as EntryContent })))).digest('hex')
+  const text = valueText(rows.map(({ kind, content }) => ({ kind, content: JSON.parse(content) as EntryContent })))
+  return createHash('sha256').update(text + (await clocksBehind(tx, text))).digest('hex')
 }

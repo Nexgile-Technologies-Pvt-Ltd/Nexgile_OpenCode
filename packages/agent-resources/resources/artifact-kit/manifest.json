@@ -602,7 +602,7 @@
 			"version": "1.0.0",
 			"license": "Apache-2.0",
 			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-tokens.ts)",
-			"sha256": "cca931efca5676fb50802cbf16d52897476e19e12def60500a3ad51abe733bfb"
+			"sha256": "5e634fc83bb9b01539c96c48dce00647edfa447da4f013ad0cf5e9986f89b743"
 		},
 		{
 			"file": "mermaid.js",

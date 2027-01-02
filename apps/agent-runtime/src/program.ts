@@ -539,7 +539,7 @@ async function putAreas(settings: Settings, fromStart: (area: string) => readonl
     if (held.length > 0) throw new SettingsError(held)
     // where the settings file lets no page turn a part, it alone says whether the area has it
     const begins = new Map(settings.areas.map(({ id, locked }) => [id, fromStart(id).filter((part) => !hasName(locked, `parts.${part}`))]))
-    for (const area of settings.areas) await putArea(tx, { id: area.id, name: area.name, timeZone: area.timeZone, partsFromStart: begins.get(area.id)!, settings: { ...daysToNote(area), observationDays: area.observationDays, ...(settings.development ? { development: true } : {}) }, at })
+    for (const area of settings.areas) await putArea(tx, { id: area.id, name: area.name, timeZone: area.timeZone, partsFromStart: begins.get(area.id)!, settings: { ...daysToNote(area), observationDays: area.observationDays, ...(settings.development ? { development: true } : {}), ...(area.isSaidForTests && { forTests: true }), ...(area.replyTo !== null && { replyTo: area.replyTo }) }, at })
     for (const { id } of gone) await closeArea(tx, id, at)
     return { last: daysOfClosed(await listAreas(tx)), closed: gone.map(({ id }) => id), made: [...begins].filter(([id, parts]) => parts.length > 0 && !there.some((area) => area.id === id)) }
   }, 'areas')

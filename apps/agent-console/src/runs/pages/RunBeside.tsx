@@ -7,7 +7,7 @@ import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { resultText, scoreIn, worstFirst } from '../../quality/words.ts'
+import { resultText, scoreIn, worstFirst } from '../../quality/results.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -295,7 +295,7 @@ function Judges({ area, run }: { area: string; run: string }) {
         <div key={`${name}/${agent}`} className="mb-2 last:mb-0">
           <p>
             {judged.length > 1 && `${visible(agentTitle ?? agent)}: `}
-            {score !== null && t('quality.score', { score: scoreIn(language, score) })}
+            {score !== null && t('quality.result.score', { score: scoreIn(language, score) })}
           </p>
           <ul>
             {worstFirst(judges).map((judge) => (

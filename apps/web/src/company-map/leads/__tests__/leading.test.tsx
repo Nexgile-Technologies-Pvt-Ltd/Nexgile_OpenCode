@@ -10,7 +10,7 @@ import { COMPANY_WORDS } from '../../words'
 import { LeadingCard } from '../LeadingFields'
 import { choiceNow, fileName, fileOf, leadIn, noListWords, reasonWords, shownFields, withLead } from '../leads-words'
 import { loadAhead } from '../../tabs'
-import { type LeadingState, type LeadsClient, readAgainIn, readAhead, takeAhead } from '../use-leading'
+import { forgetFields, type LeadingState, type LeadsClient, readAgainIn, readAhead, takeAhead } from '../use-leading'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -203,6 +203,17 @@ describe('a link to a thing', () => {
     readAhead(client, 'o', 'customer', NOW)
     readAhead(client, 'o', 'order', NOW)
     expect(takeAhead('o', 'customer', NOW + 10)).toBeNull()
+  })
+  test('the address asks for them before the page does, and the page does not ask again, unless it is a while ago or something changed', () => {
+    const { asked, client } = clientOf(async () => view())
+    forgetFields()
+    readAhead(client, 'o', 'customer', NOW)
+    readAhead(client, 'o', 'customer', NOW + 9_999)
+    expect(asked).toHaveLength(1)
+    readAhead(client, 'o', 'customer', NOW + 10_000)
+    expect(asked).toHaveLength(2)
+    forgetFields()
+    expect(takeAhead('o', 'customer', NOW + 10_001)).toBeNull()
   })
   test('a refusal reaches the card, and nobody else', async () => {
     const { client } = clientOf(() => Promise.reject(new Error('forbidden')))

@@ -22,7 +22,7 @@ const WORDS: ReadonlyArray<[Word, RegExp]> = [
   ['not_done', /^What you approved was not done\. Its page says why\.$/],
   ['stand_in', /^An? \w+ waits for you as a stand-in\.$/],
   ['remind', /^An? \w+ still waits for you\./],
-  ['nobody', /^An? \w+ waits, and too few people can answer it\./],
+  ['nobody', /^An? \w+ waits, and too few people who can answer it are here\./],
   ['nobody_else', /^An? \w+ was not answered in time, and no other person stands in\./],
   ['asked', /^An? \w+ waits for you\.$/],
 ]
@@ -302,7 +302,9 @@ class Story {
     const { random } = this
     const some = random.below(100)
     if (some < 14) {
-      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR])
+      // over a weekend, and over the time of a stand-in with four days of work
+      const long = this.clocks.length > 0 ? [66 * HOUR, 130 * HOUR] : []
+      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR, ...long])
       this.told.push(`${step}. ${ms / MINUTE} minutes go by`)
       w.clock.forward(ms)
       this.plain.now = this.now

@@ -165,13 +165,19 @@ const KEPT_REFUSALS_DAYS = 400
 export const NOT_DESCRIBED = 'answer_not_described'
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
-async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
-  let decoded: Record<string, string>
+/** Null: a percent sign with no sign behind it. */
+function decodedOf(raw: Record<string, string>): Record<string, string> | null {
   try {
-    decoded = Object.fromEntries(Object.entries(rawParams).map(([name, value]) => [name, decodeURIComponent(value)]))
+    return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, decodeURIComponent(value)]))
   } catch {
-    throw new HttpError('bad_request', 'The path of the request is not valid.')
+    return null
   }
+}
+
+async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
+  const decoded = decodedOf(rawParams)
+  // a route without a schema for them hands them on as they came, and no database takes every sign
+  if (!decoded || (!route.params && unsaveableIn(decoded))) throw new HttpError('bad_request', 'The path of the request is not valid.')
   const area = decoded.area ?? ''
   await admit(route, runtime, caller, area)
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)

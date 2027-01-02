@@ -273,7 +273,7 @@ export class PostgresQuestions implements Questions {
       return one.state === 'asked' && one.endsAt > this.deps.clock.now() ? { may: true, role: 'outside', person: { id: outsidePerson(one.id), name: '' }, one } : { may: false, why: 'late' }
     }
     const personId = who.person
-    const person = await personIn(tx, personId)
+    const person = await personIn(tx, personId, this.deps.clock.now())
     if (person === null) return { may: false, why: 'not_here' }
     const may = mayAnswerNow(row, person)
     return may.may ? { may: true, role: may.role, person } : may

@@ -118,11 +118,11 @@ export function readAsInGit(path: string): { mode: '100644' | '120000'; bytes: B
 }
 
 /** As `copyFileSync(from, to)`, of a file of the project. `to` is asked about by whoever calls this. */
-export function copyProjectFile(from: string, to: string): void {
+export function copyProjectFile(from: string, to: string, isClosed: IsClosed = isClosedInCloud): void {
   if (!isSandboxForced()) return copyFileSync(from, to);
   const fd = openSync(from, FLAGS);
   try {
-    mustBeOpen(from, fd, fstatSync(fd).isFile());
+    mustBeOpen(from, fd, fstatSync(fd).isFile(), isClosed);
     copyFileSync(held(from, fd), to);
   } finally {
     closeSync(fd);

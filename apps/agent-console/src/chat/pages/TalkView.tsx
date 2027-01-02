@@ -34,7 +34,7 @@ const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(imp
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'runs.budget')).SummaryWindow }
 /** Only where work is judged, and for whoever sees all runs of the area. */
-const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).WholeTalk }
+const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 

@@ -4,13 +4,15 @@
  */
 import { nameOfId, rightsOf, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
+import { aboutOf, nameOfThing } from '../across/words.ts'
 import { freeId, idFrom } from '../entry/map.ts'
 import type { SaidNumber } from './into-map.ts'
 
-/** A question names tables and things by their ids, so a thing never has that of a table. */
-export function freeThing(title: string, { things, objects }: Pick<MapForNumbers, 'things' | 'objects'>): string {
-  const id = idFrom(title, 'thing')
-  return [id, idFrom(`${title} as one`, 'thing')].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)]))
+/** A question names tables and things by their ids, so a thing never has that of a table. `of`: its table, whose name says what it is where the title has letters that no id has. */
+export function freeThing(title: string, of: Pick<BusinessObject, 'id' | 'table'>, { things, objects }: Pick<MapForNumbers, 'things' | 'objects'>): string {
+  const instead = nameOfThing(aboutOf(of.table?.split('.').at(-1) ?? of.id)) ?? of.id
+  const id = idFrom(title, 'thing', instead)
+  return [id, idFrom(`${title} as one`, 'thing', `${instead} as one`)].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)]))
 }
 
 /** One of it is one row of this table, also where a year and a number together tell its rows apart. Null: a thing has the table already, its rows have no key that may bring tables together, or it only says how amounts are changed. */
@@ -20,7 +22,7 @@ export function thingOfRows(object: BusinessObject, map: Pick<MapForNumbers, 'th
   if (object.key.some((name) => object.fields[name] === undefined || !rightsOf(object.fields[name]).includes('join'))) return null
   if (Object.values(map.things).some((thing) => Object.values(thing.in).some((part) => part.object === object.id))) return null
   const { title, state, source, owner, valid } = object
-  return { id: freeThing(title, map), title, in: { [object.questions.connection]: { object: object.id, ...(others.length === 0 ? { key: first } : { key: object.key, join: '-' }) } }, state, source, owner, valid } as MapThing
+  return { id: freeThing(title, object, map), title, in: { [object.questions.connection]: { object: object.id, ...(others.length === 0 ? { key: first } : { key: object.key, join: '-' }) } }, state, source, owner, valid } as MapThing
 }
 
 /** Whether its rows are the lines of one of these tables: a part of their key leads to it, as the number of the invoice does in its lines. */

@@ -370,7 +370,7 @@ export class DraftWork {
     this.count()
     await this.save('compared', (tx) => store.putWork(tx, this.run.id, 'comparison', this.comparison))
   }
-  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map) }
+  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map, this.run.about.language) }
   /** For the agent, which takes in tables that were left out. */
   async bringIn(connection: string): Promise<Pool> {
     const source = this.sources.find((one) => one.connection === connection)!

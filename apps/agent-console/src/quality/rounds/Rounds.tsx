@@ -13,7 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { sinceIn } from '../../ui/time.ts'
-import { HIGHEST, scoreIn } from '../words.ts'
+import { HIGHEST, scoreIn } from '../results.ts'
 import { choosePath, roundPath, roundsPath } from './address.ts'
 import { stateText } from './words.ts'
 

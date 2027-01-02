@@ -3,6 +3,7 @@
  * that asks somebody, and looked at again by every one that changes what it is about. `src/channels/cards.ts` makes them.
  */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { isHeldBack } from './absences.ts'
 import type { InboxKind, NoticeKind } from './inbox.ts'
 
 /** So long a card may be on its way before the email goes out after all. */
@@ -115,11 +116,11 @@ export async function touchCard(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`update channel_cards set touches = touches + 1, look_at = '-infinity', shown = null where area_id = ${tx.area} and id = ${id}`
 }
 
-/** The next card that somebody has to look at, and nobody else gets it until `leaseUntil`. */
+/** The next card that somebody has to look at, and nobody else gets it until `leaseUntil`. A new one waits until its person is back. */
 export async function takeCard(tx: AreaTx, now: Date, leaseUntil: Date): Promise<CardRow | null> {
   return one(await sqlOf(tx)<CardRow>`
     update channel_cards c set look_at = ${leaseUntil}, takes = takes + 1, tries = tries + 1 where area_id = ${tx.area} and id = (
-      select id from channel_cards where area_id = ${tx.area} and look_at <= ${now} order by look_at, asked_at limit 1 for update skip locked)
+      select id from channel_cards where area_id = ${tx.area} and look_at <= ${now} and not (wanted > round and ${isHeldBack(tx, partOf(tx)`person_id`, now)}) order by look_at, asked_at limit 1 for update skip locked)
     returning ${COLUMNS(tx)}`)
 }
 

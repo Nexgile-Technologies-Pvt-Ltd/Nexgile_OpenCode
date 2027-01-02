@@ -55,7 +55,8 @@ beforeAll(async () => {
     for (const text of queries) {
       const planned = way.planned(text)
       if ('problem' in planned) throw new Error(`${id}: ${planned.problem}\n${text}`)
-      runs.push({ id, text, ...planned, ...(await run(planned.plan)) })
+      const found = await run(planned.plan)
+      runs.push({ id, text, ...planned, ...found, ...(planned.across && { rows: (await way.run(planned.across)).rows }) })
     }
   }
 }, 240_000)

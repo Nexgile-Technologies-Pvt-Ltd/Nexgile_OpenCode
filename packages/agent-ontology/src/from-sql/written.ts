@@ -49,6 +49,14 @@ export interface WrittenType {
   hasZone?: boolean
 }
 
+/**
+ * The words of `enum('new', 'it''s paid')`, all that a column with such a type can hold. Undefined for every other type, and where the list was too long to be kept as a whole.
+ */
+export function wordsOfType(type: string): string[] | undefined {
+  const inside = /^enum\((\s*'(?:[^']|'')*'(?:\s*,\s*'(?:[^']|'')*')*)\s*\)(?:\[\])*$/.exec(type)?.[1]
+  return inside === undefined ? undefined : [...inside.matchAll(/'((?:[^']|'')*)'/g)].map(([, word]) => word!.replaceAll("''", "'"))
+}
+
 const OF_EXTENSION = /^(?:"(?:[^"]|"")+"|[a-z_]\w*)\.(?=(?:citext|geometry|geography|vector)\b)/
 const NONE = /^$/
 

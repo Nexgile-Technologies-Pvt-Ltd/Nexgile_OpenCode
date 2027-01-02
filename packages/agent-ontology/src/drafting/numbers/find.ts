@@ -52,7 +52,7 @@ export function numberToFind({ title, description, also, said, instead, notes, p
     ...(waitsFor.length > 0 ? [{ kind: 'warning', code: 'waits_for_table', field: 'formula', risk: 'middle', text: `It can be worked out when the change that waits at ${listed(waitsFor.map((title) => `"${title}"`))} is taken: an amount may be added up, or has a currency, only when its table says so.` } satisfies OpenPoint] : []),
     { kind: 'question', code: 'known_answer', field: 'known', risk: 'low', text: `What was "${title}" in a time that is over? With an answer that somebody knows to be right, each check works the number out and compares.` },
   ]
-  return { kind: 'number', content: { id: idFrom(title, 'number'), title, ...(description !== undefined && { description }), ...said, ...(also && also.length > 0 && { also }), source: source.length === 1 ? source[0]! : source }, open }
+  return { kind: 'number', content: { id: idFrom(title, 'number', places[0]?.column), title, ...(description !== undefined && { description }), ...said, ...(also && also.length > 0 && { also }), source: source.length === 1 ? source[0]! : source }, open }
 }
 const saidBy = (places: NumberToPut['places']): string => (places.some(({ place }) => place.kind === 'paper')
   ? 'A model read it in a document of your company, and no view or answer counts it today.' : 'A model read it out of the tables. Nobody has written down how your company counts it.')

@@ -72,7 +72,7 @@ export function MapToolsCard() {
       {state.status === 'loading' && <SettingsTableSkeleton />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {state.status === 'ready' && <MapToolsRow isOpen={state.data} busy={busy} onPress={isOpen => void press(isOpen)} />}
-      <p role="status" className={told ? 'text-label-sm text-secondary' : 'sr-only'} data-map-tools-told="">{told}</p>
+      <p role="status" data-press-result="" className={told ? 'text-label-sm text-secondary' : 'sr-only'} data-map-tools-told="">{told}</p>
     </SettingsCard>
   )
 }

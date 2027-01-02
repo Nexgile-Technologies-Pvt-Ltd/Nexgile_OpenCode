@@ -181,6 +181,23 @@ describe('a question', () => {
     w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
     expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')
   })
+
+  test('0 for a day behind the last row of a table says up to when the table goes', async () => {
+    const day = (back: number): string => new Date(w.w.clock.now - back * 86_400_000).toISOString().slice(0, 10)
+    await w.shop.admin.query(`create table sales.nightly as select n as id, date '${day(3)}' - n as sold_on from generate_series(0, 40) n; grant select on sales.nightly to ${w.shop.reader}`)
+    await w.x.call(w.P.admin, 'POST', `${w.x.at(w.sales.id)}/check`)
+    await w.x.work()
+    let ways = 0
+    const sold = async (where: string): Promise<[string | null, string[]]> => {
+      w.model.reset(first([count({ sql: `select count(*) as n from sales.nightly where ${where}`, check_sql: null, no_check: 'one table', unit: 'sales' })]))
+      const got = await w.ask(`How many sales are there of way ${++ways}?`)
+      return [numberOf(got) ?? null, got.answer?.card?.says ?? []]
+    }
+    for (const where of [`sold_on >= '${day(1)}'`, `sold_on = '${day(1)}'`]) expect(await sold(where)).toEqual(['0', [expect.stringContaining(`The newest "sold_on" of the rows of "sales.nightly" is ${day(3)}, so there is none of ${day(1)}`)]])
+    // a day that it knows has a number, and so has one on which nothing was sold
+    expect(await sold(`sold_on >= '${day(3)}'`)).toEqual(['1', []])
+    expect(await sold(`sold_on >= '${day(3)}' and id < 0`)).toEqual(['0', []])
+  })
 })
 
 describe('a question after another one', () => {

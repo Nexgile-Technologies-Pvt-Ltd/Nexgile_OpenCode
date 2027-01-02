@@ -134,7 +134,7 @@ const HAN = /[〇零一二三四五六七八九十百千万萬億亿兆两兩]+/
 const HAN_DIGITS: Readonly<Record<string, number>> = { 〇: 0, 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const HAN_TIMES: Readonly<Record<string, number>> = { 十: 10, 百: 100, 千: 1000, 万: 1e4, 萬: 1e4, 億: 1e8, 亿: 1e8, 兆: 1e12 };
 /** Digits with more than one of these signs, or with one of the small ones: "3千", "1万5千", "2億3000万". */
-const DIGITS_AND_HAN = /\d+(?:[千百]|[万萬億亿](?=\d))(?:\d+[千百万萬億亿]|[万萬億亿])*\d*(?![\d.,])/gu;
+const DIGITS_AND_HAN = /(?<!\d)\d+(?:[千百]|[万萬億亿](?=\d))(?:\d+[千百万萬億亿]|[万萬億亿])*\d*(?![\d.,])/gu;
 const HAN_COUNTS = /^\s?[个個位名人家件次元円圓年月日回倍割台社店%点]/;
 /** Three letters and more, so that "II" behind a plant and "CD" are none. */
 const ROMAN = /(?<![\p{L}\p{N}])(?=[MDCLXVI]{3,})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})(?![\p{L}\p{N}])/gu;
@@ -380,7 +380,7 @@ export class GivenNumbers {
     for (const [whole, address = ''] of text.matchAll(/!\[[^\]]*\]\(([^)\s]*)(?:\s[^)]*)?\)|<(?:img|svg|picture|object|embed|iframe)\b[^>]*>/gi)) if (!this.hasName(address)) wrong.push(whole.slice(0, 40));
     let line = asItLooks(text.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')).replace(ZONE, ' \u0000 ').replace(NAMES_WITH_DIGITS, ' \u0000 ').replace(/\[\^\w+\]/g, ' ');
     // names of the sources first: "C-004711", "Hall 42", "A4 paper"
-    line = line.replace(/(?<![\p{L}\p{N}])(?=[\p{L}\p{N}_/.#&-]*\d)(?=[\p{L}\p{N}_/.#&-]*\p{L})[\p{L}\p{N}][\p{L}\p{N}_/.#&-]*[\p{L}\p{N}]/gu, (name) => (this.hasName(name) ? ' \u0000 ' : name));
+    line = line.replace(/(?<![\p{L}\p{N}])(?=[\p{L}\p{N}_/.#&-]{0,200}\d)(?=[\p{L}\p{N}_/.#&-]{0,200}\p{L})[\p{L}\p{N}][\p{L}\p{N}_/.#&-]*[\p{L}\p{N}]/gu, (name) => (this.hasName(name) ? ' \u0000 ' : name));
     line = line.replace(/(?<![\p{L}\p{N}])(\p{L}[\p{L}'’-]*) ?(\d+)(?![\p{L}\p{N}]|[.,:/–-]\d|\s?[%€$£¥])/gu, (whole, word: string) => (!ABOUT_BEFORE.test(`${word} `) && word.length > 1 && this.hasName(whole) ? `${word} \u0000 ` : whole));
     line = line.replace(/(?<![\p{L}\p{N}.,])(?:[1-9]|1[0-2])(?:st|nd|rd|th|er|ère|e|º|ª)(?![\p{L}\p{N}])/gu, ' \u0000 ');
     line = line.replace(PART_OF_YEAR, (whole, letter?: string, of?: string, part?: string) => {

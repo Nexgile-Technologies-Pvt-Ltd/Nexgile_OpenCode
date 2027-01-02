@@ -19,6 +19,7 @@ import { ExtractError, ExtractUnavailable, PAGES_HEADER, PICTURE_HEADER, process
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
+import { filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
@@ -188,11 +189,15 @@ describe('old Office files and saved emails (DRD-11)', () => {
     }
   }
 
-  test('both extractors give the same files attached to an email; another type and a damaged email are refused', async () => {
+  test('both extractors give the same files attached to an email or a PDF; another type and a damaged email are refused', async () => {
     const email = emlFile({ subject: 'Offer', text: 'See the files.', attachments: [{ name: 'prices.pdf', bytes: fixture('rate-limits.pdf') }, { name: 'a.txt', bytes: 'one' }, { name: 'tool.exe', bytes: 'MZ' }] })
     const [here, there] = await Promise.all([local.attachments(email, EMAIL), remote().attachments(email, EMAIL)])
     expect(here.map((f) => [f.name, f.contentType, f.bytes.byteLength])).toEqual([['prices.pdf', 'application/pdf', fixture('rate-limits.pdf').byteLength], ['a.txt', 'text/plain', 3]])
     expect(there).toEqual(here)
+    const pdf = filledPdf([{ words: [[72, 760, 'See the files']] }], [{ name: 'a.txt', content: 'one' }, { name: 'plan.dwg', content: 'x' }, { name: 'empty.csv', content: '' }])
+    const inPdf = await local.attachments(pdf, 'application/pdf')
+    expect(inPdf.map((f) => [f.name, f.contentType, f.bytes.byteLength])).toEqual([['a.txt', 'text/plain', 3], ['empty.csv', 'text/csv', 0]])
+    expect(await remote().attachments(pdf, 'application/pdf')).toEqual(inPdf)
     for (const e of [local, remote()]) expect(((await e.attachments(new Uint8Array([1, 2, 3]), EMAIL).catch((err: unknown) => err)) as ExtractError).reason).toBe('convert_error')
     const other = await fetch(`${url}/v1/attachments`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'text/markdown' }, body: fixture('notes.md') })
     expect(other.status).toBe(415)

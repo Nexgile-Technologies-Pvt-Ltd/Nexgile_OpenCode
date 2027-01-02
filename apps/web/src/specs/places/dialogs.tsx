@@ -43,6 +43,7 @@ export function useSend(onStale: () => void) {
   const [problem, setProblem] = useState<PlaceProblem | null>(null)
   const running = useRef(false)
   const { open, failed } = useLastWords()
+  const { t } = useTranslation()
   async function send(action: () => Promise<void>, names?: readonly string[]) {
     if (running.current) return
     running.current = true
@@ -52,7 +53,7 @@ export function useSend(onStale: () => void) {
     try {
       await action()
     } catch (error) {
-      const found = placesProblem(error, names)
+      const found = placesProblem(error, names && { names, t })
       if (open.current) setProblem(found)
       failed(found, error)
       if (found.stale) onStale()

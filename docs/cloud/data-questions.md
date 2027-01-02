@@ -91,7 +91,7 @@ An answer can be **kept as a page**. It has a title, the statement, the second w
 - **Opening it asks the database again**, with the rights of whoever opens it. A page can also open with its kept numbers; then it says when they were asked, and a
   button asks again.
 - **Who may not ask the database sees no page of it**, not even its title. Kept numbers are shown only while what may be seen in the database is what it was when they
-  were kept: after a column was hidden, the page asks again and shows no old number.
+  were kept: after a column was hidden, or after somebody said [by which clock](data-connections.md#times-without-a-zone) the database writes its times, the page asks again and shows no old number.
 - What an agent said about the numbers of then ("because of the holidays") is not said about new ones.
 - Whoever kept a page changes and deletes it. Owners and Admins change and delete all.
 - An answer without a number is not kept.

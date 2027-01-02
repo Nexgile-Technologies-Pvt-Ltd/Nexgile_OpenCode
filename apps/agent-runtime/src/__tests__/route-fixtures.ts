@@ -9,7 +9,8 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { addAreaEvent, readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeEveryRole, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
+import { dayAfter } from '@nexgile/agent-runtime/ledger'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, sayAway, takeEveryRole, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -140,6 +141,7 @@ function twoVersions(program: Program): Promise<{ first: string; second: string 
 }
 const pageOfRun = async (program: Program): Promise<string> => (await writeIn(program, (await runWith(program, await handedIn(program))).run, '# Shoe', { as: 'html', name: 'Shoe' })).id
 const at = (path: string) => async () => ({ path })
+const inDays = (now: Date, days: number): string => dayAfter(now.toISOString().slice(0, 10), days)
 const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
   const hook = await hookIn(program)
@@ -578,6 +580,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
   'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
+  'me.set_absence': { who: 'signed_in', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/me/absence', body: { lastDay: inDays(program.runtime.clock.now(), 5) } }) },
+  'me.end_absence': { who: 'signed_in', keys: false, status: 204, request: at('/api/v1/me/absence') },
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
   // a page that says so: this browser has not begun a sign-in
   'sign_in.complete': { who: 'anyone', status: 400, request: at('/sign-in/callback?state=x&code=x') },
@@ -603,6 +607,23 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     keys: false,
     status: 200,
     request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'change')).id}/roles`, body: { role: 'operator', do: 'give', reason: 'Looks after the agents.' } }),
+  },
+  'people.set_absence': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'ill', { finance: ['approver'] })).id}/absence`, body: { lastDay: inDays(program.runtime.clock.now(), 5) } }),
+  },
+  'people.end_absence': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => {
+      const { id } = await addPerson(program, 'well-again', { finance: ['approver'] })
+      const at = program.runtime.clock.now()
+      await program.runtime.store.inArea('finance', (tx) => sayAway(tx, { personId: id, firstDay: null, lastDay: inDays(at, 5), by: id, at }))
+      return { path: `/api/v1/areas/finance/people/${id}/absence` }
+    },
   },
   'people.roles': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/roles') },
   'people.role_times': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/role-times') },

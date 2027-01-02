@@ -3,6 +3,7 @@
  * forgets it. So it is said of the table before a question is written (tell.ts), and of an answer that leaves it out (check.ts).
  */
 import { openColumns, type Askable, type AskableAcross, type AskableNumber } from './askable.ts'
+import type { CheckedChoice } from './check.ts'
 
 /** So many numbers of a table say the same of its rows, at least: then it holds for the table. */
 const FEWEST_ALIKE = 2
@@ -97,4 +98,16 @@ export function sayUnusual(askable: Askable, tables: ReadonlyArray<{ id: string;
     return [begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${open.join(' and ')}, and this question says nothing about that.`
       : `${begin} of ${name}: most numbers of the company take only those with ${open.join(' and ')}, and this question says nothing about that.`]
   })
+}
+
+/**
+ * The tables in which rows are looked for. "Tickets that name no customer, or one that we do not have" looks for the one customer by the number of it, and a customer that left us is one that we have:
+ * nothing is said of these.
+ */
+export function lookedIn(askable: Askable, chosen: readonly CheckedChoice[]): string[] {
+  const isByKey = ({ isNot, tables: [own, ...more], where }: CheckedChoice): boolean => {
+    const key = askable.tables.find(({ id }) => id === own!.id)?.key ?? []
+    return isNot && where === null && more.length === 0 && own!.on?.only === null && key.length > 0 && key.every((field) => own!.on!.pairs.some(([mine]) => mine === `${own!.as}.${field}`))
+  }
+  return [...new Set(chosen.filter((one) => !isByKey(one)).flatMap(({ tables }) => tables.map(({ id }) => id)))]
 }

@@ -13,7 +13,7 @@ import { LoadingScreen } from '../shell/LoadingScreen'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
-import { platform } from '../shell/platform'
+import { addRouteParts, platform } from '../shell/platform'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -21,9 +21,12 @@ import { ShellLink } from '../shell/ShellLink'
 import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
+import { MAP_ROUTE_PARTS } from './route-parts'
 import { MapSources } from './sources'
 import { loadAhead, MAP_TABS, type MapTab } from './tabs'
 
+// before the first call of one
+addRouteParts(MAP_ROUTE_PARTS)
 if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */
@@ -70,10 +73,14 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('companyMap.title')}</h1>
           {name !== undefined && <span className={PILL} data-map-of="">{name}</span>}
-          {facts !== null && facts.entries > 0 && <span className={PILL} data-map-entries={facts.entries}>{t('companyMap.facts.entries', { count: facts.entries })}</span>}
-          {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
-            ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
-            : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
+          {(facts === null ? tab.saysFacts : facts.entries > 0 || facts.waiting) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:order-last max-sm:min-h-6 max-sm:basis-full" data-map-facts="">
+              {facts !== null && facts.entries > 0 && <span className={PILL} data-map-entries={facts.entries}>{t('companyMap.facts.entries', { count: facts.entries })}</span>}
+              {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
+                ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
+                : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
+            </div>
+          )}
           {facts?.mayWrite && hasEntries && !tab.hasButton && (
             <div className="ms-auto flex min-w-0 flex-wrap gap-2">
               {mayAsk && tabs.some(({ id }) => id === 'drafts') && <ShellLink href={hrefOf('drafts/new')} className={`${SECONDARY_BUTTON_CLASS} ${BUTTON}`} data-map-draft=""><Bot aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.agent.start.do')}</span></ShellLink>}

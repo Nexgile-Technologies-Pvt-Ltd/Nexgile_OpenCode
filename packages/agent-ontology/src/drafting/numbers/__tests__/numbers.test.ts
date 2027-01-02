@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import { type Dialect, parsed, table, tablesOf, SHOP } from '../../../from-queries/__tests__/shop.ts'
 import { thingOfRows } from '../../../from-queries/index.ts'
 import { calledIn, type CountingPlace, currencyOf, daysOf, groupNumbers, isQuantity, isSame, measuresOf, numberToFind, readPlaces, withNeeds } from '../index.ts'
+import { saysNothingAddedUp } from '../names.ts'
 import { Reach } from '@nexgile/agent-spec/meanings'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'shop', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
@@ -127,6 +128,11 @@ describe('the words', () => {
     expect([currencyOf(['a_eur', 'b_eur', 'c']), currencyOf(['a_eur', 'b_usd']), currencyOf(['c'])]).toEqual(['EUR', null, null])
     expect(['pieces', 'qty', 'net', 'amount'].map(isQuantity)).toEqual([true, true, false, false])
   })
+  test('percentages, ratios and averages of a row are not added up, and amounts with such a word are', () => {
+    expect(['ratio', 'discount_percent', 'RabattProzent', 'MarginPct', 'tax_rate', 'Steuersatz', '%', 'avg_price', '達成比率', 'rang'].filter((column) => !saysNothingAddedUp(column))).toEqual([])
+    // a rate can be what a room costs for a night, a quote an offer, and a record is a "Datensatz"
+    expect(['rate', 'quote', 'discount_percent_amount', 'percent_fee', 'Umsatz', 'Datensatz', 'shares', 'credit_limit', 'score', 'net', 'operations'].filter(saysNothingAddedUp)).toEqual([])
+  })
   test('the time of a line is one that a calendar knows', () => {
     const days = (shown: Parameters<typeof daysOf>[0], unit: Parameters<typeof daysOf>[1], value: string | null) => { const found = daysOf(shown, unit, () => value); return found && `${found.from} ${found.to}` }
     expect([
@@ -148,6 +154,10 @@ describe('the draft', () => {
     const { content, open } = put()
     expect(content).toMatchObject({ id: 'umsatz', title: 'Umsatz', formula: 'sum(net)', unit: 'EUR', source: { kind: 'database', ref: 'shop', place: 'sales.v_sales_month.umsatz_eur', read_at: '2027-01-01T00:00:00Z' } })
     expect(open!.map(({ code, risk }) => [code, risk])).toEqual([['guessed_number', 'high'], ['known_answer', 'low']])
+  })
+  test('with a title in letters that no id has, its id comes from the name that it has there', () => {
+    expect(['売上高', 'Umsatz 売上', 'Καθαρά έσοδα', 'Größe', '2026'].map((title) => put({ title }).content.id)).toEqual(['umsatz-eur', 'umsatz-eur', 'umsatz-eur', 'groesse', '2026'])
+    expect(put({ title: '売上高', places: [{ place: at, column: '売上' }] }).content.id).toBe('number')
   })
   test('of somebody\'s answer or question it says that there is one, and no word of it', () => {
     const { content, open } = put({ places: [{ place: { ...at, kind: 'question', name: null, id: 'question abc' }, column: 'sum' }, { place: { ...at, kind: 'answer', name: null, id: 'answer 0197' }, column: 'sum' }] })

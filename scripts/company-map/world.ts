@@ -37,7 +37,8 @@ import { makeCompany, type Company } from '../../infra/dev/company/truth.ts'
 
 /** With nothing but tables, with notes at the tables and words, as people write them today, and with the right map, over which one question goes to several sources (ACR-3, #2458). */
 export const WAYS = ['tables', 'notes', 'map'] as const
-export type Way = (typeof WAYS)[number]
+/** `draft`: the agent drafts the map first, and somebody approves all of it as it is, without reading it. So it is the least that a map of the agent is worth. */
+export type Way = (typeof WAYS)[number] | 'draft'
 /** The names that the connections have, as people call these systems. */
 export const NAMES: Readonly<Record<SystemName, string>> = { crm: 'CRM', erp: 'ERP', support: 'Support', warehouse: 'Warehouse', salesforce: 'Salesforce' }
 const ABOUT: Readonly<Record<SystemName, string>> = {
@@ -86,6 +87,8 @@ export interface MeasuredWorld {
   found(mail: string): Promise<Found>
   /** One more entry of the map, written by one person and approved by another. */
   addEntry(kind: string, content: object): Promise<void>
+  /** Somebody approves every draft of the map as it is. `left`: what the map did not take, and why. */
+  approveDrafts(): Promise<{ approved: number; left: string[] }>
   /** What a number of the map gives now, also one that is only a draft. Null for the days: for all there are. Null: it gives nothing for them. */
   valueOf(number: string, days: { from: string; to: string } | null): Promise<string | null>
   /** The numbers that are in the map now. */
@@ -297,6 +300,26 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
         const answer = lines.flatMap((line) => ('answer' in line ? [MapAnswer.parse(line.answer)] : []))[0] ?? null
         const error = lines.flatMap((line) => ('error' in line ? [line.error] : []))[0] ?? 'nothing'
         return { out: answer ?? { error }, answer, steps: lines.flatMap((line) => ('step' in line ? [line.step.do] : [])), ms: Math.round(performance.now() - from), usd: answer?.usd ?? null }
+      },
+      async approveDrafts() {
+        let approved = 0
+        let left: string[] = []
+        // a number waits for its thing, and a link for both of its ends, so what was refused is tried again after the others
+        for (let round = 0; round < 6; round += 1) {
+          const open = (await x.w.t.admin`select kind, entry_id as id from company_map_entries where org_id = ${x.A} and state = 'draft' order by array_position(array['object', 'thing', 'link', 'number', 'word'], kind::text), entry_id`) as unknown as Array<{ kind: string; id: string }>
+          const before = approved
+          left = []
+          for (const { kind, id } of open) {
+            const key = `/${kind}/${id}`
+            try {
+              const { digest: seen, revision } = await does(x.P.owner, 'GET', key)
+              await does(x.P.owner, 'POST', key, { decision: 'approve', seen, revision })
+              approved += 1
+            } catch (error) { left.push(`${kind} ${id}: ${(error as Error).message.slice(0, 300)}`) }
+          }
+          if (left.length === 0 || approved === before) break
+        }
+        return { approved, left }
       },
       async draft({ withModel, mostUsd, language = 'en', papers = [], before: there = [], databases: withDatabases = true, answer }) {
         const began = performance.now()

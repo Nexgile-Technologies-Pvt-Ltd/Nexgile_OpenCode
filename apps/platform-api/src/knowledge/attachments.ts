@@ -2,13 +2,14 @@
  * The files attached to a saved email (DRD-11), job `knowledge.attachments` `{ fileId, version }`: once the email is
  * `ready`, each attached file that Knowledge can read becomes a file beside it, `<email> - <attachment>`, with
  * `attached_to` naming the email. From there it is a file like any other: converted, checked and searched by its own.
+ * Files can be attached to a PDF too (#2215), and all that is said of an email here holds for it.
  *
  * - It has the email's place, folder and uploader, and the email's way of asking about personal data.
  * - The job may run again (a retry, a new version of the email): bytes that are attached already are left alone, and
  *   other bytes under a name that is attached already become its next version.
  * - An email attached to an email is read in the same way, down to `KNOWLEDGE_ATTACHMENTS_DEPTH`.
- * - A file that does not fit (a limit of the project or the organisation, its storage, a type that is switched off) stays
- *   out, and the email's reading report names it (`attachments_left_out`).
+ * - A file that does not fit (a limit of the project or the organisation, its storage, a type that is switched off), or that
+ *   cannot be taken out of its PDF, stays out, and the email's reading report names it (`attachments_left_out`).
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
@@ -59,21 +60,22 @@ interface Email {
   ask: boolean
   /** How many emails it is attached to, one inside the other. */
   depth: number
+  report: KnowledgeReadingNote[]
 }
 
 /** The email as it is now, or null when this job is not about it any more. */
 async function readyEmail(tx: OrgTx, fileId: string, version: number): Promise<Email | null> {
-  const [row] = await tx.named('knowledge.attachments.email')<Email>`
+  const [row] = await tx.named('knowledge.attachments.email')<Omit<Email, 'report'> & { report: unknown }>`
     with recursive above as (
       select f.attached_to as id, 0 as depth from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId}
       union all
       select f.attached_to, a.depth + 1 from above a join knowledge_files f on f.id = a.id and f.org_id = ${tx.orgId} where a.depth <= ${KNOWLEDGE_ATTACHMENTS_DEPTH}
     )
     select f.name, v.version, v.object_id as "objectId", v.original_ref is not null as "isAtSource", v.content_type as "contentType", f.project_id as "projectId", f.folder_id as "folderId",
-      v.uploaded_by as "uploadedBy", v.personal_data_ask as ask, (select max(depth) from above) as depth
+      v.uploaded_by as "uploadedBy", v.personal_data_ask as ask, (select max(depth) from above) as depth, v.reading_report as report
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and v.version = ${version}`
-  return row?.objectId || row?.isAtSource ? row : null
+  return row && (row.objectId || row.isAtSource) ? { ...row, report: parseReadingReport(row.report) } : null
 }
 
 const EXTENSION = /\.[^.\s]{1,10}$/
@@ -124,7 +126,12 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
       files = await d.extractor.attachments(bytes, email.contentType, { signal: ctx.signal })
     } catch (err) {
       // its text could be read, so the next try may do; a file that never gives them back has none for us
-      if (err instanceof ExtractError || (err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone'))) return 'skipped'
+      if (err instanceof ExtractError) {
+        const names = email.report.find((note) => note.code === 'files_attached')?.places ?? []
+        await ctx.db.withOrg(orgId, (tx) => nameLeftOut(tx, fileId, email.version, names), { name: 'knowledge.attachments.left_out', files: 'platform' })
+        return 'skipped'
+      }
+      if (err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone')) return 'skipped'
       throw err
     } finally {
       release()
@@ -133,7 +140,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
     const leftOut: string[] = []
     try {
       for (const file of files) {
-        const result = email.depth >= KNOWLEDGE_ATTACHMENTS_DEPTH || (await d.refuses(orgId, file.contentType)) ? 'leftOut' : await store(email, file)
+        const result = file.bytes.byteLength === 0 || email.depth >= KNOWLEDGE_ATTACHMENTS_DEPTH || (await d.refuses(orgId, file.contentType)) ? 'leftOut' : await store(email, file)
         run[result] += 1
         if (result === 'leftOut') leftOut.push(file.name)
       }
@@ -203,6 +210,13 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
       }
     }
   }
+}
+
+/** What its reading has found in this version. */
+export async function reportOf(tx: OrgTx, { fileId, version }: { fileId: string; version: number }): Promise<KnowledgeReadingNote[]> {
+  const [row] = await tx.named('knowledge.attachments.report_now')<{ report: unknown }>`
+    select reading_report as report from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${version}`
+  return parseReadingReport(row?.report)
 }
 
 /** The email's report also names what did not become a file, beside what the converter left out already. */

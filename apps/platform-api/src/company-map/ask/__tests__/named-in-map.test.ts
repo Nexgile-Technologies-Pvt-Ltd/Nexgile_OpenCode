@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, otherLanguage } from '../named-in-map.ts'
+import { WHOM } from '@nexgile/agent-spec/asked'
+import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -24,6 +25,28 @@ const TABLES = [
   { name: 'customer', words: ['customer', 'Customer', 'buyer', 'Kunden'], parts: ['client', 'erp_customer'] },
   ...[['order', 'Orders'], ['order_line', 'Lines of orders'], ['claim', 'Claim'], ['client', 'Client'], ['erp_customer', 'Customer in the ERP']].map(([name, title]) => ({ name: name!, words: [name!.replaceAll('_', ' '), title!], parts: [] })),
 ]
+test('a question that calls a number of the company by its name finds it, and the longest name counts', () => {
+  const told = `## contract: Contract
+One row for each contract_no.
+- monthly_fee (amount in EUR; show, add up): Monthly fee. What it brings.
+Numbers of the company:
+- fee_per_contract (in EUR): Fee per contract. The average monthly fee. Also called Beitrag je Vertrag, average fee. It is sum(monthly_fee) / count(not is_missing(contract_no)), by begins_on.
+- contracts (in contracts): Contracts. All of them. It is count(), by begins_on.
+- open_claims (in claims): Open claims. Not closed. It is count(), and it has no day of its own.
+
+Numbers of the company that are made of several systems:
+- open_claims_per_customer (in %): Open claims per customer. A share. It is count(claim.no) / count(customer.no).
+What counts here: most numbers of the company take only the rows with is_open.`
+  const name = (question: string, unit: string | null = null) => numberInMap(told, TABLES, question, unit)?.name ?? null
+  for (const question of ['What is our fee per contract?', 'the fee per contracts in May', 'Wie hoch ist der Beitrag je Vertrag?', 'What was the average fee last year?']) expect([question, name(question, 'EUR')]).toEqual([question, 'fee_per_contract'])
+  expect(numberInMap(told, TABLES, 'What is our fee per contract?', null)).toMatchObject({ title: 'Fee per contract', line: expect.stringMatching(/^fee_per_contract \(in EUR\): .*begins_on\.$/) })
+  expect([name('How many open claims do we have?', 'claims'), name('How many open claims do we have per customer?', '%')]).toEqual(['open_claims', 'open_claims_per_customer'])
+  // customers are asked for, and the number counts claims
+  expect([name('How many customers have open claims?', 'customers'), name('How many customers have open claims?', null)]).toEqual([null, 'open_claims'])
+  // one word alone stands in nearly every question, a column is no number, and not every word is there
+  for (const question of ['How many contracts do we have?', 'What is the monthly fee of contract 7?', 'What is the fee?', 'claims', '']) expect([question, name(question)]).toEqual([question, null])
+  expect(numberInMap('', TABLES, 'fee per contract', null)).toBeNull()
+})
 const OF_ORDERS = 'SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM claim c WHERE c.order_ref = o.order_no AND c.closed_at IS NULL)'
 const OF_CUSTOMERS = 'SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM claim t WHERE t.client_id = c.id AND is_missing(t.closed_at))'
 test('sees that the question chooses customers and the query orders', () => {
@@ -57,6 +80,47 @@ test('sees what the question names and neither the query nor a number in it read
     ['How many people came?', NEW, ['customer', 'order']], ['', NEW, []],
   ] as Array<[string, string, string[]]>) expect(missing(question, query, read)).toEqual([question, null])
   expect(notLookedAt([], 'customers with a claim', NEW, [])).toBeNull()
+})
+test('sees that two things belong to the same customer, and that nothing says which one belongs to which', () => {
+  const leads: Record<string, string[]> = { order: ['customer'], order_line: ['order'], claim: ['client', 'order'], ticket: ['client'] }
+  const led = [...TABLES, { name: 'ticket', words: ['ticket', 'Tickets'], parts: [] }].map((table) => ({ ...table, leadsTo: leads[table.name] ?? [] }))
+  const query = (inside: string) => `SELECT 100 * orders FILTER (WHERE EXISTS (SELECT 1 FROM ${inside} t WHERE t.client = customer.client)) / orders FROM customer`
+  const through = (question: string, text = query('ticket'), read = ['customer', 'order', 'ticket'], tables: typeof led = led) => onlyThrough(tables, question, text, read)
+  expect(through('Which share of the orders came out of a ticket?')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  expect(through('How many orders belong to a ticket?', 'SELECT orders FROM customer c WHERE c.client IN (SELECT t.client FROM ticket t)')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  // the question says whom both belong to; a link leads from one to the other; nothing is looked for; one of them is not named
+  expect(through('Orders of customers with a ticket')).toBeNull()
+  expect(through('Which share of the orders came out of a claim?', query('claim'), ['customer', 'order', 'claim'])).toBeNull()
+  expect(through('Which share of the orders came out of a ticket?', 'SELECT orders FROM customer')).toBeNull()
+  for (const question of ['Turnover with a ticket', 'How many orders do we have?', '']) expect([question, through(question)]).toEqual([question, null])
+  // nothing that both belong to
+  expect(through('Which share of the orders came out of a ticket?', query('ticket'), ['order'], led.map((table) => ({ ...table, leadsTo: [] })))).toBeNull()
+})
+test('sees that each of the rows belongs to one of what stands inside of EXISTS, and JOIN counts the same', () => {
+  const led = TABLES.map((table) => ({ ...table, ...(table.name === 'order' || table.name === 'claim' ? { leadsTo: ['customer'] } : {}) }))
+  const exists = (from: string, of: string, not = ''): string => `SELECT count(*) FROM ${from} x WHERE x.state = 'won' AND ${not}EXISTS (SELECT 1 FROM ${of} y WHERE y.no = x.no AND y.left_on IS NOT NULL)`
+  expect(belongsToOne(led, exists('order', 'customer'))).toEqual({ counted: 'order', one: 'customer' })
+  // one customer has many orders, and who asks for those without a customer means just that
+  for (const query of [exists('customer', 'order'), exists('order', 'customer', 'NOT '), exists('order', 'claim'), 'SELECT count(*) FROM order', exists('strange', 'customer'), '']) expect([query, belongsToOne(led, query)]).toEqual([query, null])
+  expect(belongsToOne(TABLES, exists('order', 'customer'))).toBeNull()
+  // a link that leads to one table of the thing leads to the thing
+  const [thing] = led.filter(({ parts }) => parts.length > 0)
+  expect(belongsToOne(led.map((table) => (table.name === 'order' ? { ...table, leadsTo: [thing!.parts[0]!] } : table)), exists('order', thing!.name))).toEqual({ counted: 'order', one: thing!.name })
+})
+test('sees that whoever a number of the company counts is left out, though the question names them', () => {
+  const condition = "EXISTS (SELECT 1 FROM order counted WHERE counted.customer = customer.no AND during(counted.ordered_on, 'last 90 days to date'))"
+  const text = `${TOLD}\n- active_customers (in customers): Active customers. They bought in 90 days. It counts over the 90 days up to the day that you ask for, by itself. ${WHOM} ${condition}. It can be split by customer.`
+  const of = (question: string, query: string, told = text) => leftOut(told, question, query)
+  const STARS = 'SELECT client FROM claim GROUP BY client HAVING avg(stars) < 3'
+  expect(of('How many of our active customers gave us less than three stars?', STARS)).toEqual({ title: 'Active customers', name: 'active_customers', condition })
+  // the number itself, its condition or the rows by which it knows them stand there, or the question is of everybody, or of a word that is half of it
+  for (const query of ['SELECT active_customers FROM customer', `SELECT count(*) FROM customer WHERE ${condition}`, "SELECT count(DISTINCT customer) FROM order WHERE during('2026')"]) expect([query, of('How many active customers?', query)]).toEqual([query, null])
+  for (const question of ['How many customers gave us less than three stars?', 'Which claims are active?', '']) expect([question, of(question, STARS)]).toEqual([question, null])
+  // the one that says by hand whom it counts, as the line of the number tells it to, is not told to take the number
+  const own = (query: string) => numberInMap(`Numbers of the company:\n${text.split('\n').at(-1)}`, TABLES, 'How many active customers gave us less than three stars?', 'customers', query)?.name ?? null
+  expect([own(STARS), own(`SELECT customer.no FROM customer JOIN claim WHERE ${condition} GROUP BY customer.no HAVING avg(stars) < 3`)]).toEqual(['active_customers', null])
+  // "Open claims" says itself what it counts, and nothing of whom
+  expect(of('Open claims of active customers', STARS, TOLD)).toBeNull()
 })
 test('sees that claims are counted where the model says customers', () => {
   expect(countsOthers(TABLES, 'customers', 'claims')).toEqual({ said: 'customers', wanted: 'customer', counted: 'claims' })

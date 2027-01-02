@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type ComponentType } from 'react'
 import { withLateTexts } from '../i18n/index.ts'
 import type { AreaOfMe } from '../pages/index.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
+import { nameInList } from '../ui/ForTests.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import type { AreaDialogProps } from './AreaDialog.tsx'
 import { byName, MANY_AREAS } from './areas.ts'
@@ -50,9 +51,9 @@ export function AreaChoice({ areas, area, pathOf, isNarrow = false }: AreaChoice
       ) : (
         <select id={id} value={area?.id ?? ''} onChange={(event) => address.go(pathOf({ id: event.target.value }))} className={look}>
           {area === null && <option value="">{t('shell.chooseArea')}</option>}
-          {byName(areas, language).map(({ id: value, name }) => (
-            <option key={value} value={value}>
-              {name}
+          {byName(areas, language).map((one) => (
+            <option key={one.id} value={one.id}>
+              {nameInList(t, one)}
             </option>
           ))}
         </select>

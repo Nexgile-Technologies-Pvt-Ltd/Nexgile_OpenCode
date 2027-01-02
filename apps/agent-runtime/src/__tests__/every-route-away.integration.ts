@@ -126,7 +126,8 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       // what the others of these routes have done meanwhile can be in the way of this one
       const first = await ask(route, requests[at]!)
       const after = first.status === status ? first : await ask(route, await request(id))
-      const says = /cannot reach its database now/.test(JSON.stringify(away.body))
+      // the second one: it waited for a connection behind others that waited for the database
+      const says = /cannot reach its database now|or its database does not answer/.test(JSON.stringify(away.body))
       found[id] = { away: away.status, again: away.headers.get('retry-after'), says, after: after.status }
       right[id] = WITHOUT_IT.includes(id) ? { away: status, again: null, says: false, after: status } : id === IN_OWN_WORDS ? { away: 503, again: null, says: false, after: status } : { away: 503, again: '5', says: true, after: status }
     }

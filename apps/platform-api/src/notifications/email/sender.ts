@@ -469,6 +469,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
         fixed: isFixed && items.length === 1,
+        replyTo: o.replyTo,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,

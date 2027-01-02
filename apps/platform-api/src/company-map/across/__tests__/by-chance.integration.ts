@@ -7,3 +7,6 @@ const three = async () => ({ crm: await postgresShop(), support: await postgresS
 chanceTests('three PostgreSQL', three, QUESTIONS)
 chanceTests('three PostgreSQL, with customers who have an old and a new number', three, FEWER, { kind: 'moved' })
 chanceTests('three PostgreSQL, with contacts that are a thing and name their customer', three, FEWER, { kind: 'names' })
+// none of their own clocks is put back on a day of this company, so each written time means one moment
+chanceTests('three PostgreSQL, of which two write their times by the clock of a city', async () => ({ crm: await postgresShop('Australia/Sydney'), support: await postgresShop('Asia/Kolkata'), close: async () => undefined }), FEWER)
+chanceTests('three PostgreSQL, whose tables have no row, one, or a few', three, FEWER, { isSmall: true })

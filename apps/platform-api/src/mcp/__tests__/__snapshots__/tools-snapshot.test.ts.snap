@@ -29398,7 +29398,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "maxLength": 8,
                       "type": "string",
                     },
+                    "moreDecisions": {
+                      "minimum": 0,
+                      "type": "integer",
+                    },
                     "morePages": {
+                      "minimum": 0,
+                      "type": "integer",
+                    },
+                    "moreReleases": {
                       "minimum": 0,
                       "type": "integer",
                     },
@@ -29421,6 +29429,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "maxLength": 40,
                             "type": "string",
                           },
+                          "moreDates": {
+                            "type": "boolean",
+                          },
                           "opening": {
                             "maxLength": 4000,
                             "type": "string",
@@ -29440,6 +29451,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "kind",
                           "opening",
                           "dates",
+                          "moreDates",
                           "finished",
                         ],
                         "type": "object",
@@ -29671,7 +29683,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "morePages",
                     "phases",
                     "releases",
+                    "moreReleases",
                     "decisions",
+                    "moreDecisions",
                     "themes",
                     "summary",
                   ],

@@ -64,7 +64,7 @@ describe('what the agent is told', () => {
     for (const value of values) expect(overview.includes(value)).toBe(false)
   })
   test('the language, the areas and that it can approve nothing stand in its instructions', () => {
-    expect(deskOf({ language: 'de', areas: ['Finance'] }).instructions()).toMatch(/code "de"[\s\S]*You cannot approve/)
+    expect(deskOf({ language: 'de', areas: ['Finance'] }).instructions()).toMatch(/every sentence in German, also[\s\S]*You cannot approve/)
     expect(deskOf({ areas: ['Finance'] }).instructions()).toContain('This draft is only about: Finance')
   })
 })
@@ -85,6 +85,8 @@ describe('each tool, and what it may not', () => {
     expect(finds.map(({ find }) => find.kind)).toContain('link')
   })
   test('write_tables: a comment of the table stays its sentence, unless it is a word or two, or in another language than the map', async () => {
+    const OF_AGENT = 'The sentence of the agent.'
+    const SAID: Record<string, string> = { de: 'Der Satz, den der Agent geschrieben hat.', fr: 'La phrase que le modèle a écrite.', ja: 'エージェントの文です。', 'zh-Hans': '这是代理写的句子。' }
     const said = async (comment: string, language = 'en', all: string[] = []) => {
       const [crmSource, erp] = world.sources
       const tables = crmSource!.tables.map((one, at) => ({ ...one, ...(one.name === 'accounts' ? { comment } : { comment: all[at] ?? 'Ideas' }) }))
@@ -92,7 +94,7 @@ describe('each tool, and what it may not', () => {
       const withComment = new Map(world.insides).set('crm', { ...inside, drafts: { ...inside.drafts, tables: inside.drafts.tables.map((one) => (one.name === 'accounts' ? { ...one, comment } : one)) } })
       pool = new Pool([{ ...crmSource!, tables }, erp!], withComment, world.proposals, noDecisions(), new Set(), EMPTY_MAP)
       desk = deskOf({ language })
-      const deed = await call('write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer', meaning: 'The sentence of the agent.' }] })
+      const deed = await call('write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer', meaning: SAID[language] ?? OF_AGENT }] })
       return entriesOf(deed).find(({ find }) => find.kind === 'object')!.find.content.description
     }
     expect(await said('Companies that buy from us')).toBe('Companies that buy from us')
@@ -100,6 +102,66 @@ describe('each tool, and what it may not', () => {
     const german = 'Kunden, die bei uns kaufen und nicht gesperrt sind'
     expect(await said(german, 'de')).toBe(german)
     expect(await said(german, 'en', ['', 'Was mit dem Kunden und der Firma ist, die nicht kauft'])).toBe('The sentence of the agent.')
+    // and the same where the comments or the map are in one of the other languages
+    const french = 'Les clients qui achètent chez nous et qui ne sont pas bloqués'
+    expect(await said(french, 'fr')).toBe(french)
+    expect(await said(french, 'de', ['', 'Ce que nous avons vendu dans le mois et pour qui'])).toBe(SAID.de!)
+    const japanese = '当社から商品を購入している顧客'
+    expect(await said(japanese, 'ja')).toBe(japanese)
+    expect(await said(japanese, 'zh-Hans')).toBe(SAID['zh-Hans']!)
+    expect(await said('顧客マスタ', 'ja')).toBe(SAID.ja!)
+  })
+  test('write_tables: the comment of a column in another language than the map gives way to the words of the agent, when these still have each of its codes', async () => {
+    const field = async (comment: string, meaning: string, language = 'en') => {
+      const [crmSource, erp] = world.sources
+      const inside = world.insides.get('crm')!
+      const withColumn = <One extends { name: string; comment?: string; columns: ReadonlyArray<{ name: string }> }>(one: One): One => (one.name === 'accounts'
+        ? { ...one, comment: 'Kunden, die bei uns kaufen und nicht gesperrt sind, mit dem Tag, von dem an sie das tun', columns: one.columns.map((column) => (column.name === 'city' ? { ...column, comment } : column)) } : { ...one, comment: undefined })
+      pool = new Pool([{ ...crmSource!, tables: crmSource!.tables.map(withColumn) }, erp!], new Map(world.insides).set('crm', { ...inside, drafts: { ...inside.drafts, tables: inside.drafts.tables.map(withColumn) } }), world.proposals, noDecisions(), new Set(), EMPTY_MAP)
+      desk = deskOf({ language })
+      const shown = JSON.parse(desk.overview()) as { sources: { source: string; comments_in?: string; tables: { table: string; columns: { name: string; needs?: string }[] }[] }[] }
+      const deed = await call('write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer', columns: [{ column: 'city', title: 'Town', meaning }] }] })
+      const content = entriesOf(deed).find(({ find }) => find.kind === 'object')!.find.content as unknown as { fields: Record<string, { description?: string }> }
+      const { comments_in: inLanguage, tables } = shown.sources.find(({ source }) => source === 'crm')!
+      expect(tables.find((one) => one.table === 'sales.accounts')!.columns.find((column) => column.name === 'city')!.needs).toBe(inLanguage === undefined || !comment.includes(' ') ? undefined : `meaning in ${language === 'ja' ? 'Japanese' : 'English'}`)
+      return [inLanguage, content.fields.city!.description]
+    }
+    expect(await field('A Nord, B Süd, WAERK 10', 'A north, B south, WAERK 10')).toEqual(['German', 'A north, B south, WAERK 10'])
+    expect((await field('A Nord, B Süd, WAERK 10', 'Aは北、Bは南、WAERKは10', 'ja'))[1]).toBe('Aは北、Bは南、WAERKは10')
+    expect(await field('A Nord, B Süd', 'Where the customer is')).toEqual(['German', 'A Nord, B Süd'])
+    expect(await field('Wohnort', 'Where the customer is')).toEqual(['German', 'Where the customer is'])
+    expect(await field('A Nord, B Süd', 'A Norden, B Süden', 'de')).toEqual([undefined, 'A Nord, B Süd'])
+  })
+  test('write_tables: a comment that says what its codes mean becomes words of the values, as the agent says them, and as the comment does where it says nothing', async () => {
+    const codes = async (given: unknown, language = 'en'): Promise<unknown> => {
+      const [crmSource, erp] = world.sources
+      const inside = world.insides.get('crm')!
+      const withColumn = <One extends { name: string; comment?: string; columns: ReadonlyArray<{ name: string }> }>(one: One): One => (one.name === 'accounts'
+        ? { ...one, comment: 'Kunden, die bei uns kaufen und nicht gesperrt sind, mit dem Tag, von dem an sie das tun', columns: one.columns.map((column) => (column.name === 'city' ? { ...column, maxLength: 1, comment: 'A offen, C erledigt, X storniert' } : column)) } : { ...one, comment: undefined })
+      pool = new Pool([{ ...crmSource!, tables: crmSource!.tables.map(withColumn) }, erp!], new Map(world.insides).set('crm', { ...inside, drafts: { ...inside.drafts, tables: inside.drafts.tables.map(withColumn) } }), world.proposals, noDecisions(), new Set(), EMPTY_MAP)
+      desk = deskOf({ language })
+      expect(desk.overview().includes('meaning and codes in English')).toBe(language === 'en')
+      const deed = await call('write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer', columns: [{ column: 'city', title: 'State', codes: given }] }] })
+      return (entriesOf(deed).find(({ find }) => find.kind === 'object')!.find.content as unknown as { fields: Record<string, { value_words?: unknown }> }).fields.city!.value_words
+    }
+    const words = (...all: string[]) => ['A', 'C', 'X'].map((code, at) => ({ word: all[at], values: [code] }))
+    expect(await codes([{ code: 'A', word: 'open' }, { code: 'C', word: 'done' }, { code: 'X', word: 'cancelled' }])).toEqual(words('open', 'done', 'cancelled'))
+    // a code that stands nowhere is invented, and one that was forgotten keeps the word of the comment
+    expect(await codes([{ code: 'A', word: 'open' }, { code: 'C', word: 'done' }, { code: 'Z', word: 'lost' }])).toEqual(words('open', 'done', 'storniert'))
+    for (const nothing of [undefined, [], 'A', [{ code: 'A' }]]) expect(await codes(nothing, 'de')).toEqual(words('offen', 'erledigt', 'storniert'))
+    expect(await codes([{ code: 'A', word: 'not done' }, { code: 'C', word: 'done' }, { code: 'X', word: 'not done' }])).toEqual([{ word: 'not done', values: ['A', 'X'] }, { word: 'done', values: ['C'] }])
+  })
+  test('write_tables: sentences in another language than the map are not written, and it is told so once', async () => {
+    const tables = [{ table: 'sales.accounts', title: 'Kunde', meaning: 'Eine Firma, die bei uns kauft oder kaufen könnte, mit ihrer Anschrift.' }]
+    pool = new Pool(world.sources, world.insides, world.proposals, noDecisions(), new Set(), EMPTY_MAP)
+    // "the language with the code "ja"" was German for a model, so it gets the name
+    desk = deskOf({ language: 'ja' })
+    expect(desk.instructions()).toContain('every sentence in Japanese, also')
+    const first = await call('write_tables', { source: 'crm', tables })
+    expect([isNo(first), textOf(first)]).toEqual([true, expect.stringContaining('your sentences are in German, and this map is in Japanese')])
+    expect(pool.free).toContain('crm sales.accounts')
+    expect(entriesOf(await call('write_tables', { source: 'crm', tables })).length).toBeGreaterThan(0)
+    for (const [language, name] of [['zh-Hans', 'Simplified Chinese'], ['pt-BR', 'Brazilian Portuguese'], ['x', 'x']] as const) expect(deskOf({ language }).instructions()).toContain(`every sentence in ${name}, also`)
   })
   test('write_tables refuses a source that is not there, a table that waits, and a table without an area where areas were named', async () => {
     expect(isNo(await call('write_tables', { source: 'hr', tables: [{ table: 'x', title: 'X', meaning: 'x' }] }))).toBe(true)

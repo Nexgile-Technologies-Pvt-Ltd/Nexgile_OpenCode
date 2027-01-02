@@ -5,7 +5,7 @@
     "localeChunkGzipKb": 160,
     "shellInitialCssKb": 300,
     "workspaceInitialJsGzipKb": 2800,
-    "mapPagesInitialJsGzipKb": { "EntriesPage": 125, "DraftsPage": 210, "QualityPage": 225, "SourcesPage": 170 }
+    "mapPagesInitialJsGzipKb": { "EntriesPage": 125, "open-entry": 760, "DraftsPage": 210, "QualityPage": 225, "SourcesPage": 170 }
   },
   "runtime": {
     "signInReadyMs": 3000,

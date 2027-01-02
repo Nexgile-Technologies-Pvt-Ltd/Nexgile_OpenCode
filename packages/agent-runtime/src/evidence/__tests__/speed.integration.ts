@@ -60,7 +60,7 @@ async function timed<T>(work: () => Promise<T>): Promise<[T, ms: number]> {
 }
 async function archive(): Promise<Record<string, string>> {
   const pieces: Uint8Array[] = []
-  for await (const piece of evidenceArchive(t.store, { area: { id: 'finance', name: 'Finance', timeZone: 'UTC' }, from: FROM, to: TO, at: NOW, by: 'Ada', language: 'en', separator: 'comma', runPage: (run) => `https://runtime.example.test/areas/finance/runs/${run}` })) pieces.push(piece)
+  for await (const piece of evidenceArchive(t.store, { area: { id: 'finance', name: 'Finance', timeZone: 'UTC', settings: {} }, from: FROM, to: TO, at: NOW, by: 'Ada', language: 'en', separator: 'comma', runPage: (run) => `https://runtime.example.test/areas/finance/runs/${run}` })) pieces.push(piece)
   return Object.fromEntries(Object.entries(unzipSync(new Uint8Array(await new Blob(pieces as never).arrayBuffer()))).map(([name, bytes]) => [name, new TextDecoder().decode(bytes)]))
 }
 

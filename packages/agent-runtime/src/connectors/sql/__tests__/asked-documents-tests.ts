@@ -15,6 +15,7 @@ import type { TestMongo } from '../../../testing/mongo.ts'
 import type { AskedOperation } from '../operation.ts'
 import { acrossReadTests, grown, OF_ORDERS, type OrdersWorld } from './across-read-tests.ts'
 import { type MongoShop, openMongoShop } from './mongo-world.ts'
+import { reachTestsOn } from './reach-tests.ts'
 import { callOf, rows as rowsOf } from './world.ts'
 
 export const MIA = { id: 'u-7', email: 'Mia@Acme.test' }
@@ -29,6 +30,16 @@ const QUERIES = [
 export function askedDocumentsTests(server: () => TestMongo, orders = 300): void {
   const rows = figureRows(orders)
   const map = figureMap()
+
+  reachTestsOn('mongodb', { placeOf: (table) => `reach_${table}`, nameOf: (column) => (column === 'id' ? '_id' : column) }, async () => {
+    const shop = await openMongoShop(server())
+    return { connector: shop.connector, connections: shop.connections, close: () => shop.close(), fill: async (table, all) => {
+      const collection = shop.db.collection<Document>(`reach_${table}`)
+      await collection.drop().catch(() => false)
+      await collection.insertMany(all.map(({ id, ...row }) => ({ _id: id, ...row }) as unknown as Document))
+      await collection.createIndex({ made_at: 1 })
+    } }
+  })
 
   for (const [shape, keep] of [['a collection for each table', flatDocuments], ['lines inside of their order, and several sorts of values in one field', grownDocuments]] as const) {
     describe(`a question that a model asks MongoDB: ${shape}`, () => {

@@ -86,7 +86,7 @@ export function knowledgeMailHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_
     'webhooks.mail': {
       // anyone may call it: the secret is checked before the body is read
       authz: async () => 'allow' as const,
-      rateLimit: { key: 'global', limit: 100, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 100, windowSeconds: 1, eachAddress: 10 },
       audit: { none: 'mail/receive.ts writes specs.knowledge.file_added for an email that becomes a file, feedback/mail/receive.ts feedback.item_created for one that is feedback; one that is refused changes nothing' },
       async handle(ctx, { bodyStream }) {
         const sent = ctx.headers.get(MAIL_SECRET_HEADER)

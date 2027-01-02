@@ -875,6 +875,7 @@ message Question {
   You you = 29;
   // One of: working_days, working_hours.
   optional string clock = 30;
+  bool passed_on = 31;
 
   message Detail {
     map<string, string> options = 1;
@@ -1171,8 +1172,10 @@ message Approval {
   Names names = 56;
   Run.Connection account = 57;
   bool is_theirs_alone = 58;
+  optional string real_system = 59;
   // One of: working_days, working_hours.
-  optional string clock = 59;
+  optional string clock = 60;
+  bool passed_on = 61;
 
   message Limit {
     string name = 1;

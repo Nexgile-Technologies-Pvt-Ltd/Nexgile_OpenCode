@@ -150,5 +150,7 @@ const A_TIME = new RegExp(any(
   word(`(?:पिछल[ेीा]|बीते|इस) ${N}(?:दिन|दिनों|सप्ताह|हफ़्ते|हफ्ते|महीने|महीनों|तिमाही|साल|वर्ष|सालों)`),
   word('(?:العام|السنة|الشهر|الأسبوع|الربع) (?:الماضي|الماضية|السابق|السابقة|الحالي|الحالية)'), word(`آخر ${N}(?:يوم|يومًا|أيام|أسابيع|أشهر|شهر|شهرًا|سنوات)`), word('هذا (?:الأسبوع|الربع)'), word('أمس'),
 ), 'iu');
-/** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
-export const timeIn = (question: string): string | null => A_TIME.exec(plainDigits(question).replace(/\s+/g, ' '))?.[0] ?? null;
+/** The times that somebody names in a question, one after the other: years, "last quarter". */
+export const timesIn = (question: string): string[] => plainDigits(question).replace(/\s+/g, ' ').match(new RegExp(A_TIME, 'giu')) ?? [];
+/** The first one. Null: none that can be told from other words. */
+export const timeIn = (question: string): string | null => timesIn(question)[0] ?? null;

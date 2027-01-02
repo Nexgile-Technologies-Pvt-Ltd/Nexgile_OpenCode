@@ -12,7 +12,9 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { testKey, type TestKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
+import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -640,6 +642,9 @@ export class Installation {
     this.key = await testKey(name)
     return this.key.trust.public_key
   }
+
+  /** A version of the rules of the whole organisation, signed as Studio signs it. */
+  rules = (number: number, rules: OrganizationRules): Promise<Uint8Array> => rulesFile(this.key.signer, number, rules)
 
   /** Signs these files, installs them, gives everything in them its access, and activates them: the operator does it. */
   async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0', area = AREA): Promise<void> {

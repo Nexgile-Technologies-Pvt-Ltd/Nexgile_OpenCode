@@ -137,7 +137,7 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
     'webhooks.figma': {
       // anyone may call it: webhook.ts compares the passcode that only Figma was given
       authz: async () => 'allow',
-      rateLimit: { key: 'global', limit: 100, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 100, windowSeconds: 1, eachAddress: 10 },
       audit: { none: 'a message only says that a file changed, which is then read from Figma; what changed is written by specs/frames/read.ts' },
       async handle(ctx, { params, bodyStream }) {
         const result = await receiveFigmaMessage(

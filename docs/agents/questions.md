@@ -239,8 +239,15 @@ FROM customer GROUP BY region
 - **The first and the last day of many rows** stand in `HAVING` with a day: `HAVING min(order_day) >= '2026-01-01'`, or `during(min(order_day), '2026')`, for who ordered for the first time in 2026. With `during(order_day, '2026')` in `WHERE` too, each group has this,
   so it is refused.
 - **`EXISTS` stands in `WHERE`**, beside others with `AND`, and never in another one or in `HAVING`. Inside of it a column of a table outside has that table's name in front, also where both are rows of the same table.
+  A condition that compares a column outside with one inside, such as the day of a claim with that of its order, is refused with the way that works: `JOIN` the table, and count each row once with `count(DISTINCT …)`.
+- **"Nobody has one, or the key is empty"** is `NOT EXISTS` alone: `customer IS NULL OR NOT EXISTS (… = customer)` says the same, and the program reads it so.
+- **A column is not compared with itself.** `c.ref = c.ref`, or the days between a day and itself, chooses nothing and counts nothing, so it is refused with the names of the two tables.
+- **Columns of a link are written as they stand.** The link of the map says how the two are made alike, such as without the zeros in front, and `replace()`, `lpad()` or `||` around them are refused with that sentence.
+- **A code in a question**, such as `L-20`, is looked for in the values and the sentences of the map, and the model reads which columns have such codes before it writes.
+- **A word with two meanings, and the question says which one**: "the pieces that we sold", where a number is called "Pieces sold" and a column "Pieces". The model reads which one it is, and does not ask back.
 - **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
-- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
+- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. The same holds for a time that stands only behind a number in `ORDER BY` or `HAVING`: the largest customers of 2025, each beside what they bought in all years. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
+- **The answer says whom a question leaves out by something that they have:** "Not counted here: rows of "Customer" that have "Left us on"", for `left_on IS NULL` and `NOT is_closed`. So two answers that differ for this reason say why. It says nothing where most numbers of the company leave them out too, such as tests.
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
 - **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
@@ -453,6 +460,28 @@ What is refused, each time with a sentence that says what to write instead:
 
 Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
+
+### Up to when a table goes
+
+A warehouse or a copy is often filled at 02:00, once a week, or when the month is closed, and some nights the filling fails. "How much did we sell today?" then gets a 0 that is right for the database and
+wrong for the person. So when a question asks for days up to today, or for days of the last twelve months, the Runtime also asks for the newest rows of this table. When the table ends too early, the agent is told so beside the answer:
+
+> The newest "ordered_at" of the rows of "order" is 2026-12-29 18:02, so there is none of 2027-01-01, which was asked for. It looks like this when a table is filled at night or once a week, or when its
+> last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.
+
+- **When it is said.** Nothing at all of a time that was asked for is there, such as today or this week. Or a part is missing: more than three hours that are at least a twentieth of that time, or more than
+  three days, and more than is usual between the newest hundred rows of this table. So a list of contracts with one in ten days is not called old after a week. Where these rows are all of one or two
+  days, such as those of an invoice run, up to two more questions look at the days before. In an answer with a line for each month or
+  week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
+- **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
+  said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
+- **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
+- **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
+  after an hour at the earliest, or when the newest row is too old for a question. It has two seconds (ten in a warehouse) and the limits of the connection. When it does not get through, the
+  answer stands without this sentence. It is not in the record as a question of its own; the sentence is, with the answer.
+- **A table from a file** has the same sentence, and says that nobody has brought a newer file.
+
+Nothing tells the Runtime what a job has written at night: it sees only the rows. If one branch of ten was not filled, the table still has rows of today, and nothing is said.
 
 ### What the person sees
 
@@ -801,7 +830,9 @@ Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-table
 chooses some, and a draft comes back:
 
 - names, kinds, keys, and links by the keys of the database or by names that fit;
-- the comments that the database has for its columns, as what they mean;
+- the comments that the database has for its columns, as what they mean. One that says what the codes of its column stand for, such as `10 web, 20 shop,
+  30 phone` or `0 = no, 1 = yes`, becomes `value_words` too, so that an answer says "phone" and not 30, and people can ask for it. That happens only when the
+  whole comment is such a list, after a name in front of it or in brackets behind it;
 - days that are kept as digits: the database counts for whole numbers and short texts how many of their values are days, and no value leaves it for
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is

@@ -9,6 +9,6 @@ const settings = parseSettings(SOUND.replace('  folder: ./mail', `  ${mail}`), {
 const mailer = microsoftMailer(settings.mail as Extract<MailSettings, { kind: 'microsoft365' }>, { fetch, now: () => new Date(), env: process.env, folder })
 const said = (work: Promise<void>): Promise<string> => work.then(() => 'works', (error: { code?: string; message: string }) => `${error.code}: ${error.message}`)
 for await (const line of createInterface({ input: process.stdin })) {
-  console.log(await said(line === 'check' ? mailer.check() : mailer.send({ id: line, to: 'mia@acme.test', subject: 'An approval waits', text: 'Text' })))
+  console.log(await said(line === 'check' ? mailer.check() : mailer.send({ id: line, to: 'mia@acme.test', subject: 'An approval waits', text: 'Text', reply: { nobody: 'Nobody reads replies' } })))
 }
 await mailer.close()

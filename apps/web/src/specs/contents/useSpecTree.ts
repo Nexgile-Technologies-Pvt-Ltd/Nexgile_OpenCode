@@ -62,11 +62,12 @@ const stateOf = (read: ChangingTree<SpecTree>): SpecTreeState => (read.status ==
 
 /**
  * The parts whose text has the words of a search. The names are searched in the browser with each key; this asks the server, a moment
- * after the last one. `failed`: only the names were searched.
+ * after the last one. `failed`: only the names were searched. `cut`: more
+ * documents have the words than this many, which are all that the server names.
  */
-export function useTreeSearch(client: SpecsClient, orgId: string, projectId: string, text: string, tree: SpecTree | null): { hits: TreeHits | null; isSearching: boolean; failed: boolean } {
+export function useTreeSearch(client: SpecsClient, orgId: string, projectId: string, text: string, tree: SpecTree | null): { hits: TreeHits | null; isSearching: boolean; failed: boolean; cut: number | null } {
   const words = searchWords(text)
-  const [answer, setAnswer] = useState<{ words: string; hits: TreeHits | null }>({ words: '', hits: null })
+  const [answer, setAnswer] = useState<{ words: string; hits: TreeHits | null; cut: number | null }>({ words: '', hits: null, cut: null })
   const round = useRef(0)
   // `tree`: a text that changed is searched again
   useEffect(() => {
@@ -74,17 +75,19 @@ export function useTreeSearch(client: SpecsClient, orgId: string, projectId: str
     if (words === '' || tree === null) return
     const timer = setTimeout(async () => {
       let hits: TreeHits | null = null
+      let cut: number | null = null
       try {
-        const { documents } = await client.call('specs.contents.search', { params: { orgId, projectId }, query: { q: words.slice(0, SPEC_TREE_LIMITS.searchChars) } })
+        const { documents, more } = await client.call('specs.contents.search', { params: { orgId, projectId }, query: { q: words.slice(0, SPEC_TREE_LIMITS.searchChars) } })
         hits = new Map(documents.map((d) => [d.id, new Set(d.parts)]))
+        if (more > 0) cut = documents.length
       } catch {
         // the names are searched all the same
       }
-      if (mine === round.current) setAnswer({ words, hits })
+      if (mine === round.current) setAnswer({ words, hits, cut })
     }, SEARCH_AFTER_MS)
     return () => clearTimeout(timer)
   }, [client, orgId, projectId, words, tree])
   // what was found for the words before narrows nothing: a longer word can only be found in fewer places
   const isMine = words !== '' && answer.words === words
-  return { hits: isMine ? answer.hits : null, isSearching: words !== '' && !isMine, failed: isMine && answer.hits === null }
+  return { hits: isMine ? answer.hits : null, isSearching: words !== '' && !isMine, failed: isMine && answer.hits === null, cut: isMine ? answer.cut : null }
 }

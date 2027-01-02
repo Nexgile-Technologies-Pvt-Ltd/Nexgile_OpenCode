@@ -3,16 +3,22 @@
  * read of a file, so after a while the file is closed and opened again. This runs only in processes of their own.
  */
 import { PDFiumDocument, PDFiumLibrary, type PDFiumPage } from '@hyzyla/pdfium'
-import type { FileBytes } from '@nexgile/file-readers/bytes'
+import type { FileBytes } from './bytes.ts'
 
 /** What is used of PDFium to open a file, beyond the types of the package. */
 interface Opener {
   HEAPU8: Uint8Array
-  wasmExports: { malloc(size: number): number; free(at: number): void }
+  wasmExports: { malloc(size: number): number; free(at: number): void; memory: Memory }
   addFunction(does: (param: number, from: number, into: number, length: number) => number, types: string): number
   _FPDF_LoadCustomDocument(access: number, password: number): number
   _FPDF_GetLastError(): number
 }
+/** The memory in which PDFium works. Its program asks for more with `grow`, and an error says that there is none. */
+interface Memory {
+  buffer: ArrayBuffer
+  grow(pages: number): number
+}
+const MEMORY_PAGE = 64 * 1024
 
 /** "Password required or incorrect password" and "Unsupported security scheme" in PDFium's `fpdfview.h`. */
 const NEEDS_PASSWORD = [4, 5]
@@ -29,16 +35,43 @@ export class PdfNotOpened extends Error {
   }
 }
 
+let program: Promise<WebAssembly.Module> | null = null
+
+/** PDFium with a memory of its own. An archive can hold hundreds of PDFs, and the program is made ready only for the first one, which takes ten times as long as all the rest. */
+async function ownLibrary(): Promise<PDFiumLibrary> {
+  const module = await (program ??= Bun.file(new URL(import.meta.resolve('@hyzyla/pdfium/pdfium.wasm'))).arrayBuffer().then((bytes) => WebAssembly.compile(bytes)))
+  return PDFiumLibrary.init({
+    instantiateWasm(imports, done) {
+      void WebAssembly.instantiate(module, imports).then((instance) => done(instance, module))
+      return {}
+    },
+  })
+}
+
+export interface PdfFileOptions {
+  password?: string | null
+  /** PDFium may take so many bytes of memory. Whatever needs more throws, and nothing of this file can be read after that. */
+  mostMemory?: number
+}
+
 export class PdfFile {
   /** Those of the document that is open. */
   private read = 0
   private document: PDFiumDocument
   private readonly access: number
+  /** Where it stands in PDFium's memory. 0: there is none. */
+  private readonly password: number = 0
   /** How many it has. */
   readonly pages: number
 
-  private constructor(readonly library: PDFiumLibrary, private readonly file: FileBytes) {
+  private constructor(readonly library: PDFiumLibrary, private readonly file: FileBytes, { password = null, mostMemory = Infinity }: PdfFileOptions) {
     const pdfium = this.opener
+    if (mostMemory < Infinity) held(pdfium.wasmExports.memory, mostMemory)
+    if (password !== null) {
+      const words = new TextEncoder().encode(`${password}\0`)
+      this.password = pdfium.wasmExports.malloc(words.length)
+      pdfium.HEAPU8.set(words, this.password)
+    }
     const reads = pdfium.addFunction((_, from, into, length) => this.give(from >>> 0, into >>> 0, length >>> 0), 'iiiii')
     this.access = pdfium.wasmExports.malloc(ACCESS_BYTES)
     const access = new DataView(pdfium.HEAPU8.buffer, this.access, ACCESS_BYTES)
@@ -48,9 +81,9 @@ export class PdfFile {
   }
 
   /** Throws `PdfNotOpened`. */
-  static async open(file: FileBytes): Promise<PdfFile> {
+  static async open(file: FileBytes, options: PdfFileOptions = {}): Promise<PdfFile> {
     if (file.length > MOST_BYTES) throw new PdfNotOpened('too_much')
-    return new PdfFile(await PDFiumLibrary.init(), file)
+    return new PdfFile(await ownLibrary(), file, options)
   }
 
   /** The first one is 0. Whoever asks for one has closed those before. Throws for a page that is not there or that is broken. */
@@ -88,7 +121,7 @@ export class PdfFile {
   private load(): PDFiumDocument {
     this.read = 0
     const module = this.opener
-    const documentIdx = module._FPDF_LoadCustomDocument(this.access, 0)
+    const documentIdx = module._FPDF_LoadCustomDocument(this.access, this.password)
     if (documentIdx === 0) throw new PdfNotOpened(NEEDS_PASSWORD.includes(module._FPDF_GetLastError()) ? 'password' : 'damaged')
     // its bytes lie in no memory of PDFium, so there is nothing to give back
     return new PDFiumDocument({ module: this.library['module'], documentIdx, documentPtr: 0 })
@@ -100,5 +133,13 @@ export class PdfFile {
     this.read += length
     this.opener.HEAPU8.set(this.file.subarray(from, from + length), into)
     return 1
+  }
+}
+
+function held(memory: Memory, most: number): void {
+  const grow = memory.grow.bind(memory)
+  memory.grow = (pages) => {
+    if (memory.buffer.byteLength + pages * MEMORY_PAGE > most) throw new RangeError('a PDF needs more memory than it may have')
+    return grow(pages)
   }
 }

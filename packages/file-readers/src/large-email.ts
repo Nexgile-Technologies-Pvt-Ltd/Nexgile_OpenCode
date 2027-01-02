@@ -2,7 +2,7 @@
  * A saved email with large files on it (STP-7). They stand in it as lines of letters (base64), and a parser would hold them three times: as they came, as text and as bytes. So the
  * large ones are taken out before the parser reads the message, with a sign in their place, and one is read from the file when somebody asks for it.
  */
-import { type FileBytes } from './bytes.ts'
+import { type FileBytes, together } from './bytes.ts'
 
 /** So many bytes of such lines behind each other are a file. Nobody writes a letter as long. */
 const LARGE = 1024 * 1024
@@ -49,7 +49,7 @@ export function withoutLargeFiles(bytes: FileBytes, mark: string = crypto.random
   }
   pieces.push(bytes.subarray(at, bytes.length))
   return {
-    bytes: joined(pieces),
+    bytes: together(pieces),
     restored: (content) => restored(bytes, out, content),
     isIn: (given) => given?.includes(`${SIGN}${mark}`) === true || out.some(({ line }) => given?.includes(line.trimEnd()) === true),
   }
@@ -73,7 +73,7 @@ function restored(bytes: FileBytes, out: readonly TakenOut[], content: Uint8Arra
     pieces.push(content.subarray(last, at), bytes.subarray(from, to))
     last = Math.min(content.length, at + line.length)
   }
-  return joined([...pieces, content.subarray(last)])
+  return together([...pieces, content.subarray(last)])
 }
 
 function placeOf(content: Uint8Array, wanted: Uint8Array): number {
@@ -143,14 +143,4 @@ function decoded(bytes: FileBytes, { from, to }: TakenOut): Uint8Array {
     }
   }
   return all.subarray(0, length)
-}
-
-function joined(pieces: readonly Uint8Array[]): Uint8Array {
-  const all = new Uint8Array(pieces.reduce((sum, { length }) => sum + length, 0))
-  let at = 0
-  for (const piece of pieces) {
-    all.set(piece, at)
-    at += piece.length
-  }
-  return all
 }

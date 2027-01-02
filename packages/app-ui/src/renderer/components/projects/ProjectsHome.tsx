@@ -193,7 +193,7 @@ export function ProjectsHome() {
               ))}
             </div>
             {searchOpen && (
-              <div className="flex h-8 w-56 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2">
+              <div className="flex h-8 w-56 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus">
                 <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
                 <input
                   autoFocus

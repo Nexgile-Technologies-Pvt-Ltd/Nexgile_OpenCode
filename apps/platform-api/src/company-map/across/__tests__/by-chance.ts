@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
-import { askThree, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
+import { askThree, dice, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
 import type { DataConnection, DataConnectionBody, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
@@ -64,9 +64,18 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
   connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
   close: () => shop.close(),
 })
-export async function postgresShop(): Promise<ChanceShop> {
+/** `zone`: it writes its times by this clock and says nothing of it in the table, so its connection has to. */
+export async function postgresShop(zone?: string): Promise<ChanceShop> {
   const shop = await openShop()
-  return ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
+  const own = ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => { const body = shop.body({ name }); return { ...body, settings: { ...body.settings, ...(zone !== undefined && { time_zone: zone }) } } }, grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
+  if (zone === undefined) return own
+  return {
+    ...own,
+    async make(id, fields, rows) {
+      await own.make(id, fields, rows)
+      for (const [name, field] of Object.entries(fields)) if ((field as { format?: string }).format === 'date-time') await shop.admin.query(`set time zone 'UTC'; alter table ${placeIn('postgresql', placeOf(id))} alter column "${name}" type timestamp using "${name}"::timestamptz at time zone '${zone}'`)
+    },
+  }
 }
 /** One of the other kinds, as its own tests open it. */
 export async function shopOf(system: SqlShop['system'], shop: AnyShop): Promise<ChanceShop> {
@@ -80,7 +89,7 @@ const keyOf = (connection: string): string => NAMES[connection]!.toLowerCase()
 /** `moved`: customers have an old and a new number, and some stand twice in the CRM. `names`: a contact is a thing too, and names its customer. */
 export type ChanceKind = 'plain' | 'moved' | 'names'
 /** The same map with these names, and with ids as the company map has them. */
-const ownMap = (kind: ChanceKind): MapEntries => JSON.parse(JSON.stringify(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm')).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
+export const inCowork = (map: MapEntries): MapEntries => JSON.parse(JSON.stringify(map).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
 
 /** As people write it on the page: what counts is approved there. Who sees which rows is said at the connection, and here it is everybody (ways-around.integration.ts tries the others). */
 function entriesOf(own: MapEntries, shops: Readonly<Record<string, ChanceShop>>): Record<string, Record<string, unknown>> {
@@ -108,42 +117,52 @@ function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, 
   return rows.map((row) => row.map((value, at) => (isName[at] && value?.startsWith('Debtor ') ? null : value)))
 }
 
+export type OpenShops = () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>
+export interface Company {
+  a: AcrossWorld
+  /** Of each table, as its source has them. */
+  rows: Record<string, Rows>
+  /** The connections to which `Open` and `open` are one state. */
+  anyCapitals: string[]
+  close(): Promise<void>
+}
+/** An organisation with these three sources, and with this map approved in it. `given`: the rows of each table, by the name that it has in `world.ts`. */
+export async function openCompany(own: MapEntries, given: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string | null>>>>, open: OpenShops): Promise<Company> {
+  const [a, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { entries: {} }), open(), postgresShop()])
+  const shops: Readonly<Record<string, ChanceShop>> = { [keyOf('crm')]: crm, [keyOf('erp')]: erp, [keyOf('support')]: support }
+  const anyCapitals = Object.keys(shops).filter((name) => shops[name]!.ignoresCase)
+  const rows: Record<string, Rows> = {}
+  for (const [id, { fields, questions: asked }] of Object.entries(own.objects)) {
+    const shop = shops[asked!.connection]!
+    const all = given[id.replace('-', '_')]!.map((row) => row.map((value) => (anyCapitals.length > 0 && value === 'kern' ? 'Kernig' : value)))
+    rows[id] = shop.held?.(id, fields, all) ?? all
+    await shop.make(id, fields, rows[id]!)
+  }
+  for (const [name, shop] of Object.entries(shops)) await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
+  await takeInWhatIsNew(sourcesEnv(a.deps))
+  for (const [key, content] of Object.entries(entriesOf(own, shops))) { await a.write(key, content); await a.approve(key) }
+  return { a, rows, anyCapitals, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
+}
+
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number, { kind = 'plain' }: { kind?: ChanceKind } = {}): void {
-  const own = ownMap(kind)
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean } = {}): void {
+  const own = inCowork(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
-    let a: AcrossWorld
-    let end: () => Promise<unknown>
-    let isAny = false
-    let anyCapitals: string[] = []
-    let rows: Record<string, Rows>
-
+    let company: Company
     beforeAll(async () => {
-      const [world, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { entries: {} }), open(), postgresShop()])
-      a = world
-      end = async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() }
-      anyCapitals = [...(crm.ignoresCase ? [keyOf('crm')] : []), ...(support.ignoresCase ? [keyOf('support')] : [])]
-      isAny = anyCapitals.length > 0
       const plain = threeSources(SEED + 4, 80)
+      const roll = dice(SEED + 5)
+      if (isSmall) for (const [id, all] of Object.entries(plain)) plain[id] = all.slice(0, roll.one([0, 1, 1, 5]))
       const moved = kind === 'plain' ? plain : withMoves(plain, SEED)
       const { contact, ...others } = moved
-      const given = kind === 'names' ? { ...others, person: contact! } : moved
-      const shops: Readonly<Record<string, ChanceShop>> = { [keyOf('crm')]: crm, [keyOf('erp')]: erp, [keyOf('support')]: support }
-      rows = {}
-      for (const [id, { fields, questions: asked }] of Object.entries(own.objects)) {
-        const shop = shops[asked!.connection]!
-        const all = given[id.replace('-', '_')]!.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))
-        rows[id] = shop.held?.(id, fields, all) ?? all
-        await shop.make(id, fields, rows[id]!)
-      }
-      for (const [name, shop] of Object.entries(shops)) await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
-      await takeInWhatIsNew(sourcesEnv(a.deps))
-      for (const [key, content] of Object.entries(entriesOf(own, shops))) { await a.write(key, content); await a.approve(key) }
+      company = await openCompany(own, kind === 'names' ? { ...others, person: contact! } : moved, open)
     }, 240_000)
-    afterAll(() => end?.(), 60_000)
+    afterAll(() => company?.close(), 60_000)
 
     test('each has the lines of one database that has all tables', async () => {
+      const { a, rows, anyCapitals } = company
+      const isAny = anyCapitals.length > 0
       const askable = askableOf(own, tables, () => true, ['boss'], { things: Object.keys(own.things!), connections: THREE_ACROSS.connections.map(keyOf) })
       const found: Array<{ text: string; question: CheckedQuestion }> = []
       for (let at = SEED * 9_000_000; found.length < questions; at++) {

@@ -148,7 +148,7 @@ function cssOf(bundle: Rolldown.OutputBundle, chunks: Iterable<string>): string[
   return css
 }
 
-const MAP_PAGES = ['company-map/EntriesPage', 'company-map/drafts/DraftsPage', 'company-map/quality/QualityPage', 'company-map/sources/SourcesPage'] as const
+const MAP_PAGES = ['company-map/EntriesPage.tsx', 'company-map/open-entry.ts', 'company-map/drafts/DraftsPage.tsx', 'company-map/quality/QualityPage.tsx', 'company-map/sources/SourcesPage.tsx'] as const
 
 /**
  * The bundle report. `appModule` is the shared app's root module (`AppRoot.tsx`): the lazy chunk
@@ -176,7 +176,7 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
-    mapPages: Object.fromEntries(MAP_PAGES.map(page => [page.slice(page.lastIndexOf('/') + 1), { js: sizesOf(bundle, broughtBy(`/apps/web/src/${page}.tsx`)) }])),
+    mapPages: Object.fromEntries(MAP_PAGES.map(page => [page.slice(page.lastIndexOf('/') + 1).replace(/\.tsx?$/, ''), { js: sizesOf(bundle, broughtBy(`/apps/web/src/${page}`)) }])),
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
     appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isMapLocale(name) && !isSettingsLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),

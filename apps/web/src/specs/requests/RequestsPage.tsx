@@ -70,6 +70,7 @@ export function RequestsView({ orgSlug, projectKey, view, list, head, onView, on
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <SideSwitch side={view.side} counts={head?.counts ?? null} onSide={side => onView({ ...view, side })} />
+      {view.side === 'received' && !head && list.status === 'loading' && <div className="absolute size-0" data-answer-waits="" />}
       {view.side === 'received' && head && !head.settings.allowed && <p className="text-label-sm text-foreground/70" data-request-closed="">{t('specs.projectRequests.list.closed')}</p>}
       <div className="flex max-w-60 min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.projectRequests.list.show')}</label>

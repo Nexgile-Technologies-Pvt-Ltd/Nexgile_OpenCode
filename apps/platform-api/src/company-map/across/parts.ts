@@ -45,6 +45,8 @@ export class NoPart extends Error {
 
 /** So many keys go into one question to a source, or fewer when they are long. SQL Server takes no more than 2,100 values. */
 const MOST_KEYS = 2_000
+/** A part is asked as long as nobody has refused it. */
+const HEARD_OR_WAITS: ReadonlySet<PartRecord['state']> = new Set(['waiting', 'running', 'ok'])
 /** A portion of fewer rows is not worth a question. */
 const FEWEST_LINES = 20
 /** All portions of a part together have at most as many lines as so many answers of this source. */
@@ -151,6 +153,8 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
   const running = new Set<Promise<unknown>>()
   const notes: Notes = new Map()
   const ownRows = new Map<string, RowsPart>()
+  /** The parts of which whoever asks may see only some rows. The rules of a table can also give somebody all of them: then the question is about rows of theirs, and nothing is hidden from them. */
+  const seesLess = new Set<string>()
   let why: NoPart | null = null
   const fails = (part: PlanPart, no: NoPart, isStopped = false): NoPart => {
     Object.assign(records.get(part.id)!, { state: no.state, reason: no.reason, message: no.message })
@@ -176,6 +180,7 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
       addTo(record, question)
       if (behind !== undefined) record.behind = behind === 'unknown' || record.behind === 'unknown' ? 'unknown' : Math.max(behind, record.behind ?? 0)
       if (answer !== null) {
+        if (own.length > 0) seesLess.add(part.id)
         const said = notes.get(part.id) ?? notes.set(part.id, new Set()).get(part.id)!
         if (!part.isExtra) {
           for (const note of [...answer.notes, ...saysClock(placeOf(part), part, statement.written)]) said.add(`${row.name}: ${note}`)
@@ -208,13 +213,13 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
 
   return {
     mostKeys: () => MOST_KEYS,
-    seesAll: (part) => !records.get(part.id)!.ownRows,
+    seesAll: (part) => !seesLess.has(part.id),
     anyCapitals: (connection) => ANY_CAPITALS.has(places.get(connection)!.row.system),
     async *ask(part, among, signal) {
       const { row } = placeOf(part)
       const record = records.get(part.id)!
-      // it was looked at with all the others, and would not be asked
-      if (part.isExtra && record.state !== 'waiting') throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
+      // it was looked at with all the others, and would not be asked. With many keys it is asked several times, and has been heard already
+      if (part.isExtra && !HEARD_OR_WAITS.has(record.state)) throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
       if (among !== null) record.keys = (record.keys ?? 0) + among.keys.length
       let lines = linesAtOnce(row, env)
       const isHeard = (): void => { if (record.state === 'running') { record.state = 'ok'; onChange() } }
@@ -254,9 +259,9 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
     part: () => [...ownRows.values()],
     seesSome: (part, { place }) => {
       const own = [...ownRows].flatMap(([key, one]) => ((JSON.parse(key) as [string])[0] === placeOf(part).row.id ? [one.table.toLowerCase()] : []))
-      const [table, is] = [place.toLowerCase(), records.get(part.id)!.ownRows]
+      const table = place.toLowerCase()
       // the map can leave the name of the schema out, and some systems put one more name in front
-      return is && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
+      return seesLess.has(part.id) && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
     },
     async settled() { while (running.size > 0) await Promise.allSettled([...running]) },
     why: () => why,

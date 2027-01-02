@@ -168,7 +168,7 @@ test('among 500 people one is found by name, and looks after the entry', async (
   await page.keyboard.type(last)
   await expect(people.locator('option:checked')).toHaveText(last)
   await decide(page, 'give').click()
-  await expect(page.locator('main')).toContainText(en('studio.map.done.give', { title: 'Takings' }))
+  await expect(page.locator('main')).toContainText(en('companyMap.done.give', { title: 'Takings' }))
   const { ownerPerson } = await readEntry(page, org, 'word/takings')
   expect(ownerPerson && last.startsWith(ownerPerson.name ?? '')).toBe(true)
 })

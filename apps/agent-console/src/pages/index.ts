@@ -22,6 +22,8 @@ export interface AreaOfMe {
   classes?: ReadonlyArray<NamedClass> | undefined
   /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
   isCheck?: true | undefined
+  /** The settings say that it is there for tests, and its pages say so (ui/ForTests.tsx). */
+  isForTests?: true | undefined
 }
 
 export interface ConsolePageProps {
@@ -60,7 +62,7 @@ export interface ConsolePage {
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'classes', 'content', 'content.change', 'content.checks', 'content.clouds', 'content.fit', 'content.harm', 'content.kind', 'content.limit', 'content.mark', 'content.notPossible', 'content.onlyTopics', 'content.organization', 'content.packages', 'content.readable', 'content.sources', 'judged', 'overview', 'proofs.last', 'rules', 'severity', 'shell.nobodyElse')).Overview },
-  { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'files', 'inbox.agent', 'inbox.ask', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.list', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.values', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.content', 'runs.head')).Inbox },
+  { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'away', 'content.kind', 'documents', 'files', 'inbox.agent', 'inbox.ask', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.list', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.values', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.content', 'runs.head')).Inbox },
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'problems', 'runs.waits')).Runs },
   { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await import('./Quality.tsx')).Quality },
   { path: 'agents', title: 'agents.title', group: 'work', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents', 'agents.door', 'agents.forThem', 'agents.level', 'agents.limit', 'agents.list', 'agents.personal', 'agents.problem', 'agents.release', 'agents.stop', 'agents.tool', 'content.kind', 'inbox.limit')).Agents },
@@ -76,7 +78,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'file', title: 'areaFiles.title', group: 'knowledge', needs: 'files.page', feature: 'files', isByLink: 'files', load: async () => (await withLateTexts(import('./File.tsx'), 'files', 'paper', 'pieces', 'reads')).OneFile },
   { path: 'page-reading', title: 'reads.title', group: 'knowledge', needs: 'page_reading.get', feature: ['files', 'knowledge'], isByLink: 'files', load: async () => (await withLateTexts(import('./PageReading.tsx'), 'pieces', 'reads', 'settingsOff')).PageReading },
   { path: 'pages', title: 'documents.title', group: 'knowledge', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents', 'files', 'inbox.files', 'inbox.values')).Documents },
-  { path: 'memory', title: 'memory.title', group: 'knowledge', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'agents.list', 'changes', 'documents', 'files', 'inbox.files', 'inbox.values', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryService', 'setting', 'settingsOff')).Memory },
+  { path: 'memory', title: 'memory.title', group: 'knowledge', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'changes', 'documents', 'files', 'inbox.files', 'inbox.values', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryService', 'setting', 'settingsOff')).Memory },
   { path: 'connections', title: 'connections.title', group: 'setUp', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'changes', 'connect', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.actions.wayBack', 'connections.ask', 'connections.setUp')).Connections },
   { path: 'checks-of-everything', title: 'proofs.title', group: 'setUp', needs: 'proofs.list', feature: ['connections', 'models', 'outside_index'], isByLink: 'connections', load: async () => (await import('./ChecksOfEverything.tsx')).ChecksOfEverything },
   { path: 'secrets', title: 'secrets.title', group: 'setUp', needs: 'secrets.list', feature: 'connections', load: async () => (await withLateTexts(import('./Secrets.tsx'), 'changes', 'connect', 'connect.field', 'secrets')).Secrets },
@@ -93,7 +95,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'requests', title: 'requests.title', group: 'setUp', needs: 'person_requests.list', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Requests.tsx'), 'agents.list', 'inbox.field', 'judged', 'requests')).Requests },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'changes', 'setting', 'settingsOff', 'shell.nobodyElse', 'studio')).Studio },
   { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
-  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'schedules', 'settingsOff', 'shell.nobodyElse', 'traces', 'workTime')).Access },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'away', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'schedules', 'settingsOff', 'shell.nobodyElse', 'traces', 'workTime')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head', 'shell.nobodyElse')).NewParts },
 ]
 

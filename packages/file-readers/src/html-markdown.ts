@@ -144,6 +144,8 @@ function service(): TurndownService {
     .addRule('own line', { filter: ['details', 'summary', 'legend', 'dialog', 'option'], replacement: (content) => `\n\n${content.trim()}\n\n` })
     .addRule('macro', { filter: MACRO_ELEMENT, replacement: (_, node) => `[Confluence macro: ${node.textContent}, not included]` })
     .addRule('task', { filter: TASK_ELEMENT, replacement: (_, node) => (node.textContent === 'x' ? '[x]' : '[ ]') })
+    // those of a form in Word; one of a web page is a task already
+    .addRule('tick', { filter: (node) => node.nodeName === 'INPUT' && node.getAttribute('type') === 'checkbox', replacement: (_, node) => (node.getAttribute('checked') === null ? '☐' : '☒') })
     .addRule('image', { filter: 'img', replacement: (_, node) => node.getAttribute('alt') ?? '' })
     .addRule('cell', { filter: ['td', 'th'], replacement: (content, node) => `${CELL_START}${span(node, 'colspan')},${span(node, 'rowspan')}${CELL_TEXT}${content}${CELL_END}` })
     .addRule('row', { filter: 'tr', replacement: (content) => `${ROW_START}${content}` })

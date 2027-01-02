@@ -323,6 +323,8 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
   emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
   telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- People press Reply under "Anna asks you ...", and think that Anna gets it. So the first line of every footer says who gets
+  a reply: nobody, or the mailbox of `PLATFORM_EMAIL_REPLY_TO`, and never the people whom the email names.
 - `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
 - A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
   organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`

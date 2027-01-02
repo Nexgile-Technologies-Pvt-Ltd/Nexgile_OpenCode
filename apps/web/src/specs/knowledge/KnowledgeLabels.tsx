@@ -567,7 +567,7 @@ function LabelDefaults({ list, busy, onSave }: { list: KnowledgeLabelList; busy:
       </div>
       {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
-      {saved && !isChanged && <p ref={said} role="status" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
+      {saved && !isChanged && <p ref={said} role="status" data-press-result="" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
       <div className="flex flex-wrap gap-2">
         {takes === null ? (
           <PrimaryButton ref={save} type="submit" disabled={busy || !isChanged} data-knowledge-label-defaults-save="">{t('specs.knowledge.labels.save')}</PrimaryButton>

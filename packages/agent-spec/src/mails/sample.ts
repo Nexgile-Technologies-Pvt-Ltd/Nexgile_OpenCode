@@ -25,7 +25,7 @@ export interface SampleMail {
    * What stands around the words for the first of those outside, and how many more are asked. `open` stands on the button, and `no` on the link below
    * it, if there is one. Null: only people of the area are asked.
    */
-  outside: (Pick<Around, 'open' | 'program'> & { to: string; more: number; greeting: string; no: string | null; only: string }) | null
+  outside: (Pick<Around, 'open' | 'program'> & { to: string; more: number; greeting: string; no: string | null; only: string; /** As it stands below the button where the Runtime names nobody who reads answers. */ reply: string }) | null
   /** The values in it that a package has to name and an area has to allow, as they stand in the words. */
   needs: Array<{ kind: MailKind; isNamed: boolean; values: string[] }>
 }
@@ -124,7 +124,7 @@ export function sampleMail(all: Entries, where: WhereWords, wanted: string | nul
   const [subject, text] = [say(`mail.texts.${language}.subject`)!, say(`mail.texts.${language}.text`)!]
   const own = mail!.texts[language]!
   const facts = (own.facts ?? []).map(({ label }, index) => ({ label, value: say(`mail.texts.${language}.facts.${index}.value`)! }))
-  const { greeting, open, only, program } = AROUND[language]
+  const { greeting, open, only, program, reply } = AROUND[language]
   // the link ends with the time of those outside, and never later than the last moment for an answer of anybody
   const lastMs = give_up === undefined ? 2 * deadlineMs : durationMs(give_up)!
   const until = after(outside?.end === undefined ? lastMs : Math.min(lastMs, durationMs(outside.end)!))
@@ -132,7 +132,7 @@ export function sampleMail(all: Entries, where: WhereWords, wanted: string | nul
     language, languages: languagesOf(mail!), subject, text, facts,
     outside: outside ? {
       to: say('outside.people.0.email')!, more: outside.people.length - 1, greeting: greeting(say('outside.people.0.name')),
-      open: own.button ?? open, no: own.no ?? null, only: only(untilWords(until, language, timeZone)), program,
+      open: own.button ?? open, no: own.no ?? null, only: only(untilWords(until, language, timeZone)), reply: reply(null, true), program,
     } : null,
     needs: [...found].map(([kind, values]) => ({ kind, isNamed: mail!.allow?.includes(kind) ?? false, values: [...values] })),
   }

@@ -10,12 +10,14 @@ import { isForVisitors, languageFor, type PublicAgent, type PublicProof } from '
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { digitsIn } from '@nexgile/agent-spec/signs'
 import type { Clock, Json, RunScope } from '../contracts/index.ts'
+import { isForTests } from '../for-tests/index.ts'
 import type { VisitorDesk, VisitorOfAgent } from '../gateway/parts.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { dayOf } from '../ledger/window.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
 import type { Mailer } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
+import { replyToOf } from '../people/mail/reply.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
   addPublicProof, type AreaTx, changePublicProof, countPublic, getArea, getPublicAgent, getPublicProof, getPublicVisitor, hasProven, listChatAgents, listOpenProofs, notePublicQuestion, type PublicProofRow, readPublicCount, type Store, visitorOfRun,
@@ -185,13 +187,14 @@ export class VisitorProofs implements VisitorDesk {
       const [active] = agent ? await listChatAgents(tx, agent) : []
       if (!visitor || !agent || agent.state !== 'open' || !active) return null
       const now = clock.now()
-      const about = { publicId: agent.id, day: dayOf(now, (await getArea(tx))!.timeZone), what: 'codes' as const }
+      const area = (await getArea(tx))!
+      const about = { publicId: agent.id, day: dayOf(now, area.timeZone), what: 'codes' as const }
       // nobody's mailbox is filled by whoever types their order number again and again
       if ((await countPublic(tx, { ...about, who: `value ${row.value}`, most: MOST_CODES.value })) === null) return null
       if ((await countPublic(tx, { ...about, who: `visitor ${visitorId}`, most: MOST_CODES.visitor })) === null) return null
       await countPublic(tx, about)
       await changePublicProof(tx, row.id, { ...row, code: this.codeDigest(row.id, code), sentAt: now })
-      return { address: openAddress(keys, areaId, row), agent, language: visitor.language, digest: active.releaseDigest }
+      return { address: openAddress(keys, areaId, row), agent, language: visitor.language, digest: active.releaseDigest, isTest: isForTests(area), replyTo: replyToOf(area) }
     }, 'public.code')
     if (!ready) return
     if (mailer === null) return void this.deps.log.warn('public_code_failed', { problem: 'no_mail_server' })
@@ -199,7 +202,7 @@ export class VisitorProofs implements VisitorDesk {
     if (!open || !isForVisitors(open)) return
     const language = languageFor(open.chat.public, [ready.language])
     const id = Bun.randomUUIDv7()
-    const mail = codeForVisitor({ language, code, minutes: CODE_MS / MINUTE, name: open.chat.public.texts[language]!.name, id }, (await designs?.of(areaId, null)) ?? null)
+    const mail = codeForVisitor({ language, code, minutes: CODE_MS / MINUTE, name: open.chat.public.texts[language]!.name, id, isForTests: ready.isTest, replyTo: ready.replyTo }, (await designs?.of(areaId, null)) ?? null)
     await mailer.send({ ...mail, to: ready.address })
   }
 }

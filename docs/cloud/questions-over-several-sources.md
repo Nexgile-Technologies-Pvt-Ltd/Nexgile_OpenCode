@@ -113,6 +113,12 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
   used as it is, and is not counted again.
 - **A line without a name.** Customers without a region have a line of their own, called "(empty)" in the table, in the drawing, in a chat program and in the terminal.
+- **Up to when a table goes.** Many tables are filled at night, and some nights the filling fails. "How much did we sell today?" then counts to a 0 that is right for the database and wrong for the person.
+  So a question for days up to today, or for days of the last twelve months, also asks for the newest rows of its table, and the card says beside the number: "The newest “Sold at” in “Sales” is 28 Dec
+  2026, 06:20. What happened after that is not counted here." When it is said, whose rows they are and what counts as missing is
+  [the same as in a Runtime](../agents/questions.md#up-to-when-a-table-goes). The small question goes to the source in the name of the person, with the limits of its connection, and stands in the
+  record of the source and not among the steps of the plan. It has five seconds. When it gives nothing, the answer stands without the sentence. What it gave is kept: up to an hour for a table that is
+  up to date, and a minute for one that is not. Of an app, such as Salesforce, nobody asks it: it is asked as it is at this moment.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

@@ -81,7 +81,7 @@ describe('the preview of an email', () => {
     const mail = sampleMail(suppliers, { workflow: 'price-check', step: ['steps', 1] }, 'en', at)!
     expect(mail).toMatchObject({
       subject: 'Is this price right?', text: 'Please check the new price, so that we can order.', facts: [{ label: 'Price', value: '€1,234.50' }, { label: 'Order', value: '[number]' }],
-      outside: { to: 'offers@supplier-1.test', more: 7, greeting: 'Dear Supplier 1,', open: 'Yes, it is right', no: 'No, something is wrong' },
+      outside: { to: 'offers@supplier-1.test', more: 7, greeting: 'Dear Supplier 1,', open: 'Yes, it is right', no: 'No, something is wrong', reply: 'Please answer on the page. Nobody reads a reply to this email.' },
       needs: [{ kind: 'amount', isNamed: true, values: ['${steps.order.output.price}'] }],
     })
     // five days, and not twice the seven of the question

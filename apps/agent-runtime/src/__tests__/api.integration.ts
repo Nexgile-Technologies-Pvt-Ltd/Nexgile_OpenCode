@@ -120,7 +120,7 @@ describe('people and roles', () => {
   test('the last administrator stays, also when two take the role from each other', async () => {
     const eve = await addPerson(program, 'Eve', { sales: ['administrator'] })
     const refused = await call(program, eve, 'DELETE', role(eve.id, 'administrator', 'sales'))
-    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'conflict', message: 'This is the last administrator of the area. Give somebody else the role first.' } } })
+    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'conflict', message: 'This is the last administrator of the area who stays. Give somebody else the role first, without an end.' } } })
     const flo = await addPerson(program, 'Flo')
     expect((await call(program, eve, 'PUT', role(flo.id, 'administrator', 'sales'))).status).toBe(204)
     const both = await Promise.all([call(program, eve, 'DELETE', role(flo.id, 'administrator', 'sales')), call(program, flo, 'DELETE', role(eve.id, 'administrator', 'sales'))])

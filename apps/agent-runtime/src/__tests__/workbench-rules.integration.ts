@@ -272,8 +272,8 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
         const run = await begin([['deadline: 4h, stand_in', 'deadline: 4h, clock: working_hours, stand_in']], ask, ask)
         const { id } = await runs.approval(run, who.dora)
         // only the hours in which people work count for the answer
-        const [row] = (await t.owner`select clock, asked_at as "askedAt", due_at as "dueAt" from approvals where id = ${id}`) as [{ clock: string; askedAt: Date; dueAt: Date }]
-        expect([row.clock, Math.round(answerTimes('working_hours', { week: USUAL_WEEK, timeZone: 'UTC' }).between(row.askedAt, row.dueAt) / 60_000)]).toEqual(['working_hours', 240])
+        const [row] = (await t.owner`select clock, created_at as "askedAt", due_at as "dueAt" from approvals where id = ${id}`) as [{ clock: string; askedAt: Date; dueAt: Date }]
+        expect([row.clock, Math.round(answerTimes('working_hours', { week: USUAL_WEEK, timeZone: 'Europe/Berlin' }).between(row.askedAt, row.dueAt) / 60_000)]).toEqual(['working_hours', 240])
         expect(await runs.decide(id, who.dora, 'yes')).toMatchObject({ outcome: 'taken' })
         expect((await runs.ended(run)).state).toBe('done')
         // the second time in the same run, nobody is asked

@@ -209,8 +209,12 @@ March in UTC. **Time zone** under **More settings** of the connection says it on
 - **As long as nobody has said it, UTC is taken**, and each answer of the [company map](company-map-ask.md) that makes days, months or minutes of such a column says so below the number. When UTC is
   right, enter `UTC`: then nothing is said any more.
 - It holds for what the company map asks. A statement that a chat writes by itself gets such a time as it stands in the database.
-- To change it is no other place for the connection: nobody enters a password again, and the list of tables stays. What was counted before keeps its number until it is asked again: a
-  [kept answer](data-questions.md) and a look at a [watched number](company-map-watched-numbers.md) say when they were counted.
+- To change it is no other place for the connection: nobody enters a password again, and the list of tables stays. But it changes what the numbers mean, as another formula would:
+  - a [watched number](company-map-watched-numbers.md) that is counted by such a time stops, and whoever watches it is asked whether the limit still holds. Otherwise they would hear of a fall that never was.
+  - the kept numbers of a [kept answer](data-questions.md) are shown to nobody any more, and it is asked again.
+  - a goal says beside its last value that the number means something else now.
+  - where the map [counts in how many records two systems differ](../agents/who-counts.md), nothing is said until it has counted again, in the next night or when somebody asks for it.
+  - An answer in a chat, in Ask or in a message that was sent keeps its number, with the time when it was counted.
 - **Whoever needs to know it is told where they are**: in the form of a table that somebody takes into the map, beside its entry, and first of all in what the [drafting agent](company-map-drafts.md)
   could not find out, once for the whole source.
 - **How to find out:** look for an order whose time somebody remembers, or ask whoever looks after the system. Orders that seem to come in the middle of the night are a sign that the clock is another one.

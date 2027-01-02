@@ -67,6 +67,8 @@ export interface ColumnDescription {
   /** The database counts it up by itself, so its values say nothing: 1, 2, 3 are in every such column. */
   counted?: boolean
   comment?: string
+  /** Every question with its name in it is refused, whoever asks. So it stays out of those about several columns, or the others would get no answer either. */
+  notAsked?: true
   /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. For `list`: of one item. */
   choices?: string[]
   /** For `list`: what one item is. */

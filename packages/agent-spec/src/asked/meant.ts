@@ -25,6 +25,8 @@ export interface Meant {
   several: Array<{ word: string; means: Meaning[] }>
   /** Words that mean several things, and what each of them means for this person, who chose it before. */
   settled: Array<{ word: string; means: Meaning }>
+  /** Words that mean several things, and the one of them that the other words of the question tell, such as "the pieces that we sold". */
+  clear: Array<{ word: string; means: Meaning }>
 }
 /** By the word as `fold` writes it, the meaning that a person chose for it: `number/turnover`, `object/order#net_amount`. */
 export type ChosenWords = ReadonlyMap<string, string>
@@ -87,6 +89,7 @@ export function meantBy(askable: Askable, said: readonly string[], chosen: Chose
   const numbers = named(numbersOf(askable), question)
   const several: Meant['several'] = []
   const settled: Meant['settled'] = []
+  const clear: Meant['clear'] = []
   const left = new Map(numbers.map(({ meaning }) => [meaning.id, meaning]))
   const ask = (all: readonly Called[]): void => {
     const byWord = new Map<string, { word: string; means: Called[] }>()
@@ -97,7 +100,7 @@ export function meantBy(askable: Askable, said: readonly string[], chosen: Chose
     for (const { word, means } of byWord.values()) {
       if (means.length < 2) continue
       const which = saidWhich(means, question, said)
-      if (which.length === 1) { itIs(means, which[0]!); continue }
+      if (which.length === 1) { itIs(means, which[0]!); clear.push({ word, means: which[0]!.meaning }); continue }
       const key = which.map(({ meaning }) => meaningKey(meaning)).sort().join(' ')
       open.set(key, [...(open.get(key) ?? []), { word, means: which }])
     }
@@ -114,5 +117,5 @@ export function meantBy(askable: Askable, said: readonly string[], chosen: Chose
   const without = (all: readonly Called[]): Called[] => all.map((one) => ({ ...one, words: one.words.filter((word) => !isNumber.has(fold(word))) }))
   ask(without(named(tablesOf(askable), question)))
   ask(without(calledIn(askable.tables)))
-  return { numbers: [...left.values()], several, settled }
+  return { numbers: [...left.values()], several, settled, clear }
 }

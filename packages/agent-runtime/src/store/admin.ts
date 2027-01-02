@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
+import { isGivenOn } from './absences.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
@@ -215,11 +216,11 @@ export async function keepTour(tx: AdminTx, { personId, tour, step, address, qui
     on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
-/** What a person may do in every area: one of the five roles, or one that packages name. */
-export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
+/** What a person may do in every area at this moment: one of the five roles, or one that packages name. One whose last day is over counts no more, also before it is taken. */
+export async function rolesInAreas(tx: AdminTx, personId: string, now: Date): Promise<Array<{ area: string; areaName: string; role: string }>> {
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
-    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
+    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} order by 1, 3`)
 }
 
 /** A role that the settings give: through a group of the sign-in service (`group:<group>`), or an address (`email`). */

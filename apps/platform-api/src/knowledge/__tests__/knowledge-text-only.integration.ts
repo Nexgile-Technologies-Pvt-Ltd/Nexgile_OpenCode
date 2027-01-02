@@ -33,6 +33,7 @@ import { createReconvertHandler } from '../reconvert.ts'
 import { createLetGoHandler } from '../source-originals.ts'
 import type { SyncDeps } from '../sync.ts'
 import { MemoryConnector, type Original } from './memory-connector.ts'
+import { filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { A, clearSources, connected, connection, depsWith, files, items, lastRun, log, MANY, now, openSyncWorld, P, project, sync, w } from './sync-world.ts'
 
@@ -362,6 +363,28 @@ describe('a source of which only the text is kept', () => {
     await sync(id, o())
     await settle()
     expect((await versions(id)).map((r) => r.version)).toEqual([1, 1, 1])
+  })
+})
+
+describe('a PDF with files at its source', () => {
+  test('they become files whose bytes stay in it, and are stored with it when the source keeps copies', async () => {
+    const pdf = filledPdf([{ words: [[72, 760, 'Tender for a footbridge over the river at the old mill']] }], [{ name: 'terms.txt', content: 'Nobody works on a turquoise Sunday.' }, { name: 'plan.dwg', content: 'x' }])
+    m.put({ id: 'tender', name: 'Tender.pdf', contentType: 'application/pdf', text: pdf })
+    const id = await source()
+    await sync(id, o())
+    await settle()
+    expect(await objects()).toBe(0)
+    expect((await versions(id)).map((r) => [r.name, r.status, r.stored, r.ref])).toEqual([['Tender - terms.txt', 'ready', false, 'attached'], ['Tender.pdf', 'ready', false, 'tender']])
+    expect(await search('turquoise')).toMatchObject([{ name: 'Tender - terms.txt' }])
+    const [attached] = (await w.t.admin`select id from knowledge_files where org_id = ${A} and name = 'Tender - terms.txt' and status = 'ready'`) as Array<{ id: string }>
+    forgetful()
+    expect((await detail(attached!.id)).file).toMatchObject({ source: null, atSource: { url: 'https://docs.example.test/tender' } })
+
+    w.clock.now += 3_600_000
+    expect((await setMode(id, 'copied')).status).toBe(200)
+    await sync(id, o())
+    expect(await attach()).toMatchObject([{ added: 0, changed: 0, same: 1 }])
+    expect((await versions(id)).map((r) => [r.name, r.version, r.stored])).toEqual([['Tender - terms.txt', 1, true], ['Tender.pdf', 1, true]])
   })
 })
 

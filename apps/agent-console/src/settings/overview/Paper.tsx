@@ -5,6 +5,7 @@ import { inWords } from '../../i18n/in-words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nameInList } from '../../ui/ForTests.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -89,7 +90,7 @@ function Sheet({ area, me, numbers, looks, seal, filters, at }: SheetProps): Rea
   const { title, lines } = sealWords(texts, seal, timeZone, momentIn(language, Date.parse(seal.checkedAt), timeZone))
   return (
     <div data-paper="">
-      <p className="text-title">{visible(area.name)}</p>
+      <p className="text-title">{visible(nameInList(t, area))}</p>
       <p>{t('changes.over.paper.time', { span: daysIn(texts, from, to), zone: timeZone })}</p>
       {filters !== '' && <p>{t('changes.over.paper.only', { filters })}</p>}
       <p className="text-secondary">{t('runs.printed', { who: visible(me.name), at })}</p>

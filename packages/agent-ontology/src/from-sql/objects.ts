@@ -1,9 +1,10 @@
 /** From tables to business objects, and from links between columns to links between objects. */
-import { PACKAGE_LIMITS, textProblem, type Questions, type Source } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, sameWord, textProblem, type Questions, type Source } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
+import { codesIn, type CodeWord } from './codes.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
@@ -24,7 +25,8 @@ export interface TableMeaning {
   /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
   isBetter?: boolean
   also?: string[]
-  columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
+  /** `isBetter`: as for the table. The comment of the column is in another language than the map. */
+  columns: Map<string, { title?: string; description?: string; isBetter?: boolean; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
   currencies: Map<string, string>
   model: string
@@ -112,8 +114,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     const field = fields[fieldNames.get(column) ?? '']
     if (!field) continue
     if (said.title !== undefined) field.title = said.title
-    // The words of the people who made the table count more than those of a model
-    if (said.description !== undefined && field.description === undefined) field.description = said.description
+    // The words of the people who made the table count more than those of a model, unless the readers of the map may not understand them
+    if (said.description !== undefined && (field.description === undefined || said.isBetter)) field.description = said.description
   }
   for (const [amount, currency] of meaning?.currencies ?? []) {
     const field = fields[fieldNames.get(amount) ?? '']
@@ -209,13 +211,19 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
     const typed = (values: readonly string[]) => (field.type === 'integer' ? values.map(Number).filter(Number.isSafeInteger) : values.filter((value) => value.trim() !== '' && textProblem(value, 'one') === null && [...value].length <= PACKAGE_LIMITS.value))
     const examples = field.enum === undefined ? typed(column.examples ?? []).slice(0, SHOWN_EXAMPLES) : []
     if (examples.length > 0) field.examples = examples
-    const valueWords = (said?.valueWords ?? []).map(({ word, values }) => ({ word, values: typed(values) })).filter(({ values }) => values.length > 0)
+    const valueWords = withCodes(said?.valueWords ?? [], codesIn(column)).map(({ word, values }) => ({ word, values: typed(values) })).filter(({ values }) => values.length > 0)
     if (valueWords.length > 0) field.value_words = valueWords
   }
   return [
     ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
     ...(times.length === 0 ? [] : [{ kind: 'question' as const, code: 'time_zone', field: 'questions.time_zone', risk: 'middle' as const, text: `By which clock does a day begin, for ${listed(times.map((name) => `"${name}"`))}? Until you say it, it is UTC, and what happens in the first hours of a month can count for the month before.` }]),
   ]
+}
+
+/** What the comment says of a code for which the model gave no word. The word of the model goes first: it is in the language of the map. */
+function withCodes(ofModel: readonly CodeWord[], ofComment: readonly CodeWord[]): CodeWord[] {
+  const [words, said] = [new Set(ofModel.map(({ word }) => sameWord(word))), new Set(ofModel.flatMap(({ values }) => values))]
+  return [...ofModel, ...ofComment.map(({ word, values }) => ({ word, values: values.filter((value) => !said.has(value)) })).filter(({ word, values }) => values.length > 0 && !words.has(sameWord(word)))]
 }
 
 /** Values of a column that a draft holds: enough to see what is in it. */

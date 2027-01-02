@@ -55,7 +55,7 @@ export function TryNow({ client, orgId, run }: { client: SpecsClient; orgId: str
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SecondaryButton onClick={(event) => void tryNow(event.currentTarget)} disabled={isBusy} className="h-8 !px-3 text-label-sm" data-run-try-now="">{t('specs.cloudRun.waits.tryNow')}</SecondaryButton>
-      <p role="status" className="min-w-0 text-foreground/70" data-run-tried-now={said?.is}>{isBusy ? t('specs.cloudRun.waits.askedNow') : said?.is === 'refused' ? t(said.key, said.values) : ''}</p>
+      <p role="status" data-press-result="" className="min-w-0 text-foreground/70" data-run-tried-now={said?.is}>{isBusy ? t('specs.cloudRun.waits.askedNow') : said?.is === 'refused' ? t(said.key, said.values) : ''}</p>
     </div>
   )
 }

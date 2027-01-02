@@ -380,6 +380,16 @@ describe('formulas (DRD-6)', () => {
     expect(linesOf([[formula("[1]Rates!$B$2*'[1]Old rates'!B2&\"[1]Rates\"", 1)]], { otherFiles })).toEqual(["A1 = `[Price list.xlsx]Rates!$B$2*'[Price list.xlsx]Old rates'!B2&\"[1]Rates\"`"])
   })
 
+  test('the 0 that a library writes for each formula is no result, and a 0 of Excel is one', () => {
+    const fees = (calculates?: 'library' | 'excel') => convertXlsx(excelFile({ calculates, sheets: [{ name: 'S', rows: [head, ['A-1', 0, formula('B2*0.02', 0)], ['A-2', 600, formula('B3*0.02', 12)]] }] }), NO_LIMIT).markdown
+    expect(fees('library')).toStartWith('## S\n\n| Row | Order | Order value | Fee |\n| --- | --- | --- | --- |\n| 2 | A-1 | 0 | (not calculated) |\n| 3 | A-2 | 600 | 12 |')
+    expect(fees('library')).toContain('(not calculated in 1 of 2 cells)')
+    for (const markdown of [fees('excel'), fees()]) {
+      expect(markdown).toContain('| 2 | A-1 | 0 | 0 |')
+      expect(markdown).not.toContain('not calculated')
+    }
+  })
+
   test('a formula that nobody calculated shows itself and says so; one whose result is an empty text is calculated', () => {
     const { markdown } = convertXlsx(excelFile({ sheets: [{ name: 'S', rows: [head, ['A-1', 500, formula('B2*0.02')], ['A-2', 600, { attributes: 't="str"', inside: '<f>IF(B3&gt;0,"","?")</f><v></v>' }]] }] }), NO_LIMIT)
     expect(markdown).toBe('## S\n\n| Row | Order | Order value | Fee |\n| --- | --- | --- | --- |\n| 2 | A-1 | 500 | (not calculated) |\n| 3 | A-2 | 600 |  |\n\n### Formulas on this sheet\n\n- C2 (A-1 / Fee) = `B2*0.02` (not calculated), with B2 (A-1 / Order value)\n- C3 (A-2 / Fee) = `IF(B3>0,"","?")`, with B3 (A-2 / Order value)')

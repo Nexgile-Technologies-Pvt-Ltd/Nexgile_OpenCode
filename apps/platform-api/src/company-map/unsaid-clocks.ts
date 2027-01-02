@@ -29,22 +29,48 @@ export interface TableThere {
   source: string
   table: string
 }
-/** Of these tables the columns with such times. One whose connection says its clock has none. */
-export async function unsaidClocks(tx: OrgTx, tables: readonly TableThere[]): Promise<Array<TableThere & { columns: string[] }>> {
+/** Of these tables the columns with such times, and the clock that their connection says for them. Null: nobody has said it. */
+export async function timesWithoutZone(tx: OrgTx, tables: readonly TableThere[]): Promise<Array<TableThere & { columns: string[]; clock: string | null }>> {
   if (tables.length === 0) return []
-  const rows = await tx.named('company_map.unsaid_clocks')<{ at: number; system: DataSystem; columns: Array<{ name: string; type: string }> }>`
-    select a.at, c.system, t.columns
+  const rows = await tx.named('company_map.times_without_zone')<{ at: number; system: DataSystem; clock: string | null; columns: Array<{ name: string; type: string }> }>`
+    select a.at, c.system, c.settings->>'time_zone' as clock, t.columns
     from jsonb_to_recordset(${JSON.stringify(tables.map(({ source, table }, at) => ({ at, source, place: table.toLowerCase() })))}::text::jsonb) as a(at int, source text, place text)
       join company_source_keys k on k.org_id = ${tx.orgId} and k.key = a.source
       join company_sources f on f.org_id = k.org_id and f.id = k.source_id
       join company_sources p on p.org_id = f.org_id and p.root_id = f.root_id
       join company_source_ways w on w.org_id = p.org_id and w.source_id = p.id and w.kind = 'cowork'
-      join data_connections c on c.org_id = w.org_id and c.id = w.connection_id and c.settings->>'time_zone' is null
+      join data_connections c on c.org_id = w.org_id and c.id = w.connection_id
       join data_tables t on t.org_id = c.org_id and t.connection_id = c.id and a.place in (lower(t.name), lower(t.schema_name || '.' || t.name))
     order by a.at, t.schema_name, t.name`
-  const found = new Map<number, Set<string>>()
-  for (const { at, system, columns } of rows) for (const { name, type } of columns) if (isWithoutClock(type, system)) found.set(at, (found.get(at) ?? new Set()).add(name))
-  return [...found].map(([at, columns]) => ({ ...tables[at]!, columns: [...columns] }))
+  const found = new Map<string, TableThere & { columns: string[]; clock: string | null }>()
+  for (const { at, system, clock, columns } of rows) {
+    for (const { name, type } of columns) {
+      if (!isWithoutClock(type, system)) continue
+      const key = JSON.stringify([at, clock])
+      const one = found.get(key) ?? { ...tables[at]!, columns: [], clock }
+      if (!one.columns.includes(name)) one.columns.push(name)
+      found.set(key, one)
+    }
+  }
+  return [...found.values()]
+}
+/** Those of them of which nobody has said the clock. */
+export const unsaidClocks = async (tx: OrgTx, tables: readonly TableThere[]): Promise<Array<TableThere & { columns: string[] }>> =>
+  (await timesWithoutZone(tx, tables)).flatMap(({ clock, ...one }) => (clock === null ? [one] : []))
+
+/**
+ * By which clock the sources write the times of which a number is made: part of what it means. `text`: what decides its value (`valueText`), in which only the fields that it uses stand. Empty while
+ * nobody has said one, so that nothing becomes another number by itself.
+ */
+export async function clocksBehind(tx: OrgTx, text: string): Promise<string> {
+  const used = (JSON.parse(text) as Array<[CompanyMapKind, Record<string, unknown>, Array<[string, unknown]> | null]>).flatMap(([kind, { table, questions }, fields]) => {
+    if (kind !== 'object' || typeof table !== 'string' || !isGroup(questions) || typeof questions.connection !== 'string') return []
+    const columns = (fields ?? []).flatMap(([name, field]) => (isGroup(field) && field.format === 'date-time' ? [typeof field.column === 'string' ? field.column : name] : []))
+    return columns.length > 0 ? [{ source: questions.connection, table, columns }] : []
+  })
+  const said = (await timesWithoutZone(tx, used)).flatMap(({ source, table, clock, columns }) =>
+    clock !== null && used.some((one) => one.source === source && one.table === table && one.columns.some((column) => columns.includes(column))) ? [[source, table, clock]] : [])
+  return said.length === 0 ? '' : JSON.stringify(said.map((one) => JSON.stringify(one)).sort())
 }
 
 /** Said once about a table that agents may ask, with the names of its fields. */

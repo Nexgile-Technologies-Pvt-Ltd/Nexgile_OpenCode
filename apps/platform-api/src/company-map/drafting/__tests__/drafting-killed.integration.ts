@@ -152,7 +152,8 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     w.w.clock.now = Date.now()
     asked = 0
     const { id } = await w.start({ model: SCRIPTED })
-    const end = goesToItsEnd(id, 90_000)
+    // on a busy machine something can be away for a moment: then it waits half a minute, and until the next minute begins
+    const end = goesToItsEnd(id, 150_000)
     await comesAbout(isTaken, 60_000)
     await Bun.sleep(next() * takes * 0.8)
     // between an answer and the next step nobody has it, and a kill would hit nothing

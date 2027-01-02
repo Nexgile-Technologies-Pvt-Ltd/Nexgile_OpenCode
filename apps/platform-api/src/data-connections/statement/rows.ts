@@ -48,7 +48,7 @@ export function familyOf(system: SystemKind, type: string): Family {
   return TEXT.test(plain) ? 'text' : NUMBER.test(plain) ? 'number' : TIME.test(plain) ? 'time' : 'other'
 }
 /** Whether a column with this type can say whose row it is. */
-export const canSayWhose = (type: string): boolean => !MANY.test(low(type))
+export const canSayWhose = (type: string): boolean => /^enum\((?:.|\s)*\)$/i.test(type) || !MANY.test(low(type))
 
 // --- the condition ---
 

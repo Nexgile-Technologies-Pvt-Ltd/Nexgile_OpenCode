@@ -150,6 +150,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.microsoft365` | in place of `smtp` | A mailbox of Microsoft 365, which takes no password ([its steps](approvals.md#a-mailbox-of-microsoft-365)): `mailbox`, `access` in the same forms as for a [key service](secrets.md#how-the-runtime-gets-into-a-key-service), and `from` when the sender is not the mailbox alone. The connection is always encrypted. `server`, `signInAddress` and `audience` only for another cloud of Microsoft |
 | `mail.folder` | no | In place of the two: each email becomes a file in this folder, for trying the Runtime out |
+| `mail.replyTo` | no | One address at which your people read answers, such as `service@example.com`. Some people press Reply and write "Yes, that is fine". Every email says what becomes of that: with this setting, that the answer goes there and decides nothing. Without it, that nobody reads it, and the address line says so too while they write ([approvals.md](approvals.md#when-somebody-answers-an-email)) |
 | `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)). `insideHosts` names the hosts of your own network that a [webhook](programs.md#hosts-inside-your-network) may call. `otherProxies` names hosts that have a proxy of their own, as a list of `hosts` with a `proxy` without a login. `only` names the only hosts that the Runtime calls at all, written in the same way: it refuses every other one, before anything is sent. That holds for the databases and the servers for files of an area too. It does not hold for `database` and `mail.smtp` of this file |
 | `proxies` | with a proxy and [visitors](public-agents.md) | How many proxies stand in front of the Runtime, each of which writes behind the header `X-Forwarded-For` who has come to it: `1` for one reverse proxy, `2` with a load balancer before it, `0` for none. An address with its port behind it, as the Application Gateway of Azure writes it, is read too. The limits for a network need it. Without it, all visitors behind a proxy count as one network, and the answer about the opened agents says so |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
@@ -206,7 +207,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
 | `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
-| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
+| `areas.<id>.forTests` | no | `true`: an area for trying things out. Its pages and emails [say so](#an-area-for-tests-says-so). It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
+| `areas.<id>.replyTo` | no | Another address than `mail.replyTo` for the answers to the emails of this area |
 | `areas.<id>.connectionsLeftOut` | no | Names of connections that an area with `forTests` goes without, such as `[erp]`. A release that names one can become active there all the same. A step that calls it does not reach a system, and says so. A [Runtime for a trial](trial-runtime.md) uses it |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
@@ -221,6 +223,25 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.memory.waitSeconds` | no | So long a step waits for such a service before it goes on with the database, 0.2 to 30. Usually 2 |
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), how long one stays that no run begins with (24 hours), and [how much room](files.md#how-much-room-they-take) all files of the area may take (`spaceGb`, without a limit when nothing is written). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
+
+### An area for tests says so
+
+Somebody who tries an agent out and somebody who does real work see the same pages and get the same emails. So whatever comes from an area with `forTests: true` says it:
+
+| Where | What it says |
+| --- | --- |
+| Every page of the Console, and the pages for employees | **Test area** beside the name of the area, also where somebody chooses one. The title of the window begins with "Test:", and with it the head of a printed page |
+| Beside a button that decides, answers or starts something | "This area is for tests, not for real work." |
+| Beside "Yes", when the action goes to a connection without `test: true` | That nothing says that this system is one for tests, and that it can happen for real. On the card in a conversation, beside several of them at once, on a card in a chat program, and where [another program](asked-by-others.md) asks the person (`realSystem`) too. Nothing keeps an area for tests from using the account of the real bank, and whoever reads "test" presses lightly |
+| Beside "Start" and "Start now", when a run can change something through a connection without `test: true`: with an action of its steps, its agents or a workflow that it starts | The same, with the names of these connections. A program reads them as `realSystems` at the form of a start and at a schedule |
+| Emails to people of the area | The subject begins with "Test:", also with the words of a package, and the email begins with that sentence. Only an email about a [text that can hurt somebody](harmful-content.md) keeps its subject: whoever wrote it may mean it |
+| Cards in Slack, Teams and the other chat programs | The title begins with "Test:" |
+| [Alerts](alerts.md), [planned reports](usage.md), the files for an auditor | The name of the area, as `Finance (test area)` |
+| People [outside the company](approvals.md), and visitors of a [public agent](public-agents.md) | "This is a test. It is about nothing real", in each email, on the page behind the link and in the window |
+| The card of an agent for [other programs](asked-by-others.md), which shows the same agent of the real work beside it | The name begins with "Test:", and the description with "This agent is there for tests, not for real work." |
+
+**An area for real work has no word of it anywhere**, so what says nothing is real. A program reads it too: `GET /api/v1/me` and `GET /api/v1/areas/<id>` have `"isForTests": true`.
+`packages/agent-runtime/src/for-tests` has the words, and a test holds each part that writes to people to them (`scripts/__tests__/said-for-tests.test.ts`).
 
 ### Addresses that somebody types
 
@@ -474,7 +495,7 @@ development:
 
 - **It is reached from this machine alone.** With any other address in `listen` or `address` it does not start.
 - **There is no sign-in service**, and `signIn` is refused. Who opens `<address>/sign-in/development?key=<key>` picks which of the `people` they are. The roles of an area name them by address, as everybody else. A program sends `person` and `key` as a form to the same address and gets the cookie of a session. Without the key, nobody is told who there is.
-- **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. Drafts reach every connection. `GET /api/v1/me` says `"development": true`.
+- **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. Drafts reach every connection. Its pages and emails call an area a test only where its own settings have `forTests`. `GET /api/v1/me` says `"development": true`.
 - **It stops within five seconds**, not 30. What is not done then goes on at the next start.
 - **The rules for people hold.** Who starts a run may not approve what it does. That is why there are three people.
 - **With `recording.play`, nothing outside is asked.** Every answer of a model, a business system or a function comes from the [recording](dev.md#show-a-colleague-what-you-saw). A question that is not in it fails its step. The clock begins one hour before the first recorded run.

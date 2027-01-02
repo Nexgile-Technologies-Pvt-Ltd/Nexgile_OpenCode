@@ -9,7 +9,7 @@ import { OF_PROGRAMS } from '../from.ts'
 import { agentsOf, countsOf, type Growth, monthsOf } from '../growth.ts'
 import { monthIn } from '../words.ts'
 import { GrowthChart, INK } from './GrowthChart.tsx'
-import { countText, DeleteMine, SaveMine } from './MyMemory.tsx'
+import { countText, DeleteMine, SaveMine } from './Mine.tsx'
 
 export const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3'
 /** While something is being deleted, the page counts along. */

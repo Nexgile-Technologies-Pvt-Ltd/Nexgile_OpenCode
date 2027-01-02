@@ -35,7 +35,7 @@ const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp, sea
 
 describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
-    const { id, written, ...area } = read().areas[0]!
+    const { id, written, isSaidForTests, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
     // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"; what programs have looked at is
     // a policy with versions, which only pages have

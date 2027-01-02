@@ -9,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { clockIn, momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import type { Act } from '../../ui/act.tsx'
-import { HIGHEST, LOWEST, problemText, scoreIn } from '../words.ts'
+import { HIGHEST, LOWEST, problemText, scoreIn } from '../results.ts'
 import { CARD } from '../../ui/card.ts'
 import { averageText, doneOf, isMuchLower, isShare, type JudgeOfRound, type Round, type RoundPage, stateText } from './words.ts'
 
