@@ -27,7 +27,7 @@ import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, 
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, type RowsPart } from '../../data-connections/ask.ts'
+import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, notReady, type RowsPart } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { countAcross } from '../../data-connections/metrics.ts'
 import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
@@ -659,7 +659,9 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
         const others = plan.parts.flatMap((part) => { const { row: its } = found.get(part.connection)!; return its ? [{ ...part, connectionId: its.id, name: its.name, reason: null }] : [] })
         throw withRest(new No('refused', 'part', name), others)
       }
-      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
+      // after another address was entered nobody knows its tables until the check is through, which says nothing about this one
+      const why = notReady(row)
+      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', why !== null ? `"${row.name}" gave no answer, so there is none to the whole question. ${why}` : `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
       places.set(connection, placeIn(connection))
     }
     // a number that is made of the last four letters of something looks as right as every other one

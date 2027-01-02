@@ -16,7 +16,7 @@ import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-s
 import { DATA_LIMITS, type CompanyMapNoValue, type DataReason } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
-import { ask } from '../../data-connections/ask.ts'
+import { ask, notReady } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { clockOf } from '../../data-connections/place.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
@@ -112,7 +112,7 @@ export async function placeOfNumber(env: NumberEnv, tx: OrgTx, reader: Reader, {
   const table = await tableOf(tx, row, lies)
   // the description has hidden columns too, so that the question is refused with the name of the column, and not with a fault of the map
   const described = table && describeTable({ ...table, hidden: {} }, row.system)
-  if (!described) throw new NoNumber('not_complete', NO_TABLE(row.name, lies.table))
+  if (!described) throw new NoNumber('not_complete', notReady(row) ?? NO_TABLE(row.name, lies.table))
   return { connection: row, table: described, isOwnRows: !seesWhole(row.rowRules, table, reader) }
 }
 
