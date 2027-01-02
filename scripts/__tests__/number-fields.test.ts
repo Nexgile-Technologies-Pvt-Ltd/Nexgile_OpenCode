@@ -14,17 +14,6 @@ const LEFT_OUT = /__tests__|\/renderer\/playground\//
 /** In the tag of a component; the axis of a chart has a `type="number"` too. */
 const NUMBER_FIELD = /(?<!Axis )\btype=(?:"number"|'number'|\{[^{}]*['"]number['"][^{}]*\})/g
 
-/** Still to change (#2524). Only ever shorter: take a file off when its fields are changed. */
-const WAITING: readonly string[] = [
-  'apps/agent-console/src/models/pages/Values.tsx',
-  'apps/agent-console/src/quality/pages/SeverityFields.tsx',
-  'packages/app-ui/src/renderer/components/apisetup/ProviderOptionsFields.tsx',
-  'packages/app-ui/src/renderer/components/app-shell/kanban/TaskEditor.tsx',
-  'packages/app-ui/src/renderer/components/hooks-panel/HookFormDialog.tsx',
-  'packages/app-ui/src/renderer/components/settings/ProfileModelSettingsDialog.tsx',
-  'packages/app-ui/src/renderer/components/ui/label-value-popover.tsx',
-]
-
 test('no form has the number field of the browser', async () => {
   const fields = (text: string) => text.match(NUMBER_FIELD)?.length ?? 0
   expect(['<input type="number" />', "<Field type={isWhole ? 'number' : 'text'} />", '<input type="text" inputMode="numeric" />', "{ type: 'number' }", '<XAxis type="number" />'].map(fields)).toEqual([1, 1, 0, 0, 0])
@@ -35,5 +24,5 @@ test('no form has the number field of the browser', async () => {
       if (!LEFT_OUT.test(path) && fields(await Bun.file(join(root, path)).text()) > 0) found.push(path)
     }
   }
-  expect(found.sort()).toEqual([...WAITING])
+  expect(found.sort()).toEqual([])
 })
