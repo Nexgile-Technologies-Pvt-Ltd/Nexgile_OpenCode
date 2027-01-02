@@ -10,6 +10,8 @@ import { filePath, listsInside, type PartName, type Step, type StepPath } from '
 type Fields = Record<string, unknown>
 /** What an agent can do besides its tools has a switch of its own, by its field in the file. So have the sources of its answer, also at a step. */
 const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', workbench: 'data-own-workbench', write_files: 'data-writes', sources: 'data-sources' }
+/** They stand beside the switch for the sources, each with its own. */
+const BESIDE_SOURCES: Readonly<Record<string, string>> = { what_was_done: 'data-work', every_question: 'data-asked' }
 const IS_REFERENCE = /^\$\{[^{}]+\}$/
 
 export class ByHand {
@@ -73,6 +75,11 @@ export class ByHand {
         await this.knows(panel, field.name, field.value as string[])
         continue
       }
+      // Languages are chosen by their names, one after the other (END-5)
+      if (file.startsWith('agents/') && path.length === 0 && field.name === 'languages') {
+        await this.writesIn(panel.locator('[data-languages]'), field.value as { only: string[]; others: string })
+        continue
+      }
       // Which flow a step starts is asked for in one place, together with the project that has it (FLW-5)
       const other = panel.locator('[data-other-flow="own"]')
       if (file.startsWith('workflows/') && field.name === 'workflow' && await other.count() > 0) {
@@ -81,7 +88,7 @@ export class ByHand {
       }
       const mark = (file.startsWith('agents/') && path.length === 0) || (file.startsWith('workflows/') && field.name === 'sources' && this.valueAt(file, [...path, 'kind']) === 'agent') ? SWITCHES[String(field.name)] : undefined
       if (mark === undefined) await this.set(panel, panel, field, path.length)
-      else await this.turnOn(panel.locator(`[${mark}]`), file, field.path)
+      else await this.turnOn(panel, mark, file, field)
     }
   }
 
@@ -94,13 +101,32 @@ export class ByHand {
     }
   }
 
-  private async turnOn(row: Locator, file: string, path: StepPath): Promise<void> {
+  private async switchOn(row: Locator): Promise<void> {
     // A step has what its agent says until it says something itself
     if (await row.getByRole('switch').getAttribute('aria-checked') === 'false') await row.getByRole('switch').click()
     await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+  }
+
+  private async turnOn(panel: Locator, mark: string, file: string, { path, value }: FormField): Promise<void> {
+    const row = panel.locator(`[${mark}]`)
+    await this.switchOn(row)
+    // What an answer is held against besides its sources has a switch of its own, and what follows is asked for once for all of them
+    if (mark === 'data-sources') for (const [name, own] of Object.entries(BESIDE_SOURCES)) if ((value as Fields)[name] === true) await this.switchOn(panel.locator(`[${own}]`))
     const more = row.locator('button[aria-expanded="false"][aria-controls$="-more"]')
     if (await more.count() > 0) await more.click()
-    await this.fill(row, file, path, (name) => name !== 'every_sentence')
+    await this.fill(row, file, path, (name) => mark !== 'data-sources' || (name !== 'every_sentence' && !Object.hasOwn(BESIDE_SOURCES, name)))
+  }
+
+  private async writesIn(row: Locator, { only, others }: { only: readonly string[]; others: string }): Promise<void> {
+    await this.switchOn(row)
+    const has = (name: string) => row.locator(`[data-language="${name}"]`)
+    for (const name of only) {
+      if (await has(name).count() === 0) await row.getByRole('combobox').first().selectOption(name)
+      await expect(has(name)).toBeVisible()
+    }
+    // The first of them is for everybody else until somebody chooses another one, and only what was chosen stands in the file
+    const rest = row.getByRole('combobox').last()
+    for (const name of [...only.filter((one) => one !== others).slice(0, 1), others]) { await rest.selectOption(name); await expect(rest).toHaveValue(name) }
   }
 
   /** What a new thing says and nobody wants here. */
