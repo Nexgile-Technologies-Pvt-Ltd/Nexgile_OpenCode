@@ -413,7 +413,9 @@ interface ThreadSession {
   /** The calls of its chat that work now, by their ids. */
   openCalls?: Set<string>
   /** While it has a limit: its last request to a model left, and what that cost was not heard yet. */
-  costUnheard?: { heard: Promise<void>; hear: () => void }
+  costUnheard?: { heard: Promise<void>; hear: () => void; isHeard: boolean }
+  /** What its requests cost by what came back on their way, in USD, as far as the agent did not say it yet; and what it had said until then. */
+  seenUsd?: { more: number; said: number }
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -469,6 +471,10 @@ const SUBTASK_CHECK_MS = 5000
  */
 const COST_HEARD_WITHIN_MS = 2_000
 const COST_IN_PARTS_MS = 25
+/** Where the way of the requests itself saw what they cost, and that reaches the limit: so long the next one waits for the agent's own word. */
+const COST_KNOWN_WITHIN_MS = 30_000
+/** What a request that may leave is followed by. `usd`: what it cost, null: nothing, it failed; undefined: nobody on its way knows the price. */
+export interface AskedModel { ended: (usd: number | null | undefined) => void }
 const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
 /** Whether a tool's call starts sub-tasks and waits for them. */
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
@@ -4554,19 +4560,47 @@ export class ThreadRunner {
    * Before a request of a chat to a model leaves: whether its thread has money for it. One that has none stops when the calls of its last step
    * have ended, as always, and a call that would ask a model itself gets nothing any more.
    */
-  async mayAskModel(sessionId: string): Promise<boolean> {
+  async mayAskModel(sessionId: string): Promise<boolean | AskedModel> {
     if (!this.hasLimit(sessionId)) return true
     // What the agent says of its last request comes on another way than its next one, and on a busy machine later
     const before = this.bySession.get(sessionId)?.costUnheard
     if (before) await Promise.race([before.heard, wait(COST_HEARD_WITHIN_MS)])
     await wait(COST_IN_PARTS_MS)
+    const until = Date.now() + COST_KNOWN_WITHIN_MS
+    while (this.willReachLimit(sessionId) && Date.now() < until) await wait(COST_IN_PARTS_MS)
     if (this.stopAtBudget(sessionId)) return false
     const live = this.bySession.get(sessionId)
     if (!live || live.budgetStop || live.lastStep !== undefined) return !live
-    let hear = () => {}
-    const heard = new Promise<void>((resolve) => { hear = resolve })
-    live.costUnheard = { heard, hear }
-    return true
+    const thread = this.threadOf(this.resolve(live.workspaceId, live.projectId), live.threadId)
+    // Its turn is over, and its agent asks once more: in the moment in which it was stopped, or for something beside its work
+    if (!thread.running) return !budgetReached(thread.budget)
+    if (waitsForBudget(thread) && thread.goal && (this.spentOf(thread) ?? 0) >= thread.goal.usd) return false
+    // The agent says things in their order, and what it never says (the answer of a reviewer, a summary of the chat) is waited for only once
+    if (!before || before.isHeard || Date.now() >= until) live.seenUsd = undefined
+    const { promise: heard, resolve } = Promise.withResolvers<void>()
+    const unheard = { heard, isHeard: false, hear: () => { unheard.isHeard = true; resolve() } }
+    live.costUnheard = unheard
+    return {
+      ended: (usd) => {
+        if (usd === null) unheard.hear()
+        else if (usd) live.seenUsd = { said: live.seenUsd?.said ?? this.saidUsd(live), more: (live.seenUsd?.more ?? 0) + usd }
+      },
+    }
+  }
+
+  /** What the agent of a thread has said so far that it cost, with its sub-tasks. */
+  private saidUsd(live: ThreadSession): number {
+    return this.spentOf(this.threadOf(this.resolve(live.workspaceId, live.projectId), live.threadId)) ?? 0
+  }
+
+  /** Whether its thread is at its limit as soon as the agent has said what its last requests cost. */
+  private willReachLimit(sessionId: string): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live?.seenUsd || live.budgetStop || live.stopping || live.lastStep !== undefined) return false
+    const { budget, goal } = this.threadOf(this.resolve(live.workspaceId, live.projectId), live.threadId)
+    const { said, more } = live.seenUsd
+    const now = this.saidUsd(live)
+    return now < said + more && said + more >= Math.min(budget?.usd ?? Infinity, goal?.usd ?? Infinity)
   }
 
   /** Whether the thread of a chat may cost only so much. */
