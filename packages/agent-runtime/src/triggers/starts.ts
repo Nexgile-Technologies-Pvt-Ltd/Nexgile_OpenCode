@@ -764,7 +764,7 @@ export class Starts {
     if (isTrial || schedule || by.kind === 'person' || isByProgram(asked)) return null
     // what the form of the website has passed on is the letter of whoever has filled it in
     const letter = letterIn({ input: asWritten(values.input), entry: entry && asWritten(entry), from: whoWrote(asked, trigger, values), start: row.id, ignore: start.workflow.case.again?.ignore, isOurs: !happened?.mailInCopy })
-    return letter && { letter, workflow: { package: row.package, workflow: row.workflow }, writtenAt: happened?.at ?? at }
+    return letter && { letter, workflow: { package: row.package, workflow: row.workflow }, writtenAt: happened?.at ?? at, isEvent: asked.kind === 'event' }
   }
 
   /** Whether the letter stands with the run that has it already. It is not asked where each one begins a run, or where this one would work with other accounts or belongs to somebody else. */

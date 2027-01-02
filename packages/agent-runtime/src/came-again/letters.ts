@@ -10,6 +10,8 @@ import { besideOf, type LetterIn, printOf, saysNothingMore } from './same-letter
 
 /** Two that were written no further apart are one letter to two of our addresses. Later than that, somebody asks once more. */
 export const ONE_LETTER_MS = 2 * 3_600_000
+/** Somebody has pressed "Send" on the form twice, because nothing seemed to happen. A program that says something in the same words each time waits longer. */
+export const PRESSED_TWICE_MS = 2 * 60_000
 /** What became of these brought nobody an answer, so the same letter begins a run. */
 const CAME_TO_NOTHING: ReadonlySet<string> = new Set(['failed', 'canceled', 'overdue'])
 
@@ -18,6 +20,8 @@ export interface LetterNow {
   letter: LetterIn
   workflow: { package: string; workflow: string }
   writtenAt: Date
+  /** It came as an event, such as from a form, and not out of a mailbox: mails in the same words are often those of a program, and each of them means something new. */
+  isEvent: boolean
 }
 export interface FoundBefore {
   /** The case of the same letter that came to another address. Null: there is none. */
@@ -47,13 +51,14 @@ export class LettersIn {
   }
 
   /** `all`: those with the same words of the same writer, the newest first. */
-  private among({ letter, workflow, writtenAt }: LetterNow, all: readonly LetterLike[]): FoundBefore {
+  private among({ letter, workflow, writtenAt, isEvent }: LetterNow, all: readonly LetterLike[]): FoundBefore {
     const ofWorkflow = this.ofWorkflow(workflow)
     const same = all.filter(({ beside }) => saysNothingMore(letter, (one) => ofWorkflow(one).some((digest) => beside.includes(digest))))
     const ways = new Set(ofWorkflow(letter.way))
-    // over the same way it came a second time, as a program sends its messages: that is no letter to two addresses
+    // over the same way it came a second time, as a program sends its messages: that is no letter to two addresses. Only a form gives one twice in a moment
     const sameWay = new Set(all.filter(({ way }) => ways.has(way)).map(({ caseId }) => caseId))
-    const twin = same.find((one): one is LetterLike & { key: string } => one.key !== null && !sameWay.has(one.caseId) && !CAME_TO_NOTHING.has(one.now.state) && Math.abs(one.writtenAt.getTime() - writtenAt.getTime()) <= ONE_LETTER_MS)
+    const isNear = (one: LetterLike): boolean => Math.abs(one.writtenAt.getTime() - writtenAt.getTime()) <= (!sameWay.has(one.caseId) ? ONE_LETTER_MS : isEvent ? PRESSED_TWICE_MS : -1)
+    const twin = same.find((one): one is LetterLike & { key: string } => one.key !== null && !CAME_TO_NOTHING.has(one.now.state) && isNear(one))
     return { twin: twin ?? null, last: same[0] ?? null }
   }
 

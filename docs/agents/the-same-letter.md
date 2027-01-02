@@ -33,9 +33,11 @@ It is strict, because to lose a wish would be worse than to answer twice. Never 
 
 ## Within two hours
 
-It has to come **over another way**: over another start of the workflow, or to another address of the same mailbox. What comes over the same way twice begins two runs, as it always did. Many programs send the same words each time, such as "You have a new message, please sign in", and each of them means another message.
+It has to come **over another way**: over another start of the workflow, or to another address of the same mailbox. What comes to the same address twice begins two runs, as it always did. Many programs send the same words each time, such as "You have a new message, please sign in", and each of them means another message.
 
-The second letter is kept with the run like [everything that comes later](came-again.md). On the page of the run stands: "It is the letter that the run has already, and it came over “Info” as well. Nobody has to read it." So no run waits for it, a yes stays a yes, and the page **Problems** does not count it. What the first run did with the customer goes on, and its answer goes to the address from which the first letter came in.
+**Somebody presses "Send" three times** on a form, because nothing seems to happen. For events, what comes over the same start within two minutes is the same letter too.
+
+The second letter is kept with the run like [everything that comes later](came-again.md). On the page of the run stands: "It is the letter that the run has already. It came once more, over “Info”, and nobody has to read it." So no run waits for it, a yes stays a yes, and the page **Problems** does not count it. What the first run did with the customer goes on, and its answer goes to the address from which the first letter came in.
 
 When two programs of the Runtime read the two mailboxes at the same moment, one of them begins the run and the other one puts its letter to it.
 

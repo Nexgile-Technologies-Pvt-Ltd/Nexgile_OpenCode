@@ -1606,9 +1606,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     }
     return { runId, invoiceId, cameAs }
   },
-  /** A customer writes a letter, and it comes to each of these addresses: `{ area, to: ['service', 'info'] }`, in one of SECOND_AREAS. `runs`: which run each of them has. Somebody is asked what to write. */
-  async letterTo({ area, to, email = 'Anna Weber <anna@kunde.test>', text = LETTER }: { area: string; to: Array<'service' | 'info'>; email?: string; text?: string }) {
+  /**
+   * A customer writes a letter, and it comes to each of these addresses: `{ area, to: ['service', 'info'] }`, in one of SECOND_AREAS. `runs`: which run each of them has. Somebody is asked what to write.
+   * `daysAgo`: so long ago the letters came that are there.
+   */
+  async letterTo({ area, to, daysAgo, email = 'Anna Weber <anna@kunde.test>', text = LETTER }: { area: string; daysAgo?: number; to: Array<'service' | 'info'>; email?: string; text?: string }) {
     await drawnOnce(`letters ${area}`, async () => ({ made: await activeTwoAddresses(program!, area) }))
+    if (daysAgo !== undefined) await installation.owner`update letters_in set written_at = written_at - make_interval(days => ${daysAgo}), at = at - make_interval(days => ${daysAgo}) where area_id = ${area}`
     const runs: string[] = []
     for (const one of to) {
       const result = await program!.runtime.starts.startByEvent({ areaId: area, trigger: `orders.returns.${one}`, id: Bun.randomUUIDv7(), accessKey: null, input: { order: `T-${crypto.randomUUID().slice(0, 8)}`, email, text } })

@@ -62,7 +62,8 @@ test('one run has it, whoever answers hears of nothing new, and the page of the 
   expect((await ask(who.lea, 'POST', `questions/${waits.id}/answer`, { answer: { words: 'A new one is on its way' } })).body).toMatchObject({ outcome: 'taken' })
   await until('it is over', async () => (await get(`runs/${first.runId}`)).state === 'done')
   expect((await send('info', 'anna@kunde.test', { text: LETTER.replace('a new one', 'my money back') })).isNew).toBe(true)
-  // to the same address once more: Anna asks again, and whoever works on it hears what became of it
+  // three days later to the same address once more: Anna asks again, and whoever works on it hears what became of it
+  await t.owner`update letters_in set written_at = written_at - interval '3 days'`
   const again = await send('info', 'anna@kunde.test')
   expect([again.isNew, (await get(`runs/${again.runId}`)).letterBefore]).toEqual([true, { at: expect.any(String), run: first.runId, state: 'done' }])
 })
@@ -81,15 +82,9 @@ test('the run with it was canceled: another one begins, and whoever sees the one
   expect((await ask(who.cleo, 'GET', `runs/${second.runId}`)).status).toBe(404)
 })
 
-test('five of them come over both addresses in the same moment: each gets its answer', async () => {
+test('somebody presses "Send" on two forms, over and over in the same moment: one run has it, and the others stand with it', async () => {
   const answers = await Promise.all(Array.from({ length: 10 }, (_, index) => send(index % 2 ? 'info' : 'service', 'cara@kunde.test')))
-  // what comes over the same address twice begins two, as it always did. None is turned away, and no run has two of one address
-  const began = answers.filter(({ isNew }) => isNew).map(({ runId }) => runId)
-  expect(new Set(began).size).toBe(began.length)
-  expect(new Set(answers.map(({ runId }) => runId)).size).toBe(began.length)
-  expect(began.length).toBeGreaterThanOrEqual(5)
-  for (const run of began) {
-    const of = answers.flatMap(({ runId }, index) => (runId === run ? [index % 2] : []))
-    expect(of.length).toBe(new Set(of).size)
-  }
+  expect(new Set(answers.map(({ runId }) => runId)).size).toBe(1)
+  expect(answers.filter(({ isNew }) => isNew)).toHaveLength(1)
+  expect((await get(`runs/${answers[0]!.runId}`)).cameAgain).toMatchObject({ came: 9, toRead: 0 })
 })

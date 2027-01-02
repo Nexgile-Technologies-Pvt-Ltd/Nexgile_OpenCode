@@ -153,10 +153,10 @@ test('one letter to two addresses: one run has it, and nobody has to read it a s
   const { runs: [first, second] } = await bench.tell('letterTo', { area: 'halflap', to: ['service', 'info'] })
   expect(second).toBe(first)
   const page = await open(bench, context, 'Olga', 'halflap', `runs/${first}`, ['operator'])
-  await expect(later(page).locator('[data-same-letter]')).toHaveText('It is the letter that the run has already, and it came over “Info” as well. Nobody has to read it.')
+  await expect(later(page).locator('[data-same-letter]')).toHaveText('It is the letter that the run has already. It came once more, over “Info”, and nobody has to read it.')
   await expect(later(page)).not.toContainText('nobody has read it yet')
   await expect(later(page).getByRole('button', { name: 'I have read it' })).toHaveCount(0)
-  await expect(main(page).getByText('The letter that this case has already came over another way as well, such as to another address of yours. Nobody has to read it, and no second run began.')).toHaveCount(1)
+  await expect(main(page).getByText('The letter that this case has already came once more, such as to another address of yours. Nobody has to read it, and no second run began.')).toHaveCount(1)
   await expect(main(page).locator('[data-letter-before]')).toHaveCount(0)
   await expectAccessible(page)
   await fits(page)
@@ -171,8 +171,9 @@ test('one letter to two addresses: one run has it, and nobody has to read it a s
   await people.close()
 })
 
-test('the same letter comes once more, to the same address: the page of the new run says when it came before, and leads to the run that began with it', async ({ bench, context, browser }) => {
-  const { runs: [first, second] } = await bench.tell('letterTo', { area: 'bridle', to: ['service', 'service'] })
+test('the same letter comes once more, days later: the page of the new run says when it came before, and leads to the run that began with it', async ({ bench, context, browser }) => {
+  const { runs: [first] } = await bench.tell('letterTo', { area: 'bridle', to: ['service'] })
+  const { runs: [second] } = await bench.tell('letterTo', { area: 'bridle', to: ['service'], daysAgo: 3 })
   expect(second).not.toBe(first)
   const page = await open(bench, context, 'Olga', 'bridle', `runs/${second}`, ['operator'])
   const before = main(page).locator('[data-letter-before]')

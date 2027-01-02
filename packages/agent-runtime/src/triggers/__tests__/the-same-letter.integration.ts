@@ -119,6 +119,21 @@ describe('one letter to two addresses, within two hours', () => {
     expect(await runOf('service', { more: { from: 'eva@kunde.test', inCopy: false } })).not.toBe(copy)
   })
 
+  test('somebody presses "Send" on the form three times: one run has it. Later than two minutes a run begins, and it hears of the one before', async () => {
+    await area.activate(both('', { again: '{ ignore: [order] }', more: '    email: { type: string, maxLength: 200 }\n' }))
+    let press = 0
+    const send = (more: JsonObject = {}) => area.event(area.signed({ order: `press ${(press += 1)}`, note: TEXT, email: 'hal@kunde.test', ...more })) as Promise<{ runId: string; isNew: boolean; cameAs?: number }>
+    const first = await send()
+    await area.clock.advance(20_000)
+    expect(await send()).toMatchObject(joins(first.runId))
+    await area.clock.advance(30_000)
+    expect(await send()).toMatchObject(joins(first.runId, 2))
+    expect((await send({ note: TEXT.replace('a new one', 'two new ones') })).isNew).toBe(true)
+    await area.clock.advance(3 * MINUTE)
+    const later = await send()
+    expect([later.isNew, (await before(later.runId))?.runId]).toEqual([true, first.runId])
+  })
+
   test('the form of the website writes to both of them: it is the letter of whoever has filled it in, and not one of a program', async () => {
     await area.activate(both())
     const form = (email: string) => ({ from: 'Lamps <noreply@website.test>', isAutomatic: true, text: `Name: Anna Weber\nEmail: ${email}\n\n${TEXT}` })

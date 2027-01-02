@@ -539,7 +539,7 @@
                 "join",
                 "begin"
               ],
-              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
+              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company, or that a form has sent twice within two minutes. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
@@ -642,7 +642,7 @@
                 "join",
                 "begin"
               ],
-              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
+              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company, or that a form has sent twice within two minutes. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
