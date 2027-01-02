@@ -110,7 +110,7 @@ describe('a number of the company map (#2470)', () => {
   })
   test('once a person lets another meaning count, only what was measured with it counts', () => {
     const [m1, m2] = [{ 'on-time': 'm1', other: 'a' }, { other: 'a', 'on-time': 'm2' }]
-    const changed = { why: 'changed_meaning', numbers: ['Delivered on time'] } as const
+    const changed: NonNullable<GoalValue['not']> = { why: 'changed_meaning', numbers: ['Delivered on time'] }
     const last = value(5, { commit: 'c3', meanings: { 'on-time': 'm2', other: 'a' }, not: changed })
     const names = (ids: string[]) => ids.map((id) => `name of ${id}`)
     const after = (...[is, more]: Parameters<typeof value>) => notAfterCounting(value(is, more), last, names)?.why ?? 'counts'
@@ -120,7 +120,7 @@ describe('a number of the company map (#2470)', () => {
     expect(after(94, { commit: 'c3', meanings: m1, not: { why: 'guard', guard: 'tests' } })).toBe('guard')
     // of the new one, also of an older commit, unless it broke something
     expect(after(6, { commit: 'c1', meanings: m2, not: changed })).toBe('counts')
-    expect(after(6, { commit: 'c1', meanings: m2, not: changed, guards: [{ name: 'tests', value: 1, isKept: false }] })).toBe('guard')
+    expect(after(6, { commit: 'c1', meanings: m2, not: changed, guards: [{ name: 'tests', value: 1, from: 0, isKept: false }] })).toBe('guard')
     expect(after(6, { commit: 'c1', meanings: m2, not: { why: 'changed_measure', files: ['ci/count.sh'] } })).toBe('changed_measure')
     // without a number of the map it goes by the commit, as it always did
     expect([value(1, { commit: 'c3' }), value(2, { commit: 'c1' })].map((one) => notAfterCounting(one, value(3, { commit: 'c3' }), names)?.why)).toEqual([undefined, 'other_measure'])
