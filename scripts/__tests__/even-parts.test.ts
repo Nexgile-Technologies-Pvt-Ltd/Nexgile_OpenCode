@@ -33,16 +33,23 @@ describe('evenPart', () => {
     expect(partsOf(['a 1'], 3, seconds)).toEqual([['a 1'], [], []])
   })
 
-  test('the browser tests: each file is in exactly one of the 16 parts, and the parts take as long to a tenth', () => {
+  test.each(['chromium', 'firefox', 'webkit'] as const)('the browser tests in %s: each file is in exactly one of the 16 parts, and the parts take as long to a tenth', (engine) => {
     const files = stackFiles()
+    const seconds = (file: string) => secondsOf(file, engine)
     expect(files.length).toBeGreaterThan(800)
     for (const file of ['beta.e2e.ts', 'specs/specs-every-page.e2e.ts', 'studio/laws.e2e.ts']) expect(files).toContain(file)
-    const parts = partsOf(files, 16, secondsOf)
+    const parts = partsOf(files, 16, seconds)
     expect(parts.flat().sort()).toEqual(files)
-    const times = parts.map((part) => part.reduce((sum, file) => sum + secondsOf(file), 0))
+    const times = parts.map((part) => part.reduce((sum, file) => sum + seconds(file), 0))
     expect(Math.max(...times)).toBeLessThan(Math.min(...times) * 1.1)
     // The longest are named as Playwright names them, so they are found
     expect(files.filter((file) => file in LONG_FILES).length).toBeGreaterThan(Object.keys(LONG_FILES).length / 2)
+  })
+
+  test('each long browser test file has a time for each of the three browsers, and is long in one of them', () => {
+    expect(Object.entries(LONG_FILES).filter(([, times]) => times.length !== 3 || times.some((time) => !(time > 0)) || Math.max(...times) < 180)).toEqual([])
+    expect(secondsOf('specs/specs-every-page.e2e.ts', 'webkit')).toBeGreaterThan(secondsOf('specs/specs-every-page.e2e.ts'))
+    expect(secondsOf('no-such.e2e.ts', 'webkit')).toBeGreaterThan(secondsOf('no-such.e2e.ts'))
   })
 
   test('of Cowork alone: what stands beside the folders, without the company map', () => {

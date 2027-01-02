@@ -17,13 +17,18 @@ const ROOT = resolve(import.meta.dir, '../../../..')
 /** From the root of the repository, as Playwright takes a file. */
 const FOLDER = 'apps/web/e2e/'
 
+const ENGINES = ['chromium', 'firefox', 'webkit'] as const
+export type Engine = (typeof ENGINES)[number]
+
 /**
- * The seconds of the files that took three minutes or longer on GitHub's machines on 31 December 2026 (run 52878227243),
- * one test after the other, in the mean of the three browsers. The 400 others that were measured took 92. A file that
- * got longer or shorter, or has gone, only makes the parts less even.
+ * The seconds that a file took on GitHub's machines on 2 January 2027 (run 53241400480), one test after the other and without second tries, in Chromium,
+ * Firefox and WebKit: every file that took three minutes or longer in one of them. Each browser has its own number, since they differ: the walk over
+ * every page took six times as long in WebKit, with its second tries, as its number for all three said, and its part was cut off after two hours. What was not measured in a
+ * browser is worked out from another one. A file that got longer or shorter, or has gone, only makes the parts less even.
  */
-export const LONG_FILES: Readonly<Record<string, number>> = longFiles
-const OTHER_FILE = 92
+export const LONG_FILES: Readonly<Record<string, readonly number[]>> = longFiles
+/** What the other files took, in the mean. */
+const OTHER_FILE: Readonly<Record<Engine, number>> = { chromium: 53, firefox: 82, webkit: 92 }
 
 /**
  * A part that says nothing for so long hangs: the longest test has 15 minutes. It is ended and names what it waited for. GitHub keeps no word of a job
@@ -31,7 +36,7 @@ const OTHER_FILE = 92
  */
 const SILENT_MS = 20 * 60_000
 
-export const secondsOf = (file: string): number => LONG_FILES[file] ?? OTHER_FILE
+export const secondsOf = (file: string, engine: Engine = 'chromium'): number => LONG_FILES[file]?.[ENGINES.indexOf(engine)] ?? OTHER_FILE[engine]
 
 /** The files of one area, for a job that runs that area alone: `--area=cowork` is Cowork, Settings and the sign-in, which stand beside the folders. */
 const AREAS: Readonly<Record<string, (file: string) => boolean>> = {
@@ -56,8 +61,11 @@ if (import.meta.main) {
     console.error(`The first word is the part, such as 3/16; got ${JSON.stringify(of)}`)
     process.exit(2)
   }
-  const files = evenPart(stackFiles(area), part, secondsOf)
-  console.log(`Part ${part.part} of ${part.parts}: ${files.length} files, about ${Math.round(files.reduce((sum, file) => sum + secondsOf(file), 0) / 60)} minutes of tests`)
+  // The phones' project comes beside its engine's own
+  const engine = ENGINES.find((one) => options.includes(`--project=${one}`))
+  const seconds = (file: string): number => secondsOf(file, engine)
+  const files = evenPart(stackFiles(area), part, seconds)
+  console.log(`Part ${part.part} of ${part.parts}: ${files.length} files, about ${Math.round(files.reduce((sum, file) => sum + seconds(file), 0) / 60)} minutes of tests, several at a time`)
   // Without a file Playwright would run all of them
   if (files.length === 0) process.exit(0)
   const { code } = await watchedRun(['bun', 'run', 'test:e2e:web', ...files.map((file) => FOLDER + file), ...options], { cwd: ROOT, silentMs: SILENT_MS })
