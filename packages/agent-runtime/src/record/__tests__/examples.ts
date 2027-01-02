@@ -100,6 +100,19 @@ export const EXAMPLES: readonly RunEvent[] = [
       sources: [{ kind: 'action', title: 'Cancel an order', tool: 'action:cancel-order', receipt: 'attempt-3', state: 'done' }],
     },
   },
+  {
+    type: 'sentences.checked', v: 3, step: 'answer', answer: 1, claims: 2, held: 1, percent: 50, least: '1', below: 'try_again', became: 'again', person: null, without: null, deeds: { said: 2, held: 1 },
+    action: { id: 'send-mail', requestKey: 'answer/tool-2' },
+    output: {
+      texts: [{ field: 'body', text: 'I am writing to Ada Example as you asked. I have cancelled the order of Ada Example.' }],
+      sentences: [
+        { field: 'body', start: 0, end: 41, is: 'held', missing: [], by: [0], deed: 'did' },
+        { field: 'body', start: 42, end: 84, is: 'none', missing: [], by: [], says: 'the order of Ada Example was not cancelled', deed: 'did' },
+      ],
+      passages: [{ source: 0, place: '', quote: 'to: Ada Example', mark: '4t8d2' }],
+      sources: [{ kind: 'action', title: 'Send a mail', tool: 'action:send-mail', receipt: null, state: 'with_it' }],
+    },
+  },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   { type: 'code.ended', v: 2, step: 'add-up', requestKey: 'add-up/2', result: 'done', limit: null, refusal: null, way: 'e2b', limits: null, times: { waitedMs: 0, startMs: 900, tookMs: 1200 }, exit: 0, output: 'Ada Example', errors: '', files: [] },

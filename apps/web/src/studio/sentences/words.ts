@@ -93,7 +93,7 @@ export function becameLines(t: TFunction, view: Pick<TrySentences, 'claims' | 'h
   // what follows is said once: where it comes from a sentence about the work, or after a person has decided about one
   const ofWork = isWrong || (isAboutWork(view) && end !== 'enough') ? end : 'enough'
   const work = deeds && deeds.said > 0 ? [workLine(t, deeds, ofWork)] : deeds === null ? [t('studio.sentences.work.unknown')] : []
-  const ofSources = became === 'taken_out' && claims > 0 ? t('studio.sentences.end.takenOut', { percent: formatPercent(percent) }) : shareLine(t, view, isWrong && isEnough({ claims, held }, least) ? 'enough' : end)
+  const ofSources = became === 'taken_out' ? t(claims > 0 ? 'studio.sentences.end.takenOut' : 'studio.sentences.end.allTakenOut', { percent: formatPercent(percent) }) : shareLine(t, view, isWrong && isEnough({ claims, held }, least) ? 'enough' : end)
   return [...(isAboutWork(view) ? [] : [ofSources]), ...work, ...(without !== null && held < claims ? [withoutLine(t, without)] : [])]
 }
 const WORK_ENDS: ReadonlySet<string> = new Set(['say_so', 'again', 'person', 'letGo', 'takenOut', 'stopped'])

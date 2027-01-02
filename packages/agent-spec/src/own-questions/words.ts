@@ -83,6 +83,16 @@ const SAID = {
       theirs: { from: 'Die Antwort', text: 'Das zeigt nichts, was getan oder gelesen wurde:\n{lines}\n\nDie ganze Antwort:\n{answer}' },
     },
   },
+  deed_text: {
+    en: {
+      said: 'The text of this action says that something was done, or that somebody will do it. Nothing that was done in this case or this conversation shows it, so a person decides before the text goes out.{+noLook}',
+      theirs: { from: 'The text', text: 'Nothing that was done or read shows this:\n{lines}\n\nThe whole text:\n{answer}' },
+    },
+    de: {
+      said: 'Der Text dieser Aktion sagt, dass etwas getan wurde oder dass jemand es tun wird. Nichts, was in diesem Vorgang oder Gespräch getan wurde, zeigt das. Also entscheidet eine Person, bevor der Text hinausgeht.{+noLook}',
+      theirs: { from: 'Der Text', text: 'Das zeigt nichts, was getan oder gelesen wurde:\n{lines}\n\nDer ganze Text:\n{answer}' },
+    },
+  },
   sources: {
     en: {
       said: 'Both are approved, and they say different things. The work waits for your answer. It is kept, and nobody is asked again as long as both stay the same: so say why without a word about this one case.',

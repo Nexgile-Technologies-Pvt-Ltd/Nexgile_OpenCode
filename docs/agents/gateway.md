@@ -34,6 +34,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
 
+Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). The gateway is not asked then.
+
 When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4 and 6 are asked about both, and one no is enough. A limit for each agent counts for both.
 
 A read goes through 1 to 6, without the writer. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.

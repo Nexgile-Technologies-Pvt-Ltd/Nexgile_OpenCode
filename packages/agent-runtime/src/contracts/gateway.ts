@@ -165,6 +165,7 @@ export const REFUSALS = {
   not_the_writer: 'Another agent holds the right to change this object in this case',
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
+  not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   over_limit: 'The limit does not leave this amount',

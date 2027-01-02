@@ -1013,6 +1013,11 @@ message SentenceCheck {
   repeated Passage passages = 11;
   repeated Source sources = 12;
   Deeds deeds = 13;
+  Action action = 14;
+
+  message Action {
+    string id = 1;
+  }
 
   message Deeds {
     int64 said = 1;
@@ -1052,7 +1057,7 @@ message SentenceCheck {
     optional string receipt = 4;
     Document document = 5;
     optional int64 number = 6;
-    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come.
+    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come, with_it.
     optional string state = 7;
 
     message Document {

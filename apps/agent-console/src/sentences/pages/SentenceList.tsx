@@ -44,16 +44,21 @@ const OF_WORK = {
   enough: null, said: 'sentences.work.said', again: 'sentences.work.again', asks: 'sentences.work.asks', let_go: 'sentences.state.letGo', taken_out: 'sentences.work.takenOut', stopped: 'sentences.work.stopped',
 } as const satisfies Record<Checked['became'], TextKey | null>
 
+/** And when it is the text of an action, such as a mail. */
+const OF_TEXT = {
+  enough: null, said: 'sentences.text.said', again: 'sentences.text.again', asks: 'sentences.text.asks', let_go: 'sentences.text.letGo', taken_out: 'sentences.work.takenOut', stopped: 'sentences.text.stopped',
+} as const satisfies Record<Checked['became'], TextKey | null>
+
 /** Without the signs of its sources that an agent writes, such as `[source 2]`: behind each sentence stands which ones they are. */
 const wordsOf = (text: string): string => visible(text.replace(/ ?\[source \d{1,6}\]/g, ''))
 
 /** What became of the answer, with the share and its limit. */
 function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): string {
-  if (view.claims === 0) return t('sentences.state.nothing')
+  if (view.claims === 0) return t(view.became === 'taken_out' ? 'sentences.work.takenOut' : 'sentences.state.nothing')
   const percent = (part: number): string => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(part)
   if (isAboutWork(view) || isWorkWrong(view)) {
     const of = view.deeds ?? view
-    const came = OF_WORK[isOver && view.became === 'asks' ? 'enough' : view.became]
+    const came = (view.action ? OF_TEXT : OF_WORK)[isOver && view.became === 'asks' ? 'enough' : view.became]
     return [
       !isAboutWork(view) && t('sentences.work.sourced', { percent: percent(view.percent / 100) }), t('sentences.work.share', { held: of.held, claims: 'said' in of ? of.said : of.claims }), came && t(came),
       view.without !== null && view.held < view.claims && t('sentences.state.without'),
@@ -81,7 +86,7 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
   return (
     <section aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-4">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-label-lg font-semibold">{t(isAboutWork(view) ? 'sentences.work.title' : 'sentences.title')}</h2>
+        <h2 id={id} className="text-label-lg font-semibold">{t(view.action ? 'sentences.text.title' : isAboutWork(view) ? 'sentences.work.title' : 'sentences.title')}</h2>
         {view.claims > 0 && <Pill tone={isEnough ? 'good' : 'info'}>{t('sentences.of', { held: view.held, claims: view.claims })}</Pill>}
       </div>
       <div className="space-y-4">

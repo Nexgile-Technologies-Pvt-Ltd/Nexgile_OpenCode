@@ -183,6 +183,13 @@ const sentencesChecked = z.strictObject({
   without: name.nullable(),
   output: personal(checkedSentences),
 })
+const sentenceWithDeed = heldSentence.extend({ deed: z.enum(['did', 'will']).optional() })
+const DEED_STATES = ['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come'] as const
+const sentencesCheckedWithDeeds = sentencesChecked.extend({
+  v: v2,
+  deeds: z.strictObject({ said: count, held: count }).nullable(),
+  output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum(DEED_STATES).optional() })) })),
+})
 
 const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
 const databaseAsked = z.strictObject({
@@ -570,13 +577,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'sentences.checked': {
     1: sentencesChecked,
     // what the answer says of its own work was held against what was done
-    2: sentencesChecked.extend({
-      v: v2,
-      deeds: z.strictObject({ said: count, held: count }).nullable(),
-      output: personal(checkedSentences.extend({
-        sentences: z.array(heldSentence.extend({ deed: z.enum(['did', 'will']).optional() })),
-        sources: z.array(heldSource.extend({ state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come']).optional() })),
-      })),
+    2: sentencesCheckedWithDeeds,
+    // the text of an action was, before it was done
+    3: sentencesCheckedWithDeeds.extend({
+      v: v3,
+      action: z.strictObject({ id: name, requestKey: name }),
+      output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })),
     }),
   },
   'fit.checked': {

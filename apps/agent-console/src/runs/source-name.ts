@@ -11,7 +11,7 @@ const INSTRUCTIONS = 'The instructions of the agent'
 /** An action or a step that an answer is held against: what was done needs no more words. */
 const STATES: Partial<Record<DeedState, TextKey>> = {
   failed: 'runs.sentences.state.failed', unknown: 'runs.sentences.state.unknown', approved: 'runs.sentences.state.approved', refused: 'runs.sentences.state.refused', over: 'runs.sentences.state.over',
-  withdrawn: 'runs.sentences.state.withdrawn', open: 'runs.sentences.state.open', comes: 'runs.sentences.state.comes', may_come: 'runs.sentences.state.may_come',
+  withdrawn: 'runs.sentences.state.withdrawn', open: 'runs.sentences.state.open', comes: 'runs.sentences.state.comes', may_come: 'runs.sentences.state.may_come', with_it: 'runs.sentences.state.with_it',
 }
 
 /** "Refund rules, page 3", "Book a refund, waits for the yes of a person" */

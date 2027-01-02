@@ -1131,7 +1131,7 @@
                 },
                 "what_was_done": {
                   "type": "boolean",
-                  "description": "Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: \"I have refunded you EUR 200\", \"A colleague will call you tomorrow\". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever \"least\" says, or \"below\" says what becomes of the answer. It works with \"every_sentence\" and without it."
+                  "description": "Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: \"I have refunded you EUR 200\", \"A colleague will call you tomorrow\". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever \"least\" says, or \"below\" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with \"every_sentence\" and without it."
                 },
                 "least": {
                   "type": "string",

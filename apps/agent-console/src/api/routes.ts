@@ -27287,7 +27287,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -27438,7 +27438,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -27941,7 +27941,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28092,7 +28092,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28438,7 +28438,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28589,7 +28589,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -31896,6 +31896,9 @@ export interface ApiRoutes {
       }>
       sentences: Array<{
         step: string
+        action?: {
+          id: string
+        }
         claims: number
         held: number
         percent: number
@@ -31937,7 +31940,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
-          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
           number?: number
         }>
       }>
@@ -32545,6 +32548,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -32586,7 +32592,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -33069,6 +33075,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -33110,7 +33119,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -33591,6 +33600,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -33632,7 +33644,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -34227,6 +34239,9 @@ export interface ApiRoutes {
       system: string | null
       sentences: {
         step: string
+        action?: {
+          id: string
+        }
         claims: number
         held: number
         percent: number
@@ -34268,7 +34283,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
-          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
           number?: number
         }>
       } | null
@@ -34458,6 +34473,9 @@ export interface ApiRoutes {
         system: string | null
         sentences: {
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -34499,7 +34517,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | null

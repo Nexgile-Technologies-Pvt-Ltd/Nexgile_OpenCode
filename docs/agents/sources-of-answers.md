@@ -147,10 +147,22 @@ With `every_sentence` beside it there is one word `below` for both.
 
 When the model does not answer, nobody knows it of any sentence of the answer, and what `below` says follows.
 
+### In the text of an action
+
+An agent can also send a mail, write a note or answer a ticket with one of its actions. That text goes out with the action, long before the agent answers, and nobody gets it back. So with `what_was_done` every text of an action is held against what was done **before the action is done**, in the same way. The action itself is on the list too: "We refund you EUR 20.00" in the text of that very refund is true.
+
+Nothing needs to be set for it. What follows is the same for each `below` at first, because nothing has gone out yet:
+
+1. **Nothing is done, and the agent hears which sentence is wrong** and how the action that it names really ended. It can do now what it has written, and send the text then, or write what is really so. In the record of the run the action is refused with `not_true`.
+2. **When the next text for the same tool is wrong too,** `say_so` lets it go out, and the page Runs finds it with "Work said to be done that nothing shows". With `person` and `try_again` a person decides: the action is done with the text as it is, without these sentences, or not at all. When they take sentences out, the agent hears that nobody was told this.
+
+An action that needs an approval is asked about after that, so whoever approves it reads a text that was looked at, with what each sentence rests on.
+
+Looked at are the fields of the input in which words can stand: no choice, no day, no address, and no text of one or two words. Each of these texts costs one short question to the model, also when it says nothing of the kind.
+
 **What it does not find:**
 
 - **What a workflow does that has started this one.** An inner workflow does not know the steps behind it. Hold the answer in the outer one.
-- **What the agent writes into an action,** such as the text of a mail. Let it answer with the text and a step send it.
 - **Work that a system does by itself.** When a booking also sends a mail, its answer should say so: `mail: sent to the customer`. Or write it into the title or the description of the action.
 
 ## What is a source, and what is a sentence

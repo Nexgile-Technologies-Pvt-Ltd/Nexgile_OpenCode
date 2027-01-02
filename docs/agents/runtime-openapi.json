@@ -212393,7 +212393,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -213302,7 +213303,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -216829,7 +216831,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -217738,7 +217741,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -220282,7 +220286,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -221191,7 +221196,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -248769,6 +248775,17 @@
                           "step": {
                             "type": "string"
                           },
+                          "action": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          },
                           "claims": {
                             "type": "integer",
                             "format": "int64"
@@ -249004,7 +249021,8 @@
                                     "withdrawn",
                                     "open",
                                     "comes",
-                                    "may_come"
+                                    "may_come",
+                                    "with_it"
                                   ]
                                 },
                                 "number": {
@@ -252964,6 +252982,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -253199,7 +253228,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -256207,6 +256237,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -256442,7 +256483,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -259431,6 +259473,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -259666,7 +259719,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -263493,6 +263547,17 @@
                         "step": {
                           "type": "string"
                         },
+                        "action": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ]
+                        },
                         "claims": {
                           "type": "integer",
                           "format": "int64"
@@ -263728,7 +263793,8 @@
                                   "withdrawn",
                                   "open",
                                   "comes",
-                                  "may_come"
+                                  "may_come",
+                                  "with_it"
                                 ]
                               },
                               "number": {
@@ -265097,6 +265163,17 @@
                             "step": {
                               "type": "string"
                             },
+                            "action": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
                             "claims": {
                               "type": "integer",
                               "format": "int64"
@@ -265332,7 +265409,8 @@
                                       "withdrawn",
                                       "open",
                                       "comes",
-                                      "may_come"
+                                      "may_come",
+                                      "with_it"
                                     ]
                                   },
                                   "number": {

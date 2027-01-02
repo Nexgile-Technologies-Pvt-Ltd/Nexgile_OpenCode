@@ -58,8 +58,9 @@ const HeldSource = z.object({
   /**
    * How an action or a step of the workflow stood when the answer was written, for a sentence with `deed`. `unknown`: nobody knows whether it was done. `over`:
    * nobody has approved it in time. `comes`: it comes after the answer. `may_come`: so it does when the work goes this way.
+   * `with_it`: the action that the text itself belongs to.
    */
-  state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come']).optional(),
+  state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come', 'with_it']).optional(),
   /** Of its sign in the text, such as `[source 2]`. */
   number: z.int().optional(),
 })

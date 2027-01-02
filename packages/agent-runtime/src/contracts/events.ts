@@ -71,6 +71,7 @@ export type RunEvent =
   | SourcesCompared
   | SentencesCheckedAlone
   | SentencesCheckedWithDeeds
+  | SentencesCheckedOfAction
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -916,6 +917,16 @@ interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
 interface SentencesCheckedWithDeeds extends Omit<SentencesCheckedAlone, 'v'> {
   v: 2
   deeds: DeedShare
+}
+
+/**
+ * An agent was about to do something with a text that says what was done, such as a mail: "We have refunded you". `output` is this text. `said`: nothing shows it,
+ * and it goes out all the same. `again`: nothing was done, and the agent hears why. `stopped`: the action was not done.
+ */
+interface SentencesCheckedOfAction extends Omit<SentencesCheckedWithDeeds, 'v'> {
+  v: 3
+  /** The name of its tool, and the key of the call. */
+  action: { id: string; requestKey: string }
 }
 
 /**
@@ -2122,7 +2133,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1, 2],
+  'sentences.checked': [1, 2, 3],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],

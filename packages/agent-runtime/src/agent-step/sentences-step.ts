@@ -110,26 +110,33 @@ export interface SentencesOf {
   /** The key of the agent step. */
   step: string
   below: BelowLeast
+  /** They stand in the text of an action that the agent is about to do. */
+  action?: { id: string; title: string; requestKey: string }
 }
 
+const keyOf = ({ step, action }: Pick<SentencesOf, 'step' | 'action'>, answer: number): string => `${action?.requestKey ?? step}/sentences-${answer}`
+
 /** One answer can have more than one line: what was found, that a person is asked, and what they said. */
-export const recordSentences = async ({ ctx, record, scope, actor, step, below }: SentencesOf, { output, share, without, answer }: LookedAt, became: Checked['became'], person: string | null = null): Promise<void> => {
+export const recordSentences = async ({ ctx, record, scope, actor, step, below, action }: SentencesOf, { output, share, without, answer }: LookedAt, became: Checked['became'], person: string | null = null): Promise<void> => {
   const { deeds, ...counted } = share
-  const key = `${step}/sentences-${answer}/${became === 'asks' ? 'asked' : became === 'stopped' || became === 'let_go' || became === 'taken_out' ? 'decided' : 'checked'}`
+  const key = `${keyOf({ step, ...(action && { action }) }, answer)}/${became === 'asks' ? 'asked' : became === 'stopped' || became === 'let_go' || became === 'taken_out' ? 'decided' : 'checked'}`
   await ctx.step(
     key,
     async () => {
-      await record.append({ scope, eventKey: key, actor, event: { type: 'sentences.checked', ...(deeds === undefined ? { v: 1 as const } : { v: 2 as const, deeds }), step, answer, ...counted, below, became, person, without, output } })
+      await record.append({ scope, eventKey: key, actor, event: { type: 'sentences.checked', ...(deeds === undefined ? { v: 1 as const } : action ? { v: 3 as const, deeds, action: { id: action.id, requestKey: action.requestKey } } : { v: 2 as const, deeds }), step, answer, ...counted, below, became, person, without, output } })
       return null
     },
     RECORD_OPTIONS,
   )
 }
 
+/** Each in a line of its own, with what is wrong about it. */
+export const linesOfThem = (looked: LookedAt, some: readonly HeldSentence[]): string => some.map((one) => `- ${JSON.stringify(wordsOf(looked, one))}${whyOf(one, ' ')}`).join('\n')
+
 /** To the agent, which answers once more. It knows its sources and what it has done, and can read more and do what is missing. */
 export function tellAgent(looked: LookedAt): string {
   const all = withoutSource(looked)
-  const lines = (some: readonly HeldSentence[]): string => some.map((one) => `- ${JSON.stringify(wordsOf(looked, one))}${whyOf(one, ' ')}`).join('\n')
+  const lines = (some: readonly HeldSentence[]): string => linesOfThem(looked, some)
   const [untrue, unsaid] = [all.filter(({ deed }) => deed !== undefined), all.filter(({ deed }) => deed === undefined)]
   return [
     ...(untrue.length === 0 ? [] : [
@@ -159,12 +166,12 @@ export interface Said {
 
 /** `rest`: what is left when all sentences without a source go. Null: then the answer would not have its shape, so nobody can choose it. */
 export async function askAboutSentences(
-  { ctx, scope, step, questions, agent, until, onWait }: SentencesOf & { questions: Questions; /** Its title. */ agent: string; until?: Date | null; onWait?: HearsWaits },
+  { ctx, scope, step, action, questions, agent, until, onWait }: SentencesOf & { questions: Questions; /** Its title. */ agent: string; until?: Date | null; onWait?: HearsWaits },
   looked: LookedAt,
   rest: Json | null,
 ): Promise<Said> {
   const without = withoutSource(looked)
-  const requestKey = `${step}/sentences-${looked.answer}`
+  const requestKey = keyOf({ step, ...(action && { action }) }, looked.answer)
   const now = ctx.now().getTime()
   const asked = (await ctx.step(
     requestKey,
@@ -172,8 +179,8 @@ export async function askAboutSentences(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        ...questionFor(looked, without, agent),
-        ...formFor(looked, without, rest !== null),
+        ...questionFor(looked, without, agent, action),
+        ...formFor(action ? 'deed_text' : kindOf(looked), looked, without, rest !== null),
         people: {
           role: ASKED.role,
           standInRole: ASKED.standInRole,
@@ -201,8 +208,7 @@ export async function askAboutSentences(
 /** The names of the two fields. The Console knows the question by them. */
 export const [GOES, OUT] = ['answer', 'take_out'] as const
 
-function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithout: boolean): Pick<Parameters<Questions['ask']>[0], 'form' | 'details'> {
-  const kind = kindOf(looked)
+function formFor(kind: 'sentences' | 'deeds' | 'deed_text', looked: LookedAt, without: readonly HeldSentence[], mayGoWithout: boolean): Pick<Parameters<Questions['ask']>[0], 'form' | 'details'> {
   const { title, options: { go, without: goWithout, stop } } = wordsOfField(kind, GOES)
   const ways = { go, ...(mayGoWithout && { without: goWithout }), stop }
   const ticks = Object.fromEntries(without.slice(0, MOST_TO_TICK).map((one, at) => [String(at + 1), cut(`${at + 1}. ${wordsOf(looked, one)}`, LONGEST_TICK)]))
@@ -223,12 +229,13 @@ function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithou
 /** What the person is asked about. Sentences without a source can stand there too when something was not done. */
 const kindOf = ({ share: { deeds } }: LookedAt): 'sentences' | 'deeds' => (deeds === undefined || (deeds !== null && deeds.held >= deeds.said) ? 'sentences' : 'deeds')
 
-function questionFor(looked: LookedAt, without: readonly HeldSentence[], agent: string): { title: string; text: string } {
+function questionFor(looked: LookedAt, without: readonly HeldSentence[], agent: string, action?: SentencesOf['action']): { title: string; text: string } {
   const { share: { claims, percent, least, deeds }, output: { texts }, without: problem } = looked
   const theirs = {
     lines: without.map((one, at) => `${at + 1}. ${wordsOf(looked, one)}${whyOf(one, '\n   ')}`).join('\n'),
     answer: shorten(texts.map(({ field, text }) => (field === '' ? text : `${field}:\n${text}`)).join('\n\n'), '', MOST_OF_AN_ANSWER, false).text,
   }
+  if (action) return askedAbout('deed_text', { agent, action: action.title, without: String(without.length), noLook: problem !== null, ...theirs })
   if (kindOf(looked) === 'deeds') return askedAbout('deeds', { agent, without: String(deeds ? deeds.said - deeds.held : without.length), noLook: problem !== null, ...theirs })
   return askedAbout('sentences', {
     agent, without: String(without.length), claims: String(claims), sentences: claims === 1 ? 'sentence' : 'sentences', have: without.length === 1 ? 'has' : 'have', percent: String(percent), least: String(Math.round(Number(least) * 100)), noModel: problem !== null,

@@ -337,6 +337,8 @@ export class TrySteps {
         return
       }
       case 'sentences.checked': {
+        // the text of an action: the action stands there as refused, and its text in it
+        if (event.v === 3) return
         const { answer, claims, held, percent, least, became, without } = event
         const deeds = 'deeds' in event ? event.deeds : undefined
         const lines = linesOf(event.output)

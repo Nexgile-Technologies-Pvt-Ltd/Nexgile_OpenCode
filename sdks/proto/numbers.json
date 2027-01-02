@@ -667,7 +667,8 @@
       "sentences": [10,"list .SentenceCheck.Sentence"],
       "passages": [11,"list .SentenceCheck.Passage"],
       "sources": [12,"list .SentenceCheck.Source"],
-      "deeds": [13,".SentenceCheck.Deeds"]
+      "deeds": [13,".SentenceCheck.Deeds"],
+      "action": [14,".SentenceCheck.Action"]
     },
     "SentenceCheck.Text": {
       "field": [1,"string"],
@@ -1519,6 +1520,9 @@
       "sum": [1,"string"],
       "count": [2,"int64"],
       "since": [3,"string"]
+    },
+    "SentenceCheck.Action": {
+      "id": [1,"string"]
     }
   },
   "calls": {
