@@ -31,13 +31,16 @@ export const letGoSql = (ms = LET_GO_MS): string => {
 }
 
 export const tellToLetGo = (connection: SQL, ms?: number): PromiseLike<unknown> => connection.unsafe(letGoSql(ms))
-/** The same as a part of another statement. */
+/** The name under which a connection keeps what the server itself says for a silent transaction: `pg_settings` takes about 4 ms to read, for each who asks. */
+const SERVERS_OWN = 'app.server_lets_go'
+
+/** The same as parts of another statement, which then also keeps what `staySilent` needs. */
 export const letGoPart = (connection: SQL, ms?: number): SQL.Query<unknown> =>
   // The text is a constant of the program with one whole number in it, which `letGoSql` checks (OPS-05 custom rules).
   // nosemgrep: sql-built-from-strings
-  connection.unsafe(`(${letGoSql(ms)})`)
+  connection.unsafe(`(${letGoSql(ms)}), set_config('${SERVERS_OWN}', (select reset_val from pg_settings where name = 'idle_in_transaction_session_timeout'), false)`)
 
-/** For one transaction that is silent for longer than the others. What is stricter in the settings of the server stays here too. */
+/** For one transaction that is silent for longer than the others, on a connection that ran `letGoPart`. What is stricter in the settings of the server stays here too. */
 export const staySilent = (tx: SQL, ms: number): PromiseLike<unknown> => tx`
-  select set_config(name, case when reset_val::bigint between 1 and ${ms} then reset_val else ${String(ms)} end, true)
-  from pg_settings where name = 'idle_in_transaction_session_timeout'`
+  select set_config('idle_in_transaction_session_timeout',
+    case when current_setting(${SERVERS_OWN})::bigint between 1 and ${ms} then current_setting(${SERVERS_OWN}) else ${String(ms)} end, true)`
