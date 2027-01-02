@@ -254,9 +254,11 @@ Cloudflare's copy, then unset `PLATFORM_EDGE_SECRET_PREVIOUS`.
 
 From the repository root, with the commit to deploy checked out:
 
-1. Migrations first, as `nexgile_migrator`, in a one-off Machine of `nexgile-staging-migrate` (the command is at the top
-   of `infra/fly/staging/migrate/fly.toml`).
-2. The service: the `fly deploy` command at the top of `infra/fly/staging/api/fly.toml`. Fly.io builds the image on its
+1. `bun scripts/deploy/open-pages.ts --base-ref <the commit that staging runs>`: whether the pages and workspaces that
+   are open can go on asking and reading ([what it looks at](deploy.md#migrations-forward-from-the-previous-release)).
+2. Migrations, as `nexgile_migrator`, in a one-off Machine of `nexgile-staging-migrate` (the command is at the top of
+   `infra/fly/staging/migrate/fly.toml`).
+3. The service: the `fly deploy` command at the top of `infra/fly/staging/api/fly.toml`. Fly.io builds the image on its
    own builder, so no local Docker is needed, and replaces the Machine once `/readyz` answers.
 
 ## Runners
