@@ -266262,6 +266262,9 @@
               }
             }
           },
+          "304": {
+            "description": "It is still the one of `if-none-match`"
+          },
           "400": {
             "description": "bad_request",
             "content": {
