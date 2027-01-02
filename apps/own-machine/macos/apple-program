@@ -1,0 +1,11 @@
+#!/bin/sh
+# Apple's `git`, `make` and `python3` on a company's own Mac (MCH-11), before those of the same name in /usr/bin and after everything that is installed there. The ones in
+# /usr/bin only ask where the chosen Xcode has the real program, and want to keep the answer in a folder that no command may write, because whoever writes there decides what
+# they start for every workspace of the computer. So each call said "couldn't create cache file", up to three times, and then did its work. This asks and keeps nothing.
+name=${0##*/}
+# whoever names another Xcode means that one
+if [ -z "${DEVELOPER_DIR-}" ]; then
+  xcode=$(/usr/bin/xcode-select -p 2> /dev/null)
+  if [ -n "$xcode" ] && [ -x "$xcode/usr/bin/$name" ]; then exec "$xcode/usr/bin/$name" "$@"; fi
+fi
+exec "/usr/bin/$name" "$@"

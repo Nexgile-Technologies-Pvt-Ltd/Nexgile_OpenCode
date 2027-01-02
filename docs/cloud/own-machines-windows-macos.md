@@ -116,7 +116,7 @@ Windows never starts on Linux, and the other way round. The same holds for pools
 - **Commands** run in Git Bash on Windows and in zsh on a Mac. The agent is told which system it is on, how to call a program that expects `cmd.exe` or PowerShell, and how to find MSBuild and Xcode.
 - **Line endings** are left as they are in the repository.
 - **The terminal** is Git Bash on Windows and Bash on a Mac, as the agent's account.
-- **Programs**: the Node.js, `gh` and uv of the workspace come before those that are installed on the computer, and everything else that is installed there for everybody can be used.
+- **Programs**: the Node.js, `gh` and uv of the workspace come before those that are installed on the computer, and everything else that is installed there for everybody can be used. On a Mac, `git`, `make` and `python3` are those of Homebrew where they are installed, and else those of the Xcode that `xcode-select -p` names.
 - **Updates** of the program leave workspaces alone, as on Linux. When the computer itself restarts, workspaces start again when somebody opens them, or a thread needs them.
 
 ## The Screen panel

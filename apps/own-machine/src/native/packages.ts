@@ -34,6 +34,8 @@ export interface RunnerPackage {
   gh: string | null
   /** More programs for every command: node, npm, uv. */
   programs: string | null
+  /** On a Mac: `git`, `make` and `python3` of Xcode, called without the programs in /usr/bin that stand before them (macos/apple-program). */
+  apple: string | null
 }
 
 const exe = process.platform === 'win32' ? '.exe' : ''
@@ -45,7 +47,7 @@ const REPO = resolve(import.meta.dir, '../../../..')
 
 export function packageIn(folder: string, id: string): RunnerPackage {
   const at = (...parts: string[]) => join(folder, ...parts)
-  return { id, bun: at('bin', `bun${exe}`), app: at('app'), node: at('bin', `node${exe}`), helpers: at('helpers'), resources: at('resources'), browsers: at('browsers'), gh: at('bin', `gh${exe}`), programs: at('bin') }
+  return { id, bun: at('bin', `bun${exe}`), app: at('app'), node: at('bin', `node${exe}`), helpers: at('helpers'), resources: at('resources'), browsers: at('browsers'), gh: at('bin', `gh${exe}`), programs: at('bin'), apple: at('apple') }
 }
 
 const packageOfSource = (): RunnerPackage => ({
@@ -58,6 +60,7 @@ const packageOfSource = (): RunnerPackage => ({
   browsers: null,
   gh: Bun.which('gh'),
   programs: null,
+  apple: null,
 })
 
 /** The packages of the repository find each other by these links (scripts/runner-package.ts says why the file has none). */

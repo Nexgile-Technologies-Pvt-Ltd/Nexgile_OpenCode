@@ -46,6 +46,9 @@ const WORKSPACES = ['nexgile-code', '@nexgile/cloud-runner', '@nexgile/pi-agent-
 /** CTL-13: the checks of messages are those of the Runtime of agents, whose other packages nothing here loads. */
 const MORE_LINKS = ['agent-runtime', 'agent-spec', 'text-vectors']
 
+/** Those of Apple that need nothing but their own file. `cc`, `swift` and what else builds also gets the folder of the SDK from the one in /usr/bin, and stays there. */
+export const APPLE_PROGRAMS = ['git', 'make', 'gnumake', 'python3', 'pip3'] as const
+
 const say = (text: string) => process.stdout.write(`${text}\n`)
 /** The `tar` of the system, which reads zip files on both: the one of Git for Windows does not. */
 const TAR = isWindows ? `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\tar.exe` : '/usr/bin/tar'
@@ -161,8 +164,13 @@ export async function runnerPackage(): Promise<string> {
     // for the command line of Windows and for PowerShell, which do not read the first line of a file
     if (isWindows) writeFileSync(at('helpers', `${helper}.cmd`), `@"%~dp0..\\bin\\bun.exe" --no-env-file --config=NUL "%~dp0${helper}" %*\r\n`)
   }
-  if (SYSTEM === 'macos') copyFileSync(join(import.meta.dir, '..', 'macos', 'nohup'), at('helpers', 'nohup'))
-  if (!isWindows) for (const folder of ['bin', 'helpers']) for (const file of readdirSync(at(folder))) chmodSync(at(folder, file), 0o755)
+  if (SYSTEM === 'macos') {
+    const own = (file: string) => join(import.meta.dir, '..', 'macos', file)
+    copyFileSync(own('nohup'), at('helpers', 'nohup'))
+    mkdirSync(at('apple'))
+    for (const program of APPLE_PROGRAMS) copyFileSync(own('apple-program'), at('apple', program))
+  }
+  if (!isWindows) for (const folder of ['bin', 'helpers', ...(SYSTEM === 'macos' ? ['apple'] : [])]) for (const file of readdirSync(at(folder))) chmodSync(at(folder, file), 0o755)
 
   // on Node.js, as in the image: under Bun it does not find the address of the files
   await must([at('bin', `node${exe}`), join(ROOT, 'node_modules/playwright/cli.js'), 'install', 'chromium'], ROOT, { PLAYWRIGHT_BROWSERS_PATH: at('browsers') })

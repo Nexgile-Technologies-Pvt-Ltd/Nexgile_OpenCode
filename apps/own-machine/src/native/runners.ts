@@ -139,7 +139,7 @@ export class NativeRunners implements RunnerProvider {
     const env = Object.fromEntries([...gatewayEnv({ workspaceId: spec.workspaceId, env: spec.env }), ...gatewayVariables(settings, proxy)])
     return {
       argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'egress-gateway.ts')],
-      env: { ...ofTheSystem(), PATH: pathOf(system).join(delimiter), ...env, ...(trusted && { NODE_EXTRA_CA_CERTS: trusted }) },
+      env: { ...ofTheSystem(), PATH: pathOf(system, runner).join(delimiter), ...env, ...(trusted && { NODE_EXTRA_CA_CERTS: trusted }) },
       cwd: join(runner.app, 'apps', 'cloud-runner'),
     }
   }
@@ -248,16 +248,19 @@ export class NativeRunners implements RunnerProvider {
 
 const hasKeeperBegun = (folder: string): boolean => existsSync(join(folder, 'keeper.json'))
 
-/** Where a person who signs in finds programs: on Windows that is what the system says, on macOS `/etc/paths` and the usual folder of Homebrew. */
-function pathOf(system: NativeSystem | null): string[] {
-  if (system === 'macos') return ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
+/**
+ * Where a person who signs in finds programs: on Windows that is what the system says, on macOS `/etc/paths` and the usual folder of Homebrew. What is installed there
+ * comes before the programs of Apple, and so before our way to them.
+ */
+function pathOf(system: NativeSystem | null, { apple }: Pick<RunnerPackage, 'apple'>): string[] {
+  if (system === 'macos') return ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', ...(apple ? [apple] : []), '/usr/bin', '/bin', '/usr/sbin', '/sbin']
   return (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean)
 }
 
 /** Where the programs are that a workspace works with. */
 export const programsOf = (system: NativeSystem | null, runner: RunnerPackage): Record<string, string> => ({
   ...ofTheSystem(),
-  PATH: [...new Set([runner.helpers, ...(runner.programs ? [runner.programs] : []), ...pathOf(system)])].join(delimiter),
+  PATH: [...new Set([runner.helpers, ...(runner.programs ? [runner.programs] : []), ...pathOf(system, runner)])].join(delimiter),
   ...(runner.node && { NEXGILE_PTY_NODE: runner.node }),
   ...(system === 'windows' && gitBash()),
 })

@@ -222,11 +222,11 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
 
     test.skipIf(isWindows)("the Mac's own programs work in a workspace without a word about what is closed there, also in the shell of the agent's commands", async () => {
       const tried = await bash('git --version; make --version | head -1; python3 --version; nohup echo goes on')
-      const shells = await Promise.all(['zsh', 'bash'].map((shell) => bash(`/bin/${shell} -lc 'command -v gh node nohup' | tr '\\n' ' '`)))
+      const shells = await Promise.all(['zsh', 'bash'].map((shell) => bash(`/bin/${shell} -lc 'command -v gh node nohup make' | tr '\\n' ' '`)))
       console.log(`[native] programs of the Mac: ${[tried, ...shells].join('\n')}`)
       // what each way says by itself, for whoever reads this after it came back
       console.log(`[native] ${await bash('for with in A=1 xcrun_nocache=1 xcrun_log=1; do echo "- $with"; env -u xcrun_nocache "$with" /usr/bin/git --version 2>&1 | head -5; done; echo "- nohup"; /usr/bin/nohup echo goes on; xcode-select -p; cat /etc/paths.d/*')}`)
-      for (const words of shells) expect(words).toMatch(/^\S+\/helpers\/gh \S+\/bin\/node \S+\/helpers\/nohup/)
+      for (const words of shells) expect(words).toMatch(/^\S+\/helpers\/gh \S+\/bin\/node \S+\/helpers\/nohup \S+\/apple\/make /)
       expect(tried).not.toMatch(/xcrun|cache file|not permitted/i)
       expect(tried).toEndWith('goes on\nexit 0')
     })
