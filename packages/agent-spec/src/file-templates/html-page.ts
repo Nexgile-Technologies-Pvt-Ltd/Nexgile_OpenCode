@@ -28,7 +28,7 @@ th{background:#f2f3f4}
 blockquote{margin:1rem 0;padding:.1rem 1rem;border-inline-start:4px solid #c6c9cc}
 pre{overflow-x:auto;background:#f2f3f4;padding:.8rem}
 hr{border:0;border-top:1px solid #c6c9cc;margin:2rem 0}
-@media print{body{max-width:none;margin:0;padding:0;font-size:11pt}.wide{overflow:visible}a[href^="http"]::after{content:" (" attr(href) ")"}}`
+@media print{body{max-width:none;margin:0;padding:0;font-size:11pt}.wide,pre{overflow:visible}pre{white-space:pre-wrap}a[href^="http"]::after{content:" (" attr(href) ")"}}`
 
 export interface PageParts {
   title: string
@@ -131,10 +131,12 @@ export function wordsInHtml(words: readonly Words[], pictures: Pictures | null):
   }
   return text
 }
-function letters({ text, bold, italic, struck, code, picture }: Words, pictures: Pictures | null): string {
+function letters({ text, bold, italic, struck, underlined, code, up, down, picture }: Words, pictures: Pictures | null): string {
   if (picture !== undefined && pictures !== null) return `<img src="${escapedValue(pictures.take(picture, `the picture “${text}”`))}" alt="${escapedValue(text)}">`
   let written = lines(picture === undefined ? text : text.trim() === '' ? '[Picture]' : `[Picture: ${text}]`)
   if (code) written = `<code>${written}</code>`
+  if (up || down) written = up ? `<sup>${written}</sup>` : `<sub>${written}</sub>`
+  if (underlined) written = `<u>${written}</u>`
   if (struck) written = `<del>${written}</del>`
   if (italic) written = `<em>${written}</em>`
   return bold ? `<strong>${written}</strong>` : written
@@ -170,7 +172,7 @@ export function blocksInHtml(blocks: readonly Block[], pictures: Pictures | null
       written.push(`<li${directionOf(block.words)}>${wordsInHtml(block.words, pictures)}`)
       continue
     }
-    closeTo(block.kind === 'paragraph' ? block.depth : 0)
+    closeTo('depth' in block ? block.depth : 0)
     quoteTo(block.kind === 'paragraph' && open.length === 0 ? block.quoted : 0)
     switch (block.kind) {
       case 'heading': written.push(`<h${block.level}${directionOf(block.words)}>${wordsInHtml(block.words, pictures)}</h${block.level}>`); break

@@ -12,7 +12,7 @@ export type Read = (kind: TemplateKind, bytes: Uint8Array) => Template
 
 export function writeWordText(read: Read, markdown: string, writing: Writing, look?: Uint8Array): Written {
   const template = read('docx', look ?? blankWord(writing.language).bytes())
-  return template.fill({ [TEXT]: markdown }, { kind: 'object', fields: { [TEXT]: { type: { kind: 'text' } } } }, writing)
+  return template.fill({ [TEXT]: markdown }, { kind: 'object', fields: { [TEXT]: { type: { kind: 'text' } } } }, { ...writing, isByRules: true })
 }
 
 export function writeSlides(markdown: string, look?: Uint8Array): Written {
@@ -69,4 +69,4 @@ export function writeCsv({ rows, fields }: RowsToWrite, writing: Writing): Writt
 }
 const quoteOnly = (text: string, sign: string): string => (text.includes(sign) ? `"${text}"` : text)
 
-export const writePlain = (markdown: string): Written => ({ ok: true, bytes: new TextEncoder().encode(`${plainLines(blocksOf(markdown))}\n`) })
+export const writePlain = (markdown: string): Written => ({ ok: true, bytes: new TextEncoder().encode(`${plainLines(blocksOf(markdown), { isEven: true })}\n`) })

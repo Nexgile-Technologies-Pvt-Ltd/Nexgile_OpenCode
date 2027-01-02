@@ -60,5 +60,5 @@ function piecesOf(xml: string, root: MappedElement, isProperty: boolean, problem
 /** A property has one line, and a value that is not there leaves it empty. */
 export function fillFileWords(file: OfficeFile, words: readonly FileWords[], levels: readonly Level[], writing: Writing, room: Room): void {
   const value = (text: string) => escapeXml(text.replace(/\s+/g, ' '))
-  for (const { name, pieces } of words) file.write(name, writePieces(pieces, levels, writing, { value, free: (text) => value(plainLines(blocksOf(text)).split('\n', 1)[0]!), ownNumber: () => 0 }, room))
+  for (const { name, pieces } of words) file.write(name, writePieces(pieces, levels, writing, { value, free: (text) => value(plainLines(blocksOf(text, { isFree: true })).split('\n', 1)[0]!), ownNumber: () => 0 }, room))
 }

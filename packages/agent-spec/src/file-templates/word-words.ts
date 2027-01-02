@@ -1,8 +1,10 @@
 /** Markdown as paragraphs, lists and tables of Word. */
 import type { InRun } from './flow.ts'
-import { blocksOf, plainWords, runsLeft, type Block, type Words } from './markdown.ts'
+import { blocksOf, type Letters, plainWords, runsLeft, type Block, type Words } from './markdown.ts'
 import type { OfficeFile } from './office-file.ts'
 import { PARAGRAPH_ORDER, RUN_ORDER, withProperties } from './properties.ts'
+import { roomOfColumns, rowsAsText } from './table-room.ts'
+import { WIDE_BEGINS, WIDE_ENDS } from './word-wide.ts'
 import { attributeIn, childNamed, elementsNamed, escapeXml, mapXml } from './xml-map.ts'
 
 const NAMESPACE = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
@@ -26,6 +28,11 @@ interface Numbering {
   added: string[]
 }
 
+const sizeIn = (xml: string): number | null => {
+  const size = Number(/<w:sz\s[^>]*?w:val="(\d{1,4})"/.exec(xml)?.[1])
+  return size > 0 ? size : null
+}
+
 /** The styles and lists of one file. What the file does not have is added when somebody needs it. */
 export class WordStyles {
   private readonly file: OfficeFile
@@ -35,6 +42,8 @@ export class WordStyles {
   private readonly ids = new Set<string>()
   private readonly added: string[] = []
   private numbering: Numbering | null = null
+  /** The size of the letters of a text that says nothing of it, in halves of a point. */
+  private readonly ownSize: number
 
   constructor(file: OfficeFile, document: string) {
     this.file = file
@@ -48,6 +57,13 @@ export class WordStyles {
       this.ids.add(id)
       if (name) this.byName.set(`${attributeIn(xml, style, 'w:type') ?? 'paragraph'} ${attributeIn(xml, name, 'w:val')?.toLowerCase()}`, id)
     }
+    const normal = root?.children.find((style) => style.name === 'w:style' && attributeIn(xml, style, 'w:default') === '1' && attributeIn(xml, style, 'w:type') === 'paragraph')
+    this.ownSize = sizeIn(normal ? xml.slice(normal.from, normal.to) : '') ?? sizeIn(/<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(xml)?.[0] ?? '') ?? 20
+  }
+
+  /** In points. */
+  sizeOf(runHead: string): number {
+    return (sizeIn(runHead) ?? this.ownSize) / 2
   }
 
   /** The style of the headings of the file, whatever its language calls it. */
@@ -118,15 +134,29 @@ export class WordStyles {
   }
 }
 
-const letters = (runHead: string, { bold, italic, struck, code }: Omit<Words, 'text'>, isLeft: boolean): string =>
+const UP = '<w:vertAlign w:val="superscript"/>'
+const letters = (runHead: string, { bold, italic, struck, underlined, code, up, down, size }: RunHow, isLeft: boolean): string =>
   withProperties(runHead, 'w:rPr', RUN_ORDER, {
-    ...(bold && { 'w:b': '<w:b/>', 'w:bCs': '<w:bCs/>' }), ...(italic && { 'w:i': '<w:i/>', 'w:iCs': '<w:iCs/>' }), ...(struck && { 'w:strike': '<w:strike/>' }), ...(code && { 'w:rFonts': MONO }), ...(isLeft && { 'w:rtl': '<w:rtl/>' }),
+    ...(bold && { 'w:b': '<w:b/>', 'w:bCs': '<w:bCs/>' }), ...(italic && { 'w:i': '<w:i/>', 'w:iCs': '<w:iCs/>' }), ...(struck && { 'w:strike': '<w:strike/>' }), ...(underlined && { 'w:u': '<w:u w:val="single"/>' }),
+    ...(code && { 'w:rFonts': MONO }), ...((up || down) && { 'w:vertAlign': up ? UP : UP.replace('super', 'sub') }), ...(size !== undefined && { 'w:sz': `<w:sz w:val="${size * 2}"/>`, 'w:szCs': `<w:szCs w:val="${size * 2}"/>` }), ...(isLeft && { 'w:rtl': '<w:rtl/>' }),
   })
-const runs = (words: readonly Words[], runHead: string, more: Omit<Words, 'text'> = {}): string =>
+/** `size`: of the letters, in points, where they are not those of the place. */
+interface RunHow extends Letters {
+  size?: number
+}
+const runs = (words: readonly Words[], runHead: string, more: RunHow = {}): string =>
   words.map(({ text, ...how }) => `<w:r>${letters(runHead, { ...how, ...more }, runsLeft(text))}<w:t xml:space="preserve">${inRun(text)}</w:t></w:r>`).join('')
 
-/** `width`: of the text on the page, in twentieths of a point. */
-export function markdownInWord(markdown: string, { runHead, paragraphHead }: InRun, styles: WordStyles, width: number): string {
+export interface PageRoom {
+  /** Of the text on the page, in twentieths of a point. */
+  width: number
+  /** The same when the page is turned. Null: this page cannot be turned. */
+  turned: number | null
+}
+
+/** `isByRules`: the text was put together here, so nobody has to ask what is meant by it. */
+export function markdownInWord(markdown: string, { runHead, paragraphHead, isOnPage, width: own }: InRun, styles: WordStyles, { width: ofPage, turned }: PageRoom, isByRules: boolean): string {
+  const width = Math.min(ofPage, own ?? ofPage)
   const section = /<w:sectPr\b[\s\S]*<\/w:sectPr>|<w:sectPr\b[^>]*\/>/.exec(paragraphHead)?.[0]
   const head = withProperties(paragraphHead, 'w:pPr', PARAGRAPH_ORDER, { 'w:sectPr': null, 'w:pPrChange': null })
   const paragraph = (changes: Record<string, string | null>, words: readonly Words[], { from = head, letters: how = runHead } = {}) => {
@@ -134,7 +164,10 @@ export function markdownInWord(markdown: string, { runHead, paragraphHead }: InR
     return `<w:p>${withProperties(from, 'w:pPr', PARAGRAPH_ORDER, { ...(isLeft && { 'w:bidi': '<w:bidi/>' }), ...changes })}${runs(words, how)}</w:p>`
   }
   const lists = new Map<number, number>()
-  const write = (block: Block): string => {
+  const blocks = blocksOf(markdown, { isFree: !isByRules })
+  /** The list that is open, without those inside of it. */
+  let outermost = -1
+  const write = (block: Block, index: number): string => {
     switch (block.kind) {
       case 'heading':
         return paragraph({ 'w:pStyle': `<w:pStyle w:val="${styles.heading(block.level)}"/>` }, block.words, { from: '', letters: '' })
@@ -145,46 +178,64 @@ export function markdownInWord(markdown: string, { runHead, paragraphHead }: InR
       case 'entry': {
         let list = lists.get(block.list)
         if (list === undefined) lists.set(block.list, (list = styles.list(block.isNumbered, block.from)))
-        return paragraph({ 'w:numPr': `<w:numPr><w:ilvl w:val="${Math.min(block.depth, DEEPEST)}"/><w:numId w:val="${list}"/></w:numPr>`, 'w:ind': null, 'w:contextualSpacing': '<w:contextualSpacing/>' }, block.words)
+        if (block.depth === 0) outermost = block.list
+        const next = blocks[index + 1]
+        const goesOn = next?.kind === 'entry' && (next.depth > 0 || next.list === outermost)
+        return paragraph({ 'w:numPr': `<w:numPr><w:ilvl w:val="${Math.min(block.depth, DEEPEST)}"/><w:numId w:val="${list}"/></w:numPr>`, 'w:ind': null, ...(goesOn && { 'w:contextualSpacing': '<w:contextualSpacing/>' }) }, block.words)
       }
-      case 'code':
-        return paragraph({ 'w:shd': '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>', 'w:jc': '<w:jc w:val="left"/>' }, [{ text: block.text, code: true }])
+      case 'code': {
+        const code = paragraph({ 'w:shd': '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>', 'w:jc': '<w:jc w:val="left"/>', ...(block.depth > 0 && { 'w:ind': `<w:ind w:left="${INDENT * block.depth}"/>` }) }, [{ text: block.text, code: true }])
+        // two of them behind each other would look like one
+        return blocks[index - 1]?.kind === 'code' ? `<w:p>${head}</w:p>${code}` : code
+      }
       case 'line':
         return paragraph({ 'w:pBdr': '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="A6A6A6"/></w:pBdr>' }, [])
-      case 'table':
-        return `${table(block, styles, width, runHead)}<w:p>${head}</w:p>`
+      case 'table': {
+        const made = table(block, styles, { width: width - INDENT * block.depth, turned: isOnPage === true && block.depth === 0 ? turned : null }, runHead)
+        if (!made) return rowsAsText(block).map((row) => write(row, -1)).join('')
+        if (made.isTurned) turnedTables.push(index)
+        return `${made.xml}<w:p>${head}</w:p>`
+      }
     }
   }
-  const blocks = blocksOf(markdown).map(write).join('')
-  return `${blocks || `<w:p>${head}</w:p>`}${section ? `<w:p><w:pPr>${section}</w:pPr></w:p>` : ''}`
+  const turnedTables: number[] = []
+  const written = blocks.map(write)
+  for (const index of turnedTables) {
+    // its heading, and the sentence that says what comes, stand on the same page
+    const before = blocks[index - 1]
+    let from = before?.kind === 'paragraph' && /:\s*$/.test(plainWords(before.words)) ? index - 1 : index
+    while (blocks[from - 1]?.kind === 'heading') from--
+    written[from] = `${WIDE_BEGINS}${written[from]}`
+    written[index] += WIDE_ENDS
+  }
+  return `${written.join('') || `<w:p>${head}</w:p>`}${section ? `<w:p><w:pPr>${section}</w:pPr></w:p>` : ''}`
 }
 
 const LINES = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`).join('')
 
-function table({ sides, head, rows }: Extract<Block, { kind: 'table' }>, styles: WordStyles, width: number, runHead: string): string {
-  const widths = widthsOf([head, ...rows].map((cells) => cells.map(plainWords)), sides.length, width)
+/** In points: what Word leaves free on each side of the words of a cell, and less of it between small letters. */
+const besideWords = (size: number): number => (size >= 10 ? 5 : 3)
+const SMALLEST = 8
+
+/** Null: it has more columns than somebody can read beside each other, also on a page that is turned. */
+function table({ sides, head, rows, depth }: Extract<Block, { kind: 'table' }>, styles: WordStyles, room: PageRoom, runHead: string): { xml: string; isTurned: boolean } | null {
+  const wanted = styles.sizeOf(runHead)
+  const sizesTo = (smallest: number) => [wanted, ...Array.from({ length: 30 }, (_, index) => Math.ceil(wanted) - 1 - index).filter((size) => size >= smallest)]
+  const inRoom = (width: number, sizes: readonly number[]) => roomOfColumns([head, ...rows], sides.length, width / 20, sizes, (size) => 2 * besideWords(size) + 0.5)
+  let [width, found] = [room.width, inRoom(room.width, sizesTo(SMALLEST))]
+  const isTurned = !found.hasRoom && room.turned !== null
+  if (isTurned) [width, found] = [room.turned!, inRoom(room.turned!, sizesTo(SMALLEST - 1))]
+  else if (!found.hasRoom) found = inRoom(room.width, sizesTo(SMALLEST - 1))
+  if (found.isTorn) return null
+  const widths = found.widths.map((one) => one * 20)
+  widths[widths.length - 1]! += width - widths.reduce((all, one) => all + one, 0)
+  const [size, beside] = [found.size < wanted ? { size: found.size } : {}, 20 * besideWords(found.size)]
   const isLeft = runsLeft(head.map(plainWords).join(' '))
   const cell = (words: readonly Words[], column: number, isHead: boolean) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${widths[column]}" w:type="dxa"/>${isHead ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''}</w:tcPr><w:p><w:pPr>${isHead ? '<w:keepNext/>' : ''}${runsLeft(plainWords(words)) ? '<w:bidi/>' : ''}<w:spacing w:before="40" w:after="40"/><w:jc w:val="${sides[column]}"/></w:pPr>${runs(words, runHead, isHead ? { bold: true } : {})}</w:p></w:tc>`
+    `<w:tc><w:tcPr><w:tcW w:w="${widths[column]}" w:type="dxa"/>${isHead ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''}</w:tcPr><w:p><w:pPr>${isHead ? '<w:keepNext/>' : ''}${runsLeft(plainWords(words)) ? '<w:bidi/>' : ''}<w:spacing w:before="40" w:after="40"/><w:jc w:val="${sides[column]}"/></w:pPr>${runs(words, runHead, { ...(isHead && { bold: true }), ...size })}</w:p></w:tc>`
   const row = (cells: readonly (readonly Words[])[], isHead: boolean) => `<w:tr><w:trPr><w:cantSplit/>${isHead ? '<w:tblHeader/>' : ''}</w:trPr>${sides.map((_, column) => cell(cells[column] ?? [], column, isHead)).join('')}</w:tr>`
   const style = styles.table
-  return `<w:tbl><w:tblPr>${style === null ? '' : `<w:tblStyle w:val="${escapeXml(style)}"/>`}${isLeft ? '<w:bidiVisual/>' : ''}<w:tblW w:w="${width}" w:type="dxa"/>${style === null ? `<w:tblBorders>${LINES}</w:tblBorders>` : ''}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((one) => `<w:gridCol w:w="${one}"/>`).join('')}</w:tblGrid>${row(head, true)}${rows.map((cells) => row(cells, false)).join('')}</w:tbl>`
-}
-
-/** How wide the columns are: as their texts need it, and none so narrow that a word has no room. */
-export function widthsOf(rows: readonly (readonly string[])[], columns: number, width: number): number[] {
-  const needs = Array.from({ length: columns }, (_, column) => {
-    let [longest, word] = [1, 1]
-    for (const cells of rows) {
-      const text = cells[column] ?? ''
-      longest = Math.max(longest, text.length)
-      for (const one of text.split(/\s+/)) word = Math.max(word, one.length)
-    }
-    // a long text can go over several lines, a word cannot
-    return Math.max(Math.min(longest, 40), Math.min(word, 30), 4) + 2
-  })
-  const sum = needs.reduce((all, one) => all + one, 0)
-  const widths = needs.map((need) => Math.floor((need / sum) * width))
-  widths[widths.length - 1]! += width - widths.reduce((all, one) => all + one, 0)
-  return widths
+  const indent = depth > 0 ? `<w:tblInd w:w="${INDENT * depth}" w:type="dxa"/>` : ''
+  const xml = `<w:tbl><w:tblPr>${style === null ? '' : `<w:tblStyle w:val="${escapeXml(style)}"/>`}${isLeft ? '<w:bidiVisual/>' : ''}<w:tblW w:w="${width}" w:type="dxa"/>${indent}${style === null ? `<w:tblBorders>${LINES}</w:tblBorders>` : ''}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="${beside}" w:type="dxa"/><w:right w:w="${beside}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((one) => `<w:gridCol w:w="${one}"/>`).join('')}</w:tblGrid>${row(head, true)}${rows.map((cells) => row(cells, false)).join('')}</w:tbl>`
+  return { xml, isTurned }
 }
