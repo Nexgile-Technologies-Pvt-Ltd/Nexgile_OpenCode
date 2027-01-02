@@ -312,6 +312,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
+  { key: 'dataAnswer.says.ofAllDaysAlone', isBeside: true, is: /^"(.+)" counts all days here: only another number of this answer has the time of the question\.$/, read: ([, of]) => ({ of: of! }) },
+  { key: 'dataAnswer.says.ofLastLine', isBeside: true, is: /^The number here is of "(.+)" alone, the last of these lines, and the question asks for one number of all\.$/, read: ([, line]) => ({ line: line! }) },
   { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: markedNames(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: markedNames(of!, language), values: numbersIn(values!, language) }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
@@ -380,6 +382,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
+/** One number of several in a query, and the time of the question stands at another one of them. */
+export const ofAllDaysAlone = (of: string): string => `"${of}" counts all days here: only another number of this answer has the time of the question.`;
+/** A line for each month where one number of the year was asked for, and the last line stands on the card. */
+export const ofLastLine = (line: string): string => `The number here is of "${line}" alone, the last of these lines, and the question asks for one number of all.`;
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
