@@ -157,17 +157,17 @@ export interface UnfinishedText {
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
    * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
    * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
-   * `form_of_you`: it says "du" where "Sie" belongs, or both. No person is asked because of it.
+   * `form_of_you`: it says "du" where "Sie" belongs, or both. No person is asked because of it. `closed_link`: a page that only colleagues can open, and somebody outside gets the text.
    * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    * `wrong_amount`: where the agent has read this amount, it is without the tax, in cents or in another currency, and nothing here says so (docs/agents/right-amounts.md).
    * `granted`: it gives somebody something at our cost, and nothing of ours allows it (docs/agents/what-an-agent-gives-away.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount' | 'granted'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount' | 'granted' | 'closed_link'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `form_of_you`: what says the other one. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `form_of_you`: what says the other one. For `closed_link`: the system whose page it is, such as "Jira". Left out: it leads into the network of the company, or whoever decides may not read values. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Of a `wrong_amount` how much it is, such as "100.00 EUR". Null: nobody can say. */
   is?: string | null

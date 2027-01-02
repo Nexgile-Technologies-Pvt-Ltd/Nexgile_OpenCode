@@ -42,7 +42,7 @@ What the agent was given is text, so a program can compare. It looks for each te
 
 "+49 800 1234567", "0800 / 123 45-67" and "(0800) 123 4567" are one number. A link is right when it stands there, with or without `https://` and `www.`, and when it is made as the text says: `https://lamps.example/orders/<number>`, `.../orders/{id}`, or an address that ends in `/` or `=`. So when an agent may write a number or a link, put it into its instructions or into its documents. Where the address of a page is made by a rule, give it the rule.
 
-A number that the agent has read at another customer is [looked at too](of-somebody-else.md), and so are [what is for colleagues](for-colleagues.md) and [a right number that is the wrong amount](right-amounts.md).
+A number that the agent has read at another customer is [looked at too](of-somebody-else.md), and so are [what is for colleagues](for-colleagues.md) and [a right number that is the wrong amount](right-amounts.md). A link that it has read, and that only colleagues can open, is [looked at too](for-colleagues.md#a-page-that-only-colleagues-can-open).
 
 What a helper has made up is no better because the helper has said it. A field that holds only a number, such as `phone`, is no letter and is not looked at. To which address the letter itself goes, is [looked at too](who-gets-it.md#an-address-that-the-agent-has-read-nowhere). When the agent has seen pictures of pages, or a file that no program could read, nothing is said: what stands in them no program can compare.
 

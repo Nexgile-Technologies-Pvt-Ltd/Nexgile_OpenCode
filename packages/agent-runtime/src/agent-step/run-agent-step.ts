@@ -1456,7 +1456,7 @@ class AgentStep {
   private get inside(): TalkInside | null {
     const { agent, chat } = this.request
     if (!chat || !agent.isPublic) return null
-    return (this.talkInside ??= new TalkInside({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools }))
+    return (this.talkInside ??= new TalkInside({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools, now: () => this.services.ctx.now().getTime() }))
   }
   private talkInside: TalkInside | null = null
   /** Which amounts in its answers are others than they say. Null: nobody talks with it. */
@@ -2077,9 +2077,9 @@ class AgentStep {
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
     const later = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
     const [spokenFor, other] = [later.filter(({ kind }) => kind === 'of_another'), later.filter(({ kind }) => kind !== 'of_another')]
-    const [inside, amounts] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind === 'wrong_amount')]
-    const ofLanguage = other.filter(({ kind }) => kind !== 'for_colleagues' && kind !== 'wrong_amount')
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, amounts.length > 0 ? amountsInAnswer(amounts) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.givesIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
+    const [inside, amounts] = [other.filter(({ kind }) => kind === 'for_colleagues' || kind === 'closed_link'), other.filter(({ kind }) => kind === 'wrong_amount')]
+    const ofLanguage = other.filter(({ kind }) => kind !== 'for_colleagues' && kind !== 'wrong_amount' && kind !== 'closed_link')
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside, this.services.ctx.now().getTime()) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, amounts.length > 0 ? amountsInAnswer(amounts) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.givesIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut

@@ -321,6 +321,43 @@ test('whoever is asked reads what in the letter is for colleagues, with where th
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'for_colleagues', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', read: 'purchase_price', inField: true }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
+test('whoever is asked reads which link of the letter the customer cannot open, and puts the state there', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const [jira, erp] = ['https://lamps.atlassian.net/browse/SUP-12', 'http://erp:8080/orders/4711']
+  const text = `Dear Anna,\n\nwe are sorry that your lamp is broken. You can follow the repair at ${jira} at any time. Your order is at ${erp}\n\nKind regards\nYour lamp shop`
+  const unfinished = [{ kind: 'closed_link', path: '/text', written: jira, read: 'Jira' }, { kind: 'closed_link', path: '/text', written: erp }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-12', title: 'Write to the customer L-12', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('A link that they cannot open', { exact: true })).toBeVisible()
+  await expect(main.getByText(`text leads to “${jira}”. That is a page in Jira, and only colleagues can open it.`)).toBeVisible()
+  await expect(main.getByText(`text leads to “${erp}”, and whoever gets it cannot open that page.`)).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Change the text' })).toBeVisible()
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/closed-link-request.png`, fullPage: true })
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Ein Link, den der Empfänger nicht öffnen kann', { exact: true })).toBeVisible()
+  await expect(main.getByText(`text verweist auf „${jira}“. Das ist eine Seite in Jira, und nur Kollegen können sie öffnen.`)).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/closed-link-request-phone.png`, fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByLabel('Sprache').selectOption('en')
+  await main.getByRole('button', { name: 'Change the text' }).click()
+  const right = text.replace(`You can follow the repair at ${jira} at any time. Your order is at ${erp}`, 'A colleague has it on the table now, and you get it back on Friday.')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'closed_link', read: 'Jira' }, { kind: 'closed_link', read: null }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
 test('whoever is asked reads that the tax is not in the amount, with the field and the right one, and writes it', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Dear Anna,\n\nyour lamp has come back to us. You get 84.03 euros back within five days.\n\nKind regards\nYour lamp shop'

@@ -264133,7 +264133,8 @@
                               "not_attached",
                               "form_of_you",
                               "wrong_amount",
-                              "granted"
+                              "granted",
+                              "closed_link"
                             ]
                           },
                           "written": {
@@ -270503,7 +270504,8 @@
                                   "not_attached",
                                   "form_of_you",
                                   "wrong_amount",
-                                  "granted"
+                                  "granted",
+                                  "closed_link"
                                 ]
                               },
                               "written": {
@@ -275859,7 +275861,8 @@
                                   "not_attached",
                                   "form_of_you",
                                   "wrong_amount",
-                                  "granted"
+                                  "granted",
+                                  "closed_link"
                                 ]
                               },
                               "written": {
@@ -281214,7 +281217,8 @@
                                   "not_attached",
                                   "form_of_you",
                                   "wrong_amount",
-                                  "granted"
+                                  "granted",
+                                  "closed_link"
                                 ]
                               },
                               "written": {
@@ -286570,7 +286574,8 @@
                                   "not_attached",
                                   "form_of_you",
                                   "wrong_amount",
-                                  "granted"
+                                  "granted",
+                                  "closed_link"
                                 ]
                               },
                               "written": {

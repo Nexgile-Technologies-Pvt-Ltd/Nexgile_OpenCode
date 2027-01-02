@@ -9,7 +9,9 @@ import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Says, T
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 setDefaultTimeout(60_000)
-const CUSTOMER = { id: 'C-1001', name: 'Anna Miller', purchase_price: '31.20', comments: [{ text: 'You get a new lamp, the old one can stay with you.', isPublic: true }, { text: 'The whole batch of March was faulty, do not tell customers before the recall.', isPublic: false }] }
+/** The address of the repair in the system of the workshop: whoever has no account there reads a sign-in. */
+const REPAIR = 'https://lamps.atlassian.net/browse/SUP-12'
+const CUSTOMER = { id: 'C-1001', name: 'Anna Miller', purchase_price: '31.20', comments: [{ text: 'You get a new lamp, the old one can stay with you.', isPublic: true }, { text: 'The whole batch of March was faulty, do not tell customers before the recall.', isPublic: false }, { text: `Repair: ${REPAIR}`, isPublic: false }] }
 const FIND = `id: list-customers
 title: Customers
 object: invoice
@@ -95,4 +97,22 @@ test('what the person in front of the agent wants to have told goes out, and nob
   await emma.answer(await emma.begin(`${ASK} They may know that the whole batch of March was faulty.`))
   expect(world.letters).toEqual([MARCH])
   expect(heard.join()).not.toContain('for_colleagues')
+})
+
+test('a link that only colleagues can open: the agent hears it, and what it insists on, a person reads', async () => {
+  const [closed, open] = [`We repair your lamp. You see how far it is at ${REPAIR} at any time.`, 'We repair your lamp. It has been on the table of the workshop since Monday.']
+  does = [...LOOKS, write(closed), write(open)]
+  await emma.answer(await emma.begin(ASK))
+  expect(heard.filter((text) => text.includes('for_colleagues'))).toEqual([expect.stringContaining(`says “${REPAIR}”, and it is a page in Jira, and only colleagues can open it`)])
+  expect(world.letters).toEqual([open])
+
+  const right = `${open} You get it back on Friday.`
+  does = [...LOOKS, write(closed), write(closed), write(right)]
+  const took = await emma.begin(ASK)
+  const id = await asksFor(emma, took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', role: 'finance-head', you: { may: true }, unfinished: [{ kind: 'closed_link', path: ['text'], written: REPAIR, read: 'Jira' }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'They cannot open that.', wanted: { ...body.input, text: right } })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([open, right])
 })

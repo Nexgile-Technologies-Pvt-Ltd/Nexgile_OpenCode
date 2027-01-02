@@ -36,6 +36,13 @@ const withoutEnd = (link: string): string => {
   return end
 }
 
+/** The links of a text, without what stands in code. */
+export const linksIn = (text: string): Array<Stretch & { written: string }> =>
+  [...withoutCode(text).matchAll(LINK)].map((match) => {
+    const written = withoutEnd(match[0])
+    return { start: match.index, end: match.index + written.length, written }
+  })
+
 export function contactsIn(text: string): Contact[] {
   const read = withoutCode(text)
   const all: Contact[] = []

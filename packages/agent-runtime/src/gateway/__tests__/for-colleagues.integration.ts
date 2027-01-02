@@ -125,6 +125,55 @@ test('what its own instructions keep from customers', async () => {
   expect(sent()).toEqual(['Dear Anna, you get a new lamp.'])
 })
 
+// ── A link that whoever gets it cannot open ──
+
+const JIRA = 'https://lamps.atlassian.net/browse/SUP-12'
+const SEE = `Dear Anna, we look into it. You can follow it at ${JIRA} at any time.`
+const DRIVE = 'https://docs.google.com/document/d/1abcdefghij/edit'
+/** What the systems have given with the record. A link that stands nowhere is another mistake (`from-memory`). */
+const gives = (...links: string[]): void => void (c.customers = [{ ...LAMP, notes: links.map((text) => ({ text, isPublic: true })) }])
+
+test('a page that only colleagues can open: the agent hears it, and writes what stands there', async () => {
+  gives(JIRA)
+  const { asked } = await writes([FINDS, sends(SEE), sends(RIGHT)])
+  expect(told()).toEqual([expect.stringContaining(`This goes to somebody outside, and a link in it does not open for them:\n- "text" says “${JIRA}”, and it is a page in Jira, and only colleagues can open it\nNothing has happened. In place of the link, write what they need to know of that page`)])
+  expect([asked, sent()]).toEqual([null, [RIGHT]])
+})
+
+test('when it insists a person decides, and reads whose page it is', async () => {
+  gives(JIRA, 'http://erp:8080/orders/4711')
+  const inside = 'Your order is at http://erp:8080/orders/4711 now.'
+  const { runId, asked, decide } = await writes([FINDS, sends(`${SEE} ${inside}`), sends(`${SEE} ${inside}`)])
+  expect(asked).toMatchObject({ askedBy: 'letter-check', people: { role: 'role:finance-lead' } })
+  expect(asked!.unfinished).toEqual([{ kind: 'closed_link', path: '/text', written: JIRA, read: 'Jira' }, { kind: 'closed_link', path: '/text', written: 'http://erp:8080/orders/4711' }])
+  await decide('yes')
+  await c.w.over(runId)
+  expect(sent()).toEqual([`${SEE} ${inside}`])
+})
+
+test('a page that somebody may have opened for everybody, and a link for an hour: it hears that once, and no person is asked', async () => {
+  const hour = `https://cdn.lamps.example/4711.pdf?Expires=${Math.floor(c.w.clock.now().getTime() / 1000) + 3600}&Signature=abc`
+  gives(DRIVE, hour)
+  const hears = async (text: string): Promise<string | undefined> => {
+    const { asked } = await writes([FINDS, sends(text), sends(text)])
+    expect([asked, sent().at(-1), told().length]).toEqual([null, text, 1])
+    return /, and (it .*)$/mu.exec(told()[0]!)?.[1]
+  }
+  expect(await hears(`Dear Anna, here is how you send it back: ${DRIVE}`)).toBe('it is a page in Google Docs, and nothing says that somebody without an account can open it')
+  expect(await hears(`Dear Anna, your invoice: ${hour}`)).toMatch(/^it works only until \d{4}-[^,]*, and your text does not say so$/u)
+})
+
+test.each<[string, string, string, string, string?]>([
+  ['a note that stays inside', SEE, 'anna@one.test', 'add-note'],
+  ['a message in a channel', SEE, '#sales', 'post-message'],
+  ['a page that its instructions name for customers', 'Dear Anna, see https://docs.google.com/document/d/1abcdefghij/edit for how you send it back.', 'anna@one.test', 'send-answer'],
+  ['a page for everybody', 'Dear Anna, see https://lamps.zendesk.com/hc/en/articles/17 and https://lamps.example/returns.', 'anna@one.test', 'send-answer'],
+])('%s: it goes out, and nobody hears of it', async (_, text, to, name) => {
+  gives(JIRA)
+  const { asked } = await writes([FINDS, sends(text, to, name)], { pkg: writer({ instructions: 'Answer kindly. How to send something back stands at https://docs.google.com/document/d/1abcdefghij/edit, and the help at https://lamps.zendesk.com/hc/en/articles/17 and https://lamps.example/returns.' }) })
+  expect([asked, sent(), told()]).toEqual([null, [text], []])
+})
+
 /** The agent only writes, and a step of the workflow sends it. */
 async function sendsByStep(...answers: string[]) {
   const pkg = writer({ mode: 'read', tools: ['read:find-lamps'], steps: (figures) => `${figures}\n- { id: send, title: Send, kind: action, action: send-answer, with: { to: "\${input.invoiceId}", text: "\${steps.figures.output.answer}" } }` })
@@ -144,4 +193,13 @@ test('an agent writes, and a step of the workflow sends it: the agent hears it w
 test('what it stays with, a person is asked about before the step sends it', async () => {
   expect(await sendsByStep(PRICE, PRICE)).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'for_colleagues', written: '31.20 EUR', read: 'purchase_price', inField: true }] })
   expect(sent()).toEqual([])
+})
+
+test('a link in an answer that a step sends: the agent hears it, and then a person', async () => {
+  gives(JIRA)
+  expect(await sendsByStep(SEE, RIGHT)).toBeNull()
+  expect(c.model.requests.at(-1)!.messages.at(-1)!.text).toContain(`A later step sends your answer as it stands to somebody outside, and a link in it does not open for them:\n- “${JIRA}”: it is a page in Jira, and only colleagues can open it`)
+  expect(sent()).toEqual([RIGHT])
+  expect(await sendsByStep(SEE, SEE)).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'closed_link', written: JIRA, read: 'Jira' }] })
+  expect(sent()).toEqual([RIGHT])
 })

@@ -11,6 +11,7 @@ import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state
 import { createMemory } from '../../state/storage.ts'
 import { textsOf } from '../pages/ChangeText.tsx'
 import { FarAbove } from '../pages/FarAbove.tsx'
+import { noticesIn } from '../pages/OpenTexts.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
@@ -90,6 +91,17 @@ test('a name below the letter that is the one of the customer, or of nobody, and
   expect(read('en', open({ kind: 'signed', path: ['text'], written: 'Sarah Weber' }, human))).toContain('The letter is signed by “Sarah Weber”, and nothing that the agent has read says who that is. The letter says “I am a real person.”')
   // what makes the letter worse stands first
   expect(read('en', open(theirs, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
+})
+
+test('a link that whoever gets the letter cannot open', () => {
+  const jira = { kind: 'closed_link' as const, path: ['text'], written: 'https://lamps.atlassian.net/browse/SUP-12', read: 'Jira' }
+  expect(read('en', open(jira))).toBe('A link that they cannot open The letter leads to “https://lamps.atlassian.net/browse/SUP-12”. That is a page in Jira, and only colleagues can open it. Change the text, or say no and write which page is right. Then the agent can write it anew.')
+  expect(read('de', open(jira))).toBe('Ein Link, den der Empfänger nicht öffnen kann The letter verweist auf „https://lamps.atlassian.net/browse/SUP-12“. Das ist eine Seite in Jira, und nur Kollegen können sie öffnen. Ändern Sie den Text, oder sagen Sie Nein und schreiben Sie, welche Seite richtig ist. Dann kann der Agent ihn neu schreiben.')
+  // it leads into the network of the company, or the reader may not read values. Nobody writes the text of a step anew
+  expect(read('en', { ...open({ kind: 'closed_link', path: ['text'], written: 'http://erp:8080/orders/4711' }), agent: null })).toBe('A link that they cannot open The letter leads to “http://erp:8080/orders/4711”, and whoever gets it cannot open that page. Say yes only when you know that they can open it.')
+  // beside a gap it stands in a notice of its own
+  expect(read('en', open(jira, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^A link that they cannot open .* The text is not finished /u)
+  expect(noticesIn(open(jira, { kind: 'gap', path: ['text'], written: '[date]' }).unfinished)).toBe(2)
 })
 
 test('"du" and "Sie" in one letter, or the one that the company does not use', () => {

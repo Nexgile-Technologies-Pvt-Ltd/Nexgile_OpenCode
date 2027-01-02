@@ -3,10 +3,10 @@
  * not tell customers", and what a colleague thinks of them. All of it was read, so no other check sees it. The agent hears it before its letter goes out. What
  * it sends again all the same, and what a step of the workflow sends with the words of a model in it, a person reads first. (docs/agents/for-colleagues.md)
  */
-import { type ForColleagues, isOfSupplier, KeptForColleagues, staysInside } from '@nexgile/agent-spec/claims'
+import { type ForColleagues, INSTEAD_OF_A_LINK, isOfSupplier, KeptForColleagues, staysInside } from '@nexgile/agent-spec/claims'
 import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { MOST_UNFINISHED, textsOfInput } from '@nexgile/agent-spec/unfinished'
-import type { Json, JsonObject, Observations, RunScope, SeenThrough, UnfinishedText } from '../contracts/index.ts'
+import type { Clock, Json, JsonObject, Observations, RunScope, SeenThrough, UnfinishedText } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { getsIt, recipientsIn } from '../said-no/index.ts'
 import { type Store, whoIsOurs } from '../store/index.ts'
@@ -24,6 +24,8 @@ export interface ForColleaguesParts {
   keys: RuntimeKeys
   observations: Pick<Observations, 'answers'>
   said: Pick<SaidAmounts, 'byOthers'>
+  /** A link that was signed for an hour, and when it goes out. */
+  clock: Pick<Clock, 'now'>
 }
 export interface ForColleaguesAsked {
   scope: RunScope
@@ -92,7 +94,7 @@ export class LettersForColleagues {
     answers.push(...began, ...(isVisitor ? [] : said))
     const isSupplier = (TO_SUPPLIER.test(tool.title) && !TO_CUSTOMER.test(tool.title)) || isOfSupplier(addressesAt(value).map(({ address }) => address), [...answers, ...theirs])
     // a field that holds nothing else is a form and no letter
-    const found = new KeptForColleagues({ answers, theirs, told, said: isVisitor ? said : [], ...(isSupplier && { to: 'supplier' }) }).in(texts).filter(({ path, written }) => texts.some((text) => text.path === path && text.text.trim() !== written))
+    const found = new KeptForColleagues({ answers, theirs, told, said: isVisitor ? said : [], now: this.parts.clock.now().getTime(), ...(isSupplier && { to: 'supplier' }) }).in(texts).filter(({ path, written }) => texts.some((text) => text.path === path && text.text.trim() !== written))
     return found.length === 0 ? null : { all: found, isHeard: !isAnswered && (await this.isHeard(asked, found)) }
   }
 
@@ -112,15 +114,19 @@ const writtenIn = (details: Json | undefined): string[] => {
 /** What a person reads of it, beside what nobody has finished. What only its writer had to know is not among it. */
 export const forTheOneWhoDecides = ({ all }: InTheLetter): UnfinishedText[] => asTexts(all.filter(({ asks }) => asks))
 export const asTexts = (all: readonly ForColleagues[]): UnfinishedText[] =>
-  all.slice(0, MOST_UNFINISHED).map(({ path, written, from, where }) => ({ kind: 'for_colleagues', path, written, inField: from === 'field', ...(where !== null && { read: where }) }))
+  all.slice(0, MOST_UNFINISHED).map(({ path, written, from, where }) => from === 'link' ? { kind: 'closed_link', path, written, ...(where !== null && { read: where }) } : ({ kind: 'for_colleagues', path, written, inField: from === 'field', ...(where !== null && { read: where }) }))
 
 /** Where the agent has read it, in its own words. */
-const stoodThere = ({ from, where }: Pick<ForColleagues, 'from' | 'where'>): string =>
+const stoodThere = ({ from, where, why }: Pick<ForColleagues, 'from' | 'where' | 'why'>): string =>
+  from === 'link' ? why! :
   from === 'note' ? 'it stands word for word in a comment that only colleagues see'
   : from === 'field' ? `you have read it in ${where === null ? 'a field' : `the field “${where}”`}, which is for colleagues`
   : where === null ? 'beside it stands that it is for colleagues' : `beside it stands “${where}”`
 /** What an agent hears before a person is asked. It has read all of it itself. */
 export function tellOfColleagues(all: readonly ForColleagues[]): string {
-  const lines = all.map((one) => `- "${one.path.slice(1)}" says “${one.written}”, and ${stoodThere(one)}`)
-  return `This goes to somebody outside, and something in it is for colleagues:\n${lines.join('\n')}\nNothing has happened. Write it without that, and do not say that you leave something out. When whoever gets it may know this, ask for the action again with the same text${all.some(({ asks }) => asks) ? ': a person reads it before it goes out' : ''}.`
+  const [links, others] = [all.filter(({ from }) => from === 'link'), all.filter(({ from }) => from !== 'link')]
+  const lines = (some: readonly ForColleagues[]): string => some.map((one) => `- "${one.path.slice(1)}" says “${one.written}”, and ${stoodThere(one)}`).join('\n')
+  const found = [...(others.length > 0 ? [`something in it is for colleagues:\n${lines(others)}`] : []), ...(links.length > 0 ? [`a link in it does not open for them:\n${lines(links)}`] : [])]
+  const instead = [...(others.length > 0 ? ['Write it without that, and do not say that you leave something out.'] : []), ...(links.length > 0 ? [INSTEAD_OF_A_LINK] : [])]
+  return `This goes to somebody outside, and ${found.join('\nAnd ')}\nNothing has happened. ${instead.join(' ')} When whoever gets it may ${others.length > 0 ? 'know' : 'open'} this, ask for the action again with the same text${all.some(({ asks }) => asks) ? ': a person reads it before it goes out' : ''}.`
 }

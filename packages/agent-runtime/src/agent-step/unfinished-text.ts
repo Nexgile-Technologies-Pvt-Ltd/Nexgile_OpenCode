@@ -126,6 +126,7 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   promised: (field, { written }) => `"${field}" says that we have promised something: “${written}”`,
   of_another: (field, { written, read }) => `"${field}" names “${written}”, and that belongs to ${read ?? 'somebody else'}`,
   for_colleagues: (field, { written }) => `"${field}" says “${written}”, and that is for colleagues`,
+  closed_link: (field, { written }) => `"${field}" names “${written}”, and only colleagues can open that`,
   letters: (field, { written, language = '' }) => `"${field}" says “${written}” with the letters of ${nameOfLanguage(language)}, and nothing that you have read says so`,
   // the gateway knows that, and not the step
   language: (field, { written }) => `"${field}" is in another language than the one of whoever gets it: “${written}”`,

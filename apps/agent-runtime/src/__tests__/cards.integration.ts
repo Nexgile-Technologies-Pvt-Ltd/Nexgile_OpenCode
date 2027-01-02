@@ -611,6 +611,19 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card which link does not open, and whose page it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const [jira, erp] = ['https://lamps.atlassian.net/browse/SUP-12', 'http://erp:8080/orders/4711']
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: `We look into it: ${jira}. Your order: ${erp}` },
+      unfinished: [{ kind: 'closed_link', path: '/text', written: jira, read: 'Jira' }, { kind: 'closed_link', path: '/text', written: erp }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([`text leads to “${jira}”. That is a page in Jira, and only colleagues can open it.`, `text leads to “${erp}”, and whoever gets it cannot open that page.`])
+    expect(await notes('de')).toEqual([`text verweist auf „${jira}“. Das ist eine Seite in Jira, und nur Kollegen können sie öffnen.`, `text verweist auf „${erp}“, und der Empfänger kann diese Seite nicht öffnen.`])
+  })
+
   test('whoever is asked reads on the card what the text asks for although they have written it', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

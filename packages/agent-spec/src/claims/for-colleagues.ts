@@ -5,13 +5,15 @@
  * customer". It asks no model, and it says nothing of what stands somewhere that the customer may see, too.
  */
 import type { Json } from '../schema/index.ts'
+import { Given } from '../unfinished/contacts.ts'
 import { isSmallWord } from '../written-in/language.ts'
+import { closedLinksIn, whyClosed } from './closed-links.ts'
 import { factsIn, isCurrency } from './facts.ts'
 import { withUnit } from './hold.ts'
 import { INSIDE, MAY_BE_INSIDE, MEANT_FOR_THEM, NAMES_CUSTOMERS, NAMES_SUPPLIERS, OF_A_PHRASE, OF_THE_PROMPT, SAYS_MOST, SPEAKS_OF_GAIN, WITH_EXCEPTION } from './inside-words.ts'
 import { SUPPLIER } from './of-others.ts'
 import { marksIn, opened, words } from './one-of-several.ts'
-import { sentencesOf } from './sentences.ts'
+import { sentencesOf, type Stretch } from './sentences.ts'
 
 export interface LetterOutside {
   texts: ReadonlyArray<{ path: string; text: string }>
@@ -25,15 +27,22 @@ export interface LetterOutside {
   said: readonly string[]
   /** Who gets it. Left out: a customer. A supplier knows what they ask for a thing, and may have to hear what customers should not know. */
   to?: 'supplier'
+  /** The moment at which it goes out, for the links in it: whoever gets it has no account with the company. Left out: links are not looked at. */
+  now?: number
 }
 export interface ForColleagues {
   path: string
   /** As it stands in the letter. */
   written: string
-  /** `field`: it was read in a field that is called so. `words`: beside it stands that it is for colleagues. `note`: word for word from a comment that the customer does not see. */
-  from: 'field' | 'words' | 'note'
-  /** The name of the field, or the words that say so. Null for a comment, whose text says nothing of it, and where it was read with the access of one person. */
+  /**
+   * `field`: it was read in a field that is called so. `words`: beside it stands that it is for colleagues. `note`: word for word from a comment that the customer does not see.
+   * `link`: whoever gets it cannot open this page, or not for long (`closed-links.ts`).
+   */
+  from: 'field' | 'words' | 'note' | 'link'
+  /** The name of the field, or the words that say so, or the system whose page it is. Null for a comment, whose text says nothing of it, where it was read with the access of one person, and for a link into the network of the company. */
   where: string | null
+  /** Only for a link: why it does not open, for whoever has written it. */
+  why?: string
   /** A person should read the letter when it goes out like this all the same. For a comment, and for "unless they ask", it is enough that its writer knows. */
   asks: boolean
 }
@@ -309,6 +318,7 @@ function saysIt({ tokens }: Line, { text, isTopic }: Pick<Hidden, 'text' | 'isTo
 }
 
 const MOST_TOLD = 10
+const MAY_BE_LINK = /:\/\/|www\.|\.\p{L}{2,5}\//iu
 const MOST_WRITTEN = 160
 const MOST_WHERE = 160
 const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 2).toWellFormed()} …`)
@@ -329,6 +339,16 @@ export function isOfSupplier(ways: readonly string[], answers: readonly Json[]):
   return answers.some((answer) => look(answer, false))
 }
 
+/** What people have written in a running text, and no system in a field of its own. */
+function runningIn(given: Json, into: string[] = []): string[] {
+  const value = opened(given)
+  if (typeof value === 'string') {
+    if (/\s/u.test(value.trim())) into.push(value)
+  } else if (Array.isArray(value)) value.forEach((one) => runningIn(one, into))
+  else if (isObject(value)) Object.values(value).forEach((one) => runningIn(one, into))
+  return into
+}
+
 /** What of all that was read is for colleagues, for a letter to somebody outside or for the answer to a visitor. */
 export class KeptForColleagues {
   private readonly found: Found
@@ -337,22 +357,27 @@ export class KeptForColleagues {
   private openLines: Line[] | null = null
   private saidTokens: Token[][] | null = null
 
-  constructor({ answers, theirs, told, said, to }: Omit<LetterOutside, 'texts'>) {
+  /** Links that the company has written for whoever works for it, or that people have sent in this case. */
+  private readonly links: { now: number; fine: Given; answers: readonly Json[]; running: Given | null } | null
+
+  constructor({ answers, theirs, told, said, to, now }: Omit<LetterOutside, 'texts'>) {
     const { kept, hidden, open } = lookInto(answers, told, theirs)
     const reader = to ?? 'customer'
     this.found = { kept: reader === 'supplier' ? [] : kept, hidden: hidden.filter(({ keptFrom }) => keptFrom === null || keptFrom === reader), open }
     this.said = said
+    this.links = now === undefined ? null : { now, fine: new Given([...told, ...said]), answers, running: null }
   }
 
-  /** Nothing is for colleagues, so nobody has to look at a text. */
+  /** Nothing that was read is for colleagues, so only links are left to look at. */
   get isEmpty(): boolean {
     return this.found.kept.length + this.found.hidden.length === 0
   }
 
   /** What stands in a letter and is for colleagues, and where the customer may see nothing of it. */
   in(texts: LetterOutside['texts']): ForColleagues[] {
-    if (this.isEmpty) return []
     const all = new Map<string, ForColleagues>()
+    for (const { path, text } of texts) for (const { written, where, why, asks } of this.linksIn(text)) if (all.size < MOST_TOLD) all.set(`${path} ${written}`, { path, written, from: 'link', where, why, asks })
+    if (this.isEmpty) return [...all.values()]
     for (const { path, text } of texts) {
       for (const { start, end } of sentencesOf(text)) {
         for (const one of this.inLine(lineOf(text.slice(start, end)))) if (!all.has(`${path} ${one.written}`)) all.set(`${path} ${one.written}`, { path, ...one })
@@ -360,6 +385,19 @@ export class KeptForColleagues {
       }
     }
     return [...all.values()]
+  }
+
+  /** The links that whoever gets the text cannot open. What the company has written itself, and what they have sent, is no mistake of a model. */
+  linksIn(text: string): Array<Stretch & Pick<ForColleagues, 'written' | 'where' | 'asks'> & { why: string }> {
+    const { links } = this
+    if (links === null || !MAY_BE_LINK.test(text)) return []
+    return closedLinksIn(text, links.now).flatMap((one) => {
+      const { start, end, written, isSure } = one
+      const isThere = (given: Given): boolean => given.holds({ kind: 'link', written }).isThere
+      // "open http://192.168.1.1 to set up your router" stands on the help page that it has read
+      if (isThere(links.fine) || (one.why === 'network' && !isSure && isThere((links.running ??= new Given(links.answers.flatMap((answer) => runningIn(answer))))))) return []
+      return [{ start, end, written: cut(written, MOST_WRITTEN), where: one.why === 'system' ? one.where : null, why: whyClosed(one), asks: isSure }]
+    })
   }
 
   private *inLine(line: Line): Generator<Omit<ForColleagues, 'path'>> {
