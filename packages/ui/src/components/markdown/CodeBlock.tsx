@@ -208,7 +208,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
   // well so a code block never widens the page (spec §7.4 code blocks)
   return (
     <div ref={rootRef} className={cn('relative overflow-hidden rounded-md border border-subtle bg-sunken', className)}>
-      <div className="flex h-8 items-center gap-2 border-b border-subtle pl-3 pr-1 text-label-sm text-tertiary">
+      <div className="flex h-8 items-center gap-2 border-b border-subtle pl-3 pr-1 text-label-sm text-tertiary select-none">
         <span className="min-w-0 truncate font-mono text-secondary">
           {resolvedLang !== 'text' ? resolvedLang : 'plain text'}
         </span>

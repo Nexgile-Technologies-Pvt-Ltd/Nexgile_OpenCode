@@ -6,9 +6,9 @@ export const COPIED_FEEDBACK_MS = 2000
 /**
  * Clipboard copy with "copied" feedback that resets after COPIED_FEEDBACK_MS. Copying again
  * restarts the timer; unmounting clears it. A failed write (no clipboard permission, insecure
- * origin) logs and shows no tick.
+ * origin) logs and shows no tick. `copy` takes the words, or what puts more than words there (`copyAnswer`).
  */
-export function useCopyToClipboard(): { copied: boolean; copy: (text: string) => Promise<void> } {
+export function useCopyToClipboard(): { copied: boolean; copy: (what: string | (() => Promise<void>)) => Promise<void> } {
   const [copied, setCopied] = useState(false)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -16,9 +16,9 @@ export function useCopyToClipboard(): { copied: boolean; copy: (text: string) =>
     if (resetTimer.current) clearTimeout(resetTimer.current)
   }, [])
 
-  const copy = useCallback(async (text: string) => {
+  const copy = useCallback(async (what: string | (() => Promise<void>)) => {
     try {
-      await navigator.clipboard.writeText(text)
+      await (typeof what === 'string' ? navigator.clipboard.writeText(what) : what())
     } catch (err) {
       console.error('Failed to copy:', err)
       return

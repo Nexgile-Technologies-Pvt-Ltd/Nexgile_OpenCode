@@ -34,6 +34,7 @@ import { describeFileLinkClick, resolveMarkdownLinkTarget, type FileOpenHandler 
 import remarkCjkFriendly from './remarkCjkFriendly'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
 import remarkHeadingIds from './remarkHeadingIds'
+import type { AsTyped } from './remarkAsTyped'
 import remarkLineBreaks from './remarkLineBreaks'
 import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
@@ -144,6 +145,8 @@ export interface MarkdownProps {
   rawHtml?: boolean
   /** A single new line is shown as one, as chats do (`remarkLineBreaks`); a document joins the lines of a paragraph. */
   lineBreaks?: boolean
+  /** For a person's own message (`AS_TYPED`): signs and spaces that they did not mean as Markdown stay. Given, and not known here: most pages show none. */
+  asTyped?: AsTyped
 }
 
 /** Context for collapsible sections */
@@ -171,6 +174,11 @@ function hastText(node: unknown): string {
   const n = node as { type?: string; value?: unknown; children?: unknown[] }
   if (n.type === 'text' && typeof n.value === 'string') return n.value
   return Array.isArray(n.children) ? n.children.map(hastText).join('') : ''
+}
+
+/** The side that a table's text gives a column (`---:` for numbers); where it gives none, or the first side, the one where a line begins. */
+function columnSide(style: React.CSSProperties | undefined): React.CSSProperties | undefined {
+  return style?.textAlign === 'right' ? { textAlign: 'end' } : style?.textAlign === 'center' ? { textAlign: 'center' } : undefined
 }
 
 /**
@@ -503,11 +511,11 @@ function createComponents(
         </WideTable>
       ),
       thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
-      th: ({ children, dir }) => (
-        <th dir={dir} className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
+      th: ({ children, dir, style }) => (
+        <th dir={dir} style={columnSide(style)} className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
       ),
-      td: ({ children, dir }) => (
-        <td dir={dir} className="py-2 px-3 align-top border-b border-subtle">{children}</td>
+      td: ({ children, dir, style }) => (
+        <td dir={dir} style={columnSide(style)} className="py-2 px-3 align-top border-b border-subtle">{children}</td>
       ),
       // Headings - 16/24 (spec §7.4), differentiated by weight and spacing
       h1: ({ children, id, dir }) => <h1 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
@@ -648,11 +656,11 @@ function createComponents(
     ),
     thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),
     tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,
-    th: ({ children, dir }) => (
-      <th dir={dir} className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
+    th: ({ children, dir, style }) => (
+      <th dir={dir} style={columnSide(style)} className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
     ),
-    td: ({ children, dir }) => (
-      <td dir={dir} className="py-3 px-4 align-top text-label-lg">{children}</td>
+    td: ({ children, dir, style }) => (
+      <td dir={dir} style={columnSide(style)} className="py-3 px-4 align-top text-label-lg">{children}</td>
     ),
     tr: ({ children }) => (
       <tr className="transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant">{children}</tr>
@@ -720,6 +728,7 @@ export function Markdown({
   showMermaidErrors = false,
   rawHtml = true,
   lineBreaks = false,
+  asTyped,
 }: MarkdownProps) {
   const links = useMarkdownLinks()
   const onUrlClick = explicitUrlClick ?? links.onUrlClick
@@ -761,13 +770,13 @@ export function Markdown({
         MARKDOWN_MATH_OPTIONS
       ]
       // Chinese, Japanese and Korean put no space around bold words: without the plugin `**注意：**每人` keeps its stars
-      const plugins: PluggableList = [remarkGfm, remarkCjkFriendly, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags, remarkHiddenSigns]
+      const plugins: PluggableList = [remarkGfm, remarkCjkFriendly, ...(asTyped ? [asTyped.remark] : []), remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags, remarkHiddenSigns]
       if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
       if (collapsible) plugins.push(remarkCollapsibleSections)
       if (lineBreaks) plugins.push(remarkLineBreaks)
       return plugins
     },
-    [collapsible, headingIdPrefix, lineBreaks]
+    [asTyped, collapsible, headingIdPrefix, lineBreaks]
   )
 
   // While an answer streams, what the previous render showed (rehypeStreamFade fades the rest in)
@@ -782,6 +791,7 @@ export function Markdown({
     ...(rawHtml ? [rehypeRaw, [rehypeRawHtmlPolicy, { headingIdPrefix }] as PluggableList[number]] : []),
     rehypeKatex,
     ...(runsFromRight ? [rehypeDirection] : []),
+    ...(asTyped ? [asTyped.rehype] : []),
     ...(streamFadeRef.current ? [[rehypeStreamFade, { state: streamFadeRef.current }] as PluggableList[number]] : []),
   ]
 
@@ -819,7 +829,8 @@ export const MemoizedMarkdown = React.memo(
         prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
         prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
         prevProps.rawHtml === nextProps.rawHtml &&
-        prevProps.lineBreaks === nextProps.lineBreaks
+        prevProps.lineBreaks === nextProps.lineBreaks &&
+        prevProps.asTyped === nextProps.asTyped
       )
     }
     // Otherwise compare content and mode
@@ -830,7 +841,8 @@ export const MemoizedMarkdown = React.memo(
       prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
       prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
       prevProps.rawHtml === nextProps.rawHtml &&
-      prevProps.lineBreaks === nextProps.lineBreaks
+      prevProps.lineBreaks === nextProps.lineBreaks &&
+      prevProps.asTyped === nextProps.asTyped
     )
   }
 )

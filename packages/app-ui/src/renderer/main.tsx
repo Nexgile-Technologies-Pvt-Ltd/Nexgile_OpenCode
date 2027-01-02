@@ -3,6 +3,7 @@
 // by mountApp, so it stays in the startup bundle (bun run perf:bundle measures it) and mountApp's
 // import('./AppRoot') resolves to the module already loaded.
 import './AppRoot'
+import { installCopiedPart } from '@nexgile/ui/copied-part'
 import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { setMediumWeight } from '@nexgile/ui/medium-weight'
@@ -23,6 +24,8 @@ setMediumWeight()
 installTakeBack()
 // A button that the words about a wrong field push away while it is held is pressed all the same
 installPressThatMoved()
+// What somebody marks and copies arrives in a mail without the colours of the app
+installCopiedPart()
 // What the window had said, such as an error, is not read out again each time a dialog or a menu closes
 silenceBehind()
 void mountApp(createDesktopHost(), document.getElementById('root')!)

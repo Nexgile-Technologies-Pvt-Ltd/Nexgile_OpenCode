@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, Copy } from 'lucide-react'
 import { ChatReplyContext, MarkdownLinkScope, ReplyButton, SelectionReply, Tooltip, TooltipContent, TooltipTrigger, useMarkdownDirectory, usePlatform, type FileOpenHandler } from '@nexgile/ui'
 import { personGave } from '@nexgile/shared/reactions'
+import { copyAnswer } from '@nexgile/ui/copy-answer'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { Markdown } from '@/components/markdown'
@@ -46,6 +47,7 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
   // A file it names is often in the worktree of the thread it speaks of, not in the project's folder
   const folder = useMarkdownDirectory()
   const { onOpenFile } = usePlatform()
+  const said = React.useRef<HTMLLIElement>(null)
   const latestThreads = React.useRef(threads)
   latestThreads.current = threads
   const openFile = React.useMemo<FileOpenHandler | undefined>(() => onOpenFile && ((path, click) => openCoordinatorFile({
@@ -64,11 +66,11 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
   }, [copied])
 
   const copy = () => {
-    navigator.clipboard.writeText(entry.text).then(() => setCopied(true)).catch(() => {})
+    copyAnswer(entry.text, said.current).then(() => setCopied(true)).catch(() => {})
   }
 
   return (
-    <li className="group/answer flex flex-col gap-1.5 px-1 py-1 text-label" data-chat-kind="coordinator" data-entry-id={entry.id} data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
+    <li ref={said} className="group/answer flex flex-col gap-1.5 px-1 py-1 text-label" data-chat-kind="coordinator" data-entry-id={entry.id} data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
       {entry.aboutGoal && <GoalReportHead about={entry.aboutGoal} />}
       {canReply ? <SelectionReply onReply={replyWith}>{words}</SelectionReply> : words}
       {!!entry.aboutGoal?.leftOut?.length && <GoalReportLeftOut leftOut={entry.aboutGoal.leftOut} />}

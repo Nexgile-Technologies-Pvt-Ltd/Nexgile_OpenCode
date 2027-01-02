@@ -75305,6 +75305,7 @@
   "supervised.stop": "Stop",
   "table.access": "Access",
   "table.comment": "Comment",
+  "table.copy": "Copy for a spreadsheet or a mail",
   "table.copyAsCsv": "Copy as CSV",
   "table.copyAsMarkdown": "Copy as Markdown",
   "table.downloadAsXlsx": "Download as XLSX",
