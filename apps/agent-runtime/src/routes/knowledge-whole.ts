@@ -4,7 +4,7 @@
  */
 import { MOST_QUESTIONS } from '@nexgile/agent-runtime/knowledge-bases'
 import { z } from 'zod'
-import { download } from '../http/downloads.ts'
+import { downloadAhead } from '../http/downloads.ts'
 import { route } from '../http/routes.ts'
 import { savedAs } from '../inbox/given-file.ts'
 import { questionTable } from '../knowledge/question-table.ts'
@@ -67,7 +67,7 @@ export const wholeBaseRoutes = [
         return { table: questionTable(known.questions, 'en'), count: known.questions.length }
       }
       const saved = await asked(ctx.runtime.wholeBases.save(...at(ctx), { version, after, to, questions }))
-      return new Response(download(saved.bytes), { headers: { ...savedAs(`${ctx.params.base}-${saved.version}.zip`), 'content-type': 'application/zip' } })
+      return new Response(await downloadAhead(saved.bytes), { headers: { ...savedAs(`${ctx.params.base}-${saved.version}.zip`), 'content-type': 'application/zip' } })
     },
   }),
 ]
