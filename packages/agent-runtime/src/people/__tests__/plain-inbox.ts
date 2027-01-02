@@ -257,6 +257,8 @@ export class PlainInbox {
     for (const thing of [...this.things]) this.look(thing)
     for (const thing of this.things) this.tellRun(thing)
     for (const thing of this.things) this.tellWhoCan(thing)
+    // what somebody was told is kept for 30 days, and while it waits
+    this.notices = this.notices.filter(({ about, endedAt }) => endedAt === null || endedAt >= this.now - 30 * 24 * HOUR || this.thing(about).state === 'open')
   }
 
   // ---- what runs and people do. Each gives what they hear

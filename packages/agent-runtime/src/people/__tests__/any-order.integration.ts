@@ -302,7 +302,9 @@ class Story {
     const { random } = this
     const some = random.below(100)
     if (some < 14) {
-      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR])
+      // over a weekend, and over the time of a stand-in with four days of work
+      const long = this.clocks.length > 0 ? [66 * HOUR, 130 * HOUR] : []
+      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR, ...long])
       this.told.push(`${step}. ${ms / MINUTE} minutes go by`)
       w.clock.forward(ms)
       this.plain.now = this.now
