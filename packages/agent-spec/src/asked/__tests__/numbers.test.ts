@@ -233,6 +233,12 @@ describe('only the rows to which others belong', () => {
     const [{ choice: { tables: [first] } }] = asked(`SELECT turnover FROM customer c WHERE EXISTS (${LATE})`, over).across.asked[0]!.wanted.chosen as [ChosenRows]
     expect(first!.on!.keys).toEqual({ own: { fields: ['client_ref'], rule: {} }, other: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } })
   })
+  test('the way to them still says over which link it goes and what may be missing there, so their partners are counted as those of any other rows', () => {
+    const { chosen: written, across } = asked(`SELECT turnover FROM customer c WHERE EXISTS (${LATE})`)
+    const { finds, link, missing } = across.asked[0]!.wanted.chosen![0]!.choice.tables[0]!.on!
+    expect({ finds, link, missing }).toEqual({ finds: 'other', link: 'letter-customer', missing: undefined })
+    expect({ finds, link, missing }).toEqual((({ finds, link, missing }) => ({ finds, link, missing }))(written![0]!.tables[0]!.on!))
+  })
   test('behind one number alone, and each of them is asked once', () => {
     const query = `SELECT region, 100 * turnover FILTER (WHERE EXISTS (${LATE})) / turnover AS share FROM customer c GROUP BY region ORDER BY share DESC`
     expect(chosen(query).map(({ id, chosen: all }) => [id, all.length])).toEqual([['turnover', 1], ['turnover', 0]])

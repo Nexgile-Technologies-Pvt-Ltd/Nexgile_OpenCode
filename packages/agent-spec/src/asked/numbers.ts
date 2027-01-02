@@ -361,7 +361,7 @@ class Numbers {
     if (before) return before
     const asked = this.choices.chosen(part)
     const [first, ...others] = asked.tables as [CheckedTable, ...CheckedTable[]]
-    const { pairs, only, keys } = first.on!
+    const { pairs, only, keys, ...partner } = first.on!
     const { used, name } = this.columnAt(pairs[0]![1])
     const { object } = placeOf(used.table, name)
     const fieldOf = (own: string): string => placeOf(used.table, own).field
@@ -374,7 +374,7 @@ class Numbers {
       choice: {
         ...asked, tables: [{
           ...first, on: {
-            only: only && mapColumns(only, ([path]) => [ofOutside(path!)]), pairs: pairs.map(([own, other]) => [own, ofOutside(other)] as const),
+            ...partner, only: only && mapColumns(only, ([path]) => [ofOutside(path!)]), pairs: pairs.map(([own, other]) => [own, ofOutside(other)] as const),
             ...(keys && { keys: { own: keys.own, other: { fields: keys.other.fields.map(fieldOf), rule: renamed(keys.other.rule, keys.other.fields, keys.other.fields.map(fieldOf)) } } }),
           },
         }, ...others].map((table) => (inner.get(table.as)!.thing ? { ...table, id: idOfThing(table.id) } : table)),

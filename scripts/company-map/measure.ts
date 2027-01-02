@@ -72,10 +72,10 @@ function shownOf({ answer, out }: Came, should: Expected): string {
 /** The ERP has each name in German and in English, and whoever asks in another language than English may get either: the lines are the same. */
 function withEnglishNames(out: Came['out'], names: ReadonlyMap<string, string>): Came['out'] {
   const points = 'card' in out ? out.card?.points : null
-  return points ? { ...out, card: { ...(out as { card: NonNullable<Extract<Came['out'], { card: unknown }>['card']> }).card, points: { ...points, labels: points.labels.map((label) => names.get(label) ?? label) } } } as Came['out'] : out
+  return points ? { ...out, card: { ...(out as { card: NonNullable<Extract<Came['out'], { card: unknown }>['card']> }).card, points: { ...points, labels: points.labels.map((label) => names.get(label) ?? names.get(label.toLowerCase()) ?? label) } } } as Came['out'] : out
 }
 /** What the comment "10 Web, 20 Laden, 30 Telefon" becomes in an English draft, and what the list of the right answers calls it. */
-const CHANNELS = [['Web', 'web'], ['Online', 'web'], ['Shop', 'shop'], ['Store', 'shop'], ['Phone', 'phone'], ['Telephone', 'phone']] as const
+const CHANNELS = [['online', 'web'], ['store', 'shop'], ['telephone', 'phone']] as const
 /** What the agent wrote itself, for whoever looks whether it is in the language of the question. */
 const ownWords = ({ answer }: Came, id: string): string[] => {
   const words = [answer?.card?.unit, answer?.card?.period, answer?.which?.question, ...(answer?.which?.options ?? []), ...(answer?.reasons ?? []).map(({ of }) => of)].filter(Boolean)

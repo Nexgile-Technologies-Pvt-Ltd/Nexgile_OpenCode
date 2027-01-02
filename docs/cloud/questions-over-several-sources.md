@@ -99,7 +99,8 @@ A program counts all of this, and no model has a say in it. It is the same on a 
 - **Who was chosen and has no partner.** "Claims of customers with a service contract": most customers with a contract never had a claim, so that Support does not know them says nothing. A claim is
   missing only when its customer has no partner in either of the two lists. So when more than the first border of those that were chosen have none, the claims are counted from their own side too:
   of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
-  both. That second count is asked only then.
+  both. That second count is asked only then. Whoever may see only some of these clients gets the number, with the 366 beside it and the sentence that nobody counted the clients. Only when not one
+  of more than 20 has a partner is there no number: the two lists do not find each other then. It is the same for a number of the company: "claims" for the customers with a contract.
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
 - **Inside one source nobody counts it.** An order whose customer is missing in the same database is left out in silence, as in every question to one database. To count them, a source would be asked
   once more for each of its own links, and a database that looks after its links has none.

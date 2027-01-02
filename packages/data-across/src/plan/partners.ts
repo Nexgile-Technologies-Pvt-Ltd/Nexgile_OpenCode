@@ -10,7 +10,7 @@
  *
  * "Claims of customers with a service contract": most customers never had a claim, so that the lists of two sources differ in length says nothing. A claim is missing only when its customer is one
  * with a contract and the two did not find each other, so it is missing in both lists. Where many of those that were chosen have no partner, the rows are therefore counted from their own side
- * too (`instead`), and no more can be missing than are without a partner there.
+ * too (`instead`), and no more can be missing than are without a partner there. Whoever may not see all of them hears that nobody counted.
  */
 import { type CheckedChoice, type CheckedColumn, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
@@ -149,7 +149,7 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     if (one.counts === null) continue
     const also: CheckedQuestion[] = []
     const other = look(own, true, also)
-    if (other?.counts) found.instead.push({ of: at, partners: other, also })
+    if (other?.counts || other?.notCounted === 'rights') found.instead.push({ of: at, partners: other, also })
   }
   return found
 }
