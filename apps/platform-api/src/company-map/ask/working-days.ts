@@ -5,8 +5,9 @@
 import type { Days } from '@nexgile/agent-spec/asked'
 import { timesOf } from './time-before.ts'
 
+/** "Which weekday has the most orders?" and "by weekday" are about all seven of them, and "on weekdays" is not. */
 const WORKING_DAY = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:(?:working|business|work)[\s-]?days?|weekdays?|(?:arbeits|werk)tage?[ns]?|arbeitstäglich|jours? (?:ouvrés?|ouvrables?)|werkdag(?:en)?|d[ií]as? (?:laborables?|h[áa]bil(?:es)?|[úu]teis|[úu]til)|giorn[oi] (?:lavorativ[oi]|feriali?))(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:(?:working|business|work)[\s-]?days?|weekdays|(?:arbeits|werk)tage?[ns]?|arbeitstäglich|jours? (?:ouvrés?|ouvrables?)|werkdag(?:en)?|d[ií]as? (?:laborables?|h[áa]bil(?:es)?|[úu]teis|[úu]til)|giorn[oi] (?:lavorativ[oi]|feriali?))(?![\p{L}\p{M}])`,
   '営業日|平日|稼働日|工作日|营业日|營業日|영업일|평일|근무일|कार्य ?दिवस|أيام العمل|يوم عمل',
 ].join('|'), 'iu')
 export const speaksOfWorkingDays = (text: string): boolean => WORKING_DAY.test(text)
@@ -17,12 +18,14 @@ const KNOWS_THEM = /\bweekday\s*\(|\/\s*\(?\s*\d/i
 export const takesEveryDay = (question: string, query: string, numbers: readonly string[] = []): boolean =>
   speaksOfWorkingDays(question) && !KNOWS_THEM.test(query) && ![query.replaceAll('_', ' '), ...numbers].some(speaksOfWorkingDays)
 
+/** `GROUP BY weekday(sent_on)` has all seven days. */
+const ONLY_THEM = /\bweekday\s*\([^()]*\)\s*(?:between\s+1\s+and\s+5\b|<=\s*5\b|<\s*6\b|in\s*\(\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*\)|not\s+in\s*\(\s*6\s*,\s*7\s*\)|not\s+between\s+6\s+and\s+7\b)/i
 /** The query does take Monday to Friday: it looks at the day of the week, or divides by how many there are. Somebody who divides by less has left holidays out, and nobody knows which. */
 export function takesMondayToFriday(question: string, query: string, periods: ReadonlyArray<Days>, today: string): boolean {
   if (!speaksOfWorkingDays(question)) return false
   const [time, other] = periods
   const by = /\/\s*\(?\s*(\d+(?:\.\d+)?)/.exec(query)?.[1]
-  return /\bweekday\s*\(/i.test(query) || (by !== undefined && time !== undefined && other === undefined && Number(by) === workingDaysIn(time, today))
+  return ONLY_THEM.test(query) || (by !== undefined && time !== undefined && other === undefined && Number(by) === workingDaysIn(time, today))
 }
 
 /** How many days from Monday to Friday there are, up to today at the latest. */
