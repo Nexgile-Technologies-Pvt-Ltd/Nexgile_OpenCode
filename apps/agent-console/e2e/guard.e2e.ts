@@ -62,6 +62,11 @@ test('from an empty area to a policy that a program asks with, a second version,
   await main(page).getByRole('button', { name: 'Keep the policy' }).press('Enter')
   await expect(main(page).getByLabel('Value', { exact: true })).toBeFocused()
   await page.keyboard.type('amount')
+  // a thousand for one person, and one for another: nothing is saved before somebody has said which
+  await main(page).getByLabel('This number').fill('1.000')
+  await main(page).getByRole('button', { name: 'Keep the policy' }).press('Enter')
+  await expect(main(page).getByLabel('This number')).toBeFocused()
+  await expect(main(page).getByLabel('This number')).toHaveAccessibleDescription(/This can be read in two ways\./)
   await main(page).getByLabel('This number').fill('1000')
   await main(page).getByLabel('Sentence for the person').fill('More than 1,000 EUR.')
   await expectAccessible(page)

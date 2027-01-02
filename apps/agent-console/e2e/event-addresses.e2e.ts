@@ -544,7 +544,7 @@ test('what does not fit is said at its field, two people at once hear of each ot
   await expectAccessible(page)
   await its.getByRole('textbox', { name: 'Take only the event' }).fill('order.*, refund.made')
   await its.getByRole('textbox', { name: 'Events in a minute' }).fill('60')
-  await its.getByRole('textbox', { name: 'Largest message, in kilobytes' }).fill('64')
+  await its.getByRole('textbox', { name: 'Largest message, in kilobytes' }).fill('1.000')
 
   // somebody else was faster
   expect((await api('PUT', 'settings/eventAddresses.orders_returns__keyhole0', { value: { ...GITHUB, title: name, take: ['order.paid'] }, replaces: await numberOf(api, id), reason: 'Only what is <b>paid</b>' })).status).toBe(200)
@@ -558,7 +558,7 @@ test('what does not fit is said at its field, two people at once hear of each ot
   await expectAccessible(page)
   await dialog(page).getByRole('button', { name: 'Keep it' }).click()
   await hears(page, 'Kept. It holds from now on.')
-  expect((await api('GET', `event-addresses/${id}`)).body.setting.value).toMatchObject({ title: name, take: ['order.*', 'refund.made'], most: { kilobytes: 64, perMinute: 60 }, input: { order: { from: 'body.number' } } })
+  expect((await api('GET', `event-addresses/${id}`)).body.setting.value).toMatchObject({ title: name, take: ['order.*', 'refund.made'], most: { kilobytes: 1000, perMinute: 60 }, input: { order: { from: 'body.number' } } })
 
   // what nobody has kept is there after another page
   await its.getByRole('textbox', { name: 'Title' }).fill('The other shop')

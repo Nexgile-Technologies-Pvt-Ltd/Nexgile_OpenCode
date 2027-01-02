@@ -3,6 +3,7 @@
  * rules once more: here stands only what helps to fill in the form. `scripts/__tests__/model-provider-page.test.ts` holds the two beside each other.
  */
 import { isMaker, makerOf, type MakerId } from '@nexgile/agent-spec/model-makers'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 export const PROVIDERS = ['azure-openai', 'google-vertex', 'amazon-bedrock', 'anthropic', 'openai-compatible', 'google-gemini'] as const
 export type Provider = (typeof PROVIDERS)[number]
@@ -117,7 +118,7 @@ export function valueOf(draft: Draft): Values {
   const said = (...names: FieldName[]): Values => Object.fromEntries(names.flatMap((name) => (text(name) === '' ? [] : [[name, text(name)]])))
   const secretOf = (part: PartName): unknown => (draft.named?.[part] === undefined ? STORED : { named: draft.named[part] })
   const stored = Object.fromEntries(partsOf(draft).map((part) => [part, secretOf(part)]))
-  const numbers = (['firstAnswerWithin', 'nextPieceWithin'] as const).flatMap((name) => (text(name) === '' || text(name) === '120' ? [] : [[name, Number(text(name))]]))
+  const numbers = (['firstAnswerWithin', 'nextPieceWithin'] as const).flatMap((name) => (text(name) === '' || text(name) === '120' ? [] : [[name, wholeNumberOf(text(name))]]))
   const labels = labelsIn(text('labels'))
   const access = kind === 'azure-openai' ? (way === 'machine' ? (text('identity') === '' ? 'machine' : { identity: text('identity') }) : { ...said('tenant', 'clientId'), ...stored }) : way === 'machine' ? 'machine' : stored
   const signIn = kind === 'openai-compatible' || kind === 'google-gemini' || kind === 'anthropic' || (kind === 'azure-openai' && way === 'key') ? { key: way === 'none' ? 'none' : secretOf('key') } : { access }
@@ -203,7 +204,10 @@ function problemOf(name: FieldName, text: string): Problem | null {
     if (!url || !/^https?:$/.test(url.protocol) || /[?#]/.test(text) || url.username !== '' || url.password !== '') return 'address'
     return null
   }
-  if (name === 'firstAnswerWithin' || name === 'nextPieceWithin') return /^\d{1,4}$/.test(text) && Number(text) >= 1 && Number(text) <= 3600 ? null : 'seconds'
+  if (name === 'firstAnswerWithin' || name === 'nextPieceWithin') {
+    const seconds = wholeNumberOf(text) ?? 0
+    return seconds >= 1 && seconds <= 3600 ? null : 'seconds'
+  }
   if (name !== 'labels') return null
   const labels = labelsIn(text)
   return labels.length <= 20 && new Set(labels).size === labels.length && labels.every((label) => NAME.test(label)) ? null : 'labels'

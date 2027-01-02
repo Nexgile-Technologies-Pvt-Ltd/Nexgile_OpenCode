@@ -9669,7 +9669,7 @@
   "guard.form.than.addresses": "These servers",
   "guard.form.than.addresses.hint": "“acme.example”, “*.acme.example” for all below it, or “inside” for every place inside of a network. One in each line.",
   "guard.form.than.amount": "This number",
-  "guard.form.than.amount.hint": "With a point: 1000 or 0.5",
+  "guard.form.than.amount.hint": "Such as 1000 or 0.5",
   "guard.form.than.missing": "Write at least one.",
   "guard.form.than.number": "Write a number, such as 1000 or 0.5.",
   "guard.form.than.words": "These texts",

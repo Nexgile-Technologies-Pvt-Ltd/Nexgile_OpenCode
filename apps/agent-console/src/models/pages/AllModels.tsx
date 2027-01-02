@@ -13,9 +13,10 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import {
-  agentKey, amountIn, type Asked, askedIn, CAN, CATALOGUE, foundIn, kindOf, KINDS, MOST_COMPARED, type Catalogue as Known, type ModelOfCatalogue, NOTHING_ASKED, pickedIn, placeOf, queryOf, readsIn, SORTS, whyNot,
+  agentKey, type Asked, askedIn, CAN, CATALOGUE, foundIn, kindOf, KINDS, MOST_COMPARED, type Catalogue as Known, type ModelOfCatalogue, NOTHING_ASKED, pickedIn, placeOf, queryOf, readsIn, SORTS, whyNot,
 } from '../catalogue.ts'
 import { labelsIn } from '../catalogue-words.ts'
+import { amountIn } from '../price.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
 import { Marks, ModelName, Prices, Quiet, Reads, TestsOfModel, whereIs } from './CatalogueRows.tsx'
 import { NewFacts } from './FactsDialogs.tsx'

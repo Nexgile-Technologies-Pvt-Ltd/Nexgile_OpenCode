@@ -313,7 +313,7 @@ function ForGuard({ area, draft: { guard }, change, errorOf }: Omit<PartProps, '
         )}
       </Choices>
       <Field field="perMinute" label={t('keys.guard.perMinute')} hint={t('keys.guard.perMinute.more')} error={errorOf('perMinute')}>
-        {(shared) => <input {...shared} inputMode="numeric" maxLength={6} autoComplete="off" value={perMinute} onChange={(event) => change({ guard: { ...guard, perMinute: event.target.value } })} />}
+        {(shared) => <input {...shared} inputMode="numeric" maxLength={7} autoComplete="off" value={perMinute} onChange={(event) => change({ guard: { ...guard, perMinute: event.target.value } })} />}
       </Field>
     </>
   )

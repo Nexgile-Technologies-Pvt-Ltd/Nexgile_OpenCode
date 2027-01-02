@@ -7,13 +7,12 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { Asking, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { type Connection, type Draft, keyOf, MOST_MODELS, moved, type OneModel, REASONS, type StepInReason, withModel, withoutModel } from '../draft.ts'
 import { dayIn, momentIn } from '../../ui/time.ts'
+import { pricesIn, type WrongPrices, writtenPrices } from '../price.ts'
+import { OF_PRICES } from '../price-words.ts'
 import type { Line } from '../standing.ts'
 import { tokensIn } from '../tokens.ts'
 import { amountsOf, numberIn, whereOf } from '../words.ts'
 
-/** As the settings take it: `3`, `2.50`. */
-const PRICE = /^\d{1,9}(?:\.\d{1,9})?$/
-const asPrice = (text: string): string => text.trim().replace(',', '.')
 /** No question of an agent is shorter: whoever writes `200` means 200,000. */
 const LEAST_READ = 1_000
 const INPUT = 'min-h-9 w-full min-w-0 rounded-lg border border-control bg-paper px-3 py-1.5 text-label-sm pointer-coarse:min-h-11'
@@ -30,21 +29,21 @@ interface Written {
 }
 /** `list`: as the list that comes with the Runtime says. */
 type Sees = 'list' | 'yes' | 'no'
-type Wrong = Partial<Record<'connection' | 'model' | 'when' | 'price' | 'limits', string>>
+type Wrong = Partial<Record<'connection' | 'model' | 'when' | 'limits', string>> & { price?: WrongPrices }
 
-function useWritten(first: Written) {
+/** `saved`: the prices that the model has. */
+function useWritten(first: Written, saved?: OneModel['prices']) {
   const { t } = useTexts()
   const [written, setWritten] = useState(first)
   const wrongOf = (): Wrong => {
-    const [input, output] = [asPrice(written.input), asPrice(written.output)]
-    const hasPrice = input !== '' || output !== ''
+    const prices = pricesIn(written)
     return {
       ...(written.when.length === 0 && { when: t('models.when.missing') }),
-      ...(hasPrice && !(PRICE.test(input) && PRICE.test(output)) && { price: t('models.price.wrong') }),
+      ...('wrong' in prices && { price: prices.wrong }),
       ...((Number.isNaN(tokensIn(written.reads, LEAST_READ)) || Number.isNaN(tokensIn(written.writes))) && { limits: t('models.limits.wrong') }),
     }
   }
-  const pricesOf = (): OneModel['prices'] | undefined => (asPrice(written.input) === '' ? undefined : { input: asPrice(written.input), output: asPrice(written.output) })
+  const pricesOf = (): OneModel['prices'] | undefined => { const read = pricesIn(written, saved); return ('prices' in read && read.prices) || undefined }
   const knownAsOf = (): string | undefined => written.knownAs.trim() || undefined
   const seesOf = (): Pick<OneModel, 'sees'> => (written.sees === 'list' ? {} : { sees: written.sees === 'yes' })
   const limitsOf = (): Pick<OneModel, 'contextTokens' | 'maxOutputTokens'> => {
@@ -84,12 +83,12 @@ function Price({ written, change, wrong, listed, saved, connection }: PartProps 
   const texts = useTexts()
   const { t, language } = texts
   return (
-      <Choices field="price" label={t('models.price.label')} hint={listed ? t('models.price.listed', { ...amountsOf(texts, listed), day: dayIn(language, listed.day) }) : t('models.price.hint')} error={wrong.price ?? null}>
+      <Choices field="price" label={t('models.price.label')} hint={listed ? t('models.price.listed', { ...amountsOf(texts, listed), day: dayIn(language, listed.day) }) : t('models.price.hint')} error={wrong.price ? t(OF_PRICES[wrong.price.why]) : null}>
         <div className="flex flex-wrap gap-3">
           {(['input', 'output'] as const).map((name) => (
             <label key={name} className="min-w-0 flex-1 basis-32 text-label">
               <span className="mb-1 block text-secondary">{t(`models.price.${name}`)}</span>
-              <input value={written[name]} inputMode="decimal" autoComplete="off" maxLength={20} aria-invalid={wrong.price !== undefined} onChange={(event) => change({ [name]: event.target.value })} className={INPUT} />
+              <input value={written[name]} inputMode="decimal" autoComplete="off" maxLength={20} aria-invalid={wrong.price?.at.includes(name) ?? false} onChange={(event) => change({ [name]: event.target.value })} className={INPUT} />
             </label>
           ))}
         </div>
@@ -164,15 +163,16 @@ export function EditModel({ draft, at, line: { one, known, price }, connection, 
   const { voice } = useConsole()
   const { written, change: write, wrongOf, pricesOf, limitsOf, knownAsOf, seesOf } = useWritten({
     when: one.when, knownAs: one.knownAs ?? '', sees: one.sees === undefined ? 'list' : one.sees ? 'yes' : 'no',
-    input: one.prices?.input ?? '', output: one.prices?.output ?? '', reads: String(one.contextTokens ?? ''), writes: String(one.maxOutputTokens ?? ''),
-  })
+    ...writtenPrices(one.prices), reads: String(one.contextTokens ?? ''), writes: String(one.maxOutputTokens ?? ''),
+  }, one.prices)
   const [place, setPlace] = useState(at)
   const [wrong, setWrong] = useState<Wrong>({})
   const goesTo = useRef<number | null>(null)
   const count = draft.models.length
   // the list was asked for the name that is saved
   const ofList = written.knownAs.trim() === (known?.knownAs ?? '') ? known : null
-  const changed = price?.from === 'settings' && written.input === price.input && written.output === price.output ? price.changed : null
+  const ofPrice = writtenPrices(price)
+  const changed = price?.from === 'settings' && written.input === ofPrice.input && written.output === ofPrice.output ? price.changed : null
   const savedBy = changed && t('models.price.savedBy', { who: visible(changed.by.name ?? t('shell.somebody')), at: momentIn(language, Date.parse(changed.at), timeZone) })
   const done = (): void => {
     const { prices: before, knownAs: _, sees: _before, contextTokens: _reads, maxOutputTokens: _writes, ...rest } = one

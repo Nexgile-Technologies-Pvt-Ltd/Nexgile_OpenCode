@@ -5,6 +5,7 @@ import { type FormChoices, usualOf } from '../choices/chosen.ts'
 import { fieldOfChoice, lostNames } from '../choices/later.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 export type OneAddress = Answer<'event_addresses.get'>
 export type Address = OneAddress['address']
@@ -175,8 +176,8 @@ export function read(draft: AddressDraft, input: ObjectData, isOwn: boolean, cho
   if (draft.isOnly && event === '' && BY_HAND.includes(draft.form)) problems.set('event', 'addresses.form.event.missing')
   const number = (place: 'most.kilobytes' | 'most.perMinute' | 'keepDays', text: string, least: number): number | undefined => {
     if (text.trim() === '') return undefined
-    const value = Number(text.trim())
-    if (Number.isInteger(value) && value >= least) return value
+    const value = wholeNumberOf(text)
+    if (value !== null && value >= least) return value
     problems.set(place, 'addresses.form.number.wrong')
     return undefined
   }
