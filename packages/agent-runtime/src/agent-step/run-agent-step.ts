@@ -105,6 +105,9 @@ const READS_AT_ONCE = 8
 const MOST_CIRCLES = 3
 /** So often an agent hears of one action that its values are out of several papers. */
 const MOST_OF_PAPERS = 3
+/** What stands at these places of an input, such as `/lines/1/account`. */
+const valuesAt = (input: JsonObject, paths: readonly string[]): string =>
+  JSON.stringify(paths.map((path) => path.split('/').slice(1).reduce<Json | undefined>((value, name) => (typeof value === 'object' && value !== null ? (value as JsonObject)[name] : undefined), input) ?? null))
 /** A model can write anything as the name of a tool. The record, which is not encrypted there, keeps only what can be a name. */
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 /** What a model may write about one source, also when the answers of the agent are short. */
@@ -302,7 +305,7 @@ class AgentStep {
   private readonly otherWays = new Set<string>()
   private readonly toldUnfinished = new UnfinishedTold()
   /** By the action: the inputs of which it was told that they are out of several papers of one scan. The same again, or a fourth one, is for a person. */
-  private readonly heardOfPapers = new Map<string, Set<string>>()
+  private readonly heardOfPapers = new Map<string, Array<{ paths: string[]; values: string }>>()
   /** Its files in which several papers lie one behind the other. */
   private readonly piles = new Set<string>()
   /** The actions of which it has heard that their text is in another language than the one of whoever gets it. */
@@ -1260,7 +1263,7 @@ class AgentStep {
     const { agent, workflowId, until, reader, ends } = this.request
     const request = this.requestOf(tool, requestKey, input, observationIds, { ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }) })
     const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request })
-    if (tool.kind === 'action' && outcome.kind === 'told') this.hearsOdd(tool.id, input, outcome.text.startsWith('Refused (mixed_papers)') ? { ...outcome, ofPapers: true } : outcome)
+    if (tool.kind === 'action' && outcome.kind === 'told') this.hearsOdd(tool.id, input, outcome)
     return outcome
   }
 
@@ -1269,15 +1272,16 @@ class AgentStep {
     const isAction = tool.kind === 'action'
     const unread = isAction ? this.addresses.unreadIn(input) : []
     const insists = isAction && this.addresses.hasHeard(tool.id, input)
-    const heard = this.heardOfPapers.get(tool.id)
-    const hearsPapers = isAction && (heard === undefined || (heard.size < MOST_OF_PAPERS && !heard.has(JSON.stringify(input))))
+    // the same values in another letter are the same mistake, and it has heard of it
+    const heard = this.heardOfPapers.get(tool.id) ?? []
+    const hearsPapers = isAction && heard.length < MOST_OF_PAPERS && !heard.some(({ paths, values }) => valuesAt(input, paths) === values)
     return { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...more, ...(hearsPapers && { hearsPapers }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }), ...(isAction && this.heardLanguage.has(tool.id) && { keepsLanguage: true as const }) }
   }
 
   /** What the gateway cannot read in the record: that this agent has heard of it, and stays with what it has written when it asks for the same again. */
   private hearsOdd(id: string, input: JsonObject, { ofAddresses, ofPapers, ofLanguage }: ReturnType<typeof heardOf>): void {
     if (ofAddresses) this.addresses.hears(id, input)
-    if (ofPapers) this.heardOfPapers.set(id, (this.heardOfPapers.get(id) ?? new Set<string>()).add(JSON.stringify(input)))
+    if (ofPapers) this.heardOfPapers.set(id, [...(this.heardOfPapers.get(id) ?? []), { paths: ofPapers, values: valuesAt(input, ofPapers) }])
     if (ofLanguage) this.heardLanguage.add(id)
   }
 
@@ -1292,7 +1296,7 @@ class AgentStep {
     // as a step, because the record has the refusal afterwards, and a second look would take that for heard already
     const all = (await ctx.step(`${requestKey}/odd`, async () => (await gateway.heardFirst!(request)) as unknown as Json, RECORD_OPTIONS)) as unknown as ToldFirst[]
     if (all.length === 0) return { text: '' }
-    this.hearsOdd(tool.id, input, heardOf(all.map(({ code }) => code)))
+    this.hearsOdd(tool.id, input, heardOf(all))
     return { text: besideThat(all), details: { also: alsoOf(all) } }
   }
 

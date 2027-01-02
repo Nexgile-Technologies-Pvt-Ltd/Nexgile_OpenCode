@@ -61,7 +61,7 @@ export class ValuesOfPapers implements PapersOfValues {
 /** The agent takes them from one paper itself, when it hears of it. What it asks for again all the same is for a person. */
 export function outOfSeveral(papers: OutOfPapers): Refused {
   return new Refused('mixed_papers', `Its values stand in ${wherePapers(papers)}. ` +
-    'Take them all from one of these documents. What another one says is for an action of its own. When they belong together all the same, ask for the action again with the same input: a person reads it before it is done.')
+    'Take them all from one of these documents. What another one says is for an action of its own. When they belong together all the same, ask for the action again with the same input: a person reads it before it is done.', { paths: papers.parts.flatMap(({ paths }) => paths) })
 }
 
 const countOf = ({ parts }: Pick<OutOfPapers, 'parts'>): number => parts.reduce((all, { paths }) => all + paths.length, 0)

@@ -123,11 +123,11 @@ export type ActionResult =
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
    * `pause`: with `stopped`, a pause of this tool, its connection or the area that ends by itself. Whoever has the time waits for it and asks again with the same request.
    * `until`: with `not_at_this_hour`, when it may go out: it would make a telephone ring at night (docs/agents/night-rest.md). Ask again then with the same request.
-   * `also`: the codes of what else the agent hears with this refusal. What is wrong with one action is said at once, and the record names all of it.
+   * `hears`: what the agent hears with this refusal before a person is asked, when it is that: all that is odd about the action at once, each with what the record keeps of it.
    * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
    * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; also?: string[]; said?: OthersWords }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; hears?: Array<Omit<ToldFirst, 'message'>>; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**

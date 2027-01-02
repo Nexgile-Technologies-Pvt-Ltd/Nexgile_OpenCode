@@ -92,7 +92,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { CountedMessages } from '../messages-to-one/index.ts'
 import { recipientsIn } from '../said-no/index.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
-import { allAtOnce, codesBeside, HeardFirst } from './heard-first.ts'
+import { allAtOnce, HeardFirst, hearsWith } from './heard-first.ts'
 import { outOfSeveral } from './papers.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
@@ -102,7 +102,7 @@ import { inputPutBack } from './put-back.ts'
 import { type ActionNames, heldWords } from '../night-rest/index.ts'
 import { besideRefused, checkedOnItsWay, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
-import { addressesRefused } from './recipients.ts'
+import { addressesRefused, asMeant } from './recipients.ts'
 import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -1413,11 +1413,12 @@ export class Gateway implements ActionGateway {
     if (p.undoes !== null) return { several: null, ofOthers: null, papers: null, promised: null, asksFirst: [], inLanguage: [], told: [] }
     const mayHear = request.agentId !== null && request.approvalId === undefined
     const first = new HeardFirst()
+    const meant = { value: asMeant(input.value, request.unread ?? []), shown: asMeant(input.shown, request.unread ?? []) }
     // a record that was taken out of several with one name. It can look which one is meant
     const several = await this.severalFit(p, tool, input, who)
     if (several?.asks && mayHear && !several.isHeard) first.add(new Refused(ONE_OF_SEVERAL, tellAgent(several.all), detailsOf(several.all)))
     // the account of one customer in a letter to another one
-    const ofOthers = await this.ofOthers(p, tool, input)
+    const ofOthers = await this.ofOthers(p, tool, meant)
     if (ofOthers && mayHear && !ofOthers.isHeard) first.add(new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all)))
     // values out of two papers of one scan
     const papers = run.piles?.length ? ((await this.parts.papers?.look(request.scope, run.piles, tool.input, input.value, request.observationIds)) ?? null) : null
@@ -1427,7 +1428,7 @@ export class Gateway implements ActionGateway {
     const promised = money.length > 0 ? await this.saidPromised(p, money) : null
     if (promised?.asks && mayHear && !promised.isHeard) first.add(new Refused(ONLY_PROMISED, tellPromised(promised), promisedDetails(promised)))
     const asksFirst = await first.of(this.systems.asksFirst(this.asking(p), tool, input.value).then((asks) => this.whoGets(p, input, asks)), [])
-    const inLanguage = await first.of(this.inTheirLanguage(p, tool, input), [])
+    const inLanguage = await first.of(this.inTheirLanguage(p, tool, meant), [])
     return { several, ofOthers, papers, promised, asksFirst, inLanguage, told: first.told }
   }
 
@@ -2298,8 +2299,8 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !waits && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
-    const also = codesBeside(refused.details)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(also.length > 0 && { also }), ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused instanceof NotAtThisHour && { until: refused.held.until.toISOString() }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
+    const hears = hearsWith(refused)
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(hears.length > 0 && { hears }), ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused instanceof NotAtThisHour && { until: refused.held.until.toISOString() }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
   }
 
   /** That it waits, and until when. Whoever asks the same again before that time writes nothing anew. */

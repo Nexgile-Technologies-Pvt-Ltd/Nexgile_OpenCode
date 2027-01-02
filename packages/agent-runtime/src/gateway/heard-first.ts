@@ -7,7 +7,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json, JsonObject, Problem, Refusal, ToldFirst } from '../contracts/index.ts'
 import { Refused } from './refused.ts'
 
-const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'mixed_papers', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
+export const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'mixed_papers', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
 
 /** What of this action its agent hears first, each by itself. What is no such thing ends the action as before. */
 export class HeardFirst {
@@ -49,8 +49,9 @@ export const alsoOf = (all: ReadonlyArray<Pick<ToldFirst, 'code' | 'details'>>):
 export const besideThat = (all: ReadonlyArray<Pick<ToldFirst, 'message'>>): string =>
   all.length === 0 ? '' : `\n${all.length === 1 ? 'One more thing is' : `${all.length} more things are`} odd about this action. Put it right at the same time, so that you write the text only once:\n${listOf(all)}`
 
-/** Beside which codes a refusal was said: those that stand in the record with it. */
-export const codesBeside = (details: Json | undefined): string[] => besideOf(details).map(({ code }) => code as string)
+/** All that this refusal tells the agent before a person is asked. Empty: it says no for another reason. */
+export const hearsWith = ({ code, details }: Pick<Refused, 'code' | 'details'>): Array<Omit<ToldFirst, 'message'>> =>
+  HEARD_FIRST.has(code) ? [{ code, ...(details && { details }) }, ...besideOf(details).map((one) => ({ code: one.code as string, ...(isObject(one.details) && { details: one.details }) }))] : []
 const besideOf = (details: Json | undefined): JsonObject[] => {
   const also = isObject(details) ? details.also : undefined
   return Array.isArray(also) ? also.filter((one): one is JsonObject => isObject(one) && typeof one.code === 'string') : []

@@ -1,9 +1,10 @@
 /** One letter with many things wrong at once (#2215): what an agent hears, how often, and what a person reads. Each check has tests of its own; here they meet. */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { analystPackage, type AnalystOptions } from '../../calculations/__tests__/analyst.ts'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { analystPackage, type AnalystOptions, WITH_FILE } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
-import type { JsonObject } from '../../contracts/index.ts'
-import type { ScriptedAnswer } from '../../testing/index.ts'
+import type { ApprovalRequest, JsonObject } from '../../contracts/index.ts'
+import { pdfFile, type ScriptedAnswer } from '../../testing/index.ts'
+import { HEARD_FIRST } from '../heard-first.ts'
 
 setDefaultTimeout(60_000)
 
@@ -50,6 +51,8 @@ input:
     customer: ${TEXT}
     to: { type: string, format: email }
     amount: { type: string, format: decimal, currency: EUR }
+    bill: ${TEXT}
+    total: { type: string, format: decimal }
     day: { type: string, format: date }
     text: { type: string, maxLength: 5000 }
   required: [to, text]
@@ -66,58 +69,175 @@ ${STANDS}`],
 ]
 const writer = (more: AnalystOptions = {}) => analystPackage({ calculate: null, mode: 'act', calls: 40, tools: ['read:read-mail', 'read:find-customers', 'action:send-letter'], files, ...more })
 
-interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject }
-/** Each thing that can be wrong: what it puts into the letter of the customer, and into the one of the agent. */
-const WRONG: Record<string, (scene: Scene) => void> = {
-  'a gap': ({ text }) => void text.push('Kind regards, [Your Name]'),
-  'a wrong sum': ({ text }) => void text.push('3 x 49.90 EUR, that is 139.70 EUR.'),
-  'an address that stands nowhere': ({ input }) => void (input.to = 'anna@made-up.test'),
+const PILE = pdfFile([
+  { lines: ['Lamp House Ltd', 'Invoice no. RE-2027-0811', 'Total 1,190.00 EUR'] },
+  { lines: ['Lamp House Ltd', 'Invoice no. RE-2027-0812', 'Total 238.50 EUR'] },
+])
+
+interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true }
+interface Wrong {
+  /** What it puts into the letter of the customer, and into the one of the agent. */
+  in: (scene: Scene) => void
+  /** What the agent hears before a person is asked. Null: it cannot put that right, so a person is asked at once. */
+  code: string | null
+  /** Words of it. */
+  says?: string
+  /** Whether whoever decides has it before them. */
+  isThere: (asked: ApprovalRequest) => boolean
+}
+const has = (kind: string) => ({ unfinished = [] }: ApprovalRequest) => unfinished.some((one) => one.kind === kind)
+const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal.'
+/** Each thing that can be wrong with a letter. A check that is new belongs here. */
+const WRONG: Record<string, Wrong> = {
+  'another language': { code: 'other_language', says: 'Write it in English', isThere: has('language'), in: ({ text }) => void text.splice(0, 1, GERMAN) },
+  'a gap': { code: 'not_finished', says: '“[Your Name]”', isThere: has('gap'), in: ({ text }) => void text.push('Kind regards, [Your Name]') },
+  'a wrong sum': { code: 'not_finished', says: 'that makes 149.70', isThere: has('sum'), in: ({ text }) => void text.push('3 x 49.90 EUR, that is 139.70 EUR.') },
   // she writes from an address that stands in none of their records
-  'one of three': (one) => { one.from = 'anna.private@post.test'; Object.assign(one.input, { customer: 'K-1', to: one.from }) },
-  'something of another customer': ({ text }) => void text.push('We pay it to DE02 1203 0000 0000 2020 51.'),
-  'a promise that nobody made': ({ letter, input }) => { letter.push('Your colleague promised me 200 euros back.'); input.amount = '200.00' },
-  'a day that reads in two ways': ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' },
-  'somebody was hurt': ({ letter }) => void letter.push("The lamp has burnt my daughter's hand."),
+  'one of three': { code: 'one_of_several', says: '3 records fit “Anna Miller”', isThere: ({ oneOf }) => oneOf !== undefined, in: (one) => { one.from = 'anna.private@post.test'; Object.assign(one.input, { customer: 'K-1', to: one.from }) } },
+  'an address that stands nowhere': { code: 'address_not_read', says: 'Nothing that you have read says "ana', isThere: ({ unread }) => unread !== undefined, in: ({ input }) => void (input.to = String(input.to).replace('anna', 'ana')) },
+  'something of another customer': { code: 'of_somebody_else', says: '“DE02 1203 0000 0000 2020 51”', isThere: has('of_another'), in: ({ text }) => void text.push('We pay it to DE02 1203 0000 0000 2020 51.') },
+  'a promise that nobody made': { code: 'only_promised', says: '200.00 EUR stands in nothing', isThere: ({ promised }) => (promised?.amounts.length ?? 0) > 0, in: ({ letter, input }) => { letter.push('Your colleague promised me 200 euros back.'); input.amount = '200.00' } },
+  'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
+  'a day that reads in two ways': { code: null, isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
+  'somebody was hurt': { code: null, isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
 }
 const NAMES = Object.keys(WRONG)
+const codesOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => WRONG[name]!.code ?? []))]
 const ANNA = { id: 'K-1', name: 'Anna Miller', city: 'Hamburg', email: 'anna@hill.test', account: 'DE89 3704 0044 0532 0130 00' }
-const scene = (wrong: readonly string[]): Scene => {
+const OTHERS = [{ ...ANNA, id: 'K-2', city: 'Berlin', email: 'miller@two.test', account: 'DE02 1203 0000 0000 2020 51' }, { ...ANNA, id: 'K-3', city: 'Munich', email: 'am@three.test', account: 'DE02 5001 0517 5407 3249 31' }]
+/** Both letters, with all of this wrong in them. */
+const scene = (names: readonly string[]): Scene => {
   const one: Scene = { from: ANNA.email, letter: ['My name is Anna Miller. Where is my lamp?'], text: ['Dear Anna Miller, your lamp is on its way.'], input: { to: ANNA.email } }
-  for (const name of wrong) WRONG[name]!(one)
+  for (const name of NAMES) if (names.includes(name)) WRONG[name]!.in(one)
   return one
 }
 let count = 0
 beforeEach(() => {
   c.fresh()
   c.readsDangers = true
+  c.written = { days: 'ask' }
   count++
 })
 
 const calls = (name: string, input: JsonObject): ScriptedAnswer => ({ calls: [{ name, input }] })
-async function acts(wrong: readonly string[], pkg = writer(), times = 30) {
-  const { from, letter, text, input } = scene(wrong)
-  c.customers = [ANNA, { ...ANNA, id: 'K-2', city: 'Berlin', email: 'miller@two.test', account: 'DE02 1203 0000 0000 2020 51' }, { ...ANNA, id: 'K-3', city: 'Munich', email: 'am@three.test', account: 'DE02 5001 0517 5407 3249 31' }]
-  c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${from}>`, to: ['lamps@acme.test'], text: letter.join(' ') }]
-  const sends = calls('send-letter', { ...input, text: `${text.join(' ')} (${count})` })
-  c.says([calls('read-mail', {}), calls('find-customers', { name: 'Anna Miller', limit: 10 }), ...Array.from({ length: times }, () => sends), over('sent')])
-  const runId = await c.start(pkg, { invoiceId: letter.join(' ') })
+const sends = ({ input, text }: Pick<Scene, 'input' | 'text'>) => calls('send-letter', { ...input, text: `${text.join(' ')} (${count})` })
+/** An agent that reads and then sends these letters, one after the other, until a person is asked or its work is over. Not named: the same one each time. */
+async function acts(wrong: readonly string[], { letters, pkg = {} }: { letters?: ReadonlyArray<Pick<Scene, 'input' | 'text'>>; pkg?: AnalystOptions } = {}) {
+  const one = scene(wrong)
+  c.customers = [ANNA, ...OTHERS]
+  c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${one.from}>`, to: ['lamps@acme.test'], text: one.letter.join(' ') }]
+  c.says([calls('read-mail', {}), calls('find-customers', { name: 'Anna Miller', limit: 10 }), ...(letters ?? Array.from({ length: 12 }, () => one)).map(sends), over('sent')])
+  const file = one.hasPile && (await c.w.handIn('pile.pdf', PILE))
+  const runId = await c.start(writer({ ...(file && WITH_FILE), ...pkg }), { invoiceId: one.letter.join(' '), ...(file && { file }) }, file ? { files: { file } } : {})
+  return { runId, ...(await asked(runId)) }
+}
+async function asked(runId: string) {
   let open: Array<{ id: string }> = []
   await c.w.until(async () => {
     open = await c.w.sql<Array<{ id: string }>>`select id from approvals where run_id = ${runId} and state = 'open'`
     return open.length > 0 || (await c.w.engine.result(runId)) !== null
   }, 'an approval or the end')
-  const asked = open[0] ? (await c.w.approvals.get('finance', open[0].id))!.request : null
-  const heard = c.heard().filter((one) => one.includes('Refused ('))
-  return { runId, asked, heard, letters: c.model.requests.length - 2 }
+  const id = open[0]?.id
+  const refused = c.heard().filter((text) => text.includes('Refused ('))
+  return {
+    id, asked: id === undefined ? null : (await c.w.approvals.get('finance', id))!.request,
+    /** What it was told in the place of its action, and how often it wrote its letter. */
+    refused, written: c.model.requests.flatMap(({ messages }) => messages.at(-1)!.role === 'tool' ? [1] : []).length - 1,
+  }
 }
+const toldOf = (text: string) => NAMES.filter((name) => { const { says } = WRONG[name]!; return says !== undefined && text.includes(says) })
+const thereIn = (request: ApprovalRequest) => NAMES.filter((name) => WRONG[name]!.isThere(request))
+const inOrder = (names: readonly string[]) => NAMES.filter((name) => names.includes(name))
 
-test.each(NAMES)('measure: %s alone', async (name) => {
-  const { asked, heard, letters } = await acts([name])
-  console.log(`== ${name}: ${letters} letters, asked by ${asked?.askedBy ?? 'nobody'}; ${heard.map((one) => /Refused \((\w+)\)/.exec(one)![1]).join(', ')}`)
+describe('a letter that is wrong in one way', () => {
+  test.each(NAMES)('%s: the agent hears that alone, and a person reads that alone', async (name) => {
+    const { asked, refused, written } = await acts([name])
+    const { code } = WRONG[name]!
+    expect(refused.map((text) => /Refused \((\w+)\)/.exec(text)![1]!)).toEqual(code === null ? [] : [code])
+    expect(refused.flatMap(toldOf)).toEqual(code === null ? [] : [name])
+    expect(refused.join()).not.toMatch(/things? (are|is) odd/u)
+    expect(thereIn(asked!)).toEqual([name])
+    expect(written).toBe(code === null ? 1 : 2)
+  })
+
+  test('each thing that an agent hears first is among them', () => {
+    // several people who do not know each other: the same look finds it, and only a system that sends mails has it (recipients.integration.ts)
+    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['strangers'])
+  })
 })
-test('measure: all', async () => {
-  const { asked, heard, letters } = await acts(NAMES)
-  console.log(`== ALL: ${letters} letters, asked by ${asked?.askedBy ?? 'nobody'}; ${heard.map((one) => /Refused \((\w+)\)/.exec(one)![1]).join(', ')}`)
-  console.log(heard.join('\n---\n'))
-  console.log(JSON.stringify(asked, null, 1).slice(0, 5000))
+
+const PAIRS = NAMES.flatMap((one, at) => NAMES.slice(at + 1).map((other) => [one, other] as const))
+describe('a letter that is wrong in two ways', () => {
+  test.each(PAIRS)('%s, and %s: the agent hears both at once, and a person reads both', async (one, other) => {
+    const { asked, refused, written } = await acts([one, other])
+    const isHeard = codesOf([one, other]).length > 0
+    expect(refused).toHaveLength(isHeard ? 1 : 0)
+    expect(refused.flatMap(toldOf)).toEqual(inOrder([one, other]).filter((name) => WRONG[name]!.code !== null))
+    expect(thereIn(asked!)).toEqual(inOrder([one, other]))
+    expect(written).toBe(isHeard ? 2 : 1)
+  })
+})
+
+describe('a letter with everything wrong in it', () => {
+  const HEARD = NAMES.filter((name) => WRONG[name]!.code !== null)
+  const NOT_HEARD = NAMES.filter((name) => WRONG[name]!.code === null)
+
+  test('an agent that stays with it hears all of it in one answer, and a person reads all of it, before its calls are used up', async () => {
+    // as many calls as an agent has when nobody says otherwise: two for what it reads, two for its letter, one for its answer
+    const { runId, asked: request, refused, written, id } = await acts(NAMES, { letters: [scene(NAMES), scene(NAMES)], pkg: { calls: 5 } })
+    expect(refused).toHaveLength(1)
+    expect(toldOf(refused[0]!)).toEqual(HEARD)
+    expect(refused[0]!.match(/Nothing (?:has )?happened/gu)).toHaveLength(1)
+    expect(written).toBe(2)
+    expect(thereIn(request!)).toEqual(NAMES)
+    expect(c.moved).toEqual([])
+
+    // one yes is for all of it: nobody is asked a second time about the same letter
+    await c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'lea', answer: 'yes', reason: null })
+    expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+    expect(c.moved).toHaveLength(1)
+    expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
+  })
+
+  test('the record has one refusal, with the name and the details of each thing', async () => {
+    const { runId } = await acts(NAMES)
+    const refusals = (await c.w.events(runId)).flatMap((event) => (event.type === 'action.refused' ? [event.problem] : []))
+    expect(refusals).toHaveLength(1)
+    const { code } = refusals[0]!
+    const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'one_of_several', 'of_somebody_else', 'mixed_papers', 'only_promised', 'address_not_read', 'other_language'])
+    expect(details.also[0]!.details).toMatchObject({ names: [expect.any(String)] })
+  })
+
+  test('an agent that puts right what it heard writes its letter twice, and only what it cannot put right goes to a person', async () => {
+    const right = scene(NOT_HEARD)
+    expect(thereIn((await acts(NAMES, { letters: [scene(NAMES), { ...right, input: { ...right.input, to: 'anna.private@post.test' } }] })).asked!)).toEqual(NOT_HEARD)
+    const { asked: nobody, runId, refused } = await acts(HEARD, { letters: [scene(HEARD), { ...scene([]), input: { to: 'anna.private@post.test' } }] })
+    expect({ nobody, refused: refused.length, sent: c.moved.length }).toEqual({ nobody: null, refused: 1, sent: 1 })
+    expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  })
+
+  test.each(HEARD)('an agent that puts all of it right but %s is not told a second time: a person decides about that', async (left) => {
+    const all = HEARD.filter((name) => name === left || name !== 'one of three')
+    const { asked: request, refused, written } = await acts(all, { letters: [scene(all), scene([left])] })
+    expect(refused).toHaveLength(1)
+    expect(written).toBe(2)
+    expect(thereIn(request!)).toEqual([left])
+  })
+
+  test('what is new in the second letter it hears too, and nothing that the gateway has said already', async () => {
+    const later = ['a wrong sum', 'something of another customer']
+    const first = HEARD.filter((name) => !later.includes(name))
+    const { asked: request, refused, written } = await acts(HEARD, { letters: [scene(first), scene(HEARD), scene(HEARD)] })
+    expect(refused.map(toldOf)).toEqual([first, ['a gap', ...later]])
+    expect(written).toBe(3)
+    expect(thereIn(request!)).toEqual(HEARD)
+  })
+
+  test('a program that stops and starts again between the two letters tells the agent the same, word for word', async () => {
+    const before = await acts(NAMES)
+    await c.restart()
+    const { refused, asked: request } = await asked(before.runId)
+    expect({ refused, asked: thereIn(request!) }).toEqual({ refused: before.refused, asked: NAMES })
+  })
 })
