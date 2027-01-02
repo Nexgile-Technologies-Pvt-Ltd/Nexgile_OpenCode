@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { ArrowRight, Building2, CheckCheck, Inbox } from 'lucide-react'
+import { WholeAmounts } from '@nexgile/ui/whole-amounts'
 import { useGuestOrgs } from '../guest/orgs'
 import { guestSlugHere } from '../shell/product-area'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from '../shell/header-menu'
@@ -148,7 +149,7 @@ function Bell({ userId, orgId, memberships, variant }: { userId: string; orgId: 
                         {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
                       </span>
                       {subject && <span className="truncate text-label-sm text-muted-foreground" title={subject} data-notification-subject="">{subject}</span>}
-                      {detail && <span className="text-label-sm text-muted-foreground" data-notification-detail="">{t(detail.key, detail.values)}</span>}
+                      {detail && <span className="text-label-sm text-muted-foreground" data-notification-detail=""><WholeAmounts>{t(detail.key, detail.values)}</WholeAmounts></span>}
                       {when && <span className="text-caption text-muted-foreground">{when}</span>}
                     </span>
                   </StyledDropdownMenuItem>

@@ -11,6 +11,7 @@ import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Wr
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { Step } from '@nexgile/agent-spec/schema'
 import { asksToPress, loadOf, pressOf, type TryAsk, type TryLoad, type TryPress } from '@nexgile/agent-spec/studio-link'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FilesField } from '../given/FilesField'
@@ -328,7 +329,7 @@ function AnswerField({ field, value, isUnclear, disabled, onWrite, files, onFile
           {options.map((one) => <option key={one} value={one}>{wordsOf(field, one)}</option>)}
         </select>
       ) : kind === 'text' ? <textarea {...common} dir="auto" rows={2} className={`${FIELD} w-full resize-y py-1.5`} />
-      : kind === 'integer' || kind === 'decimal' ? <input {...common} inputMode={kind === 'integer' ? 'numeric' : 'decimal'} autoComplete="off" className={`${FIELD} h-9 w-full`} />
+      : kind === 'integer' || kind === 'decimal' ? <input {...common} {...numberKeys({ isWhole: kind === 'integer', least: field.least })} autoComplete="off" className={`${FIELD} h-9 w-full`} />
       : <input {...common} type={INPUTS[kind]} className={`${FIELD} h-9 w-full`} />}
       {wrong}
     </div>

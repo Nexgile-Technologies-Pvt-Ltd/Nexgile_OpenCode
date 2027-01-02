@@ -22,6 +22,15 @@ describe('one amount in many forms', () => {
   ])('%s', (text, amount) => { expect(said(text)[0]).toBe(amount) })
 })
 
+describe('an amount below zero', () => {
+  test.each(['-500 euros', '\u2212500,00 \u20ac', '-\u20ac500', '\u20ac-500.00', 'EUR -500.00', 'EUR \u2212500', '500,00- EUR', '-0.5k \u20ac'])('%s', (text) => {
+    expect(said(text)).toEqual(['-500 EUR'])
+    expect(amountsIn(`Below ${text}, the head decides.`).filter((one) => !one.article).map((one) => one.text)).toEqual([text])
+  })
+  test.each(['10-500 euros', 'INV-500', '500,- \u20ac', '- 500 euros', 'a 500-euro voucher'])('%s has no minus', (text) => { expect(said(text).join()).not.toContain('-') })
+  test('nothing below zero is zero', () => { expect(said('-0.00 EUR')).toEqual(['0 EUR']) })
+})
+
 describe('what stands beside a number', () => {
   test.each([
     ['within 30 days after delivery', '30 days'], ['within five working days', '5 working_days'], ['innerhalb von zwei Arbeitstagen', '2 working_days'], ['spätestens 14 Tage nach', '14 days'], ['at most 40 percent', '40 percent'], ['um höchstens 2 %', '2 percent'], ['mindestens zwei Prozent Skonto', '2 percent'],

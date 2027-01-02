@@ -55,6 +55,7 @@ function Fields() {
   return h('div', null,
     h('input', { id: 'amount', inputMode: 'decimal', maxLength: 8, value: amount, onChange: (e) => { window.told.push(e.target.value); setAmount(e.target.value) } }),
     h('input', { id: 'code', inputMode: 'numeric', defaultValue: '' }),
+    h('input', { id: 'below', inputMode: 'text', 'data-takes-number': '', defaultValue: '' }),
     h('input', { id: 'number', type: 'number', step: 'any' }),
     h('input', { id: 'email', type: 'email', value: email, onChange: (e) => setEmail(e.target.value) }),
     h('input', { id: 'address', type: 'url', value: address, onChange: (e) => setAddress(e.target.value) }),
@@ -104,6 +105,10 @@ describe.skipIf(typeof browser === 'string')('a number of another keyboard in a 
       await page.focus('#code')
       await page.keyboard.insertText('１２３４５６')
       expect(await page.inputValue('#code')).toBe('123456')
+      // one with the letters of an iPhone, because those have a minus
+      await page.focus('#below')
+      await page.keyboard.insertText('−１２，５')
+      expect(await page.inputValue('#below')).toBe('-12,5')
       await page.focus('#number')
       await page.keyboard.type('٣٥٫٥')
       expect(await page.inputValue('#number')).toBe('35.5')

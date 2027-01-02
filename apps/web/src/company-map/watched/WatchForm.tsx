@@ -7,6 +7,7 @@ import { LoaderCircle } from 'lucide-react'
 import { NUMBER_WATCH_IS, NUMBER_WATCH_LIMITS, type NumberWatch, type NumberWatchTried } from '@nexgile/platform-client'
 import { notesInWords } from '@nexgile/shared/databases/answer-notes'
 import { isPercent, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { DaysChoice } from '../../cloud/data/DaysChoice'
 import { useStep } from '../../cloud/use-step'
 import { activeLanguage, formatNumber, timeZones, zoneName } from '../../format'
@@ -140,7 +141,7 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
         {is !== 'no_value' && (
           <span className="flex items-center gap-1.5">
             <input
-              type="text" inputMode="decimal" autoComplete="off" dir="ltr" aria-label={t(is === 'changes' ? 'companyMap.watched.percentLabel' : 'companyMap.watched.limitLabel')} value={is === 'changes' ? draft.percent : draft.limit} disabled={busy} maxLength={40}
+              type="text" {...numberKeys({ least: is === 'changes' ? 0 : null })} autoComplete="off" dir="ltr" aria-label={t(is === 'changes' ? 'companyMap.watched.percentLabel' : 'companyMap.watched.limitLabel')} value={is === 'changes' ? draft.percent : draft.limit} disabled={busy} maxLength={40}
               onChange={({ target }) => change(is === 'changes' ? { percent: target.value } : { limit: target.value })} className={`${SELECT} w-28`} data-watch-limit="" {...invalid('limit', 'limitMany', 'percent')}
             />
             <span dir="auto" className="text-label text-secondary">{is === 'changes' || isPercent(number.unit) ? '%' : (unitBeside(number.unit, activeLanguage()) ?? number.unit)}</span>

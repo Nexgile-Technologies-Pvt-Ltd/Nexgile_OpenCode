@@ -3306,6 +3306,22 @@ Two actions say that they are added up with each other, and they never can be. T
 - **The check says:** "give-voucher" and "book-refund" are added up as "money-back", and one has 2 values in "same", the other 1 value in "same". So each of them has a sum of its own.
 - **Repair:** Write the same values into "same" of both, in the same order, such as the number of the customer alone.
 
+### APPROVAL_NOT_BELOW_ZERO
+
+**A warning.** An action needs an approval above an amount, and the amount can also be below zero. Many systems keep a credit note as -4000.00. That is not above 500, so nobody is asked, although it is as much money as 4000.00.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { count_of: actions, max: 50, per: day, for: area }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500 or decimal(${input.amount}) < -500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+ state: approved
+```
+
+- **The check says:** A person is asked about "book-refund" when "amount" is above 500, and "amount" can also be below zero: many systems keep a credit note as -4000.00, and for that nobody is asked.
+- **Repair:** Should it never be below zero, say so at "amount" in "input": minimum: "0". Otherwise ask for both in line 23 of ontology/actions/book-refund.yaml: decimal(${input.amount}) > 500 or decimal(${input.amount}) &lt; -500.
+
 ### BRANCH_BY_A_WORD
 
 **A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.

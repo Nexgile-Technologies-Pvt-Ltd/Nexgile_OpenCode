@@ -323,6 +323,16 @@ describe('a value in a field of its own', () => {
     const sources = ['one', 'two', 'three'].map((title) => ({ title, parts: [{ place: '', text: 'Order INV-4711.' }] }))
     expect(heldByProgram([{ field: 'order', text: 'INV-4711' }], sources).claims).toMatchObject([{ is: 'held', by: [1] }])
   })
+  test('an amount with another sign than in the source is left to whoever reads both', () => {
+    const among = (source: string, value: string): boolean => (new ReadIndex([{ title: 'The list', parts: [{ place: '', text: source }] }]).quoting(claimsOf(value)[0]!) ?? []).length > 0
+    for (const debt of ['Open items: 500,00- EUR', 'Open items: -500,00 EUR', 'Open items: EUR -500,00', 'Open items: \u2212500,00 €', 'Open items: (500,00)', 'Open items: 500,00 H']) {
+      expect([debt, among(debt, '500,00'), among(debt, '500,00 EUR')]).toEqual([debt, false, false])
+    }
+    expect([among('Open items: -500,00 EUR', '-500,00'), among('Open items: 500,00- EUR', '-500,00'), among('Open items: 500,00 EUR', '500,00'), among('Open items: 500,00 EUR', '-500,00')]).toEqual([true, true, true, false])
+    // both stand there, and nothing says which one is meant: what the source says is enough
+    expect(among('Invoice 500,00 EUR, credit note -500,00 EUR', '500,00')).toBe(true)
+  })
+
   test('another name, or a part of a word, is in no source', () => {
     expect([quoting('Ada Exemple'), quoting('Example Street 11'), quoting('INV-471'), quoting('Kiel 24103')]).toEqual([[], [], [], []])
   })

@@ -2098,6 +2098,8 @@ when: never
 reason: The rule decides, and the amount is below 500 euros.
 ```
 
+"Above 500" says nothing about a credit note of -4,000: write [what holds below zero](approvals.md#an-amount-below-zero) too.
+
 <!-- fields: approval -->
 
 | Field | Needed | What stands there | Meaning |

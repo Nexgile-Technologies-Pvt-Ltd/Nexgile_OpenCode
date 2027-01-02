@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } 
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { numberProblemWords, readTypedNumber } from '@nexgile/ui/typed-number'
 import { useMapText } from '../map-text'
 import { FIELD, LABEL } from '../parts'
@@ -68,7 +69,7 @@ export function AmountField({ label, hint, value, disabled, onChange }: { label:
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={LABEL}>{label}</label>
       <input
-        id={id} type="text" inputMode="decimal" dir="ltr" autoComplete="off" value={text} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint ${id}-read`} className={INPUT} data-known-is="" data-answer-here=""
+        id={id} type="text" {...numberKeys()} dir="ltr" autoComplete="off" value={text} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint ${id}-read`} className={INPUT} data-known-is="" data-answer-here=""
         onChange={({ target }) => { setText(target.value); onChange(amountOf(target.value) ?? target.value.trim()) }}
       />
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>

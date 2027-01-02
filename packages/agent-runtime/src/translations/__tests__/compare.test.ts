@@ -42,6 +42,20 @@ describe('not the same', () => {
     expect(whatDiffers('do 03/04/2027', 'by then')).toEqual({ missing: ['03/04/2027'], added: [], isShort: false })
     expect(whatDiffers('do 03/04/2027', 'by 3 April 2027')).toMatchObject({ missing: ['03/04/2027'] })
   })
+  test('a debt that became money, and the other way round', () => {
+    expect(whatDiffers('Saldo: -4.000,00 EUR', 'Balance: EUR 4,000.00')).toEqual({ missing: ['-4.000,00'], added: ['4,000.00'], isShort: false })
+    expect(whatDiffers('Saldo: 4.000,00- EUR', 'Balance: EUR 4,000.00')).toEqual({ missing: ['-4.000,00'], added: ['4,000.00'], isShort: false })
+    expect(whatDiffers('Saldo: 4.000,00 EUR', 'Balance: -€4,000.00')).toEqual({ missing: ['4.000,00'], added: ['-4,000.00'], isShort: false })
+    expect(whatDiffers('残高: -3万円', 'Balance: 30,000 yen')).toMatchObject({ missing: ['-3万'] })
+    expect(whatDiffers('Faktura 500 zł, korekta -500 zł', 'Invoice PLN 500, credit note PLN 500')).toEqual({ missing: ['-500'], added: ['500'], isShort: false })
+  })
+  test('a minus that is written in another way is the same minus', () => {
+    for (const said of ['Balance: -€4,000.00', 'Balance: EUR -4,000.00', 'Balance: \u22124,000.00 EUR', 'Balance: (4,000.00) EUR', 'Balance: minus 4,000 EUR', 'Balance: 4,000.00- EUR', '残高: マイナス4,000ユーロ', 'Баланс: минус 4000 евро']) {
+      expect([said, whatDiffers('Saldo: -4.000,00 EUR', said)]).toEqual([said, SAME])
+    }
+    expect(whatDiffers('Korekta (500) i wpłata 500, zwrot -500', 'Refund -500, payment 500 and credit note minus 500')).toEqual(SAME)
+    expect(whatDiffers('-20 % auf alles, INV-500, 10-500 Stück', '20% off everything, INV-500, 10 to 500 pieces')).toEqual(SAME)
+  })
   test('a long text of which one sentence is left', () => {
     const long = 'Dzień dobry, piszę w sprawie zamówienia, które nie przyszło. '.repeat(6)
     expect(whatDiffers(long, 'All is well.')).toEqual({ missing: [], added: [], isShort: true })
