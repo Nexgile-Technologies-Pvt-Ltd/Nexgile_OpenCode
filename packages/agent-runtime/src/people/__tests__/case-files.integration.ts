@@ -209,7 +209,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     })
     // the second page is a text, so nobody has to recognise it
     const { id, scope } = await given('long.pdf', pdfFile(Array.from({ length: 50 }, (_, index) => (index === 1 ? { lines: ['A written page'] } : { isScan: true }))))
-    const run = { ...scope, runId: 'run-of-the-step' }
+    const run = { ...scope, runId: 'run-of-the-step', releaseDigest: 'd' }
     expect(await files.readOrWait(run, id, 'draft/file-1')).toEqual({ waitsForPages: 'w-1' })
     const pages = Array.from({ length: 41 }, (_, index) => index + 1).filter((page) => page !== 2)
     expect(wanted).toEqual([{ of: 'finance', runId: 'run-of-the-step', stepKey: 'draft/file-1', fileId: id, pages }])
@@ -222,7 +222,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     expect([wanted.length, asked]).toEqual([2, [{ form: 'pdf', pages }, { form: 'pdf', pages }]])
     // a letter that is written, and a number that is none
     const letter = await given('letter.pdf', pdfFile([{ lines: ['A written page'] }]))
-    expect(await files.readOrWait({ ...letter.scope, runId: 'r' }, letter.id, 'k')).toMatchObject({ file: { kind: 'text' } })
+    expect(await files.readOrWait({ ...letter.scope, runId: 'r', releaseDigest: 'd' }, letter.id, 'k')).toMatchObject({ file: { kind: 'text' } })
     expect(await files.readOrWait(run, 'file-of-nobody', 'k')).toEqual({ file: null })
     expect(wanted).toHaveLength(2)
   })

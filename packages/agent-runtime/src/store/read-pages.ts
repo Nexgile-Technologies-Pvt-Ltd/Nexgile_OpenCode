@@ -82,3 +82,8 @@ export async function correctPage(tx: AreaTx, { fileId, page, version }: { fileI
     update read_pages set words = ${words}, unsure = ${unsure}, certainty = ${certainty}, content = ${content}, version = version + 1 where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'read' and version = ${version} returning page`).length > 0
 }
 
+/** All that was read of the pages of a file, for one whose pages have other numbers now. Who reads one at this moment finds that it is gone. */
+export async function forgetPagesOf(tx: AreaTx, fileId: string): Promise<void> {
+  await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and file_id = ${fileId}`
+  await sqlOf(tx)`delete from page_pieces where area_id = ${tx.area} and file_id = ${fileId}`
+}

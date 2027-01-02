@@ -133,7 +133,7 @@ test('with the keyboard alone: from the tab to the word, Escape goes back to whe
   await page.keyboard.press('Enter')
   await expect(form(page)).toHaveCount(0)
   await expect(page.locator(':focus')).toBeVisible()
-  await expect(page.getByText('Every word of this page is sure or was checked.')).toBeVisible()
+  await expect(page.getByText('Every word of this page is sure or was checked.', { exact: true })).toBeVisible()
   // nothing written is no word, and has a button of its own
   await page.getByText('The text of this page').focus()
   await page.keyboard.press('Enter')
@@ -263,7 +263,7 @@ test('the line is gone, the Runtime makes a mistake, and the sign-in ends: what 
   await lookedAt(page)
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(form(page)).toHaveCount(0)
-  await expect(page.getByText('Every word of this page is sure or was checked.')).toBeVisible()
+  await expect(page.getByText('Every word of this page is sure or was checked.', { exact: true })).toBeVisible()
   expect((await correctedIn(bench, page, 'mosaic', run)).map(({ now }) => now)).toEqual(['12', '30'])
 })
 

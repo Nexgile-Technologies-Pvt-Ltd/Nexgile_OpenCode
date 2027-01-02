@@ -71,7 +71,7 @@ describe('what stands in the message', () => {
   test('no file, no text, and lost: it says so, and nothing is to be made up', () => {
     expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file'), unread: true })
     for (const [why, says] of [['scan', 'It holds pictures of pages, and no text.'], ['password', 'It opens only with a password'], ['old_word', '".doc"'], ['lost', 'It is lost.']] as const)
-      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)), unread: true })
+      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)), unread: true, ...(why === 'password' && { locked: true }) })
   })
 })
 

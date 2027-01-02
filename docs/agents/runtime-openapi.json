@@ -11891,7 +11891,8 @@
                               "type": "string",
                               "enum": [
                                 "lock",
-                                "sign"
+                                "sign",
+                                "files"
                               ]
                             }
                           },
@@ -12490,7 +12491,8 @@
                       "type": "string",
                       "enum": [
                         "lock",
-                        "sign"
+                        "sign",
+                        "files"
                       ]
                     }
                   },
@@ -13021,7 +13023,8 @@
                       "type": "string",
                       "enum": [
                         "lock",
-                        "sign"
+                        "sign",
+                        "files"
                       ]
                     }
                   },
@@ -13270,7 +13273,8 @@
                         "type": "string",
                         "enum": [
                           "lock",
-                          "sign"
+                          "sign",
+                          "files"
                         ]
                       }
                     },
@@ -13862,7 +13866,8 @@
                       "type": "string",
                       "enum": [
                         "lock",
-                        "sign"
+                        "sign",
+                        "files"
                       ]
                     }
                   },
@@ -105954,6 +105959,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -106179,6 +106228,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -106500,6 +106550,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -106725,6 +106819,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -197241,6 +197336,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -197466,6 +197605,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -197867,6 +198007,38 @@
                         ]
                       }
                     },
+                    "passwords": {
+                      "type": "object",
+                      "properties": {
+                        "written": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ask": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "role": {
+                              "type": "string"
+                            },
+                            "hours": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "role",
+                            "hours"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "written",
+                        "ask"
+                      ]
+                    },
                     "links": {
                       "type": "object",
                       "properties": {
@@ -197940,6 +198112,7 @@
                     "time",
                     "sizes",
                     "reading",
+                    "passwords",
                     "links",
                     "timeZone"
                   ]
@@ -202746,6 +202919,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -202971,6 +203188,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -203294,6 +203512,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -203519,6 +203781,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -203933,6 +204196,50 @@
                     "hasPassword": {
                       "type": "boolean"
                     },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
                     "lookedBy": {
                       "type": [
                         "string",
@@ -204201,6 +204508,7 @@
                     "digest",
                     "problem",
                     "hasPassword",
+                    "lock",
                     "lookedBy",
                     "until",
                     "linked",
@@ -204248,6 +204556,597 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/open": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "files.open",
+        "summary": "Opens a file that needs a password. Agents and steps read it from then on, and a run that waits for it goes on. The file itself stays as it came, with its lock. The password is used once and written down nowhere. After five wrong ones nobody tries another for 15 minutes. For whoever has given the file, for an operator, and for whoever is asked something that shows it; a program only before a run has begun with it.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "givenBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "madeBy": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "agent": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "step": {
+                          "type": "string"
+                        },
+                        "template": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "drawn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "model": {
+                              "type": "string"
+                            },
+                            "width": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "height": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "model",
+                            "width",
+                            "height"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "step",
+                        "template",
+                        "drawn"
+                      ]
+                    },
+                    "addedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "question": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "coming",
+                        "waiting",
+                        "ready",
+                        "refused"
+                      ]
+                    },
+                    "received": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "digest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "lock": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "partly",
+                            "open"
+                          ]
+                        },
+                        "how": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "own",
+                            "typed",
+                            "read",
+                            null
+                          ]
+                        },
+                        "openedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "how",
+                        "openedAt",
+                        "mayOpen"
+                      ]
+                    },
+                    "lookedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "until": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "linked": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "place": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "stays": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "place",
+                        "path",
+                        "stays"
+                      ]
+                    },
+                    "run": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "written": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "newer": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "madeFrom": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "holds": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "pages",
+                                  "sheets",
+                                  "rows",
+                                  "slides",
+                                  "script_out",
+                                  "frame_out",
+                                  "form_out",
+                                  "style_out",
+                                  "picture_out",
+                                  "address_out",
+                                  "link_out",
+                                  "other_out"
+                                ]
+                              },
+                              "count": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "count"
+                            ]
+                          }
+                        },
+                        "standsIn": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "newer",
+                        "madeFrom",
+                        "holds",
+                        "standsIn"
+                      ]
+                    },
+                    "isShut": {
+                      "type": "boolean"
+                    },
+                    "read": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "why": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "holds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "count"
+                            ]
+                          }
+                        },
+                        "noticed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "count"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "why",
+                        "holds",
+                        "noticed"
+                      ]
+                    },
+                    "recognised": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "pages": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "words": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "unsure": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "unread": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "pages",
+                        "words",
+                        "unsure",
+                        "unread"
+                      ]
+                    },
+                    "hasPictures": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "type",
+                    "size",
+                    "givenBy",
+                    "madeBy",
+                    "addedAt",
+                    "question",
+                    "state",
+                    "received",
+                    "digest",
+                    "problem",
+                    "hasPassword",
+                    "lock",
+                    "lookedBy",
+                    "until",
+                    "linked",
+                    "run",
+                    "written",
+                    "isShut",
+                    "read",
+                    "recognised",
+                    "hasPictures"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unprocessable",
             "content": {
               "application/json": {
                 "schema": {
@@ -204683,6 +205582,50 @@
                           "hasPassword": {
                             "type": "boolean"
                           },
+                          "lock": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "closed",
+                                  "partly",
+                                  "open"
+                                ]
+                              },
+                              "how": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "own",
+                                  "typed",
+                                  "read",
+                                  null
+                                ]
+                              },
+                              "openedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "how",
+                              "openedAt",
+                              "mayOpen"
+                            ]
+                          },
                           "lookedBy": {
                             "type": [
                               "string",
@@ -204908,6 +205851,7 @@
                           "digest",
                           "problem",
                           "hasPassword",
+                          "lock",
                           "lookedBy",
                           "until",
                           "linked",
@@ -272786,6 +273730,43 @@
                         null
                       ]
                     },
+                    "needsPassword": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isPartly": {
+                          "type": "boolean"
+                        },
+                        "isOpen": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "name",
+                        "type",
+                        "size",
+                        "isPartly",
+                        "isOpen"
+                      ]
+                    },
                     "system": {
                       "type": [
                         "string",
@@ -273465,6 +274446,7 @@
                     "about",
                     "connects",
                     "computer",
+                    "needsPassword",
                     "system",
                     "neverBy",
                     "sentences",
@@ -274632,6 +275614,43 @@
                             null
                           ]
                         },
+                        "needsPassword": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "size": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isPartly": {
+                              "type": "boolean"
+                            },
+                            "isOpen": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "name",
+                            "type",
+                            "size",
+                            "isPartly",
+                            "isOpen"
+                          ]
+                        },
                         "system": {
                           "type": [
                             "string",
@@ -275311,6 +276330,7 @@
                         "about",
                         "connects",
                         "computer",
+                        "needsPassword",
                         "system",
                         "neverBy",
                         "sentences",

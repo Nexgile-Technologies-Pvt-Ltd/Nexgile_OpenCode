@@ -60,11 +60,11 @@ export const SeenInList = {
 }
 export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'read' | 'recognised' | 'hasPictures'>
 
-type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'> & Partial<Pick<FileRow, 'hasPassword'>>
+type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'> & Partial<Pick<FileRow, 'hasPassword' | 'unlocked'>>
 /** Files of Word and PowerPoint are printed for whoever looks at them, where somebody prints them. */
 export type Shows = Pick<FileDesk, 'printed'>
 
-export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && file.hasPassword !== true && printed.typeOf(file) !== null
+export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && (file.unlocked?.isPartly ?? file.hasPassword) !== true && printed.typeOf(file) !== null
 
 /** The same for several files, with three questions to the database. */
 export async function seenInList(tx: AreaTx, shows: Shows, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {

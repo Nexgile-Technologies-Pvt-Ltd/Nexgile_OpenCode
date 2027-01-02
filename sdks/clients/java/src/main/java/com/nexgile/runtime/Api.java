@@ -333,6 +333,7 @@ public final class Api {
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
+        files.open POST /api/v1/areas/{area}/files/{file}/open
         files.content GET /api/v1/areas/{area}/files/{file}/content
         runs.files GET /api/v1/areas/{area}/runs/{run}/files
         files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -1229,6 +1230,19 @@ public final class Api {
 
     /**
      * Of {@code files.get}.
+     * @param state closed, partly, open
+     * @param how own, typed, read; can be null
+     * @param openedAt can be null
+     */
+    public record FileInfoLock(String state, String how, OffsetDateTime openedAt, Boolean mayOpen) {
+        static FileInfoLock of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoLock(As.read(it, "state", As::text), As.read(it, "how", As::text), As.read(it, "openedAt", As::time), As.read(it, "mayOpen", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
      */
     public record FileInfoLinked(String place, String path, Boolean stays) {
         static FileInfoLinked of(Object json) {
@@ -1330,6 +1344,7 @@ public final class Api {
      * @param state coming, waiting, ready, refused
      * @param digest can be null
      * @param problem can be null
+     * @param lock can be null
      * @param lookedBy can be null
      * @param until can be null
      * @param linked can be null
@@ -1339,10 +1354,10 @@ public final class Api {
      * @param recognised can be null
      * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, FileInfoLinked linked, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, FileInfoLock lock, String lookedBy, OffsetDateTime until, FileInfoLinked linked, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", FileInfoLinked::of), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lock", FileInfoLock::of), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", FileInfoLinked::of), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 
@@ -1376,6 +1391,19 @@ public final class Api {
         static RunFileProblem of(Object json) {
             Map<String, Object> it = Json.object(json);
             return new RunFileProblem(As.read(it, "code", As::text), As.read(it, "message", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.files}.
+     * @param state closed, partly, open
+     * @param how own, typed, read; can be null
+     * @param openedAt can be null
+     */
+    public record RunFileLock(String state, String how, OffsetDateTime openedAt, Boolean mayOpen) {
+        static RunFileLock of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunFileLock(As.read(it, "state", As::text), As.read(it, "how", As::text), As.read(it, "openedAt", As::time), As.read(it, "mayOpen", As::flag));
         }
     }
 
@@ -1462,6 +1490,7 @@ public final class Api {
      * @param state coming, waiting, ready, refused
      * @param digest can be null
      * @param problem can be null
+     * @param lock can be null
      * @param lookedBy can be null
      * @param until can be null
      * @param linked can be null
@@ -1470,10 +1499,10 @@ public final class Api {
      * @param read can be null
      * @param recognised can be null
      */
-    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, RunFileLinked linked, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
+    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, RunFileLock lock, String lookedBy, OffsetDateTime until, RunFileLinked linked, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
         static RunFile of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", RunFileLinked::of), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lock", RunFileLock::of), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", RunFileLinked::of), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
         }
     }
 

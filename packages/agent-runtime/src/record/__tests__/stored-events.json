@@ -4083,6 +4083,29 @@
       },
       "private": null,
       "digest": "8bc13edfc466617484f66b784998360c80a57d4cca778abaa201dfd013f266c7"
+    },
+    {
+      "number": 145,
+      "key": "example-145",
+      "at": "2026-12-04T10:02:25.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.unlocked",
+      "v": 1,
+      "previousDigest": "8bc13edfc466617484f66b784998360c80a57d4cca778abaa201dfd013f266c7",
+      "details": {
+        "type": "file.unlocked",
+        "v": 1,
+        "file": "file-1",
+        "how": "own",
+        "named": "bank-statements",
+        "step": null,
+        "isPartly": false
+      },
+      "private": "AAFULzhBicU34AYzl8y6nlh7L1M4/H+Aajx15oVIY9JkToog+4snS6mxhN+6XcRNb5vWhQ30cS6+5z8gJ11cixIv9CqI",
+      "digest": "2874461c213a5341f6f80609e28f205300ffc6e59f5325df8da82aa0b4301b5b"
     }
   ]
 }

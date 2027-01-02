@@ -40,6 +40,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'conversations.send': 'run.started',
   'event_addresses.end_old_secrets': 'event_address.old_secret_ended',
   'events.tell': 'event.told',
+  'files.open': 'file.unlocked',
   'files.read_page': 'file.reading_asked',
   'help_doors.close': 'help.refused',
   'help_doors.open': 'help.opened',

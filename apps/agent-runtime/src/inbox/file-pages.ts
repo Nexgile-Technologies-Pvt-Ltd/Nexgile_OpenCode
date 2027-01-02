@@ -8,7 +8,7 @@ import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime
 import type { GivenBytes } from '@nexgile/agent-runtime/own-process'
 import { beginOf, isGone, isLinked } from '@nexgile/agent-runtime/files'
 import { type Corrected, formOfFile, type KeptWord, linesOfPage, type Owner, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
-import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
+import { asOpened, keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -208,7 +208,7 @@ export const fileLost = (): HttpError => new HttpError('not_found', 'This file i
 export async function openedOf({ store, files }: Runtime, area: string, found: Found): Promise<GivenBytes | null> {
   if (isShut(found)) throw fileIsShut()
   if (found.kind === 'answer') return loadFile(store.objects, area, found.file)
-  return found.file.state === 'ready' ? files.opened(area, found.file) : refuseNotReady()
+  return found.file.state === 'ready' ? files.opened(area, asOpened(found.file)) : refuseNotReady()
 }
 /** Of a long text that lies elsewhere. A person reads much less of it before they open it there. */
 const MOST_OF_A_LOOK = 2 * 1024 * 1024
@@ -225,14 +225,14 @@ export async function lookedInto<T>(runtime: Runtime, area: string, found: Found
   await bytes.settled()
   return result
 }
-/** All of it at once. Null: they are lost. */
+/** All of what is read of it, at once: of a file that came with a password, the open one. Null: they are lost. */
 export async function bytesOf({ store, files }: Runtime, area: string, found: Found): Promise<Uint8Array | null> {
   const { kind, file } = found
   if (isShut(found)) throw fileIsShut()
   if (kind === 'answer') return loadFile(store.objects, area, file)
   if (file.state !== 'ready') return refuseNotReady()
   try {
-    return Buffer.concat(await Array.fromAsync(files.read(area, file)))
+    return Buffer.concat(await Array.fromAsync(files.read(area, asOpened(file))))
   } catch (err) {
     if (isGone(err)) return null
     throw err

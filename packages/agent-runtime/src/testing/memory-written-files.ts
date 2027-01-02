@@ -50,7 +50,7 @@ export class MemoryWrittenFiles implements WrittenFiles {
     const version = (last?.version ?? 0) + 1
     const file: FileRow = {
       id: `file-${caseId}-${name}-${version}`, state: 'ready', name, type: mediaTypeOf(name), size: bytes.length, received: bytes.length, digest, hasPassword: false, told: madeFrom === null ? null : 'text', stated: null, parts: [], dataKey: null, givenBy: by,
-      why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: null, runId, caseId, field: null, reading: null, step, requestKey, newer: null, version, template, madeFrom, holds: null, drawn, opened: null, aiMark, link: null,
+      why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: null, runId, caseId, field: null, reading: null, step, requestKey, newer: null, version, unlocked: null, template, madeFrom, holds: null, drawn, opened: null, aiMark, link: null,
     }
     if (last) last.newer = file.id
     this.all.push({ file, bytes })

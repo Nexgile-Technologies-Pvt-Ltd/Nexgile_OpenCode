@@ -647,3 +647,8 @@ export async function listTurnQuestions(tx: AreaTx, runIds: readonly string[]): 
     where q.area_id = ${tx.area} and q.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by q.created_at, q.id`
   return rows.map(({ answeredById, answeredByName, neverBy, ...row }) => ({ ...row, neverBy: neverBy ?? [], answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' } }))
 }
+
+/** Whether this run answers a message of somebody who talks with an agent. */
+export async function isTurnOfTalk(tx: AreaTx, runId: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from conversation_turns where area_id = ${tx.area} and run_id = ${runId} limit 1`).length > 0
+}

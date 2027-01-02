@@ -151,6 +151,15 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileCameNotLooked', values) : sentence('runs.story.fileCame', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
+    case 'file.unlocked': {
+      const { name, how, named, step, isPartly } = event
+      const text =
+        how === 'own' ? sentence('runs.story.fileOpenedOwn', { secret: words.quoted(named ?? '') })
+        : how === 'read' ? sentence('runs.story.fileOpenedRead', { step: words.step(step ?? '') })
+        : actor.kind === 'person' ? sentence('runs.story.fileOpenedTyped', { who: words.person(actor.id) })
+        : sentence('runs.story.fileOpenedSent')
+      return say('good', text, fact('runs.fact.file', name || null), fact('runs.fact.stillLocked', isPartly ? words.t('runs.value.stillLocked') : null))
+    }
     case 'file.sent': {
       const { connection, name, mediaType, size, until } = event
       const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }

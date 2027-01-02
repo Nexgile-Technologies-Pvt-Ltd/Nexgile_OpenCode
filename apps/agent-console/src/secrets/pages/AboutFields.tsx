@@ -46,7 +46,7 @@ export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = t
         {(given) => <input {...given} maxLength={1000} autoComplete="off" value={draft.about} onChange={(event) => change({ about: event.target.value })} />}
       </Field>
       {uses && (
-        <Field field="purposes" label={t('secrets.for')} hint={draft.use === '' ? undefined : t('secrets.for.hint')} error={error('purposes')}>
+        <Field field="purposes" label={t('secrets.for')} hint={draft.use === '' ? undefined : t(draft.use === 'files' ? 'secrets.for.files.hint' : 'secrets.for.hint')} error={error('purposes')}>
           {(given) => (
             <select {...given} value={draft.use} onChange={(event) => change({ use: uses.find((use) => use === event.target.value)! })}>
               {uses.map((use) => (

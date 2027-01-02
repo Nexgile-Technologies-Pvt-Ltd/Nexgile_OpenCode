@@ -324,6 +324,7 @@ files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
+files.open POST /api/v1/areas/{area}/files/{file}/open
 files.content GET /api/v1/areas/{area}/files/{file}/content
 runs.files GET /api/v1/areas/{area}/runs/{run}/files
 files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -1054,6 +1055,15 @@ class FileInfoProblem(TypedDict):
     message: str
 
 
+class FileInfoLock(TypedDict):
+    """Of `files.get`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
+
+
 class FileInfoLinked(TypedDict):
     """Of `files.get`."""
 
@@ -1143,6 +1153,7 @@ class FileInfo(TypedDict):
     digest: str | None
     problem: FileInfoProblem | None
     hasPassword: bool
+    lock: FileInfoLock | None
     lookedBy: str | None
     until: str | None
     linked: FileInfoLinked | None
@@ -1177,6 +1188,15 @@ class RunFileProblem(TypedDict):
 
     code: str
     message: str
+
+
+class RunFileLock(TypedDict):
+    """Of `runs.files`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
 
 
 class RunFileLinked(TypedDict):
@@ -1251,6 +1271,7 @@ class RunFile(TypedDict):
     digest: str | None
     problem: RunFileProblem | None
     hasPassword: bool
+    lock: RunFileLock | None
     lookedBy: str | None
     until: str | None
     linked: RunFileLinked | None

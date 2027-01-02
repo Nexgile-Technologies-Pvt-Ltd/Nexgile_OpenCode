@@ -120,6 +120,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.answered':
     case 'file.given':
     case 'file.came':
+    case 'file.unlocked':
     case 'file.sent':
     case 'file.fetched':
     case 'file.placed':
@@ -321,6 +322,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'case.came_again':
         case 'file.given':
         case 'file.came':
+        case 'file.unlocked':
         case 'file.sent':
         case 'file.fetched':
         case 'file.placed':

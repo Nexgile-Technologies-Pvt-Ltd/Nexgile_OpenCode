@@ -19,6 +19,7 @@ import { useIsWide } from '../../ui/use-is-wide.ts'
 import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { ALL, type Asked, askedOf, FILTERS, secretsPath } from '../address.ts'
+import { usesIn } from '../keys.ts'
 import { NewSecret } from './SecretForm.tsx'
 import { LeftBehind } from './LeftBehind.tsx'
 import { OneSecret } from './OneSecret.tsx'
@@ -78,7 +79,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
     <Page
       title={t('secrets.title')}
       open={name === null ? null : visible(name)}
-      actions={mayChange && hasSettings && <NewSecret area={area.id} hasKeys={isHere({ feature: 'flows' }, area)} known={known} refresh={refresh} open={(made) => address.go(secretsPath(area.id, made, ALL))} />}
+      actions={mayChange && hasSettings && <NewSecret area={area.id} uses={usesIn(area)} known={known} refresh={refresh} open={(made) => address.go(secretsPath(area.id, made, ALL))} />}
     >
       <p className="-mt-3 mb-4 max-w-4xl text-secondary sm:-mt-6">{t('secrets.about')}</p>
       <div className="space-y-4">

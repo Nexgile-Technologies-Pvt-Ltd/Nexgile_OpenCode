@@ -52,6 +52,7 @@ import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { slipIn } from './settings-doubts.ts'
 import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { ASKS_NOBODY, type FilePasswords, filePasswordsSchema } from '@nexgile/agent-runtime/locked-files'
 import { NO_NIGHT_REST, type NightRest, nightRestSchema } from '@nexgile/agent-runtime/night-rest'
 import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
@@ -168,6 +169,7 @@ export interface AreaSettings {
   workingTime: WorkingTime
   /** When agents may make a telephone ring. Nothing in it: at any hour. */
   nightRest: NightRest
+  filePasswords: FilePasswords
   /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
   writing: WrittenInArea
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
@@ -574,6 +576,7 @@ export const AREA_VALUES = {
   work: workSchema,
   workingTime: workingTimeSchema,
   nightRest: nightRestSchema,
+  filePasswords: filePasswordsSchema,
   writing: writtenSchema,
   checks: z
     .record(
@@ -784,6 +787,7 @@ export function schemas({ folder, env }: SettingsSource) {
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     nightRest: AREA_VALUES.nightRest.nullish().transform((v): NightRest => v ?? NO_NIGHT_REST),
+    filePasswords: AREA_VALUES.filePasswords.nullish().transform((v): FilePasswords => v ?? ASKS_NOBODY),
     writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
@@ -1099,7 +1103,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       needsKeyService(['areas', id, ...path], place)
       const named = isGroup(place) ? nameIn(place) : null
       const secret = named !== null && isGroup(area.secrets) && Object.hasOwn(area.secrets, named) ? area.secrets[named] : null
-      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!))
+      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!, Array.isArray(secret.purposes) && secret.purposes.includes('files') ? 'files' : true))
     }
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined

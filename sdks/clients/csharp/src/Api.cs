@@ -330,6 +330,7 @@ internal static class Api
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
+        files.open POST /api/v1/areas/{area}/files/{file}/open
         files.content GET /api/v1/areas/{area}/files/{file}/content
         runs.files GET /api/v1/areas/{area}/runs/{run}/files
         files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -1079,6 +1080,17 @@ public sealed record FileInfoProblem
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoLock
+{
+    /// <summary>closed, partly, open</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    /// <summary>own, typed, read</summary>
+    [JsonPropertyName("how")] public string? How { get; init; }
+    [JsonPropertyName("openedAt")] public DateTimeOffset? OpenedAt { get; init; }
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoLinked
 {
     [JsonPropertyName("place")] public string Place { get; init; } = null!;
@@ -1169,6 +1181,7 @@ public sealed record FileInfo
     [JsonPropertyName("digest")] public string? Digest { get; init; }
     [JsonPropertyName("problem")] public FileInfoProblem? Problem { get; init; }
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lock")] public FileInfoLock? Lock { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("linked")] public FileInfoLinked? Linked { get; init; }
@@ -1203,6 +1216,17 @@ public sealed record RunFileProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileLock
+{
+    /// <summary>closed, partly, open</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    /// <summary>own, typed, read</summary>
+    [JsonPropertyName("how")] public string? How { get; init; }
+    [JsonPropertyName("openedAt")] public DateTimeOffset? OpenedAt { get; init; }
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1279,6 +1303,7 @@ public sealed record RunFile
     [JsonPropertyName("digest")] public string? Digest { get; init; }
     [JsonPropertyName("problem")] public RunFileProblem? Problem { get; init; }
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lock")] public RunFileLock? Lock { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("linked")] public RunFileLinked? Linked { get; init; }

@@ -1471,7 +1471,7 @@ export interface ApiRoutes {
           reference: string | null
         } | null
         renewBy: string | null
-        purposes: Array<"lock" | "sign"> | null
+        purposes: Array<"lock" | "sign" | "files"> | null
         daysLeft: number | null
         from: "file" | "page"
         change: number | null
@@ -1558,7 +1558,7 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
-      purposes?: Array<"lock" | "sign">
+      purposes?: Array<"lock" | "sign" | "files">
       value?: string
       newKey?: {
         kind: "secret" | "rsa" | "ed25519" | "openpgp"
@@ -1619,7 +1619,7 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
-      purposes?: Array<"lock" | "sign">
+      purposes?: Array<"lock" | "sign" | "files">
       reason: string
     }
     answer: {
@@ -1645,7 +1645,7 @@ export interface ApiRoutes {
         reference: string | null
       } | null
       renewBy: string | null
-      purposes: Array<"lock" | "sign"> | null
+      purposes: Array<"lock" | "sign" | "files"> | null
       daysLeft: number | null
       from: "file" | "page"
       change: number | null
@@ -1728,7 +1728,7 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
-      purposes?: Array<"lock" | "sign">
+      purposes?: Array<"lock" | "sign" | "files">
       replaces: number | null
       reason: string
     }
@@ -13228,6 +13228,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -13304,6 +13310,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -25194,6 +25206,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -25276,6 +25294,13 @@ export interface ApiRoutes {
         pages: number | null
         inside: number | null
       }>
+      passwords: {
+        written: number
+        ask: {
+          role: string
+          hours: number
+        } | null
+      }
       links: {
         places: Array<{
           place: string
@@ -25909,6 +25934,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -25984,6 +26015,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -26067,6 +26104,12 @@ export interface ApiRoutes {
         message: string
       } | null
       hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
       lookedBy: string | null
       until: string | null
       linked: {
@@ -26116,6 +26159,87 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** Opens a file that needs a password. Agents and steps read it from then on, and a run that waits for it goes on. The file itself stays as it came, with its lock. The password is used once and written down nowhere. After five wrong ones nobody tries another for 15 minutes. For whoever has given the file, for an operator, and for whoever is asked something that shows it; a program only before a run has begun with it. */
+  'files.open': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: {
+      password: string
+    }
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      madeBy: {
+        agent: string | null
+        step: string
+        template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
+      } | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lock: {
+        state: "closed" | "partly" | "open"
+        how: "own" | "typed" | "read" | null
+        openedAt: string | null
+        mayOpen: boolean
+      } | null
+      lookedBy: string | null
+      until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
+      run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
+      isShut: boolean
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
+    }
+  }
   /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
   'files.content': {
     params: {
@@ -26161,6 +26285,12 @@ export interface ApiRoutes {
           message: string
         } | null
         hasPassword: boolean
+        lock: {
+          state: "closed" | "partly" | "open"
+          how: "own" | "typed" | "read" | null
+          openedAt: string | null
+          mayOpen: boolean
+        } | null
         lookedBy: string | null
         until: string | null
         linked: {
@@ -35556,6 +35686,14 @@ export interface ApiRoutes {
       } | null
       connects: string | null
       computer: "sign_in" | "code" | null
+      needsPassword: {
+        file: string
+        name: string
+        type: string
+        size: number
+        isPartly: boolean
+        isOpen: boolean
+      } | null
       system: string | null
       neverBy: Array<string>
       sentences: {
@@ -35832,6 +35970,14 @@ export interface ApiRoutes {
         } | null
         connects: string | null
         computer: "sign_in" | "code" | null
+        needsPassword: {
+          file: string
+          name: string
+          type: string
+          size: number
+          isPartly: boolean
+          isOpen: boolean
+        } | null
         system: string | null
         neverBy: Array<string>
         sentences: {
@@ -39886,6 +40032,7 @@ files.link +1files/links
 .go_on %2{file} * application/octet-stream
 .drop !3
 .get 3
+.open +3*
 .content 3*
 runs.files 1runs/{run}/*
 files.pages 1files/{file}/*

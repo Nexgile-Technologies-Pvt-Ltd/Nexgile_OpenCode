@@ -224,7 +224,7 @@ export interface CameAlongFiles {
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */
 export interface FilesToSend {
   /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
-  of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  of(scope: ActionRequest['scope'], ids: readonly string[], /** They stay here, for a program that works with them: of one that came with a password, the open one. */ toWork?: 'to work here'): Promise<ReadonlyMap<string, SentFile>>
   /** Why one of these is not among them although the case has it: the Runtime has only a link to it (STP-7), and its bytes go nowhere from here. In words. Null: that is not why. */
   elsewhere?(scope: ActionRequest['scope'], ids: readonly string[]): Promise<string | null>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */

@@ -689,7 +689,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       ...(options.readsHere && { here: options.readsHere }),
     })
     const pieces = new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: (area, wished) => pageReaders.planOf(area, wished), isStopped: isStoppedArea })
-    const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, classes, pieces, fetchFile: (...args) => connectors.fetchFile(...args), links: linksOfAreas({ areaSettings, stops, systems: () => connectors.linked }), fetch: network.fetch, room: whole ?? undefined })
+    const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, classes, pieces, fetchFile: (...args) => connectors.fetchFile(...args), links: linksOfAreas({ areaSettings, stops, systems: () => connectors.linked }), fetch: network.fetch, room: whole ?? undefined, secrets, questions: () => questions, isInTests: options.inTest !== undefined })
     const mailDesigns = new MailDesigns({ store, clock, trusted: settings.releases.keys, pageKeys: studioTrust, log })
     const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, areaSettings, store, record, engine, content, classes, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, signsInWith: { fetch: network.fetch, now: () => machineNow(machineClock), env }, log, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({

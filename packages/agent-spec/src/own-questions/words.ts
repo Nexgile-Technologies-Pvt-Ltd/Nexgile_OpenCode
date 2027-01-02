@@ -168,6 +168,14 @@ const SAID = {
       said: 'Die Seite {site} fragt nach einem Code, den nur ein Mensch bekommt. Öffnen Sie den Computer des Agenten, geben Sie den Code dort ein, und geben Sie den Computer zurück. Der Code wird nirgends aufgeschrieben.',
     },
   },
+  file_password: {
+    en: {
+      said: 'The work waits for a file that opens only with a password: "{file}". Type the password in on the page of this question in the Console. The file is opened once, the work goes on by itself, and the password is written down nowhere. Never write it into an email or a chat.',
+    },
+    de: {
+      said: 'Die Arbeit wartet auf eine Datei, die sich nur mit einem Passwort öffnet: „{file}“. Geben Sie das Passwort auf der Seite dieser Frage in der Konsole ein. Die Datei wird einmal geöffnet, die Arbeit geht von selbst weiter, und das Passwort wird nirgends aufgeschrieben. Schreiben Sie es nie in eine E-Mail oder einen Chat.',
+    },
+  },
   system: {
     en: {
       said: '"{tool}" goes on when this is answered. The system "{system}" wrote the words below and the names of the fields, and nobody here has checked them. Never write a password or a key into this form.',

@@ -642,7 +642,7 @@ export class StoredWorkbenches {
   private async gives1(doing: Doing, numbers: readonly string[]): Promise<{ paths: Array<{ id: string; path: string }>; left: string[]; notes: ContentNote[] } | DidOnBench> {
     const { box, call: { scope, key }, work, rules, signal } = doing
     const { content, filesToSend, benches } = this.options
-    const found = await filesToSend.of(scope, numbers)
+    const found = await filesToSend.of(scope, numbers, 'to work here')
     const [paths, left, notes, taken]: [Array<{ id: string; path: string }>, string[], ContentNote[], Set<string>] = [[], [], [], new Set()]
     for (const [nth, id] of numbers.entries()) {
       const file = found.get(id)

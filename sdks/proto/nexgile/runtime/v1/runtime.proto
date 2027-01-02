@@ -698,10 +698,20 @@ message File {
   Base base = 21;
   bool is_shut = 22;
   Linked linked = 23;
+  Lock lock = 24;
 
   message Problem {
     string code = 1;
     string message = 2;
+  }
+
+  message Lock {
+    // One of: closed, partly, open.
+    string state = 1;
+    // One of: own, typed, read.
+    optional string how = 2;
+    optional string opened_at = 3;
+    bool may_open = 4;
   }
 
   message Linked {
@@ -898,6 +908,7 @@ message Question {
   bool passed_on = 32;
   repeated string never_by = 33;
   CameAgain came_again = 34;
+  NeedsPassword needs_password = 35;
 
   message Detail {
     map<string, string> options = 1;
@@ -927,6 +938,15 @@ message Question {
     string approval = 1;
     string title = 2;
     string asked_by = 3;
+  }
+
+  message NeedsPassword {
+    string file = 1;
+    string name = 2;
+    string type = 3;
+    int64 size = 4;
+    bool is_partly = 5;
+    bool is_open = 6;
   }
 
   message You {

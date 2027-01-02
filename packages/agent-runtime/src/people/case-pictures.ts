@@ -12,7 +12,7 @@ import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, ty
 import { coversOf, MOST_SIDE, takenOut } from '../recognition/for-models.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import type { Store } from '../store/index.ts'
-import { fileOfCase, type FileFound, openedOf, type ShownToModels, unlessLost } from './case-files.ts'
+import { fileOfCase, type FileFound, openedOf, type ShownToModels, toRead, unlessLost } from './case-files.ts'
 
 /** An agent asks its model many times, each time with all pictures. So many characters of them are kept, for so long. */
 const MOST_KEPT = 64 * 1024 * 1024
@@ -74,7 +74,8 @@ export class StoredCasePictures implements CasePictures {
     const { store, pages } = this.options
     const ids = [...new Set(named.map(({ file }) => file))]
     const files = new Map(await Promise.all(ids.map(async (id) => {
-      const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'pictures.file')
+      const given = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'pictures.file')
+      const found = given && toRead(given)
       const owner = (found?.ofRun ?? found?.ofAnswer)?.caseId ?? null
       return [id, found && owner !== null && !(found.ofRun && isHiddenFromAgents(found.ofRun)) ? { found, read: await pages.kept({ areaId, caseId: owner }, id) } : null] as const
     })))

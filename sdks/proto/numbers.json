@@ -434,7 +434,8 @@
       "has_pictures": [20,"bool"],
       "base": [21,".File.Base"],
       "is_shut": [22,"bool"],
-      "linked": [23,".File.Linked"]
+      "linked": [23,".File.Linked"],
+      "lock": [24,".File.Lock"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -579,7 +580,8 @@
       "not_reached": [31,"list .Question.NotReached"],
       "passed_on": [32,"bool"],
       "never_by": [33,"list string"],
-      "came_again": [34,".CameAgain"]
+      "came_again": [34,".CameAgain"],
+      "needs_password": [35,".Question.NeedsPassword"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -1700,6 +1702,20 @@
       "sentences": [4,".Strings"],
       "state": [5,"string"],
       "may_open": [6,"bool"]
+    },
+    "File.Lock": {
+      "state": [1,"string"],
+      "how": [2,"string"],
+      "opened_at": [3,"string"],
+      "may_open": [4,"bool"]
+    },
+    "Question.NeedsPassword": {
+      "file": [1,"string"],
+      "name": [2,"string"],
+      "type": [3,"string"],
+      "size": [4,"int64"],
+      "is_partly": [5,"bool"],
+      "is_open": [6,"bool"]
     }
   },
   "calls": {

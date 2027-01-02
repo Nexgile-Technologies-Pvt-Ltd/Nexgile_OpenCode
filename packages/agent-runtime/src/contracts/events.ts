@@ -43,6 +43,7 @@ export type RunEvent =
   | FilePieceCorrected
   | FileReadingAsked
   | FileShown
+  | FileUnlocked
   | ListsSent
   | ListsRead
   | StepStarted
@@ -527,6 +528,22 @@ interface FilePageRead {
   why: string | null
   /** With what was paid for an answer that nobody could use. */
   costUsd: Decimal
+}
+
+/** A file that opens only with a password is open for the work (docs/agents/locked-files.md). The password stands nowhere, and what goes out is the file with its lock. */
+interface FileUnlocked {
+  type: 'file.unlocked'
+  v: 1
+  file: string
+  name: string
+  /** `own`: with one that the area has written down. `typed`: somebody has typed it in, or a program has sent it. `read`: an agent has read it, such as in a second email. */
+  how: 'own' | 'typed' | 'read'
+  /** The name of the secret of the area. Null: it was none of the area. */
+  named: string | null
+  /** Of the agent that has read it. */
+  step: string | null
+  /** An archive in which a file has another password still. */
+  isPartly: boolean
 }
 
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
@@ -2191,6 +2208,7 @@ export const RUN_EVENTS = {
   'file.piece_corrected': [1],
   'file.reading_asked': [1],
   'file.shown': [1],
+  'file.unlocked': [1],
   'lists.sent': [1],
   'lists.read': [1],
   'step.started': [1],

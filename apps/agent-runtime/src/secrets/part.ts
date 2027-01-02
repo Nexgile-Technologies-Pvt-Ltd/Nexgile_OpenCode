@@ -6,8 +6,7 @@ import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { askOne, azureTokens, EMBEDDING_ROLE, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { createVectorModels } from '@nexgile/agent-runtime/search'
-import type { KeyPurpose } from '@nexgile/agent-spec/protect'
-import { type AreaSecrets, fitsPurposes, localSecrets, ModelKeys, NamedSecrets, type PlaceOfNamed, referenceOf, rowOfNamed, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, fitsPurposes, localSecrets, ModelKeys, NamedSecrets, type PlaceOfNamed, referenceOf, rowOfNamed, type SecretPurpose, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import type { AroundSecrets } from '../area-settings/secrets.ts'
 import { inWords } from '../area-settings/secret-uses.ts'
 import { eventsAddress, programOf } from '../channel-programs.ts'
@@ -119,8 +118,8 @@ export const lookOutside = ({ secrets, uses, areaSettings, folder }: { secrets: 
     return now === null || now === there ? null : `has another value than the one that holds, and ${inWords(using)} would have it at once. Put the same value there first, and renew it afterwards`
   }
 
-/** Why the value that a secret has is no key for these purposes. Null: it is one, or nobody has given one yet. */
-export const whyNoKey = (secrets: Pick<AreaSecrets, 'lookAtNamedOne'>) => async (area: string, name: string, purposes: readonly KeyPurpose[]): Promise<string | null> => {
+/** Why the value that a secret has cannot be used for these purposes. Null: it can, or nobody has given one yet. */
+export const whyNoKey = (secrets: Pick<AreaSecrets, 'lookAtNamedOne'>) => async (area: string, name: string, purposes: readonly SecretPurpose[]): Promise<string | null> => {
   try {
     return (await fitsPurposes((await secrets.lookAtNamedOne(area, name)).value, purposes))?.message ?? null
   } catch (error) {

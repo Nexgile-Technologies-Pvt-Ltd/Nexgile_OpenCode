@@ -39,16 +39,14 @@ function listPlace(tail: Uint8Array): { size: number; count: number; end: number
 export async function entriesOf(file: Readable, tail: Uint8Array): Promise<ZipEntry[] | null> {
   const place = listPlace(tail)
   if (!place) return null
-  // In front of the end can stand another one for large archives; the list is in front of both
-  const isLarge = place.size === 0xffffffff || place.count === 0xffff
+  // In front of the end can stand another one for large archives; the list is in front of both. A program that writes while it reads puts it there for a small one too
   let [size, end] = [place.size, file.size - place.end]
-  if (isLarge) {
-    const more = await file.read(Math.max(0, end - 20 - 56), end)
-    const at = more.length - 76
-    if (at < 0 || !isAt(more, at, 6, 6)) return null
+  const more = await file.read(Math.max(0, end - 20 - 56), end)
+  const at = more.length - 76
+  if (at >= 0 && isAt(more, at, 6, 6) && isAt(more, at + 56, 6, 7)) {
     size = Number(view(more).getBigUint64(at + 40, true))
     end -= 76
-  }
+  } else if (place.size === 0xffffffff || place.count === 0xffff) return null
   if (size > MOST_LIST || size > end) return null
   const list = await file.read(end - size, end)
   const data = view(list)

@@ -1090,8 +1090,8 @@ export const knowledgeBaseRoutes = [
   }),
 ]
 
-async function afterBytes({ runtime, area, pieces }: Pick<RouteContext, 'runtime' | 'area' | 'pieces'>, asker: Asker, id: string, from: number) {
+async function afterBytes({ runtime, area, caller, pieces }: Pick<RouteContext, 'runtime' | 'area' | 'caller' | 'pieces'>, asker: Asker, id: string, from: number) {
   const result = await runtime.files.receive({ areaId: area, id, by: giverOf(asker), from, bytes: pieces })
   if (result.kind === 'refused') throw refusedFile(result)
-  return viewOfFile(runtime, area, { kind: 'start', file: result.file })
+  return viewOfFile(runtime, area, caller, { kind: 'start', file: result.file })
 }

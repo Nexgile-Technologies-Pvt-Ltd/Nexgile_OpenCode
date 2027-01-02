@@ -53,7 +53,8 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `state` | `coming`: not all of it is here. `waiting`: all of it is here, and nobody has looked into it yet. `ready`: a run can begin with it. `refused`: nobody gets it, and its bytes are deleted |
 | `type` | What it is, by its content |
 | `problem` | Why it was refused: `virus`, `two_kinds`, `changed` (another digest than you said), `not_looked_at`, `not_taken` (the program for viruses does not take it) or `lost`, each with a sentence |
-| `hasPassword` | A password is needed to open it. It is taken all the same; an agent cannot read it, and says so |
+| `hasPassword` | A password is needed to open it. It is taken all the same. [Somebody types the password in](locked-files.md), or nobody reads it |
+| `lock` | `null` for a file that came without a password. Else whether it is `closed`, `partly` or `open`, how it was opened, and whether you may open it ([locked-files.md](locked-files.md#for-programs)) |
 | `lookedBy` | The program that found no virus in it. Null: nobody has looked for viruses |
 | `until` | When it is deleted if no run begins with it. Null: a run has |
 
@@ -301,7 +302,7 @@ Without `viruses` nobody looks, and every page and every answer about a file say
 
 A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
 
-**What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
+**What this cannot do.** Such a program finds what it knows. A new virus passes, and so does one inside a file with a password, until [somebody opens it with the password](locked-files.md): then the program looks into it. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
 
 ## What an agent reads of a file
 
@@ -319,9 +320,9 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
 - **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These are missing: Sheet "Orders" from row 40,000 (120,000 cells)`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
-- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
+- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text. With the password it [is read like every other](locked-files.md).
 - **Each part of a long table has the names of its columns above its rows.** When they are long, they are shortened together, to 1,000 letters. A table with more columns than that has room for is cut between its columns, and every part begins with the first cells of its rows, which say what the row is about. A title above the table can have several cells, such as a day at the right: the names are in the row below it that is at least twice as full and stands over values.
-- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
+- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read, until [somebody types the password in](locked-files.md).
 - **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
 - **A table can go to a step instead of an agent:** its rows become a list whose fields have their kinds, and no model takes part ([the rows of an Excel or CSV file](reshape-data.md#the-rows-of-an-excel-or-csv-file)).
 - **It goes the same way as every text from outside:** through the [content checks](content-checks.md) of the area, with the same limits for length, and never into the log.
@@ -366,7 +367,7 @@ A PDF can have files with it, such as the data of an electronic invoice (`factur
 
 - **Where a file is attached to a place on a page,** with a pin or a paper clip, stands `[attached file: prices.csv]` in the text of that page.
 - **The text of a file has the file's name in front,** such as `[factur-x.xml, Line 1]`, and the pages of the PDF stay `[Page 1]`.
-- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with a password, one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
+- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with [a password](locked-files.md), one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
 - **Photos, scans and PDFs among them** are [recognised](#scans-and-photos). In the Console, a person chooses in the tab Files whether they look at the PDF itself or at one of these.
 - **A file that the page does not show,** because its sign is hidden, is counted as hidden text and not read.
 - **In an area without `files` among its `features`,** the agent hears only the names.
@@ -383,7 +384,7 @@ What a mail program packs around an email is opened:
 - **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
 
 - **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.
-- **One file that cannot be read** is named with its reason, and all others are read: one with a password, one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
+- **One file that cannot be read** is named with its reason, and all others are read: one with a password that [nobody has typed in](locked-files.md), one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
 - **An archive in an archive** is opened. A third one in that is not, and then nothing of the whole archive is read.
 
 An archive is refused as a whole, in under a second and without unpacking it, when one of these is true. The agent hears which:

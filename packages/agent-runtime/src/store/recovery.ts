@@ -193,7 +193,7 @@ export async function listNamedObjects(tx: AreaTx, { of, after }: ObjectsFrom, l
   const rows = await sql<{ object: string; digest: string; size: string | null }>`
     select distinct object collate "C" as object, digest, size::text as size from (${
       of === 'files' ? part`
-      select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0) as object, p.part ->> 0 as digest, null::bigint as size from files f cross join lateral jsonb_array_elements(f.parts) p (part) where f.area_id = ${tx.area} and f.state <> 'gone' and ${here(part`f.id`)}`
+      select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0) as object, p.part ->> 0 as digest, null::bigint as size from files f cross join lateral jsonb_array_elements(f.parts || coalesce(f.unlocked -> 'parts', '[]'::jsonb)) p (part) where f.area_id = ${tx.area} and f.state <> 'gone' and ${here(part`f.id`)}`
       : of === 'releases' ? part`
       select ${tx.area} || '/releases/' || id || '/' || archive_digest as object, archive_digest as digest, archive_size as size from releases where area_id = ${tx.area} and not is_call and ${here(part`id`)}`
       : part`

@@ -15,6 +15,7 @@ import { type PageReading, pageServiceKind, READS_HERE, USUAL_PAGE_READING } fro
 import { type TranslationsSetting, USUAL_TRANSLATIONS } from '@nexgile/agent-runtime/translations'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
+import { ASKS_NOBODY, type FilePasswords } from '@nexgile/agent-runtime/locked-files'
 import { NO_NIGHT_REST, type NightRest } from '@nexgile/agent-runtime/night-rest'
 import { NOTHING_SAID, type WorkingTime } from '@nexgile/agent-runtime/work-time'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -48,9 +49,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'nightRest' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'filePasswords' | 'fileSizes' | 'improvesIn' | 'nightRest' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, nightRest: NO_NIGHT_REST, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, filePasswords: ASKS_NOBODY, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, nightRest: NO_NIGHT_REST, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -438,6 +439,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ofFile: ofFile('nightRest'),
       isInFile: isInFile('nightRest'),
       read: (_id, value) => readValue(AREA_VALUES.nightRest, value),
+      write: (value) => ({ ...withoutMissing(value) }),
+    }),
+    // whoever is asked types a password in, and reads nothing of the file by that
+    filePasswords: oneKind<FilePasswords>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('filePasswords'),
+      isInFile: isInFile('filePasswords'),
+      read: (_id, value) => readValue(AREA_VALUES.filePasswords, value),
       write: (value) => ({ ...withoutMissing(value) }),
     }),
     // it gives no right either: it says when a person is asked once more than the package wants

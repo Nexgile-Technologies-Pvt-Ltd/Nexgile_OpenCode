@@ -560,6 +560,10 @@ export async function holdQuestionsAbout(tx: AreaTx, approvalId: string): Promis
   await sqlOf(tx)`select id from questions where area_id = ${tx.area} and about_approval = ${approvalId} and state = 'open' order by id for update`
 }
 
+/** The open questions with this key, of whichever runs: a case that goes on, and the one before it, can ask about the same thing. */
+export async function listQuestionsFor(tx: AreaTx, requestKey: string): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select id from questions where area_id = ${tx.area} and request_key = ${requestKey} and state = 'open' order by created_at, id limit 100`).map(({ id }) => id)
+}
 export async function listOpenQuestions(tx: AreaTx, runId: string): Promise<string[]> {
   return (await sqlOf(tx)<{ id: string }>`select id from questions where area_id = ${tx.area} and run_id = ${runId} and state = 'open' order by id`).map(row => row.id)
 }
@@ -651,7 +655,7 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
       select 'approval' as kind, a.id, a.created_at, a.role, a.stand_in_role, a.state from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
       union all
       select 'question', q.id, q.created_at, q.role, q.stand_in_role, q.state from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
-      where q.id <> ${file.questionId} and (q.request is null or strpos(q.request::text, ${file.id}) > 0))
+      where q.id <> ${file.questionId} and (q.request is null or strpos(q.request::text, ${file.id}) > 0 or q.request_key = ${`locked-file:${file.id}`}))
     select kind, id from named order by ${asksOneOf(tx, names)} desc, state = 'open' desc, created_at desc, id desc limit 100`
   const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
   return { approvals: of('approval'), questions: of('question') }

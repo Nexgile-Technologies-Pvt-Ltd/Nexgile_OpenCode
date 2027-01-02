@@ -30,6 +30,7 @@ const VALUES: { [K in OwnKind]: ValuesOf<K> } = {
   account: { system: 'Google Workspace (team-mail)', link: 'https://console.example.test/connect?area=finance&connection=team-mail' },
   sign_in: { step: 'Order at the shop', site: 'shop.example.test' },
   code: { step: 'Order at the shop', site: 'shop.example.test:8443' },
+  file_password: { file: 'Statement "May".pdf' },
   system: { system: 'rooms', tool: 'Book a room', message: 'Which floor?\n\nThe 3rd, or the "roof"?' },
 }
 const kept = (kind: OwnKind) => {

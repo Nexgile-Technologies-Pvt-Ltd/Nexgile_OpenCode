@@ -6,7 +6,7 @@ import { type CodeDesk, FolderFileLost, problemOf, type RanCode, runAside } from
 import { type BoxFile, type BoxLimits, type Clock, isHiddenFromAgents, type Json, type Observations, type RunScope } from '../contracts/index.ts'
 import { FileParts, type Files } from '../files/index.ts'
 import { withReadable } from './known.ts'
-import { type FileFound, bytesOf, fileOfCase } from '../people/case-files.ts'
+import { type FileFound, bytesOf, fileOfCase, toRead } from '../people/case-files.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { sha256, type Store } from '../store/index.ts'
 import { bytesOfValue, type FolderFile, type FolderPlace, ONLY_FOR_PROGRAMS } from './folder.ts'
@@ -122,7 +122,10 @@ export class StoredCalculations implements Calculations {
     if (ids.length === 0) return []
     const found = await this.deps.store.inArea(areaId, async (tx) => {
       const files: Array<[string, FileFound | null]> = []
-      for (const id of ids) files.push([id, await fileOfCase(tx, caseId, id)])
+      for (const id of ids) {
+        const file = await fileOfCase(tx, caseId, id)
+        files.push([id, file && toRead(file)])
+      }
       return files
     }, 'calculations.files')
     return found.flatMap(([id, file]) => {
@@ -143,7 +146,8 @@ export class StoredCalculations implements Calculations {
     for (const { name, digest, from } of folder) {
       const bytes = await this.bytesAt(from, name, answers, async (id) => {
         const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'calculations.open')
-        return found && bytesOf(this.parts, store, areaId, found)
+        // somebody may have opened it since, and a folder has the one with which it began
+        return found && bytesOf(this.parts, store, areaId, found.ofRun?.digest === digest ? found : toRead(found))
       })
       if (bytes === null || sha256(bytes) !== digest) throw new FolderFileLost(`The file "${name}" is not here any more, so the program cannot work with it.`)
       files.push({ name, bytes })

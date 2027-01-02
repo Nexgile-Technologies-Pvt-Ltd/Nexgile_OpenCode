@@ -60,6 +60,8 @@ export interface SourceText {
   text: string
   /** The text only says that nobody could read this file here: a picture, a scan, one that is lost. */
   unread?: true
+  /** And it opens only with a password. */
+  locked?: true
 }
 
 /** A prompt of a server, as its read gave it: the approved text with the signs of its values. */

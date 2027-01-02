@@ -23,7 +23,7 @@ import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, pic
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  classesOfCases, classesOfFiles,
+  asOpened, classesOfCases, classesOfFiles,
   type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, getVersion, holdItem, type ItemRow, cutOf, itemHasPictures, itemWaitsBehind, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
@@ -296,14 +296,16 @@ export class BaseKeeper {
     if (file.state === 'gone') return { kind: 'unreadable', why: 'lost' }
     if (file.state !== 'ready') return { kind: 'later' }
     const everyKind = this.parts.readsEveryKind?.(areaId) === true
+    // a password that the area has written down has opened it when it came
+    const open = asOpened(file)
     // one locked file in an archive says nothing about the others
-    if (file.hasPassword && !(everyKind && readerTypeOf(file) === TYPES.zip)) return { kind: 'unreadable', why: 'password' }
+    if (open.hasPassword && !(everyKind && readerTypeOf(file) === TYPES.zip)) return { kind: 'unreadable', why: 'password' }
     const pictures = everyKind ? this.parts.pictures : undefined
     const isPhoto = pictures !== undefined && PICTURE_TYPES.includes(plainType(file.type))
     const why = isPhoto ? null : cannotRead(file, everyKind)
     if (why !== null) return { kind: 'unreadable', why }
     try {
-      const bytes = files.opened(areaId, file)
+      const bytes = files.opened(areaId, open)
       const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(await allOf(bytes)) : { title: null, fields: {}, body: bytes }
       const whole = pictures && !isPhoto ? await this.reader.readWhole(readerTypeOf(file)!, body, signal, cutting) : null
       if (pictures && (isPhoto || (whole && papersWithPictures(whole).length > 0))) {

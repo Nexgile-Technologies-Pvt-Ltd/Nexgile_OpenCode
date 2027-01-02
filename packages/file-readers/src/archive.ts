@@ -44,10 +44,28 @@ export interface ArchiveFile {
   /** Why nobody can unpack it here. Null: it can be. */
   why: 'password' | 'other_way' | null
   method: number
-  crc: number
-  /** Where its line says that it begins and ends. */
-  local: number
+  /** Null: nobody wrote one. */
+  crc: number | null
+  /** Where its line says that it begins and ends. Null: what somebody has at hand is this file alone, without what stands before it. */
+  local: number | null
   packed: number
+  /** Of one with a password: what `archive-lock.ts` needs to take the lock off. */
+  lock?: LockOfFile
+}
+
+/** `old`: the way of 1989, which most programs write. `aes`: the one of WinZip. */
+export interface LockOfFile {
+  way: 'old' | 'aes'
+  /** How it is packed below the lock. */
+  method: number
+  /** Of `aes`: 1 to 3, for a key of 128, 192 or 256 bits. */
+  strength: number
+  /** Of `old`: what its first bytes have to end with. */
+  check: number
+  /** As its line has them. */
+  flags: number
+  time: number
+  more: Uint8Array
 }
 
 const LINE = 0x02014b50
@@ -56,7 +74,10 @@ const END_64 = 0x06064b50
 const END_64_PLACE = 0x07064b50
 const MORE_64 = 0x0001
 const NAME_IN_UNICODE = 0x7075
-const [STORED, DEFLATED] = [0, 8]
+/** What its line says behind the name of a file that is locked with AES, and how such a one is packed. */
+const LOCK_OF_AES = 0x9901
+const PACKED_IN_AES = 99
+export const [STORED, DEFLATED] = [0, 8]
 const MOST_NAME = 300
 /** A comment of 65,535 bytes, the end, and what can stand before it. */
 const MOST_BEHIND = 65_535 + 22 + 20 + 56
@@ -86,12 +107,12 @@ function listOf(bytes: FileBytes): ListPlace {
   while (at >= lowest && view.getUint32(at, true) !== END) at--
   if (at < lowest) throw damaged()
   let [count, size, start, end] = [view.getUint16(at + 10, true), view.getUint32(at + 12, true), view.getUint32(at + 16, true), last + at]
-  if (at >= 20 && view.getUint32(at - 20, true) === END_64_PLACE && (count === 0xffff || size === 0xffffffff || start === 0xffffffff)) {
-    const large = at - 20 - 56
-    if (large < 0 || view.getUint32(large, true) !== END_64) throw damaged()
+  const large = at - 20 - 56
+  if (large >= 0 && view.getUint32(at - 20, true) === END_64_PLACE && view.getUint32(large, true) === END_64) {
+    // a program that writes while it reads puts this one there for a small archive too, and then both say the same
     end = last + large
     ;[count, size, start] = [Number(view.getBigUint64(large + 32, true)), Number(view.getBigUint64(large + 40, true)), Number(view.getBigUint64(large + 48, true))]
-  }
+  } else if (count === 0xffff || size === 0xffffffff || start === 0xffffffff) throw damaged()
   const before = end - size - start
   if (before < 0) throw damaged()
   return { count, start: end - size, end, before }
@@ -120,20 +141,46 @@ export function filesOfArchive(bytes: FileBytes, left: number = bytes.length + A
     if (!name.endsWith('/') && !OF_THE_SYSTEM.test(name)) {
       const method = view.getUint16(at + 10, true)
       const why = (flags & 1) !== 0 ? 'password' : isLink || (method !== STORED && method !== DEFLATED) ? 'other_way' : null
-      files.push({ name: onlyOnce(names, shown(name)), size, why, method, crc: view.getUint32(at + 16, true), local: local + before, packed })
+      const crc = view.getUint32(at + 16, true)
+      const lock = why === 'password' ? lockOf({ flags, method, crc, time: view.getUint32(at + 12, true) }, more.get(LOCK_OF_AES)) : undefined
+      files.push({ name: onlyOnce(names, shown(name)), size, why, method, crc, local: local + before, packed, ...(lock && { lock }) })
     }
     at += 46 + nameBytes + moreBytes + remarkBytes
   }
   return files
 }
 
-/** One of the files. Throws when it is damaged: what comes out is not what the list says. */
-export function unpacked(bytes: FileBytes, { local, packed, size, method, crc }: ArchiveFile): Uint8Array {
+function lockOf({ flags, method, crc, time }: { flags: number; method: number; crc: number; time: number }, aes: Uint8Array | undefined): LockOfFile {
+  const both = { flags, time }
+  if (method === PACKED_IN_AES && aes && aes.byteLength >= 7) {
+    const more = new Uint8Array(4 + 7)
+    viewOf(more).setUint16(0, LOCK_OF_AES, true)
+    viewOf(more).setUint16(2, 7, true)
+    more.set(aes.subarray(0, 7), 4)
+    return { ...both, way: 'aes', method: viewOf(aes).getUint16(5, true), strength: aes[4]!, check: 0, more }
+  }
+  // whoever did not know the sum before the file was packed takes the time of its last change
+  return { ...both, way: 'old', method, strength: 0, check: (flags & SUM_COMES_LATER) !== 0 ? (time >>> 8) & 0xff : crc >>> 24, more: new Uint8Array(0) }
+}
+export const SUM_COMES_LATER = 0x8
+
+const placeOf = (bytes: FileBytes, { local, packed }: Pick<ArchiveFile, 'local' | 'packed'>): { start: number; end: number } => {
+  if (local === null) return { start: 0, end: bytes.length }
   if (local + 30 > bytes.length) throw damaged()
   const head = viewOf(bytes.subarray(local, local + 30))
   const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true)
-  const end = start + packed
-  if (end > bytes.length) throw damaged()
+  if (start + packed > bytes.length) throw damaged()
+  return { start, end: start + packed }
+}
+/** One of the files as it lies in the archive: packed, and with its lock when it has one. */
+export function packedOf(bytes: FileBytes, file: Pick<ArchiveFile, 'local' | 'packed'>): Uint8Array {
+  const { start, end } = placeOf(bytes, file)
+  return bytes.subarray(start, end)
+}
+
+/** One of the files. Throws when it is damaged: what comes out is not what the list says. */
+export function unpacked(bytes: FileBytes, { local, packed, size, method, crc }: Omit<ArchiveFile, 'name' | 'why'>): Uint8Array {
+  const { start, end } = placeOf(bytes, { local, packed })
   let out: Uint8Array
   if (method === STORED) out = bytes.subarray(start, end).slice()
   else {
@@ -147,7 +194,8 @@ export function unpacked(bytes: FileBytes, { local, packed, size, method, crc }:
     for (let at = start; at < end; at += STEP) inflate.push(bytes.subarray(at, Math.min(at + STEP, end)), at + STEP >= end)
     if (length !== size) throw damaged()
   }
-  if (out.byteLength !== size || crcOf(out) !== crc) throw damaged()
+  // the second way of WinZip writes no sum: its seal says more
+  if (out.byteLength !== size || (crc !== null && crcOf(out) !== crc)) throw damaged()
   return out
 }
 
@@ -206,7 +254,7 @@ function onlyOnce(names: Set<string>, given: string): string {
 
 let table: Uint32Array | undefined
 /** The sum that a zip file has of each of its files. */
-function crcOf(bytes: Uint8Array): number {
+export function crcOf(bytes: Uint8Array): number {
   table ??= Uint32Array.from({ length: 256 }, (_, byte) => {
     let sum = byte
     for (let bit = 0; bit < 8; bit++) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1

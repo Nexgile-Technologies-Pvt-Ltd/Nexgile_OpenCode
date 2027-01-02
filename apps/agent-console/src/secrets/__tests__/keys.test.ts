@@ -1,7 +1,8 @@
 /** What the pages say about a secret that is a key for steps that encrypt and sign (STP-1, #2169), and what somebody writes to have a new one. */
 import { describe, expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
-import { type KeyDraft, keyProblems, keyToMake, kindsFor, kindWords, NEW_KEY, purposesOf, stepWords, type Use, USES, useOf } from '../keys.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { type KeyDraft, keyProblems, keyToMake, kindsFor, kindWords, NEW_KEY, purposesOf, stepWords, type Use, useOf, usesIn, usesOf } from '../keys.ts'
 
 const { t } = textsOf('en')
 const draft = (more: Partial<KeyDraft>): KeyDraft => ({ ...NEW_KEY, ...more })
@@ -9,11 +10,24 @@ const said = (problems: ReadonlyMap<string, string>) => Object.fromEntries(probl
 
 describe('what a secret is for', () => {
   test('is one choice of the form, and the same list again for the Runtime', () => {
-    for (const use of USES) expect(useOf(purposesOf(use))).toBe(use)
-    expect(USES.map(purposesOf)).toEqual([null, ['lock'], ['sign'], ['lock', 'sign']])
+    const uses = usesIn({ features: ['flows', 'files'] } as unknown as AreaOfMe)!
+    for (const use of uses) expect(useOf(purposesOf(use))).toBe(use)
+    expect(uses.map(purposesOf)).toEqual([null, ['lock'], ['sign'], ['lock', 'sign'], ['files']])
     // the Runtime may name the two in any order, and none at all is a place that signs in with it
     expect(useOf(['sign', 'lock'])).toBe('both')
     expect(useOf([])).toBe('')
+  })
+  test('is a question only where the area has something for it, and a key never becomes a password', () => {
+    const of = (...features: string[]) => usesIn({ features } as unknown as AreaOfMe)
+    expect(of()).toBeUndefined()
+    expect(of('flows')).toEqual(['', 'lock', 'sign', 'both'])
+    expect(of('knowledge')).toEqual(['', 'files'])
+    const all = of('flows', 'files')
+    const now = (purposes: string[] | null, uses = 0) => usesOf(all, { purposes, uses: Array(uses).fill({}) } as unknown as Parameters<typeof usesOf>[1])
+    expect(now(null)).toEqual(all)
+    expect(now(null, 1)).toBeUndefined()
+    expect(now(['sign'])).toEqual(['lock', 'sign', 'both'])
+    expect(now(['files'])).toBeUndefined()
   })
   test('offers only the kinds that can do it: a key of Ed25519 encrypts nothing', () => {
     const kinds = (use: Use) => [...kindsFor(use)].sort()

@@ -2,9 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
-import type { Json, ModelMessage, RunEvent } from '../../contracts/index.ts'
+import { type Json, type ModelMessage, questionSignal, type RunEvent, type RunScope } from '../../contracts/index.ts'
 import { MemoryCaseFiles } from '../../testing/memory-files.ts'
-import { type FileOfCase, runAgentStep } from '../index.ts'
+import { type FileOfCase, type PasswordTried, runAgentStep } from '../index.ts'
 import { MAX_TOOL_TEXT } from '../data-text.ts'
 import { holdsFile } from '../file-step.ts'
 import { textFrom } from '../input-files.ts'
@@ -153,4 +153,100 @@ test('a value that can hold a file', () => {
   const holds = [FILE, { type: 'array', items: FILE }, { type: 'object', properties: { a: { type: 'string' }, b: { type: 'array', items: { type: 'object', properties: { c: FILE } } } } }] as DataSchema[]
   const not = [{ type: 'string' }, { type: 'string', format: 'email' }, { type: 'array', items: { type: 'integer' } }, { type: 'object', properties: {} }, { type: 'boolean' }] as DataSchema[]
   expect([holds, not].map((all) => all.map(holdsFile))).toEqual([[true, true, true], [false, false, false, false, false]])
+})
+
+/** One file with a lock. `asks`: the area has said who is asked. */
+class LockedFiles extends MemoryCaseFiles {
+  readonly tried: string[] = []
+  readonly asked: string[] = []
+  isOpen = false
+  constructor(readonly password: string, readonly more: { asks?: boolean; says?: PasswordTried } = {}) {
+    super()
+  }
+  override async read(): Promise<FileOfCase | null> {
+    return this.isOpen ? file(LETTER) : { name: 'statement of Ada.pdf', kind: 'no_text', why: 'password', about: { holds: {}, noticed: [] } }
+  }
+  async readOrWait(_scope: RunScope, id: string, key: string, _signal?: AbortSignal, asksNobody = false): Promise<{ file: FileOfCase | null } | { waitsForPassword: string }> {
+    if (this.isOpen || asksNobody || !this.more.asks) return { file: await this.read() }
+    this.asked.push(`${id} ${key}`)
+    return { waitsForPassword: 'q-1' }
+  }
+  async openWith(_scope: RunScope, _id: string, password: string): Promise<PasswordTried> {
+    this.tried.push(password)
+    if (this.more.says) return this.more.says
+    this.isOpen ||= password === this.password
+    return { is: this.isOpen ? 'open' : 'wrong' }
+  }
+}
+const readsMail = says('', calls(['read-mail', {}, 'call-1']))
+
+describe('a file that opens only with a password', () => {
+  test('the agent hears it first, and opens it with the password of the second email', async () => {
+    const files = new LockedFiles('maple-42', { asks: true })
+    const model = new PlayedModel([readsMail, open(), says('', calls(['open-file', { file: ID, password: 'maple-42' }, 'call-3'])), says(GOOD)])
+    const parts = services(model, mail(), { files })
+    expect(await runAgentStep(request(), parts)).toMatchObject({ kind: 'done' })
+    const first = lastTold(model.requests[2]!.messages)
+    expect(first.isError).toBeTrue()
+    expect(first.text).toContain('This file opens only with a password')
+    // the name of a file comes from outside, and this text is no data
+    expect(first.text).not.toContain('Ada')
+    expect(first.text).toContain('open the file once more without a password')
+    expect(lastTold(model.requests[3]!.messages).text).toContain(LETTER)
+    expect([files.tried, files.asked]).toEqual([['maple-42'], []])
+    expect(eventsOf(parts.record).flatMap((event) => (event.type === 'file.read' ? [(event as { why?: string | null }).why] : []))).toEqual(['password', null])
+    expect(JSON.stringify([...parts.record.events.values()])).not.toContain('maple-42')
+  })
+
+  test('who has read no password opens it once more, and then somebody is asked', async () => {
+    const files = new LockedFiles('maple-42', { asks: true })
+    const model = new PlayedModel([readsMail, open(), says('', calls(['open-file', { file: ID }, 'call-3'])), says(GOOD)])
+    const kept = nothingKept()
+    const parts = () => services(model, mail(), { files, ctx: new TestContext(kept) })
+    await expect(runAgentStep(request(), parts())).rejects.toThrow(ProcessStopped)
+    expect(files.asked).toEqual([`${ID} check/tool-3`])
+    files.isOpen = true
+    kept.signals.set(questionSignal('q-1'), [null])
+    expect(await runAgentStep(request(), parts())).toMatchObject({ kind: 'done' })
+    expect(lastTold(model.requests.at(-1)!.messages).text).toContain(LETTER)
+  })
+
+  test('where nobody is asked, it hears that it has to say so', async () => {
+    const model = new PlayedModel([readsMail, open(), says('', calls(['open-file', { file: ID }, 'call-3'])), says(GOOD)])
+    await runAgentStep(request(), services(model, mail(), { files: new LockedFiles('maple-42') }))
+    expect(lastTold(model.requests[3]!.messages).text).toContain('Nobody here has given the password of this file. Say in your answer that it is missing.')
+  })
+
+  test('tries three passwords of an agent and no more, so that people can still open it', async () => {
+    const files = new LockedFiles('maple-42')
+    const tries = ['maple', 'oak', 'elm', 'maple-42'].map((password, index) => says('', calls(['open-file', { file: ID, password }, `try-${index}`])))
+    const model = new PlayedModel([readsMail, ...tries, says(GOOD)])
+    await runAgentStep(request(), services(model, mail(), { files }))
+    expect(files.tried).toEqual(['maple', 'oak', 'elm'])
+    expect(lastTold(model.requests[2]!.messages).text).toContain('This is not the password of this file.')
+    expect(lastTold(model.requests[5]!.messages).text).toContain('so this one was not tried')
+  })
+
+  test('says what no password opens, and until when nobody tries one', async () => {
+    const heard = async (says_: PasswordTried) => {
+      const model = new PlayedModel([readsMail, says('', calls(['open-file', { file: ID, password: 'x' }, 'call-2'])), says(GOOD)])
+      await runAgentStep(request(), services(model, mail(), { files: new LockedFiles('maple-42', { says: says_ }) }))
+      return lastTold(model.requests[2]!.messages)
+    }
+    expect((await heard({ is: 'too_many', until: '2027-01-02T10:15:00.000Z' })).text).toContain('before 2027-01-02T10:15:00.000Z')
+    for (const is of ['rights', 'other_way', 'elsewhere', 'not_now', 'refused'] as const) expect(await heard({ is })).toMatchObject({ isError: true, text: expect.stringContaining('Say so in your answer') })
+  })
+
+  test('one that came with the input brings the tool along, and only then', async () => {
+    const naming = { ...stepRequest(), input: { letters: [ID] }, files: [{ field: 'letters.1', id: ID }] }
+    const files = new LockedFiles('maple-42')
+    const model = new PlayedModel([says('', calls(['open-file', { file: ID, password: 'maple-42' }, 'call-1'])), says(GOOD)])
+    expect(await runAgentStep(naming, services(model, undefined, { files }))).toMatchObject({ kind: 'done' })
+    expect(model.requests[0]!.tools.map(({ name }) => name)).toContain('open-file')
+    expect(model.requests[0]!.messages[0]!.text).toContain(`open it with the tool "open-file", its number "${ID}" and that password`)
+    expect(lastTold(model.requests[1]!.messages).text).toContain(LETTER)
+    const other = new PlayedModel([says(GOOD)])
+    await runAgentStep(naming, services(other, undefined, { files: new MemoryCaseFiles({ [ID]: file(LETTER) }) }))
+    expect(other.requests[0]!.tools.map(({ name }) => name)).not.toContain('open-file')
+  })
 })

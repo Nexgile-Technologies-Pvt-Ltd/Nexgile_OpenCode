@@ -43,13 +43,13 @@ import { letterOf } from './letter.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
-import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
+import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, readKey, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitCode, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
-import { FILE, fileTool, openFile } from './file-step.ts'
+import { FILE, fileTool, lockedText, type LockHeard, NOTHING_HEARD, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
@@ -67,7 +67,7 @@ import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
-import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
+import { FILE_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
@@ -314,6 +314,10 @@ class AgentStep {
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
   private usedBench = false
+  /** Of the tool that opens a file. Null: nothing that came needs it. */
+  private openName: string | null = null
+  /** What it has heard of the locks of files, by their numbers. */
+  private readonly locks = new Map<string, LockHeard>()
   /** Of the tool that runs one program for itself. */
   private calculateName: string | null = null
 
@@ -432,7 +436,7 @@ class AgentStep {
       if (offered.name !== tool.name) renamed.push({ written: tool.name, name: offered.name })
       this.offer(offered)
     }
-    if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
+    if (agent.opensFiles) this.offerFileTool(true)
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0 || (agent.writes.data ?? []).length > 0) ? this.offerWriting(agent.writes) : undefined
     const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
@@ -681,7 +685,7 @@ class AgentStep {
         async (kept, signal): Promise<Json> => {
           const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
           if (packed) return packed as unknown as Json
-          if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
+          if (kept?.about) await record.append({ scope, eventKey: readKey(file.id, kept), actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
           const seen = mayBeSeen ? picturesOf(withItsMessage(file), numberIn(chat, file) ?? index + 1, kept.pictures!) : []
@@ -690,11 +694,11 @@ class AgentStep {
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(found.locked && { locked: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
         },
       )
-      if (kept === null) {
-        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${PAGES_OVERDUE}`, attemptId: null }
+      if ('overdue' in kept) {
+        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${FILE_OVERDUE[kept.overdue]}`, attemptId: null }
         return null
       }
       const read = kept.saved
@@ -702,7 +706,8 @@ class AgentStep {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
       }
-      const { pictures: seen = [], hasUnseen = false, isPile, ...text } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true }
+      const { pictures: seen = [], hasUnseen = false, isPile, ...given } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true }
+      const text = given.locked ? this.lockedFile(file, given) : given
       this.hasUnseen ||= hasUnseen || text.unread === true
       if (isPile) this.piles.add(file.id)
       left -= text.text.length
@@ -1431,13 +1436,33 @@ class AgentStep {
     }
   }
 
-  private fileTool(name: string): Omit<Offered, 'check'> {
+  /** `brings`: its tools bring files. Else one that came with its input needs a password. */
+  private offerFileTool(brings: boolean): string {
     const { ctx, files, content, record } = this.services
-    const { scope, chat } = this.request
-    return {
-      ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
-      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
-    }
+    const { key: step, scope, chat } = this.request
+    const isChat = chat !== undefined
+    const name = (this.openName = this.freeName('open-file', '-of-case'))
+    this.offer({
+      ref: null, name, ...fileTool({ isChat, brings, opens: files.openWith !== undefined }), opensFiles: true,
+      call: async (key, input) => {
+        const id = String(input.file)
+        const before = this.locks.get(id) ?? NOTHING_HEARD
+        return this.told(key, { kind: 'file', id }, FILE, async () => {
+          const { lock, ...outcome } = await openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels }, isChat, before, step })
+          if (lock) this.locks.set(id, { told: true, wrong: (this.locks.get(id) ?? before).wrong + (lock === 'wrong' ? 1 : 0) })
+          return outcome
+        })
+      },
+    })
+    return name
+  }
+
+  /** What the agent reads instead of a file that came with its input and needs a password. It gets the tool that opens it. */
+  private lockedFile({ id }: InputFile, text: SourceText): SourceText {
+    if (!this.services.files.openWith) return text
+    const tool = this.openName ?? this.offerFileTool(false)
+    this.locks.set(id, { told: true, wrong: 0 })
+    return { ...text, text: `[${lockedText({ given: { tool, id }, isChat: this.request.chat !== undefined })}]` }
   }
 
   private offerWriting({ kinds, templates, data = [] }: StepWrites): WritingTools {

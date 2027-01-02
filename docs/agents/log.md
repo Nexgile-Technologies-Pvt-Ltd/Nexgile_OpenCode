@@ -357,6 +357,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `virus_scanner_away` | warn | The program that looks for viruses does not answer: `why` | Repair it. Files wait until then ([files.md](files.md#look-for-viruses)) |
 | `file_look_failed` | error | The look at a new file ended with a mistake | Bring the file again. Tell us if it stays |
 | `file_class_not_read` | warn | The label in a file could not be read, so it counts as a file that nobody can read, which has the highest class | Nothing. Somebody can set its class by hand ([classes-of-information.md](classes-of-information.md)) |
+| `file_password_unreadable` | warn | A password with which files open could not be read: `secret` says which, `why` what is missing. Files that need it stay closed, and somebody is asked for it where the area says so | Put it right where the secret lies, on its page under **Secrets** ([locked-files.md](locked-files.md)) |
 | `given_file_lost` | error | A file that somebody opened is gone from the object store | [restore.md](restore.md#when-something-is-missing) |
 | `files_not_deleted_yet`, `files_cleaning_failed` | error | Old files are still there | Nothing |
 | `office_away` | warn | The service that opens old Office files is away: `why` | Look at it. Whoever reads such a file waits |

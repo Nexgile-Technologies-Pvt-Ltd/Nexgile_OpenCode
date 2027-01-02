@@ -321,6 +321,7 @@ files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
+files.open POST /api/v1/areas/{area}/files/{file}/open
 files.content GET /api/v1/areas/{area}/files/{file}/content
 runs.files GET /api/v1/areas/{area}/runs/{run}/files
 files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -969,6 +970,14 @@ export interface FileInfoProblem {
 }
 
 /** Of `files.get`. */
+export interface FileInfoLock {
+  state: 'closed' | 'partly' | 'open' | (string & {})
+  how: 'own' | 'typed' | 'read' | (string & {}) | null
+  openedAt: string | null
+  mayOpen: boolean
+}
+
+/** Of `files.get`. */
 export interface FileInfoLinked {
   place: string
   path: string
@@ -1047,6 +1056,7 @@ export interface FileInfo {
   digest: string | null
   problem: FileInfoProblem | null
   hasPassword: boolean
+  lock: FileInfoLock | null
   lookedBy: string | null
   until: string | null
   linked: FileInfoLinked | null
@@ -1078,6 +1088,14 @@ export interface RunFileMadeBy {
 export interface RunFileProblem {
   code: string
   message: string
+}
+
+/** Of `runs.files`. */
+export interface RunFileLock {
+  state: 'closed' | 'partly' | 'open' | (string & {})
+  how: 'own' | 'typed' | 'read' | (string & {}) | null
+  openedAt: string | null
+  mayOpen: boolean
 }
 
 /** Of `runs.files`. */
@@ -1144,6 +1162,7 @@ export interface RunFile {
   digest: string | null
   problem: RunFileProblem | null
   hasPassword: boolean
+  lock: RunFileLock | null
   lookedBy: string | null
   until: string | null
   linked: RunFileLinked | null

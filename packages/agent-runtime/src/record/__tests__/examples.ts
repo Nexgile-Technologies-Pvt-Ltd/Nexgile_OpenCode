@@ -37,6 +37,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'main', model: 'eu-model example-vision-2', pieces: 7, unsure: 1, why: null, costUsd: '0.003' },
   { type: 'file.reading_asked', v: 1, file: 'file-1', level: 'everything', page: null, pages: 12 },
   { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: 'handwriting', was: { kind: 'handwriting', text: '2 pieces nissing' }, now: { kind: 'handwriting', text: '2 pieces missing' } },
+  { type: 'file.unlocked', v: 1, file: 'file-1', name: 'Statement of Ada Example.pdf', how: 'own', named: 'bank-statements', step: null, isPartly: false },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
   {
     type: 'lists.sent', v: 1, step: 'check-order', lists: [{ place: 'tools', source: 'read list-invoices', setting: 'itself', rows: 214, form: 'table', tokens: 6410, asJson: 14980 }], of: 2, tokens: 6502, asJson: 15072, savedUsd: '0.021', order: ['id', 'day', 'status', 'total'],

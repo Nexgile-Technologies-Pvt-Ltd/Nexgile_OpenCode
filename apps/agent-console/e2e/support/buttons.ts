@@ -3,6 +3,8 @@
  * was done, and how often it was done, asked of the Runtime itself. `buttons.e2e.ts` presses each of them while the answer goes wrong.
  */
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { filesOfDelivery, zipOf } from '../../../../infra/dev/made-up-data-clerk.ts'
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
@@ -362,6 +364,11 @@ async function ofPage(bench: Bench, context: BrowserContext, more: object = {}) 
   await settled(page)
   return { page, events: async (type: string): Promise<any[]> => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === type) }
 }
+
+/** A file that opens only with a password (docs/agents/locked-files.md), in an area in which none is written down. */
+const LOCKED_AREA = 'deedbox'
+const OPENS_LETTER = 'maple-42'
+const lockedLetter = (): Buffer => readFileSync(resolve(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/locked/letter.docx'))
 
 const AZURE = 'pageServices.azure-document-intelligence'
 /** The page that says who reads the pages of an area (BLD-4). `isConnected`: a service can read them too. Its measurement goes on until somebody ends it. */
@@ -5145,6 +5152,24 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, events } = await ofPage(bench, context)
       return { page, button: () => main(page).getByRole('button', { name: /^Read (everything on this page|this page once more)$/ }), shows: says(page, '“two pumps”'), count: async () => (await events('file.reading_asked')).length }
+    },
+  },
+  'the password of a file': {
+    route: 'files.open',
+    hears: /^“letter\.docx” is open\.$/,
+    async open(bench, context) {
+      const { run, files } = await bench.tell('files', { area: LOCKED_AREA, caseKey: unique('letter'), files: [{ name: 'letter.docx', base64: lockedLetter().toString('base64') }] })
+      const { page, get } = await at(bench, context, LOCKED_AREA, `runs/${run}/files/${files[0]}`, ['operator'])
+      const word = (): Locator => main(page).getByLabel('Password of this file')
+      await word().fill(OPENS_LETTER)
+      return {
+        page,
+        button: () => main(page).getByRole('button', { name: 'Open “letter.docx”' }),
+        shows: () => expect(main(page)).toContainText('somebody has typed it in here'),
+        count: async () => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === 'file.unlocked').length,
+        written: word,
+        words: OPENS_LETTER,
+      }
     },
   },
   'the rules for harmful content that are saved': {
