@@ -16,6 +16,8 @@ import { spawnSync } from 'node:child_process'
 import { RUNNER_IMAGE } from './doctor.ts'
 
 export const RUNNER_DOCKER_NETWORK = 'nexgile-runners'
+/** The network that the break-out suite asks for in `infra/.env.local` (infra/runner/breakout/run.sh, `BREAKOUT_STACK_NETWORK`) */
+export const BREAKOUT_STACK_NETWORK = 'nexgile-breakout-stack'
 
 export interface DockerHost {
   /** Docker Desktop (macOS, Windows, WSL 2 with Docker Desktop): `host.docker.internal` reaches the host's 127.0.0.1. */
@@ -85,8 +87,9 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
     RUNNER_PHONES_ON_TRIAL: 'made-up',
     // A deleted workspace's volume goes at once: each holds about 0.4 GB, so the browser tests would fill the disk in an hour
     WORKSPACE_VOLUME_RETENTION_DAYS: '0',
-    // The runners of one machine share a user id, and the kernel counts the processes of all of them against the cap of each
-    RUNNERS_ON_ONE_HOST: '12',
+    // The runners of one machine share a user id, and the kernel counts the processes of all of them against the cap of each.
+    // The break-out suite's fork bomb has to meet the cap that a deployed runner has (check 12), so its stack keeps that one
+    RUNNERS_ON_ONE_HOST: env.RUNNER_DOCKER_NETWORK === BREAKOUT_STACK_NETWORK ? '1' : '12',
   }
   for (const [key, value] of Object.entries(defaults)) if (!env[key]) env[key] = value
 
