@@ -290,3 +290,12 @@ describe('a link to the words of a document', () => {
     expect(resolveMarkdownLinkTarget(href)).toEqual({ kind: 'file', path: '/w/The lease (signed).pdf', quote: 'ends on 30 June (2027), 5 % later' })
   })
 })
+
+it('opens a file whose name has the letters of any language, from a sentence that names it', () => {
+  const opens = (text: string) => {
+    const html = renderToStaticMarkup(React.createElement(Markdown, { mode: 'minimal', onFileClick: () => {} }, text))
+    return [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => resolveMarkdownLinkTarget(href!))
+  }
+  expect(opens('site/商品案内.html listet alles, siehe docs/übersicht.md:12.')).toEqual([{ kind: 'file', path: 'site/商品案内.html' }, { kind: 'file', path: 'docs/übersicht.md', line: 12 }])
+  expect(opens('الملف تقرير.docx، ثم site/index.html.')).toEqual([{ kind: 'file', path: 'تقرير.docx' }, { kind: 'file', path: 'site/index.html' }])
+})

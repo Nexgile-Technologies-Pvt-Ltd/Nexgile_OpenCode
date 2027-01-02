@@ -795,9 +795,14 @@ const PageRefreshSpecInputSchema = z.object({
 const ThreadMachineChoiceSchema = z.enum(['workspace', 'small', 'medium', 'large']).optional()
   .describe('Only when the person said it for this thread, and the project section offers machines: the workspace\'s machine, or one of its own of this size. Absent: as the project section says');
 
+/** The branch's name stays English, as branches are, when the title is in the language of whoever asked. */
+const BranchWordsSchema = z.string().max(60).optional()
+  .describe('Only when the title is in other letters than Latin ones (Japanese, Arabic, Russian, Chinese): the same goal in two to five English words, such as "add product page". Its branch is named after them');
+
 // Threads tools (THR-03): a project's coordinator starts and lists its threads.
 export const StartThreadSchema = z.object({
   title: z.string().min(1).max(80).describe('A few words saying the thread\'s goal, shown on its card (at most 80 characters)'),
+  branch_words: BranchWordsSchema,
   task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
   message_id: z.string().optional().describe('The person\'s message this thread is for: the entry="…" of their <event source="person">. Its card sits under that message.'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
@@ -847,6 +852,7 @@ export const FolderToolSchema = z.object({
 const CardThreadSchema = z.object({
   key: z.string().min(1).max(40).describe('A short key, unique on the card (such as "api" or "1")'),
   title: z.string().min(1).max(80).describe('A few words saying the thread\'s goal (at most 80 characters)'),
+  branch_words: BranchWordsSchema,
   task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
   waits_for: z.array(z.string()).max(10).optional().describe('plan_threads only: keys of threads on the same card it waits for'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),

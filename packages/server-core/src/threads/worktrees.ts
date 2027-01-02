@@ -48,6 +48,7 @@ import {
   THREAD_SETUP_TIMEOUT_MS,
   outputTail,
   threadBranch,
+  type ThreadBranchNames,
   threadIdKey,
   threadLockOwner,
   threadLockReason,
@@ -288,9 +289,9 @@ export class ThreadWorktrees {
    * A repository without a commit has no branch to start from: the branch its thread makes there after the first commit,
    * and the one that first commit goes on (`baseBranch`, or the branch the repository is on, as its clone has it).
    */
-  async firstBranch(repoRoot: string, request: { projectId: string; title: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
+  async firstBranch(repoRoot: string, request: ThreadBranchNames & { projectId: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
     const on = (await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim() || 'main'
-    return { branch: await this.freeBranch(repoRoot, request.projectId, request.title), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
+    return { branch: await this.freeBranch(repoRoot, request.projectId, request), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
   }
 
   /**
@@ -321,14 +322,14 @@ export class ThreadWorktrees {
     return entries.filter(entry => !!threadLockOwner(entry.locked))
   }
 
-  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
-  private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
-    for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
+  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken, and its own one after `-99`. */
+  private async freeBranch(repoRoot: string, projectId: string, names: ThreadBranchNames): Promise<string> {
+    for (let n = 1; n <= MAX_BRANCH_ORDINAL + 1; n++) {
+      const branch = threadBranch(projectId, names, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
-    throw new Error(`Every branch name for "${title}" is taken`)
+    throw new Error(`Every branch name for "${names.title}" is taken`)
   }
 
   /**
@@ -339,7 +340,7 @@ export class ThreadWorktrees {
    * folder's uncommitted files are put into the worktree afterwards. `startAt`: the branch starts at this commit
    * instead of at the tip of its base, and the worktree holds the files of `tree`, not committed (CLI-2).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
+  async prepare(request: ThreadBranchNames & { projectId: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
@@ -353,7 +354,7 @@ export class ThreadWorktrees {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`])
       if (!found.ok) throw new Error(`The branch ${name} of a thread it waits for is not in ${repoRoot}`)
     }
-    const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
+    const branch = await this.freeBranch(repoRoot, request.projectId, request)
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
     const startPoint = request.startAt?.commit ?? request.on?.commit ?? (after.length === 1 ? `refs/heads/${after[0]}` : base)

@@ -9,6 +9,8 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentPropsWithoutRef<
         type={type}
         ref={ref}
         data-slot="input"
+        // Arabic and Hebrew begin at the right
+        dir={type === undefined || type === "text" || type === "search" ? "auto" : undefined}
         className={cn(
           "field-surface flex h-control-lg w-full min-w-0 rounded-md px-2.5 py-1 text-base md:text-label file:border-0 file:bg-transparent file:text-label file:font-medium file:text-foreground disabled:cursor-not-allowed",
           className

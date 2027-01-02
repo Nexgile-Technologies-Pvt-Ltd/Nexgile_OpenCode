@@ -361,6 +361,12 @@ function budgetField(value: unknown): { budgetUsd?: number } {
   return { budgetUsd }
 }
 
+/** The English words that a branch is named after: a word or a few, or nothing. Small models write "null" for what they leave out. */
+function branchWordsField(value: unknown): { branchWords?: string } {
+  const words = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+  return /\p{Script=Latin}/u.test(words) && !/^(?:null|undefined|none|n\/a)$/i.test(words) ? { branchWords: words } : {}
+}
+
 /** A folder this process can list. */
 function readableFolder(path: string): boolean {
   try {
@@ -1648,6 +1654,7 @@ export class ProjectCoordinator {
     const personWords = asking && !fromEntryId ? personWordsFromThread(chat, asking.id) : undefined
     const result = this.createThread(binding.workspaceId, project, {
       title: input.title,
+      ...branchWordsField(input.branch_words),
       task: input.task,
       mode: input.mode,
       doneWhen: input.done_when,
@@ -1903,7 +1910,7 @@ export class ProjectCoordinator {
     workspaceId: string,
     project: LoadedProject,
     fields: {
-      title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown
+      title: string; branchWords?: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown
       /** THR-17: an attempt works in a worktree, on its own profile, and names its card. */
       isolation?: ThreadRecord['isolation']; profile?: ProjectModelChoice; attempt?: ThreadRecord['attempt']
       /** THR-13: more of the project's repositories it works in. */
@@ -1973,6 +1980,7 @@ export class ProjectCoordinator {
     const record: ThreadRecord = {
       id: fields.id ?? newThreadsId('thr'),
       title,
+      ...(fields.branchWords ? { branchWords: fields.branchWords } : {}),
       task,
       ...(fromEntryId ? { fromEntryId } : {}),
       createdAt: at,
@@ -2401,6 +2409,7 @@ export class ProjectCoordinator {
       ...this.machineField(th.machine),
       key: String(th.key ?? '').trim(),
       title: String(th.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX),
+      ...branchWordsField(th.branch_words),
       task: String(th.task ?? '').trim(),
       ...(plan && th.waits_for?.length ? { waitsFor: th.waits_for } : {}),
       ...(th.done_when?.length ? { doneWhen: th.done_when.map(line => line.trim()).filter(Boolean) } : {}),

@@ -842,6 +842,8 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
         <div
           ref={divRef}
           contentEditable={!disabled}
+          // Arabic and Hebrew begin at the right
+          dir="auto"
           suppressContentEditableWarning
           tabIndex={disabled ? -1 : 0}
           // Disable auto-capitalization/correction that breaks IME (e.g. CJK pinyin) input (#837/#878)

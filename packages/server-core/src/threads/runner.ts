@@ -478,6 +478,9 @@ const COST_KNOWN_WITHIN_MS = 30_000
 export interface AskedModel { ended: (usd: number | null | undefined) => void }
 const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
 /** Whether a tool's call starts sub-tasks and waits for them. */
+/** What names the thread's branch. */
+const branchNames = ({ id, title, branchWords }: ThreadRecord) => ({ threadId: id, title, ...(branchWords ? { branchWords } : {}) })
+
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
@@ -2832,7 +2835,7 @@ export class ThreadRunner {
       if (failed) return failed
       const lands = !thread.attempt && !thread.noPullRequest && (await this.worktrees.hasHostedRemote(repoRoot))
       if (!lands) return { kind: 'folder', dir: folder, git: true, plain: false }
-      const first = await this.worktrees.firstBranch(repoRoot, { projectId: config.id, title: thread.title, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch })
+      const first = await this.worktrees.firstBranch(repoRoot, { projectId: config.id, ...branchNames(thread), baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch })
       this.patch(project, thread.id, th => {
         th.branch = first.branch
         th.base = first.base
@@ -2872,7 +2875,7 @@ export class ThreadRunner {
           const on = thread.stack?.on || thread.stack?.start ? await this.stacks.startOf(project, thread, repoRoot) : undefined
           if (!on && thread.stack?.on) return { kind: 'wait' }
           const from = on ? { on, ...(on.base ? { base: on.base } : {}) } : { ...(after.length ? { after } : {}), ...(startAt ? { startAt } : {}) }
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...from })
+          made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...from })
           if (on && made.kind === 'worktree') {
             if (on.from) made.startedFrom = [on.from]
             stack = on.stack
@@ -5380,7 +5383,7 @@ export class ThreadRunner {
       if ((now.repos ?? []).some(r => normalFolder(r.folder) === folder)) continue
       let made
       try {
-        made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder })
+        made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder })
       } catch (error) {
         return `${folder}: ${error instanceof Error ? error.message : String(error)}`
       }
@@ -5471,7 +5474,7 @@ export class ThreadRunner {
     let repo: NonNullable<ThreadRecord['repos']>[number] | undefined
     if (answer === 'change' && request.git && thread.worktree && !thread.worktreeRemovedAt) {
       if ((thread.repos?.length ?? 0) >= THREAD_REPOS_MAX) throw new Error(`A thread works in at most ${THREAD_REPOS_MAX} repositories besides its own folder.`)
-      const made = await this.worktrees.prepare({ projectId: config.id, threadId, title: thread.title, folder: request.path })
+      const made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder: request.path })
       if (made.kind === 'worktree') {
         repo = { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base, granted: true }
         given = { worktree: made.workDir, branch: made.branch, base: made.base }

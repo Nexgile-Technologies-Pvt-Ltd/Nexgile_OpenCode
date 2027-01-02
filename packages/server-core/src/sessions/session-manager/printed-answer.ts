@@ -33,6 +33,7 @@ export function printedAnswerNote(managed: Pick<ManagedSession, 'answerReader'>)
       + (isProgram ? ' What is asked for as JSON, CSV or a patch stands there bare, without a code fence around it.' : ''),
     '- When the task asks for work, say in a few sentences what you did and what is left. Do not ask whether you should go on: do what the task asks for, and no more.',
     ...(isProgram ? ['- Do not write that text into a file as well, unless the task names one. An empty file that has just appeared in the folder may be the one that it goes into: leave it alone.'] : []),
+    '- Write it in the language in which the task is written, unless the task asks for another one.',
     '- Name a file by its path in this folder, as in `src/app.js:12`, and without a link: a link to this computer leads nowhere for the reader.',
     '- If something was refused or is missing and the task cannot be done without it, say in one sentence what. Whoever starts the command can allow more with `--mode auto` or `--trust`.',
     '- End each program that you started in the background before your last message, unless the task is to leave it running.',

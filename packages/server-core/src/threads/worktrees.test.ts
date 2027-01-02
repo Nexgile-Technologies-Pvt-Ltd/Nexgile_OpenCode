@@ -91,8 +91,12 @@ describe('names', () => {
     expect(threadIdKey('thr_0123456789ab')).toBe('01234567')
     expect(threadIdKey('x')).toMatch(/^[0-9a-f]{8}$/)
     expect(threadSlug('Fix the Café login — now!')).toBe('fix-the-cafe-login-now')
-    expect(threadBranch('proj_1a2b3c4d', 'Add GET /health')).toBe('nexgile/thread-1a2b3c4d/add-get-health')
-    expect(threadBranch('proj_1a2b3c4d', 'Add GET /health', 2)).toBe('nexgile/thread-1a2b3c4d/add-get-health-2')
+    const health = { threadId: 'thr_9f8e7d6c5b4a', title: 'Add GET /health' }
+    expect(threadBranch('proj_1a2b3c4d', health)).toBe('nexgile/thread-1a2b3c4d/add-get-health')
+    expect(threadBranch('proj_1a2b3c4d', health, 2)).toBe('nexgile/thread-1a2b3c4d/add-get-health-2')
+    // the hundredth thread of one title has a name of its own
+    expect(threadBranch('proj_1a2b3c4d', health, 99)).toBe('nexgile/thread-1a2b3c4d/add-get-health-99')
+    expect(threadBranch('proj_1a2b3c4d', health, 100)).toBe('nexgile/thread-1a2b3c4d/add-get-health-9f8e7d6c')
     expect(threadWorktreeName('My Shop', 'thr_0123456789ab')).toBe('thread-my-shop-01234567')
     expect(threadTrailer('proj_1a2b3c4d', 'thr_0123456789ab')).toBe('Nexgile-Thread: 1a2b3c4d/01234567')
     expect(worktreeKeptText({ worktreeKept: { reason: 'unpushed', unpushed: 2, at: 'now' }, branch: 'b' })).toEqual({
@@ -101,7 +105,42 @@ describe('names', () => {
   })
 })
 
+describe('the branch of a thread whose title is not in Latin letters', () => {
+  const branch = (title: string, branchWords?: string) => threadBranch('proj_1a2b3c4d', { threadId: 'thr_9f8e7d6c5b4a', title, ...(branchWords ? { branchWords } : {}) }).split('/').at(-1)
+
+  it('has the English words that came with it', () => {
+    expect(branch('商品案内ページを作る', 'Add product page')).toBe('add-product-page')
+    expect(branch('إضافة ساعات العمل إلى صفحة المتجر', 'add opening hours')).toBe('add-opening-hours')
+    expect(branch('Исправить цену чашки', 'fix the price of the cup')).toBe('fix-the-price-of-the-cup')
+  })
+
+  it('has what is left of it and the characters of its thread without them, never only "task"', () => {
+    expect(branch('商品案内ページを作る')).toBe('task-9f8e7d6c')
+    expect(branch('商品案内ページ「商品案内.html」を作成')).toBe('html-9f8e7d6c')
+    expect(branch('CSV エクスポートを追加する')).toBe('csv-9f8e7d6c')
+    // words that are no English ones help nobody
+    expect(branch('商品案内ページを作る', '商品案内')).toBe('task-9f8e7d6c')
+  })
+
+  it('keeps the words of a Latin title, whatever else was given, and every letter of them', () => {
+    expect(branch('Größe der Töpfe ändern', 'change the size')).toBe('grosse-der-topfe-andern')
+    expect(branch('Ændre prisen på smørrebrød')).toBe('aendre-prisen-pa-smorrebrod')
+    expect(branch('Fix the 商品 page')).toBe('fix-the-page')
+    expect(branch('2027-01-02')).toBe('2027-01-02')
+  })
+})
+
 describe('ThreadWorktrees', () => {
+  it('starts the hundred and first thread of one title too: each night the same task, and every branch stays', async () => {
+    const tip = sh(repo, ['rev-parse', 'HEAD'])
+    const names = ['same-task', ...Array.from({ length: 98 }, (_, at) => `same-task-${at + 2}`)]
+    writeFileSync(join(dir, 'refs'), names.map(name => `create refs/heads/nexgile/thread-1a2b3c4d/${name} ${tip}\n`).join(''))
+    execFileSync('git', ['update-ref', '--stdin'], { cwd: repo, input: readFileSync(join(dir, 'refs')) })
+    for (const threadId of ['thr_aaaaaaaa0000', 'thr_bbbbbbbb0000']) {
+      expect(await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId, title: 'Same task', folder: repo })).toMatchObject({ branch: `nexgile/thread-1a2b3c4d/same-task-${threadIdKey(threadId)}` })
+    }
+  }, 60_000)
+
   it('gives two threads their own worktree and branch: both edit the same file, the checkout is untouched', async () => {
     const a = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_aaaaaaaa0000', title: 'Rename a', folder: repo })
     const b = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_bbbbbbbb0000', title: 'Rename a', folder: repo })
