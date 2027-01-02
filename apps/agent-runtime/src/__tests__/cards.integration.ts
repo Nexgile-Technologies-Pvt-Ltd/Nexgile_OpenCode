@@ -273,6 +273,24 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card what in the text nobody has finished', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
+    expect(await notes('en')).toEqual([
+      'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
+      'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”',
+    ])
+    expect(await notes('de')).toEqual([
+      'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
+      'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“',
+    ])
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -398,6 +416,21 @@ describe('a question', () => {
     expect(again.card!.problem).toMatch(/^The right query: A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\.$/)
     await press(mia, again, 'Send the answer', { query: 'select name from customers limit 5' })
     expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+  }, 20_000)
+
+  test('an account number is taken in groups of four, and of a wrong digit the card says so', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const id = await askQuestion(program, { role, form: { type: 'object', properties: { account: { type: 'string', title: 'The right account', format: 'iban' } }, required: ['account'] } })
+    const card = await cardAt(mia, isOpen)
+    expect(card.card!.fields).toMatchObject([{ name: 'account', kind: 'text', hint: 'As it stands there, with or without spaces.' }])
+    await press(mia, card, 'Send the answer', { account: 'DE89 3704 0044 0532 0138 00' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toBe('The right account: At least one digit or letter in this number is wrong or missing. Compare it with the paper or the message that it comes from.')
+    await press(mia, again, 'Send the answer', { account: 'DE89 3704 0044 0532 0130 00' })
+    expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+    const { answer } = (await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body
+    expect(answer.account).toMatch(/^(?:DE89370400440532013000|\[iban 1 [a-z]{5}\])$/)
   }, 20_000)
 
   test('a file that the question names is called by its name, and one of another case keeps its number', async () => {

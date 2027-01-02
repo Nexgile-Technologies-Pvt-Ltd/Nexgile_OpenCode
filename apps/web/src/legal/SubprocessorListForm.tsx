@@ -48,9 +48,7 @@ export function SubprocessorListForm({ client = platform }: { client?: Parameter
     outcome?.kind === 'rateLimited'
       ? t('web.common.rateLimited', { seconds: outcome.seconds })
       : outcome?.kind === 'unexpected'
-        ? outcome.requestId
-          ? t('web.common.unexpectedWithId', { requestId: outcome.requestId })
-          : t('web.common.unexpected')
+        ? t(outcome.words.key, outcome.words.values)
         : null
   return (
     <section aria-labelledby="subprocessor-updates" className="flex flex-col gap-3" data-subprocessor-list="">

@@ -26,7 +26,7 @@ import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
-import { findLiveProject } from '../authz.ts'
+import { findOpenProject, readOnlyRow } from '../authz.ts'
 import type { DeputiesAt } from '../deputies/store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost } from '../at-most.ts'
@@ -75,7 +75,7 @@ export async function oddityJobsForPush(o: Omit<OddityPushOptions, 'bus'>, e: Gi
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return []
       const projects = await tx.named('specs.oddities.push_projects')<{ projectId: string }>`
-        select c.project_id as "projectId" from spec_project_repositories c join spec_projects j on j.org_id = c.org_id and j.id = c.project_id and j.archived_at is null
+        select c.project_id as "projectId" from spec_project_repositories c join spec_projects j on j.org_id = c.org_id and j.id = c.project_id and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
         where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId}
           and exists (select 1 from open_point_code x join open_points p on p.org_id = x.org_id and p.id = x.point_id where x.org_id = c.org_id and x.repository_id = c.id and ${isFollowed(tx)})
         order by c.project_id`
@@ -205,7 +205,7 @@ async function placeAt(files: Files, p: Place, changes: readonly ComparedFileCha
 export async function followOddities(env: OddityFollowEnv, orgId: string, input: { projectId: string; repositoryId: string }): Promise<FollowedOddities> {
   const counts: FollowedOddities = { looked: 0, moved: 0, changed: 0, gone: 0, back: 0 }
   const { projectId, repositoryId } = input
-  const repo = await env.db.withOrg(orgId, async (tx) => ((await findLiveProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)) || null, { name: 'specs.oddities.push_repository' })
+  const repo = await env.db.withOrg(orgId, async (tx) => ((await findOpenProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)) || null, { name: 'specs.oddities.push_repository' })
   if (!repo || repo.silent) return counts
   const host = env.host(orgId, repo)
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }

@@ -187,13 +187,14 @@ class Story {
     return {
       role: random.pick(['lead', 'lead', 'lead', 'head', 'person:ada', 'gone']), standIn, hours: random.pick([24, 48, 48]), clock: this.clocks.length > 0 ? random.pick(this.clocks) : undefined, needs: random.pick([1, 1, 2]),
       startedBy: random.pick([[], ['sam'], ['sam'], ['ada'], ['sam', 'ada']]), ownAllowed: random.below(5) === 0, wantedBy: random.pick([[], [], [], ['ben']]),
+      neverBy: random.pick([[], [], [], [], ['ada'], ['ben'], ['ada', 'sam'], ['cora'], ['ada', 'nils']]),
     }
   }
 
-  private peopleOf({ role, standIn, hours, clock }: Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>): ApprovalRequest['people'] {
+  private peopleOf({ role, standIn, hours, clock, neverBy }: Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock' | 'neverBy'>): ApprovalRequest['people'] {
     const named = (name: string) => (name.startsWith('person:') ? name : `role:${name}`)
     const at = (times: number) => new Date(later(this.now, times * hours * HOUR, clock)).toISOString()
-    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2), ...(clock && { clock }) }
+    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2), ...(clock && { clock }), ...(neverBy.length > 0 && { never: neverBy.map((id) => `${id}@acme.test`) }) }
   }
 
   private asks(near?: Thing): Deed {
@@ -204,7 +205,7 @@ class Story {
     if (random.below(4) === 0) {
       const key = random.pick(['ask/1', 'ask/2'])
       return {
-        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h${shape.clock ? ` of ${shape.clock}` : ''}`,
+        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h${shape.clock ? ` of ${shape.clock}` : ''}${shape.neverBy.length > 0 ? `, never of ${shape.neverBy.join(' and ')}` : ''}`,
         real: async () => {
           const { questionId: id, state } = await w.questions.ask(reasonQuestion(w, run, { requestKey: key, people }))
           return { heard: `${state} ${id}`, id }
@@ -499,7 +500,7 @@ class Story {
     return {
       things: Object.fromEntries(things.map((one) => [one.id, {
         // which of two that asked at the same moment was first
-        asked: one.kind === 'approval' ? [one.role, one.standIn, one.needs, one.startedBy, one.ownAllowed, one.wantedBy, one.retries] : [one.role, one.standIn],
+        asked: one.kind === 'approval' ? [one.role, one.standIn, one.needs, one.startedBy, one.ownAllowed, one.wantedBy, one.retries, one.neverBy] : [one.role, one.standIn, one.neverBy],
         // a question that was asked back ends with its approval, at the same moment: which of the two the clockwork finds first does not matter
         state: one.about && (one.state === 'over' || one.state === 'withdrawn') ? 'closed' : one.state,
         reason: one.about ? null : one.reason, turn: one.turn, standInHalf: one.standInHalf, end: one.end, standInAsked: one.standInAsked, yes: [...one.yes].sort(), usedBy: one.usedBy, runWaits: one.runWaits,
@@ -516,11 +517,11 @@ class Story {
     type Row = { id: string; state: string; reason: string | null; turn: Date; standInHalf: Date | null; end: Date; standInAsked: boolean; yes: string[] | null; usedBy: string | null; runWaits: boolean; isBack: boolean; asked: string }
     const rows = (await w.sql`
       select id, state, ended_reason as reason, due_at as turn, remind_stand_in_at as "standInHalf", ends_at as "end", stand_in_asked_at is not null as "standInAsked", used_by as "usedBy", signal_due as "runWaits", false as "isBack",
-        jsonb_build_array(role, stand_in_role, people_needed, not_by, own_allowed is not null, wanted_by, retries)::text as asked,
+        jsonb_build_array(role, stand_in_role, people_needed, not_by, own_allowed is not null, wanted_by, retries, array(select p.id from people p where p.id = any(a.never_by) order by p.id))::text as asked,
         array(select person_id from decisions d where d.area_id = a.area_id and d.approval_id = a.id and answer = 'yes' order by person_id) as yes
       from approvals a where run_id in ${w.sql(runs)}
       union all
-      select id, state, ended_reason, due_at, remind_stand_in_at, ends_at, stand_in_asked_at is not null, null, signal_due, about_approval is not null, jsonb_build_array(role, stand_in_role)::text, null from questions where run_id in ${w.sql(runs)}`) as Row[]
+      select id, state, ended_reason, due_at, remind_stand_in_at, ends_at, stand_in_asked_at is not null, null, signal_due, about_approval is not null, jsonb_build_array(role, stand_in_role, array(select p.id from people p where p.id = any(q.never_by) order by p.id))::text, null from questions q where run_id in ${w.sql(runs)}`) as Row[]
     const heard = new Map(runs.map((run) => [run, [] as string[]]))
     for (const { runId, name, value } of w.engine.told) {
       const [kind, id] = name.split(':') as [string, string]

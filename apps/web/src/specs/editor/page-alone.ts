@@ -11,6 +11,7 @@ import { copiesOut } from './copy-out'
 import { pasteGuardPlugin } from './extensions'
 import type { Translate } from './nodes/SpecTaskItemView'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
+import './page-alone.css'
 
 const OwnUndo = Extension.create({
   name: 'ownUndo',
@@ -47,5 +48,5 @@ export function stayHere(event: MouseEvent): void {
   if (event.target instanceof Element && event.target.closest('a[href]')) event.preventDefault()
 }
 
-/** The page fills the card that it stands in, instead of being one. */
-export const ALONE_PAGE = 'spec-editor min-w-0 [&_.spec-editor-content]:!rounded-none [&_.spec-editor-content]:!border-0 [&_.spec-editor-content]:!bg-transparent [&_.spec-editor-content]:!shadow-none [&_.spec-editor-content]:focus-visible:!outline-2 [&_.spec-editor-content]:focus-visible:!-outline-offset-2 [&_.spec-editor-content]:focus-visible:!outline-accent'
+/** The page fills the card that it stands in, instead of being one (page-alone.css). */
+export const ALONE_PAGE = 'spec-editor spec-editor-alone min-w-0'

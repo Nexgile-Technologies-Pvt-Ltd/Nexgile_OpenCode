@@ -1,5 +1,5 @@
 /** Runs one function for one call. Whatever it does, a result comes out: it gives something, throws something, or never ends. */
-import { checkData, fitData, type DataProblem } from '@nexgile/agent-spec/schema'
+import { checkData, fitAnswer, fitData, type DataProblem } from '@nexgile/agent-spec/schema'
 import type { CallFiles } from './files.ts'
 import { FunctionFailure, type CallContext, type WorkerFunction } from './function.ts'
 import { createLogger, hiding, type Logger, type WriteLine } from './log.ts'
@@ -82,7 +82,7 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   )
   const outcome = work.then(
     (output): string => {
-      const given = fitData(fn.output, output)
+      const given = fitAnswer(fn.output, output)
       if (!given.ok) return failed('output', `The function gave something else than it says: ${placesOf(given.problems)}`, { again: false })
       const result = written({ output: given.value })
       const bytes = Buffer.byteLength(result)

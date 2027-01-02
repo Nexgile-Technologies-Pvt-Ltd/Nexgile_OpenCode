@@ -3,6 +3,7 @@
  * can have groups of fields and lists, so what is written has the same shape as the input.
  */
 import { answerOf, clearOf, fieldsOf, type FormField } from '@nexgile/agent-spec/answers'
+import { NUMBER_EXAMPLES } from '@nexgile/agent-spec/checked-numbers/plain'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 
 type FieldSchema = ObjectData['properties'][string]
@@ -172,4 +173,4 @@ export function exampleOf(schema: ObjectData): Record<string, unknown> {
   }
   return Object.fromEntries(Object.entries(schema.properties).filter(([name, one]) => needs(schema, name) || takesFiles(one)).map(([name, one]) => [name, valueOf(one)]))
 }
-const EXAMPLES: Readonly<Record<string, string>> = { decimal: '12.50', date: '2027-01-15', 'date-time': '2027-01-15T09:30:00Z', time: '09:30', email: 'mia@example.com', uri: 'https://…' }
+const EXAMPLES: Readonly<Record<string, string>> = { decimal: '12.50', date: '2027-01-15', 'date-time': '2027-01-15T09:30:00Z', time: '09:30', email: 'mia@example.com', uri: 'https://…', ...NUMBER_EXAMPLES }

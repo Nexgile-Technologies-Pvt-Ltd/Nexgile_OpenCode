@@ -40,6 +40,7 @@ import { platform } from '../../shell/platform'
 import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
+import { useOnlyReadWords } from '../components/only-read'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -75,6 +76,7 @@ export interface FindingViewProps {
 
 export function FindingView({ alone = false, orgSlug, projectKey, finding, me, people, now, busy, problem, said, onChange, onAdd, onRemove, onMakeWorkItem }: FindingViewProps) {
   const { t, i18n } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
   const exclude = useMemo(() => new Set(finding.people.map(p => p.userId)), [finding.people])
@@ -133,7 +135,7 @@ export function FindingView({ alone = false, orgSlug, projectKey, finding, me, p
               </>
             )}
           </div>
-          {!finding.mayChange && <p className="text-label-sm text-foreground/70" data-finding-reads={finding.someoneMayChange ? 'others' : 'nobody'}>{t(finding.someoneMayChange ? 'specs.security.page.readsOnly' : 'specs.security.page.nobodyMayChange')}</p>}
+          {!finding.mayChange && <p className="text-label-sm text-foreground/70" data-finding-reads={finding.someoneMayChange ? 'others' : 'nobody'}>{onlyRead ?? t(finding.someoneMayChange ? 'specs.security.page.readsOnly' : 'specs.security.page.nobodyMayChange')}</p>}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label-sm">
             <dt className="text-foreground/70">{t('specs.security.field.kind')}</dt>
             <dd>{t(KIND_KEYS[finding.kind])}</dd>

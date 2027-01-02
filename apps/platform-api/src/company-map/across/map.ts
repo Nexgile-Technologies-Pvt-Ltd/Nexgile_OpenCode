@@ -44,7 +44,7 @@ type AskedKind = keyof typeof SCHEMAS
 export const ASKED_KINDS = Object.keys(SCHEMAS) as AskedKind[]
 
 /** An entry as a question needs it. */
-export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'elsewhere' | 'missing'> & Partial<Pick<CountingEntry, 'approvedAt'>>
+export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'elsewhere' | 'ledElsewhere' | 'missing'> & Partial<Pick<CountingEntry, 'approvedAt'>>
 
 /** What was read of a text, by its digest: the same text says the same, and an organisation asks it again and again. Null: it has a mistake. */
 const kept = new Map<string, object | null>()
@@ -140,7 +140,10 @@ export function askableFrom(entries: readonly EntryToAsk[], words: NewWords = ne
   }
   const all = { ...map, matches: Object.fromEntries(matches) } as unknown as Required<MapEntries>
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
-  const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections, elsewhere: Object.fromEntries(good.flatMap(({ id, elsewhere }) => (elsewhere ? [[id, elsewhere]] : []))) })
+  const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, {
+    things: Object.keys(all.things), connections, elsewhere: Object.fromEntries(good.flatMap(({ id, elsewhere }) => (elsewhere ? [[id, elsewhere]] : []))),
+    ledElsewhere: good.flatMap(({ id, ledElsewhere }) => (ledElsewhere ? [id] : [])),
+  })
   return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, matches, entries: new Map(good.map(({ kind, id, title, digest, approvedAt }) => [nameOf({ kind, id }), { kind, id, title, digest, approvedAt }])) }
 }
 /** A plan wants to know whose rows are meant. Here the connection says it for every question, and the map has no second rule. */

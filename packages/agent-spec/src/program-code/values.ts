@@ -1,4 +1,5 @@
 /** The values of an example (TLK-3): what has to be there is filled with something that fits its kind, and what can be left out is kept as a remark. They come from the shape alone, or from what a person has typed for the example, and never from a case. */
+import { NUMBER_EXAMPLES } from '../checked-numbers/index.ts'
 import { startOf } from '../cut/index.ts'
 import type { DataSchema, ObjectData, TextData } from '../schema/index.ts'
 import { type FileBytes, madeUpFile } from './files.ts'
@@ -148,6 +149,7 @@ export function sampleText(schema: TextData, name: string, isCurrency = false): 
     case 'uri': return 'https://example.com'
     case 'sql': return SQL[schema.database ?? ''] ?? 'SELECT 1'
     case 'openapi': return OPENAPI
+    case 'iban': case 'bic': case 'routing-number': case 'vat-id': case 'gtin': return NUMBER_EXAMPLES[schema.format]
     default: {
       const stem = stemOf(name)
       const text = isCurrency || /^currency$/i.test(name) ? 'EUR' : stem !== null ? `${stem}-1001` : `Example ${wordsOf(name).join(' ')}`

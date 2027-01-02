@@ -36,6 +36,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { sign, testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -675,6 +676,27 @@ describe('BRN-3.1: a push to the default branch', () => {
     // (earlier tests' projects connected to beta are checked again too)
     expect(await pushChecksOf(betaPush)).toContain(own)
     expect(await pushChecksOf(betaPush)).not.toContain(m.designId)
+    await runChecks()
+  })
+
+  test('a project whose system was switched off: no link is checked again, also not by a recheck that waited; opened again, the next push checks them', async () => {
+    const m = await aProject()
+    await write(m.designId, TEXT)
+    await runChecks()
+    const waited = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', waited)
+    expect(await rechecksOf(waited, m.projectId)).toHaveLength(1)
+    const open = await switchOff(w.t.admin, A, m.projectId)
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect(await pushChecksOf(waited)).not.toContain(m.designId)
+    const meanwhile = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', meanwhile)
+    expect(await rechecksOf(meanwhile, m.projectId)).toEqual([])
+    await open()
+    const after = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', after)
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect(await pushChecksOf(after)).toContain(m.designId)
     await runChecks()
   })
 

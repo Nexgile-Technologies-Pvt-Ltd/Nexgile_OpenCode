@@ -9,6 +9,9 @@ const banner = (page: Page) => page.getByRole('banner')
 const main = (page: Page) => page.getByRole('main')
 const choice = (page: Page) => banner(page).getByRole('combobox', { name: 'Area', exact: true })
 
+// With every part on, whoever only has work to do in an area gets the pages for employees there. These are about the frame of the Console, and about the areas that have those pages
+test.beforeEach(({ bench }) => bench.asWritten('finance', 'sales', 'purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services', 'north', 'south', 'west', 'desk-three', 'desk-four'))
+
 test('the frame says that something waits in another area, and leads to it; the tab names the area', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Wim in Areas', { finance: ['waiter-1'], purchasing: ['waiter-1'], legal: ['waiter-1', 'auditor'] })
   await page.goto(`${bench.address}/areas/finance/inbox`)

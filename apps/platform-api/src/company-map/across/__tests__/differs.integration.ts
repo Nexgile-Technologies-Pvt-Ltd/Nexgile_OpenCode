@@ -145,6 +145,25 @@ describe('who hears it', () => {
     expect(JSON.stringify([answer, question])).not.toMatch(/ERP|erp|Söhne/)
     expect((await a.ask(about(2, 'name, country'), { who: a.admin })).answer!.rows).toEqual([['Lind AG', 'DE']])
   })
+  test('whoever may not ask the system that leads hears whose firms are counted: two people get two numbers, and both are told why', async () => {
+    await a.set(a.crm, { audience: { of: 'people', people: [a.admin.userId] } })
+    const count = 'select count(*) as firms from firm'
+    const { question, answer } = await a.ask(count)
+    // the CRM has five, and one of them is not in the ERP
+    expect([question.message, answer!.rows, answer!.notes]).toEqual([null, [['4']], ['Here "erp" says which ones of "Firm" there are. Whoever may ask more sources can get other ones.']])
+    expect(JSON.stringify([answer, question])).not.toMatch(/CRM|crm/)
+    const look = { question: 'How many firms do we have?', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'first' as const, checkColumn: null, checkedHow: null, because: 'There is one way.' }
+    const onPage = await askMapForAnswer(a.x.env, { orgId: a.x.A, userId: a.editor.userId, manages: false }, { title: 'Firms', query: count, checkQuery: null, look, noteIds: [], isAgain: false }, new AbortController().signal)
+    const { card } = onPage as { card: DataAnswerCard }
+    expect([card.value, card.says]).toEqual(['4', answer!.notes])
+    const { answer: whole } = await a.ask(count, { who: a.admin })
+    expect([whole!.rows, whole!.notes]).toEqual([[['5']], []])
+    // the other system is hidden, and the one that leads is there: these are all of them
+    await a.reset()
+    await a.set(a.erp, { audience: { of: 'people', people: [a.admin.userId] } })
+    const { answer: led } = await a.ask(count)
+    expect([led!.rows, led!.notes]).toEqual([[['5']], []])
+  })
   test('whoever gets only some rows of the other system hears nothing of the one that is not theirs, also not that there is one', async () => {
     const table = { schema: 'sales', name: 'debtors_of_firms', sees: 'own' as const, column: 'country', is: 'field' as const, field: 'country' }
     await a.fields(a.editor, { country: ['IE'] })

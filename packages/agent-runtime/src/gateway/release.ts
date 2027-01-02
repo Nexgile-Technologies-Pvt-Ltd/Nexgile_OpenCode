@@ -108,7 +108,7 @@ export interface PreparedAction extends Tool {
   takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
-  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; words: ReadonlyMap<string, CheckedTemplate> } | null
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
   check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
@@ -368,6 +368,7 @@ export class PreparedRelease {
               amount: at('approval.in_parts.sum_of', 'expression'), same: added.same.map((_, index) => at(`approval.in_parts.same.${index}`, 'template')),
               currency: added.currency ?? null, over: added.over, withinMs: durationMs(added.within)!, name: `${this.name}/${added.name === undefined ? `action:${id}` : `name:${added.name}`}`,
             },
+            never: (action.approval.never_by ?? []).map((_, index) => at(`approval.never_by.${index}`, 'template')),
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
           }
         : null,

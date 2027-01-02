@@ -18,6 +18,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { useOnlyReadWords } from '../components/only-read'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { answerOfKey, SETTLE_MS } from './keys'
@@ -76,6 +77,7 @@ export interface RuleCardProps {
 
 export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHref, code, focus, begun, onDraft, onAnswer, onWriting, onNeedPeople, onKeep }: RuleCardProps) {
   const { t, i18n } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
@@ -189,7 +191,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
       {code}
       {back && <ReturnedNotice back={back} />}
       {!mayAnswer ? (
-        <p className="text-label-sm" data-rule-check-read-only="">{t('specs.ruleChecks.card.mayNot')}</p>
+        <p className="text-label-sm" data-rule-check-read-only="">{onlyRead ?? t('specs.ruleChecks.card.mayNot')}</p>
       ) : draft ? (
         draft.form === 'wrong' ? (
           <WrongForm rule={ruleWords(rule.text)} draft={draft} onDraft={setDraft} onCancel={close} onSend={(right, codeWrong) => onAnswer({ answer: 'wrong', text: rule.text, right, ...(codeWrong === undefined ? {} : { codeWrong }) })} />

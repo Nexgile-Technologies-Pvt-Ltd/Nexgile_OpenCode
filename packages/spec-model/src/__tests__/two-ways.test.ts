@@ -205,4 +205,18 @@ describe('the checks', () => {
     const settled = `${large}\nThe company opens on 28/03/2027, and a parcel costs 12.50 EUR.`;
     expect(new Set(twoWaysIn(settled).map(({ kind }) => kind))).toEqual(new Set(['amount']));
   });
+
+  // the service asks here itself, in its own thread: a line that is read again for each of its values stopped it for half an hour
+  test.each([
+    ['days that the line names in words', (i: number) => `${1 + (i % 9)} April 2027 (0${1 + (i % 9)}/04/2027), `, 0],
+    ['days that can be two', (i: number) => `0${1 + (i % 3)}/04/2027, `, MAX_TWO_WAYS],
+    ['amounts', (i: number) => `order ${i} for ${1 + (i % 9)}.500 EUR, `, MAX_TWO_WAYS],
+    ['numbers in words', () => 'twenty and thirty orders, ', 0],
+    ['addresses', () => 'https://shop.test/1,', 0],
+  ])('one line as large as a document may be: %s', (_, one, count) => {
+    const line = Array.from({ length: 50_000 }, (_, i) => one(i)).join('').slice(0, 524_288);
+    const at = performance.now();
+    expect(twoWaysIn(`${line} 01/05/2027 and 1.50 EUR`)).toHaveLength(count === 0 ? 1 : count);
+    expect(performance.now() - at).toBeLessThan(6000);
+  });
 });

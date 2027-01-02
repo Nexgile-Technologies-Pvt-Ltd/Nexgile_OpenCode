@@ -24,6 +24,7 @@ import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { isStillOpen, readOnlyRow } from '../authz.ts'
 import { failureOf } from '../design-docs/link-check.ts'
 import type { ReleaseFixesEnv } from './events.ts'
 import { hostOf, lookAtReleaseBranch, mainHead } from './look.ts'
@@ -59,12 +60,12 @@ interface Connection {
   repositoryId: string
 }
 
-/** The connections of live projects to a Git repository (`repositories.id`). */
+/** The connections to a Git repository (`repositories.id`) of the projects that can be changed. */
 async function connectionsOf(tx: OrgTx, gitRepositoryId: string): Promise<Connection[]> {
   return tx.named('specs.release_fixes.connections')<Connection>`
     select c.project_id as "projectId", c.id as "repositoryId"
     from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and p.archived_at is null
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and p.archived_at is null and not ${readOnlyRow(tx)}
     order by c.project_id, c.id`
 }
 
@@ -166,6 +167,7 @@ export async function runReleaseFixJob(deps: ReleaseFixesJobDeps, orgId: string,
   if (!deps.enabled(orgId)) return
   const leaveOut = attempt >= LEAVE_OUT_FROM
   const env = deps.env()
+  if (!(await isStillOpen(env.db, orgId, p.projectId))) return
   try {
     if (kind === RECHECK_JOB) await recheckFixes(env, { orgId, projectId: p.projectId, repositoryId: p.repositoryId, leaveOut })
     else if (p.branch !== null) await look(env, orgId, { ...p, branch: p.branch, leaveOut })

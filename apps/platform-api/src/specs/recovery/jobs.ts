@@ -22,6 +22,7 @@ import type { Db } from '@nexgile/db'
 import { RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
+import { findOpenProject } from '../authz.ts'
 import { ownersAt, type OwnersFileEnv } from '../code-owners/files.ts'
 import { coverageErrorOf, exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable, type CoverageEnv, type CoverageExclusions } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -236,7 +237,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
     orgId,
     async (tx) => {
       const run = await readRun(tx, runId)
-      if (!run?.endedAt) return null
+      if (!run?.endedAt || !(await findOpenProject(tx, run.projectId))) return null
       // a branch of a tree has places in other repositories too (WHL-1)
       const places = (await readAreas(tx, runId, { codeOnly: true })).flatMap(({ id, state, repositoryId, commitSha, paths, branch }): Place[] => [{ id, state, repositoryId, commitSha, paths }, ...(branch?.others ?? []).map((o) => ({ id, state, repositoryId: o.repositoryId, commitSha: o.commitSha, paths: o.paths }))])
       return { project: await readProject(tx, run.projectId), areas: places.filter((a) => a.repositoryId && a.commitSha) }

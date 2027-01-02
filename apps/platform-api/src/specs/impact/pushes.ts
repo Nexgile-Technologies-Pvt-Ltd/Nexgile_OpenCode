@@ -19,6 +19,7 @@ import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { ofClosedProject } from '../authz.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import { codeRepositories, hostFailure, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -31,8 +32,8 @@ const MAX_ATTEMPTS = 12
 const BASES = 40
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/** Of the repository `r` of a report: no newer report of the spec is there. */
-const NEWEST = (tx: OrgTx) => tx.fragment`exists (select 1 from spec_impact_reports n where n.org_id = r.org_id and n.id = r.report_id and n.replaced_at is null)`
+/** Of the repository `r` of a report: no newer report of the spec is there, and its project can be changed. */
+const NEWEST = (tx: OrgTx) => tx.fragment`exists (select 1 from spec_impact_reports n where n.org_id = r.org_id and n.id = r.report_id and n.replaced_at is null and not ${ofClosedProject(tx, tx.fragment`n.org_id`, tx.fragment`n.project_id`)})`
 
 export interface ImpactPushOptions {
   bus: GitEventBus

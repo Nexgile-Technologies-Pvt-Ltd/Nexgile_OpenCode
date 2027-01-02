@@ -46,9 +46,9 @@ describe('accept', () => {
     ['402 quota_exceeded members', errorAnswer(402, 'quota_exceeded', { limit: 'members', max: 5 }), { kind: 'orgFull' }, 'web.invite.orgFull'],
     ['404 not_found (expired, revoked or used)', errorAnswer(404, 'not_found'), { kind: 'noLongerValid' }, 'web.invite.noLongerValid'],
     ['429 rate_limited with Retry-After', errorAnswer(429, 'rate_limited', undefined, { 'retry-after': '12' }), { kind: 'rateLimited', seconds: 12 }, 'web.common.rateLimited'],
-    ['500 internal', errorAnswer(500, 'internal'), { kind: 'unexpected', requestId: 'req_test_1' }, 'web.common.unexpectedWithId'],
-    ['403 another reason', errorAnswer(403, 'forbidden', { reason: 'something_else' }), { kind: 'unexpected', requestId: 'req_test_1' }, 'web.common.unexpectedWithId'],
-    ['402 another limit', errorAnswer(402, 'quota_exceeded', { limit: 'orgs_per_user', max: 10 }), { kind: 'unexpected', requestId: 'req_test_1' }, 'web.common.unexpectedWithId'],
+    ['500 internal', errorAnswer(500, 'internal'), { kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } }, 'web.common.unexpectedWithId'],
+    ['403 another reason', errorAnswer(403, 'forbidden', { reason: 'something_else' }), { kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } }, 'web.common.unexpectedWithId'],
+    ['402 another limit', errorAnswer(402, 'quota_exceeded', { limit: 'orgs_per_user', max: 10 }), { kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } }, 'web.common.unexpectedWithId'],
     ['401: the session handles it', errorAnswer(401, 'unauthenticated'), { kind: 'handled' }, 'web.common.unexpected'],
   ]
   for (const [name, answer, problem, key] of cases) {
@@ -82,8 +82,8 @@ describe('accept', () => {
 
   test('acceptProblem reads only code and details, never the message', () => {
     expect(acceptProblem({ code: 'forbidden', details: { reason: 'email_unverified' }, message: 'anything' })).toEqual({ kind: 'emailUnverified' })
-    expect(acceptProblem(new Error('email_mismatch'))).toEqual({ kind: 'unexpected' })
-    expect(acceptProblem(null)).toEqual({ kind: 'unexpected' })
+    expect(acceptProblem(new Error('email_mismatch'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
+    expect(acceptProblem(null)).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
   })
 })
 
@@ -104,7 +104,7 @@ describe('lookup', () => {
     const { c } = client([errorAnswer(429, 'rate_limited'), errorAnswer(503, 'unavailable'), errorAnswer(401, 'unauthenticated')])
     expect(lookupProblem(await c.call('invitations.lookup', { body: { token: 'x' } }).catch(e => e))).toEqual({ kind: 'malformed' })
     expect(lookupProblem(await c.call('invitations.lookup', { body: { token: TOKEN } }).catch(e => e))).toEqual({ kind: 'rateLimited', seconds: 30 })
-    expect(lookupProblem(await c.call('invitations.lookup', { body: { token: TOKEN } }).catch(e => e))).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(lookupProblem(await c.call('invitations.lookup', { body: { token: TOKEN } }).catch(e => e))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
     expect(lookupProblem(await c.call('invitations.lookup', { body: { token: TOKEN } }).catch(e => e))).toEqual({ kind: 'handled' })
   })
 })

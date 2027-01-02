@@ -28,6 +28,13 @@ export function withWays(query: AskedQuery, askable: Askable): AskedQuery[] {
   const begin = [...new Set([...own, ...written, ...askable.tables.filter((one) => own.some((whole) => isPartOf(one, whole, askable)))])]
   return begin.flatMap((home) => withWaysFrom(home, query, askable, names, first !== undefined || query.groupBy.length > 0) ?? [])
 }
+/** `FROM turnover`: a number brings its own rows, so this is the same as no FROM at all. Only where nothing else is counted, and no table is called so. */
+export function withoutNumberInFrom(query: AskedQuery, { tables, numbers, overThings }: Askable): AskedQuery {
+  const { from, joins } = query
+  const isIt = ({ name, title, also }: Pick<AskableTable, 'name' | 'title' | 'also'>): boolean => [name, title, ...also].some((word) => wordOf(word) === wordOf(from!.name))
+  const isNumber = from !== null && joins.length === 0 && !tables.some(isIt) && [...numbers, ...(overThings?.numbers ?? [])].some(({ name }) => wordOf(name) === wordOf(from.name))
+  return isNumber && !query.items.some(({ expr }) => isMadeOfAll(expr)) ? { ...query, from: null } : query
+}
 /** The lines of an order: their key has the one of the order in it, and something more. */
 const isPartOf = (part: AskableTable, whole: AskableTable, { links }: Askable): boolean => links.flatMap((link) => [[link.from, link.to], [link.to, link.from]] as const).some(([mine, theirs]) => mine.table === part.id && theirs.table === whole.id && mine.fields.length < part.key.length && mine.fields.every((field) => part.key.includes(field)))
 /** `isOfMany`: it gives sums or groups, so a table that would count a row several times is refused later. */

@@ -123,7 +123,6 @@ refund_allowed = rule(
     source=source("document", "refund-policy.pdf", place="page 2", quote="Only paid invoices can be refunded."),
     owner=FINANCE,
     valid_from="2027-01-01",
-    valid_until="2027-12-31",
 )
 
 book_refund = action(

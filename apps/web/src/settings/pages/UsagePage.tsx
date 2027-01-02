@@ -81,7 +81,7 @@ export default function UsagePage() {
   const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink> <SettingsGuide guide="company-control" section="budgets" /></>}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2 max-[16rem]:py-0!" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink> <SettingsGuide guide="company-control" section="budgets" /></>}</SettingsPageHeading>
       <SinglePeopleShown />
       {meters && <BudgetsCard />}
       <PlanBlock />

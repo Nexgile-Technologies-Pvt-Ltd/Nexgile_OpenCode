@@ -59,7 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails, placeOf } from './audit-names'
+import { auditEntryInWords, AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails, placeOf } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -268,7 +268,7 @@ export default function AuditPage() {
       header: <span className="sr-only">{t('web.settings.audit.column.open')}</span>,
       className: 'max-lg:justify-self-end',
       cell: e => (
-        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="whitespace-nowrap !px-3 !text-label-sm" data-audit-details="">
+        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} aria-description={auditEntryInWords(e, actorOf(e), locale)} className="whitespace-nowrap !px-3 !text-label-sm" data-audit-details="">
           {t('web.settings.audit.details')}
         </SecondaryButton>
       ),
@@ -425,7 +425,7 @@ export default function AuditPage() {
         >
           <SettingsTable
             name="audit"
-            className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2 max-[16rem]:[&_tbody_tr]:grid-cols-1 max-[16rem]:[&_td]:col-start-1! max-[16rem]:[&_td]:row-auto max-[16rem]:[&_td]:justify-self-start"
+            className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2 max-[16rem]:[&_tbody_tr]:grid-cols-1 max-[16rem]:[&_td]:col-start-1! max-[16rem]:[&_td]:row-auto! max-[16rem]:[&_td]:justify-self-start"
             caption={t('web.settings.audit.caption')}
             columns={columns}
             snapshot={snapshot}

@@ -197,7 +197,9 @@ describe('a call', () => {
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'c' })).toMatchObject({ state: 'refused', code: 'invoice_closed' })
     w.next = 'not_known'
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' })).toEqual({ state: 'unknown', message: UNKNOWN })
-    expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-99' }, caseId: 'c' })).toEqual({ state: 'refused', code: 'not_found', message: 'There is no such invoice.' })
+    expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-99' }, caseId: 'c' })).toEqual({
+      state: 'refused', code: 'not_found', message: 'There is no such invoice.', notes: [expect.stringContaining('"inv-99": this system can have the same number in another way, such as "INV99", "INV-99"')],
+    })
   })
 
   test('the gateway could not check: the answer never says that nothing happened, because an earlier call may have done it (#1465)', async () => {

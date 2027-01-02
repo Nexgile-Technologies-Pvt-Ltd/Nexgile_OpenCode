@@ -17,6 +17,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.mail import Mail
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
+    NEVER_BY,
     AnswerClock,
     Condition,
     Duration,
@@ -67,6 +68,7 @@ def needed(
     clock: AnswerClock | None = None,
     in_parts: InParts | None = None,
     own: str | Alone | None = None,
+    never_by: Callable[[Given], Sequence[Value]] | Sequence[str] | None = None,
     together: Together | None = None,
     mail: Mail | Callable[[Given], Mail] | None = None,
     outside: Outside | Callable[[Given], Outside] | None = None,
@@ -83,6 +85,10 @@ def needed(
     within="30d", same=["customerId"])``. With ``when``, each action is looked at alone: five refunds of 499 euros go out where one of 501
     waits. When that is fine, say why: ``in_parts=approval.each_alone("...")``.
 
+    ``never_by`` are those who must not decide, because it is about them: ``never_by=lambda c: [c.input.employee]``. They are known by their
+    email address, or a list of addresses. They are not asked, cannot say yes, and read nothing of it. When nobody can tell who it is, nobody
+    is asked, and the action is refused.
+
     ``mail`` is the email in your own words: ``mail=lambda c: mail.texts(en=mail.words(f"The report of {c.input.month} waits", "..."))``.
     ``outside`` are people outside the company who may answer. For an action with the effect ``final`` one yes has to come from inside.
     """
@@ -92,7 +98,7 @@ def needed(
     return Approval(
         written(
             when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline, clock), stand_in=stand_in,
-            give_up=maybe_duration(give_up, clock), clock=clock, in_parts=None if in_parts is None else in_parts.value, own=theirs, together=None if together is None else together.value,
+            give_up=maybe_duration(give_up, clock), clock=clock, never_by=None if never_by is None else list_of_values(never_by, NEVER_BY), in_parts=None if in_parts is None else in_parts.value, own=theirs, together=None if together is None else together.value,
             mail=None if words is None else words.value, outside=None if others is None else others.value,
         )
     )  # fmt: skip

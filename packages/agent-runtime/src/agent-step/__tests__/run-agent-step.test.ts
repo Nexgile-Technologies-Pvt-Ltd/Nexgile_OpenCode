@@ -1503,4 +1503,18 @@ describe('what day it is', () => {
     expect((await runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, services(model, gateway, { ctx: new TestContext(kept) }))).kind).toBe('done')
     expect(new Set(model.requests.map(({ messages }) => messages[0]!.text.split('\n\n').at(-1))).size).toBe(1)
   })
+
+  test('is told nowhere where the rules of the area stop a day on its way to a model, also not later', async () => {
+    const ctx = new TestContext(nothingKept())
+    const gateway = new PlayedGateway({ 'get-invoice': () => {
+      void ctx.sleepUntil(new Date(ctx.now().getTime() + 72 * 3_600_000))
+      return { kind: 'done', output: { total: '12.50' }, receipt: 'o-1' }
+    } })
+    const model = new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+    const parts = services(model, gateway, { ctx })
+    parts.content = { ...parts.content, tellsDay: async ({ areaId }) => areaId !== 'finance' }
+    expect((await runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, parts)).kind).toBe('done')
+    expect(model.requests).toHaveLength(2)
+    expect(JSON.stringify(model.requests)).not.toMatch(/It is (?:Mon|Thurs)day/)
+  })
 })

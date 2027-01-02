@@ -64,6 +64,8 @@ export const QuestionView = z.object({
   computer: z.enum(['sign_in', 'code']).nullable(),
   /** The connection whose system asks this, before it does something for the run. Whoever may answer can also say that they do not: `answer: null`. */
   system: z.string().nullable(),
+  /** Who must not answer, because it is about them: the email addresses that the package takes out of the data. They are not asked and find nothing of it. */
+  neverBy: z.array(z.string()),
   /** The step of an agent asks whether its answer may go on, because too few of its sentences have a source: each sentence with its sources. Null: it asks something else, or they were read with the access of somebody else. */
   sentences: SentencesView.nullable(),
   askedAt: Time,
@@ -73,7 +75,7 @@ export const QuestionView = z.object({
   clock: z.enum(ANSWER_CLOCKS).nullable(),
   endedAt: Time.nullable(),
   run: RunOf,
-  you: z.object({ may: z.boolean(), why: z.enum(['closed', 'not_here', 'not_asked', 'not_yet']).nullable(), asStandIn: z.boolean() }),
+  you: z.object({ may: z.boolean(), why: z.enum(['closed', 'not_here', 'not_asked', 'not_yet', 'kept_out']).nullable(), asStandIn: z.boolean() }),
 })
 export type QuestionView = z.input<typeof QuestionView>
 
@@ -127,7 +129,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     outside, outsideRule,
     notReached: isOpen ? found.notReached : [],
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
-    connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null,
+    connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null, neverBy: request?.people?.never ?? [],
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },

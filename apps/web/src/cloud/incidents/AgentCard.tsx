@@ -42,7 +42,7 @@ export function AgentCard({ client, orgId, orgSlug, agent, title, onChanged }: {
       {agent.isOn && agent.problem && <Notice><span data-agent-problem={agent.problem}>{t('web.incidents.setUp.problem', { reason: whyWord(t, agent.problem) })}</span></Notice>}
       <dl className="flex min-w-0 flex-col text-label-sm">
         {setUpRows(t, agent).map(({ name, label, says }) => (
-          <div key={name} className="grid min-w-0 grid-cols-[minmax(6rem,2fr)_minmax(0,4fr)] gap-x-4 border-b border-border py-2" data-set-up={name}>
+          <div key={name} className="grid min-w-0 grid-cols-[minmax(6rem,2fr)_minmax(0,4fr)] gap-x-4 max-[16rem]:grid-cols-1 border-b border-border py-2" data-set-up={name}>
             <dt className="text-secondary">{label}</dt>
             <dd className="min-w-0 wrap-anywhere" dir="auto">{says}</dd>
           </div>

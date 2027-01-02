@@ -241,7 +241,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
     openItem(item, store)
   }
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-5 sm:py-4" data-inbox-item={item.id} data-unread={unread ? '' : undefined}>
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-3 max-[16rem]:flex max-[16rem]:flex-col sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-5 sm:py-4" data-inbox-item={item.id} data-unread={unread ? '' : undefined}>
       <span className={`relative grid size-9 place-items-center rounded-lg sm:size-10 ${unread ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground'}`}>
         <Icon aria-hidden="true" className="size-[18px]" />
         {unread && <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-raised bg-accent-solid" />}

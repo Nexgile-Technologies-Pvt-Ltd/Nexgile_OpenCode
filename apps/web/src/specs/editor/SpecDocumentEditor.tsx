@@ -33,7 +33,7 @@ import { formatDate } from '../../format'
 import type { EditorState } from '@tiptap/pm/state'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -111,6 +111,7 @@ import { followSearchBlock } from '../search/jump-in-text'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { useBeforePaint } from '../components/before-paint'
+import { OnlyRead } from '../components/only-read'
 import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
@@ -357,7 +358,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [mac, mayWrite, savedKey, t])
 
   const withheld = editingWithheldBecause(facts)
-  const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason, usable.includes('suggesting')) : null
+  const isOnlyRead = useContext(OnlyRead)
+  const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason, { maySuggest: usable.includes('suggesting'), isOnlyRead }) : null
   // the notice of a record says it already
   const shownReason = mode === 'editing' || record ? null : reasonKey
 

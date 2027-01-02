@@ -16,6 +16,7 @@ import {
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { HostProvider } from '../repo-sync/host-errors.ts'
+import { ofClosedProject } from '../authz.ts'
 import { projectActionsOf } from './access.ts'
 
 export const URGENT_FIXES_FLAG = 'specs.urgent_fixes'
@@ -183,11 +184,12 @@ export const isBlocked = (settings: UrgentFixSettings, open: number): boolean =>
 
 // ── the pull request of a drift check ───────────────────────────────────────
 
-/** The fix a pull request is recorded as in one of `projectIds`, whatever its state. */
-export async function fixesOfPullRequest(tx: OrgTx, repositoryId: string, prNumber: number): Promise<Array<{ id: string; projectId: string; state: UrgentFixState; dueOn: string }>> {
+/** The fixes a pull request is recorded as, whatever their state; `changeable`: only those of projects that can be changed (#2546). */
+export async function fixesOfPullRequest(tx: OrgTx, repositoryId: string, prNumber: number, { changeable = false } = {}): Promise<Array<{ id: string; projectId: string; state: UrgentFixState; dueOn: string }>> {
   return tx.named('specs.urgent_fixes.of_pull_request')<{ id: string; projectId: string; state: UrgentFixState; dueOn: string }>`
-    select id, project_id as "projectId", state, due_on::text as "dueOn" from urgent_fixes
-    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${prNumber} order by recorded_at, id`
+    select f.id, f.project_id as "projectId", f.state, f.due_on::text as "dueOn" from urgent_fixes f
+    where f.org_id = ${tx.orgId} and f.repository_id = ${repositoryId} and f.pr_number = ${prNumber} and (${!changeable} or not ${ofClosedProject(tx, tx.fragment`f.org_id`, tx.fragment`f.project_id`)})
+    order by f.recorded_at, f.id`
 }
 
 // ── JSON ────────────────────────────────────────────────────────────────────

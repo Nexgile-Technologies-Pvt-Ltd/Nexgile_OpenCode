@@ -39,6 +39,21 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
   place: Awaited<ReturnType<Locator['boundingBox']>>
 }
 
+/**
+ * Where the button stands, once nothing above it comes in any more: a person presses what does not move. The press would bring it into sight, and then it lies somewhere
+ * else. So it is at the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window.
+ */
+async function standsStill(button: Locator): Promise<Awaited<ReturnType<Locator['boundingBox']>>> {
+  let place: Awaited<ReturnType<Locator['boundingBox']>> = null
+  await expect.poll(async () => {
+    const before = JSON.stringify(place)
+    await button.evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
+    place = await button.boundingBox()
+    return JSON.stringify(place) === before
+  }, { intervals: [250] }).toBe(true)
+  return place
+}
+
 /** Opens the page and presses the button once, for which everything goes wrong. */
 async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext, screen?: ViewportSize): Promise<Wrong & { before: number }> {
   await listen(context)
@@ -48,13 +63,15 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   if (screen) await page.setViewportSize(screen)
   let sent = 0
   let isWrong = false
+  // a slow answer comes only once the person has done what they do meanwhile, however slow this machine is
+  const slowly = Promise.withResolvers<void>()
   const passOn = (route: Route) => (made ? route.fulfill({ json: made() }) : route.fallback())
   await page.route(/\/(api\/.*|sign-out)$/, async (route) => {
     const isIt = isOf(button.route, route.request().method(), route.request().url())
     if (isIt) sent += 1
     const isFirst = isIt && sent === 1
     if (isFirst) isWrong = fault !== 'slow'
-    if (isFirst && fault === 'slow') await new Promise((done) => setTimeout(done, 1500))
+    if (isFirst && fault === 'slow') await slowly.promise
     if (isFirst && (fault === 'lost' || fault === 'gone')) await cutStreams(page)
     if (isFirst && fault === 'lost') await (made ? made() : route.fetch(carries && { postData: carries }))
     // nothing else comes through either, so the page cannot know more than a person whose network is gone
@@ -64,12 +81,13 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   const press = (): Promise<void> => (opened.file ? opened.button().setInputFiles(opened.file) : opened.button().press('Enter'))
   const before = await opened.count()
   if (opened.file) await opened.button().focus()
-  // the press would bring it into sight, and then it lies somewhere else. At the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window
-  if (!opened.file) await opened.button().evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
-  const place = opened.file ? null : await opened.button().boundingBox()
+  const place = opened.file ? null : await standsStill(opened.button())
   const [saw, fields] = [await inWindow(page), await inFields(page)]
   await press()
-  return { ...opened, saw, fields, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+  return { ...opened, saw, fields, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => {
+    isWrong = false
+    slowly.resolve()
+  } }
 }
 
 /** One of these sentences of the page, or none. */
@@ -192,6 +210,7 @@ for (const [name, button] of Object.entries(BUTTONS)) {
         await wrong.page.keyboard.press('Enter')
         if (wrong.place) await wrong.page.mouse.click(wrong.place.x + wrong.place.width / 2, wrong.place.y + wrong.place.height / 2)
       }
+      wrong.repair()
       await expectDone(wrong)
       expect(wrong.sent()).toBe(1)
       // and who sees the page does not have to look for it
@@ -507,6 +526,7 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
   expect(now.x).toBe(place.x)
   expect(now.y).toBeLessThan(place.y + place.height / 2)
   expect(now.y + now.height).toBeGreaterThan(place.y + place.height / 2)
+  wrong.repair()
   await expectDone(wrong)
   expect(wrong.sent()).toBe(1)
 })

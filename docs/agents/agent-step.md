@@ -79,7 +79,7 @@ The words of a failure are for whoever looks after the connection ("put the cert
 | --- | --- | --- |
 | It sent something wrong | `bad_input`, `value_not_allowed`, `unknown_column` | The same again gets the same answer. Call it once more only when it sees what was wrong |
 | It asked for too much | `too_many_rows`, `too_expensive`, `cut_off` | Ask for less |
-| The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found |
+| The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found. For a number or a name, it also hears [how else it can be written](written-otherwise.md) |
 | Something that can be over in a moment | `server_error`, `busy`, `conflict` | It may call it once more |
 | The system takes no calls, or is not done | `day_used_up`, `too_many_calls` | Go on without it. The Runtime has [waited for it](gateway.md#when-a-system-takes-no-more-calls), where that can help |
 | Somebody has it open there | `in_use` | Say it, with the name when the system gives one, and change it in no other way. The Runtime has [waited for them](gateway.md#when-somebody-has-it-open) |

@@ -5,8 +5,8 @@
 import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns, columnsIn } from '@nexgile/agent-spec/meanings'
-import type { KeyReading } from '@nexgile/agent-spec/schema'
+import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin } from '@nexgile/agent-spec/meanings'
+import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 
 export type AnswerValue = string | number | boolean | null
@@ -46,6 +46,14 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     const { day, time } = clockAt(parseMoment(String(value))!, zone)
     return { day: writeDay(day), minutes: Number(time / 60_000_000_000n) }
   }
+  /** A number as it is meant, also where the file has cents or thousands. */
+  const inFull = (path: string, line: Line): Exact | null => {
+    const [as, name] = place(path)
+    const row = line[as]
+    const number = row == null || (row[name] ?? null) === null ? null : exactOf(String(row[name]))
+    const kept = number === null ? null : keptOf(tables(ids.get(as)!).fields[name] as ObjectField)
+    return kept === null ? number : times(number!, exactOf(factorOf('moves' in kept ? kept.moves : -placesOfCoin(String(row![kept.byCurrencyIn] ?? ''))))!)
+  }
   const side = (expr: Expr, line: Line): Side => {
     switch (expr.kind) {
       case 'literal': return expr.type === 'text' ? { is: 'text', value: expr.value } : expr.type === 'date' ? { is: 'day', value: expr.value } : expr.type === 'boolean' ? { is: 'flag', value: String(expr.value) } : { is: 'number', value: exactOf(String(expr.value)) }
@@ -57,7 +65,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
         const { type, format, zone } = shape(path)
         const value = line[as]?.[name] ?? null
         if (type === 'boolean') return { is: 'flag', value: value === null ? null : String(value) }
-        if (type === 'integer' || format === 'decimal') return { is: 'number', value: value === null ? null : exactOf(String(value)) }
+        if (type === 'integer' || format === 'decimal') return { is: 'number', value: inFull(path, line) }
         if (format === 'date-time') return { is: 'day', value: value === null ? null : local(value, zone).day }
         return { is: format === 'date' ? 'day' : 'text', value: value as string | null }
       }
@@ -212,7 +220,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     if (key.kind === 'part') { const day = format === 'date-time' ? local(value, zone).day : String(value); const text = partOfDay(key.part, day); return { text, rank: /^\d+$/.test(text) ? exactOf(text) : text } }
     if (type === 'boolean') return { text: String(value), rank: exactOf(value === true ? '1' : '0') }
     if (format === 'date-time') { const { day, minutes } = local(value, zone); const text = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; return { text, rank: text } }
-    if (type === 'integer' || format === 'decimal') { const number = exactOf(String(value))!; return { text: written(number, isPart ? ALL_DIGITS : 10), rank: number } }
+    if (type === 'integer' || format === 'decimal') { const number = inFull(key.field, line)!; return { text: written(number, isPart ? ALL_DIGITS : 10), rank: number } }
     return { text: String(value), rank: String(value) }
   }
   const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {

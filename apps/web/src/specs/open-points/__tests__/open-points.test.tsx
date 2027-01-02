@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { CreateOpenPointBody, OPEN_POINT_EVENTS, OPEN_POINT_KINDS, OPEN_POINT_LIMITS, OPEN_POINT_STATES, OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointSide } from '@nexgile/platform-client'
 import { FIND_CONTRADICTIONS_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
+import { OnlyRead } from '../../components/only-read'
 import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
@@ -45,8 +46,9 @@ const editor = pointRights(ALLOWED.editor)
 const commenter = pointRights(ALLOWED.commenter)
 const viewer = pointRights(ALLOWED.viewer)
 const noop = () => {}
-const show = (p: OpenPoint, props: Partial<PointViewProps> = {}, history: OpenPointEvent[] = [event()], log: OpenPointDetail['log'] = null) =>
-  render(<PointView at={AT} detail={{ point: p, history, log, tests: [], oldDifference: null } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+const view = (p: OpenPoint, props: Partial<PointViewProps> = {}, history: OpenPointEvent[] = [event()], log: OpenPointDetail['log'] = null) =>
+  <PointView at={AT} detail={{ point: p, history, log, tests: [], oldDifference: null } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />
+const show = (...of: Parameters<typeof view>) => render(view(...of))
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z]+)"/g)].map((m) => m[1])
 
 describe('words and filters', () => {
@@ -198,6 +200,9 @@ describe('the page of a point', () => {
     expect(textOf(/data-point-owner-select=""[^>]*>(.*?)<\/select>/.exec(show(point(), { members }))![1]!)).toBe('Nobody yet Me Eddie Editor (Viewer) Unnamed member (Commenter) Olivia Owner')
     const reads = 'You are the owner of this point, but you can only read this project.'
     expect(textOf(show(point({ ownerId: ME }), { rights: viewer }))).toContain(reads)
+    // #2550: once the system is switched off there is no editor who could settle it
+    const off = textOf(render(<OnlyRead.Provider value>{view(point({ ownerId: ME }), { rights: viewer })}</OnlyRead.Provider>))
+    expect([off.includes(en('specs.closing.note.onlyRead')), off.includes(reads)]).toEqual([true, false])
     for (const markup of [show(point({ ownerId: ME }), { rights: commenter }), show(point({ ownerId: ME }), { rights: editor }), show(point({ ownerId: EDDIE }), { rights: viewer }), show(point({ ownerId: ME, state: 'decided', decision }), { rights: viewer })]) expect(textOf(markup)).not.toContain(reads)
     expect(textOf(show(point({ ownerId: ME }), { rights: commenter }))).toContain('Write what you know as a comment')
   })

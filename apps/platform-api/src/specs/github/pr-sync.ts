@@ -51,6 +51,7 @@ import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable, type Gi
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
 import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf } from '../../modules/git/host-pull-requests.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
+import { readOnlyRow } from '../authz.ts'
 import type { FollowedRequest, ListedRequest } from '../repo-sync/followed-request.ts'
 import { writeHostComment } from '../repo-sync/host-comments.ts'
 import { HOST_NAMES, HostAccessError, isConnectedHost, type ConnectedHost } from '../repo-sync/host-error-types.ts'
@@ -344,7 +345,7 @@ export async function readUnreachable(env: PrSyncEnv, orgId: string, of: { repos
         join git_installations i on i.org_id = r.org_id and i.id = r.installation_id and i.removed_at is null and i.suspended_at is null
         join work_item_links l on l.org_id = r.org_id and lower(l.ref->>'repo') = lower(r.full_name) and coalesce(l.ref->>'provider', 'github') = r.provider
         join spec_project_repositories c on c.org_id = l.org_id and c.project_id = l.project_id and c.git_repository_id = r.id
-        join spec_projects p on p.org_id = l.org_id and p.id = l.project_id and p.archived_at is null
+        join spec_projects p on p.org_id = l.org_id and p.id = l.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
         where r.org_id = ${tx.orgId} and r.removed_at is null and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'staleSince' is not null
           and (${of.repositoryId ?? null}::uuid is null or r.id = ${of.repositoryId ?? null}::uuid)
           and (${of.installationExternalId ?? null}::text is null or (i.provider = 'github' and i.external_id = ${of.installationExternalId ?? null}::text))
@@ -665,7 +666,7 @@ export async function reconcile(env: PrSyncEnv): Promise<number> {
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id and lower(r.full_name) = lower(l.ref->>'repo') and coalesce(l.ref->>'provider', 'github') = r.provider
       join spec_projects p on p.id = l.project_id and p.org_id = l.org_id
       -- a repository that went is read once more, which marks its links
-      where l.kind = 'pull_request' and l.unlinked_at is null and (r.removed_at is null or l.ref->>'staleSince' is null) and p.archived_at is null
+      where l.kind = 'pull_request' and l.unlinked_at is null and (r.removed_at is null or l.ref->>'staleSince' is null) and p.archived_at is null and not ${readOnlyRow(tx)}
         and (((l.ref->>'state' is null or l.ref->>'state' in ('open', 'draft')) and (l.ref->>'updatedAt' is null or l.ref->>'updatedAt' >= ${since}))
           or l.ref->>'staleSince' >= ${unreachableSince})
       order by 1, 2, 4`,
@@ -831,7 +832,7 @@ export async function lookSweep(env: PrSyncEnv): Promise<{ looks: number; backfi
       join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
       join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id
       join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
-      where r.provider in ('gitlab', 'azure_devops', 'bitbucket') and r.removed_at is null and i.removed_at is null and t.state = 'valid' and p.archived_at is null
+      where r.provider in ('gitlab', 'azure_devops', 'bitbucket') and r.removed_at is null and i.removed_at is null and t.state = 'valid' and p.archived_at is null and not ${readOnlyRow(tx)}
         and greatest(c.created_at, p.updated_at, (select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1)) >= ${usedSince}
       group by c.org_id, r.id, r.provider
       order by 1, 2`,

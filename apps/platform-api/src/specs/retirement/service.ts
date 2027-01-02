@@ -31,7 +31,7 @@ import { RETIREMENT_TEXTS, type RetirementTexts } from '@nexgile/spec-model/reti
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, projectPeople, readOnlyRow } from '../authz.ts'
 import { refuseChangedSince } from '../changed-since.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { followDeletedDocuments } from '../demands/link-rows.ts'
@@ -310,7 +310,7 @@ export async function retireDue(tx: OrgTx, ctx: SpecsEventContext, env: Retireme
   const [due] = await tx.named('specs.retirement.due_document')<{ documentId: string }>`
     select r.document_id as "documentId" from feature_retirements r
       join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.retired_at is null
-      join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null
+      join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     where r.org_id = ${tx.orgId} and r.id = ${planId} and r.state = 'approved' and r.retire_on <= ${dayOf(at)}::date`
   if (!due) return false
   const doc = await heldFeature(tx, due.documentId)

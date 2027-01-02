@@ -187,19 +187,22 @@ export function membersDescription(kind: SpecProjectDetail['kind'], manage: bool
   return manage ? 'specs.members.description' : 'specs.members.descriptionReadOnly'
 }
 
-/** Whose role opens a page: the project's Owners and Admins, or whoever writes in it. */
-export type OpenedBy = 'managers' | 'editors'
+/** Whose role opens a page: the project's Owners and Admins, or whoever writes in it. Nobody's: a page to write on, while the project can only be read. */
+export type OpenedBy = 'managers' | 'editors' | 'nobody'
 
 /** What the tabs above ask for, all of it. */
 const MANAGES: SpecsAction[] = ['project.view', 'project.manage', 'members.manage', 'repositories.manage']
+/** What of it is left to them in a project whose system was switched off (RPL-9). */
+const MANAGES_RESTING: SpecsAction[] = ['project.view', 'members.manage']
 
 /**
  * Who opens a tab of the settings that this member's role does not. Null for a tab that this project has for nobody, such as the parts of
  * a programme, and for whoever is shown less than a member: they are not told what else there is.
  */
-export function settingsOpenedBy(project: Pick<SpecProjectDetail, 'allowed' | 'areas' | 'guest'> & Partial<Pick<SpecProjectDetail, 'kind'>>, tab: SettingsTab): OpenedBy | null {
+export function settingsOpenedBy(project: Pick<SpecProjectDetail, 'allowed' | 'areas' | 'guest' | 'switchedOff'> & Partial<Pick<SpecProjectDetail, 'kind'>>, tab: SettingsTab): OpenedBy | null {
   if (seesLess(project) || !projectAllows(project, 'project.view')) return null
   const opensFor = (myRole: SpecsRole, allowed: SpecsAction[]) => visibleSettingsTabs({ ...project, myRole, allowed }).includes(tab)
+  if (project.switchedOff) return opensFor('viewer', MANAGES_RESTING) ? 'managers' : opensFor('owner', MANAGES) ? 'nobody' : null
   if (opensFor('editor', ['project.view'])) return 'editors'
   return opensFor('owner', MANAGES) ? 'managers' : null
 }

@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { join } from 'node:path'
 import { DIFFERENCE_LIMITS, DifferenceOverview } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
 import { putMember } from '../../specs/store.ts'
@@ -998,6 +999,23 @@ describe('what goes away', () => {
     await deps.git.bus.publish(pushEvent(s.host, 'main', null, back))
     await follow()
     expect((await one(s)).places[2]!.code!.commit).toBe(back)
+  })
+
+  test('a project whose system was switched off: no push changes a difference, also not one that waited; opened again, the next push goes on', async () => {
+    const s = await withBasket()
+    const before = headOf(s.host)
+    const after = commit(s.host, { [s.file]: CODE(90) })
+    await deps.git.bus.publish(pushEvent(s.host, 'main', before, after))
+    const open = await switchOff(w.t.admin, A, s.projectId)
+    const asked = gh.requests.length
+    expect(await run(DIFFERENCES_PUSH_JOB)).toEqual([null])
+    await deps.git.bus.publish(pushEvent(s.host, 'main', after, commit(s.host, { [s.file]: `${CODE(90)}\n` })))
+    expect(await run(DIFFERENCES_PUSH_JOB)).toEqual([])
+    expect(gh.requests.length).toBe(asked)
+    expect((await one(s)).state).toBe('open')
+    await open()
+    await push(s, { [`${s.dir}/other.ts`]: 'export const OTHER = 1\n' })
+    expect((await one(s)).state).toBe('gone')
   })
 
   test('a host that limits calls or fails: the job runs again; the file is never read twice for nothing', async () => {

@@ -8,7 +8,7 @@ import { searchOfConnection } from '@nexgile/agent-runtime/connectors/web'
 import { getConnection } from '@nexgile/agent-runtime/store'
 import { OrderFailed } from '@nexgile/agent-runtime/studio-link'
 import { type CallLook, type CallToTry, packageOfCall, packageOfWebTry, WEB_TRIES } from '@nexgile/agent-runtime/tries'
-import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, type ObjectData, plainData } from '@nexgile/agent-spec/schema'
 import { ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { putFilesIn, StudioLinkFile, TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { z } from 'zod'
@@ -55,7 +55,7 @@ const refusalOf = (error: unknown): unknown => (error instanceof OrderFailed && 
 /** What is wrong with the input, each at its field of the form. */
 function checkInput(shape: ObjectData, input: JsonObject, files: readonly StudioLinkFile[]): void {
   const put = putFilesIn(shape, input, files.map(({ path }) => ({ path, file: '01991c1e-0000-7000-8000-000000000000' })))
-  const problems = put.ok ? checkData(shape, put.value) : [{ path: [...put.path], code: 'wrong_type', message: 'takes no file' }]
+  const problems = put.ok ? checkData(shape, plainData(shape, put.value)) : [{ path: [...put.path], code: 'wrong_type', message: 'takes no file' }]
   if (problems.length === 0) return
   throw new HttpError('bad_request', `The input does not fit: ${problems[0]!.message}`, { reason: 'input_refused', fields: problems.map(({ path, message, code }) => ({ field: ['input', ...path].join('.'), message, code })) })
 }

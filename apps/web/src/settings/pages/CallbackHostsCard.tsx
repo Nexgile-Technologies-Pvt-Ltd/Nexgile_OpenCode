@@ -15,6 +15,7 @@ import { guidePath } from '../../guides/guides'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { mayStandThere } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LoadFailed } from '../components/LoadFailed'
@@ -137,6 +138,7 @@ export function CallbackHostsCard() {
       made(await platform.call('callbackHosts.add', { params, body: { host } }))
       setTyped('')
     } catch (error) {
+      if (mayStandThere(error, 'host_there')) refresh()
       const found = hostProblem(error, host)
       setProblem(found)
       if (found.field) field.current?.focus()

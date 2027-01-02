@@ -9,6 +9,7 @@
  */
 import { z } from 'zod'
 import type { RunPersonField } from '../expr/tree.ts'
+import { CHECKED_NUMBERS } from '../checked-numbers/index.ts'
 import { nameWritten } from '../signs/index.ts'
 import { SQL_DATABASES, type SqlDatabase } from '../sql/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -19,8 +20,9 @@ import { CurrencySchema, DECIMAL_PATTERN, DecimalSchema } from './values.ts'
 /**
  * What a text holds. `decimal` is an exact number, `file` is a file of the case: one with which a run begins, or one that a person gave as an answer.
  * `sql` is one or more statements that the database named in `database` can read, and `openapi` an OpenAPI document as YAML or JSON.
+ * The last five are numbers with check digits, so a wrong digit is found (docs/agents/checked-numbers.md).
  */
-export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'sql', 'openapi'] as const
+export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'sql', 'openapi', ...CHECKED_NUMBERS] as const
 export type TextFormat = (typeof TEXT_FORMATS)[number]
 
 interface DataBase {
@@ -262,6 +264,7 @@ const TYPE_HINTS: Readonly<Partial<Record<string, string>>> = {
   // the formats of a text, as people and other languages call them
   ...Object.fromEntries(Object.entries({
     decimal: ['decimal', 'float', 'double', 'money', 'amount', 'currency'], date: ['date'], 'date-time': ['date-time', 'datetime', 'timestamp'], time: ['time'], email: ['email'], uri: ['uri', 'url', 'link'], file: ['file'],
+    iban: ['iban'], bic: ['bic', 'swift'], 'vat-id': ['vat', 'vat-id', 'vat_id'], gtin: ['gtin', 'ean', 'upc'], 'routing-number': ['routing-number', 'routing_number', 'aba'],
   }).flatMap(([format, names]) => names.map((name) => [name, `Write "type: string" with "format: ${format}".`]))),
 }
 const TYPES = ['string', 'integer', 'boolean', 'array', 'object']

@@ -8,7 +8,7 @@
  *   person has stopped something. Whoever started one of the runs before cannot approve what it does, and neither can whoever repeats it.
  * - Of the runs that do the same work, one is open at a time.
  */
-import { checkData, type DataProblem, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { checkData, type DataProblem, type ObjectData, plainData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { type AskerOfBudget, type BudgetStopTold, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { heldHarms, wordsForHarms } from '../content-checks/harm/held.ts'
@@ -508,9 +508,10 @@ export class Repeats {
   }
 
   /** What a person wrote in place of what the step got before. Null: it is the same. */
-  private async changed(areaId: string, { outer, look: { values: { form, input: before, whyNot } } }: Found, input: JsonObject, release: string): Promise<{ input: JsonObject; changed: string[]; note: ContentNote } | RepeatRefused | null> {
+  private async changed(areaId: string, { outer, look: { values: { form, input: before, whyNot } } }: Found, given: JsonObject, release: string): Promise<{ input: JsonObject; changed: string[]; note: ContentNote } | RepeatRefused | null> {
     if (whyNot === 'in_their_name') return refused('in_their_name', 'This run works in the name of a person, so nobody else changes what it asks for.')
     if (!form || whyNot) return refused('no_values', 'This step has no values that can be changed.')
+    const input = plainData(form, given)
     const changed = Object.keys({ ...before, ...input }).filter((name) => !Bun.deepEquals(before?.[name], input[name], true)).toSorted()
     if (changed.length === 0) return null
     const wrong = checkData(form, input)

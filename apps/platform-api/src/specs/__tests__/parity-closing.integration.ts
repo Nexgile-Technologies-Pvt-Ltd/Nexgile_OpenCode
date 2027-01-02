@@ -25,9 +25,12 @@ import { png } from './attachment-fixtures.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { caseRemindersEnv, runDueCases } from '../../feedback/case-reminders.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { JobRegistry } from '../../jobs/registry.ts'
+import { READ_AGAIN_JOB } from '../../modules/git/read-again-queue.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { createCapturingLogger, createLogger } from '../../observability/logger.ts'
+import { registerSpecsActivityJobs, specsActivityJobKind } from '../activity.ts'
 import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { remindApprovals } from '../approval-reminders.ts'
 import { approvalsEnv } from '../approvals.ts'
@@ -36,6 +39,7 @@ import { materializeInTx, runMaterializedHandlers } from '../collab/materialize.
 import { followControls, followControlsEnv } from '../controls/follow.ts'
 import { startDesignDocs } from '../design-docs/index.ts'
 import { tellOfNewCode } from '../new-code/notices.ts'
+import { OPEN_AGAIN_SUBSCRIBER, startOpenAgain } from '../open-again.ts'
 import { openPointRemindersEnv, runDuePoints } from '../open-points/reminders.ts'
 import { closingRemindersEnv, runDueDates } from '../parity/closing/reminders.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -649,6 +653,46 @@ describe('closing the system', () => {
 
     good(await reopen(p))
     expect(await asked(P.editor)).toEqual(before)
+  })
+
+  test('#2546: opened again, and restored from the archive, the old project has its repositories read again; the project of the new system does not', async () => {
+    const p = await aList([])
+    const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installation}, ${A}, 'github', ${`26${Date.now()}`}, 'octo-org', 'organization', 'selected', '{"contents":"read"}'::jsonb, ${P.owner.userId}, now(), now())`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${A}, ${installation}, 'github', ${`27${Date.now()}`}, 'octo-org/kassa', 'main', true, 'https://github.test/octo-org/kassa', 'https://github.test/octo-org/kassa.git', now())`
+    for (const id of [p.oldId, p.projectId]) expect((await w.call(P.owner, 'POST', `${org()}/spec-projects/${id}/repositories`, { gitRepositoryId: repository })).status).toBe(201)
+    const registry = new JobRegistry()
+    const stop = startOpenAgain({ db: w.t.db, now: () => w.clock.now })
+    registerSpecsActivityJobs(registry)
+    const kind = specsActivityJobKind(OPEN_AGAIN_SUBSCRIBER)
+    /** What the activity of a project asked for, worked on; the questions that it queued about the repository. */
+    const asked = async (): Promise<number> => {
+      const jobs = (await w.t.admin`delete from jobs where kind = ${kind} returning id, payload`) as Array<{ id: string; payload: Record<string, unknown> }>
+      for (const job of jobs) await registry.get(kind)!.handler(job.payload, { jobId: job.id, kind, orgId: A, attempt: 1, maxAttempts: 5, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, now: () => new Date(w.clock.now) } as never)
+      return ((await w.t.admin`delete from jobs where kind = ${READ_AGAIN_JOB} and payload = ${{ repository_id: repository, always: true }}::jsonb returning 1`) as unknown[]).length
+    }
+    try {
+      good(await close(p))
+      expect(await asked()).toBe(0)
+      good(await reopen(p))
+      // said on both projects, and only the old one was closed
+      expect(await asked()).toBe(1)
+      good(await close(p))
+      await inOrg((tx) => archiveProject(tx, sctx, person(P.owner), p.oldId))
+      w.clock.now += 1_000
+      await inOrg((tx) => restoreProject(tx, sctx, person(P.owner), p.oldId))
+      // its system is still switched off
+      expect(await asked()).toBe(0)
+      await inOrg((tx) => archiveProject(tx, sctx, person(P.owner), p.projectId))
+      await inOrg((tx) => restoreProject(tx, sctx, person(P.owner), p.projectId))
+      expect(await asked()).toBe(1)
+    } finally {
+      stop()
+    }
   })
 
   test('names what took its place only for who may see that', async () => {

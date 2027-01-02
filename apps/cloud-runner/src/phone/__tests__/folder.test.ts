@@ -34,7 +34,8 @@ describe('Android\'s tools for the commands', () => {
   test('the licence and adb with what belongs to it, and the licence alone goes again', () => {
     offer()
     expect(readFileSync(at(LICENCE), 'utf8')).toBe('\n24333f8a63b6825ea9c5514f83c2829b004d1fee')
-    expect(statSync(at('home/.android/sdk/platform-tools/adb')).mode & 0o111).toBe(0o111)
+    // Windows has no such right: there the name says what is a program
+    if (process.platform !== 'win32') expect(statSync(at('home/.android/sdk/platform-tools/adb')).mode & 0o111).toBe(0o111)
     expect(readFileSync(at('home/.android/sdk/platform-tools/lib64/libc++.so'), 'utf8')).toBe('library')
     expect(readdirSync(at('data'))).toEqual([])
     // What a build put there stays, also the next time

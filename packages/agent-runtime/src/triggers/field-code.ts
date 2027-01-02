@@ -2,6 +2,7 @@
  * What is wrong with one field of an input, as one word. `checkData` says it in an English sentence. A page that made a form of the input
  * says it in its own words, and has the limits from the form.
  */
+import { hasWrongDigit, isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import { compareDecimals, type DataProblem, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { FileFieldCode } from '../files/index.ts'
 
@@ -16,6 +17,8 @@ export type FieldCode =
   | 'too_short'
   | 'too_long'
   | 'not_possible'
+  /** Of an account number and the like: it is one, and its check digits do not fit. */
+  | 'wrong_digit'
   /** The value was right. The area hides it, and the workflow cannot work with the sign that stands there now. */
   | 'hidden'
   /** Of `connections`: the choice is not there for this caller, or is not said (`../connection-choices`). */
@@ -41,6 +44,7 @@ function limitOf(schema: DataSchema, value: unknown): FieldCode {
   if (typeof value === 'number' && schema.type === 'integer') return schema.enum ? 'not_an_option' : schema.minimum !== undefined && value < schema.minimum ? 'too_small' : 'too_large'
   if (typeof value !== 'string' || schema.type !== 'string') return 'not_possible'
   if (schema.enum && !schema.enum.includes(value)) return 'not_an_option'
+  if (isCheckedNumber(schema.format) && hasWrongDigit(schema.format, value)) return 'wrong_digit'
   const length = [...value].length
   if (schema.minLength !== undefined && length < schema.minLength) return 'too_short'
   if (schema.maxLength !== undefined && length > schema.maxLength) return 'too_long'

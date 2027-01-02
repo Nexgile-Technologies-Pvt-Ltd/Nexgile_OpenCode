@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { RUN_PERSON_FIELDS } from '../expr/tree.ts'
-import { ApprovalMailSchema, ApprovalOutsideSchema, endBeforeDeadline, mailForOutside } from './asks.ts'
+import { ApprovalMailSchema, ApprovalOutsideSchema, endBeforeDeadline, mailForOutside, NeverBySchema } from './asks.ts'
 import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
 import { type DataSchema, dataSchemaWith, ObjectDataSchema, objectDataWith } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
@@ -88,6 +88,7 @@ export const NeededApprovalSchema = z
     stand_in: RoleSchema.describe('Who is asked when nobody decided before the deadline.'),
     give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
     clock: AnswerClockSchema.optional(),
+    never_by: NeverBySchema.optional(),
     in_parts: InPartsSchema.describe('A person is also asked when several small ones are a large one together. With "when", each action is looked at alone.').optional(),
     own: z
       .strictObject({

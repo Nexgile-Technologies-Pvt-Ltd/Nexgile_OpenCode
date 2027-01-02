@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SKILL_LEARNING_LIMITS } from '@nexgile/platform-client'
 import type { RunnerTurn } from '../../../../test/helpers/agent-runs.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FOLLOW_UP, learningWorld, LINE, NOTE, numbersOf, ok, refusal, textOf, type LearningWorld, type Project } from './learning-world.ts'
 
@@ -355,6 +356,27 @@ describe('when something fails', () => {
     } finally {
       await x.w.t.admin`update memberships set role = 'admin' where org_id = ${x.A} and user_id = ${x.P.admin.userId}`
     }
+  })
+
+  test('#2548: the system of the project is switched off while the run works: neither a pattern nor a proposal is kept', async () => {
+    const q = await x.project()
+    await x.elevenChats(q)
+    const reads = await x.start(await x.improve(q))
+    const found = numbersOf(await x.readAll(reads.turn), FOLLOW_UP)
+    const { p, places, turn } = await atProposing()
+    const open = [await switchOff(x.w.t.admin, x.A, q.id), await switchOff(x.w.t.admin, x.A, p.id)]
+    try {
+      const closed: [string, string] = ['forbidden', expect.stringContaining('its old system was switched off') as string]
+      expect(refusal(await x.call(reads.turn, 'note_learning_patterns', { patterns: [{ ...NOTE, places: found }] }))).toEqual(closed)
+      expect(refusal(await x.propose(turn, { ...(await x.addsALine(p)), places }))).toEqual(closed)
+      expect(await stored(p)).toBe(0)
+    } finally {
+      for (const end of open) await end()
+    }
+    // open again: what it still has to say goes through
+    ok(await x.call(reads.turn, 'note_learning_patterns', { patterns: [{ ...NOTE, places: found }] }))
+    ok(await x.propose(turn, { ...(await x.addsALine(p)), places }))
+    expect(await stored(p)).toBe(1)
   })
 
   test('a Test checks a proposal and keeps nothing', async () => {

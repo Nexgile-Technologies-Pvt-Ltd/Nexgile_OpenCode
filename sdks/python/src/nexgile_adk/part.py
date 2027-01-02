@@ -309,7 +309,10 @@ def sum_text(of: Condition[Given]) -> str:
     return str(Reference("input")[of]) if isinstance(of, str) and of.isidentifier() else expression_text(of, Given())
 
 
-def list_of_values(parts: Callable[[Given], Sequence[Value]] | Sequence[str], wrong: str) -> list[Json]:
+NEVER_BY = "Who must not decide is a list: never_by=lambda c: [c.input.employee]."
+
+
+def list_of_values(parts: Callable[[Given], Sequence[Value]] | Sequence[Value], wrong: str) -> list[Json]:
     """What makes two of them the same: a list, or what gives it."""
     made = parts(Given()) if callable(parts) else parts
     if isinstance(made, str) or not isinstance(made, Sequence):

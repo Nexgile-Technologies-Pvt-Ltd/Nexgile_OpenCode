@@ -60,11 +60,12 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
 
 /**
  * Why a document is read-only for this person, as a sentence key (null when it is not, or for the kill switch, which the
- * status line says). `maySuggest`: Suggesting is offered, so the sentence names what the role does let them do.
+ * status line says). `maySuggest`: Suggesting is offered, so the sentence names what the role does let them do. `isOnlyRead`: the project can
+ * only be read, whatever somebody's role is.
  */
-export function readOnlyReasonKey(reason: CollabReadOnlyReason | null, maySuggest = false): string | null {
+export function readOnlyReasonKey(reason: CollabReadOnlyReason | null, { maySuggest = false, isOnlyRead = false } = {}): string | null {
   switch (reason) {
-    case 'role': return maySuggest ? 'specs.editor.readOnly.roleSuggests' : 'specs.editor.readOnly.role'
+    case 'role': return isOnlyRead ? 'specs.closing.note.onlyRead' : maySuggest ? 'specs.editor.readOnly.roleSuggests' : 'specs.editor.readOnly.role'
     case 'locked': return 'specs.editor.readOnly.locked'
     case 'rights_changed': return 'specs.editor.readOnly.rightsChanged'
     default: return null

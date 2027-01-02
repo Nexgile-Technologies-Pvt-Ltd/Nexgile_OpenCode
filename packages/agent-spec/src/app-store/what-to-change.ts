@@ -69,7 +69,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   'leave-request': [
     { file: 'ontology/rules/leave.yaml', what: 'When the answer is yes without a person. Here a leave of up to two weeks is fine when it begins in a week or later.' },
     { file: 'agents/request-reader.yaml', what: 'The kinds of leave that your company has.' },
-    { file: 'workflows/leave.yaml', what: 'Who is asked, and who stands in for them.' },
+    { file: 'workflows/leave.yaml', what: 'Who is asked, and who stands in for them. When managers ask for leave too, add the email address of the person to the input, and name it under never_by: then nobody is asked about their own leave.' },
   ],
   'fixed-flow': [
     { file: 'connections.yaml', what: 'Your finance system in the place of the made-up one.' },
@@ -85,12 +85,12 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   'maker-reviewer': [
     { file: 'connections.yaml', what: 'The system in which your suppliers stand in the place of the made-up one.' },
     { file: 'ontology/rules/change-possible.yaml', what: 'What a program has to check before a person decides.' },
-    { file: 'ontology/actions/change-iban.yaml', what: 'Who says yes. Here it is always a person, and never more than ten changes in a day. Keep both.' },
+    { file: 'ontology/actions/change-iban.yaml', what: 'Who says yes. Here it is always a person, and never more than ten changes in a day. Keep both. With "format: iban" at the account in its input, one with a wrong digit is refused before anybody is asked.' },
   ],
   expenses: [
     { file: 'ontology/rules/item-fits.yaml', what: 'Your limits for hotels, meals and travel. Here they are 180, 45 and 400 euros.' },
     { file: 'agents/receipt-reader.yaml', what: 'What counts as a meal or as travel in your company.' },
-    { file: 'workflows/report.yaml', what: 'Who looks at what does not fit.' },
+    { file: 'workflows/report.yaml', what: 'Who looks at what does not fit. When people in finance hand in reports too, add the email address of the person to the input, and name it under never_by: then nobody decides about their own report.' },
   ],
   'help-desk': [
     { file: 'connections.yaml', what: 'Your own service desk, and the knowledge base with your own guides. The three texts under documents are only for tests.' },

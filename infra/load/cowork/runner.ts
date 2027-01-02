@@ -293,7 +293,7 @@ async function play(setup: Setup): Promise<void> {
 
   // ── the door for the walk ─────────────────────────────────────────────────
   const walk = Bun.serve({
-    hostname: '127.0.0.1', port: 0,
+    hostname: '127.0.0.1', port: 0, idleTimeout: 0, // a whole walk takes long to answer while everything works
     fetch: async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname === '/behave') return Response.json(Object.assign(behaviour, await request.json()))

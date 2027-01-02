@@ -1,6 +1,6 @@
 /** How a question or an approval reaches people: the email in your own words, and people outside the company who may answer (docs/agents/outside-answers.md). */
 import { DescriptionError, isGroup, only, said } from './entry.ts'
-import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
+import { describing, root, templateText, touch, type AnyExpr, type ListExpr, type ObjectExpr, type TextExpr, type UnknownExpr } from './expr.ts'
 
 export const ASK_FIELDS = {
   mail: ['texts', 'allow', 'design'],
@@ -112,8 +112,16 @@ function outsideOf(outside: unknown, isQuestion: boolean): unknown {
   })
 }
 
-/** The two fields in the words of the format. `known`: what a function gets that gives them. */
-export function askingOf({ mail, outside }: { mail?: unknown; outside?: unknown }, isQuestion: boolean, known: () => object = () => ({})): { mail?: unknown; outside?: unknown } {
+/** Who must not decide, because it is about them: email addresses, or values of the case that hold one or a list of them. */
+export type NeverBy = ReadonlyArray<string | TextExpr | ListExpr<any> | UnknownExpr>
+
+function neverByOf(people: unknown): string[] {
+  if (!Array.isArray(people) || people.length === 0) throw new DescriptionError('"neverBy" is a list of who must not decide, by their email address: ({ input }) => [input.employee].')
+  return people.map((one, index) => templateText(one, `neverBy[${index}]`))
+}
+
+/** The fields that a question and an approval have both, in the words of the format. `known`: what a function gets that gives them. */
+export function askingOf({ mail, outside, neverBy }: { mail?: unknown; outside?: unknown; neverBy?: unknown }, isQuestion: boolean, known: () => object = () => ({})): { mail?: unknown; outside?: unknown; never_by?: unknown } {
   const given = (spec: unknown) => (typeof spec === 'function' ? describing(() => (spec as (values: object) => unknown)(known()), touch) : spec)
-  return said({ mail: mail === undefined ? undefined : mailOf(given(mail), isQuestion), outside: outside === undefined ? undefined : outsideOf(given(outside), isQuestion) })
+  return said({ never_by: neverBy === undefined ? undefined : typeof neverBy === 'function' ? describing(() => (neverBy as (values: object) => unknown)(known()), neverByOf) : neverByOf(neverBy), mail: mail === undefined ? undefined : mailOf(given(mail), isQuestion), outside: outside === undefined ? undefined : outsideOf(given(outside), isQuestion) })
 }

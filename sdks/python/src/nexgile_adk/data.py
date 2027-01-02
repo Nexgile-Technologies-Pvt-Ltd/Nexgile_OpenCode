@@ -21,7 +21,8 @@ from nexgile_adk.part import Amount, maybe_amount
 from nexgile_adk.part import written as _given
 
 __all__ = [
-    "ColumnRight", "Fields", "Group", "KeptIn", "Shape", "Tax", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
+    "ColumnRight", "Fields", "Group", "KeptIn", "Shape", "Tax", "bic", "boolean", "choice", "date", "decimal", "email", "field", "file", "gtin", "iban", "integer", "list", "moment", "object", "openapi",
+    "routing_number", "sql", "text", "time", "uri", "vat_id",
 ]  # fmt: skip
 
 
@@ -146,6 +147,37 @@ def uri(
 ) -> Shape:
     """An address on the web."""
     return _shape("string", optional, title, description, nullable, format="uri", maxLength=max)
+
+
+def iban(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """The number of a bank account with its two check digits.
+
+    One wrong digit is found before an agent's answer is taken, before an action runs, and while somebody types it. Spaces and small letters do
+    not matter. That it is the account of the right one, nobody can see in it.
+    """
+    return _shape("string", optional, title, description, nullable, format="iban")
+
+
+def bic(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """The code of a bank (BIC, also called SWIFT code). It has no check digit, so only its form is looked at."""
+    return _shape("string", optional, title, description, nullable, format="bic")
+
+
+def routing_number(
+    *, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None
+) -> Shape:
+    """The routing number of a bank in the USA, with its check digit."""
+    return _shape("string", optional, title, description, nullable, format="routing-number")
+
+
+def vat_id(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """A VAT number of the European Union, Great Britain, Switzerland or Norway, each checked by the rule of its country."""
+    return _shape("string", optional, title, description, nullable, format="vat-id")
+
+
+def gtin(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """The number under a bar code (GTIN, EAN or UPC), with its check digit."""
+    return _shape("string", optional, title, description, nullable, format="gtin")
 
 
 def sql(

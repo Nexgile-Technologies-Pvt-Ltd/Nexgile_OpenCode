@@ -263,6 +263,38 @@ test('of a text that a program has to read, the field says the line, the place a
   await expect(page).toHaveURL(/\/runs\//)
 })
 
+test('an account number: as it stands on the paper, and a wrong digit is said at its field before anything starts', async ({ context, bench }) => {
+  const more = `
+    account: { type: string, title: Account, format: iban }
+    tax: { type: string, title: Tax number, format: vat-id }
+`
+  await bench.tell('starts', { area: 'museum', triggers: TRIGGERS, more })
+  const page = await open(bench, context, 'museum')
+  await page.goto(`${bench.address}/areas/museum/starts/orders.returns.desk`)
+  await settled(page)
+  await expect(page.getByLabel('Account')).toHaveAccessibleDescription('As it stands there, with or without spaces.')
+  await page.getByLabel('order').fill('S-1')
+  await page.getByLabel('Account').fill('DE89 3704 0044 0532 0138 00')
+  await page.getByLabel('Tax number').fill('DE 123.456.788')
+  await startButton(page).click()
+  await expect(page.getByLabel('Account')).toBeFocused()
+  await expect(page.getByLabel('Account')).toHaveAccessibleDescription(/At least one digit or letter in this number is wrong or missing\. Compare it with the paper/)
+  await expect(page.getByLabel('Tax number')).not.toHaveAttribute('aria-invalid', 'true')
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page.getByLabel('Account')).toHaveAccessibleDescription(/In dieser Nummer ist mindestens eine Ziffer oder ein Buchstabe falsch oder fehlt\./)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+  await page.getByLabel('Account').fill('meine alte')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page.getByLabel('Account')).not.toHaveAccessibleDescription(/mindestens eine Ziffer/)
+  await expect(page.getByLabel('Account')).toHaveAttribute('aria-invalid', 'true')
+  await page.getByLabel('Account').fill('IBAN de89 3704 0044 0532 0130 00')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page).toHaveURL(/\/runs\//)
+})
+
 test('when another release became active meanwhile, the page says so and shows its fields', async ({ context, bench }) => {
   await bench.tell('starts', { area: 'yard', triggers: TRIGGERS })
   const page = await open(bench, context, 'yard')

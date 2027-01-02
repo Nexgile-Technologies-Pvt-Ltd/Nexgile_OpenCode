@@ -642,6 +642,20 @@ describe('people', () => {
     expect(JSON.stringify(dropped)).not.toContain('paper-a')
   })
 
+  test('an account number that somebody types in groups of four is the entry that a run has put in', async () => {
+    const [scope, desk, name] = [await w.newRun(), deskWith(), nextName()]
+    const is = { entries: { type: 'string', format: 'iban' }, keep: '90d' } as unknown as KeptValue
+    // what a step puts in was written as its shape says before it comes here
+    expect(await does(scope, 'put', IBAN.replaceAll(' ', ''), { name, is })).toEqual({ output: { wasThere: false } })
+    await does(scope, 'put', 'AT611904300234573201', { name, is })
+    shapes.set(name, is)
+    const { id } = await only(desk, name)
+    const typed = `iban ${IBAN.toLowerCase()}`
+    expect(await desk.has('finance', id, typed)).toEqual({ wasThere: true })
+    expect(await desk.drop('finance', id, { entry: typed, reason: 'Ask again.' }, ANN)).toEqual({ wasThere: true })
+    expect([await desk.has('finance', id, IBAN), await desk.has('finance', id, 'AT61 1904 3002 3457 3201')]).toEqual([{ wasThere: false }, { wasThere: true }])
+  })
+
   test('cannot write what the area hides, what is an order, or a value that no workflow in use keeps', async () => {
     const [scope, desk, name] = [await w.newRun(), deskWith(), nextName()]
     await does(scope, 'set', 'Paper.', { name, is: TEXT })

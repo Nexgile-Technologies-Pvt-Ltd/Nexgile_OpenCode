@@ -1,4 +1,5 @@
 /** The functions that read and write texts of other programs: JSON, CSV, base64, addresses, numbers of a language, and the hash of a text. */
+import { CHECKED_NUMBERS, hasProblem, isCheckedNumber, isSignOfHidden } from '../checked-numbers/index.ts'
 import { startOf } from '../cut/index.ts'
 import { fromBase64, textOf as textOfBytes, toBase64 } from '../release/bytes.ts'
 import { SEPARATORS, readCsvText, writeCsvLine } from './csv-text.ts'
@@ -8,6 +9,7 @@ import { readJsonText } from './json-text.ts'
 import { LANGUAGE_NAMES, fromLanguage, inLanguage, isLanguage, languageLike } from './languages.ts'
 import { MOST_ITEMS, MOST_TEXT, itemsOf, listOf, namedField, quoted, textIn, valueAt } from './list-functions.ts'
 import { parseExact, round, writeExact } from './number.ts'
+import { whyNoPattern, writeAs } from './number-pattern.ts'
 import { NoShortForm, readShort, writeShort } from '../short-table/index.ts'
 import { hexOf, hmacOf, sha256Of } from './sha256.ts'
 import { BOOLEAN, DATE, DECIMAL, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
@@ -150,7 +152,28 @@ function* rewrittenByShort(value: Json): Generator<string> {
   }
 }
 
+const KINDS_OF_NUMBER = CHECKED_NUMBERS.map((kind) => `"${kind}"`).join(', ')
+
 export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
+  is_right_number: {
+    usage: 'is_right_number(text, "iban")',
+    help: `True when the text is such a number, its form is right and its check digits fit. The kinds are ${KINDS_OF_NUMBER}. Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it.`,
+    min: 2,
+    max: 2,
+    check: ([value, kind], complain) => {
+      wantText(value, complain)
+      const is = quoted(kind)
+      if (!isCheckedNumber(is ?? undefined)) complain('wrong_arguments', `Which number it is stands in quotes, and is one of ${KINDS_OF_NUMBER}.`, kind)
+      return BOOLEAN
+    },
+    run: ([value, kind], tools) => {
+      const [is, of] = [given(value, tools), textIn(kind) ?? undefined]
+      if (!isCheckedNumber(of)) return tools.fail('wrong_value', 'There is no number with this name here.')
+      // a condition, a rule and a step "data" know the true value. Elsewhere the answer would be about the sign that stands for it
+      if (isSignOfHidden(is)) return tools.fail('hidden_value', 'The area hides this number, and here only its sign is known. Ask for it in a condition or in a step of the kind "data".')
+      return { kind: 'boolean', is: !hasProblem(of, is) }
+    },
+  },
   hash: {
     usage: 'hash(text) or hash(text, "name of a key") or hash(text, "name of a key", "base64")',
     // whoever tries all phone numbers finds the one that has this hash, unless there is a key in it
@@ -355,6 +378,25 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       const spoken = languageOf(language, tools)
       const number = fromLanguage(given(value, tools), spoken)
       return number === null ? tools.fail('wrong_value', `The text is not a number that is written like ${inLanguage('1234.50', spoken)}.`) : { kind: 'number', number: parseExact(number)! }
+    },
+  },
+  write_as: {
+    usage: 'write_as(text, "K-0000000")',
+    rewrites: always,
+    help: 'The number of a customer or an order as your system writes it, where each 0 is the place of a digit: write_as("k 4711", "K-0000000") is "K-0004711", and so is write_as("4711", "K-0000000"). Other letters or too many digits are an error, and never another number.',
+    min: 2,
+    max: 2,
+    check: ([value, pattern], complain) => {
+      wantText(value, complain)
+      const source = quoted(pattern)
+      const why = source === null ? 'The pattern stands in quotes: "K-0000000".' : whyNoPattern(source)
+      if (why !== null) complain('wrong_arguments', why, pattern)
+      return TEXT
+    },
+    run: ([value, pattern], tools) => {
+      const as = textIn(pattern) ?? ''
+      if (whyNoPattern(as) !== null) return tools.fail('wrong_value', 'This is no pattern for a number.')
+      return text(writeAs(given(value, tools), as) ?? tools.fail('wrong_value', `The text is no number that can be written like ${as}.`))
     },
   },
 }

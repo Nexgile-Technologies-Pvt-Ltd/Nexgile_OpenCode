@@ -7,6 +7,7 @@
  * write down what is done with them. So only the methods of these objects mean something. A sign of JavaScript (`>`, `+`, `==`) fails with
  * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
  */
+import { CHECKED_NUMBERS, type CheckedNumber, isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import { dataOfType, functionOf, isKeptWord, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
@@ -77,6 +78,11 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    */
   endsWith(part: string | TextExpr): BooleanExpr
   /**
+   * True when it is such a number and its check digits fit, such as an IBAN. Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it.
+   * @example input.account.isRightNumber('iban') // is_right_number(${input.account}, "iban")
+   */
+  isRightNumber(kind: CheckedNumber): BooleanExpr
+  /**
    * True when the pattern is found in the text. The pattern is written here and never taken from a value.
    * @example input.invoiceId.matches('^INV-[0-9]+$') // matches(${input.invoiceId}, "^INV-[0-9]+$")
    */
@@ -121,6 +127,11 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    * @example input.writtenAmount.asNumberIn('de').above('500') // parse_number(${input.writtenAmount}, "de") > 500
    */
   asNumberIn(language: Language | TextExpr): DecimalExpr
+  /**
+   * The number of a customer or an order as a system writes it: each 0 of the pattern is the place of a digit. Other letters or too many digits are an error in the run, and never another number.
+   * @example input.invoiceId.writtenAs('INV-0000').is('INV-0007') // write_as(${input.invoiceId}, "INV-0000") == "INV-0007"
+   */
+  writtenAs(pattern: string): TextExpr
   /**
    * The value that stands in a text of JSON. Say its shape in a step `data`, so that later steps can use its fields.
    * @example input.answer.asJson() // parse_json(${input.answer})
@@ -801,7 +812,7 @@ const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', '
  */
 const OR_A_FIELD = new Set([
   'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
-  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn',
+  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenAs', 'writtenIn',
 ])
 
 /** `method`: what happens when the value is called, for a field that has the name of a method. */
@@ -1008,6 +1019,10 @@ class Value {
   }
   startsWith(part: unknown) { return this.call('startsWith', 'starts_with', ['text'], 'boolean', nodeOf(part, 'text')) }
   endsWith(part: unknown) { return this.call('endsWith', 'ends_with', ['text'], 'boolean', nodeOf(part, 'text')) }
+  isRightNumber(kind: unknown) {
+    if (!isCheckedNumber(kind as string)) throw new ExpressionError(`.isRightNumber() takes which number it is: ${CHECKED_NUMBERS.map((one) => `'${one}'`).join(', ')}.`)
+    return this.call('isRightNumber', 'is_right_number', ['text'], 'boolean', nodeOf(kind, 'text'))
+  }
   matches(pattern: unknown) {
     if (typeof pattern !== 'string') throw new ExpressionError('The pattern of .matches() is a fixed text that is written here. It is never taken from a value of the case.')
     return this.call('matches', 'matches', ['text'], 'boolean', { kind: 'lit', text: quotedPattern(pattern) })
@@ -1069,6 +1084,7 @@ class Value {
   monthEnd() { return this.call('monthEnd', 'month_end', ['date', 'time'], 'date') }
 
   asNumberIn(language: unknown) { return this.call('asNumberIn', 'parse_number', ['text'], 'decimal', nodeOf(language, 'text')) }
+  writtenAs(pattern: unknown) { return this.call('writtenAs', 'write_as', ['text'], 'text', named('writtenAs', pattern)) }
   writtenIn(language: unknown, digits?: unknown) {
     if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.writtenIn() takes the digits after the point, from 0 to 6.')
     return this.call('writtenIn', 'format_number', ['decimal', 'integer'], 'text', nodeOf(language, 'text'), ...(digits === undefined ? [] : [{ kind: 'lit' as const, text: String(digits) }]))

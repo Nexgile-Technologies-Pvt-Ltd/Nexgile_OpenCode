@@ -12,6 +12,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { findOpenProject, readOnlyRow } from '../../specs/authz.ts'
 import { linksCovering, normaliseRepoPath } from '../../specs/design-docs/linking.ts'
 import { evidenceTouching } from '../../specs/rule-evidence/touched.ts'
 import { checksCodeDrift } from '../code-drift-offer.ts'
@@ -61,7 +62,7 @@ async function writeChance(tx: OrgTx, c: PushChance, documents: number, at: Date
 /** The projects that have the repository and do not compare its pushes. */
 async function projectsWithout(tx: OrgTx, repositoryId: string): Promise<string[]> {
   const projects = await tx.named('automations.chance_projects')<{ id: string }>`
-    select distinct p.id from spec_project_repositories r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null
+    select distinct p.id from spec_project_repositories r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     where r.org_id = ${tx.orgId} and r.git_repository_id = ${repositoryId} order by p.id`
   const out: string[] = []
   for (const { id } of projects) if (!(await listAutomations(tx, id, 1000)).some((a) => checksCodeDrift(a, repositoryId))) out.push(id)
@@ -100,7 +101,7 @@ export async function noteChances(db: Db, e: GitEvent, on: (orgId: string) => bo
 
 /** `automations.chance`: the host says which files the push changed. While it cannot, what its message listed counts: nothing is claimed that nobody knows. */
 export async function runChanceJob(env: Pick<AutomationsEnv, 'pushedPaths' | 'now'>, db: Db, orgId: string, c: PushChance, at: Date): Promise<'written' | 'none'> {
-  const connectionId = await db.withOrg(orgId, (tx) => connectionOf(tx, c.projectId, c.repositoryId), { name: 'automations.chance_connection' })
+  const connectionId = await db.withOrg(orgId, async (tx) => ((await findOpenProject(tx, c.projectId)) ? connectionOf(tx, c.projectId, c.repositoryId) : null), { name: 'automations.chance_connection' })
   if (!connectionId) return 'none'
   const paths = env.pushedPaths && c.before !== null ? await env.pushedPaths(orgId, { projectId: c.projectId, connectionId, before: c.before, after: c.commit }) : null
   return db.withOrg(

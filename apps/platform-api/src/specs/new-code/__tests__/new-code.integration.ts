@@ -24,6 +24,7 @@ import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { newCodeFolder } from '../../../../test/helpers/new-code.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -491,6 +492,24 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
 
     await push(host, { [`${s.dir}/c/three.ts`]: code('three') })
     expect((await open(s)).sort()).toEqual(['a: one.ts', 'b: two.ts', 'c: three.ts'])
+  })
+
+  test('a project whose system was switched off: no push is looked at and its host is asked nothing; opened again, the next push brings in what came meanwhile', async () => {
+    const s = await scene(host)
+    await push(host, { [`${s.dir}/a/one.ts`]: code('one') })
+    const before = await headOf(host)
+    const open = await switchOff(w.t.admin, A, s.projectId)
+    const head = await commit(host, { [`${s.dir}/b/two.ts`]: code('two') })
+    const asked = requests(host).length
+    await publish(pushEvent(host, head, before))
+    expect(await run()).toEqual([])
+    // a look that was queued before that day
+    await runNewCodeLook({ enabled: () => true, env: () => coverageEnv(deps) }, { orgId: A, projectId: s.projectId, repositoryId: s.at[0]!, commit: head, before })
+    expect(requests(host).length).toBe(asked)
+    expect(said(s, (await list(s)).folders)).toEqual(['a: one.ts'])
+    await open()
+    await push(host, { [`${s.dir}/c/three.ts`]: code('three') })
+    expect(said(s, (await list(s)).folders).sort()).toEqual(['a: one.ts', 'b: two.ts', 'c: three.ts'])
   })
 
   test('a host that does not answer is asked again, one that limits calls when it says; nothing is lost', async () => {

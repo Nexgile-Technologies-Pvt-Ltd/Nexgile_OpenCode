@@ -49,6 +49,10 @@ describe('the tables between', () => {
     // the same from any other table, and without one: the product lies behind the lines
     for (const from of ['FROM order', 'FROM customer', 'FROM product', '']) expect([from, no(`SELECT customer.region, product.group, turnover ${from} GROUP BY 1, 2`)]).toEqual([from, expect.stringContaining('"Turnover" cannot be split by "group".')])
   })
+  test('a number in the place of a table says nothing more than the number, as long as nothing else is counted', () => {
+    for (const query of ['SELECT customer.region, turnover FROM turnover GROUP BY 1', 'SELECT customer.region, turnover FROM "Turnover" GROUP BY 1']) expect([query, asked(query)]).toEqual([query, asked('SELECT customer.region, turnover GROUP BY 1')])
+    for (const query of ['SELECT count(*) FROM turnover', 'SELECT customer.region, turnover FROM turnover JOIN customer ON TRUE GROUP BY 1', 'SELECT turnover FROM sales']) expect([query, no(query)]).toEqual([query, expect.stringContaining('There is no table')])
+  })
   test('and a condition or an order may name them too', () => {
     expect(no("SELECT count(*) FROM order_line WHERE customer.region = 'North'")).toBe('asked')
     expect(no('SELECT product_no, sum(pieces) FROM order_line GROUP BY product_no QUALIFY rank() OVER (ORDER BY sum(pieces) DESC) <= 3')).not.toContain('is no table of this query')

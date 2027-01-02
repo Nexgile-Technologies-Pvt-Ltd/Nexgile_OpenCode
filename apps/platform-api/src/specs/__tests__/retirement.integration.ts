@@ -21,6 +21,7 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -395,6 +396,17 @@ describe('the day', () => {
     expect(names(await tree(p))).toEqual(['B'])
     expect(await run(2, 2)).toEqual({ retired: 1, failed: 0 })
     await inA((tx) => restoreProject(tx, sctx, as(P.owner), archived.id))
+    expect(await run(2)).toEqual({ retired: 1, failed: 0 })
+  })
+
+  test('a project whose system was switched off before the day: its feature stays as it is until the project is open again', async () => {
+    const p = await aProject()
+    const id = await aFeature(p, 'a', 'A')
+    await planned(id, { retireOn: day(1) }, true)
+    const open = await switchOff(w.t.admin, A, p.id)
+    expect(await run(2)).toEqual({ retired: 0, failed: 0 })
+    expect(names(await tree(p))).toEqual(['A'])
+    await open()
     expect(await run(2)).toEqual({ retired: 1, failed: 0 })
   })
 })

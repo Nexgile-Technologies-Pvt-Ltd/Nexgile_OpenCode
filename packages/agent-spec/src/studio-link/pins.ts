@@ -10,7 +10,7 @@
  * approvals and their limits.
  */
 import { z } from 'zod'
-import { checkData, type DataProblem } from '../schema/data-check.ts'
+import { checkAnswer, type DataProblem } from '../schema/data-check.ts'
 import type { DataSchema } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { useOf } from '../schema/reads.ts'
@@ -100,6 +100,6 @@ export function problemOfPin(pkg: Pick<AgentPackage, 'workflows' | 'agents' | 'r
 function problemOfAnswer(shape: DataSchema | null, output: Json): PinProblem | null {
   if (shape === null) return null
   if (takeFilesOut(shape, output).files.some(({ file }) => file !== null)) return { why: 'file' }
-  const problems = checkData(shape, output)
+  const problems = checkAnswer(shape, output)
   return problems.length > 0 ? { why: 'shape', problems } : null
 }

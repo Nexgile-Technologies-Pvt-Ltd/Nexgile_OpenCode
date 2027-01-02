@@ -12,6 +12,14 @@ export const IN_TX = createJobQueue(
   }),
 )
 
+/**
+ * #2546: the same for a project that followed none of its repositories for a while (specs/open-again.ts): what follows the code reads it again also when nothing was pushed
+ * since the last push that anybody told of.
+ */
+export async function readAgainForProject(tx: OrgTx, repositoryIds: readonly string[], at: Date): Promise<void> {
+  for (const id of repositoryIds) await IN_TX.enqueue({ kind: READ_AGAIN_JOB, payload: { repository_id: id, always: true }, dedupeKey: `${READ_AGAIN_JOB}:${id}:always:${at.getTime()}`, maxAttempts: 8 }, tx)
+}
+
 /** Queues the question for those of these repositories that somebody uses: once for each time their row changed. */
 export async function askToReadAgain(tx: OrgTx, repositoryIds: readonly string[], at: Date): Promise<void> {
   if (repositoryIds.length === 0) return

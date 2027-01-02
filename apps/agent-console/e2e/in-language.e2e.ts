@@ -146,6 +146,7 @@ test('without a model, and when the answer gets lost, the page says so, and the 
 })
 
 test('where the part is off nobody is offered a translation', async ({ bench, context }) => {
+  await bench.asWritten('monoglot')
   const { id } = await waits(bench, 'monoglot')
   const page = await open(bench, context, 'monoglot', `inbox/${id}`, ['approver', 'administrator'])
   await expect(main(page)).toContainText('potrącimy 45,00 EUR')

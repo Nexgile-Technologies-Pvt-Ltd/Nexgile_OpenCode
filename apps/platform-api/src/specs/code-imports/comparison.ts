@@ -18,6 +18,7 @@ import { CODE_IMPORT_LIMITS, type CodeComparison, type ComparedRepository } from
 import { FILE_TYPES } from '@nexgile/shared/codebase-index/file-types'
 import type { RepositoryRoutine, RoutineComparison } from '@nexgile/shared/db-export'
 import type { JobContext } from '../../jobs/registry.ts'
+import { ofClosedProject } from '../authz.ts'
 import { createThreadRunner, type ThreadRunner } from '../checks/runner.ts'
 import { projectRepositories, unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
 import { defaultBranchTree, failureOf } from '../design-docs/link-check.ts'
@@ -70,7 +71,7 @@ async function importsBeside(tx: OrgTx, where: { gitRepositoryId: string } | { p
     select i.id from code_imports i
     where i.org_id = ${tx.orgId} and i.kind = 'database' and i.repository_id is not null and (
       i.project_id = ${'projectId' in where ? where.projectId : null}::uuid
-      or i.project_id in (select c.project_id from spec_project_repositories c where c.org_id = ${tx.orgId} and c.git_repository_id = ${'gitRepositoryId' in where ? where.gitRepositoryId : null}::uuid))
+      or i.project_id in (select c.project_id from spec_project_repositories c where c.org_id = ${tx.orgId} and c.git_repository_id = ${'gitRepositoryId' in where ? where.gitRepositoryId : null}::uuid and not ${ofClosedProject(tx, tx.fragment`c.org_id`, tx.fragment`c.project_id`)}))
     order by i.id`
   return rows.map((r) => r.id)
 }

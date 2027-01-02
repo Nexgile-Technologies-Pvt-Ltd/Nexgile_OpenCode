@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WebEditorChange, WebEditorProfile } from '@nexgile/platform-client/internal'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { freePort } from '../../__tests__/helpers/runner-process.ts'
 import { LayerError, type Layers } from '../../layers/layer.ts'
 import { MOST_EDITORS, pageOf, sandboxOf, WebEditors, type WebEditorsOptions } from '../editors.ts'
 import { writeFakeEditor } from './fixtures/fake-editor.ts'
@@ -35,8 +36,8 @@ afterEach(async () => {
   places.clear()
 })
 
-/** The front's port is one for all here, without a sandbox: each start gets another one. */
-let port = 41_000 + Math.floor(Math.random() * 10_000)
+/** The front's port is one for all here, without a sandbox: each start gets another one, which is free at that moment. This is the last one. */
+let port = 0
 let round = 0
 function place(more: Partial<WebEditorsOptions> = {}): Place {
   const root = join(dir, `volume-${++round}`)
@@ -49,20 +50,21 @@ function place(more: Partial<WebEditorsOptions> = {}): Place {
   const kept: Place['kept'] = []
   const launch: CommandLauncher = Object.assign(async (request: LaunchRequest) => {
     launched.push(request)
+    const own = (port = await freePort())
     const env = Object.fromEntries(Object.entries({ ...process.env, ...request.env }).filter((one): one is [string, string] => one[1] !== undefined))
     // In place of the front's fixed port and folder, which are each sandbox's own
-    const own = `import { readFileSync } from 'node:fs'
+    const wrapper = `import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { spawn } from 'node:child_process'
 const child = spawn(process.execPath, [${JSON.stringify(request.args![0])}, 'run'], { stdio: ['pipe', 'inherit', 'inherit'] })
 child.on('exit', (code) => process.exit(code ?? 1))
 process.on('SIGTERM', () => child.kill('SIGTERM'))
 const lines = createInterface({ input: process.stdin })
-lines.on('line', (line) => { const order = JSON.parse(line); if (order.start) Object.assign(order.start, { port: ${++port}, temp: ${JSON.stringify(join(root, `t${port}`))} }); child.stdin.write(JSON.stringify(order) + '\\n') })
+lines.on('line', (line) => { const order = JSON.parse(line); if (order.start) Object.assign(order.start, { port: ${own}, temp: ${JSON.stringify(join(root, `t${own}`))} }); child.stdin.write(JSON.stringify(order) + '\\n') })
 lines.on('close', () => child.stdin.end())`
-    const script = join(root, `wrap-${port}.mjs`)
-    writeFileSync(script, own)
-    return { file: request.command, args: [script], env, inboundSocket: join(root, `in-${port}`, 'in.sock') }
+    const script = join(root, `wrap-${own}.mjs`)
+    writeFileSync(script, wrapper)
+    return { file: request.command, args: [script], env, inboundSocket: join(root, `in-${own}`, 'in.sock') }
   }, { release: ({ sessionId }: { sessionId?: string }) => { released.push(sessionId!) } })
   const options: WebEditorsOptions = {
     launch, layers: { placeOf: () => program, bytesOf: () => 223_948_752, get: async () => program } as unknown as Layers, dataDir: root, configDir, homeDir, workspaceRoot,

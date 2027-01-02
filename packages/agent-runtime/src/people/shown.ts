@@ -122,7 +122,11 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
   return `Small ones are added up: ${size(before.sum)}${whom} went out without a yes since ${before.since}, in ${before.count} ${before.count === 1 ? 'action' : 'actions'}. With this one it is more than ${size(over)}.`
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null): string {
+const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
+  gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
+}
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   for (const { what, before, highest, half, since } of farAbove) {
@@ -141,6 +145,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     }
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
+  for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
@@ -154,6 +159,8 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
   for (const { file, found, isUnread } of request.inFiles ?? []) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+  if (request.people.never) lines.push(`Must not decide, because it is about them: ${request.people.never.map(line).join(', ')}`)
+  if (isAboutThem) lines.push('The email address of whoever decides stands in this request.')
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)
   for (const q of askedBack) {
     lines.push(`Asked back by ${line(q.askedBy)}: ${line(q.asked)}`)

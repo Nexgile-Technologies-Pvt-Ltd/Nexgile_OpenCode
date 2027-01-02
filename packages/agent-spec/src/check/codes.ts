@@ -980,6 +980,11 @@ export const CODES = codes({
     says: 'An action needs an approval above an amount, and the amount can also be below zero.',
     why: 'Many systems keep a credit note as -4000.00. That is not above 500, so nobody is asked, although it is as much money as 4000.00.',
   },
+  APPROVAL_OF_OWN: {
+    group: 'approvals', severity: 'warning',
+    says: 'An action is for somebody of the company, and nothing keeps this person from saying yes to it.',
+    why: 'The head of finance hands in an expense report, and it waits for the head of finance. What another system sends was started by nobody, so only the data say whose it is.',
+  },
   BRANCH_BY_A_WORD: {
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',

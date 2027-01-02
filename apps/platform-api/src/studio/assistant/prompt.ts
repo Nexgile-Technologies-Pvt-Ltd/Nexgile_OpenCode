@@ -2,6 +2,7 @@
  * What the model of Studio's assistant is told (STU-3). Pure. A session of the runner gets `assistantPrompt` once, and after that only what
  * is new (`nextMessage`). The rules of the format are not in it: the model reads them with `read_package_format` when it needs them.
  */
+import { CHECKED_NUMBERS } from '@nexgile/agent-spec/checked-numbers'
 import { FUNCTIONS_FOR_DATA, type GroupsOn, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument, type StudioNeed } from '@nexgile/platform-client'
 import { renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -143,7 +144,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
   ['opn', 'connections of the kind "a2a"'],
   ['qua', 'files in judges/, personas/ and wishes/, and the field "recorded" of a test'],
-  ['saf', 'the formats "sql" and "openapi" of a text'],
+  ['saf', 'the formats "sql", "openapi", ' + CHECKED_NUMBERS.map((kind) => `"${kind}"`).join(', ') + ' of a text, and the function is_right_number'],
 ]
 const without = (on: GroupsOn): string => {
   const off = WITHOUT.filter(([group]) => !on.has(group))

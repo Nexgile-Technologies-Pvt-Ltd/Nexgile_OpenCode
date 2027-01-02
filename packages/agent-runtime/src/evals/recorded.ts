@@ -8,7 +8,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { example } from '@nexgile/agent-spec/make-tests'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
-import { type Action, type AgentPackage, answeringConnectionsOf, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, answeringConnectionsOf, type DataSchema, durationMs, fitAnswer, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { NO_ANSWER_THERE } from './no-answer.ts'
@@ -145,7 +145,7 @@ export class RecordedSystems {
     const sent = sentData(read.input, input)
     const seen = this.call({ [TOOL]: `read:${id}` }, (sent.ok ? sent.value : input) as JsonObject) as Extract<ToolOutcome, { kind: 'done' | 'refused' }>
     if (seen.kind !== 'done') return seen
-    const fits = fitData(read.output, seen.output)
+    const fits = fitAnswer(read.output, seen.output)
     return fits.ok ? { ...seen, output: fits.value } : seen
   }
 

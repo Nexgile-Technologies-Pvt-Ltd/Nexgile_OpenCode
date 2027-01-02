@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AskCard } from '@nexgile/agent-runtime/channels'
 import { NO_FIELDS } from '@nexgile/agent-spec/values'
-import { CardWriter, caseOnCard, fitted, MOST_CARD_ROWS, MOST_OF_CARD, sawOn } from '../inbox/cards/values.ts'
+import { CardWriter, caseOnCard, fitted, MOST_CARD_ROWS, MOST_OF_CARD, neverOnCard, sawOn } from '../inbox/cards/values.ts'
 import { fieldsOf } from '../inbox/fields.ts'
 
 const SPACE = '\u00A0'
@@ -39,6 +39,17 @@ test('for somebody who works in several areas a card says which one it is from, 
   const asked = (area: string | null, role: string | null, language: 'en' | 'de' = 'en') => new CardWriter(language, 'Europe/Berlin', new Date(), false, area).asked({ role, standIn: null, you: { asStandIn: false } })
   expect([asked('Purchasing', 'role:finance-lead'), asked('Purchasing', 'role:finance-lead', 'de'), asked('Purchasing', 'person:mia'), asked(null, 'role:finance-lead'), asked(null, null)])
     .toEqual(['finance lead is asked · Area Purchasing', 'Gefragt ist finance lead · Bereich Purchasing', 'Area Purchasing', 'finance lead is asked', null])
+})
+
+test('who is not asked, because it is about them, in both languages: each of a few, and the number of many', () => {
+  const people = Array.from({ length: 6 }, (_, at) => `p${at}@acme.test`)
+  const said = (many: number) => (['en', 'de'] as const).map((language) => neverOnCard(people.slice(0, many), writer(undefined, language)))
+  expect(said(0)).toEqual([[], []])
+  expect(said(1)).toEqual([['Not asked, because it is about them: p0@acme.test.'], ['Nicht gefragt, weil es um sie geht: p0@acme.test.']])
+  expect(said(5)[0]).toEqual(['Not asked, because it is about them: p0@acme.test, p1@acme.test, p2@acme.test, p3@acme.test and p4@acme.test.'])
+  expect(said(6)).toEqual([['Not asked, because it is about them: 6 people of the company.'], ['Nicht gefragt, weil es um sie geht: 6 Personen aus dem Unternehmen.']])
+  // an address with a sign that nobody sees says so
+  expect(neverOnCard(['y\u202E@acme.test'], writer())).toEqual(['Not asked, because it is about them: y[U+202E]@acme.test.'])
 })
 
 test('an amount in both languages, exactly as it is, however long', () => {

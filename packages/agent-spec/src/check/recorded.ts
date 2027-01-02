@@ -1,5 +1,5 @@
 /** Tests that hold what the business systems answered in a real case (docs/agents/tests.md#from-a-real-case): whether these answers still fit the package. */
-import { checkData, connectionsOfRead, type DataSchema, filePath, fitData, HELD_KINDS, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, OWN_KINDS, type PackageTest, type Recorded } from '../schema/index.ts'
+import { checkData, connectionsOfRead, type DataSchema, filePath, fitAnswer, HELD_KINDS, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, OWN_KINDS, type PackageTest, type Recorded } from '../schema/index.ts'
 import { otherCalls } from '../others/index.ts'
 import { madeUpRows } from '../own-tables/index.ts'
 import { type Add, HERE } from './finding.ts'
@@ -58,7 +58,7 @@ function checkTest(known: Known, test: PackageTest, recorded: readonly Recorded[
     }
     if (one.gave === undefined || !tool.output) continue
     const shape: DataSchema = tool.output
-    const fits = fitData(read && mayFindNothing(read) ? { ...shape, nullable: true } : shape, one.gave)
+    const fits = fitAnswer(read && mayFindNothing(read) ? { ...shape, nullable: true } : shape, one.gave)
     if (fits.ok) continue
     const [{ path, message }] = fits.problems as [(typeof fits.problems)[number]]
     say(['gave', ...path], `The ${kind} "${name}" gives something else today, so this answer is refused: ${message}`, `Correct "gave" ${HERE}, so that it fits the "output" of ${filePath(kind === 'read' ? 'reads' : 'actions', name)}.`)
@@ -88,7 +88,7 @@ function checkOthersIn(known: Known, { id }: PackageTest, others: readonly Other
       if (whys.every((why) => why !== null)) say(['with', field], `"${name}" of "${one.package}" is never asked with this "${field}": ${whys[0]}`, `Correct "${field}" ${HERE}, or take it out: then this answer fits every value of it.`)
     }
     if (one.gave === undefined && one.refused !== undefined) return
-    const results = same.map((call) => fitData(call.expects.output ?? NOTHING_EXPECTED, one.gave ?? {}))
+    const results = same.map((call) => fitAnswer(call.expects.output ?? NOTHING_EXPECTED, one.gave ?? {}))
     const wrong = results.find((fits) => !fits.ok)
     if (!wrong || wrong.ok || results.some((fits) => fits.ok)) return
     const [{ path, message }] = wrong.problems as [(typeof wrong.problems)[number]]

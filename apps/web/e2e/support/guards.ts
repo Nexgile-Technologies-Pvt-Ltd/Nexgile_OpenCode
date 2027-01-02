@@ -330,17 +330,20 @@ export class ConsoleGuard {
   constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set(), private readonly orgsOfOthers: () => ReadonlySet<string> = () => new Set()) {}
 
   attach(source: ConsoleSource): this {
+    // The page of a workspace that the test deletes had asked it something a moment before, and gets no answer any more
+    const isAtTakenAway = (): boolean => takenAway.has(WORKSPACE_OF_ADDRESS.exec(source.url?.() ?? '')?.[1] ?? '')
     source.on('console', (message) => {
       if (this.isResting || message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
-      // From the moment on in which the test itself deletes the workspace or the organisation, and not before
-      if (NOT_FOUND.test(message.text()) && [WORKSPACE_OF_ADDRESS, ORG_OF_ADDRESS].some(of => takenAway.has(of.exec(where ?? '')?.[1] ?? ''))) return
+      // From the moment on in which the test itself deletes the workspace or the organisation, and not before. While it is being deleted it
+      // may still be found, and some questions about it are refused
+      if ((NOT_FOUND.test(message.text()) || FORBIDDEN.test(message.text())) && [WORKSPACE_OF_ADDRESS, ORG_OF_ADDRESS].some(of => takenAway.has(of.exec(where ?? '')?.[1] ?? ''))) return
+      if (message.text().includes(`Error: ${CUT_OFF}`) && isAtTakenAway()) return
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
     source.on('pageerror', (error) => {
       if (this.isResting) return
-      // The page of a workspace that the test deletes had asked it something a moment before, and gets no answer any more
-      if (error.message === CUT_OFF && takenAway.has(WORKSPACE_OF_ADDRESS.exec(source.url?.() ?? '')?.[1] ?? '')) return
+      if (error.message === CUT_OFF && isAtTakenAway()) return
       this.seen.push({ kind: 'uncaught', text: error.name && error.name !== 'Error' ? `${error.name}: ${error.message}` : error.message })
     })
     return this

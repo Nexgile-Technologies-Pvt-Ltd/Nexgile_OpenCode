@@ -2,6 +2,7 @@
  * The values that are worth a test, for each field of an input: the edges that its shape and its expressions name, one step to each side
  * of them, one value between them, each choice, and no value at all.
  */
+import { NUMBER_EXAMPLES } from '../checked-numbers/index.ts'
 import type { CheckedExpression } from '../expr/index.ts'
 import type { Expr } from '../expr/tree.ts'
 import { parseDay, parseMoment, writeDay } from '../expr/dates.ts'
@@ -351,6 +352,7 @@ function exampleText(schema: TextData, at: string): string {
     case 'uri': return 'https://example.test/'
     case 'sql': return schema.database === 'oracle' ? 'select 1 from dual' : 'select 1'
     case 'openapi': return '{"openapi":"3.1.0","info":{"title":"Example","version":"1"},"paths":{}}'
+    case 'iban': case 'bic': case 'routing-number': case 'vat-id': case 'gtin': return NUMBER_EXAMPLES[schema.format]
     default: {
       const count = characterCount(SOME_TEXT)
       const [least, most] = [schema.minLength ?? 0, schema.maxLength ?? Infinity]

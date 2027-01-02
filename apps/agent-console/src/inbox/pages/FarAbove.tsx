@@ -1,6 +1,7 @@
 /**
  * What of a request somebody does not see by themselves: that a colleague has answered the customer already, that nothing proves who has sent the email behind
- * it, which day or number of it can be read in two ways in the text that it comes from, and what of it is far above the ones before it that got their yes.
+ * it, which day or number of it can be read in two ways in the text that it comes from, what in its text nobody has finished, and what of it is far above the ones
+ * before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
@@ -13,12 +14,12 @@ import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.ts
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, twoWays } = view
+  const { farAbove, amount, inputFields, mailSender, twoWays, unfinished, agent } = view
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -45,6 +46,18 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
           </p>
         </Notice>
       ))}
+      {unfinished.length > 0 && (
+        <Notice title={t('inbox.far.open')}>
+          <ul className="list-disc ps-5">
+            {unfinished.map(({ path, kind, written }) => (
+              <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
+                {t(`inbox.far.open.${kind}`, { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written) })}
+              </li>
+            ))}
+          </ul>
+          {agent !== null && <p>{t('inbox.far.open.agent')}</p>}
+        </Notice>
+      )}
       {far}
     </>
   )

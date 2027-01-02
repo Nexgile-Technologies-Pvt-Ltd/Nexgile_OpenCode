@@ -20,6 +20,7 @@ import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
@@ -470,6 +471,26 @@ describe('after a push', () => {
     await Promise.all([oddityJobsForPush({ db: x.w.t.db, enabled, queue }, e), oddityJobsForPush({ db: x.w.t.db, enabled, queue }, e)])
     await oddityJobsForPush({ db: x.w.t.db, enabled, queue }, e)
     expect(await jobs()).toBe(1)
+  })
+
+  test('a project whose system was switched off: its places stay as they were on that day, and nobody is asked; opened again, the next push follows them', async () => {
+    const { p } = await aShop()
+    const file = `${dir()}/a.ts`
+    await commit({ [file]: code('Closed') })
+    const point = await marked(p, file, { ownerId: P.commenter.userId })
+    const before = (await detail(p, point.number)).point.code[0]!
+    const open = await switchOff(x.w.t.admin, x.A, p.id)
+    const pushed = await commit({ [file]: code('Closed').replace('500 +', '750 +') })
+    const told = { orgId: x.A, repositoryId, provider: 'github', event: 'push', action: null, deliveryId: `m-${++deliveries}`, payload: { ref: 'refs/heads/main', ...pushed, repository: { default_branch: 'main' } } } as unknown as GitEvent
+    expect(await oddityJobsForPush({ db: x.w.t.db, enabled }, told)).not.toContain(p.id)
+    // one that was queued before that day
+    expect(await followOddities(env(), x.A, { projectId: p.id, repositoryId })).toEqual({ looked: 0, moved: 0, changed: 0, gone: 0, back: 0 })
+    expect((await detail(p, point.number)).point.code[0]).toEqual(before)
+    expect(await asked(p, P.commenter)).toEqual([])
+    await open()
+    expect(await push(p, { [`${dir()}/b.ts`]: code('Other') })).toMatchObject({ changed: 1 })
+    expect((await detail(p, point.number)).point.code[0]!.text).toContain('750 +')
+    expect(await asked(p, P.commenter)).toHaveLength(1)
   })
 
   test('two runs at once write and ask once', async () => {

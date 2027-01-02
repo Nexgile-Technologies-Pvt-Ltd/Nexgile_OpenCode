@@ -106,6 +106,8 @@ test('a role in the organisation changes while pages are open: they follow as we
   await expect(own).toHaveCount(0)
   // in the middle of a comment
   const box = page.getByRole('textbox', { name: en('specs.workItems.page.addComment') })
+  // the page asks as it opens where a ticket can be made, and the role may have gone when the answer comes
+  person.consoleGuard.allow(/status of 403 .*\/work-items\/[\w-]+\/ticket\)/)
   await openShown(page, team, `${base}/items/${item.key}`, box)
   await box.fill('The basket was empty on my phone.')
   await inOrganisation('viewer')

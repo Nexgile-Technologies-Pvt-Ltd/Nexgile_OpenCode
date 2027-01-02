@@ -130,6 +130,7 @@ class World {
         notBy: random.shuffle(PEOPLE).slice(random.below(3)), ownAllowed: this.maybe('They work alone.'), wantedBy: random.shuffle(PEOPLE).slice(1 + random.below(2)), retries: random.below(3),
         people: this.maybe(random.below(50)), records: this.maybe(random.below(50)),
         mailSender: this.maybe(random.pick(['not_proven', 'failed'] as const)),
+        neverBy: [],
         farAbove: this.maybe([{ what: random.pick(['amount', 'people'] as const), before: 10 + random.below(9), highest: '900.00', half: '48.00', since: this.time().toISOString() }]) ?? [],
       }
       // the table holds at most one of them that can be used
@@ -140,7 +141,7 @@ class World {
     }
     const about = plain.approvals.filter((one) => one.state === 'open')
     const askedBack = about.length > 0 && !ended ? this.maybe({ approvalId: random.pick(about).id, askedBy: random.pick(PEOPLE) }) : null
-    const row = { ...shared, ...asked, id: this.id('q'), request: { inline: { n: random.below(9) } }, role: askedBack ? null : role, toPeople: askedBack ? random.shuffle(PEOPLE).slice(random.below(2)) : null, about: askedBack, sameAs: this.maybe(random.pick(['x', 'y'])), requestKey: random.pick([shared.requestKey, this.id('key')]) }
+    const row = { ...shared, ...asked, id: this.id('q'), request: { inline: { n: random.below(9) } }, role: askedBack ? null : role, toPeople: askedBack ? random.shuffle(PEOPLE).slice(random.below(2)) : null, about: askedBack, sameAs: this.maybe(random.pick(['x', 'y'])), requestKey: random.pick([shared.requestKey, this.id('key')]), neverBy: [] }
     const isNew = !plain.questions.some((one) => one.runId === row.runId && one.requestKey === row.requestKey)
     expect(await addQuestion(tx, row, ended ?? undefined)).toBe(isNew)
     if (isNew) plain.questions.push({ ...row, ...end, state: ended?.state ?? 'open', answer: undefined, answeredBy: null, answeredIn: null, isLookedAt: false, passedOn: false, askedByName: askedBack ? askedBack.askedBy.toUpperCase() : null })
@@ -157,7 +158,7 @@ class World {
     if (!isApproval(row)) {
       const what = random.below(4)
       if (what === 0) {
-        const { deadlineAt: _stays, remindAt: _too, ...moved } = times
+        const { remindAt: _stays, ...moved } = times
         await moveQuestion(tx, row.id, { ...row, ...times, nextAt, at: now, passedOn })
         if (row.state === 'open') Object.assign(row, moved, { nextAt, passedOn: row.passedOn || passedOn })
       } else if (what === 1) {

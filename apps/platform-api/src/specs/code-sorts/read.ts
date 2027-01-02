@@ -20,6 +20,7 @@ import { CODE_SORT_LIMITS } from '@nexgile/platform-client'
 import { codeFileOf, isCodeToSort } from '@nexgile/shared/codebase-index/code-pieces'
 import { leftOutLabel } from '@nexgile/shared/codebase-index/file-rules'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
+import { findOpenProject } from '../authz.ts'
 import { exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { knownBlob } from '../design-docs/tree-store.ts'
@@ -225,7 +226,7 @@ export async function readCode(env: CodeSortsEnv, orgId: string, id: string, job
     orgId,
     async (tx) => {
       const row = await readRepository(tx, id)
-      return row && { row, project: await readProject(tx, row.projectId) }
+      return row && (await findOpenProject(tx, row.projectId)) && { row, project: await readProject(tx, row.projectId) }
     },
     { name: 'specs.code_sorts.read_repository' },
   )

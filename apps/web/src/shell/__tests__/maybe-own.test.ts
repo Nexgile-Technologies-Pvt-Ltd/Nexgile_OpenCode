@@ -8,7 +8,7 @@ import en from '../../../../../packages/shared/src/i18n/locales/en.json'
 import { keptProblem } from '../../cloud/data/kept'
 import { taskProblem } from '../../cloud/tasks/task-words'
 import { ruleProblem } from '../../settings/pages/message-rules/problems'
-import { MAYBE_OWN } from '../errors'
+import { MAYBE_OWN, mayStandThere } from '../errors'
 
 test.each([
   ['a page of numbers, its schedule or a number of it', keptProblem, 'conflict', 'web.data.kept.changed'],
@@ -21,4 +21,10 @@ test.each([
   error.isMaybeOwn = true
   expect(words(error).key).toBe(MAYBE_OWN)
   expect(en[MAYBE_OWN]).not.toContain('omebody')
+})
+
+test('what may stand on a list although nobody said so: no answer came, or it is there already', () => {
+  const refused = (status: number, code: PlatformErrorCode, reason?: string, requestId?: string) => new PlatformApiError({ status, code, message: 'x', requestId, ...(reason && { details: { reason } }) })
+  for (const error of [refused(0, 'network'), refused(0, 'timeout'), refused(502, 'unavailable'), refused(409, 'conflict', 'domain_exists', 'req-1')]) expect(mayStandThere(error, 'domain_exists')).toBe(true)
+  for (const error of [refused(409, 'conflict', 'domain_in_use', 'req-1'), refused(400, 'validation_failed', undefined, 'req-1'), refused(500, 'internal', undefined, 'req-1'), new Error('x')]) expect(mayStandThere(error, 'domain_exists')).toBe(false)
 })

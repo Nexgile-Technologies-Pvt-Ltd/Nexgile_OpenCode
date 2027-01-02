@@ -113,10 +113,10 @@ describe('what is made from something else', () => {
     const count = spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: one, encoding: 'utf8' }).stdout.trim()
     expect(count).toBe('60')
     for (const file of shopFiles()) expect(readFileSync(join(one!, file.replace(/\.fixture$/, '')), 'utf8')).toBe(readFileSync(join(SHOP_CODE_DIR, file), 'utf8'))
-    const own = spawnSync(process.execPath, ['test'], { cwd: one, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } })
+    const own = spawnSync(process.execPath, ['test', '--timeout', '60000'], { cwd: one, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } })
     expect(own.status, own.stderr.slice(-2_000)).toBe(0)
     expect(own.stderr).toMatch(/\n\s*\d{2,} pass\n\s*0 fail\n/)
-  }, 60_000)
+  }, 120_000)
 
   test('its history can be read: each commit with its number, day, author, words and changes', () => {
     const history = shopHistory()

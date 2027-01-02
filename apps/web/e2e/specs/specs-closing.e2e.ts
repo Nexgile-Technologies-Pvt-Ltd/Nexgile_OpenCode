@@ -15,6 +15,9 @@
  *   removes them, and nothing is added; a source of its knowledge rests, and an Admin still says who reads what was copied; opened again
  *   it all goes on.
  *
+ * - **Its code** goes on changing: the evidence of a rule stays as it was on that day, and changes within a minute after the system was opened
+ *   again, although nobody pushed.
+ *
  * The rights, the limits, the search and the export of a closed project, the reminders and what the agent proposes are
  * tested in platform-api (`parity-closing.integration.ts`, `api.integration.ts`).
  */
@@ -29,6 +32,7 @@ import { BEGIN_NEW } from './support/new-spec.ts'
 import { connectPath, openSource } from './support/knowledge-page.ts'
 import { chosen, ownFigma } from './support/own-figma.ts'
 import { connected, copied, ownJira } from './support/own-jira.ts'
+import { editorContent, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -437,4 +441,51 @@ test('a connected source of a closed project rests: it is not read, and who read
   await openSource(page, team, knowledge, name)
   await expect(source(page).locator('[data-knowledge-connected-status]')).not.toHaveText(RESTS)
   expect(await buttons(page)).toEqual(before)
+})
+
+test('#2546: the code of a closed project goes on changing and its rules stay; opened again, they say so although nobody pushes', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params } = await aPlan(team)
+  const { orgId } = team
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['billing-demo'] })
+  const { id: gitRepositoryId, fullName: repo } = repositories[0]!
+  const file = 'src/kasse/limit.ts'
+  const code = (limit: number) => `export const limit = ${limit}\n`
+  const push = async (limit: number, message: string) => {
+    const commit = await fakeGithub.pushCommit(repo, { [file]: code(limit) }, message)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo })).status).toBeLessThan(300)
+    return commit
+  }
+  await push(500, 'Kasse')
+  const projects = (await client.call('specs.projects.list', { params: { orgId }, query: {} })).items
+  /** The same rule in both projects, with the same line of the same repository. */
+  const both = await Promise.all([OLD, NEW].map(async (key) => {
+    const projectId = projects.find((one) => one.key === key)!.id
+    await client.call('specs.repositories.connect', { params: { orgId, projectId }, body: { gitRepositoryId } })
+    const feature = await client.call('specs.projectDocs.create', { params: { orgId, projectId }, body: { kind: 'feature', name: 'kasse', title: 'Kasse' } })
+    await seedDocument(team, feature.id, '# Kasse\n\n## Requirements\n\n- REQ-KAS-001: Refunds over 500 euros need a second person.\n')
+    await client.call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor: 'REQ-KAS-001', target: { kind: 'code', path: file, lineFrom: 1, lineTo: 1 } } }, { idempotencyKey: randomUUID() })
+    return { url: `${specsPaths.project(team.orgSlug, key)}/features/kasse`, state: async () => (await client.call('specs.sources.list', { params: { orgId, documentId: feature.id }, query: {} })).items.map((one) => one.code?.state) }
+  }))
+  const [old, shop] = [both[0]!, both[1]!]
+  expect([await old.state(), await shop.state()]).toEqual([['checked'], ['checked']])
+
+  await client.call('specs.closing.start', { params })
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+  await push(300, 'Andere Grenze')
+  // the project of the new system hears of it, and the closed one does not
+  await expect.poll(shop.state, { timeout: 60_000 }).toEqual(['changed'])
+  expect(await old.state()).toEqual(['checked'])
+  const ana = team.people[ANA]!.page
+  const mark = editorContent(ana).locator('[data-source-mark="REQ-KAS-001"]')
+  await openShown(ana, team, old.url, ana.locator('[data-switched-off]'))
+  await expect(mark).toHaveAccessibleName('1 source: Requirement REQ-KAS-001')
+
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await expect.poll(old.state, { timeout: 90_000 }).toEqual(['changed'])
+  await openShown(ana, team, old.url, mark)
+  await expect(mark).toHaveAccessibleName('1 source: Requirement REQ-KAS-001. 1 to check')
+  await expect(ana.locator('[data-switched-off]')).toHaveCount(0)
 })

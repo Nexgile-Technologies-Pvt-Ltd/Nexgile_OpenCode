@@ -20,6 +20,11 @@ fields:
   open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
   asked: { type: string, format: sql, database: postgres, maxLength: 4000 }
   contract: { type: string, format: openapi }
+  account: { type: string, title: Account, description: Where the money goes., nullable: true, format: iban }
+  bank: { type: string, format: bic }
+  bankOfTheUs: { type: string, format: routing-number }
+  taxNumber: { type: string, format: vat-id }
+  article: { type: string, title: Number under the bar code, format: gtin }
   tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
   scan: { type: string, title: Scan, description: On paper., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, reading: text, column: SCAN, personal: true, ignore_changes: false }
   buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }

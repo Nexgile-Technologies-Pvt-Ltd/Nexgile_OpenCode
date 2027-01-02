@@ -372,8 +372,10 @@ A pattern that nearly everybody gets wrong once, such as `DD` for the day or `mm
 | `format_number(${input.amount}, "de")` | `"1.234,50"` |
 | `format_number(${input.amount}, "en", 0)` | `"1,235"` |
 | `parse_number("1.234,50", "de")` | `"1234.50"` |
+| `write_as("k 4711", "K-0000000")` | `"K-0004711"` |
 
 - **JSON and CSV** come from somebody else. So write down what they have to hold: `schema` beside `value` for JSON, and the columns with their types for CSV. A `?` behind the type says that a cell may be empty: `price = Price: decimal?`.
+- **A number that people write in many ways**, such as “K 4711” for `K-0004711`, gets the form of your system with `write_as`, before a step asks for it: [The same number, written in another way](written-otherwise.md).
 - **The short form** names the fields once and writes one line for each entry, for a model that reads the text. An agent gets its lists like this without a step before it: [Long lists in a short form](short-lists.md).
 - **A number with digits after the point** becomes a text such as `"2.50"`, as amounts are everywhere in a package.
 - **A table for a spreadsheet:** write a language, such as `"de"`. Its numbers are then written as people there write them, and a text that begins like a formula, such as `=1+1`, gets an apostrophe in front, because the program would do what it says. `parse_csv` with a language takes it off again. Without a language the table is for another program, and each text stays as it is.

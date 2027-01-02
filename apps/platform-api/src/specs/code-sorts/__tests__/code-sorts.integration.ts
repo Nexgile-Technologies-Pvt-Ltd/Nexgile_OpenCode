@@ -27,6 +27,7 @@ import { HAIKU, offerModels } from '../../../../test/helpers/offered-models.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { useFullDepthSwitch } from '../../full-depth.ts'
@@ -1581,6 +1582,27 @@ describe('who may what', () => {
     await started(s, id)
     await settle()
     expect((await get(s, id)).state).toBe('done')
+  })
+
+  test('a project whose system was switched off: a push brings nothing new to sort, and a reading that waited reads nothing; opened again, the next push does', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    expect(await get(s, id)).toMatchObject({ all: { pieces: 5 } })
+    await push(BANK, { 'java/Fees.java': JAVA })
+    const open = await switchOff(w.t.admin, A, s.projectId)
+    const asked = gh.requests.length
+    // the one that waited
+    expect(await run(CODE_SORTS_READ_JOB)).toBe(1)
+    expect(gh.requests.length).toBe(asked)
+    await push(BANK, { 'java/Fees.java': `${JAVA}\n` })
+    expect(await run(CODE_SORTS_READ_JOB)).toBe(0)
+    expect(await get(s, id)).toMatchObject({ all: { pieces: 5 } })
+    await open()
+    await push(BANK, { 'README.md': '# Bank\n' })
+    await settle()
+    expect(await get(s, id)).toMatchObject({ all: { pieces: 8 } })
   })
 
   test('the switch off: everything can be read, stopped and deleted, and nothing starts or follows a push', async () => {

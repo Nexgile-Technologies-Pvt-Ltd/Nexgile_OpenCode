@@ -60,7 +60,7 @@ describe('joinWaitlist', () => {
 
   test('429 waits Retry-After; anything else is unexpected with the request id', async () => {
     expect(await joinWaitlist(client(errorAnswer(429, 'rate_limited', undefined, { 'retry-after': '3400' })).c, INPUT)).toEqual({ kind: 'rateLimited', seconds: 3400 })
-    expect(await joinWaitlist(client(errorAnswer(503, 'unavailable')).c, INPUT)).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(await joinWaitlist(client(errorAnswer(503, 'unavailable')).c, INPUT)).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
   })
 
   test('every message the form shows exists in en.json', () => {

@@ -10,10 +10,10 @@ import { ACCOUNTS, made, mapWith, OBJECTS } from './firms.ts'
 const NAMES: Record<string, string> = { crm: 'CRM', erp: 'ERP', shop: 'Shop' }
 const TELLING: Telling = { nameOf: (part) => NAMES[part]!, deciderOf: () => 'Olivia Owner' }
 
-interface Asking { thing?: object; elsewhere?: string[]; connections?: string[]; isOpen?: (object: string, columns: readonly string[]) => boolean; away?: string; sources?: MadeUpSources; most?: number }
+interface Asking { thing?: object; elsewhere?: string[]; ledElsewhere?: string[]; connections?: string[]; isOpen?: (object: string, columns: readonly string[]) => boolean; away?: string; sources?: MadeUpSources; most?: number }
 /** Asks as a person would, looks at the other systems, and gives the lines and the sentences. */
-async function ask(sql: string, { thing = {}, elsewhere = [], connections = ['crm', 'erp', 'shop'], isOpen = () => true, away, sources: given }: Asking = {}) {
-  const askable = askableOf(mapWith(thing), Object.keys(OBJECTS), () => true, ['boss'], { things: ['customer'], connections, elsewhere: { customer: elsewhere } })
+async function ask(sql: string, { thing = {}, elsewhere = [], ledElsewhere, connections = ['crm', 'erp', 'shop'], isOpen = () => true, away, sources: given }: Asking = {}) {
+  const askable = askableOf(mapWith(thing), Object.keys(OBJECTS), () => true, ['boss'], { things: ['customer'], connections, elsewhere: { customer: elsewhere }, ...(ledElsewhere && { ledElsewhere }) })
   const checked = checkQuestion(sql, askable, { today: '2026-12-31', limit: 1_000 })
   if (!checked.ok) throw new Error(checked.problems[0]!.message)
   const beside = besideOf({ question: checked.question, tables: askable.tables, isOpen })
@@ -87,6 +87,14 @@ describe('what nobody may hear', () => {
   test('the system that counts is not there for them: whose value it is, and no word of another one', async () => {
     const { rows, said, notes } = await ask("select name, country from customer where no = 'C-0002'", { connections: ['crm'], thing: { leads: {}, in: { crm: { object: 'account', key: 'no', strip: 'C-', zeros: 'none' } } }, elsewhere: ['country'] })
     expect([rows, said, notes]).toEqual([[['Lind AG', 'FR']], [], ['"Country" of Customer is the one of "crm" here.']])
+  })
+  test('the system that leads is not there for them: whose customers these are, in a count, a list and beside another table', async () => {
+    const hidden = { connections: ['erp'], thing: { leading: undefined, leads: {}, in: { erp: { object: 'debtor', key: 'kunnr', zeros: 'none', fields: { name: 'name1' } } } } }
+    const note = 'Here "erp" says which ones of "Customer" there are. Whoever may ask more sources can get other ones.'
+    for (const sql of ['select count(*) from customer', 'select name from customer', "select name from customer where country = 'DE'"]) {
+      expect((await ask(sql, { ...hidden, ledElsewhere: ['customer'] })).notes).toEqual([note])
+      expect((await ask(sql, hidden)).notes).toEqual([])
+    }
   })
   test('a field that agents never hear of in the other system', async () => {
     const { said, asked } = await ask("select secret from customer where no = 'C-0001'", { thing: { leads: { secret: 'crm' } } })

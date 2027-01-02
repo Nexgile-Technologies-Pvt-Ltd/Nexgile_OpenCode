@@ -36,7 +36,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { CallRecord } from './call-record.ts'
 import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
-import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, holdsReadable, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, holdsReadable, kindsWith, looksAtAnswers, tellsDay, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
@@ -51,6 +51,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
+import { saidOfNothing } from './nothing-found.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
@@ -64,7 +65,8 @@ import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
-import { holdTextOfAction } from './text-of-action.ts'
+import { holdTextOfAction, refusal, told } from './text-of-action.ts'
+import { NOT_FINISHED, openInAnswer, UnfinishedTold } from './unfinished-text.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -266,7 +268,7 @@ class AgentStep {
   /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
   private readonly toldByTools: string[] = []
   /** The day of which it knows: as `dayIn` writes it. */
-  private knownDay = ''
+  private knownDay: string | null = null
   /** What it was told before its first word, with what it has answered before in the conversation. */
   private toldFirst: readonly string[] = []
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
@@ -278,6 +280,13 @@ class AgentStep {
   private hasTriedAgain = false
   /** So often it has heard of a tool that the text for it says what nothing shows, by its name. */
   private readonly heardOfText = new Map<string, number>()
+  /** What was looked for and not found, and how else a system can have it: the model hears that once. */
+  private readonly otherWays = new Set<string>()
+  private readonly toldUnfinished = new UnfinishedTold()
+  /** It was told that its own answer is not finished. */
+  private hasHeardOpen = false
+  /** How many answers of the model have asked for something. */
+  private rounds = 0
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
@@ -449,7 +458,7 @@ class AgentStep {
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       if (this.hearsAll) this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
-      this.tellTime()
+      await this.tellTime()
       await this.findLevel()
       await this.work()
     }
@@ -464,8 +473,9 @@ class AgentStep {
   }
 
   /** In a conversation each message says when it was sent, and the last one was sent now. */
-  private tellTime(): void {
-    const { chat, happenedAt, time: { startedAt, timeZone } } = this.request
+  private async tellTime(): Promise<void> {
+    const { key, chat, happenedAt, time: { startedAt, timeZone } } = this.request
+    if (!(await tellsDay(this.services, this.request.scope, `${key}@day`, this.about))) return
     const now = this.services.ctx.now()
     this.knownDay = dayIn(chat ? new Date(chat.sentAt) : now, timeZone)
     const last = this.messages.at(-1)
@@ -476,7 +486,7 @@ class AgentStep {
   private isLater(): string {
     const [now, { timeZone }] = [this.services.ctx.now(), this.request.time]
     const day = dayIn(now, timeZone)
-    if (day <= this.knownDay) return ''
+    if (this.knownDay === null || day <= this.knownDay) return ''
     this.knownDay = day
     return nowIs(now, timeZone)
   }
@@ -1141,12 +1151,23 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
+        if (ref.kind === 'action') {
+          const heard = this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds)
+          if (heard) return this.notFinished(requestKey, ref.id, given, heard.text)
+        }
         if (ref.kind === 'action' && this.request.agent.sources?.deeds !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, onWait)
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null || this.collects), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }, { ofTables: asks !== undefined }),
     }
+  }
+
+  /** It never gets to the gateway, which writes these two into the record otherwise. */
+  private async notFinished(key: string, id: string, input: JsonObject, text: string): Promise<ToolOutcome> {
+    const { agent, key: step, forPerson } = this.request
+    await this.written.write(`${key}/not-finished`, refusal({ step, agentId: agent.id, forPerson }, key, id, input, NOT_FINISHED))
+    return told(`Refused (${NOT_FINISHED.code}). Nothing happened.`, ` ${text}`)
   }
 
   /** "I have refunded you" in a mail goes out with the mail. So what its text says was done has to be true before the action is. */
@@ -1512,6 +1533,7 @@ class AgentStep {
   }
 
   private async runBatch(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
+    this.rounds++
     if (batch.some(({ tool }) => tool.helper)) return this.runTeam(batch)
     const { ctx } = this.services
     // Everything that the model saw so far counts, because nobody can say what its question rests on.
@@ -1660,7 +1682,8 @@ class AgentStep {
     let before = ''
     if (didNothing) before = isKnown ? SAID_BEFORE : ''
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
-    const aside = outcome?.aside ?? ''
+    const others = outcome?.isNothing && asked !== null ? saidOfNothing(asked as JsonObject, this.otherWays) : null
+    const aside = outcome?.aside ?? (others === null ? '' : `\n${others}`)
     const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text: `${text}${this.isLater()}`, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
@@ -1791,6 +1814,12 @@ class AgentStep {
     if (wrong !== null) return this.askAgain(wrong, 'answer_invalid', wrong)
     const madeUp = reading.ok && !cut ? this.madeUpIn(textsIn(reading.value, this.request.agent.output).map(({ text }) => text)) : null
     if (madeUp !== null) return this.askAgain(madeUp, 'answer_invalid', madeUp)
+    // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
+    const open = reading.ok && !cut && !this.hasHeardOpen && this.repairs < MOST_REPAIRS ? openInAnswer(this.request.agent, this.request.agent.output, reading.value) : null
+    if (open !== null) {
+      this.hasHeardOpen = true
+      return this.askAgain(open, 'answer_invalid', open)
+    }
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
       if (settled.kind === 'decided') {

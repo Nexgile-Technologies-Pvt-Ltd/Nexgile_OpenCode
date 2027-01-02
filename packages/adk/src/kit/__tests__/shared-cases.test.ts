@@ -83,6 +83,8 @@ const WRITTEN: Record<string, (input: any) => unknown> = {
   'exchange-120': (i) => i.groups.asShortTable(),
   'exchange-121': (i) => i.noLines.asShortTable(),
   'exchange-125': (i) => i.orderLines.asShortTable().asShortRows(),
+  'exchange-137': (i) => i.amount.writtenAs('K-XXXX'),
+  'exchange-138': (i) => i.amount.writtenAs('2027-0000'),
 }
 
 const input = () => root('input', dataOfType(types.input, { type: 'string' })!, 'the input')

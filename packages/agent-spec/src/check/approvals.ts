@@ -64,6 +64,35 @@ export function checkParts(known: Known, add: Add, writes: Pick<Writes, 'isSameF
   }
 }
 
+/** Words for somebody who works here, in the name of a field. Not the one who may do something, such as `assignee` or `owner`. */
+const COLLEAGUES: ReadonlySet<string> = new Set([
+  'employee', 'employees', 'staff', 'personnel', 'colleague', 'colleagues', 'coworker', 'coworkers', 'traveller', 'travellers', 'traveler', 'travelers', 'claimant',
+  'mitarbeiter', 'mitarbeiterin', 'mitarbeitende', 'mitarbeitender', 'personalnummer', 'angestellter', 'angestellte', 'reisender', 'reisende',
+  'salarie', 'salariee', 'employe', 'empleado', 'empleada', 'dipendente', 'funcionario', 'funcionaria', 'medewerker',
+])
+const wordsOfName = (name: string): string[] => name.replace(/([a-z]|\d)(?=[A-Z])/g, '$1 ').toLowerCase().split(/[^a-z\d]+/)
+/** "numberOfEmployees" counts them, and "employee_number" is one of them. A name that the Runtime writes in is the person of the run, who is kept out already. */
+function isColleague(name: string, schema: DataSchema): boolean {
+  const words = wordsOfName(name)
+  const says = schema.type === 'array' ? schema.items : schema
+  if (!words.some((word) => COLLEAGUES.has(word)) || ('from_person' in schema && schema.from_person !== undefined)) return false
+  return says.type === 'string' ? says.enum === undefined && (says.format === undefined || says.format === 'email') : says.type === 'integer' && /^(?:id|no|nr|num|number|nummer)$/.test(words.at(-1)!)
+}
+
+/** What is for somebody of the company, and waits for somebody of the company: an expense report, a leave, a pay rise. Who started the run is kept out, and nobody started what another system sends. */
+export function checkOwnMatters({ pkg }: Known, add: Add): void {
+  for (const { id, approval, input } of Object.values(pkg.actions)) {
+    if (!needsApproval(approval) || approval.never_by || approval.own) continue
+    const field = Object.entries(input.properties).find(([name, schema]) => isColleague(name, schema))?.[0]
+    if (field === undefined) continue
+    add({
+      code: 'APPROVAL_OF_OWN', file: filePath('actions', id), path: ['approval'],
+      message: `"${id}" is for somebody of the company ("${field}"), and a person with ${approval.by} says yes to it. When these two are one person, they say yes to what they get themselves.`,
+      fix: `Write beside "by" ${HERE} who must not decide: never_by: ["\${input.${field}}"]. It has to be the email address of the person, or a list of them${input.required?.includes(field) ? '' : `, and "${field}" has to stand under "required" of the input`}. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.`,
+    })
+  }
+}
+
 /**
  * One refund for one invoice, in whatever case: the key is what the thing itself is found by, and nothing more. So nothing of one thing goes out in parts.
  * With the case in the key, each letter of a customer pays the same invoice once more.

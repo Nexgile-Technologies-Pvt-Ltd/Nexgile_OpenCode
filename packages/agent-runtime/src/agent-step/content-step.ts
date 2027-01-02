@@ -285,6 +285,10 @@ export interface CheckedAnswer {
   output: Json
   why: string | null
 }
+/** Whether the agent hears what day it is (`ContentChecks.tellsDay`). */
+export const tellsDay = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
+  content.tellsDay === undefined || (await readOrStep(ctx, name, () => content.tellsDay!({ areaId, caseId, about })))
+
 /** Whether the rules look at the answers of models that no person reads at this moment. `name`: of the durable step that would look at this one. */
 export const looksAtAnswers = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
   content.looksAtAnswers !== undefined && (await readOrStep(ctx, `${name}/looks`, () => content.looksAtAnswers!({ areaId, caseId, about })))

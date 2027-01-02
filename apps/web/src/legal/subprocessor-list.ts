@@ -10,13 +10,13 @@
  */
 import { SubprocessorSubscribeBody, type PlatformClient } from '@nexgile/platform-client'
 import { readUnsubscribeToken } from '../notifications/unsubscribe'
-import { codeOf, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, retryAfterOf, unexpected, type Unexpected } from '../shell/errors'
 
 /** Days of notice the emails give (the owner's decision on #475; apps/platform-api/src/legal/subprocessor-list.ts). */
 export const SUBPROCESSOR_NOTICE_DAYS = 30
 export const EMAIL_MAX_LENGTH = 254
 
-export type SubscribeOutcome = { kind: 'received' } | { kind: 'invalid' } | { kind: 'rateLimited'; seconds: number } | { kind: 'unexpected'; requestId?: string }
+export type SubscribeOutcome = { kind: 'received' } | { kind: 'invalid' } | { kind: 'rateLimited'; seconds: number } | Unexpected
 
 /** Sends the form once (a bad address is refused here, without a request). */
 export async function subscribeToList(client: Pick<PlatformClient, 'call'>, email: string): Promise<SubscribeOutcome> {
@@ -29,8 +29,7 @@ export async function subscribeToList(client: Pick<PlatformClient, 'call'>, emai
     const code = codeOf(error)
     if (code === 'validation_failed') return { kind: 'invalid' }
     if (code === 'rate_limited') return { kind: 'rateLimited', seconds: retryAfterOf(error, 3600) }
-    const requestId = requestIdOf(error)
-    return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+    return unexpected(error)
   }
 }
 

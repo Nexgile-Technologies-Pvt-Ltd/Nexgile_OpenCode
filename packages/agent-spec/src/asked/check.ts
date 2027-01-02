@@ -33,7 +33,7 @@ import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysU
 import { inOwnWords } from './in-titles.ts'
 import { ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
-import { oneOfEach, withWays } from './ways.ts'
+import { oneOfEach, withoutNumberInFrom, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -242,7 +242,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
-  const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(parsed.query), askable), askable)
+  const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(withoutNumberInFrom(parsed.query, askable)), askable), askable)
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote

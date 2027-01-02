@@ -15,6 +15,7 @@ import { LINES } from '@nexgile/spec-model/automations/lines'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { writeMarkdown } from '../../../../test/helpers/feature-rules.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
@@ -338,6 +339,21 @@ describe('the moments, and what Yes does at once', () => {
     expect(await merge(pushed(repo.id, files), false)).toEqual([])
     expect(await merge(pushed(Bun.randomUUIDv7(), files))).toEqual([])
     expect((await w.t.admin`select 1 from automation_chances where project_id = ${s.id}`).length).toBe(0)
+  })
+
+  test('a push is no reason to offer something to a project whose system was switched off', async () => {
+    const s = await scene()
+    const repo = await repository(s.id)
+    await links(s, 'src/refunds.ts')
+    const waits = pushed(repo.id, ['README.md'], { complete: false })
+    expect(await merge(waits)).toEqual([s.id])
+    const [job] = (await w.t.admin`select payload from jobs where kind = 'automations.chance' and payload->>'projectId' = ${s.id}`) as Array<{ payload: any }>
+    const open = await switchOff(w.t.admin, A, s.id)
+    expect(await merge(pushed(repo.id, ['src/refunds.ts']))).toEqual([])
+    expect(await runChanceJob({ now: () => w.clock.now, pushedPaths: async () => ['src/refunds.ts'] } as never, w.t.db, A, job!.payload, new Date(w.clock.now))).toBe('none')
+    expect(await w.t.admin`select 1 from automation_chances where project_id = ${s.id}`).toHaveLength(0)
+    await open()
+    expect(await merge(pushed(repo.id, ['src/refunds.ts']))).toEqual([s.id])
   })
 
   test('the host does not list every file: it is asked, and what its message listed counts while it cannot say', async () => {

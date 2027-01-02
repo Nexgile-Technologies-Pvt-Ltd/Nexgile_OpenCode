@@ -360,6 +360,16 @@ export interface ContentChecks {
   looksAtAnswers?(of: ContentOf): Promise<boolean>
 
   /**
+   * Whether an agent can be told what day it is. Not where a day on its way to a model waits for a person or stops: then nothing would go on. Where days
+   * are hidden or moved, this one is too. Without this method: yes.
+   *
+   * - Repeat: the same answer, until an administrator changes the settings of the area.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings.
+   */
+  tellsDay?(of: ContentOf): Promise<boolean>
+
+  /**
    * The value with a sign in the place of everything that the rules of the area keep nowhere (`notKept`), before anything of it is written down: a
    * model can write such a number by itself. Everything else stays as it is, and nobody is asked. Without this method: the value itself.
    *
