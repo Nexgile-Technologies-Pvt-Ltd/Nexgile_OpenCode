@@ -148,9 +148,10 @@ export function createTextReadTool(cwd: string, seen?: SeenFiles): ToolDefinitio
     ...pi,
     async execute(id: string, input: any, signal: any, onUpdate: any, ctx: any) {
       let found: TextFileRead | null = null;
-      let looked: { path: string; bytes: Buffer } | null = null;
+      let looked: { path: string; bytes: Buffer | null } | null = null;
       const isSeen = (result: any) => {
-        if (looked) seen?.knows(looked.path, looked.bytes, isAllOf(looked.bytes, input, result));
+        if (looked?.bytes) seen?.knows(looked.path, looked.bytes, isAllOf(looked.bytes, input, result));
+        else if (looked) seen?.forgets(looked.path);
         return result;
       };
       const own = createReadToolDefinition(cwd, {
@@ -158,7 +159,7 @@ export function createTextReadTool(cwd: string, seen?: SeenFiles): ToolDefinitio
           access: path => access(path, constants.R_OK),
           readFile: async (path) => {
             const bytes = await bytesOf(path);
-            looked = bytes && { path, bytes };
+            looked = { path, bytes };
             const read = bytes && readTextBytes(bytes);
             // Pi reads everything else itself: pictures, and large files as a stream
             if (!read || isPlainUtf8(read)) throw new NotOurs();
