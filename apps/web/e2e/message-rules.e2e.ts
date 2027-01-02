@@ -17,6 +17,7 @@ import type { MessageRuleWhat } from '@nexgile/platform-client'
 import { lastUserText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { keptChats } from './support/kept-chats.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
@@ -583,16 +584,6 @@ test.describe('on a phone', () => {
     await expect(card(team.people[VIEWER]!.page)).toHaveCount(0)
   })
 })
-
-/** What the browser keeps of the chats without a workspace. */
-const keptChats = (page: Page): Promise<string> => page.evaluate(() => new Promise((resolve, reject) => {
-  const open = indexedDB.open('nexgile-cowork', 1)
-  open.onerror = () => reject(open.error)
-  open.onsuccess = () => {
-    const all = open.result.transaction('threads').objectStore('threads').getAll()
-    all.onsuccess = () => resolve(JSON.stringify(all.result.map(({ turns }) => turns)))
-  }
-}))
 
 test('the chat without a workspace: a model and the browser get what the rules left, and the person is asked and hears why', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(180_000)

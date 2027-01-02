@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { ANSWER, answered, CONFIRM, indexed, madeUpCode, PLACES, REFUND, said, SEND, settings, SHOP, THREE, type Line } from './support/code-questions.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
+import { keptChats } from './support/kept-chats.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -134,7 +135,8 @@ test('a person chooses where it looks and how deep, for this chat and from now o
   await ask(page, 'Where do we send mails to customers?')
   await expect(answers(page)).toHaveCount(1)
   expect(server.asked[0]!.code).toEqual({ depth: 'thorough', repositoryIds: [THREE[0]!.repositoryId, THREE[2]!.repositoryId] })
-  // kept with the chat; how deep is kept for every one
+  // kept with the chat; how deep is kept for every one. On a busy machine the answer stands there a moment before the browser has written it down
+  await expect.poll(() => keptChats(page)).toContain('Where do we send mails')
   await page.reload()
   await expect(chips(page)).toHaveText(['shop-demo', 'mail-worker'], { timeout: 60_000 })
   await expect(depth(page, 'thorough')).toBeChecked()
