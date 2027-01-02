@@ -8,6 +8,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeIndexArea, RepositoryCoverage } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 
 /** Folders shown before **Show more folders**. */
@@ -50,6 +51,7 @@ export function AreaList({ areas, labelledBy }: { areas: readonly CodeIndexArea[
 /** The part of a repository's coverage that says so. `chooseHref`: the setting, for whoever may change it. */
 export function PartlyIndexed({ part, chooseHref }: { part: NonNullable<RepositoryCoverage['partlyIndexed']>; chooseHref: string | null }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const byArea = part.areas.length > 0
   const values = { files: formatNumber(part.files), total: part.total === null ? '' : formatNumber(part.total) }
@@ -59,7 +61,7 @@ export function PartlyIndexed({ part, chooseHref }: { part: NonNullable<Reposito
       <p id={id}>{t(key, values)}</p>
       {byArea && <AreaList areas={part.areas} labelledBy={id} />}
       <p className="text-foreground/70">
-        {t('specs.codeAreas.rest')}{!byArea && chooseHref === null ? ` ${t('specs.codeAreas.whoCan')}` : ''}
+        {t('specs.codeAreas.rest')}{!byArea && chooseHref === null ? ` ${who('specs.codeAreas.whoCan')}` : ''}
       </p>
       {chooseHref !== null && <ShellLink href={chooseHref} className="w-fit font-medium text-accent underline underline-offset-4">{t('specs.codeAreas.choose')}</ShellLink>}
     </div>

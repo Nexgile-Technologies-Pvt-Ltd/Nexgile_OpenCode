@@ -1,4 +1,6 @@
-import { accessSync, chmodSync, constants, existsSync, lstatSync, readFileSync, statSync, writeFileSync, unlinkSync, mkdtempSync, renameSync } from './guarded-fs.ts';
+import {
+  accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync,
+} from './guarded-fs.ts';
 import { extname, basename, resolve, join, relative, sep } from 'path';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
@@ -6,6 +8,8 @@ import { randomBytes } from 'crypto';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { realPlace } from './file-place.ts';
+import { BrokenFileError, keepBrokenFile, noteBrokenFile, noteUnreadFile, noteWholeFile } from './broken-files.ts';
+import { onDiskSync } from './on-disk.ts';
 
 /**
  * Strip UTF-8 BOM (Byte Order Mark) from a string.
@@ -33,6 +37,61 @@ export function readJsonFileSync<T = unknown>(filePath: string): T {
 }
 
 /**
+ * As `readJsonFileSync`, for a file that the app itself keeps, which always holds an object with `lists` in it (each a list, where it is there at all). One that
+ * holds something else throws a `BrokenFileError`, one that cannot be read right now throws as `readFileSync` does, and both are noted: see `broken-files.ts`.
+ */
+export function readOwnJson<T extends object>(filePath: string, lists: readonly (keyof T & string)[] = []): T {
+  let text: string;
+  try {
+    text = readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') noteUnreadFile(filePath);
+    throw error;
+  }
+  try {
+    const value = safeJsonParse(text) as T | null;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('It holds no object');
+    const odd = lists.find(name => value[name] !== undefined && !Array.isArray(value[name]));
+    if (odd !== undefined) throw new Error(`"${odd}" is no list`);
+    noteWholeFile(filePath);
+    return value;
+  } catch (error) {
+    noteBrokenFile(filePath);
+    throw new BrokenFileError(`${filePath} cannot be read: ${(error as Error).message}`, { cause: error });
+  }
+}
+
+/**
+ * The entries of a list in `filePath`, a file that the app keeps, which are objects with a text in each of `texts`, and the same for the lists `below` them. One
+ * entry of another kind took the whole list away, or stopped the page that shows it (#2305). Now it is left out alone, and the file is noted as a broken one.
+ */
+export function wholeEntries<T extends object>(filePath: string, list: readonly unknown[], texts: readonly (keyof T & string)[], below?: keyof T & string): T[] {
+  let isAnyOdd = false;
+  const wholeOf = (entries: readonly unknown[]): T[] => entries.flatMap(entry => {
+    const one = entry as T | null;
+    if (!one || typeof one !== 'object' || !texts.every(text => typeof one[text] === 'string' && one[text] !== '')) { isAnyOdd = true; return []; }
+    const inner: unknown = below && one[below];
+    if (inner === undefined) return [one];
+    if (!Array.isArray(inner)) isAnyOdd = true;
+    return [{ ...one, [below!]: wholeOf(Array.isArray(inner) ? inner : []) }];
+  });
+  const whole = wholeOf(list);
+  if (isAnyOdd) noteBrokenFile(filePath);
+  return whole;
+}
+
+/** Writes a new file and waits until the disk has it, before it takes the place of another one: see `on-disk.ts`. */
+function writeThrough(path: string, data: string | Uint8Array, flag: string, mode?: number): void {
+  const fd = openSync(path, flag, mode);
+  try {
+    writeFileSync(fd, data);
+    onDiskSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
  * Atomically write a file by writing to a temp file then renaming.
  * This prevents partial writes from corrupting the file on crash/interrupt.
  * Uses write-to-temp-then-rename pattern which is atomic on POSIX systems. `flag`: how the temp file is opened.
@@ -44,7 +103,8 @@ export function atomicWriteFileSync(filePath: string, data: string | Uint8Array,
   // producing a torn/empty file or ENOENT. pid + random keeps them disjoint.
   const tmpPath = `${filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    writeFileSync(tmpPath, data, flag === undefined ? undefined : { flag });
+    writeThrough(tmpPath, data, flag ?? 'w');
+    keepBrokenFile(filePath);
     renameSync(tmpPath, filePath);
   } catch (error) {
     // Clean up temp file if rename failed
@@ -69,8 +129,9 @@ export function saveFileSync(filePath: string, data: string | Uint8Array, mode?:
   const next = `${place}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   try {
     if (before && !before.isFile()) throw Object.assign(new Error(`EISDIR: illegal operation on a directory, open '${place}'`), { code: 'EISDIR' });
-    writeFileSync(next, data, { flag: 'wx', mode });
+    writeThrough(next, data, 'wx', mode);
     if (before) chmodSync(next, before.mode & 0o777);
+    keepBrokenFile(filePath);
     renameSync(next, place);
   } catch (error) {
     try { unlinkSync(next); } catch { /* it was not made, or is the file now */ }

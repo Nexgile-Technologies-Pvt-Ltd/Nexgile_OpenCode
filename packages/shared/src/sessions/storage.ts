@@ -32,7 +32,9 @@ import type { Plan } from '../agent/plan-types.ts';
 import { validateSessionStatus } from '../statuses/validation.ts';
 import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
-import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSessionTmp, settleSessionTmpSync } from './jsonl.ts';
+import {
+  lookAtSessionHeader, mendSessionFile, readSessionHeader, readSessionJsonl, SESSION_HEADER_READ_TIMEOUT_MS, settleSessionTmpSync,
+} from './jsonl.ts';
 import { mapWithConcurrency } from '../utils/async.ts';
 import { removeFolderNow } from '../utils/remove-folder.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
@@ -373,11 +375,12 @@ export function listSessions(workspaceRootPath: string): SessionMetadata[] {
       const sessionDir = join(sessionsDir, sessionId);
       const jsonlFile = join(sessionDir, 'session.jsonl');
 
-      // What a crashed write left: a stray .tmp goes, a .tmp that is the only copy becomes the file
-      settleSessionTmpSync(jsonlFile);
+      // What a crashed write left: a stray .tmp goes, a .tmp that is the only copy becomes the file. The one of a write
+      // that is under way is neither: without it that write failed, and the chat's last messages were not kept (#2305)
+      if (!sessionPersistenceQueue.isWriting(sessionId)) settleSessionTmpSync(jsonlFile);
 
       if (existsSync(jsonlFile)) {
-        const header = readSessionHeader(jsonlFile);
+        const header = readSessionHeader(jsonlFile) ?? mendSessionFile(jsonlFile);
         if (header) {
           const metadata = headerToMetadata(header, workspaceRootPath);
           if (metadata) sessions.push(metadata);
@@ -394,14 +397,19 @@ export function listSessions(workspaceRootPath: string): SessionMetadata[] {
   return sorted;
 }
 
+/** How long the headers that were late get once more, all of them together, in units of the time that each had. */
+const LATE_TIMES = 5;
+
 /**
  * Async, resilient version of listSessions for startup discovery (#1113).
  *
  * Reads each session header on the libuv threadpool (off the main thread) with
- * bounded concurrency. Headers that come back `null` — missing, corrupt,
- * cloud-evicted, or slower than `perFileTimeoutMs` — are skipped and counted,
- * never thrown, so one unreadable session can't drop the whole list or block
- * startup. Parity with listSessions for healthy sessions.
+ * bounded concurrency. A chat that is in no list is lost for its person, so nothing
+ * is left out at the first try: a header that was not read within `perFileTimeoutMs`
+ * is asked for once more at the end, and a broken one is written again from the
+ * messages (`mendSessionFile`). What is still missing then (gone, offloaded, too
+ * slow) is skipped and counted, never thrown, so one unreadable session can't drop
+ * the whole list or block startup. Parity with listSessions for healthy sessions.
  */
 export async function listSessionsAsync(
   workspaceRootPath: string,
@@ -415,28 +423,38 @@ export async function listSessionsAsync(
   }
 
   const concurrency = opts?.concurrency ?? 16;
-  const timeoutOpts = opts?.perFileTimeoutMs != null ? { timeoutMs: opts.perFileTimeoutMs } : undefined;
+  const timeoutMs = opts?.perFileTimeoutMs ?? SESSION_HEADER_READ_TIMEOUT_MS;
 
   const entries = await readdir(sessionsDir, { withFileTypes: true });
   span.mark('readdir');
-  const sessionIds = entries.filter(e => e.isDirectory()).map(e => e.name);
+  const files = entries.filter(e => e.isDirectory()).map(e => ({ sessionId: e.name, file: join(sessionsDir, e.name, 'session.jsonl') }));
 
   let skipped = 0;
-  const metadata = await mapWithConcurrency(sessionIds, concurrency, async (sessionId): Promise<SessionMetadata | null> => {
-    const sessionDir = join(sessionsDir, sessionId);
-    const jsonlFile = join(sessionDir, 'session.jsonl');
-
+  const late: string[] = [];
+  const headers = await mapWithConcurrency(files, concurrency, async ({ sessionId, file }): Promise<SessionHeader | null> => {
     // What a crashed write left: a stray .tmp goes, a .tmp that is the only copy becomes the file
-    await settleSessionTmp(jsonlFile);
+    if (!sessionPersistenceQueue.isWriting(sessionId)) settleSessionTmpSync(file);
 
     // existsSync is metadata-only (no hydration); a dir without a jsonl is an
     // empty session folder, not a skip. The read itself handles eviction/errors.
-    if (!existsSync(jsonlFile)) return null;
+    if (!existsSync(file)) return null;
 
-    const header = await readSessionHeaderAsync(jsonlFile, timeoutOpts);
-    if (!header) { skipped++; return null; }
-    return headerToMetadata(header, workspaceRootPath);
+    const header = await lookAtSessionHeader(file, timeoutMs);
+    if (typeof header !== 'string') return header;
+    if (header === 'late') { late.push(file); return null; }
+    const mended = header === 'broken' ? mendSessionFile(file) : null;
+    if (!mended) skipped++;
+    return mended;
   });
+  const until = performance.now() + timeoutMs * LATE_TIMES;
+  const lateHeaders = await mapWithConcurrency(late, concurrency, async (file): Promise<SessionHeader | null> => {
+    const left = until - performance.now();
+    const header = left > 0 ? await lookAtSessionHeader(file, left) : 'late';
+    if (typeof header !== 'string') return header;
+    skipped++;
+    return null;
+  });
+  const metadata = [...headers, ...lateHeaders].map(header => header && headerToMetadata(header, workspaceRootPath));
   span.mark('parsed');
 
   const sessions = metadata.filter((m): m is SessionMetadata => m != null);

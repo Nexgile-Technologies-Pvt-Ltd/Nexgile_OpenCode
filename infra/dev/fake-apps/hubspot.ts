@@ -10,7 +10,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { BadCommand, isRecord, jsonOf, mediaType, onlyFields, partsOf, PEOPLE, personOf, textIn, type Answer, type AppCall, type AppService, type Around, type Input, type Person, type SentAnswer } from './core.ts'
-import { COMPANIES, customerOf, CUSTOMERS, DeskHook, deskId, DeskSignIn, maybeText, plainText, type SignedIn } from './desk.ts'
+import { COMPANIES, customerOf, CUSTOMERS, type DeskFile, DeskFiles, DeskHook, deskId, DeskSignIn, maybeText, plainText, type SignedIn } from './desk.ts'
 import { html } from './oauth.ts'
 import { Marketing } from './hubspot/marketing.ts'
 import { countedIn, Offers, TAX_RATES } from './hubspot/offers.ts'
@@ -21,6 +21,8 @@ export { DEV_HUBSPOT }
 const DOCS = 'https://developers.hubspot.com/docs'
 const [API, LOGIN, PAGES] = ['api.hubapi.com', 'api.hubspot.com', 'app.hubspot.com']
 const VERSION = '2026-09'
+/** Where the files of this account lie. */
+const STORE = `${DEV_HUBSPOT.portal}.fs1.hubspotusercontent-eu1.net`
 /** "newly created or updated CRM objects may take a few moments to appear in search results" */
 const INDEX_MS = 20_000
 const DAY_CALLS = 250_000
@@ -28,16 +30,17 @@ const DAY_CALLS = 250_000
 /** Labels, options and lists of a page that many tests read. */
 const SHOWN = ['contacts', 'companies', 'deals', 'tickets', 'notes'] as const
 
-interface Message { id: string; thread: string; type: 'MESSAGE' | 'COMMENT' | 'WELCOME_MESSAGE'; at: string; from: string; name: string; address: string | null; text: string; /** With its form, when whoever sent it gave one. */ html?: string; subject: string | null; direction: 'INCOMING' | 'OUTGOING' | null }
+interface Message { id: string; thread: string; type: 'MESSAGE' | 'COMMENT' | 'WELCOME_MESSAGE'; at: string; from: string; name: string; address: string | null; text: string; /** With its form, when whoever sent it gave one. */ html?: string; files?: DeskFile[]; subject: string | null; direction: 'INCOMING' | 'OUTGOING' | null }
 interface Thread { id: string; ticket: string; contact: string; channel: '1000' | '1002'; assigned: string | null; spam: boolean; messages: Message[] }
 
 const agentsOf = () => PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test'))
 const ownerId = (person: Person) => String(deskId('hubspot/owner', person.email))
 const userId = (person: Person) => String(deskId('hubspot/user', person.email))
-const START_FIELDS = ['customer', 'subject', 'text', 'stage', 'priority', 'owner', 'fields'] as const
+const START_FIELDS = ['customer', 'subject', 'text', 'html', 'files', 'stage', 'priority', 'owner', 'fields'] as const
 
 export function createHubspot(around: Around): AppService {
   const { now, limits } = around
+  const store = new DeskFiles(around, 600)
   const signIn = new DeskSignIn(now, { system: 'hubspot', title: 'HubSpot', clientId: DEV_HUBSPOT.clientId, clientSecret: DEV_HUBSPOT.clientSecret, scopes: DEV_HUBSPOT.scopes, between: ' ', optional: { as: 'optional_scope', lacks: () => (isSmall ? DEV_HUBSPOT.larger : []) }, lasts: DEV_HUBSPOT.lasts, itself: null, more: ({ scopes }) => ({ hub_id: DEV_HUBSPOT.portal, scopes }) })
   const hook: DeskHook = new DeskHook(around, body => ({
     service: 'hubspot', kind: `event/${(JSON.parse(body) as Array<{ subscriptionType: string }>)[0]!.subscriptionType}`,
@@ -97,6 +100,7 @@ export function createHubspot(around: Around): AppService {
 
   function reset(): void {
     signIn.reset()
+    store.reset()
     hook.url = null
     items = []
     manyMade = 0
@@ -188,7 +192,8 @@ export function createHubspot(around: Around): AppService {
     const contact = contactOf(customerOf(input.customer ?? 'kim').email)
     if (input.fields !== undefined && !isRecord(input.fields)) throw new BadCommand('fields is an object, such as { "contract_level": "gold" }')
     const subject = textIn(input, 'subject')
-    const said = maybeText(input, 'text') ?? ''
+    const mail = input.html === undefined && input.files === undefined ? { text: maybeText(input, 'text') ?? '' } : mailIn(input)
+    const said = mail.text
     const by = input.owner === undefined ? null : personOf(input.owner)
     const given: Record<string, unknown> = { subject, content: said, hs_pipeline_stage: maybeText(input, 'stage') ?? '1', ...(input.priority !== undefined && { hs_ticket_priority: input.priority }), ...(by && { hubspot_owner_id: ownerId(by) }), ...(input.fields as Input | undefined) }
     let values: Map<string, string | null>
@@ -203,7 +208,7 @@ export function createHubspot(around: Around): AppService {
     const thread: Thread = { id: nextId(), ticket: ticket.id, contact: contact.id, channel: '1002', assigned: by === null ? null : `A-${userId(by)}`, spam: false, messages: [] }
     threads.push(thread)
     say(thread, { type: 'WELCOME_MESSAGE', from: 'S-hubspot', name: 'HubSpot', address: null, text: 'Hi there', subject: null, direction: null }, at)
-    heard(thread, said, at)
+    heard(thread, mail, at)
     return ticket
   }
   function say(thread: Thread, message: Omit<Message, 'id' | 'thread' | 'at'>, at = now()): Message {
@@ -211,10 +216,17 @@ export function createHubspot(around: Around): AppService {
     thread.messages.push(made)
     return made
   }
-  function heard(thread: Thread, words: string, at = now()): Message {
+  const asPage = (said: string) => `<div>${said.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</div>`
+  const inWords = (page: string) => page.replace(/<br[^>]*>|<\/(?:p|div)>/g, '\n').replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&amp;', '&').trim()
+  /** A mail of the customer, as a text or as a page with its files. */
+  const mailIn = (input: Input): Pick<Message, 'text' | 'html' | 'files'> => {
+    const { html: page, files } = store.taken(input, asPage)
+    return { text: input.html === undefined ? textIn(input, 'text') : inWords(page), ...(input.html !== undefined && { html: page }), files }
+  }
+  function heard(thread: Thread, mail: Pick<Message, 'text' | 'html' | 'files'>, at = now()): Message {
     const contact = items.find(one => one.kind === 'contacts' && one.id === thread.contact)!
     const ticket = items.find(one => one.kind === 'tickets' && one.id === thread.ticket)!
-    return say(thread, { type: 'MESSAGE', from: `V-${contact.id}`, name: nameOf(contact), address: contact.values.get('email') ?? null, text: words, subject: ticket.values.get('subject') ?? null, direction: 'INCOMING' }, at)
+    return say(thread, { type: 'MESSAGE', from: `V-${contact.id}`, name: nameOf(contact), address: contact.values.get('email') ?? null, ...mail, subject: ticket.values.get('subject') ?? null, direction: 'INCOMING' }, at)
   }
   const nameOf = ({ values }: Item) => [values.get('firstname'), values.get('lastname')].filter(Boolean).join(' ')
 
@@ -745,9 +757,12 @@ export function createHubspot(around: Around): AppService {
     id: thread.id, createdAt: thread.messages[0]!.at, status: 'OPEN', originalChannelId: thread.channel, originalChannelAccountId: '148662', latestMessageTimestamp: thread.messages.at(-1)!.at,
     spam: thread.spam, inboxId: '481939', associatedContactId: thread.contact, archived: false, ...(thread.assigned !== null && { assignedTo: thread.assigned }),
   })
-  const shownMessage = ({ channel }: Thread, { id, thread, type, at, from, name, address, text: said, html: page, subject, direction }: Message) => ({
+  /** "A private file's public URL returns a 404": only the signed one opens it. */
+  const addressOf = ({ key, name }: DeskFile) => `https://${STORE}/hubfs/${DEV_HUBSPOT.portal}/conversations/${key}/${encodeURIComponent(name)}`
+  const shownMessage = ({ channel }: Thread, { id, thread, type, at, from, name, address, text: said, html: page, files = [], subject, direction }: Message) => ({
     id, conversationsThreadId: thread, createdAt: at, createdBy: from, client: { clientType: 'HUBSPOT' }, senders: [{ actorId: from, name, senderField: 'FROM', ...(address !== null && { deliveryIdentifier: { type: 'HS_EMAIL_ADDRESS', value: address } }) }],
-    recipients: [], archived: false, text: said, richText: page ?? `<div>${said.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</div>`, attachments: [], ...(subject !== null && { subject }), truncationStatus: 'NOT_TRUNCATED', inReplyToId: null, channelId: channel, channelAccountId: '148662', type, ...(direction !== null && { direction }),
+    recipients: [], archived: false, text: said, richText: page === undefined ? asPage(said) : store.pageWith(page, files, addressOf),
+    attachments: files.map((file) => ({ type: 'FILE', fileId: String(file.id), fileUsageType: file.type.startsWith('image/') ? 'IMAGE' : 'OTHER', name: file.name, url: addressOf(file) })), ...(subject !== null && { subject }), truncationStatus: 'NOT_TRUNCATED', inReplyToId: null, channelId: channel, channelAccountId: '148662', type, ...(direction !== null && { direction }),
   })
   function talks(call: AppCall): Answer {
     const { method, query } = call
@@ -792,6 +807,14 @@ export function createHubspot(around: Around): AppService {
     const { method, path, query } = call
     const at = (wanted: string, pattern: string) => (method === wanted ? partsOf(path, pattern) : null)
     if (at('GET', `/account-info/${VERSION}/details`)) return asks(call, null), { status: 200, body: { portalId: DEV_HUBSPOT.portal, timeZone: 'Europe/Berlin', accountType: 'STANDARD', companyCurrency: 'EUR', additionalCurrencies: [], utcOffset: '+02:00', utcOffsetMilliseconds: 7_200_000, uiDomain: 'app-eu1.hubspot.com', dataHostingLocation: 'eu1' } }
+    const file = at('GET', `/files/${VERSION}/files/{file}/signed-url`)?.file
+    if (file !== undefined) {
+      asks(call, 'files.ui_hidden.read')
+      const found = threads.flatMap(({ messages }) => messages.flatMap(({ files = [] }) => files)).find(({ id, isGone }) => String(id) === file && !isGone)
+      if (!found) throw notFound()
+      const [, name = found.name, extension = ''] = /^(.*)\.(\w+)$/.exec(found.name) ?? []
+      return { status: 200, body: { expiresAt: new Date(now().getTime() + 600_000).toISOString(), url: store.addressOf(found, STORE, 'hubfs'), name, extension, type: found.type.startsWith('image/') ? 'IMG' : 'DOCUMENT', size: found.bytes.length, height: found.height, width: found.width } }
+    }
     if (at('GET', `/crm/owners/${VERSION}`)) {
       asks(call, 'crm.objects.owners.read')
       const email = query.get('email')?.toLowerCase()
@@ -878,10 +901,11 @@ export function createHubspot(around: Around): AppService {
   return {
     name: 'hubspot',
     label: 'HubSpot: contacts, deals, tickets, quotes, marketing emails and records of any kind',
-    hosts: [API!, LOGIN!, PAGES!],
+    hosts: [API!, LOGIN!, PAGES!, STORE],
     fixed: [...['search', 'gdpr-delete'].flatMap(one => [...kinds().keys()].map(kind => `${API}/crm/objects/${VERSION}/${kind}/${one}`)), `${API}/marketing/emails/${VERSION}/clone`, `${API}/crm/lists/${VERSION}/search`],
     async handle(call) {
       try {
+        if (call.host === STORE) return call.query.has('signature') ? store.give(call) : { status: 404, body: '' }
         if (call.host === PAGES && call.path.startsWith('/made-up-quotes/')) return offers.page(call, items.filter(({ kind }) => kind === 'quotes'))
         if (call.host === PAGES) return call.path === '/oauth/authorize' && call.method === 'GET' ? signIn.authorize(call) : html(404, 'Not here', '<h1>Not here</h1>')
         if (call.path === `/oauth/${VERSION}/token` && call.method === 'POST') return await signIn.token(call)
@@ -913,7 +937,7 @@ export function createHubspot(around: Around): AppService {
       follows: [`${DOCS}/api-reference/latest/crm/understanding-the-crm`, `${DOCS}/api-reference/latest/crm/search-the-crm`, `${DOCS}/api-reference/latest/crm/properties/guide`, `${DOCS}/api-reference/latest/crm/activities/notes/guide`, `${DOCS}/api-reference/latest/crm/pipelines/guide`, `${DOCS}/api-reference/latest/conversations/conversations/guide`, `${DOCS}/api-reference/latest/webhooks/guide`, `${DOCS}/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth`, `${DOCS}/apps/developer-platform/build-apps/authentication/request-validation`, `${DOCS}/developer-tooling/platform/usage-guidelines`, ...['crm/objects/quotes/guide', 'crm/objects/products/guide', 'crm/objects/line-items/guide', 'crm/using-object-apis', 'crm/associations/associate-records/guide', 'crm/lists/guide', 'crm/objects/schemas/guide', 'crm/objects/feedback-submissions/guide', 'marketing/campaigns/guide', 'marketing/marketing-emails/guide', 'communication-preferences/guide'].map(one => `${DOCS}/api-reference/latest/${one}`)],
       read: '2026-12-31',
       notPlayed: [
-        'orders, invoices, subscriptions, carts and other kinds of records beside those of the state', 'the schema of a kind of the company, which people make in HubSpot', 'files and workflows', 'emails as HubSpot draws them: only their texts are here',
+        'orders, invoices, subscriptions, carts and other kinds of records beside those of the state', 'the schema of a kind of the company, which people make in HubSpot', 'workflows, and files that are in no conversation', 'emails as HubSpot draws them: only their texts are here',
         'which people do not read their mail (suppressGraymail) and who has had much mail (limitSendFrequency)', 'the quotes of before (CUSTOMIZABLE_QUOTE_TEMPLATE)', 'lists with filters of their own: the one with rules holds all customers', 'the search with BETWEEN',
       ],
       refusals: [
@@ -937,19 +961,20 @@ export function createHubspot(around: Around): AppService {
       ],
     },
     commands: {
+      ...store.commands,
       app: hook.command,
       write: {
-        takes: '{ "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one',
+        takes: '{ "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\\"cid:shot\\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one',
         async run(input) {
-          onlyFields(input, 'customer', 'text', 'subject', 'ticket')
+          onlyFields(input, 'customer', 'text', 'html', 'files', 'subject', 'ticket')
           const customer = customerOf(input.customer)
-          const said = textIn(input, 'text')
+          const { text, html: page, files } = input
           if (input.ticket !== undefined) {
             const thread = threads.find(({ ticket }) => ticket === meant(input).id)
             if (!thread) throw new BadCommand('this ticket has no conversation')
-            return { message: heard(thread, said).id }
+            return { message: heard(thread, mailIn({ text, html: page, files })).id }
           }
-          const ticket = begin({ customer: customer.key, subject: maybeText(input, 'subject') ?? said.slice(0, 80), text: said }, now())
+          const ticket = begin({ customer: customer.key, subject: maybeText(input, 'subject') ?? (maybeText(input, 'text') ?? 'A mail').slice(0, 80), text, html: page, files }, now())
           return { ticket: ticket.id, sent: await tell(ticket, 'creation') }
         },
       },

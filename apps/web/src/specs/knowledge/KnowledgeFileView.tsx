@@ -368,7 +368,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
-        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} onUnsent={p.hold.onUnsent} bar={bar} openedIn={p.projectId} /></Suspense>}
+        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} name={file.name} documentId={documentId} onRightsChanged={() => void load(true)} onUnsent={p.hold.onUnsent} bar={bar} openedIn={p.projectId} /></Suspense>}
         {/* whoever opens a note reads it first: what an agent can do with it stands below its words (#1865) */}
         <MeetingOf {...p} meeting={meeting} hasHint={note.status === 'ready'} />
         {p.below}

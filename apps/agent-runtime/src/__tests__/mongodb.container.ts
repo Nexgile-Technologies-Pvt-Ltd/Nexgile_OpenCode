@@ -55,7 +55,7 @@ describe('a question about documents', () => {
     const { documents } = view.query // a matcher such as "any number" takes the place of what it is compared with
     expect(view.query).toMatchObject({
       system: 'mongodb', tables: [{ id: 'order-line', title: 'Order lines' }, { id: 'order', title: 'Orders' }, { id: 'product', title: 'Products' }],
-      brief: '$match  $unwind lines  $lookup products  $match  $group name  $sort  $limit 3', documents: expect.any(Number), ms: expect.any(Number), readBytes: null, most: { rows: 3, bytes: 500_000_000 },
+      brief: '$match  $unwind lines  $group product  $lookup products  $group name  $sort  $limit 3', documents: expect.any(Number), ms: expect.any(Number), readBytes: null, most: { rows: 3, bytes: 500_000_000 },
       way: [
         { is: 'rows', table: 'Order lines' }, { is: 'beside', table: 'Orders' }, { is: 'beside', table: 'Products' },
         { is: 'one_of', of: { field: 'Region', table: 'Orders' }, values: [{ text: 'AT', isText: true }, { text: 'DE', isText: true }] }, { is: 'times', of: { field: 'Order day', table: 'Orders' }, spans: [{ from: '2026-01-01', to: '2026-12-31' }] },

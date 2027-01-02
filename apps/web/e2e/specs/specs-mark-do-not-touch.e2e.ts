@@ -12,6 +12,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { CreateOpenPointBody } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressIn } from '../support/toasts.ts'
 import { TEAM, VICTOR } from './support/connections-shop.ts'
 import { sheet } from './support/design-map.ts'
 import { designShop, JOB, type DesignShop } from './support/design-shop.ts'
@@ -132,7 +133,7 @@ test('from a passage of a design: the form knows its words and its file, and wha
   await test.step('the line under the name has it at once, and the way to it is in the message', async () => {
     // the first one is in the code of the checkout service, which this page only links
     await expect(eddie.locator('[data-facts-line] [data-fact="marks"]')).toHaveText(en('specs.doNotTouch.sign_one'))
-    await said(eddie, m('done')).getByRole('button', { name: en('specs.openPoints.errors.openIt', { key: 'OP-2' }) }).click()
+    await pressIn(said(eddie, m('done')), en('specs.openPoints.errors.openIt', { key: 'OP-2' }))
     await expect(eddie).toHaveURL(/\/open-points\/OP-2$/)
     await eddie.goBack()
     await expect(text).toContainText(NIGHT)

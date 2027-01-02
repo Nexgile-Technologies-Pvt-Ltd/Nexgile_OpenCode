@@ -81,6 +81,8 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
         onClick={onClick ?? (passThrough as React.ButtonHTMLAttributes<HTMLButtonElement>).onClick}
         disabled={disabled}
         data-tutorial={dataTutorial}
+        // The whole name of what is cut short stands in the tooltip
+        data-cut-ok={tooltip ? '' : undefined}
         className={cn(
           COMPOSER_CHIP,
           // Shrinks in tight toolbars; icon-only chips stay a round 28px target
@@ -100,12 +102,12 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
           isExpanded ? (
             // Expanded: simple truncate; a placeholder label (no selection) reads tertiary
             // A placeholder (nothing chosen yet) is the first to go in a tight toolbar: data-badge-placeholder
-            <span data-badge-label data-badge-placeholder={hasSelection ? undefined : ''} className={cn('min-w-0 max-w-[120px] shrink truncate', !hasSelection && 'text-tertiary')}>
+            <span data-badge-label data-badge-placeholder={hasSelection ? undefined : ''} title={tooltip ? undefined : label} className={cn('min-w-0 max-w-30 shrink truncate', !hasSelection && 'text-tertiary')}>
               {label}
             </span>
           ) : (
             // Preserve a visible truncation affordance instead of fading mid-word.
-            <span data-badge-label className="max-w-[140px] min-w-0 shrink truncate">
+            <span data-badge-label title={tooltip ? undefined : label} className="max-w-35 min-w-0 shrink truncate">
               {label}
             </span>
           )

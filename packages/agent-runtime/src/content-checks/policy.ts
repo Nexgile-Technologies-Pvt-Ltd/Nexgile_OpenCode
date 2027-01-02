@@ -5,8 +5,8 @@
 
 import { type ClassRules, classRulesIn } from '@nexgile/agent-spec/classes'
 import {
-  AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
-  onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
+  AllowedTopicSchema, BY_SEVERITY, kindOfException, MESSAGES_LIMITS, MESSAGES_OVER, type MessagesRule, messagesRuleOf, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
+  onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, FILE_EXTRA_RULES, FILE_EXTRAS, type FileExtra, type FileExtraRule, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
   type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN, type WorkRule, workRuleOf,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
@@ -48,10 +48,16 @@ export interface ContentPolicy {
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
   outsideCheckFails: OutsideFails
+  /** What follows before a file goes to somebody outside with something in it that stands on none of its pages (#2215). */
+  filesToOutside: Readonly<Record<FileExtra, FileExtraRule>>
   /** Every sentence of an answer needs a source, whatever the agent says of itself (SAF-5). Null: that is for each agent to say. */
   sources: SourcesRule | null
   /** What becomes of an answer that says that something was done, when nothing shows it. Null: nobody looks, unless an agent wants it. */
   whatWasDone: WorkRule | null
+  /** What becomes of an answer that leaves out something that was asked. Null: nobody looks, unless an agent wants it. */
+  everyQuestion: WorkRule | null
+  /** So many messages of agents one person gets within 24 hours, from all of them together. Null: nobody counts them. */
+  messagesToOne: MessagesRule | null
   /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
@@ -88,8 +94,11 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   notKept: [],
   hiddenAs: WHOLLY_HIDDEN,
   outsideCheckFails: 'approval',
+  filesToOutside: { open_changes: 'approval', comments: 'approval', hidden: 'approval', speaker_notes: 'approval' },
   sources: null,
   whatWasDone: null,
+  everyQuestion: null,
+  messagesToOne: null,
   onlyTopics: [],
   sense: null,
   severity: null,
@@ -104,6 +113,7 @@ export const NOTHING_ASKED: ContentPolicy = {
   places: { input: LET_THROUGH, from_outside: LET_THROUGH, to_model: LET_THROUGH, to_system: LET_THROUGH },
   marks: { speaks_to_model: 'note', invisible_characters: 'note', unseen_text: 'note', coded_part: 'note', foreign_sign: 'note' },
   outsideCheckFails: 'note',
+  filesToOutside: { open_changes: 'note', comments: 'note', hidden: 'note', speaker_notes: 'note' },
 }
 
 /** The kinds of which the area keeps only the sign. One that it does nothing with, anywhere, stands in its texts as it came. */
@@ -173,8 +183,8 @@ const own = (value: unknown, key: string): unknown => (Object.hasOwn(record(valu
 
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 
-/** `otherwise`: what holds for a kind, a mark and an outside check that `stored` does not name. */
-export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolicy, 'places' | 'marks' | 'outsideCheckFails'> = DEFAULT_CONTENT_POLICY): ContentPolicy {
+/** `otherwise`: what holds for a kind, a mark, an outside check and a file that `stored` does not name. */
+export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolicy, 'places' | 'marks' | 'outsideCheckFails' | 'filesToOutside'> = DEFAULT_CONTENT_POLICY): ContentPolicy {
   const pick = <T extends string>(value: unknown, known: readonly T[], missing: T): T => (known.includes(value as T) ? (value as T) : missing)
   return withTable({
     places: Object.fromEntries(
@@ -212,8 +222,11 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     notKept: CONTENT_SHAPES.filter((kind) => list(own(stored, 'notKept')).includes(kind)),
     hiddenAs: { date: pick(own(own(stored, 'hiddenAs'), 'date'), HIDDEN_DATES, WHOLLY_HIDDEN.date), link: pick(own(own(stored, 'hiddenAs'), 'link'), HIDDEN_LINKS, WHOLLY_HIDDEN.link) },
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
+    filesToOutside: Object.fromEntries(FILE_EXTRAS.map((what) => [what, pick(own(own(stored, 'filesToOutside'), what), FILE_EXTRA_RULES, otherwise.filesToOutside[what])])) as ContentPolicy['filesToOutside'],
     sources: sourcesIn(own(stored, 'sources')),
     whatWasDone: workIn(own(stored, 'whatWasDone')),
+    everyQuestion: workIn(own(stored, 'everyQuestion')),
+    messagesToOne: messagesIn(own(stored, 'messagesToOne')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),
@@ -271,6 +284,14 @@ function sourcesIn(value: unknown): SourcesRule | null {
   if (value === undefined || value === null) return null
   const [least, below] = [LeastSchema.safeParse(own(value, 'least')), BELOW.find((one) => one === own(value, 'below'))]
   return sourcesRuleOf({ ...(least.success && { least: least.data }), ...(below && { below }) })
+}
+function messagesIn(value: unknown): MessagesRule | null {
+  if (value === undefined || value === null) return null
+  const [most, over, except] = [own(value, 'most'), MESSAGES_OVER.find((one) => one === own(value, 'over')), own(value, 'except')]
+  return messagesRuleOf({
+    ...(typeof most === 'number' && Number.isInteger(most) && most >= 1 && most <= MESSAGES_LIMITS.most && { most }), ...(over && { over }),
+    ...(Array.isArray(except) && { except: except.filter((entry): entry is string => typeof entry === 'string' && kindOfException(entry) !== null) }),
+  })
 }
 function workIn(value: unknown): WorkRule | null {
   if (value === undefined || value === null) return null

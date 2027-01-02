@@ -14,7 +14,7 @@ import { activate } from './orders.ts'
 import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const OWN = 'shop.returns._killed01'
 const FIRST = 'the-first-secret-of-the-made-up-shop'

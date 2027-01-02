@@ -59,7 +59,8 @@ const inWords = async (page: Page): Promise<string> => {
     before = now
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
-  return `${new URL(page.url()).pathname}\n${before.length > PAGE_CHARS ? `${before.slice(0, PAGE_CHARS)}\n(the page goes on)` : before}`
+  const { pathname, search } = new URL(page.url())
+  return `${pathname}${search}\n${before.length > PAGE_CHARS ? `${before.slice(0, PAGE_CHARS)}\n(the page goes on)` : before}`
 }
 
 async function found(page: Page, { role, name, nth }: Said) {

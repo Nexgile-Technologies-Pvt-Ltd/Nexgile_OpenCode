@@ -1,14 +1,18 @@
 /** Runs of an agent that calculates, with the real gateway, the real check of amounts, and programs that run as processes of this machine. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { ProcessBoxes } from '../../box/testing/index.ts'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
+import { type CameAlong, type Json, type JsonObject, KINDS_FOR_WORK, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
-import { attemptEvents, Gateway, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
+import { attemptEvents, DaysThatMove, type ConfirmedParts, Gateway, LettersForColleagues, LettersOfOthers, PromisedByUs, PromisesConfirmed, Recipients, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, TheirLanguage, UnfinishedTexts, ValuesOfPapers, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
+import { NightRests, NO_NIGHT_REST, type NightRest } from '../../night-rest/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
+import { LetterDangers } from '../../danger/index.ts'
 import { KEYS, type Outside, RunsWorld } from '../../runs/__tests__/world.ts'
 import type { FileRow } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -28,14 +32,24 @@ export class CalculatingWorld {
   paper: CameAlong = { name: 'bills.csv', mediaType: 'text/csv', bytes: new Uint8Array() }
   /** What an order says in its note, and where its delivery was moved. */
   note = ''
+  /** What the system says beside the note of an order, such as when it was written. */
+  besideNote: JsonObject = {}
   readonly moved: JsonObject[] = []
+  /** What the mailbox answers to a read, what went out of it, and the addresses in the settings of its connection. */
+  inbox: Json = []
+  readonly mails: JsonObject[] = []
+  ours: string[] = []
   /** The customers that a search finds, what a ticket says, and whose address was changed. */
   customers: JsonObject[] = []
   ticket: JsonObject = {}
   readonly changed: JsonObject[] = []
   /** How people write to this area. */
   written: WrittenInArea = {}
+  /** When its agents may make a telephone ring. It is in Berlin. */
+  night: NightRest = NO_NIGHT_REST
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
+  /** Whether letters are read for what says that somebody was hurt. */
+  readsDangers = false
 
   private constructor(readonly w: RunsWorld) {
     this.unchecked = { ...w.outside }
@@ -62,25 +76,38 @@ export class CalculatingWorld {
     this.refunds.length = 0
     this.papers.length = 0
     this.note = ''
+    this.besideNote = {}
     this.moved.length = 0
+    this.inbox = []
+    this.mails.length = 0
+    this.ours = []
     this.customers = []
     this.ticket = {}
     this.changed.length = 0
     this.written = {}
+    this.night = NO_NIGHT_REST
+    this.readsDangers = false
     this.connect()
   }
 
+  /** With what it looks whether a promise is one of ours. */
+  confirms: ConfirmedParts | null = null
   /** The gateway of one program. */
   private connect(): void {
     const { store } = this.w.t
     const { clock, record, approvals, packageSource: packages } = this.w
     const { content, stops, files } = this.w.services
     const observations = new StoredObservations({ store, keys: KEYS })
+    const dangers = new LetterDangers({ store, clock, keys: KEYS, isOn: () => this.readsDangers })
+    this.w.services.dangers = dangers
     const saidAmounts = new SaidAmounts({ store, keys: KEYS, observations, files: files! })
+    this.confirms = { store, keys: KEYS, approvals, said: saidAmounts }
+    const confirmed = (this.w.outside.confirmed = new PromisesConfirmed(this.confirms))
     this.w.outside.gateway = new Gateway({
-      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
+      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
+      nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients: new Recipients({ store, said: saidAmounts }), theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
@@ -121,12 +148,31 @@ export class CalculatingWorld {
     return await this.w.sql`select id, name, type, size::int as size, given_as as "givenAs", given_by as "givenBy", step, request_key as "requestKey", newer, state from files where run_id = ${runId} order by added_at, name`
   }
 
+  private done(output: Json): ToolOutcome {
+    return { kind: 'done', output, at: this.w.clock.now().toISOString(), version: null, more: false, notes: [] }
+  }
+
+  /** A connection to Gmail, by its description in the catalogue. */
+  private mail(): ToolConnector {
+    const of = ({ action }: JsonObject) => APPS['google-workspace']!.actions[action as string]!
+    return {
+      kind: 'app',
+      read: async () => this.done(this.inbox),
+      write: async ({ operation, input }) => {
+        this.mails.push({ action: operation.action!, ...input })
+        return this.done({ mail: `M-${this.mails.length}` })
+      },
+      asksFirst: ({ operation, input }) => asksFirstOf(of(operation), input),
+      seeEachOther: ({ operation, input }) => ({ addresses: seeEachOther(of(operation), input), ours: this.ours }),
+    }
+  }
+
   private shop(): ToolConnector {
-    const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: this.w.clock.now().toISOString(), version: null, more: false, notes: [] })
+    const done = (output: Json): ToolOutcome => this.done(output)
     return {
       kind: 'http',
       opens: ({ operation, input }) => (operation.path === '/papers' ? [String(input.paper)] : []),
-      read: async ({ operation, input }) => (operation.path === '/customers' ? done({ customers: this.customers.slice(0, Number(input.limit ?? 100)) }) : operation.path === '/tickets' ? done(this.ticket) : operation.path === '/orders' ? done({ note: this.note }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
+      read: async ({ operation, input }) => (operation.path === '/customers' ? done({ customers: this.customers.slice(0, Number(input.limit ?? 100)) }) : operation.path === '/tickets' ? done(this.ticket) : operation.path === '/orders' ? done({ note: this.note, ...this.besideNote }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
       write: async ({ operation, input, files }) => {
         if (operation.path === '/papers') {
           for (const file of files?.values() ?? []) this.papers.push({ name: file.name, type: file.mediaType, begin: Buffer.concat(await Array.fromAsync(file.read())).toString('latin1', 0, 4) })

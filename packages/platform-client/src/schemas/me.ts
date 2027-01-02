@@ -10,6 +10,9 @@ import { Org } from './orgs.ts'
 import { GivenRights } from './own-roles.ts'
 import { OrgRoleSchema } from './roles.ts'
 
+/** So many of the URL names that an organisation had before are told. */
+export const FORMER_SLUGS_MAX = 20
+
 export const MembershipItem = z.strictObject({
   orgId: Id,
   slug: Slug,
@@ -25,6 +28,8 @@ export const MembershipItem = z.strictObject({
   auditor: z.literal(true).optional(),
   /** The rights that own roles of the organisation give the person on top of their role (CTL-3), by themselves or through a group. Absent: none. */
   rights: GivenRights.optional(),
+  /** The URL names that the organisation had before, the last one first: a link with one of them leads to the same page. Absent: none. */
+  formerSlugs: z.array(Slug).max(FORMER_SLUGS_MAX).optional(),
 })
 
 /** What a person mostly does. It decides what their home page shows first, and gives no rights. */

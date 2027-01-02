@@ -18,6 +18,8 @@ The list is the page **Who has said no to agents** in the Console (`areas/<area>
 
 Somebody can have said no to more than one of these. Then the strictest holds.
 
+**Somebody who only gets too much** has not said no: [how many messages one person gets](messages-to-one.md) is a rule of its own.
+
 **Which one for somebody who wants no advertising but still gets invoices?** "No program decides about them alone": a person sees each letter before it goes out. "No agent writes to them" would refuse the invoice too.
 
 ## Write it down
@@ -79,7 +81,7 @@ It does not hold for
 ## What is kept
 
 The addresses and numbers are kept encrypted until somebody ends the entry. Beside them stand prints, made with a key of `encryptionKeys`, by which they are found again. No page and no route gives an address back: **the list tells by what kind of thing
-somebody is known, and whoever has an address sees whether it stands there.** [Changing the key](change-secrets.md) encrypts them anew and makes new prints.
+somebody is known, and whoever has an address sees whether it stands there.** [Changing the key](change-secrets.md) encrypts them anew and makes new prints. Until the entry is ended, the object store has them too, encrypted, so that nobody's no gets lost when the database [comes back from a backup](restore.md#what-else-is-older-now).
 
 When you [delete what you know about somebody](requests-of-people.md), the entry stays, or the next agent would write to them again. Say that in your answer, or end the entry.
 

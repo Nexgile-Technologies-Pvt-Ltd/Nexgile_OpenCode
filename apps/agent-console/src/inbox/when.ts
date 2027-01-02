@@ -1,6 +1,7 @@
 /** When a yes counts: at once, or at a time that the person names. Then nothing leaves before it, and it can still be stopped (docs/agents/approvals.md, "A yes for later"). */
 import type { TextKey } from '../i18n/index.ts'
 import { dayOf, momentOfWall } from '../ui/time.ts'
+import { standing } from './standing.ts'
 import type { Approval } from './words.ts'
 
 /** `wall`: what stands in the field for a day with its time. It stays when the person looks at another choice in between. */
@@ -33,4 +34,4 @@ export function readWhen({ how, wall }: When, view: Pick<Approval, 'latest'>, no
 
 /** Whether what the person said last is there: a yes with this time, or a no. */
 export const isSaid = (view: Pick<Approval, 'decisions'>, said: { answer: 'yes' | 'no'; goesAt: string | null }): boolean =>
-  view.decisions.some(({ isMine, answer, goesAt }) => isMine && answer === said.answer && (answer === 'no' || Date.parse(goesAt ?? '') === Date.parse(said.goesAt ?? '') || (goesAt ?? null) === said.goesAt))
+  standing(view.decisions).some(({ isMine, answer, goesAt }) => isMine && answer === said.answer && (answer === 'no' || Date.parse(goesAt ?? '') === Date.parse(said.goesAt ?? '') || (goesAt ?? null) === said.goesAt))

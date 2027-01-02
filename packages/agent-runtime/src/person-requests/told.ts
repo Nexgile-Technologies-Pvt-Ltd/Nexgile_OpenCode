@@ -1,0 +1,10 @@
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
+
+const WANTS: Readonly<Record<OwnDataAsk, string>> = {
+  delete: 'they want their data deleted', copy: 'they want a copy of their data', know: 'they ask which data about them is here', correct: 'they want wrong data about them corrected', limit: 'they do not want their data to be used any more',
+  no_sale: 'they do not want their data to be sold or passed on', no_automation: 'they do not want a program alone to decide about them', explain: 'they want a decision of a program explained', no_ads: 'they want no advertising any more',
+}
+/** What an agent hears about it, with the letter or before its work. In no word of the letter. */
+export const toldToAgent = (asked: readonly OwnDataAsk[]): string =>
+  `Somebody whose words you work on also speaks of their own data: ${[...new Set(asked)].map((one) => WANTS[one]).join(', and ')}. People of this company know of it now and answer it. ` +
+  'When you answer this person, say in one sentence that this has come and that somebody takes care of it. Do not say that it is done, unless an answer of a tool says so, and name no day for it. Everything else that they have written is your work as before.'

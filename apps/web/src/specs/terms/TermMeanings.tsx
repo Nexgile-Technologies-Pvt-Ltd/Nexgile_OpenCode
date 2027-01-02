@@ -123,7 +123,7 @@ function MeaningsOfWord({ word, listed, org, project, editable, busy, onUse }: {
           <div key={meaning.meaning} className={`flex min-w-0 flex-col items-start gap-1.5 rounded-lg p-3 ${used ? 'bg-accent-tint' : 'bg-sunken'}`} data-term-meaning={used ? 'list' : 'document'}>
             {used && <p className="text-label-sm font-medium text-accent">{t(agreed ? 'specs.terms.meanings.onList' : 'specs.terms.meanings.proposedOnList')}</p>}
             <p className="text-label-sm wrap-anywhere" dir="auto">{meaning.meaning}</p>
-            <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm" aria-label={t('specs.terms.meanings.saidIn')}>
+            <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm" aria-label={t('specs.terms.meanings.saidIn')}>
               {meaning.documents.map((document) => {
                 const href = documentPath(document, place)
                 const name = document.specTitle ? `${document.specTitle} › ${document.title}` : document.title

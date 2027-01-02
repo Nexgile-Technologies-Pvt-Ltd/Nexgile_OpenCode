@@ -30,7 +30,6 @@ import { matchShellRoute } from './shell/router'
 import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startAreaCode } from './shell/routes'
-import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installFieldHistory } from '@nexgile/ui/field-history'
 import { installFocusClear } from '@nexgile/ui/focus-clear'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
@@ -50,6 +49,7 @@ import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
+import { installStrayLetters } from './stray-letters-first'
 import { installTypingPlace } from './typing-place'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
@@ -89,7 +89,7 @@ const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
-// Behind the first page: nobody pastes before it
+// Behind the first page: nobody pastes before it, and no press has an answer yet
 const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
 if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPages }) => hearBrokenPages(), () => {})
 // Behind it too: what the browser kept of an organisation that the person does not belong to any longer goes
@@ -107,11 +107,11 @@ const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTypingPlace = installTypingPlace()
+const cleanupStrayLetters = installStrayLetters()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFieldHistory = installFieldHistory()
 const cleanupFocusClear = installFocusClear()
-const cleanupAnswerInSight = installAnswerInSight()
 const cleanupRefusedField = installRefusedField()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
@@ -135,11 +135,11 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupOpensLater)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
+if (import.meta.hot) import.meta.hot.dispose(cleanupStrayLetters)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFieldHistory)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)
-if (import.meta.hot) import.meta.hot.dispose(cleanupAnswerInSight)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRefusedField)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)

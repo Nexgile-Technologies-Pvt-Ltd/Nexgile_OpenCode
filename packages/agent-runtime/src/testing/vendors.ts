@@ -21,7 +21,8 @@ export type VendorPlan =
    */
   | { kind: 'said'; text: string[]; calls: SaidCall[]; ended: 'stop' | 'length' | 'tools'; usage?: Partial<MadeUpUsage> | null; version?: string; change?: (value: object, at: number) => object; spoil?: (pieces: Array<string | Uint8Array>) => Array<string | Uint8Array> }
   /** An error with a status, in the shape of the vendor, or with the text as it is. */
-  | { kind: 'error'; status: number; code?: string; message?: string; headers?: Record<string, string>; body?: string }
+  /** `after`: it goes out when this has happened, such as when other questions are here too. */
+  | { kind: 'error'; status: number; code?: string; message?: string; headers?: Record<string, string>; body?: string; after?: Promise<unknown> }
   /** Writes half an answer and closes the connection. */
   | { kind: 'broken' }
   /** Says in the stream that it cannot go on. */
@@ -244,6 +245,7 @@ async function write(shape: VendorShape, plan: Exclude<VendorPlan, { kind: 'endl
   }
   if (plan.kind === 'error') {
     const body = plan.body ?? errorBody(shape, plan)
+    await plan.after
     response.writeHead(plan.status, {
       'content-type': body.startsWith('{') ? 'application/json' : 'text/html',
       ...(shape === 'bedrock' && plan.code && { 'x-amzn-errortype': plan.code }),

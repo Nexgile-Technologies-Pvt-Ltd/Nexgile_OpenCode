@@ -2,7 +2,7 @@
  * What a model costs in each region of Amazon Bedrock, from the price list that AWS gives to programs (no account needed):
  * https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html
  *
- *   bun scripts/bedrock-prices.ts        writes packages/agent-runtime/src/models/bedrock-regions.ts again
+ *   bun scripts/bedrock-prices.ts        writes `bedrock-regions.ts` again, for the Runtime and, with the same lines, for the workspaces (`packages/shared/src/config`)
  *
  * The list of Pi has one price for a model, that of the regions in the US, and one for a profile such as `eu.`, that of Ireland. Run this whenever a newer Pi
  * is taken. Claude, and the models of OpenAI, stand in another list of AWS. They cost the same in every region, so they are not asked here.
@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 
 const LISTS = 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current'
-const FILE = join(import.meta.dirname, '../packages/agent-runtime/src/models/bedrock-regions.ts')
+const FILES = ['packages/agent-runtime/src/models/bedrock-regions.ts', 'packages/shared/src/config/bedrock-regions.ts'].map((file) => join(import.meta.dirname, '..', file))
 
 interface PriceList {
   products: Record<string, { attributes: { usagetype?: string } }>
@@ -78,7 +78,7 @@ for (const region of Object.keys(regions).toSorted()) {
   if (others.length > 0) rows.push(`  '${region}': '${others.join(', ')}',`)
 }
 
-writeFileSync(FILE, `/**
+const text = `/**
  * Made by \`bun scripts/bedrock-prices.ts\` from the price list of AWS. Do not change it by hand.
  *
  * Where a model costs something else in a region of Amazon Bedrock than the list of Pi says: its name, and the US dollars for a million tokens of input, of
@@ -88,5 +88,6 @@ export const BEDROCK_REGIONS_DAY = '${new Date().toISOString().slice(0, 10)}'
 export const BEDROCK_REGIONS: Readonly<Record<string, string>> = {
 ${rows.join('\n')}
 }
-`)
+`
+for (const file of FILES) writeFileSync(file, text)
 console.log(`${rows.length} regions. No price of a region was found for: ${models.filter(({ id }) => !found.has(id)).map(({ id }) => id).join(', ') || 'none'}`)

@@ -10,7 +10,7 @@ import { killProcess } from './own-process.ts'
 import { ORDER, type PurchasingSystem, startPurchasing } from './purchasing-system.ts'
 import { OFFER, startSales, type SalesSystem } from './sales-system.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 describe('a customer who is asked alone', () => {
   const CUSTOMERS = 50

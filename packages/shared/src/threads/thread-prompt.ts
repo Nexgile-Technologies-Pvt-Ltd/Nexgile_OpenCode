@@ -66,6 +66,8 @@ export interface ThreadFirstMessageInput {
  * as it goes on: a summary takes the place of its first message, and so of the item's criteria and the spec's documents.
  */
 export const THREAD_TASK_FILE_MIN = 4_000
+/** Its name, in the folder of the chat's long texts. */
+export const THREAD_TASK_FILE = 'task.md'
 
 /** THR-10: another thread as a thread's first message names it. */
 export interface ThreadWaitPeer {
@@ -131,6 +133,16 @@ export const THREAD_COMMENTARY_RULES = [
 ].join('\n')
 
 /**
+ * People write in their own language, and a repository is everybody's. With a real model a German and a Japanese wish in one repository with
+ * English commits became a pull request with a German title and one with a Japanese one. Model-facing.
+ */
+export const THREAD_ANSWER_LANGUAGE_RULE =
+  'What the person reads from you is in the language of their message, or of your task where you have no message of theirs: what you write as you work, your to-do list, your report and its question.'
+/** For a thread that changes files. */
+export const THREAD_LANGUAGE_RULE =
+  `${THREAD_ANSWER_LANGUAGE_RULE} What stays in the repository is read by everybody who works there: write commit messages, the title and body of a pull request, and comments at the Git host in the language of its last commits (\`git log -10 --format=%s\`), also when your task is in another one. Comments and names in the code are in the language of the code around them. What the person or the project instructions say about it comes first.`
+
+/**
  * A file that a tool wrote and somebody changed afterwards (client code of a contract, made to fit the code that reads
  * it): written again from its source alone it loses those changes, and what reads it stops working, although the diff
  * looks like the tool's own. For a thread that changes files. Model-facing.
@@ -190,12 +202,19 @@ export const DONE_WHEN_SEEN_RULE =
   'A line about what code does is met only when you saw it hold: you ran the code, or a test of it ran and passed, after your last change. Reading the code, or writing a test that did not run, does not show it, also when the person told you not to run anything here: leave such a line not met, and say in its `how` what was not run and why. That is no failure: when the work itself is done, report "finished" with these lines open, so the person knows what is left to run. A line about a text or a file is met once you read it as it is now, and a line about what your answer has to say is met once this report says it: in a run that only reads the code no line needs a command.'
 
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
+const DONE_WHEN_HEADING = '## Done when\nYour work is done when each of these holds. Check each one yourself and say how in your report.'
+
+/** Whether a thread's first message names these lines and no others: a person may have changed them since. */
+export function namesDoneWhenLines(firstMessage: string, lines: readonly string[]): boolean {
+  if (lines.length === 0) return !firstMessage.includes(DONE_WHEN_HEADING)
+  return firstMessage.includes(`${[DONE_WHEN_HEADING, ...lines.map(line => `- ${line}`), DONE_WHEN_SEEN_RULE].join('\n')}\n`)
+}
+
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
     ...(doneWhen.length > 0
       ? [
-          '## Done when',
-          'Your work is done when each of these holds. Check each one yourself and say how in your report.',
+          DONE_WHEN_HEADING,
           ...doneWhen.map(line => `- ${line}`),
           DONE_WHEN_SEEN_RULE,
           'The person follows these lines live as your checklist. Call `done_when_progress` with `working_on: 1` before your first change, then each time you start on a line (`working_on`, its number) and as soon as you have checked that one holds (`met`, all met so far), one line at a time: never leave them all to the end. It does not end your turn.',
@@ -263,6 +282,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
   sections.push('', threadWaitsSection(input))
   if (!chat) sections.push('', THREAD_RUNTIME_RULES)
   sections.push('', THREAD_PERSON_MESSAGES_RULES)
+  sections.push('', `## In which language\n${!chat && input.folder ? THREAD_LANGUAGE_RULE : THREAD_ANSWER_LANGUAGE_RULE}`)
   sections.push('', threadReportRules(input.doneWhen ?? [], input.verify ?? false))
   const reminder = landing ? threadLandingReminder(landing) : undefined
   if (reminder) sections.push('', reminder)

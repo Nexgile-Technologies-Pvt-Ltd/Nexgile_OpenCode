@@ -77,9 +77,10 @@ this" for what you can no longer do. The address of a page your role cannot see 
 
 ## General
 
-- **Name** (1 to 80 characters) and **URL name**, the `<organisation>` part of every address. Links with the old URL
-  name stop working when you change it, and the old URL name stays reserved for 30 days. The page moves to the new
-  address when you save.
+- **Name** (1 to 80 characters) and **URL name**, the `<organisation>` part of every address. The page moves to the new
+  address when you save. Links with the old URL name, in emails, pull requests and chats, lead to the same page under the new name
+  for a year, for members and guests, and so does the tile of your company's own portal that starts its sign-in. For 30 days nobody
+  else may take the old name; once another organisation has taken it, the old links end.
 - **Time zone** (owners and admins change it, everyone reads it): when a day begins for the rules in Knowledge that hold from or
   until a day ([knowledge.md](../specs/knowledge.md#when-a-rule-holds)). Without one, a day begins at midnight UTC. The panel offers
   the time zone of your browser.

@@ -338,7 +338,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
 function OfDraft({ slug, draft, isGroup, onAll }: { slug: string; draft: string; isGroup: boolean; onAll(): void }) {
   const t = useMapText()
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-accent-tint px-3 py-2 text-label-sm sm:px-4" data-of-draft={draft}>
+    <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-accent-tint px-3 py-2 text-label-sm sm:px-4" data-of-draft={draft}>
       <span className="min-w-0 flex-1">{t(isGroup ? 'companyMap.agent.only.group' : 'companyMap.agent.only.draft')}</span>
       <ShellLink href={mapPath(slug, `drafts/run/${draft}`)} className={LINK}>{t('companyMap.agent.toDraft')}</ShellLink>
       <button type="button" onClick={onAll} className={`${LINK} rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent`} data-of-all="">{t('companyMap.agent.only.all')}</button>

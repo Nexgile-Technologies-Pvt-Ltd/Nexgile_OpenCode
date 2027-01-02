@@ -10,6 +10,7 @@ import { versionsIn } from './kept-days.ts'
 import { TELLING } from './limits.ts'
 import { GENERAL_WORDS, Names, columnPrefix, meaningsOf, meaningsOfColumn, sameName, sameWord, wordsOf, type NameStrength } from './names.ts'
 import { isLogin, looksPersonal } from './personal.ts'
+import type { TreeShape } from './trees.ts'
 
 /**
  * Why a guess was made: the names, a comment, or the values alone.
@@ -38,6 +39,8 @@ export interface TableLink {
   when?: { column: string; equals: string }
   matches?: Matches
   reason?: Reason
+  /** Each row lies in the one that it points to, and what was counted for it (`trees.ts`). */
+  inside?: TreeShape
 }
 
 export interface LinkGuess extends LinkQuestion {

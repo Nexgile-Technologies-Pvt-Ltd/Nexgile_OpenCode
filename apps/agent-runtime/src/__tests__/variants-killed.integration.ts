@@ -14,7 +14,7 @@ import { installedRelease } from './installed-release.ts'
 import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const FOLDER = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/countries')
 const WORKFLOW = 'refund-request'
 

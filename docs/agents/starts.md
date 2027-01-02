@@ -61,6 +61,10 @@ Whoever has only such a role
 
 For operators and builders nothing changes: they use every start of the kind `manual`. An approver, an auditor or an administrator who has the role too sees all runs of the area as before, and what they start works in their name. An access key belongs to a program and starts what has a start of the kind `api`, whatever stands in `open_to`. When a new release names the role no more, the start ends for its people at once, and the runs that they have started stay theirs to read.
 
+### For each line of a table
+
+Where the area has the part `start_lists`, the page of a start has the button **For each line of a table**. A person gives an Excel file, a CSV or copied cells, says which column fills which field, and sees what would begin and what does not fit. Then a run begins for each line, one after the other, as if they had pressed **Start** for each of them ([start-lists.md](start-lists.md)).
+
 ## A person or a program over the API
 
 ```sh
@@ -83,7 +87,7 @@ It needs the role `operator` or `builder` in the area, or for a person [one that
 | `tryAgain` | When the run fails, [it is tried again as a whole](tries.md): `{ "times": 3, "pause": "30m", "longer": true }`. Needs the part [`schedules`](schedules.md) |
 | `trial` | Only in [development](dev.md), for an operator or a builder: a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
-The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
+The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. When the case had it and this input says something else, such as another amount, it is kept with that run for a person to read, and the answer has `cameAs`: so many things have come for the case ([a second letter about the same case](came-again.md)). Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
 
 **`Idempotency-Key`** is a name that the caller gives to a request, up to 255 characters. Send the request again with the same name when no answer came: it gives the same run for 30 days, whatever the key of the case is. This also holds after a new release that wants another input or no longer has this start, and after the release was retired or revoked. The same name with another input is refused. Two access keys can use the same names. When the area would hide something in the name, such as an account, only a digest of it is kept ([content checks](content-checks.md#signs)). It works as before.
 
@@ -146,7 +150,7 @@ triggers:
 
 The other system sends a JSON object to `POST /api/v1/events/<area>.<package>.<workflow>.<start>`, here `/api/v1/events/finance.refunds.refund.order-returned`. What the workflow names in `input` is taken from it. All other fields are left out, and nobody keeps them.
 
-The answer is 202 with `{ "runId", "isNew" }`, and then the run is written down. The same event again gives the same run, for 30 days by its id, also when there is another release by then, and for `case.keep` by the key of its case. A sender that gets no answer, or another one than 2xx, sends the event again later.
+The answer is 202 with `{ "runId", "isNew" }`, and then the run is written down. The same event again gives the same run, for 30 days by its id, also when there is another release by then, and for `case.keep` by the key of its case. Another event about the same case gives that run too, and when it says something else, the answer has [`cameAs`](came-again.md). A sender that gets no answer, or another one than 2xx, sends the event again later.
 
 ### With a signature
 

@@ -1,7 +1,7 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
-import { StopButton } from '../../agents/pages/StopButton.tsx'
+import type { StopButtonProps } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
@@ -19,7 +19,6 @@ import { visible } from '../../ui/outside.ts'
 import { Failed, KnownPart, Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { toldSentence } from '../budget.ts'
 import { lengthIn } from '../lengths.ts'
 import { endedInTheMiddle, OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
@@ -37,6 +36,7 @@ import type { StepLine } from '../steps.ts'
 import { lineAbout, storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { RechecksOfRunProps } from '../../rechecks/RechecksOfRun.tsx'
+import type { ListsOfRunProps } from '../../start-lists/ListsOfRun.tsx'
 import { nameIn } from '../types.ts'
 import { eachOnce } from '../used.ts'
 import { beganAfterWait } from '../waited.ts'
@@ -49,8 +49,12 @@ import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { LeftBehindProps } from './LeftBehind.tsx'
+import type { LetOutProps } from './LetOut.tsx'
+import type { CameLaterProps } from '../../came/pages/CameLater.tsx'
+import { CAME_LATER } from '../../came/opens.ts'
 import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
+import type { HeldByBudgetProps } from './HeldByBudget.tsx'
 import type { ProofProps } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import type { RunTagsProps } from './RunTags.tsx'
@@ -66,7 +70,7 @@ import type { TriesOfRunProps } from '../../tries/pages/TriesOfRun.tsx'
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['workbench', 'runs.depth.workbench'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'files', 'inbox.files', 'inside', 'made', 'paper', 'written')).FilesView }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'files', 'files.lock', 'inbox.files', 'inside', 'made', 'paper', 'written')).FilesView }
 /** Not everybody goes down to these three, and the picture needs none of them. */
 const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(import('./StepsView.tsx'), 'runs.asker', 'runs.depth', 'runs.fact', 'runs.problem', 'runs.steps')).StepsView }
 /** Only in a run that has asked several sources with one question. */
@@ -83,9 +87,16 @@ const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(imp
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'files', 'inbox.files', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.event', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
+/** Only while a run is open, and only for who may stop it. It comes right after the page, and not when somebody presses. */
+const STOP = { path: 'runs/stop', load: async () => (await withLateTexts(import('../../agents/pages/StopButton.tsx'), 'agents.stop', 'agents.stop.covers')).StopButton }
+/** Only while something waits for the morning. */
+const LET_OUT = { path: 'runs/let-out', load: async () => (await withLateTexts(import('./LetOut.tsx'), 'runs.letOut')).LetOut }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
+/** Only while a run waits for a budget. */
+const HELD = { path: 'runs/held-by-budget', load: async () => (await withLateTexts(import('./HeldByBudget.tsx'), 'runs.budget', 'runs.head')).HeldByBudget }
 /** Only where somebody has looked at it again, or is about to. */
+const LISTS = { path: 'runs/start-lists', load: async () => (await withLateTexts(import('../../start-lists/ListsOfRun.tsx'), 'lists')).ListsOfRun }
 const RECHECKS = { path: 'runs/rechecks/of-run', load: async () => (await withLateTexts(import('../../rechecks/RechecksOfRun.tsx'), 'rechecks')).RechecksOfRun }
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
 const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
@@ -165,7 +176,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
     />
   )
   const computers = run !== undefined && isHere({ feature: 'computers' }, area) && hasComputer(run.names.steps, followed.events)
-  const stop = isOpen && maySetStops(area.roles) && <StopButton area={area} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />
+  const stop = isOpen && maySetStops(area.roles) && <OpenPage<StopButtonProps> page={STOP} area={area} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} isQuiet />
   const workbenches = run !== undefined && isHere({ feature: 'workbench' }, area) && hasWorkbench(run.names.steps, followed.events)
   // there it stands beside what the agent does
   const isAtWork = (depth === 'computer' && computers) || (depth === 'workbench' && workbenches)
@@ -197,9 +208,14 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
+          {!isPrint && !isPicture && maySee({ needs: 'runs.let_out' }, area.roles) && run.waitsFor.map(({ id: step, key }) => key === 'not_at_this_hour' && (
+            <OpenPage<LetOutProps> key={step} page={LET_OUT} area={area.id} run={run.id} step={step} at={known.at} lastEventAt={run.lastEventAt} refresh={changed} onDone={changed} isQuiet />
+          ))}
           {(depth === '' || isPrint) && endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
+          {(depth === '' || isPrint) && run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
+          {!isPrint && !isPicture && isHere({ feature: 'start_lists' }, area) && <OpenPage<ListsOfRunProps> page={LISTS} area={area.id} run={run.id} isQuiet />}
           {!isPrint && !isPicture && run.endedAt !== null && seesAllRuns(area.roles) && isHere({ feature: 'runs' }, area) && <OpenPage<RechecksOfRunProps> page={RECHECKS} area={area.id} run={run.id} moment={times.moment} isQuiet />}
           {!isPrint && !isPicture && run.facts?.tags && maySee({ needs: 'runs.tag' }, area.roles) && <OpenPage<RunTagsProps> page={TAGS} area={area} known={known} />}
           {isPrint && <NoRealWork />}
@@ -232,7 +248,8 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
   const [isChecked, setChecked] = useState(false)
   // a run that goes on is there with what it has until now, and one without an answer says so
   const [isBehindKnown, setBehindKnown] = useState(false)
-  const isThere = known.error !== null || (run !== undefined && (isBehindKnown || !endedInTheMiddle(run)) && (followed.isComplete || followed.error !== null || run.recordDeleted))
+  const [isCameKnown, setCameKnown] = useState(false)
+  const isThere = known.error !== null || (run !== undefined && (isBehindKnown || !endedInTheMiddle(run)) && (isCameKnown || run.cameAgain === null) && (followed.isComplete || followed.error !== null || run.recordDeleted))
   useEffect(() => {
     if (isThere && isChecked) onReady()
   }, [isThere, isChecked])
@@ -246,6 +263,7 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
           <>
             <Head area={area.id} me={me.id} run={run} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
             {endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint onKnown={() => setBehindKnown(true)} />}
+            {run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint onKnown={() => setCameKnown(true)} />}
             <NoRealWork />
             {followed.error ? <Failed error={followed.error} refresh={askEvents} /> : <Told area={area} me={me} run={run} ask={askEvents} at={null} followed={followed} times={times} depth="print" rest={[]} starts={0} again={null} atWork={null} />}
           </>
@@ -391,7 +409,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
       <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>
         <Waits waitsFor={run.waitsFor.filter(({ about }) => about !== 'file')} moment={times.moment} />
         {run.waitsFor.map(({ id: file, name, pages }) => pages && <OpenPage<FileIsReadProps> key={file} page={READ} name={name} pages={pages} then="run" />)}
-        {run.budget && <Notice title={t(run.budget.isCall ? 'runs.head.budget.call' : 'runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
+        {run.budget && <OpenPage<HeldByBudgetProps> page={HELD} budget={run.budget} isTheirs={run.startedBy.kind === 'person' && run.startedBy.id === me} times={times} isQuiet />}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

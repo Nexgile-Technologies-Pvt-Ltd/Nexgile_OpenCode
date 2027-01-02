@@ -6,7 +6,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { ClosedReason, WHY_KEYS } from '../ClosedForYou'
 import { showsNote } from '../RightsNote'
-import { closedOf, closedWorkspaceOf, FRESH_MS, helpsToLink, MyRights } from '../my-rights'
+import { closedOf, closedWorkspaceOf, FRESH_MS, helpsToLink, MyRights, outcomeOf } from '../my-rights'
 
 const words = en as Record<string, string>
 const AT = { provider: 'gitlab', baseUrl: 'https://gitlab.example', host: 'gitlab.example' } as const
@@ -25,6 +25,8 @@ function store(answers: Array<MyRepositoryRights | Error>) {
   }
   return { rights: new MyRights(client as never, 'o1', () => clock.now), calls, clock }
 }
+const failure = (status: number, code: string, details?: unknown, retryAfterSeconds?: number) =>
+  new PlatformApiError({ status, code, message: code, details: details as never, requestId: status === 0 ? null : 'r', retryAfterSeconds, method: 'POST', url: '/x' } as never)
 const MINE = 'repositoryRights.mine {"params":{"orgId":"o1"}}'
 const LOOK = 'repositoryRights.look {"params":{"orgId":"o1"}}'
 
@@ -72,13 +74,23 @@ describe('one reading for all pages', () => {
   })
 
   test('without an answer nothing is known, and what was known stays on the page', async () => {
-    const away = new Error('away')
+    const away = failure(0, 'network')
     const { rights } = store([away, ANSWER, away, ANSWER])
     expect(await rights.read()).toEqual({ rights: null, failed: true })
     expect(await rights.read()).toEqual({ rights: ANSWER })
-    expect(await rights.look(), 'whoever pressed Look again reads that nobody answered, not that it was asked').toEqual({ rights: null, failed: true })
+    expect(await rights.look(), 'whoever pressed Look again reads that nobody answered, not that it was asked').toEqual({ rights: null, failed: true, why: { key: 'cloud.common.offline' } })
     expect(rights.getSnapshot()).toEqual({ rights: ANSWER })
     expect(await rights.look()).toEqual({ rights: ANSWER })
+  })
+
+  test('whoever pressed Look again reads why nobody looked: only without a line is it the connection', async () => {
+    const said = async (error: Error) => outcomeOf(await store([error]).rights.look(), 'cloud.rights.stillClosed')
+    expect(await said(failure(0, 'timeout'))).toEqual({ key: 'cloud.common.offline' })
+    expect(await said(failure(429, 'rate_limited', undefined, 12))).toEqual({ key: 'web.common.rateLimited', values: { seconds: 12 } })
+    expect(await said(failure(503, 'unavailable'))).toEqual({ key: 'cloud.errors.unavailable' })
+    expect(await said(failure(403, 'feature_disabled'))).toEqual({ key: 'web.flags.disabled' })
+    expect(await said(failure(500, 'internal'))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'r' } })
+    expect(outcomeOf(await store([]).rights.look(), 'cloud.rights.stillClosed')).toEqual({ key: 'cloud.rights.stillClosed' })
   })
 })
 

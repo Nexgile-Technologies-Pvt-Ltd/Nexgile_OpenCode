@@ -35,7 +35,7 @@ export interface FeatureFlag {
 /** The key of a flag: of the place in its proposal, else of its comment. */
 export const flagKeyOf = (from: string): string => createHash('sha256').update(from).digest('hex').slice(0, 8)
 
-const NUMBER = /(?:REQ|AC|NFR)-[A-Z0-9-]*\d(?:\.\d+)*/i
+const NUMBER = /(?:REQ|AC|NFR)-[A-Z0-9-]{0,80}\d(?:\.\d+)*/i
 const LINE_CHARS = 400
 const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
 const folded = (s: string) => oneLine(s).replace(/[*_`\\]/g, '').toLowerCase()

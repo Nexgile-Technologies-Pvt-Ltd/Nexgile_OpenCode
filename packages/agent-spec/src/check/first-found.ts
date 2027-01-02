@@ -1,7 +1,7 @@
 /**
  * FIRST_OF_FOUND: an action works with the first record of what a read has found, and nothing looks at how many there are (docs/agents/checks.md). Three customers
  * can have one name, and then it is one of them by chance. Where an agent has chosen, the Runtime looks at the answer itself
- * (docs/agents/approvals.md#one-of-several). A step takes the first one without thinking, so it is said here, before the release.
+ * (docs/agents/one-of-several.md). A step takes the first one without thinking, so it is said here, before the release.
  */
 import { isNameField } from '../claims/index.ts'
 import { type Expr, parseExpression, type Reference } from '../expr/index.ts'
@@ -17,6 +17,8 @@ const IN_ORDER = /(?:^|_)(?:sort|sorting|sorted|order_?by|ranking|newest|latest)
 const DIRECTION = /^\s*(?:asc|desc|ascending|descending|newest|latest|-?\w+[ :](?:asc|desc))\s*$/i
 /** What belongs to one of them, as a rule. A name, a town and a customer number with several orders do not. */
 const OF_ONE = new Set(['email', 'mail', 'phone', 'mobile', 'iban', 'vat', 'barcode', 'ean', 'sku', 'serial', 'uuid'])
+/** Parts of a call that say what the answer has in it, and not what was asked. */
+const WANTED = new Set(['columns', 'fields', 'select', 'expand', 'include'])
 const wordsOf = (name: string): string => name.replace(/(\p{Ll})(\p{Lu})/gu, '$1_$2').toLowerCase()
 const lastWord = (name: string): string => wordsOf(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).at(-1) ?? ''
 const isOfOne = (name: string): boolean => wordsOf(name).split(/[^\p{L}\p{N}]+/u).some((word) => OF_ONE.has(word))
@@ -41,8 +43,13 @@ interface Written {
 export class FirstFound {
   /** By the file of the workflow: the expressions that count something. */
   private readonly counts = new Map<string, Expr[]>()
+  private readonly known: Known
+  private readonly add: Add
 
-  constructor(private readonly known: Known, private readonly add: Add) {}
+  constructor(known: Known, add: Add) {
+    this.known = known
+    this.add = add
+  }
 
   /** Takes each place as `checkExpressions` finds it. */
   see(place: Place & { file: string }, { checked }: PlaceCheck): void {
@@ -92,7 +99,12 @@ export class FirstFound {
 /** Goes back from an action to where its values come from. */
 class Way {
   private readonly byId: ReadonlyMap<string, PlacedStep>
-  constructor(private readonly steps: readonly PlacedStep[], private readonly known: Known) {
+  private readonly steps: readonly PlacedStep[]
+  private readonly known: Known
+
+  constructor(steps: readonly PlacedStep[], known: Known) {
+    this.steps = steps
+    this.known = known
     this.byId = new Map(steps.map((one) => [one.step.id, one]))
   }
 
@@ -158,7 +170,7 @@ class Way {
   /** A read that gives one record, was asked with a name, and takes the first that it finds. */
   private oneByName(read: ReadStep, path: ProblemPath): Chosen | null {
     const { output, call } = this.known.read(read.read) ?? {}
-    const names = [...Object.keys(read.with ?? {}), ...[...entriesOf(call)].flatMap(({ name, value }) => [name, ...(typeof value === 'string' && !value.includes('${') ? [value] : [])])]
+    const names = [...Object.keys(read.with ?? {}), ...[...entriesOf(call)].filter(({ path: at }) => !at.some((part) => WANTED.has(String(part)))).flatMap(({ name, value }) => [name, ...(typeof value === 'string' && !value.includes('${') ? [value] : [])])]
     const only = output?.type !== 'object' || this.isAboutOne(read) || !names.some(isNameField) ? null : this.onlyOne(read, path)
     return only && { ...only, read, list: null, how: 'only' }
   }
@@ -272,16 +284,18 @@ function asksForFirst(when: string): boolean {
 
 /** The lists that are counted so that two of them are something else than one. `len(…) > 0` only asks whether there is any. */
 function* countedIn(expr: Expr): Generator<Expr, void> {
-  const isLen = (one: Expr): one is Extract<Expr, { kind: 'call' }> => one.kind === 'call' && one.name === 'len'
+  const lenOf = (one: Expr): Expr | undefined => (one.kind === 'call' && one.name === 'len' ? one.args[0] : undefined)
   if (expr.kind === 'compare') {
-    const [count, than, op] = isLen(expr.left) ? [expr.left, expr.right, expr.op] : [expr.right, expr.left, { '<': '>', '<=': '>=', '>': '<', '>=': '<=' }[expr.op as string] ?? expr.op]
-    if (isLen(count) && than.kind === 'literal') {
+    const [count, than, op] = lenOf(expr.left) ? [expr.left, expr.right, expr.op] : [expr.right, expr.left, { '<': '>', '<=': '>=', '>': '<', '>=': '<=' }[expr.op as string] ?? expr.op]
+    const list = lenOf(count)
+    if (list && than.kind === 'literal') {
       const number = String(than.value)
-      if (!((number === '0' && ['>', '!=', '==', '<='].includes(op)) || (number === '1' && ['>=', '<'].includes(op)))) yield count.args[0]!
+      if (!((number === '0' && ['>', '!=', '==', '<='].includes(op)) || (number === '1' && ['>=', '<'].includes(op)))) yield list
       return
     }
   }
-  if (isLen(expr)) return yield expr.args[0]!
+  const counted = lenOf(expr)
+  if (counted) return yield counted
   switch (expr.kind) {
     case 'call': for (const arg of expr.args) yield* countedIn(arg); return
     case 'not': case 'minus': return yield* countedIn(expr.of)

@@ -26,6 +26,7 @@ import type {
 import type { LoadedSource } from '@nexgile/shared/sources'
 import type { SessionTaskInfo } from '@nexgile/session-tools-core'
 import { ConfigWatcher, getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import type { RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
 import type {
   Session,
   SessionEvent,
@@ -84,6 +85,7 @@ import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as printedAnswer from './session-manager/printed-answer'
 import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
@@ -1191,6 +1193,11 @@ export class SessionManager implements ISessionManager {
     return idleAgents.releaseIdleAgents.call(this, options)
   }
 
+  /** Ends what runs for chats that nobody came back to, on a person's computer (idle-agents.ts). */
+  restIdleAgents(options?: Parameters<typeof idleAgents.restIdleAgents>[0]): Promise<string[]> {
+    return idleAgents.restIdleAgents.call(this, options)
+  }
+
   /** What `releaseIdleAgents` could give back now, in MB. */
   idleAgentsMb(): number {
     return idleAgents.idleAgentsMb.call(this)
@@ -1801,6 +1808,10 @@ export class SessionManager implements ISessionManager {
     return chatCostLimit.setStepLimit.call(this, sessionId, steps)
   }
 
+  setAnswerReader(sessionId: string, reader: printedAnswer.AnswerReader | null): void {
+    printedAnswer.setAnswerReader.call(this, sessionId, reader)
+  }
+
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {
     return taskLimits.isAboveTaskLimit.call(this, sessionId, usd)
   }
@@ -1851,6 +1862,10 @@ export class SessionManager implements ISessionManager {
 
   unbindPrFromSession(sessionId: string, pr: { host: string; owner: string; repo: string; number: number }): BoundPr[] {
     return pullRequests.unbindPrFromSession.call(this, sessionId, pr)
+  }
+
+  renameBoundPrs(renamed: RenamedRepository): void {
+    return pullRequests.renameBoundPrs.call(this, renamed)
   }
 
   getSessionPrMonitors(sessionId: string): Record<string, PrMonitorState> {

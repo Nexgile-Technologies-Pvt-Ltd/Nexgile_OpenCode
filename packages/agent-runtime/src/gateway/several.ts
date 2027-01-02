@@ -6,8 +6,9 @@
  */
 import { canBeOneOf, oneOfSeveral, standsBesideOthers } from '@nexgile/agent-spec/claims'
 import type { Approvals, Json, JsonObject, Observations, OneOfSeveral, RunScope, SeenThrough } from '../contracts/index.ts'
-import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { listEventsOfFamily, type Store } from '../store/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import type { Store } from '../store/index.ts'
+import { heardBefore } from './heard.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import { saidByPeople, sayable } from './taken.ts'
 
@@ -67,7 +68,7 @@ export class SeveralRecords {
     const texts = [...(await this.parts.said.besidesSystems(scope)), ...(person === null ? [] : [person])]
     let all: OneOfSeveral[] = oneOfSeveral({ ...from, texts }).map((one) => ({ ...one, from: { observationId: kept[one.from.answer]!.observationId, list: one.from.list } }))
     if (all.length > 0 && !isAnswered) {
-      const said = await saidByPeople(this.parts, scope)
+      const { values: said } = await saidByPeople(this.parts, scope)
       const isSaid = (key: string): boolean => sayable(key).some((one) => said.has(one))
       // whoever has said yes to two of them means all of them, such as in a list that is worked through
       all = all.filter(({ took, others }) => !isSaid(took.key) && others.filter(({ key }) => isSaid(key)).length < 2)
@@ -78,19 +79,10 @@ export class SeveralRecords {
   }
 
   /** Whether this run, or one above it, was told of each of these names before. Who heard only that nobody has looked for others has to hear of the others too. */
-  private async isHeard({ scope, requestKey }: SeveralAsked, all: readonly OneOfSeveral[]): Promise<boolean> {
-    const { store, keys } = this.parts
-    const { areaId, runId } = scope
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
-    const heard = new Set<string>()
-    const looked = new Set<string>()
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      // the same request comes again after a restart, and hears the same again
-      if (event.type !== 'action.refused' || event.problem.code !== ONE_OF_SEVERAL || (row.runId === runId && event.requestKey === requestKey)) continue
-      for (const name of namesOfDetails(event.problem.details, 'names')) heard.add(name)
-      for (const name of namesOfDetails(event.problem.details, 'first')) looked.add(name)
-    }
+  private async isHeard(asked: SeveralAsked, all: readonly OneOfSeveral[]): Promise<boolean> {
+    const before = await heardBefore(this.parts, asked, ONE_OF_SEVERAL)
+    const heard = new Set(before.flatMap((details) => namesOfDetails(details, 'names')))
+    const looked = new Set(before.flatMap((details) => namesOfDetails(details, 'first')))
     return namesIn(all.filter(({ isCut }) => !isCut)).every((name) => heard.has(name)) && namesIn(all.filter(({ isCut }) => isCut)).every((name) => heard.has(name) || looked.has(name))
   }
 }

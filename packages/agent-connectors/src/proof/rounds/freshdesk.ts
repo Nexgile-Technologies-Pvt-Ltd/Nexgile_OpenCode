@@ -1,5 +1,5 @@
 import type { Round } from '../round.ts'
-import { always, has, neededFields } from './help.ts'
+import { always, customersFiles, has, neededFields } from './help.ts'
 
 export const freshdesk: Round = {
   back: {
@@ -38,6 +38,8 @@ export const freshdesk: Round = {
     await read('read-conversation', { ticket }, { has: has('message', message) })
     await read('find-tickets-of-customer', { mail: mail('customer') }, { has: has('ticket', ticket) })
     await read('find-tickets', { priority: 'high' }, { limit: 100 })
+    await read('read-files', { ticket }, { has: { files: (all: any[]) => all.length === 0 } })
+    await part(async () => customersFiles(here, 'ticket', (await read('find-tickets', { madeSince: here.day(-60) }, { limit: 15 })).map((one: any) => one.ticket)))
     await start('ticket-made', {}, { ticket }, { within: '4m' })
     await start('ticket-changed', {}, { ticket }, { within: '4m' })
     await change('delete-ticket', { ticket })

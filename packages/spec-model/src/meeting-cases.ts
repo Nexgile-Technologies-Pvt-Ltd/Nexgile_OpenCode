@@ -34,6 +34,7 @@ import {
   type MeetingPointKind,
 } from './meeting-points.ts';
 import { quoteIndex } from './quote-find.ts';
+import { withoutEnd } from './text-ends.ts';
 import type { ProjectCase } from './requirement-cases.ts';
 
 export const MEETING_CASES_LANGUAGE = 'meeting-cases';
@@ -292,7 +293,7 @@ export function parseMeetingCases(reply: string, input: Pick<MeetingCasesInput, 
 
 /** The criterion of an answer in a person's own words. Without a sentence to put it into, their words are the criterion. */
 export function criterionOfAnswer(own: string | null, words: string): string {
-  const answer = oneLine(words).replace(/[.!]+$/, '');
+  const answer = withoutEnd(oneLine(words), '.!');
   return own === null ? answer : own.replace(MEETING_ANSWER, () => answer);
 }
 

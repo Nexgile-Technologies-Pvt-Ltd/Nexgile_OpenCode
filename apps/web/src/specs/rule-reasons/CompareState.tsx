@@ -7,6 +7,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { JobTrouble } from '../agent/JobTrouble'
 import { useWithoutPrice } from '../agent/without-price'
 import { EmptyWays, type OtherWays } from '../components/EmptyWays'
+import { useWhoCan } from '../components/only-read'
 import type { PieceAction } from '../components/piece-actions'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { featuresPath, knowledgePath, projectSettingsPath } from '../paths'
@@ -26,6 +27,7 @@ interface Props {
 /** Nothing was compared yet: what it is for, and the first way to it. */
 function Never({ reasons, orgSlug, projectKey, onStart }: Props) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const hasRules = reasons.rules.all > 0
   const mayCompare = reasons.allowed.includes('compare')
   const main: PieceAction | null = !hasRules
@@ -43,7 +45,7 @@ function Never({ reasons, orgSlug, projectKey, onStart }: Props) {
         icon={MessageSquareQuote}
         heading={t('specs.ruleReasons.never.title')}
         sentence={t(hasRules ? 'specs.ruleReasons.never.text' : 'specs.ruleReasons.never.noRules')}
-        note={hasRules && !mayCompare && reasons.enabled ? t('specs.ruleReasons.never.who') : undefined}
+        note={hasRules && !mayCompare && reasons.enabled ? who('specs.ruleReasons.never.who') : undefined}
         {...(main ? { main } : { children: null })}
         {...(hasRules && mayCompare ? { others } : {})}
       />

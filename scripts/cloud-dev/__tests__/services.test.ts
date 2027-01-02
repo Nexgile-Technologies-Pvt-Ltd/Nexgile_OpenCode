@@ -158,8 +158,8 @@ describe('skip when no dev script, start once it exists', () => {
     expect(serviceById('fake-gitlab').secretFiles!(on)).toEqual([join(root, 'infra', '.data', 'fake-gitlab', 'token')])
     const ca = join(root, 'infra', '.data', 'fake-gitlab', 'tls', 'cert.pem')
     // PLT-06 connects https:// hosts only and refuses private addresses unless allowed
-    expect(serviceById('platform-api').env(on)).toMatchObject({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '127.0.0.1/32', NODE_EXTRA_CA_CERTS: ca })
-    expect(serviceById('platform-api').env({ ...on, env: { ...on.env, PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_GIT_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
+    expect(serviceById('platform-api').env(on)).toMatchObject({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '127.0.0.1/32,::1/128', NODE_EXTRA_CA_CERTS: ca })
+    expect(serviceById('platform-api').env({ ...on, env: { ...on.env, PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_GIT_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32,::1/128')
     // the runner: its API calls trust the certificate; Git trusts it for the fake's address only
     expect(runnerEnv(on)).toMatchObject({ NODE_EXTRA_CA_CERTS: ca, NEXGILE_DEV_GITLAB_HOST: 'localhost:4111', NEXGILE_DEV_GITLAB_CA_FILE: ca })
     expect(runnerEnv(on)).not.toHaveProperty('GIT_CONFIG_COUNT')
@@ -173,8 +173,8 @@ describe('skip when no dev script, start once it exists', () => {
 
   it('a database of this machine can be asked by a chat (WIS-4), and the ranges of the developer stay', () => {
     const own = ctx(checkout())
-    expect(serviceById('platform-api').env(own).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('127.0.0.1/32')
-    expect(serviceById('platform-api').env({ ...own, env: { ...own.env, PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
+    expect(serviceById('platform-api').env(own).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('127.0.0.1/32,::1/128')
+    expect(serviceById('platform-api').env({ ...own, env: { ...own.env, PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32,::1/128')
   })
 
   it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {

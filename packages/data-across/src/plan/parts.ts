@@ -8,9 +8,10 @@
  *   and so they are a group here. Only one part does so, because two of them would count the rows of each other.
  * - **Nothing else.** An order and a limit stay, except for the first lines of a list that no other part can make shorter.
  */
+import { isChangedAmount } from '@nexgile/agent-ontology/questions'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart, PairedBy } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnOf, columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
+import { columnOf, columnsIn, type Columns, keptOf, RATE_IN_ROW, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
@@ -95,6 +96,12 @@ export class Part {
   choice({ cases }: Extract<CheckedKey, { kind: 'choice' }>): string {
     const numbered: CheckedKey = { kind: 'choice', cases: cases.map(({ when }, at) => ({ when, then: String(at) })), otherwise: String(cases.length) }
     return this.path(this.add(['choice', cases.map(({ when }) => when)], 'choice', TEXT, () => ({ from: this.key(numbered), kind: 'text' })))
+  }
+  /** The main group of each row, where the source itself goes up to it. */
+  level(key: Extract<CheckedKey, { kind: 'level' }>): string {
+    const field = this.fieldAt(key.fields[0]!)
+    const isWhole = field.type === 'integer'
+    return this.path(this.add(['level', key.level, key.fields], `${fieldOf(key.fields[0]!)}_level`, isWhole ? WHOLE : TEXT, () => ({ from: this.key(key), kind: isWhole ? 'whole' : 'text' })))
   }
   /** A function over the rows of each group. */
   over(one: OverRows, name: string, isCount: boolean): string {
@@ -206,6 +213,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       columns.forEach((one, index) => { if ('key' in one.from && one.from.key === at) columns[index] = { ...one, kind: isText ? 'text' : 'whole' } })
       return { kind: 'field', field: path }
     }
+    if (whole && key.kind === 'level') return { kind: 'field', field: whole.level(key) }
     const empty = whole?.group.isOptional && key.kind === 'choice' ? ofNothing(key, whole) : null
     if (whole && key.kind === 'choice' && empty !== 'nobody knows') {
       const path = whole.choice(key)
@@ -215,16 +223,18 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     switch (key.kind) {
       case 'choice': return { ...key, cases: key.cases.map(({ when, then }) => ({ when: inLast(when), then })) }
       case 'number': return { ...key, expr: inLast(key.expr) }
+      case 'level': return { ...key, fields: key.fields.map(column), keys: key.keys.map(column) }
       default: return { ...key, field: column(key.field) }
     }
   })
 
+  const isChanged = (expr: Expr): boolean => isChangedAmount(expr, (path) => keptOf(partAt(path).fieldAt(path)) !== null)
   const formula = (expr: Expr): Expr => withFunctions(expr, (one) => (sums === null ? { ...one, args: one.args.map(inLast) } : ofSums(one, parts.get(sums.id)!, inLast)))
   return {
     parts: [...parts.values()], once, needs: fromTheEnd(needs),
     last: {
       tables: ofLines, where: together(where.map(inLast)), ...(chosen.length > 0 && { chosen }), keys, isGrouped: question.isGrouped,
-      columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) } } : one)),
+      columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) }, ...(isChanged(one.from.formula) && { isChanged: true as const }) } : one)),
       having: question.having && formula(question.having),
       order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: formula(one.by.formula) } } : one)),
       limit: question.limit, today: question.today, used: question.used, notes: question.notes,
@@ -310,9 +320,9 @@ function ofSums(one: OverRows, part: Part, inLast: (expr: Expr) => Expr): Expr {
   return math('/', sum, over('sum', [n, together([...(last.when ? [last.when] : []), ...isThere.map(inLast)])]))
 }
 
-/** Conditions that say that a value is there. Null: it can be missing although all of its columns are there, because something is divided in it. */
+/** Conditions that say that a value is there. Null: it can be missing although all of its columns are there, because something is divided in it, or nobody knows the rate of its row. */
 function present(value: Expr): Expr[] | null {
-  const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : false
+  const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : expr.kind === 'call' && expr.name === RATE_IN_ROW
   return divides(value) ? null : columnsIn(value).map((path) => ({ kind: 'not', of: call('is_missing', [ref(path)]), from: 0, to: 0 }))
 }
 

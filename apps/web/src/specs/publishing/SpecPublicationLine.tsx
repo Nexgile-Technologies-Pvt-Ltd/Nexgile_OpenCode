@@ -13,6 +13,7 @@ import type { SpecPublication } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useWhoCan } from '../components/only-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
 import { SaidProblem, useInDocumentMenu } from '../editor/document-menu'
@@ -48,6 +49,7 @@ export interface PublicationViewProps {
 
 export function PublicationView({ publication: p, now, locale, acting, problem, isInMenu = false, onPublish, onStop }: PublicationViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { publish, stop } = actionsOf(p)
   const failure = p.state === 'failed' ? failureWords(p) : null
@@ -67,7 +69,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
       <div className="flex min-w-0 items-start gap-2">
         <BookUp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />
         <div id={`${id}-state`} role="status" className="flex min-w-0 flex-col gap-1">
-          <p className="wrap-anywhere">{t(PUBLICATION_STATE_KEYS[p.state], { place: p.target.place.name })}</p>
+          <p className="wrap-anywhere">{who(PUBLICATION_STATE_KEYS[p.state], { place: p.target.place.name })}</p>
           {failure && <p className={serious ? 'text-destructive' : ''} data-publication-problem={p.problem ?? ''}>{t(failure.key, failure.values)}</p>}
           {p.nextTryAt && <p className="text-foreground/70" data-publication-next="">{t('specs.publishing.spec.nextTry', { when: whenWords(p.nextTryAt, now, locale) })}</p>}
           {p.state === 'asks' && <p data-publication-limited={p.limitedSources}>{t('specs.publishing.spec.limited', { count: p.limitedSources, number: formatNumber(p.limitedSources, { locale }), place: p.target.place.name })}</p>}
@@ -76,7 +78,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
         </div>
       </div>
       {p.documents.length > 0 && (
-        <ul aria-label={t('specs.publishing.spec.pages')} className="flex min-w-0 flex-col gap-1 ps-6">
+        <ul aria-label={t('specs.publishing.spec.pages')} className="flex min-w-0 flex-col gap-1.5 ps-6">
           {p.url && (
             <li><OutsideLink href={p.url} data-publication-link="spec">{t('specs.publishing.spec.openPage')}</OutsideLink></li>
           )}

@@ -175,7 +175,7 @@ describe('each way to sign in', () => {
     one.type('')
     await one.says(/before \.sharepoint\.com[^]*before \.sharepoint\.com/)
     one.type('fabrikam')
-    for (const [words, answer] of [['The id of the program', DEV_ENTRA.connections.clientId], ['The secret of the program (', DEV_ENTRA.connections.clientSecret]] as const) {
+    for (const [words, answer] of [['Service that takes your mails in before Microsoft', ''], ['The id of the program', DEV_ENTRA.connections.clientId], ['The secret of the program (', DEV_ENTRA.connections.clientSecret]] as const) {
       await one.says(words)
       one.type(answer)
     }
@@ -221,6 +221,8 @@ describe('each way to sign in', () => {
     await one.says('Topic of Pub/Sub')
     one.type('')
     await one.says('Service account with which Pub/Sub sends')
+    one.type('')
+    await one.says('Service that takes your mails in before Google')
     one.type('')
     await one.says('in whose name the check works')
     one.type('member@acme.test')

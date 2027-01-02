@@ -29,7 +29,7 @@ export function CodeTodayNote({ today, at }: { today: readonly CodeToday[]; at: 
         <li key={i} className="flex min-w-0 flex-col gap-0.5">
           <span className="min-w-0 wrap-anywhere" dir="auto">{codeTodayWords(c, t, formatDate)}</span>
           {at && c.differences.length + c.work.length + (c.openPoint === null ? 0 : 1) > 0 && (
-            <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+            <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-2">
               {c.differences.map((number) => <ShellLink key={number} href={differencePath(at.orgSlug, at.projectKey, number)} className={LINK} data-code-today-difference={number}>{t('specs.sources.code.difference.open', { number })}</ShellLink>)}
               {c.openPoint !== null && <ShellLink href={openPointPath(at.orgSlug, at.projectKey, c.openPoint)} className={`${LINK} font-mono`} data-code-today-point={c.openPoint}>{openPointKey(c.openPoint)}</ShellLink>}
               {c.work.map((item) => <ShellLink key={`${item.key} ${item.isBug}`} href={workPath(at, item)} className={`${LINK} font-mono`} title={item.title} data-code-today-work={item.key}>{item.key}</ShellLink>)}

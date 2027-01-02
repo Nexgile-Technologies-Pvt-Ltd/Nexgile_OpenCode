@@ -19,10 +19,11 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
+import { mkdir, rename, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { createLogger } from '../utils/debug.ts';
 import { redactSensitiveValues } from '../utils/redaction.ts';
 import {
@@ -257,7 +258,7 @@ export class DecisionRecorder {
     const run = this.queue.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
       await this.rotateIfNeeded();
-      await appendFile(this.path, `${JSON.stringify(record)}\n`, 'utf8');
+      appendLinesSync(this.path, `${JSON.stringify(record)}\n`);
     });
     // Keep the chain alive even when one write fails.
     this.queue = run.catch(() => undefined);

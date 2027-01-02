@@ -1,4 +1,4 @@
-/** The switch to the organisation of the page while the service does not answer (`OrgRoute.tsx`, `ask-again.ts`), in Chromium. */
+/** The switch to the organisation of the page while the service does not answer (`OrgRoute.tsx`, `ask-again.ts`), and an address with a URL name that it had before, in Chromium. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -7,10 +7,12 @@ import { browserPage } from './fixtures/browser-page'
 const fixture = await browserPage(join(import.meta.dir, 'fixtures/org-route-entry.tsx'))
 type InPage = Window & { service: { down: boolean | number; asked: number } }
 
-describe.skipIf(fixture.isMissing)('a page of an organisation whose switch the service did not answer', () => {
+if (!fixture.isMissing) {
   beforeAll(fixture.start, 120_000)
   afterAll(fixture.stop, 30_000)
+}
 
+describe.skipIf(fixture.isMissing)('a page of an organisation whose switch the service did not answer', () => {
   const asked = (page: Page) => page.evaluate(() => (window as unknown as InPage).service.asked)
   const say = (page: Page, down: boolean | number) => page.evaluate((next) => void ((window as unknown as InPage).service.down = next), down)
   const words = (page: Page) => page.getByLabel('Words')
@@ -94,6 +96,37 @@ describe.skipIf(fixture.isMissing)('a page of an organisation whose switch the s
       await look('visible')
       await words(page).waitFor()
       expect(await asked(page)).toBe(2)
+    })
+  }, 60_000)
+})
+
+describe.skipIf(fixture.isMissing)('an organisation that has another URL name now', () => {
+  const address = (page: Page) => page.evaluate(() => `${location.pathname}${location.search}${location.hash}`)
+
+  test('a link from before opens the page that it meant, and Back does not lead to the old address', async () => {
+    await fixture.open(async (page) => {
+      await page.evaluate(() => window.location.assign('/o/second/agents/w/w1?route=projects%2Fproject%2Fshop&thread=thr_1&renamed#a'))
+      await page.getByLabel('Words').waitFor()
+      await expect(address(page)).resolves.toBe('/o/second-now/agents/w/w1?route=projects%2Fproject%2Fshop&thread=thr_1&renamed#a')
+      await page.goBack()
+      expect(new URL(page.url()).pathname).toBe('/')
+    })
+  }, 60_000)
+
+  test('whoever writes on a page of it while somebody else changes the name keeps the page and the words', async () => {
+    await fixture.open(async (page) => {
+      await page.evaluate(() => window.location.assign('/o/second/home'))
+      await page.getByLabel('Words').fill('Half a sen')
+      const field = await page.getByLabel('Words').elementHandle()
+      await page.evaluate(async () => {
+        const { service, store } = window as unknown as { service: { renamed: boolean }; store: { refresh(): Promise<void> } }
+        service.renamed = true
+        await store.refresh()
+      })
+      await page.waitForFunction(() => location.pathname === '/o/second-now/home')
+      await page.keyboard.type('tence')
+      expect(await page.getByLabel('Words').inputValue()).toBe('Half a sentence')
+      expect(await field!.evaluate((el) => el.isConnected)).toBe(true)
     })
   }, 60_000)
 })

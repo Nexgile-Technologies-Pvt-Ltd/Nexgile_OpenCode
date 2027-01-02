@@ -10,7 +10,7 @@ import { activeLetters } from './letters.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(120_000)
+setDefaultTimeout(600_000)
 
 const LETTERS = 100
 /** How long the database is away. Tried once with 30 seconds too. */

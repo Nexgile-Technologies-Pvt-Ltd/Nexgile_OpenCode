@@ -10,7 +10,7 @@ import { OpenPage } from './OpenPage.tsx'
 
 const ONLY_LOOK = { path: 'shell/only-look', load: async () => (await withLateTexts(import('./OnlyLook.tsx'), 'restore')).OnlyLook }
 const IS_A_COPY = { path: 'shell/is-a-copy', load: async () => (await withLateTexts(import('./IsACopy.tsx'), 'restore')).IsACopy }
-const RESTORED = { path: 'shell/restored', load: async () => (await withLateTexts(import('./Restored.tsx'), 'restore')).Restored }
+const RESTORED = { path: 'shell/restored', load: async () => (await withLateTexts(import('./Restored.tsx'), 'access', 'restore')).Restored }
 
 export function AfterRestore({ area }: { area: { id: string; roles: readonly string[] } }) {
   const { data, at, refresh } = useAnswer('recovery.get', { params: { area: area.id } })

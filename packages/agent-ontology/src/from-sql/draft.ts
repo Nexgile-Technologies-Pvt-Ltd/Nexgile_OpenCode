@@ -16,6 +16,8 @@ import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, vers
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
+import { findRates, withRates, type RatesOfTable } from './rates.ts'
+import { withInside, type TreeShape } from './trees.ts'
 import { asDays, findDays, withDays, type DaysOfTable } from './written-days.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
@@ -26,6 +28,10 @@ export interface DraftProgress {
   notRead: NotRead[]
   /** By the key of a table: the columns that hold days as digits. Nothing in what was kept before anybody looked for them. */
   days?: Record<string, DaysOfTable>
+  /** By the key of a table: the columns that hold the exchange rate of each row. */
+  rates?: Record<string, RatesOfTable>
+  /** By the name of a link from a table to itself: whether its rows lie in each other. */
+  trees?: Record<string, TreeShape | null>
   /** By the name of a question. Null: the database could not say it. */
   keys: Record<string, KeyAnswer | null>
   matches: Record<string, Matches | null>
@@ -135,10 +141,10 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   leftOut.sort((a, b) => order(a.table, b.table))
   if (options.most !== undefined && withValues.length + unread.length > options.most) throw new TooManyObjects(withValues.length + unread.length)
 
-  // 2. Days that are kept as digits. Nothing in the catalogue says it, and the rest goes by what a column holds
-  const days = (progress.days ??= {})
-  await eachOnce(withValues.filter((table) => !Object.hasOwn(days, tableKey(table))), atOnce, async (table) => { days[tableKey(table)] = await findDays(reader, table) }, async (done) => { report('days', done, withValues.length); await save() })
-  const readable = withValues.map((table) => withDays(table, days[tableKey(table)]))
+  // 2. Days that are kept as digits, and which way round an exchange rate is. Nothing in the catalogue says it, and the rest goes by what a column holds
+  const [days, rates] = [(progress.days ??= {}), (progress.rates ??= {})]
+  await eachOnce(withValues.filter((table) => !Object.hasOwn(days, tableKey(table)) || !Object.hasOwn(rates, tableKey(table))), atOnce, async (table) => { days[tableKey(table)] ??= await findDays(reader, table); rates[tableKey(table)] = await findRates(reader, table) }, async (done) => { report('days', done, withValues.length); await save() })
+  const readable = withValues.map((table) => withRates(withDays(table, days[tableKey(table)]), rates[tableKey(table)]))
 
   // 3. A key for each table, by counting when the table declares none
   const names = new Names(readable)
@@ -254,12 +260,14 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
 
+  const links = await withInside(reader, tables, [...declared.links, ...decided.links], (progress.trees ??= {}), linkName, save)
+
   for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?` })
   for (const table of tables) decided.questions.push(...maskQuestions(table))
   for (const table of tables) if (isNamedLikeCopy(table)) decided.questions.push({ code: 'maybe_copy', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" is named like a copy, and no table was found that it is a copy of. Is it still in use?` })
   for (const table of unread) decided.questions.push({ code: 'unreadable', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `Nobody has looked at a row of "${placeOf(table)}", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
-  return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+  return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links, keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
 }
 
 /** Columns in whose place the database shows something else. Nobody who reads the draft could see it: a hidden amount is a plain 0. */

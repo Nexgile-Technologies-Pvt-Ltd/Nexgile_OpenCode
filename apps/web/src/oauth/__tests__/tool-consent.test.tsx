@@ -40,6 +40,12 @@ describe('another AI tool asks for the company map', () => {
     expect(ticks(html)).toHaveLength(3)
   })
 
+  test('the last press did not arrive: the card says why, before the buttons that are still there', () => {
+    const html = render(<ToolConsent request={asks(MAP, { mapIn: ['Acme Dev'] })} email={null} busy={false} heading={createRef()} notice={<p>Nobody answered.</p>} onDecide={() => {}} />)
+    expect(html.indexOf('Nobody answered.')).toBeGreaterThan(html.indexOf('data-oauth-client-verified'))
+    expect(html.indexOf('data-oauth-allow')).toBeGreaterThan(html.indexOf('Nobody answered.'))
+  })
+
   test('turned on nowhere: it says so, and there is nothing to allow', () => {
     for (const request of [asks(MAP, { mapIn: [] }), asks(['cowork:read', 'data:read'], { coworkIn: [], mapIn: [] })]) {
       const html = card(request)

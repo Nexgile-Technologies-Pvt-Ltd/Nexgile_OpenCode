@@ -121,7 +121,7 @@ function Candidate({ candidate: c, mayImport, pathOf, onImport }: { candidate: C
           mayImport && <SecondaryButton onClick={() => onImport(c.name)} aria-label={t('specs.configTables.candidates.importOf', { table: c.name })} data-config-import-candidate={c.name}>{t('specs.configTables.candidates.import')}</SecondaryButton>
         )}
       </div>
-      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-foreground/70">
+      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 text-foreground/70">
         {c.made && <span className="min-w-0">{t('specs.configTables.candidates.made')} <span className="font-mono"><FileLink url={c.made.url} file={c.made.file} line={c.made.line}>{`${c.made.file}:${c.made.line}`}</FileLink></span></span>}
         <span className="min-w-0">
           {t('specs.configTables.candidates.readers', { count: c.readers, readers: formatNumber(c.readers) })}

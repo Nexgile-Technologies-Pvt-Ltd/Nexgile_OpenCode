@@ -174,6 +174,43 @@ const told = () => sessions.sent.get('s1') ?? []
 /** The thread's turn ends, so the next news runs it again. */
 const endTurn = () => sessions.end('s1')
 
+describe('a repository that gets another name while threads have pull requests in it (#2305)', () => {
+  const renamed = { was: { fullName: 'acme/shop', host: 'github.com' }, now: { fullName: 'acme-web/webshop', cloneUrl: 'https://github.com/acme-web/webshop.git' } }
+  const failure = (repo: string) => [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: `https://github.com/${repo}/actions/runs/9` }]
+
+  it('the card and its switches follow, the same failure is not told again, and Merge when ready still merges', async () => {
+    const th = threadWithPr({ mergeWhenReady: true })
+    github.view.statusCheckRollup = failure('acme/shop')
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+    endTurn()
+
+    github.view = { ...github.view, url: 'https://github.com/acme-web/webshop/pull/7', statusCheckRollup: failure('acme-web/webshop') }
+    const asked: string[] = []
+    const prView = github.prView.bind(github)
+    github.prView = async (cwd: string, pr: { number: number; repo?: string }) => { asked.push(pr.repo ?? ''); return prView(cwd, pr) }
+    nowMs += 3 * 60_000
+    await watcher.followRename(renamed)
+    await runner.settled()
+    expect(asked).toEqual(['acme-web/webshop'])
+    expect(get(th.id).pr).toMatchObject({ url: 'https://github.com/acme-web/webshop/pull/7', repo: 'acme-web/webshop', checks: 'failing', mergeWhenReady: true })
+    expect(told()).toHaveLength(1)
+
+    github.view = { ...github.view, reviewDecision: 'APPROVED', statusCheckRollup: [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS' }] }
+    // what the platform names after the rename has the new name
+    await watcher.readNow([{ repo: 'acme-web/webshop', number: 7 }])
+    expect(github.merged).toEqual([7])
+  })
+
+  it('a pull request of another repository is not read and not changed', async () => {
+    const th = threadWithPr({ url: 'https://github.com/acme/other/pull/7', repo: 'acme/other' })
+    await watcher.followRename(renamed)
+    expect(github.reads).toBe(0)
+    expect(get(th.id).pr).toMatchObject({ url: 'https://github.com/acme/other/pull/7', repo: 'acme/other' })
+  })
+})
+
 describe('watching a thread\'s pull request', () => {
   it('tells the thread a failing check once, as GitHub\'s data, not the person\'s words', async () => {
     const th = threadWithPr()
@@ -515,7 +552,7 @@ describe('Merge when ready', () => {
         await runner.settled()
       }
       expect(github.merges).toHaveLength(0)
-      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here.' }])
+      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here, or has left. Somebody who may merge can turn it on again.' }])
       expect(new Set(asked)).toEqual(new Set(['mia:merge']))
       expect(told).toMatchObject([{ by: 'right', what: 'merge', from: ['person:mia'] }])
       // somebody with the right turns it on
@@ -575,12 +612,13 @@ describe('Merge when ready', () => {
   it('says once when GitHub refuses the merge, and tries again when the PR changes', async () => {
     const th = threadWithPr({ mergeWhenReady: true })
     github.view.reviewDecision = 'APPROVED'
-    github.refuseMerge = 'Required status check "deploy" is expected.'
+    github.refuseMerge = 'Pull request #7 was not merged: GraphQL: Repository was archived so is read-only. (mergePullRequest)'
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
-    expect(news().filter(n => n === 'merge_failed')).toHaveLength(1)
+    // the line says before it that the request was not merged
+    expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Repository was archived so is read-only.' }])
     github.refuseMerge = undefined
     github.view.headRefOid = 'e'.repeat(40)
     await watcher.poll('ws', projectId, th.id)

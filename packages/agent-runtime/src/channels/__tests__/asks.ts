@@ -16,7 +16,7 @@ export class AsksOfWorld implements Asks {
   /** Something that happens between the last look and the answer. */
   beforeAnswer: (() => Promise<void>) | null = null
 
-  constructor(private readonly store: Store, private readonly approvals: Pick<PostgresApprovals, 'decide'>, private readonly questions: Pick<PostgresQuestions, 'answer'>) {}
+  constructor(private readonly store: Store, private readonly approvals: Pick<PostgresApprovals, 'decide' | 'takeBack'>, private readonly questions: Pick<PostgresQuestions, 'answer'>) {}
 
   async look(asked: AskedHere, { looksAgain }: { looksAgain: boolean }): Promise<AskNow> {
     const { areaId, personId, id, about, language } = asked
@@ -42,7 +42,7 @@ export class AsksOfWorld implements Asks {
           title: row.title, asked: `${row.role} is asked`, rows: [{ name: 'Amount', value: `${row.amount?.currency} ${row.amount?.value}` }, ...(data === null ? [] : [{ name: 'Different now', value: data }])],
           notes: [...(language === 'de' ? ['Auf Deutsch.'] : []), ...(hasSaid ? ['You have said yes.'] : [])], fields: hasSaid ? [] : [{ name: 'why', kind: 'text', label: 'Why?', longest: 2000 }],
         }
-        return { kind: 'open', card, link, about: JSON.stringify([row.title, row.amount, data]), answers: hasSaid ? [] : [{ answer: 'yes', label: 'Yes, once', isMain: true }, { answer: 'no', label: 'No' }], saw: JSON.stringify(card) }
+        return { kind: 'open', card, link, about: JSON.stringify([row.title, row.amount, data]), answers: hasSaid ? (row.countsAt === null ? [] : [{ answer: 'back', label: 'Take it back' }]) : [{ answer: 'yes', label: 'Yes, once', isMain: true }, { answer: 'no', label: 'No' }], saw: JSON.stringify(card) }
       }
       if (row.state !== 'open') return over(row.answeredBy ? `${await nameOf(row.answeredBy.id)} has answered` : `It is ${row.state}`, row.answeredBy?.id === personId)
       if (!row.toPeople?.includes(personId) && !mayDecide(askedOfQuestion(row), person).may) return { kind: 'none' }
@@ -55,6 +55,10 @@ export class AsksOfWorld implements Asks {
   async answer({ areaId, channel, personId, id }: AskedHere, { answer, fields, saw }: Parameters<Asks['answer']>[1]): Promise<AskTaken> {
     await this.beforeAnswer?.()
     const here = { channel, saw }
+    if (answer === 'back') {
+      const back = await this.approvals.takeBack({ areaId, approvalId: id, person: personId, here })
+      return back.kind === 'refused' ? { kind: 'refused', problem: `Not taken: ${back.problem.code}`, keeps: true } : { kind: back.kind }
+    }
     const result = answer === 'answer' ? await this.questions.answer({ areaId, questionId: id, person: personId, answer: { reason: fields.reason ?? '' }, here }) : await this.approvals.decide({ areaId, approvalId: id, person: personId, answer, reason: fields.why || null, here })
     return result.kind === 'refused' ? { kind: 'refused', problem: `Not taken: ${result.problem.code}`, keeps: true } : { kind: result.kind }
   }

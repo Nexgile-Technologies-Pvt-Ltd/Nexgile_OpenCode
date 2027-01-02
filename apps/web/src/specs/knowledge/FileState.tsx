@@ -27,10 +27,10 @@ export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60'
 
-/** The other files a person may name as the one that counts, by a part of their name. */
 /** `isMore`: others have the name too. */
 export interface FilesFound { files: ReadonlyArray<{ id: string; name: string }>; isMore: boolean }
-export type FindFiles = (name: string) => Promise<FilesFound>
+/** The files by a part of their name. `inPlaceOf`: only those that a person may name as the one that counts instead of this one. */
+export type FindFiles = (name: string, inPlaceOf?: string) => Promise<FilesFound>
 
 export interface FileStateProps {
   file: Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
@@ -77,13 +77,13 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
 
   return (
     <div className={rowLine(open || !!mark || !!reason || !!error)} data-knowledge-file-state={state.found ? `likely-${state.found.state}` : state.state}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center gap-2">
         <p ref={said} id={`${id}-said`} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none empty:hidden">
           {mark && <StateBadge mark={mark} />}
           {reason && <span className="min-w-0 break-words text-foreground/70" data-knowledge-state-reason="">{t(reason.key, reason.values)}</span>}
         </p>
         {onSet && !open && state.found && (
-          <span role="group" aria-labelledby={`${id}-said`} className="flex flex-wrap gap-x-3 gap-y-1">
+          <span role="group" aria-labelledby={`${id}-said`} className="flex flex-wrap gap-x-3 gap-y-2">
             <button type="button" className={LINK} disabled={busy} onClick={() => answer({ state: state.found!.state })} data-knowledge-state-yes="">
               {t(state.found.state === 'draft' ? 'specs.knowledge.state.yesDraft' : 'specs.knowledge.state.yesReplaced')}
             </button>
@@ -152,8 +152,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
     }
     let stopped = false
     const timer = setTimeout(() => {
-      void findFiles(name).then(
-        ({ files, isMore }) => !stopped && setFound({ files: files.filter((f) => f.id !== file.id), isMore }),
+      void findFiles(name, file.id).then(
+        (answer) => !stopped && setFound(answer),
         () => !stopped && setFound('failed'),
       )
     }, FIND_AFTER_MS)

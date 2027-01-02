@@ -1038,6 +1038,20 @@ describe('the checks of the open document', () => {
       expect(textOf(panel(['document.read']))).toContain('Suggested: 1,500.')
     })
 
+    test('two people who chose two at the same moment: both are named, one beside the other', async () => {
+      const editor = standIn(TEXT)
+      start(editor)
+      await until(() => found().length === 2)
+      const { from, to } = checkRange(editor.state, found()[1]!.id)!
+      const mark = (n: number) => ({ suggestionId: `00000000-0000-4000-8000-0000000000f${n}` })
+      const put = (words: string, n: number) => schema.text(words, [schema.marks.suggestionInsert!.create(mark(n))])
+      const taken = (n: number) => schema.marks.suggestionDelete!.create(mark(n))
+      editor.view.dispatch(editor.state.tr.addMark(from, to, taken(2)).addMark(from, to, taken(3)).insert(to, [put('1,500', 2), put('1.', 3), put('50', 3)]))
+      await until(() => found()[1]?.suggested === true)
+      expect(found()[1]!.proposed).toBe('1,500 / 1.50')
+      expect(textOf(panel(['document.read']))).toContain('Suggested: 1,500 / 1.50.')
+    })
+
     test('a page that does not show its language has the one of its project, whatever its kind', async () => {
       for (const kind of ['requirements', 'product'] as const) {
         start(standIn('# 1\n\n03/04/2027\n'), { language: 'de', kind })

@@ -375,7 +375,10 @@ export async function providerForDomain(db: Db, domain: string): Promise<Provide
   return r ? { orgId: r.org_id, providerId: r.provider_id } : null
 }
 
-/** The active provider of the organisation with this slug, if any (an unknown slug and no provider look the same). */
+/**
+ * The active provider of the organisation with this slug, if any (an unknown slug and no provider look the same). A slug that it had before
+ * counts too: it stands in the tile of the company's own portal until somebody changes it there.
+ */
 export async function providerForSlug(db: Db, slug: string): Promise<ProviderRef | null> {
   const rows = await db.system(
     'sso.routing',
@@ -383,7 +386,7 @@ export async function providerForSlug(db: Db, slug: string): Promise<ProviderRef
       select o.id as org_id, p.id as provider_id
       from organizations o
       join org_identity_providers p on p.org_id = o.id and p.state = 'active'
-      where o.slug = ${slug} and o.deleted_at is null`,
+      where o.id = (select s.org_id from org_slugs s where s.slug = ${slug}) and o.deleted_at is null`,
     { name: 'sso.routing.slug' },
   )
   const r = rows[0]

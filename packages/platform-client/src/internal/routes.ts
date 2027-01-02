@@ -9,6 +9,7 @@
  * POST /internal/v1/runner/heartbeat   runner.heartbeat   the session token
  * POST /internal/v1/runner/git-credentials  runner.gitCredentials  the session token
  * GET  /internal/v1/runner/people           runner.people          the session token
+ * POST /internal/v1/runner/people           runner.peopleOf        the session token
  * GET  /internal/v1/runner/protector-key    runner.protectorKey    the session token
  * GET  /internal/v1/runner/secrets          runner.secrets         the session token
  * POST /internal/v1/runner/events           runner.events          the session token
@@ -69,6 +70,7 @@ import {
   ProtectorKeyResponse,
   RunnerHeartbeat,
   RunnerHeartbeatResponse,
+  RunnerPeopleRequest,
   RunnerPeopleResponse,
   RunnerRefreshRequest,
   RunnerRefreshResponse,
@@ -211,6 +213,16 @@ export const RUNNER_ROUTES = {
     response: RunnerPeopleResponse,
     auth: 'runner',
     scope: 'none',
+  }),
+  'runner.peopleOf': defineRoute({
+    id: 'runner.peopleOf',
+    method: 'POST',
+    path: '/internal/v1/runner/people',
+    body: RunnerPeopleRequest,
+    response: RunnerPeopleResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   'runner.protectorKey': defineRoute({
     id: 'runner.protectorKey',

@@ -29,6 +29,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `connection.refused` | A business system refuses the sign-in of its connection | The sign-in works |
 | `connection.share_nearly_used_up`, `connection.share_used_up` | The calls of a day for a business system are used up, or nearly | The next day, or when more is allowed |
 | `channel.certificate_ends`, `connection.certificate_ends`, `connection.secret_ends`, `event_address.certificate_ends`, `model.certificate_ends`, `settings.ends_soon` | A certificate or a secret ends soon, or has ended | Within an hour after the new one is there ([change a key or a password](change-secrets.md#what-ends-by-itself)) |
+| `danger.may_have_come` | [A letter may say that somebody was hurt, or can be](danger-in-a-letter.md), and nobody looks after it yet | Somebody looks after each of them, or has said that it is done or none |
 | `event_address.workflow_gone`, `schedule.workflow_gone` | The workflow is gone, so its address takes no events, or its schedule has stopped | A release has the workflow again |
 | `facts.graph_away`, `index.own_away`, `search.model_away` | A store or a model beside the knowledge bases does not answer | It answers |
 | `facts.graph_changed`, `facts.graph_left`, `index.own_left`, `search.left_out`, `search.no_index`, `search.no_model`, `search.no_pgvector` | Something about the search or the facts is not as it should be | The next round finds it in order ([search](search.md)) |
@@ -60,6 +61,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `release.revoked` | A release was revoked | Its key is trusted again |
 | `release.tests` | The tests of an active release are not good | They ran again, the settings name the tested model again, or another release is active |
 | `report.not_sent` | A report of the use did not reach everybody | The next one arrives |
+| `request.may_have_come` | [Somebody may have asked about their own data](requests-of-people.md#what-stands-in-the-middle-of-a-letter), in the middle of a letter | Nothing of that kind waits for a person any more |
 | `rules.not_held`, `rules.not_taken` | The rules of the organization do not hold here, or their new version did not come in | They do |
 | `schedule.no_connection` | The connection of a schedule is gone | It is here again |
 | `secret.line_break` | A secret ends with a line break | Somebody has taken it out |
@@ -80,6 +82,8 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 
 | Code | It says |
 | --- | --- |
+| `action.in_turns` | [Two agents or workflows do not agree](changed-by-hand.md#two-agents-that-do-not-agree): they set the same in turns, each of them to something else. It names both, and their last runs |
+| `case.came_too_often` | More than 100 other things [came for one case](came-again.md), and what comes now is not kept |
 | `channel.button_changed` | Somebody has changed a button in a chat program by hand |
 | `channel.file_not_read`, `channel.thread_not_read` | A file, or the messages before a question, could not be read |
 | `channel.not_answered`, `channel.not_sent` | A message got no answer, or did not arrive |

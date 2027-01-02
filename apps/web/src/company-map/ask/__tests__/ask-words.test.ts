@@ -123,7 +123,7 @@ describe('an answer as the text of a chat', () => {
     const says = ['Only "Turnover" stands here. Ask for this by itself: "Complaints".']
     const text = answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [], checkedNumber: 'turnover', ownRows: true, differs: ['The ERP says 3 and the CRM says *4*.'], says, check: { state: 'none', value: null, statement: null, how: null, because: null } } as Partial<Card>), connection: null }, t)
     expect(text.split('\n\n')).toEqual([
-      '**1,110 customers**', 'Only “Turnover” stands here. Ask for this by itself: Complaints.', expect.stringMatching(/^CRM, ERP · asked .* · Checked number$/),
+      '**1,110 customers**', 'Only “Turnover” stands here. Ask for this by itself: “Complaints”.', expect.stringMatching(/^CRM, ERP · asked .* · Checked number$/),
       'The ERP says 3 and the CRM says \\*4\\*.', 'Only what you may see: there can be rows that are not counted here.', '```sql\nselect 1\n```',
     ])
     expect(answerText({ card: card({ outsideMap: true }), connection }, t)).toContain('Not out of the company map')

@@ -126,7 +126,8 @@ describe('one folder', () => {
 
     dev.process.kill('SIGINT')
     expect(await dev.ended).toBe(0)
-    await dev.line(/^Everything is stopped\. The next "nexgile-agents dev" goes on with these runs\.$/)
+    // on Windows no program can send Ctrl+C to another one: what stands there then is an end without a word
+    if (process.platform !== 'win32') await dev.line(/^Everything is stopped\. The next "nexgile-agents dev" goes on with these runs\.$/)
     expect(dev.read()).not.toContain('hidden-word')
     await nothingRuns(folder, Number(new URL(link).port))
   }, 90_000)
@@ -144,7 +145,7 @@ describe('one folder', () => {
     expect(twice).toEqual({ exit: 1, error: '"dev" works in letters already, in another window. End it there with Ctrl+C.\n' })
     // killed without a word: what it started ends all the same
     dev.process.kill('SIGKILL')
-    expect(await dev.ended).toBe(null)
+    expect(await dev.ended).toBe(process.platform === 'win32' ? 0 : null)
     await nothingRuns(folder, Number(new URL(link).port))
   }, 90_000)
 

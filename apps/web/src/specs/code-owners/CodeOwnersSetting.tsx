@@ -8,6 +8,7 @@ import type { CodeOwnerRepository, SpecProjectRepository } from '@nexgile/platfo
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { useSendOf } from '../hooks/use-send'
@@ -46,6 +47,7 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
 
 export function CodeOwnersSetting({ orgId, projectId, repositories, client }: { orgId: string; projectId: string; repositories: readonly SpecProjectRepository[]; client: SpecsClient }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   // a repository that was connected or taken off on this page comes and goes here too
   const state = useCodeOwners(client, orgId, projectId, true, repositories.map((r) => r.id).join())
@@ -68,7 +70,7 @@ export function CodeOwnersSetting({ orgId, projectId, repositories, client }: { 
         </div>
       )}
       {view && view.total > view.owners.length && <p className="text-label-sm text-foreground/70">{t('specs.codeOwners.cut', { shown: formatNumber(view.owners.length), total: formatNumber(view.total) })}</p>}
-      {view && !view.mayChoose && view.owners.length > 0 && <p className="text-label-sm text-foreground/70">{t('specs.codeOwners.whoCan')}</p>}
+      {view && !view.mayChoose && view.owners.length > 0 && <p className="text-label-sm text-foreground/70">{who('specs.codeOwners.whoCan')}</p>}
     </section>
   )
 }

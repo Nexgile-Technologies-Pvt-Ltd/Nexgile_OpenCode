@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { sayTorn, tornApart } from './brackets.ts'
 import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
@@ -36,6 +37,8 @@ export type AskedExpr = Spot &
     | { kind: 'over'; name: string; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
     /** `rank() OVER (PARTITION BY region ORDER BY turnover DESC)`: the place of a line among those of its region. Only where `mayWorkOn` is given. */
     | { kind: 'place'; name: string; by: AskedExpr[]; order: Array<{ expr: AskedExpr; isDescending: boolean }> }
+    /** `level(g.title, 1)`, out of the rows above (`inside.ts`). No query has it. `of` and `keys`: the value and the key of the row itself, of the one in which it lies, and so on. */
+    | { kind: 'level'; level: number; of: Array<Extract<AskedExpr, { kind: 'name' }>>; keys: Array<Extract<AskedExpr, { kind: 'name' }>> }
   )
 
 export interface AskedItem extends Spot {
@@ -52,6 +55,8 @@ export interface AskedJoin extends AskedTableName {
   on: AskedExpr | null
   /** No JOIN names it: a column with this table in front of it brought it along (`beside.ts`). */
   isBeside?: true
+  /** It is the row in which the one before it lies (`inside.ts`), and not that row itself: some say of the highest group that it lies in itself. */
+  isAbove?: true
 }
 /** What stands around a SELECT. `isOne`: one line comes out of all of them. `before`: what stands between the two. */
 export interface AskedAround { items: AskedItem[]; where: AskedExpr | null; orderBy: AskedQuery['orderBy']; limit: number | null; isOne: boolean; before?: AskedAround }
@@ -86,7 +91,7 @@ const SIGNS: Readonly<Record<string, CompareSign>> = { '=': '=', '==': '=', '<>'
 const FLIPPED_CASTS = new Set('numeric decimal number int integer bigint smallint float double real int64 float64 bignumeric number'.split(' '))
 /** What says of a row whether it counts, and is no value of it. */
 const CONDITIONS: ReadonlySet<AskedExpr['kind']> = new Set(['compare', 'logic', 'not', 'between', 'in', 'like', 'missing'])
-const CALLED_CONDITIONS = new Set(['during', 'is_missing', 'one_of', 'contains', 'starts_with', 'startswith'])
+const CALLED_CONDITIONS = new Set(['during', 'is_missing', 'one_of', 'contains', 'starts_with', 'startswith', 'inside'])
 const isCondition = (expr: AskedExpr): boolean => CONDITIONS.has(expr.kind) || (expr.kind === 'call' && CALLED_CONDITIONS.has(expr.name))
 const UNITS: Readonly<Record<string, string>> = { day: 'day', days: 'day', week: 'week', weeks: 'week', month: 'month', months: 'month', quarter: 'quarter', quarters: 'quarter', year: 'year', years: 'year' }
 export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, word.toLowerCase()) ? UNITS[word.toLowerCase()]! : null)
@@ -214,8 +219,11 @@ class Reader {
     const where = this.word('where') ? this.expr() : null
     const groupBy = this.word('group', 'by') ? this.groups() : []
     const having = this.word('having') ? this.expr() : null
-    const kept = this.mayWorkOn && this.word('qualify') ? this.expr() : null
+    const qualify = (): AskedExpr | null => (this.mayWorkOn && this.word('qualify') ? this.expr() : null)
+    const chosen = qualify()
     const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    // behind ORDER BY it chooses the same lines
+    const kept = chosen ?? qualify()
     if (this.word('limit')) {
       if (!this.word('all')) limit = this.rows()
       if (this.isSign(',')) this.fail('not_allowed', 'Only the first rows can be asked for: LIMIT 10. There is no page after it.')
@@ -276,6 +284,7 @@ class Reader {
     if (token.kind === 'word' && !token.isQuoted) {
       if (['union', 'intersect', 'except', 'minus'].includes(token.text)) this.fail('more_than_one', `${token.text.toUpperCase()} is not possible: a query is one SELECT. Use GROUP BY or a condition with OR, or ask twice.`)
       if (token.text === 'for') this.fail('not_allowed', 'Rows cannot be locked here.')
+      if (token.text === 'qualify' && this.mayWorkOn) this.fail('unexpected', 'QUALIFY stands once, behind GROUP BY and HAVING and before LIMIT.')
       if (token.text === 'window' || token.text === 'qualify') this.fail('not_allowed', 'Window functions are not possible. Sort with ORDER BY and take the first rows with LIMIT.')
       if (CHANGING.has(token.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed.')
     }
@@ -388,13 +397,19 @@ class Reader {
     return this.deeper(() => this.either())
   }
   private either(): AskedExpr {
-    let left = this.both()
-    while (this.word('or')) { const right = this.both(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
+    /** What AND holds together on each side of OR, without brackets. */
+    const sides: AskedExpr[][] = []
+    const side = (): AskedExpr => this.both(sides[sides.push([]) - 1]!)
+    let left = side()
+    while (this.word('or')) { const right = side(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
+    const torn = tornApart(sides)
+    if (torn !== null) this.fail('unexpected', sayTorn(torn), left)
     return withoutEmpty(left)
   }
-  private both(): AskedExpr {
+  private both(parts: AskedExpr[]): AskedExpr {
     let left = this.negated()
-    while (this.word('and')) { const right = this.negated(); left = { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to } }
+    parts.push(left)
+    while (this.word('and')) { const right = this.negated(); parts.push(right); left = { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to } }
     return left
   }
   private negated(): AskedExpr {
@@ -641,11 +656,13 @@ class Reader {
 
   /** What stands behind `sum(turnover)`. */
   private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null): AskedExpr {
-    const [of] = args
+    // `sum(turnover) FILTER (WHERE …) OVER ()`: of the rows that fit, added up in each line first and over the lines then, it is the same
+    const mayMove = only !== null && token.text === 'sum' && args.length === 1 && ((args[0]!.kind === 'name' && args[0]!.table === null) || (args[0]!.kind === 'call' && args[0]!.only === null && !isDistinct))
+    const [of] = mayMove ? args.map((one): AskedExpr => (one.kind === 'call' ? { ...one, only } : { kind: 'call', name: one.kind === 'name' ? one.name : '', args: [], isDistinct: false, only, from: one.from, to: one.to })) : args
     const spot = { from: token.from, to: this.ahead(1).to }
     const isPlace = PLACES.has(token.text)
     if (!isPlace && !Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, sort with ORDER BY and take LIMIT, and for the first ones of each group write ${BEST_OF_EACH}. How one time differs from the one before it, the answer says by itself.`, spot)
-    if (only !== null) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
+    if (only !== null && !mayMove) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
     if (isPlace && (of !== undefined || isDistinct)) this.fail('wrong_arguments', `Nothing stands in the brackets of ${token.text}(): ${BEST_OF_EACH}.`, spot)
     if (!isPlace && (args.length > 1 || of === undefined)) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
     this.at += 2

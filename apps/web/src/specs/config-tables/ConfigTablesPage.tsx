@@ -8,6 +8,7 @@
  *
  * Under them, the tables that the code reads like settings (`Candidates.tsx`), each with the query that exports it.
  */
+import { useWhoCan } from '../components/only-read'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -102,7 +103,8 @@ function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjec
 
 export function TableList({ items, mayImport, pathOf }: { items: readonly ConfigTable[]; mayImport: boolean; pathOf(tableId: string): string }) {
   const { t } = useTranslation()
-  if (items.length === 0) return <p className="text-label-sm" data-config-none="">{t(mayImport ? 'specs.configTables.list.none' : 'specs.configTables.list.noneReader')}</p>
+  const who = useWhoCan()
+  if (items.length === 0) return <p className="text-label-sm" data-config-none="">{who(mayImport ? 'specs.configTables.list.none' : 'specs.configTables.list.noneReader')}</p>
   return (
     <ul className={SPECS_LIST}>
       {items.map((table) => (

@@ -1,9 +1,12 @@
 /** The key rules of the map, and days that a system keeps in digits, in the engine that works the answers out for the systems that are no database (ACR-8). It needs no server, so it is among the usual tests. */
 import { appRows } from '@nexgile/agent-ontology/checks'
 import type { ColumnDescription, DatabaseReader, SqlConnection, TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { QUOTIENT } from '@nexgile/data-across/join'
 import { inText } from '../../connectors/sql/apps/text.ts'
 import { asked, duck } from '../../connectors/sql/apps/__tests__/duck.ts'
 import { keptInTests } from './kept-in-tests.ts'
+import { insideTests } from './inside-tests.ts'
+import { rateTests } from './rate-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
@@ -34,3 +37,6 @@ const place = async (): Promise<MeaningsServer> => {
 keySqlTests('dynamics', place, 600)
 writtenDaysTests('sap', place)
 keptInTests('sap', place)
+// with the division that the process of the answers has
+rateTests('sap', async () => { const server = await place(); await server.run(QUOTIENT); return server })
+insideTests('sap', place)

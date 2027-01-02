@@ -21,6 +21,7 @@ test('and one number is one', () => {
   for (const question of [
     'How many customers do we have?', 'And how many of them came over the web?', 'Und wie viele davon sind neu?', '¿Y cuántos son nuevos?', 'Et combien en décembre ?', 'What did we charge for transport and packaging in 2026?', 'How much did customers in Bremen and Hamburg pay?', 'Turnover of pumps and valves in 2026',
     'How many orders and returns came in today?', 'Wie hoch war der Umsatz im Norden und im Süden zusammen?', 'Wie viele Kunden haben Umsatz und offene Posten?', 'Which customers bought lamps and which ones chairs?', 'How many jobs were planned for and done in December?',
+    'كم كان متوسط قيمة الطلب الواحد في ديسمبر 2026؟', 'كم متوسط إجمالي الفاتورة؟', '몇 월에 매출 금액이 가장 높았습니까?', '2026년 몇 분기에 총액이 가장 컸나요?', '12月の注文1件あたりの平均金額はいくらですか？',
     '12月の売上はいくらですか', '去年的销售额是多少？', '我们有多少订单金额？', '12월 매출은 얼마입니까?', 'दिसंबर में कितनी बिक्री हुई?', 'كم بلغت المبيعات في ديسمبر؟',
   ]) expect([question, secondAsked(question)]).toEqual([question, null])
 })

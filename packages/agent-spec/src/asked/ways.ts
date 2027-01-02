@@ -153,6 +153,9 @@ function waysFrom(home: string, { links, tables }: Askable, isOne: (to: string, 
   }
   return ways
 }
+/** Whether each row of a table leads to one row of another at most, as a bill does to its customer over the account. */
+export const leadsToOne = (home: string, to: string, askable: Askable): boolean => home !== to && waysFrom(home, askable, () => false).has(to)
+
 /** Of a table that is joined by `fields`: the column by which it has several rows for the same one, such as the language of a name, and the first of its values. */
 export function oneOfEach(table: AskableTable, fields: readonly string[]): { name: string; first: string } | null {
   const [name, ...more] = table.key.filter((one) => !fields.includes(one))

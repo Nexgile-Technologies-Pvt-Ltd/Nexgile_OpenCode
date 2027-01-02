@@ -1,6 +1,6 @@
 import type { SpecDiagnostic, SpecTask, SpecTasksFile, SpecTaskState } from "./schema.ts"
 import { withoutEnd } from "../../text-ends.ts"
-import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
+import { headingOf, indentOf, metaLineOf, specLines, type SpecLine } from "./lines.ts"
 
 /**
  * tasks.md, our own grammar (Kiro documents none):
@@ -26,7 +26,6 @@ import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
 /** A list item that looks like a checkbox, well-formed or not (`[PR](url)` links excluded). */
 const CHECKBOX_LIKE = /^[ \t]*[-*+][ \t]+\[[^\]\n]{0,3}\](?!\()/
 const TASK_LINE = /^([ \t]*)([-*+])[ \t]+\[([ xX-])\](\*?)[ \t]+(\d+(?:\.\d+)*)\.?(?:[ \t]+(?![ \t])(|.*?(?![ \t]).))?[ \t]*$/
-const META_LINE = /^[ \t]*(?:[-*+][ \t]+)?_([A-Za-z][A-Za-z0-9 -]{0,39}?)[ \t]*:[ \t]*(.*?)[ \t]*_[ \t]*$/
 const DETAIL_BULLET = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
 const MAX_DEPTH = 3
 
@@ -202,10 +201,9 @@ export function parseTasks(text: string): SpecTasksFile {
 		popWhile((open) => open.indent < indent, line.number - 1)
 		const owner = stack[stack.length - 1]
 		if (!owner) continue
-		const meta = META_LINE.exec(line.text)
+		const meta = metaLineOf(line.text)
 		if (meta) {
-			const key = meta[1]!.trim()
-			const value = meta[2]!.trim()
+			const { key, value } = meta
 			owner.metaLines.push({ key, value, line: line.number })
 			switch (knownKey(key)) {
 				case "requirements":
@@ -482,8 +480,8 @@ export function specTaskTextWithoutStatus(text: string): string {
 	const out: string[] = []
 	for (const line of specLines(text)) {
 		if (!line.fenced) {
-			const meta = META_LINE.exec(line.text)
-			if (meta && knownKey(meta[1]!) === "branch") continue
+			const meta = metaLineOf(line.text)
+			if (meta && knownKey(meta.key) === "branch") continue
 			const task = TASK_LINE.exec(line.text)
 			if (task) {
 				const open = line.text.indexOf("[", task[1]!.length + task[2]!.length)

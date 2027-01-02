@@ -48,7 +48,7 @@ import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import { MachinePlaces, PLACES_OF_ONE } from './machine-places.ts'
 import type { InOrg, MachineOf, MachineRunners } from './machines.ts'
-import { RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
+import { type ManagedRunner, RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
 import { copyIsLost, diskFor, hasNoRoom, NOT_A_COPY_EXIT, THREAD_START_LIMIT_MS, threadBegins, THREADS_JOB } from './threads/disks.ts'
 import { setThreadMachine, threadMachine } from './threads/store.ts'
 import { plainRequest, type Line } from './line/line.ts'
@@ -848,6 +848,8 @@ export class Reconciler {
     if (!inst.providerRef) {
       const managed = await call('listManaged', () => this.of(ws).listManaged())
       const adopted = managed.find((m) => m.runnerInstanceId === inst.id && m.workspaceId === ws.id)
+      const strangers = adopted ? [] : managed.filter((m) => m.workspaceId === ws.id && m.runnerInstanceId !== inst.id && m.providerRef !== ws.providerRef)
+      if (strangers.length > 0 && !(await this.withoutStrangers(ws, strangers, at))) return 'poll'
       let providerRef: string
       let started = false
       if (adopted) {
@@ -909,6 +911,48 @@ export class Reconciler {
     return 'poll'
   }
 
+  /**
+   * Another runner of this workspace that the provider has and the database does not name, as after a restore of the database to an earlier moment
+   * (docs/runbooks/restore-database.md): the workspace was started again in the time that is lost. It can no longer speak with us, and as long as it
+   * runs it holds the disk, so that the new one could only give up. It ends as at every stop, with the time to write down what it has, and goes.
+   * False while one still ends.
+   */
+  private async withoutStrangers(ws: WorkspaceRow, strangers: readonly ManagedRunner[], at: Date): Promise<boolean> {
+    const provider = this.of(ws)
+    const isOverdue = at.getTime() - ws.stateChangedAt.getTime() >= STOP_FORCE_MS
+    let isFree = true
+    for (const { providerRef, runnerInstanceId } of strangers) {
+      if (!isOverdue && (await call('status', () => provider.status(providerRef))).phase === 'running') {
+        this.stopBehind(ws, providerRef)
+        isFree = false
+        continue
+      }
+      await call('delete', () => provider.delete(providerRef))
+      if (!ws.ownMachineId) this.o.metrics.runnerOrphansRemoved.inc()
+      this.o.logger.warn('A runner that the database does not know had the disk of a workspace that starts, and was removed', { event: 'runner_orphan_removed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: runnerInstanceId, provider: provider.name })
+      await this.o.auditSink.record({
+        action: 'runner.orphan_removed',
+        orgId: ws.orgId,
+        actor: { type: 'system', id: RECONCILER_ACTOR.id },
+        target: { type: 'workspace', id: ws.id },
+        outcome: 'success',
+        details: { runner_instance_id: runnerInstanceId, provider: provider.name },
+      })
+    }
+    return isFree
+  }
+
+  /** Stops a runner with the time to end its work, once, and waits for it nowhere. */
+  private stopBehind(ws: WorkspaceRow, ref: string): void {
+    if (this.stopsInFlight.has(ref)) return
+    const graceSeconds = this.o.config.runners.stopGraceSeconds
+    const running = this.of(ws)
+      .stop(ref, { graceSeconds })
+      .catch((err: unknown) => this.providerError(ws, 'stop', err))
+      .finally(() => this.stopsInFlight.delete(ref))
+    this.stopsInFlight.set(ref, running)
+  }
+
   /** running: a runner whose provider status is not running crashed; restart it as a new instance, or give up. */
   private async checkRunning(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const inst = await activeInstance(tx, ws.id)
@@ -942,14 +986,7 @@ export class Reconciler {
       await this.move(tx, ws, 'stopped', reason, at)
       return 'settled'
     }
-    if (!this.stopsInFlight.has(ref)) {
-      const graceSeconds = this.o.config.runners.stopGraceSeconds
-      const running = this.of(ws)
-        .stop(ref, { graceSeconds })
-        .catch((err: unknown) => this.providerError(ws, 'stop', err))
-        .finally(() => this.stopsInFlight.delete(ref))
-      this.stopsInFlight.set(ref, running)
-    }
+    this.stopBehind(ws, ref)
     const status = await call('status', () => this.of(ws).status(ref))
     if (status.phase === 'stopped' || status.phase === 'absent' || status.phase === 'failed') {
       if (inst) await stopInstance(tx, inst.id, reason, at, status.exitCode ?? null)

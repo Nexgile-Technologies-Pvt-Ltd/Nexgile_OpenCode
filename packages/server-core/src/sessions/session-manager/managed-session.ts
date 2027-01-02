@@ -40,6 +40,7 @@ import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
 import type { EditorFiles, EditorTerminals } from '@nexgile/shared/agent/editor'
 import type { ChatEditor } from './editor'
+import type { AnswerReader } from './printed-answer'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -117,6 +118,8 @@ export interface ManagedSession {
   // Incremented each time a new message starts processing.
   // Used to detect if a follow-up message has superseded the current one (stale-request guard).
   processingGeneration: number
+  /** The `processingGeneration` after which the chat shows a turn that its agent's program began by itself (own-turns.ts). */
+  goesOnAfter?: number
   // NOTE: Parent-child tracking state (pendingTools, parentToolStack, toolToParentMap,
   // pendingTextParent) has been removed. CraftAgent now provides parentToolUseId
   // directly on all events using the SDK's authoritative parent_tool_use_id field.
@@ -286,6 +289,8 @@ export interface ManagedSession {
   turnBudgetEnd?: BudgetEndNotice
   // The messages that this process gives the agent, or (after a start) that one which stopped was giving it (persisted; unfinished-turn.ts)
   unheard?: UnheardMessages
+  /** Says that the model has the message which the chat was sent last: other long work of the app goes on then (`someoneWaits`). */
+  modelAwaited?: () => void
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>
@@ -446,6 +451,8 @@ export interface ManagedSession {
   shellEnv?: Record<string, string>
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
+  /** `nexgile -p`: who reads the last message of a turn, as long as that program is there (`printed-answer.ts`). */
+  answerReader?: AnswerReader
   /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
   editor?: { given: ChatEditor; files: EditorFiles | null; terminals: EditorTerminals | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */

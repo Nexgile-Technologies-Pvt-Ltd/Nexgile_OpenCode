@@ -59,7 +59,7 @@ const IN_OWN_WORDS = 'health.ready'
 const WITHOUT_IT = ['a2a.agents', 'a2a.keys', 'api.describe', 'events.take_of_connection', 'file_links.open', 'grpc.file', 'health.live', 'my_connections.complete', 'my_connections.page', 'notices.drive', 'notices.sharepoint', 'oauth_client.document', 'other_agents.called', 'sign_in.begin', 'sign_in.complete', 'visitors.window']
 
 /** These only give something out, and write first who got it, take a code that holds once, or make the file: without that nobody gets it. */
-const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'rechecks.file', 'recovery.get']
+const WRITES_FIRST = ['kept.get', 'knowledge_bases.whole_file', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'rechecks.file', 'recovery.get', 'start_lists.file']
 
 const request = async (id: string) => {
   const { caller, roles } = await callerOf(id)
@@ -94,7 +94,7 @@ async function brokeOff(from: number, route: string): Promise<LogLine | undefine
 }
 
 /** For what a person asks about their data the program looks through every run of the area: these come before the others make runs, as in `every-route`. */
-const isAboutPerson = (id: string): boolean => id.startsWith('person_requests.')
+const isAboutPerson = (id: string): boolean => /^(?:danger_reports|person_(?:asks|requests))\./.test(id)
 const inOrder = [...ROUTES.filter(({ id }) => isAboutPerson(id)), ...ROUTES.filter(({ id }) => !isAboutPerson(id))]
 /** Each part has a database of its own. */
 const PARTS = 5

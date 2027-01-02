@@ -1,16 +1,17 @@
-/** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
+/** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. An answer counts at once here; `cards-back.integration.ts` takes it back. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject, OneOfSeveral } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { askApproval, askQuestion, openRun, readBefore } from './inbox-things.ts'
+import { askApproval, askQuestion, comesLater, openRun, readBefore } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
+import { letterWants } from './promise-things.ts'
 import { scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -23,7 +24,7 @@ let program: Program
 let made: MadeUpChannels
 let count = 0
 beforeAll(async () => {
-  t = await createInstallation((text) => withChannels(text).replace('    features: [channels]\n', '$&    content: { shownToPeople: [email] }\n'))
+  t = await createInstallation((text) => withChannels(text).replace('    features: [channels]\n', '$&    content: { shownToPeople: [email] }\n    takeBackSeconds: 0\n'))
   made = madeUpChannels({ finance: [['chat'], ['second']] })
   program = await t.start({ parts: ({ channels, inbox }) => [channels, inbox], channels: { ...made, answers: ALL } })
 }, 30_000)
@@ -246,6 +247,48 @@ describe('what stands on a card', () => {
     expect((await cardOf()).saw).not.toContain('email')
   })
 
+  test('whoever is asked reads on the card, and in what is kept with the yes, what came later for the case and says something else', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const id = await askApproval(program, { run, role })
+    const before = open(await look(mia, id))
+    expect([before.came, before.saw.includes('Came later')]).toEqual([undefined, false])
+    await comesLater(program, run, { customer: 'Ada Example-Weber', note: 'Please *wait* <@U1>' })
+    const now = open(await look(mia, id))
+    expect(now.came).toBe(1)
+    // who has the card of before is not answered with this one
+    expect(now.about).not.toBe(before.about)
+    expect(now.card.rows.filter(({ name }) => name.startsWith('Came later'))).toEqual([
+      { name: 'Came later: customer', value: 'Ada Example → Ada Example-Weber' }, { name: 'Came later: note', value: 'not there → Please *wait* <@U1>' },
+    ])
+    expect(now.card.notes).toContainEqual(expect.stringMatching(/^Something else came for this case later \(.+\)\. The rows “Came later” say what is different there\.$/))
+    expect(now.saw).toContain('Came later: customer')
+    const german = open(await look(mia, id, { language: 'de' }))
+    expect(german.card.rows.filter(({ name }) => name.startsWith('Kam später')).length).toBe(2)
+    // the next one says again what stands here
+    await comesLater(program, run, { customer: 'Ada Example' })
+    const same = open(await look(mia, id))
+    expect([same.came, same.card.rows.filter(({ name }) => name.startsWith('Came later')).length]).toEqual([2, 0])
+    expect(same.card.notes).toContainEqual(expect.stringMatching(/The last one \(.+\) says again what stands here\.$/))
+  })
+
+  test('whoever is asked reads on the card by which day a letter wants something, also with a question, and another day is another card', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const [id, question] = [await askApproval(program, { run, role }), await askQuestion(program, { run, role })]
+    const day = (more: number, language = 'en-GB', dateStyle: 'long' | 'medium' = 'medium'): string => new Date(program.runtime.clock.now().getTime() + more * 86_400_000).toLocaleDateString(language, { timeZone: 'Europe/Berlin', dateStyle })
+    const before = open(await look(mia, id))
+    expect(before.card.rows.filter(({ name }) => name.includes('wanted'))).toEqual([])
+    await letterWants(program, 'finance', run, { text: `If we do not hear from you by ${day(3, 'en-GB', 'long')}, we will hand the matter to our lawyer.`, daysAgo: 1 })
+    const now = open(await look(mia, id))
+    expect(rowOf(now.card, 'An answer is wanted by')).toBe(day(3))
+    // who has the card of before is not answered with this one
+    expect(now.about).not.toBe(before.about)
+    expect(rowOf(open(await look(mia, question, { about: 'question', language: 'de' })).card, 'Eine Antwort wird verlangt bis')).toBe(day(3, 'de-DE'))
+  })
+
   test('whoever is asked reads on the card which day and which number can be two, and what speaks for the other one', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -256,15 +299,22 @@ describe('what stands on a card', () => {
       twoWays: [
         { ...day, tells: 'nothing' }, { ...day, tells: 'language', by: 'fr' },
         { ...weight, took: '1234', other: '1.234', tells: 'text', by: '12,50' }, { ...weight, took: '1.234', other: '1234', tells: 'area' },
+        { ...day, written: 'tomorrow', took: '2027-01-05', other: '2027-01-02', tells: 'text', writtenOn: '2027-01-01' },
+        { path: '/from', kind: 'moment', written: '3 pm', took: '2027-01-08T16:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text', timeZone: 'Europe/Berlin' },
+        { path: '/from', kind: 'moment', written: '3 pm my time', took: '2027-01-08T15:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text', timeZone: 'Europe/Berlin' },
       ],
     })
-    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => note.includes('03/04/2027') || note.includes('1.234'))
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => note.includes('03/04/2027') || note.includes('1.234') || note.includes('tomorrow') || note.includes('3 pm'))
     expect(await notes('en')).toEqual([
       'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. Nothing in the text says which one is meant.',
       'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. The text is in French, and there the day comes first.',
       'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the whole number. “12,50” stands in the same text, and that speaks for the other one.',
       'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the one with three places. The settings of this area say how people write here, and by them it is the other one.',
+      'day: the text says “tomorrow” and is from Friday, 1 January 2027. Counted from there it is Saturday, 2 January 2027. This request takes Tuesday, 5 January 2027.',
+      expect.stringMatching(/^from: the text says “3 pm”\. By the clock of Europe\/Berlin that is Friday,? 8 January 2027 at 15:00\. This request takes Friday,? 8 January 2027 at 16:00\.$/),
+      expect.stringMatching(/^from: the text says “3 pm my time”, and nothing says where its writer is\. This request takes Friday,? 8 January 2027 at 15:00, by the clock of Europe\/Berlin\.$/),
     ])
+    expect((await notes('de')).at(5)).toBe('from: Im Text steht „3 pm“. Nach der Uhr von Europe/Berlin ist das Freitag, 8. Januar 2027 um 15:00. Diese Anfrage nimmt Freitag, 8. Januar 2027 um 16:00.')
     expect((await notes('de')).slice(0, 2)).toEqual([
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Nichts im Text sagt, was davon gemeint ist.',
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Der Text ist auf Französisch geschrieben, und da steht der Tag vorn.',
@@ -274,12 +324,12 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card that the record is one of several, with what tells them apart', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    const one = {
+    const one: OneOfSeveral = {
       paths: ['/customerId'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { observationId: 'obs-none', list: 'customers' },
       took: { key: 'K-1', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Hamburg' }] },
       others: [{ key: 'K-2', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Berlin' }, { field: 'orders', value: 3 }], puts: { '/customerId': 'K-2' } }],
     }
-    const theirs = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
+    const theirs: OneOfSeveral = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
     const id = await askApproval(program, { run: await openRun(program), role, input: { customerId: 'K-1' }, oneOf: [one, { ...one, tells: 'both', said: 'Berlin', more: 1200 }, theirs, { ...one, isCut: true, others: [] }] })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /records fit|in a list|more than one|Datens/u.test(note))
     expect(await notes('en')).toEqual([
@@ -296,21 +346,171 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that a yes changes back what somebody has changed, with what stands there now', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const back = { attemptId: '01a2d5c2-0000-7000-8000-000000000001', runId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-03T10:00:00.000Z', about: 'value' as const, fields: [{ field: 'limit', now: '5000.00', wanted: '10000.00' }, { field: 'state', now: null, wanted: 'open' }] }
+    const notes = async (language: 'en' | 'de', putsBack: object) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { limit: '10000.00' }, askedBy: 'changed-back-check', putsBack: { ...back, ...putsBack } })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /the same was done|The same was done|geändert:|wurde hier am|not there any more|steht dort nicht|said no|war Nein|own access|eigenen Zugang|now|jetzt/u.test(note))
+    }
+    const no = { saidNo: { approvalId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-04T10:00:00.000Z' } }
+    expect(await notes('en', no)).toEqual([
+      'Somebody has changed this since: the same was done here on 3 Dec 2026, 11:00. A yes changes it back.', 'limit: now 5000.00, after a yes 10000.00', 'state: now nothing, after a yes open',
+      'Somebody was asked about the same on 4 Dec 2026, 11:00 and said no, so that it stays as it is now.',
+    ])
+    expect(await notes('de', no)).toEqual([
+      'Das hat seitdem jemand geändert: Ausgeführt wurde es hier schon am 03.12.2026, 11:00. Wenn Sie zustimmen, wird die Änderung rückgängig gemacht.', 'limit: jetzt 5000.00, nach der Zustimmung 10000.00',
+      'state: jetzt nichts, nach der Zustimmung open', 'Am 04.12.2026, 11:00 wurde schon einmal danach gefragt, und die Antwort war Nein: Es soll bleiben, wie es jetzt ist.',
+    ])
+    const undone = { fields: [], takenBack: { attemptId: '01a2d5c2-0000-7000-8000-000000000001', person: null, at: '2026-12-04T10:00:00.000Z' } }
+    expect(await notes('en', undone)).toEqual(['The same was done here on 3 Dec 2026, 11:00, and somebody took it back on 4 Dec 2026, 11:00. A yes does it once more. What had been done is not there any more.'])
+    expect(await notes('de', undone)).toEqual(['Das wurde hier am 03.12.2026, 11:00 schon ausgeführt, und jemand hat es am 04.12.2026, 11:00 zurückgenommen. Wenn Sie zustimmen, geschieht es noch einmal. Was ausgeführt wurde, steht dort nicht mehr.'])
+    expect(await notes('en', { fields: [], isTheirs: true })).toEqual(['Somebody has changed this since: the same was done here on 3 Dec 2026, 11:00. A yes changes it back. What stands there now was read with the own access of a person, so it does not stand here.'])
+    const turn = { runId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-04T10:00:00.000Z', isSame: false, package: 'collections', kind: 'agent' as const, id: 'limits', title: 'Collections *helper*' }
+    const turns = async (language: 'en' | 'de', inTurns: object) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { limit: '10000.00' }, askedBy: 'changed-back-check', putsBack: { ...back, inTurns } as never })
+      return open(await look(mia, id, { language })).card.notes.find((note) => /agents|Agenten/u.test(note))
+    }
+    expect(await turns('en', { times: 1, by: [turn] })).toBe('Another one of your agents sets this differently: on 4 Dec 2026, 11:00 the agent “Collections *helper*” has set something else here. A yes sets it back to what stood there before.')
+    expect(await turns('en', { times: 3, by: [{ ...turn, kind: 'workflow' }] })).toBe('Two of your agents do not agree: on 4 Dec 2026, 11:00 the workflow “Collections *helper*” has set something else here, and in the last seven days it went to and fro 3 times. After a yes, nobody is asked about this one again for 30 days.')
+    expect(await turns('de', { times: 3, by: [turn] })).toBe('Zwei Ihrer Agenten sind sich nicht einig: Am 04.12.2026, 11:00 hat der Agent „Collections *helper*“ hier etwas anderes gesetzt, und in den letzten sieben Tagen ging es 3-mal hin und her. Nach einer Zustimmung wird hiernach 30 Tage lang nicht mehr gefragt.')
+  })
+
+  test('whoever is asked reads on the card what somebody writes that we have promised', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const said = { sentences: ['Your colleague promised me 200 euros back.'], more: 0, isTheirs: false, amounts: [{ value: '200.00', currency: 'EUR' }] }
+    const notes = async (promised: typeof said, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { amount: '200.00' }, promised })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /has promised|zugesagt/u.test(note))
+    }
+    expect(await notes(said, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something: “Your colleague promised me 200 euros back.” No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
+    expect(await notes(said, 'de')).toEqual(['Jemand schreibt, dass diese Firma etwas zugesagt, gesagt oder genehmigt hat: “Your colleague promised me 200 euros back.” Kein System, keine Regel und niemand aus der Firma hat in diesem Fall 200,00\u00a0EUR genannt. Fragen Sie, wer das zugesagt haben soll.'])
+    expect(await notes({ ...said, more: 1200, isTheirs: true, amounts: [] }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something: “Your colleague promised me 200 euros back.” There are 1,200 more such sentences. Another one was read with the access of a person, so it is only for this person. That is what they write. Ask whoever is said to have promised it.'])
+    expect(await notes({ ...said, sentences: [], isTheirs: true }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something. It was read with the access of a person, so it is only for this person. No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
+  })
+
   test('whoever is asked reads on the card what in the text nobody has finished', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
     const id = await askApproval(program, {
-      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }],
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }, { kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'gender: female' }, { kind: 'salutation', path: '/text', written: 'Mr Lee' }, { kind: 'of_another', path: '/text', written: '5 Oak Road', read: 'Ben Weber (K-2)' }, { kind: 'of_another', path: '/text', written: 'K-3' }, { kind: 'promised', path: '/text', written: 'As promised, you get 200 euros.' }],
     })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
     expect(await notes('en')).toEqual([
       'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
-      'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”',
+      'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
+      'text says “Mr Kim”, and the agent has read “gender: female”.', 'text says “Mr Lee”, and nothing that the agent has read says whether that is a man or a woman.',
+      'text names “5 Oak Road”, and that belongs to Ben Weber (K-2), who does not get it.', 'text names “K-3”, and that belongs to somebody who does not get it.',
+      'text says “As promised, you get 200 euros.” Only somebody who wants something says that this was promised.',
     ])
     expect(await notes('de')).toEqual([
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
-      'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“',
+      'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
+      'text sagt „Mr Kim“, und der Agent hat „gender: female“ gelesen.', 'text sagt „Mr Lee“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.',
+      'text nennt „5 Oak Road“, und das gehört zu Ben Weber (K-2) und geht an jemand anderen.', 'text nennt „K-3“, und das gehört jemandem, der es nicht bekommt.',
+      'text sagt: „As promised, you get 200 euros.“ Dass das zugesagt wurde, sagt nur jemand, der etwas haben will.',
+    ])
+  })
+
+  test('whoever is asked reads on the card what in the text is for colleagues, and where it stood', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: 'It costs us 31.20 EUR. The batch was faulty.' },
+      unfinished: [{ kind: 'for_colleagues', path: '/text', written: '31.20 EUR', read: 'purchase_price', inField: true }, { kind: 'for_colleagues', path: '/text', written: 'batch was faulty', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', path: '/text', written: 'batch', inField: false }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “31.20 EUR”, and the agent has read that in the field “purchase_price”, which is for colleagues.', 'text says “batch was faulty”. Where the agent has read that stands “do not tell customers”.', 'text says “batch”, and that is for colleagues.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „31.20 EUR“. Der Agent hat das im Feld „purchase_price“ gelesen, und das ist nur für Kollegen.', 'text sagt „batch was faulty“. Wo der Agent das gelesen hat, steht „do not tell customers“.', 'text sagt „batch“, und das ist nur für Kollegen.',
+    ])
+  })
+
+  test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'language-check', input: { text: 'Ihre Lampe kommt morgen.' },
+      unfinished: [{ kind: 'language', path: '/text', written: 'Ihre Lampe kommt morgen.', language: 'de', theirs: ['pl', 'en'] }, { kind: 'letters', path: '/text', written: '订单号', language: 'zh' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text is in German: “Ihre Lampe kommt morgen.” It belongs in Polish or English. That is how whoever gets it writes, or what your company has set.',
+      'text: “订单号” is in the letters of Chinese, and the agent has read that nowhere.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text ist auf Deutsch: „Ihre Lampe kommt morgen.“ Er müsste auf Polnisch oder Englisch sein. So schreibt, wer ihn bekommt, oder so hat es Ihr Unternehmen festgelegt.',
+      'text: „订单号“ steht in Schriftzeichen einer anderen Sprache (Chinesisch), und der Agent hat das nirgends gelesen.',
+    ])
+  })
+
+  test('whoever is asked reads on the card what comes out of a sum, and which day of the week it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: 'A letter' }, unfinished: [
+        { kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'sum', path: '/text', written: 'Total: 72.40 EUR', is: null },
+        { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }, { kind: 'weekday', path: '/text', written: 'Monday, 03/04/2027', is: null },
+      ],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text: /u.test(note))
+    expect(await notes('en')).toEqual([
+      'text: “3 × 49.90 EUR, that is 139.70 EUR”. Worked out again, it is 149.70.', 'text: “Total: 72.40 EUR”. The lines above it do not make that.',
+      'text: “Tuesday, 8 January 2027”. That day is a Friday.', 'text: “Monday, 03/04/2027”. That day is another day of the week.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text: „3 × 49.90 EUR, that is 139.70 EUR“. Nachgerechnet sind es 149.70.', 'text: „Total: 72.40 EUR“. Die Zeilen darüber ergeben das nicht.',
+      'text: „Tuesday, 8 January 2027“. Dieser Tag ist ein Freitag.', 'text: „Monday, 03/04/2027“. Dieser Tag ist ein anderer Wochentag.',
+    ])
+  })
+
+  test('whoever is asked reads on the card that the values are out of two papers of one scan, and on which page all of them stand', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const notesOf = async (papers: NonNullable<ApprovalRequest['papers']>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { amount: '1190.00', account: 'DE02' }, papers }), { language })).card.notes.filter((note) => /Scan|scan/u.test(note))
+    const mixed = { file: 'file-1', documents: 5, isMixed: true, parts: [{ from: 1, to: 2, paths: ['/amount'] }, { from: 3, to: 3, paths: ['/account'] }] }
+    expect(await notesOf(mixed)).toEqual(['A scan holds 5 documents, one behind the other, and what this request says is out of several of them. On pages 1 to 2: amount. On page 3: account.'])
+    expect(await notesOf(mixed, 'de')).toEqual(['In einem Scan liegen 5 Dokumente hintereinander, und was diese Anfrage sagt, steht in mehreren davon. Auf den Seiten 1 bis 2: amount. Auf Seite 3: account.'])
+    expect(await notesOf({ ...mixed, isMixed: false, parts: [{ from: 3, to: 3, paths: ['/amount', '/account'] }] })).toEqual(['On page 3: amount and account. A scan holds 5 documents, one behind the other.'])
+    // a list of payments takes each row out of another paper
+    expect(await notesOf({ ...mixed, isMixed: false })).toEqual([])
+  })
+
+  test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const readsAlike = { attemptId: 'attempt-1', runId: 'run-1', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 O815', amount: { value: '1048.07', currency: 'EUR' }, isDone: true }
+    const notesOf = async (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, readsAlike: { ...readsAlike, ...change } }), { language })).card.notes.join('\n')
+    expect(await notesOf({})).toMatch(/The same was done for a number that reads like this one: RE 2027 O815, EUR\s1,048\.07,? and 4 Jan.* Look whether it is the same/)
+    expect(await notesOf({})).not.toContain('Nobody knows yet')
+    expect(await notesOf({ key: null, amount: null, isDone: false })).toMatch(/reads like this one: 4 Jan.*Nobody knows yet whether that happened\./s)
+    expect(await notesOf({}, 'de')).toMatch(/Das wurde schon für eine Nummer ausgeführt, die sich genauso liest: RE 2027 O815, 1\.048,07\s€|EUR/)
+  })
+
+  test('whoever is asked reads on the card which address the agent has read nowhere, and who sees whom', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { to: ['mara@hil.test', 'bo@harbour.test'] }, asksFirst: ['strangers'],
+      unread: [{ path: '/to/0', address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: '/to/1', address: 'bo@harbour.test', near: [] }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /@|addresses|Adressen/.test(note))
+    expect(await notes('en')).toEqual([
+      'to › 1: “mara@hil.test” stands in nothing that the agent has read. It has read mara@hill.test and mark@hil.test.',
+      'to › 2: “bo@harbour.test” stands in nothing that the agent has read. If it is wrong, what is sent to it reaches somebody else.',
+      'People of different companies get this, and each of them sees the addresses of the others, so a person says yes first.',
+    ])
+    expect(await notes('de')).toEqual([
+      'to › 1: „mara@hil.test“ steht in nichts, was der Agent gelesen hat. Gelesen hat er mara@hill.test und mark@hil.test.',
+      'to › 2: „bo@harbour.test“ steht in nichts, was der Agent gelesen hat. Wenn sie falsch ist, kommt bei jemand anderem an, was dorthin geht.',
+      'Das geht an Menschen verschiedener Firmen, und alle sehen die Adressen der anderen, deshalb sagt zuerst ein Mensch Ja.',
     ])
   })
 
@@ -369,7 +569,7 @@ describe('what stands on a card', () => {
     expect(now.card.notes).toContain('2 people have to say yes. 0 did so far.')
     await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: mia.id, answer: 'yes', reason: null })
     const [hers, his] = [open(await look(mia, id)), open(await look(ben, id))]
-    expect(hers).toMatchObject({ answers: [], card: { fields: [], notes: expect.arrayContaining(['You said yes. Another person has to say yes too before it happens.']) } })
+    expect(hers).toMatchObject({ answers: [{ answer: 'back', label: 'Take it back' }], card: { fields: [], notes: expect.arrayContaining(['You said yes. Another person has to say yes too before it happens.']) } })
     expect(his.card.notes).toContain('2 people have to say yes. 1 did so far.')
     await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: ben.id, answer: 'yes', reason: null })
     const over = await look(mia, id)
@@ -549,6 +749,25 @@ describe('an answer there', () => {
       second.takesCards = true
     }
   })
+
+  test('a yes on a card from before something else came is not taken: the card says it, and shows what is different', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const run = await openRun(program)
+    const id = await askApproval(program, { run, role })
+    const first = await cardAt(mia, isOpen)
+    await comesLater(program, run, { customer: 'Somebody Else' })
+    const hasNews = (one: Message): boolean => isOpen(one) && one.card!.rows.some(({ name }) => name === 'Came later: customer')
+    await until('the card says it by itself', async () => cardsAt(mia).some(hasNews))
+    const stateOf = async () => (await call(program, mia, 'GET', `${AREA}/approvals/${id}`)).body
+    // somebody presses the button of the card that they had open
+    await press(mia, first, YES)
+    const again = await cardAt(mia, (one) => hasNews(one) && one.card!.problem !== undefined)
+    expect((await stateOf()).decisions).toEqual([])
+    await press(mia, again, YES)
+    await until('it counts', async () => (await stateOf()).decisions.length === 1)
+    expect(await t.owner`select came_again, came_read from cases where run_id = ${run}`).toEqual([{ came_again: 1, came_read: 1 }] as never)
+  }, 20_000)
 
   test('three people in three places at once: one counts; the cards of all of them say who it was', async () => {
     const role = newRole()

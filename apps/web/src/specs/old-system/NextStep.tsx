@@ -5,6 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from '@nexgile/platform-client'
 import { AlertCard } from '../components/AlertCard'
+import { useWhoCan } from '../components/only-read'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { aboutCost, usd } from '../recovery/model'
 import { AUTO_ERROR_KEYS, AUTO_KEYS, AUTO_WITHOUT_PRICE_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
@@ -60,6 +61,7 @@ export function NextStep({ system, isUnpriced = false, mayStart, mayBudget, user
   onAuto(): void
 }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const { next, auto, steps } = system
   const goesOn = auto !== null && auto.error === null
   // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
@@ -87,7 +89,7 @@ export function NextStep({ system, isUnpriced = false, mayStart, mayBudget, user
     if (!mayStart) {
       return (
         <div className="flex min-w-0 flex-col gap-1" data-old-next={`${next.step} ${next.action}`}>
-          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {[...sentences, ...(itself ? [] : [t('specs.oldSystem.next.reader')])].join(' ')}</p>
+          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {[...sentences, ...(itself ? [] : [who('specs.oldSystem.next.reader')])].join(' ')}</p>
           {autoLine}
         </div>
       )

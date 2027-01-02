@@ -15,7 +15,7 @@ import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversa
 import { StoredDeeds } from '@nexgile/agent-runtime/deeds'
 import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
-import { peopleOfRuns, type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
+import { peopleOfRuns, type RulesInUseParts, StoredRulesInUse, ValuesOfPapers } from '@nexgile/agent-runtime/gateway'
 import type { BaseDesk } from '@nexgile/agent-runtime/knowledge-bases'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
@@ -83,6 +83,14 @@ export interface InterpreterBase {
   caseFiles: StoredCaseFiles
   /** The same files with their bytes, for a knowledge base. */
   filesToSend: NonNullable<InterpreterServices['filesToSend']>
+  /** Knows what somebody asks about their own data in what an agent works on. */
+  ownData: NonNullable<InterpreterServices['ownData']>
+  /** Knows what was promised in a case, and notes what an answer promises. */
+  promises: NonNullable<InterpreterServices['promises']> & NonNullable<ConstructorParameters<typeof StoredChatTurns>[0]['promises']>
+  /** And what says that somebody was hurt, or can be. */
+  dangers: NonNullable<InterpreterServices['dangers']>
+  /** Knows whether an answer confirms a promise of which only somebody else speaks. */
+  confirmed: NonNullable<InterpreterServices['confirmed']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */
@@ -129,6 +137,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     callsAtWork: new StoredCallsAtWork({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
+    papers: new ValuesOfPapers({ files: base.caseFiles, observations: base.observations, store }),
     protectedFiles: new StoredProtectedFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area) }),
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, given: base.filesToSend, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels, linked: base.files.linked }),
@@ -137,7 +146,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
     deeds: new StoredDeeds({ store }),
-    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel, observations: base.observations }),
+    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, promises: base.promises, cancel, observations: base.observations }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,

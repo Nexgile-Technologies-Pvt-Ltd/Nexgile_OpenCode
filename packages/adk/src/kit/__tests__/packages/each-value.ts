@@ -194,7 +194,7 @@ const COMMON = {
   ...OWNED,
 } as const
 
-export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', mail: { texts: { en: { subject: 'May we store it?', text: 'Please look.' } } }, outside: { people: [{ email: 'store@partner.test' }], enough: 1 }, standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', mail: { texts: { en: { subject: 'May we store it?', text: 'Please look.' } } }, outside: { people: [{ email: 'store@partner.test' }], enough: 1 }, standIn: role('store-head'), asBefore: { to: ({ input }) => [input.partId], for: ({ run }) => [run.caseId], within: '366d', first: 'ask' } }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
 export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, input: { ...PART_ID, by: fromPerson('name'), number: optional(fromPerson('id')) }, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
@@ -235,7 +235,7 @@ export const keeper = agent('keeper', {
 /** Each class of information, of a document and of every case of a workflow. */
 const papersOf = INFORMATION_CLASSES.map((one) => document(`paper-${one}`, { title: `A paper that is ${one}`, class: one, body: 'Parts are on the shelf.' }))
 const casesOf = INFORMATION_CLASSES.map((one) =>
-  workflow(`look-${one}`, { timeZone: 'UTC', case: { key: ({ input }) => input.partId, class: one }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: PART_ID, deadline: '1d' }, (w) => {
+  workflow(`look-${one}`, { timeZone: 'UTC', case: { key: ({ input }) => input.partId, class: one, again: { open: 'nothing', over: 'nothing' } }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: PART_ID, deadline: '1d' }, (w) => {
     w.read('find', findParts, { partId: w.input.partId })
   }))
 
@@ -245,7 +245,7 @@ export const store = workflow(
   'store',
   {
     timeZone: 'UTC',
-    case: { key: ({ input }) => input.partId },
+    case: { key: ({ input }) => input.partId, again: { open: 'tell', over: 'tell' } },
     triggers: [
       { id: 'by-event', kind: 'event', proof: 'signature' },
       { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' }, tryAgain: { times: 1, errors: ['any'], longer: false } },

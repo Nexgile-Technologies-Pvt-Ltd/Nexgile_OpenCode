@@ -65,7 +65,7 @@ A condition such as `from: example.org` of a start, or a list of addresses in a 
 - **Somebody can have taken over the mailbox** of your supplier. Then the mail is proven, and it answers the last one that you wrote.
 - **Answers can go elsewhere.** `answersTo` has the addresses that want the answer, when they are others than the one in `from`. In a mail that asks for money, that is a reason to look twice.
 
-So for a new bank account, a new address for goods or a new password, ask the person another way: with a telephone number from your own system, and never with one from the mail. An agent can prepare all of it. The call is for a person.
+So for a new bank account, a new address for goods or a new password, ask the person another way: with a telephone number from your own system, and never with one from the mail. An agent can prepare all of it. The call is for a person. With `as_before`, a package makes sure that somebody is asked about [each other account than before](approvals.md#another-bank-account-than-before), also when the amount is small and whoever wrote the mail is proven.
 
 ## Honest mails that are not proven
 

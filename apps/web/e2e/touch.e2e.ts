@@ -71,10 +71,15 @@ function smallTargets(menu: Locator): Promise<string[]> {
 const actionsOf = (menu: Locator) => menu.locator('button').filter({ hasNotText: /^$/ }).evaluateAll(buttons =>
   buttons.filter(b => !b.getAttribute('aria-label')).map(b => (b.textContent ?? '').trim()).filter(Boolean))
 
-/** Closes whatever an action opened (a dialog, a sub-list), back to the page. */
+/** Closes whatever an action opened (a dialog, a sub-list, the editor), back to the page. */
 async function closeDialogs(page: Page): Promise<void> {
   for (let i = 0; i < 3 && await page.getByRole('dialog').filter({ visible: true }).count(); i++) await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog').filter({ visible: true })).toHaveCount(0)
+  // "VS Code in the browser" (`cloud.web_editor`) lies over the whole phone until its cross is tapped
+  const editor = page.locator('[data-editor-panel]').filter({ visible: true })
+  if (!(await editor.count())) return
+  await editor.getByRole('button', { name: en('cloud.webEditor.close'), exact: true }).tap()
+  await expect(editor).toHaveCount(0)
 }
 
 test.describe('touch on a phone', () => {

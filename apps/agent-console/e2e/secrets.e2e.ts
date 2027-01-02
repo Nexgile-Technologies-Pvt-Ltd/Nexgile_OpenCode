@@ -4,7 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { byHand } from './support/by-hand.ts'
 import { fits } from './support/fits.ts'
-import { settled } from './support/settled.ts'
+import { askedOnceMore, settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -482,6 +482,7 @@ test('two administrators renew at once: the second one hears that a value waits 
   await hears(page, 'The new value is gone. The old one goes on.')
   await expect(renews.getByLabel('The new value')).toBeVisible()
   // somebody deletes it while its page is open
+  await askedOnceMore(page)
   await must('DELETE', `secrets/${name}`, { reason: 'Not needed any more' })
   await renews.getByLabel('The new value').fill('made-up-too-late')
   await settled(page)

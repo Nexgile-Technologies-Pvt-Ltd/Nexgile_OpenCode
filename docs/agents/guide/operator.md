@@ -25,6 +25,19 @@ An agent that calls a business system needs somebody who answers for it. Until t
 
 A program that starts cases, such as the one that reads your mailbox, gets a key there too: **Make an access key**, with the role **Builder**. The key is shown once. Whoever made it cannot approve what is started with it, so let somebody make it who is not the approver.
 
+## The same work for a whole table
+
+Somebody gives you a list of 300 orders, and the same workflow shall run for each of them. This needs the part **A run for each line of a table**, which an administrator turns on.
+
+1. Open **Starts**, press **Start** at the workflow, and then **For each line of a table**.
+2. Choose the Excel file, or paste the cells that you have copied. Look whether each field comes from the right column.
+3. Read under **What would begin** how many runs would begin and which lines do not fit. Put them right there, or leave them out.
+4. Let a few begin first, and press **Start … runs**. Look at these runs, and then press **Go on** on the page of the list.
+
+The page of the list says at any time what came of each line, and gives you the table back. When ten runs fail one after the other, the list waits for you.
+
+More: [A run for each line of a table](../start-lists.md).
+
 ## Every morning
 
 Open **Problems**. Each line says what is wrong and leads to the place.
@@ -91,6 +104,17 @@ The Console does not answer? Whoever may use the server can stop everything with
 ## Take an action back
 
 Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
+
+## Something else came for a case
+
+A customer wrote a second time about the same invoice, with another amount. The case has its run already, so no second one began.
+
+1. Open **Problems**. Under **Came later for a case** stands how many there are. Press **Read what came**.
+2. Open a run. **Came later for this case** says what is different from what the run has.
+3. Is the run right all the same? Press **I have read it**. Your name stands in the record, and a run that waited goes on.
+4. Is the new letter right? Stop the run if it is still open, or take back what it did. Then start the case with the right values.
+
+A yes in the inbox says that you have read it, too. More: [a second letter about the same case](../came-again.md).
 
 ## A run ended in the middle
 

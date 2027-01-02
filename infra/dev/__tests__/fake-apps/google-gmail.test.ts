@@ -78,7 +78,9 @@ describe('reading', () => {
     expect(await refusal(get('/messages?pageToken=made-up'))).toEqual([400, 'invalidArgument'])
     expect(await refusal(get('/messages?maxResults=many'))).toEqual([400, 'invalidArgument'])
     expect((await get('/messages?maxResults=1&fields=messages/id,nextPageToken')).body).toEqual({ messages: [{ id: seen[0] }], nextPageToken: expect.any(String) })
-    expect((await get(`/messages/${seen[0]}?fields=id,payload(headers(name),body/size)`)).body.payload.headers[0]).toEqual({ name: 'From' })
+    const { headers } = (await get(`/messages/${seen[0]}?fields=id,payload(headers(name),body/size)`)).body.payload
+    expect(headers).toContainEqual({ name: 'From' })
+    expect(new Set(headers.flatMap(Object.keys))).toEqual(new Set(['name']))
     expect(await refusal(get('/messages?fields=messages(id'))).toEqual([400, 'invalidParameter'])
     apps.fault({ fault: 'small_pages', service: 'google', size: 1 })
     expect((await get('/messages?maxResults=5')).body.messages).toHaveLength(1)

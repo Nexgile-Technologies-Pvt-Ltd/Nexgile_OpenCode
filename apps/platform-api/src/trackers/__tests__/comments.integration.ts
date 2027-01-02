@@ -16,6 +16,7 @@ import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-
 import { KNOWLEDGE_IMAGE_MAX_BYTES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { z } from 'zod'
 import { jiraText } from '../../../test/fakes/fake-jira.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import type { Answer, Person, WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../knowledge/config.ts'
@@ -371,6 +372,28 @@ describe('the agent reads', () => {
     expect(both.map((r) => refusal(r))).toEqual([null, null])
     expect(new Set(both.map((r) => (r.structuredContent as { file: { fileId: string } }).file.fileId)).size).toBe(1)
     expect(await w.t.admin`select id from knowledge_files`).toHaveLength(1)
+  })
+
+  test('#2548: the system of the project is switched off while Jira gives the file: it is not stored; opened again, it is', async () => {
+    const shop = cloud.project('SHOP', 'Web shop')
+    const key = shop.addTicket({ title: 'Opening hours' })
+    const file = cloud.attach(key, { name: 'rules.md', type: 'text/markdown', bytes: new TextEncoder().encode('# Rules\n\nClosed on Sunday.') })
+    const t = await add(await connect(), shop.id)
+    await drain(t.id)
+    const turn = await turnOf(P.editor)
+    server.forget()
+    server.fail({ path: `/attachment/content/${file}` }, { kind: 'slow', ms: 1_500 })
+    const asked = bring(turn, key, file)
+    while (server.requests === 0) await Bun.sleep(5)
+    const open = await switchOff(w.t.admin, A, project)
+    try {
+      expect(refusal(await asked)?.[0]).toBe('forbidden')
+      expect(await w.t.admin`select id from knowledge_files`).toHaveLength(0)
+      expect(await w.t.admin`select file_id from tracker_files where tracker_id = ${t.id}`).toHaveLength(0)
+    } finally {
+      await open()
+    }
+    expect(refusal(await bring(await turnOf(P.editor), key, file))).toBeNull()
   })
 })
 

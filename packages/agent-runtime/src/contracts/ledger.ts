@@ -64,6 +64,47 @@ export interface PartsBefore {
   since: Time | null
 }
 
+/** Where an action goes, and for whom (`approval.as_before` of the package). */
+export interface PlaceUse {
+  /** Whose place it is: the name of the list, and the values that say for whom it is. Only a digest of it is kept. */
+  belongs: readonly string[]
+  /** Where it goes, such as the number of a bank account. Only a digest of it is kept. */
+  place: readonly string[]
+  /** It is known there when something arrived in this time. */
+  withinMs: number
+  /** A person is asked about the first one too. */
+  asksFirst: boolean
+}
+/** What went to other places before, for the same one. */
+export interface PlacesBefore {
+  count: number
+  since: Time
+  last: Time
+  /** The last one of them: its input says where it went. */
+  lastAttempt: string
+}
+
+/** Somebody who gets what an action sends, counted with what went out to them before (`content.messagesToOne`, docs/agents/messages-to-one.md). Only digests: nobody is named. */
+export interface MessageTo {
+  /** What is written down: one digest for each spelling of the address, with the current key. */
+  kept: readonly string[]
+  /** What is looked for: those of the older keys too. */
+  known: readonly string[]
+  /** The run that began with what they have written. Its first answer to them is not counted. */
+  answers: string | null
+}
+export interface MessagesUse {
+  to: readonly MessageTo[]
+  /** So many go out to one of them within the time. Null: this one goes out in any case, and is counted for the next. */
+  most: number | null
+  withinMs: number
+}
+/** What the one of them has got who has got the most: how many, and how many of them from which package. */
+export interface MessagesSent {
+  count: number
+  from: Array<{ package: string; count: number }>
+}
+
 export interface Claim {
   scope: RunScope
   requestKey: string
@@ -76,6 +117,57 @@ export interface Claim {
   limits: LimitUse[]
   /** What the package adds up. Whoever claims with the yes of a person leaves it out, because only what nobody has looked at is added up. */
   part?: PartUse
+  /**
+   * Money goes out with it. So nothing is claimed when the same action was done for a key that reads alike, as `RE 2027 0815` does beside `RE-2027-0815`.
+   * `key`: what stands in the package, without what the gateway has added to do something once more. `agreed`: the attempt that a person has seen, and said yes all the same.
+   */
+  readsAlike?: { key: string[]; agreed: string | null }
+  /** What the package wants to have as before. `isAgreed`: a person has said yes to this one, so it may go there, and after that the place is known. */
+  place?: PlaceUse & { isAgreed?: boolean }
+  /** To whom it goes, where a rule counts that over all agents. */
+  messages?: MessagesUse
+  /**
+   * What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there.
+   * `agreedAt`: a person has said yes to this one although two of ours set it in turns (`InTurns`).
+   */
+  leaves?: LeftUse & { isSeen?: boolean; agreedAt?: Date | null }
+}
+
+/** What was left before at a record is what this one would leave. Nobody has looked yet what stands there now. */
+export interface SameLeft {
+  attemptId: string
+  runId: string
+  /** When it was known that it stands there. */
+  at: Date
+  /** What took it back: a person, with the undo. */
+  undoneBy: string | null
+  /** A person has said that what stood there then is to stay. `now`: a digest of it. */
+  kept: { at: Date; approvalId: string; now: string } | null
+  /** Another one of ours has set something else there since. Null: nothing of ours has, so it was somebody in the system. */
+  turns: InTurns | null
+}
+
+/** Two of ours that do not agree: one sets a field to this, the other one to something else, and the first one to this again. */
+export interface InTurns {
+  /** How often in `TURNS_MS` this stood there already, and the other one has set something else. */
+  times: number
+  /** Who has set the field, the newest first. `isSame`: to what this one would set it. `isAgreed`: after a person had said yes to it. */
+  by: Array<{ runId: string; at: Date; isSame: boolean; isAgreed: boolean; by: OneOfOurs }>
+  /** When a person has said that this one may set it, whatever the other one does. It holds for `AGREED_MS`. */
+  agreedAt: Date | null
+}
+/** Who does something here: an agent of a workflow, or with `agent: null` a step of it. */
+export interface OneOfOurs { package: string; workflow: string; agent: string | null; release: string }
+
+/** Where an action leaves something, and what. */
+export interface LeftUse {
+  /** Whatever says which record it is. */
+  record: readonly string[]
+  /** The fields of it, and what stands in each then. Null: nobody can say, as with something that is on a list. */
+  fields: ReadonlyArray<{ name: string; value: string | null }>
+  /** What tells this from anything else that the same action could leave there. */
+  value: readonly string[]
+  agent: string | null
 }
 
 export type ClaimResult =
@@ -85,10 +177,18 @@ export type ClaimResult =
   | { kind: 'exists'; attempt: Attempt }
   /** This key was claimed with another input. */
   | { kind: 'key_reused'; attempt: Attempt }
+  /** Nothing was claimed: `attempt` has another key, which a person reads as the same one. */
+  | { kind: 'reads_alike'; attempt: Attempt }
   /** Nothing was claimed. `counter` names the first limit in the way, and `left` what it would still take. */
   | { kind: 'over_limit'; counter: string; left: Decimal }
   /** Nothing was claimed: together with what went out before it is too much without a yes of a person. */
   | { kind: 'adds_up'; before: PartsBefore }
+  /** Nothing was claimed: it goes somewhere else than before, or it is the first one, and a person has to say yes. */
+  | { kind: 'elsewhere'; found: { kind: 'another'; before: PlacesBefore } | { kind: 'first'; before: null } }
+  /** Nothing was claimed: somebody who gets it has had as many messages as the rule lets go out. */
+  | { kind: 'many_messages'; before: MessagesSent }
+  /** Nothing was claimed: the last one has left the same there, and nobody has looked yet whether it still stands there. */
+  | { kind: 'left_before'; before: SameLeft }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */
   | { kind: 'refused'; code: 'bad_amount' | 'other_currency'; message: string }
 

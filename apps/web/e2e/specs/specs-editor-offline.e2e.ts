@@ -143,7 +143,8 @@ test('the server takes no change while somebody writes: the line says that it is
   await expect(line).toBeInViewport()
   await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced')
   await page.keyboard.press('ControlOrMeta+s')
-  await expect(page.locator('[data-sonner-toast]')).toHaveText(en('specs.editor.status.noChanges'))
+  // beside the notices of other things, such as the colleagues who joined a moment ago
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('specs.editor.status.noChanges') })).toBeVisible()
   await expectNoSeriousViolations(page)
   say(true)
   await expect(line).toHaveText(en('specs.editor.status.saved'))

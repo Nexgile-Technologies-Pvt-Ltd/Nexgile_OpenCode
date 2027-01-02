@@ -7,6 +7,7 @@
  * POST /internal/v1/runner/heartbeat   runner.heartbeat   session token     6 per minute per instance
  * POST /internal/v1/runner/git-credentials  runner.gitCredentials  session token  60 per hour per instance
  * GET  /internal/v1/runner/people           runner.people          session token  120 per minute per instance
+ * POST /internal/v1/runner/people           runner.peopleOf        session token  120 per minute per instance
  * GET  /internal/v1/runner/protector-key    runner.protectorKey    session token  30 per hour per instance
  * GET  /internal/v1/runner/secrets          runner.secrets         session token  30 per hour per instance
  * POST /internal/v1/runner/events           runner.events          session token  120 per minute per instance
@@ -65,6 +66,7 @@ export function runnerControlHandlers(deps: AppDeps): {
   'runner.heartbeat': HandlerDef<Routes['runner.heartbeat']>
   'runner.gitCredentials': HandlerDef<Routes['runner.gitCredentials']>
   'runner.people': HandlerDef<Routes['runner.people']>
+  'runner.peopleOf': HandlerDef<Routes['runner.peopleOf']>
   'runner.protectorKey': HandlerDef<Routes['runner.protectorKey']>
   'runner.secrets': HandlerDef<Routes['runner.secrets']>
   'runner.events': HandlerDef<Routes['runner.events']>
@@ -123,6 +125,15 @@ export function runnerControlHandlers(deps: AppDeps): {
       async handle(ctx) {
         noStore(ctx)
         return control().people(runnerPrincipal(ctx))
+      },
+    },
+    'runner.peopleOf': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 120, windowSeconds: 60 },
+      audit: { none: 'It only reads: who of the people that it names does not work in the workspace any more' },
+      async handle(ctx, input) {
+        noStore(ctx)
+        return control().people(runnerPrincipal(ctx), input.body.doneFor)
       },
     },
     'runner.protectorKey': {

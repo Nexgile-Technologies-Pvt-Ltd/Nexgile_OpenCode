@@ -1,6 +1,6 @@
 import { normalizeScopePath } from "../../batch.ts"
 import { SPEC_CORRECTNESS_PROPERTIES_HEADING } from "../constants.ts"
-import { plainText, specHeadings, specLines, type SpecLine } from "../lines.ts"
+import { metaLineOf, plainText, specHeadings, specLines, type SpecLine } from "../lines.ts"
 import type { SpecDiagnostic, SpecHeading } from "../schema.ts"
 import {
 	PBT_PROPERTY_ID_REGEX,
@@ -34,7 +34,6 @@ import {
  * (`pbt/lint.ts`).
  */
 
-const META_LINE = /^[ \t]*(?:[-*+][ \t]+)?_([A-Za-z][A-Za-z0-9 -]{0,39}?)[ \t]*:[ \t]*(.*?)[ \t]*_[ \t]*$/
 /** `Property P1: Name`, `Property 1 — Name` (Kiro), `P1: Name`. */
 const PROPERTY_HEADING = /^(?:property[ \t]+(P?)(\d+)|(P)(\d+))\b[ \t]*(?:[:.\-–—][ \t]*)?(.*)$/i
 /** `**Validates: Requirements 1.1**`, `Validates: 1.1`: Kiro's line, with its emphasis removed. */
@@ -187,7 +186,7 @@ function readProperty(
 		endLine = number
 		// Code examples and sub-headings belong to the property, not to its statement.
 		if (line.fenced || /^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)) continue
-		const meta = META_LINE.exec(line.text)
+		const meta = metaLineOf(line.text)
 		const bare = meta
 			? undefined
 			: BARE_VALIDATES.exec(
@@ -200,8 +199,8 @@ function readProperty(
 			statement.push(plainText(line.text.replace(/^[ \t]*[-*+][ \t]+/, "")))
 			continue
 		}
-		const key = meta ? meta[1]!.trim() : "Validates"
-		const value = (meta ? meta[2]! : bare![1]!).trim()
+		const key = meta ? meta.key : "Validates"
+		const value = meta ? meta.value : bare![1]!.trim()
 		metaLines.push({ key, value, line: number })
 		const known = knownKey(key)
 		if (!known) continue

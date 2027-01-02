@@ -621,7 +621,10 @@ a checkout (`index.lock` and the like, `src/github/left-locks.ts`), so a commit 
 holding `x-access-token` or `ghs_` is deleted with the clone. The list is read at start, every 10 minutes, when the
 heartbeat answer's `repositoriesVersion` changes (`GET workspace`), and on `cloud-workspace:sync-repositories`; one sync
 runs at a time and a call during one gets its result. A repository no longer connected keeps its checkout and shows as
-`disconnected` (`<config>/cloud-repositories.json` remembers it; OPS-07 decides retention), and gets no token. `/ready`
+`disconnected` (`<config>/cloud-repositories.json` remembers it; OPS-07 decides retention), and gets no token. A repository
+that got another name or place keeps its checkout, whose remotes get the new address, and `src/github/renamed-repositories.ts`
+tells the threads, the chats and the code index of the new name
+([what follows a new name](../../docs/cloud/github-app.md#in-the-workspaces-that-have-the-repository)). `/ready`
 fails with `repositories` until every connected repository has been cloned or has failed with its error.
 
 **Workspace and projects** (`src/github/bootstrap-workspace.ts`). With a platform the runner's engine workspace is

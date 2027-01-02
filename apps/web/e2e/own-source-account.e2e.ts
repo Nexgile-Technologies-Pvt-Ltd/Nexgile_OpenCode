@@ -110,7 +110,8 @@ test('nothing yet, then one source: signed in with the keyboard, reloaded, told 
   await page.keyboard.press('Enter')
   await field.fill('made-up-and-wrong')
   await page.keyboard.press('Enter')
-  await expect(dialog.getByText(words('problem.keyRefused'))).toBeVisible({ timeout: 30_000 })
+  // the same words are read out once from a place of their own
+  await expect(dialog.getByText(words('problem.keyRefused')).and(page.locator(':not([data-fault-said])'))).toBeVisible({ timeout: 30_000 })
   await expect(field).toHaveValue('made-up-and-wrong')
   await expect(field).toBeFocused()
   await expectNoSeriousViolations(page, { include: 'dialog[open]' })

@@ -605,7 +605,8 @@ describe('its end', () => {
       await t.w.sql.unsafe(`insert into ${table} (${names}) select ${names} from (select (jsonb_populate_record(x, to_jsonb(x) || ${more})).* from ${table} x, generate_series(1, 101) n where id = '${id}') y`)
     }
     await copies('cases', caseId, `jsonb_build_object('id', id || '-' || n, 'key', 'copy-' || n)`)
-    await copies('runs', open.runId, `jsonb_build_object('id', id || '-' || n, 'case_id', case_id || '-' || n)`)
+    // the run of the first one can be over by now: nobody has said what its model answers
+    await copies('runs', open.runId, `jsonb_build_object('id', id || '-' || n, 'case_id', case_id || '-' || n, 'state', 'running', 'ended_at', null)`)
     await copies('conversations', open.conversation, `jsonb_build_object('id', id || '-' || n, 'case_id', case_id || '-' || n, 'first_run_id', first_run_id || '-' || n, 'state', 'deleting', 'begin_key', null, 'until', now() - interval '9 years')`)
     t.says(['Here it is.'])
     const old = await t.begin('Old')

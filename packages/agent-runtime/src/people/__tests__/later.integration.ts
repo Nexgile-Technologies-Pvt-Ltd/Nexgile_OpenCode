@@ -190,7 +190,6 @@ describe('the time', () => {
     // it still waits for the second one: in the inbox, and with its reminders
     expect((await now(a)).goesAt).toBeUndefined()
     expect((await inbox('ben', LEADS)).some(({ id }) => id === a.id)).toBe(true)
-    expect(codeOf(await no(a, 'ada'))).toBe('said_before')
     expect(await yes(a, 'ben', early)).toMatchObject({ kind: 'taken', approval: { state: 'open', goesAt: late } })
     // the first of them has no wish of their own any more
     expect(await yes(a, 'ada', null)).toMatchObject({ kind: 'taken', approval: { state: 'open', goesAt: early } })
@@ -206,6 +205,25 @@ describe('the time', () => {
 })
 
 describe('a time that went by', () => {
+  test('in the night, when nothing may go out: the yes holds until the morning, and only for the request that it belongs to', async () => {
+    const [held, other] = [await asked(), await asked()]
+    for (const a of [held, other]) await yes(a, 'ada', inMs(HOUR))
+    w.clock.forward(HOUR)
+    await clockwork.lookAt('finance')
+    const said = (await now(held)).decisions
+    const rests = (of: Asked, until: string, more: object = {}) => w.approvals.restsUntil({ ...area, approvalId: of.id, runId: of.runId, requestKey: of.request.requestKey, until: new Date(until), ...more })
+    const morning = inMs(9 * HOUR)
+    for (const more of [{ requestKey: 'another' }, { runId: 'another' }]) await rests(other, morning, more)
+    await rests(held, morning)
+    // an earlier time changes nothing any more
+    await rests(held, inMs(HOUR))
+    w.clock.forward(9 * HOUR)
+    await clockwork.lookAt('finance')
+    expect([(await now(held)).asksAgain, (await now(other)).asksAgain]).toEqual([undefined, true])
+    expect((await now(held)).decisions).toEqual(said)
+    expect(codeOf(await use(held))).toBe('ok')
+  })
+
   test('is made up for within an hour. After that somebody is asked anew, and whoever said yes hears that nothing was done', async () => {
     const [soon, late] = [await asked(), await asked()]
     for (const a of [soon, late]) await yes(a, 'ada', inMs(HOUR))
@@ -213,7 +231,7 @@ describe('a time that went by', () => {
     expect(codeOf(await use(soon))).toBe('ok')
     w.clock.forward(1)
     await clockwork.lookAt('finance')
-    expect([await now(late), told(late), codeOf(await use(late))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), ['withdrawn'], 'withdrawn'])
+    expect([await now(late), told(late), codeOf(await use(late))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), ['withdrawn'], 'again'])
     expect(await w.notices(late.id)).toContain('not_done ada')
     const again = await w.approvals.ask(late.request)
     expect([again.approvalId === late.id, again.state, again.decisions]).toEqual([false, 'open', []])
@@ -245,7 +263,7 @@ describe('a time that went by', () => {
     await w.take('cora', 'finance-lead')
     w.clock.forward(HOUR)
     await clockwork.lookAt('finance')
-    expect([await now(a), codeOf(await use(a))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), 'withdrawn'])
+    expect([await now(a), codeOf(await use(a))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), 'again'])
     expect((await w.approvals.ask(a.request)).state).toBe('open')
   })
 })

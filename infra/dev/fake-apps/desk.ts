@@ -5,7 +5,8 @@
  * The people of the company (`PEOPLE`) work in these systems. The customers are made up too. Two of them have the same name, one has a quote
  * in the name, and one has signs that a search could take for a command.
  */
-import { appAddress, BadCommand, bearerOf, formOf, isRecord, jsonOf, mediaType, numberOf, onlyFields, PEOPLE, personOf, type Answer, type AppCall, type Around, type Command, type Input, type Person, type Send, type SentAnswer } from './core.ts'
+import { createHmac } from 'node:crypto'
+import { appAddress, BadCommand, bearerOf, filesIn, formOf, isRecord, jsonOf, mediaType, numberOf, onlyFields, PEOPLE, personOf, textIn, type Answer, type AppCall, type Around, type Command, type Input, type Person, type Send, type SentAnswer } from './core.ts'
 import { agreedAs, agreePage, backTo, clientOf, Grants, html, isLoopback, type Grant } from './oauth.ts'
 
 export interface Company { key: string; name: string; domain: string }
@@ -232,4 +233,81 @@ export const maybeText = (input: Input, field: string): string | undefined => {
   if (value === undefined) return undefined
   if (typeof value !== 'string') throw new BadCommand(`${field} is a text`)
   return value
+}
+
+// ── The files at a message ─────────────────────────────────────────────────────
+
+/**
+ * `key`: the part of its address that says which one it is. `cid`: it stands in the page of the message, where somebody has pasted it. `isGone`: somebody
+ * has deleted it since then. `isBad`: a program against viruses says so.
+ */
+export interface DeskFile { id: number; key: string; name: string; type: string; bytes: Uint8Array; cid: string | null; width: number | null; height: number | null; isGone: boolean; isBad: boolean }
+/** A PNG says in its first bytes how large it is. */
+function pointsOf(bytes: Uint8Array): { width: number | null; height: number | null } {
+  const all = Buffer.from(bytes)
+  return all.length >= 24 && all.toString('latin1', 1, 4) === 'PNG' ? { width: all.readUInt32BE(16), height: all.readUInt32BE(20) } : { width: null, height: null }
+}
+const inPage = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+
+/** Where a system keeps the files of its messages. Each has an address that holds the right to it for a while, and nobody signs in there. */
+export class DeskFiles {
+  private readonly all = new Map<string, DeskFile>()
+  /** `lasts`: so many seconds an address is good for. */
+  constructor(private readonly around: Pick<Around, 'now' | 'next'>, private readonly lasts: number) {}
+  reset(): void { this.all.clear() }
+
+  /**
+   * What a customer has written in a mail program: `text`, or the page of it as `html`, and the `files` at it. A picture stands in the page as
+   * `<img src="cid:shot">`, and its file has the `cid` "shot". "eicar.com" is the name of the file with which everybody tries programs against viruses.
+   */
+  taken(input: Input, asPage: (text: string) => string): { html: string; files: DeskFile[] } {
+    const page = maybeText(input, 'html')
+    if ((page === undefined) === (input.text === undefined)) throw new BadCommand('the customer writes either "text" or "html"')
+    const files = filesIn(input).map(({ name, type, bytes, cid }): DeskFile => {
+      const id = 40_000 + this.around.next()
+      const key = createHmac('sha256', 'made-up').update(`${id}/${name}`).digest('hex').slice(0, 32)
+      return { id, key, name, type, bytes, cid: cid ?? null, ...pointsOf(bytes), isGone: false, isBad: name.startsWith('eicar.') }
+    })
+    for (const file of files) this.all.set(file.key, file)
+    for (const [, cid] of (page ?? '').matchAll(/"cid:([^"]*)"/g)) if (!files.some(one => one.cid === cid)) throw new BadCommand(`the page shows "cid:${cid}", and no file has this cid`)
+    return { html: page ?? asPage(textIn(input, 'text')), files }
+  }
+  /** The page with the addresses that the system writes into it, as it does with every mail that comes. */
+  pageWith(html: string, files: readonly DeskFile[], addressOf: (file: DeskFile) => string): string {
+    return html.replace(/"cid:([^"]*)"/g, (_, cid: string) => `"${inPage(addressOf(files.find(one => one.cid === cid)!))}"`)
+  }
+
+  file(key: string): DeskFile | undefined { return this.all.get(key) }
+  private signature(key: string, until: string): string { return createHmac('sha256', 'made-up-store').update(`${key}/${until}`).digest('hex') }
+  /** `before`: what stands between the host and the file. */
+  addressOf({ key, name }: DeskFile, host: string, before = 'data'): string {
+    const until = String(Math.floor(this.around.now().getTime() / 1000) + this.lasts)
+    return `https://${host}/${before}/${key}/${encodeURIComponent(name)}?expires=${until}&signature=${this.signature(key, until)}`
+  }
+  /** The store itself. It refuses a sign-in beside the signature, as the stores of the large clouds do. */
+  give({ method, path, query, headers }: AppCall): Answer {
+    const no = (status: number, code: string, why: string): Answer => ({ status, headers: { 'content-type': 'application/xml' }, body: `<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>${code}</Code><Message>${why}</Message></Error>` })
+    if (method !== 'GET') return no(405, 'MethodNotAllowed', 'The specified method is not allowed against this resource.')
+    if (headers.authorization !== undefined) return no(400, 'InvalidArgument', 'Only one auth mechanism allowed')
+    const key = path.split('/').at(-2) ?? ''
+    const until = query.get('expires') ?? ''
+    if (query.get('signature') !== this.signature(key, until)) return no(403, 'SignatureDoesNotMatch', 'The request signature we calculated does not match the signature you provided.')
+    if (Number(until) * 1000 < this.around.now().getTime()) return no(403, 'AccessDenied', 'Request has expired')
+    const file = this.all.get(key)
+    if (!file || file.isGone) return no(404, 'NoSuchKey', 'The specified key does not exist.')
+    return { status: 200, headers: { 'content-type': file.type }, body: file.bytes }
+  }
+
+  readonly commands: Readonly<Record<'delete_file', Command>> = {
+    delete_file: {
+      takes: '{ "name": "invoice.pdf" }: somebody deletes the files of this name over there, and their messages stay',
+      run: (input) => {
+        onlyFields(input, 'name')
+        const found = [...this.all.values()].filter(({ name, isGone }) => name === input.name && !isGone)
+        if (found.length === 0) throw new BadCommand('there is no file of this name')
+        for (const file of found) file.isGone = true
+        return { deleted: found.length }
+      },
+    },
+  }
 }

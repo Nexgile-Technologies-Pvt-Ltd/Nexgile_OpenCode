@@ -1,12 +1,13 @@
 /**
  * Days and numbers that somebody took out of a text where they can be two (#2215): "03/04/2027" is 3 April to some and 4 March to others. Whoever takes
  * one over has chosen, and an order that is moved by a month looks like every other one. What the case says elsewhere decides it, and where nothing does,
- * a person can.
+ * a person can. And "tomorrow", which is another day for whoever reads it days later, and "at three", which is at four once somebody writes it down by the
+ * clock of Greenwich.
  */
 import { z } from 'zod'
-import { canBeTwo, type ReadTwoWays, readTwoWays, type TakenValue } from '@nexgile/agent-spec/claims'
+import { canBeCounted, canBeTwo, countedFromAnotherDay, type ReadTwoWays, readTwoWays, takenByAnotherClock, type TakenMoment, type TakenValue } from '@nexgile/agent-spec/claims'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { Approvals, Json, RunScope } from '../contracts/index.ts'
+import type { Approvals, Clock, Json, RunScope } from '../contracts/index.ts'
 import { listDecisionsOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
 import type { SaidAmounts } from './said-amounts.ts'
@@ -33,8 +34,16 @@ export function takenIn(schema: DataSchema, value: Json | undefined, timeZone: s
   return [{ path, kind: 'number', value: value.replace(/^[-+]/u, ''), ...(typeof currency === 'string' && { currency }) }]
 }
 
+/** The moments of an input, each with the zone that stands in it. */
+export function momentsIn(schema: DataSchema, value: Json | undefined, path = ''): TakenMoment[] {
+  if (typeof value === 'string') return schema.type === 'string' && schema.format === 'date-time' ? [{ path, value }] : []
+  if (schema.type === 'array') return Array.isArray(value) ? value.flatMap((one, at) => momentsIn(schema.items, one, `${path}/${at}`)) : []
+  if (schema.type !== 'object' || typeof value !== 'object' || value === null || Array.isArray(value)) return []
+  return Object.entries(schema.properties).flatMap(([name, field]) => (Object.hasOwn(value, name) ? momentsIn(field, value[name], `${path}/${name}`) : []))
+}
+
 /** "2027-04-02T22:00:00Z" is 3 April in Berlin. */
-function dayIn(moment: string, timeZone: string): string {
+export function dayIn(moment: string, timeZone: string): string {
   const at = new Date(moment)
   return Number.isNaN(at.getTime()) ? moment.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
@@ -42,7 +51,8 @@ function dayIn(moment: string, timeZone: string): string {
 export interface TakenParts {
   store: Store
   approvals: Pick<Approvals, 'get'>
-  said: Pick<SaidAmounts, 'texts'>
+  said: Pick<SaidAmounts, 'inCase'>
+  clock: Clock
   writtenIn: (areaId: string) => WrittenInArea
 }
 
@@ -57,28 +67,42 @@ export class TakenFromTexts {
 
   /**
    * `observationIds`: on what the action rests. `isAnswered`: a person was asked about this very action, and their word is looked for after this.
-   * Null: none of these values can be written so that it is another one too, or people have said each of them in this run already.
+   * `run`: when it began, since an agent can have counted from there as well as from today. Null: none of these values can be written so that it is another
+   * one too, or people have said each of them in this run already.
    */
-  async look(scope: RunScope, observationIds: readonly string[], values: readonly TakenValue[], isAnswered: boolean): Promise<Taken | null> {
-    let possible = values.filter(canBeTwo)
-    if (possible.length > 0 && !isAnswered) {
+  async look(scope: RunScope, observationIds: readonly string[], taken: { values: readonly TakenValue[]; moments: readonly TakenMoment[] }, isAnswered: boolean, { startedAt, timeZone }: { startedAt: string; timeZone: string }): Promise<Taken | null> {
+    const readOn = [...new Set([dayIn(this.parts.clock.now().toISOString(), timeZone), dayIn(startedAt, timeZone)])]
+    let { moments } = taken
+    let possible = taken.values.filter((one) => canBeTwo(one) || canBeCounted(one, readOn))
+    if (possible.length + moments.length > 0 && !isAnswered) {
       const said = await saidByPeople(this.parts, scope)
-      possible = possible.filter(({ kind, value }) => !said.has(kind === 'day' ? value : plain(value)))
+      possible = possible.filter(({ kind, value }) => !said.values.has(kind === 'day' ? value : plain(value)))
+      moments = moments.filter(({ value }) => !said.moments.has(Date.parse(value)))
     }
-    if (possible.length === 0) return null
+    if (possible.length + moments.length === 0) return null
     const { days, numbers } = this.parts.writtenIn(scope.areaId)
-    const all = readTwoWays(possible, await this.parts.said.texts(scope, observationIds), { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
+    const said = await this.parts.said.inCase(scope, observationIds)
+    const written = readTwoWays(possible, said.texts, { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
+    const counted = possible.some((one) => canBeCounted(one, readOn)) ? countedFromAnotherDay(possible, said.dated(timeZone), readOn) : []
+    const times = moments.length > 0 ? said.times() : null
+    const byAnotherClock = times ? takenByAnotherClock(moments, times.texts, timeZone, times.known) : []
+    // a moment can be on another day and at another hour
+    const all = [...written, ...counted.filter(({ path }) => !written.some((one) => one.path === path)), ...byAnotherClock]
     return { all, asks: all.some(({ kind, tells }) => tells !== 'nothing' || (kind === 'day' ? days : numbers) === 'ask') }
   }
 }
 
 /** The values to which somebody has said yes in this run, and those that they wanted in the place of what they refused. Nobody is asked about one of them twice. */
-export async function saidByPeople({ store, approvals }: Pick<TakenParts, 'store' | 'approvals'>, { areaId, runId }: RunScope): Promise<Set<string>> {
+export async function saidByPeople({ store, approvals }: Pick<TakenParts, 'store' | 'approvals'>, { areaId, runId }: RunScope): Promise<{ values: ReadonlySet<string>; moments: ReadonlySet<number> }> {
   const decisions = await store.inArea(areaId, (tx) => listDecisionsOfRun(tx, runId), 'gateway.decided')
-  const said = new Set<string>()
+  const said = { values: new Set<string>(), moments: new Set<number>() }
   for (const { about, answer, wanted } of decisions) {
     const values = answer === 'yes' ? (await approvals.get(areaId, about))?.request.input : answer === 'no' ? wanted : null
-    for (const value of sayable(values as Json | undefined)) said.add(/^\d{4}-\d{2}-\d{2}T/u.test(value) ? value.slice(0, 10) : value)
+    for (const value of sayable(values as Json | undefined)) {
+      const isMoment = /^\d{4}-\d{2}-\d{2}T/u.test(value)
+      said.values.add(isMoment ? value.slice(0, 10) : value)
+      if (isMoment) said.moments.add(Date.parse(value))
+    }
   }
   return said
 }

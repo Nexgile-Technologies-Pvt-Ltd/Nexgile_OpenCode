@@ -106,6 +106,7 @@ export const readsAgain = (p: Pick<LostProgram, 'session' | 'screens'>): boolean
 const END_KEYS = {
   stopped: 'specs.lostPrograms.session.stopped',
   feature_disabled: 'specs.lostPrograms.session.off',
+  project_read_only: 'specs.lostPrograms.session.readOnly',
   production_address: 'specs.lostPrograms.session.production',
   program_changed: 'specs.lostPrograms.session.changed',
   time_limit: 'specs.lostPrograms.session.time',

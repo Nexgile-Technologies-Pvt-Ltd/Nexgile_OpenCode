@@ -13,6 +13,8 @@ import { withNamesOfFiles } from '../given-file.ts'
 import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
+import { aboutNews, cameOnCard } from './came.ts'
+import { aboutWanted, wantedOnCard } from './wanted.ts'
 import { type CardWriter, caseOnCard, fitted, neverOnCard, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
@@ -57,17 +59,18 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const isTooLong = fields.length > MOST_FIELDS || inputs.some((one) => 'options' in one && (one.options.length > MOST_OPTIONS || one.options.some(({ label }) => label.length > LONGEST_OPTION))) || JSON.stringify(inputs).length > LONGEST_FORM
   const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
   const text = await withNamesOfFiles(runtime, areaId, personId, words.text)
+  const came = cameOnCard(view.cameAgain, writer)
   const { card, fits } = fitted({
     title: writer.titled(written(words.title)), asked: writer.asked(view), text: writer.text(text),
-    rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
-    notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...neverOnCard(view.neverBy, writer), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
+    rows: [...rows, ...came.rows, ...wantedOnCard(view.wanted, writer), { name: say('until'), value: writer.moment(view.until) }], fields: [],
+    notes: [...came.notes, ...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...neverOnCard(view.neverBy, writer), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
-  const hidden = hiddenSign(runtime, areaId, [view.title, text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
+  const hidden = hiddenSign(runtime, areaId, [view.title, text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details, view.cameAgain?.last.differs])
   const why = needsConsole ? say(needsConsole) : hidden !== null ? say('hidden', { sign: hidden }) : fits ? null : say('too_much')
   const whole: AskCard = { ...card, notes: [...card.notes, why ?? say('for_good')], fields: why === null ? inputs : [] }
   return {
     kind: 'open', card: whole, link, answers: why === null ? [{ answer: 'answer', label: say('send'), isMain: true }] : [],
-    about: JSON.stringify([view.title, view.text, view.form, view.details, view.about, view.run.caseKey, view.run.subject, view.system, needsConsole]),
+    about: JSON.stringify([view.title, view.text, view.form, view.details, view.about, view.run.caseKey, view.run.subject, view.system, needsConsole, ...aboutNews(view.cameAgain), ...aboutWanted(view.wanted)]),
     saw: [sawOn(whole), ...whole.fields.map(({ label, hint }) => (hint === undefined ? label : `${label} (${hint})`))].join('\n'),
   }
 }

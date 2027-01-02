@@ -9,7 +9,7 @@ export { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type PicturesOfCases, type Shown
 export { type CasePicturesOptions, StoredCasePictures } from './case-pictures.ts'
 export { FileLinks, type FileLinksOptions, type LinkedCall, MOST_OPENINGS } from './file-links.ts'
 export { type FilesToSendOptions, MOST_TO_LOOK_THROUGH, StoredFilesToSend } from './files-to-send.ts'
-export { peopleNamed } from './change.ts'
+export { isDecided, peopleNamed, votesOf } from './change.ts'
 export { missedBy, missedOf, type Missed } from './missed.ts'
 export { HARM_TROUBLE, tellOfRefused, tellsOfHarm } from './harm.ts'
 export { nameOfFind, RULE_TROUBLE, tellOfNotLetIn, tellsOfRules } from './rules.ts'

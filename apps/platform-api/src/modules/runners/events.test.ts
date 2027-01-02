@@ -121,6 +121,19 @@ describe('validation, one event at a time', () => {
     expect(stored.size).toBe(2)
   })
 
+  test('an event of a later release is taken without what this one does not know of it: nobody stores it, hears it or logs more than its name', async () => {
+    const sinks = new RunnerEventSinks()
+    const heard: RunnerEvent[] = []
+    sinks.add(['outside_thread.changed'], async (e) => void heard.push(e))
+    const { take, stored, entries } = intake({ sinks })
+    const data = { outsideId: 'o1', projectId: 'proj_1', projectSlug: 'shop', threadId: 'thr_1', state: 'finished', at: '2026-11-29T12:00:00.000Z', spentUsd: 0.62, branch: 'nexgile/thread-1/build' }
+    expect(await take([event('outside_thread.changed', { ...data, mood: 'Secret words' }, { threadId: 'thr_1' })])).toEqual({ accepted: 1, rejected: [] })
+    expect(heard.map((e) => e.data)).toEqual([data] as never)
+    expect(JSON.stringify([...stored.values()])).not.toContain('mood')
+    expect(entries().filter((e) => e.event === 'runner_event_later_fields')).toMatchObject([{ type: 'outside_thread.changed', fields: ['data.mood'], runner_instance_id: INSTANCE }])
+    expect(JSON.stringify(entries())).not.toContain('Secret words')
+  })
+
   test('an extra orgId or workspaceId on the event is invalid_data, and nothing of it is stored', async () => {
     const { take, stored } = intake()
     const a = finished({ orgId: ORG })
@@ -132,7 +145,7 @@ describe('validation, one event at a time', () => {
   test('more than 8 KiB of data is too_large before its schema is read; 8 KiB or less goes on to the schema', async () => {
     const { take } = intake()
     const big = event('runner.warning', { code: 'disk_low', detail: 'x'.repeat(9 * 1024) })
-    const small = event('runner.warning', { code: 'disk_low', detail: 'x' })
+    const small = event('runner.warning', { code: '' })
     const files = Array.from({ length: 15 }, (_, i) => `.nexgile/agents/${String(i).padStart(2, '0')}${'a'.repeat(480)}.md`)
     const near = event('repository.trust_files_changed', { repository: 'acme/app', files, fileCount: 15, truncated: false })
     expect(runnerEventDataBytes(near.data)).toBeGreaterThan(7 * 1024)
@@ -159,12 +172,11 @@ describe('validation, one event at a time', () => {
     expect(answer).toEqual({ accepted: 0, rejected: [{ id: '', reason: 'invalid_data' }, { id: '', reason: 'invalid_data' }, { id: '', reason: 'invalid_data' }, { id: '', reason: 'invalid_data' }] })
   })
 
-  test('every registered type has a schema that refuses an unknown data field', async () => {
-    const { take } = intake()
-    for (const type of Object.keys(RUNNER_EVENT_TYPES)) {
-      const answer = await take([event(type, { surprise: 'content' })])
-      expect([type, answer.rejected[0]?.reason]).toEqual([type, 'invalid_data'])
-    }
+  test('no registered type keeps a data field that is not in its schema', async () => {
+    const { take, stored } = intake()
+    for (const type of Object.keys(RUNNER_EVENT_TYPES)) await take([event(type, { surprise: 'content' })])
+    expect(stored.size).toBeGreaterThan(0)
+    expect(JSON.stringify([...stored.values()])).not.toContain('surprise')
   })
 
   test('metrics count stored events by type and rejections by type and reason; an unknown type is counted as unknown', async () => {

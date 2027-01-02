@@ -28,9 +28,9 @@ export function claudeTurn({ messages }: Body): { said: string; had: string[] } 
   return { said: '', had }
 }
 
-/** `next` is asked for the call of a tool with each request, before the first one and after each answer. */
-export async function claudeEngine(next: NonNullable<FakeAnthropicOptions['toolUse']>): Promise<ClaudeEngine> {
-  const server = await startFakeAnthropicServer('true', { toolUse: next, nextToolUse: next })
+/** `next` is asked for the call of a tool with each request, before the first one and after each answer. `say` is its words where it calls none. */
+export async function claudeEngine(next: NonNullable<FakeAnthropicOptions['toolUse']>, say?: FakeAnthropicOptions['say']): Promise<ClaudeEngine> {
+  const server = await startFakeAnthropicServer('true', { toolUse: next, nextToolUse: next, ...(say && { say }) })
   const model = `scripted-a${randomBytes(4).toString('hex').slice(1)}`
   const registered = await fetch(`${stack.fakeLlm}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, baseUrl: `${server.url}/v1` }) })
   expect(registered.status).toBe(201)

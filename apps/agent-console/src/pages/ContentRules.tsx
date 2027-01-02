@@ -3,6 +3,7 @@ import { countIn, guardPath, msIn } from '../guard/numbers.ts'
 import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
+import { visible } from '../ui/outside.ts'
 import { MayCome } from '../ui/Page.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
 import { ClassRules } from '../classes/ClassRules.tsx'
@@ -26,7 +27,7 @@ interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 
 export function ContentRules({ area, me, content, refresh }: Props) {
-  const { places, marks, own, topics, limits, readable, sources, whatWasDone } = content
+  const { places, marks, own, topics, limits, readable, sources, whatWasDone, everyQuestion, messagesToOne, filesToOutside } = content
   const { t, language } = useTexts()
   const all = keysOf<Place>(places)
   const from = fromOf(content)
@@ -132,6 +133,39 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </p>
         </>
       )}
+      {everyQuestion && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.asked')} {from.has('everyQuestion') && <OfOrganization />}
+          </h3>
+          <p className="max-w-3xl text-secondary">
+            {t('content.asked.held')} {t(`content.asked.${everyQuestion.below}`)}
+          </p>
+        </>
+      )}
+      {messagesToOne && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.messages')} {from.has('messagesToOne') && <OfOrganization />}
+          </h3>
+          <p className="max-w-3xl text-secondary">
+            {t('content.messages.held', { count: messagesToOne.most })} {t(`content.messages.${messagesToOne.over}`)}{' '}
+            {messagesToOne.except.length > 0 && <span className="wrap-anywhere">{t('content.messages.except', { list: messagesToOne.except.map(visible).join(', ') })}</span>}
+          </p>
+        </>
+      )}
+      <h3 className="mt-4 mb-2 font-medium">{t('content.files')}</h3>
+      <p className="mb-2 max-w-3xl text-secondary">{t('content.files.about')}</p>
+      <dl className="divide-y divide-subtle rounded-lg border bg-paper">
+        {keysOf<keyof typeof filesToOutside>(filesToOutside).map((what) => (
+          <div key={what} className="px-4 py-3">
+            <dt className="font-medium">
+              {t(`content.files.${what}`)} {from.has(`filesToOutside.${what}`) && <OfOrganization />}
+            </dt>
+            <dd className="text-secondary">{t(`content.files.rule.${filesToOutside[what]}`)}</dd>
+          </div>
+        ))}
+      </dl>
       <PackageRules area={area} packages={content.packages} places={places} />
       {isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'guard.use' }, area.roles) && <OfPrograms area={area} />}
       <h3 className="mt-4 mb-2 font-medium">{t('content.limits')}</h3>

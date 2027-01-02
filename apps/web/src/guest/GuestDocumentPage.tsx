@@ -15,12 +15,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GuestDocumentDetail, GuestPlace, SpecMapWordsOfDocument } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { nameProps, shortName } from '../shell/display'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
 import { useShellTitle } from '../shell/titles'
+import { OnlyRead } from '../specs/components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
 import { DrawingsOfSharedDocument, SharedDrawing, useDrawingOfAddress } from '../specs/drawings/DrawingsOfDocument'
 import { SpecDocumentEditor } from '../specs/editor/SpecDocumentEditor'
@@ -111,7 +113,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-document={documentId}>
       <nav aria-label={t('web.guest.document.above')} className="text-label-sm">
-        <ol className="flex flex-wrap gap-x-1.5 gap-y-1">
+        <ol className="flex flex-wrap gap-x-1.5 gap-y-2">
           <li>
             <ShellLink href={guestHomePath(org.slug)} className="underline-offset-2 wrap-anywhere hover:underline" data-guest-home-link="">
               {t('web.guest.home.link', { org: org.name })}
@@ -153,28 +155,51 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             </div>
           )}
           <DrawingsOfSharedDocument client={client} orgId={org.orgId} documentId={ready.documentId} path={guestDocumentPath(org.slug, ready.documentId)} />
+          <SwitchedOff on={ready.switchedOffOn} />
           <GuestSigning orgId={org.orgId} orgSlug={org.slug} doc={ready} client={client} onChanged={value => { round.current += 1; setDoc({ status: 'ready', value }) }} onReload={() => load(true)} />
-          <SpecDocumentEditor
-            key={ready.documentId}
-            orgId={org.orgId}
-            projectId={ready.projectId}
-            allowed={ready.allowed}
-            specId={ready.specId}
-            document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
-            {...(ready.specTitle ? { specTitle: ready.specTitle } : {})}
-            approvedAt={null}
-            user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-            onRightsChanged={reload}
-            shared
-            guest
-            onePage={ready.onePage === true}
-            mapWords={mapWords}
-            guestPathOf={guestPathOf}
-          />
+          <OnlyRead.Provider value={ready.switchedOffOn !== undefined}>
+            <SpecDocumentEditor
+              key={ready.documentId}
+              orgId={org.orgId}
+              projectId={ready.projectId}
+              allowed={ready.allowed}
+              specId={ready.specId}
+              document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
+              {...(ready.specTitle ? { specTitle: ready.specTitle } : {})}
+              approvedAt={null}
+              user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+              onRightsChanged={reload}
+              shared
+              guest
+              onePage={ready.onePage === true}
+              mapWords={mapWords}
+              guestPathOf={guestPathOf}
+            />
+          </OnlyRead.Provider>
           <Below ready={ready} org={org} />
           <DocumentSignatures key={`signatures-${ready.documentId}`} client={client} orgId={org.orgId} documentId={ready.documentId} refreshKey={`${ready.signing?.revision}:${ready.signing?.approvals.length}`} />
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * RPL-9: why nothing is asked of them here any more. It stands where the approval did: on an open page that goes away, with the button or the
+ * dialog that they may be at, and then the focus comes here.
+ */
+function SwitchedOff({ on }: { on: string | undefined }) {
+  const { t, i18n } = useTranslation()
+  const note = useRef<HTMLDivElement>(null)
+  const before = useRef(on)
+  useEffect(() => {
+    if (on !== undefined && before.current === undefined && isFocusLost()) note.current?.focus()
+    before.current = on
+  }, [on])
+  if (on === undefined) return null
+  return (
+    <div ref={note} tabIndex={-1} className="outline-none" data-guest-switched-off={on}>
+      <Notice tone="info">{t('web.guest.document.switchedOff', { date: lastDay(on, i18n.language || 'en') })}</Notice>
     </div>
   )
 }

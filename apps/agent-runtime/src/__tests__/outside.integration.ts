@@ -3,9 +3,9 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Program } from '../program.ts'
-import { allowDomain, askedOutside, DOMAIN, inviteOutside, JONAS, openedBy, type Invited } from './asked-outside.ts'
+import { allowDomain, askedOutside, DOMAIN, inviteOutside, invitedTo, JONAS, openedBy, type Invited } from './asked-outside.ts'
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
-import { askApproval, askQuestion } from './inbox-things.ts'
+import { askApproval, askQuestion, comesLater, openRun } from './inbox-things.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { withoutIds } from './without-ids.ts'
 
@@ -118,6 +118,40 @@ test('an approval: a no without a reason is refused for the page, and a yes stan
   const view = (await call(program, mia, 'GET', `/api/v1/areas/finance/approvals/${invited.aboutId}`)).body
   // the action cannot be undone, so somebody of the area says yes too
   expect(view).toMatchObject({ state: 'open', decisions: [{ person: 'Jonas Weber', isMine: false, answer: 'yes', reason: 'We take it.' }], outside: [{ state: 'answered', mayRenew: false }], you: { may: true } })
+})
+
+test('something else came for the case: whoever is asked outside hears when, and nothing of what it says; a yes that has not seen it is refused, and a no counts', async () => {
+  const run = await openRun(program)
+  const invited = await invitedTo(program, 'approval', await askApproval(program, { run, outside: askedOutside(JONAS) }))
+  const browser = await openedBy(program, invited)
+  const page = async () => (await call(program, browser, 'GET', invited.path)).body
+  const answer = (body: object) => call(program, browser, 'POST', `${invited.path}/answer`, body)
+  expect((await page()).cameAgain).toBeNull()
+  await comesLater(program, run, { customer: 'Ada Example', note: 'Our margin is 40 %' })
+  const late = await answer({ answer: 'yes' })
+  expect(late.body).toMatchObject({ outcome: 'refused', problem: { code: 'came_again' }, page: { standing: 'open', cameAgain: { came: 1, at: expect.any(String) } } })
+  expect(Object.keys(late.body.page.cameAgain).toSorted()).toEqual(['at', 'came'])
+  await comesLater(program, run, { customer: 'Ada Example', note: 'Our margin is 30 %' })
+  // the page shows the first one only, and one more than there are is not what anybody has seen
+  for (const cameAgain of [1, 0]) expect((await answer({ answer: 'yes', cameAgain })).body).toMatchObject({ outcome: 'refused', page: { cameAgain: { came: 2 } } })
+  for (const cameAgain of [-1, 1.5, '2', null]) expect([cameAgain, (await answer({ answer: 'yes', cameAgain })).status]).toEqual([cameAgain, 400])
+  expect(JSON.stringify([late.body, await page()])).not.toMatch(/margin|note/)
+  expect((await answer({ answer: 'yes', cameAgain: 2 })).body).toMatchObject({ outcome: 'taken', page: { standing: 'answered' } })
+
+  const other = await openRun(program)
+  const second = await invitedTo(program, 'approval', await askApproval(program, { run: other, outside: askedOutside(JONAS) }))
+  await comesLater(program, other, { customer: 'Somebody Else' })
+  const said = await call(program, await openedBy(program, second), 'POST', `${second.path}/answer`, { answer: 'no', reason: 'Not any more.' })
+  expect(said.body).toMatchObject({ outcome: 'taken', page: { standing: 'answered' } })
+})
+
+test('a question: nothing waits for a yes, so the page says nothing of what came, and the answer counts', async () => {
+  const run = await openRun(program)
+  const invited = await invitedTo(program, 'question', await askQuestion(program, { run, outside: askedOutside(JONAS) }))
+  const browser = await openedBy(program, invited)
+  await comesLater(program, run, { customer: 'Somebody Else' })
+  expect((await call(program, browser, 'GET', invited.path)).body).toMatchObject({ standing: 'open', cameAgain: null })
+  expect((await call(program, browser, 'POST', `${invited.path}/answer`, { form: { address: 'new' } })).body).toMatchObject({ outcome: 'taken' })
 })
 
 test('a stranger hears the same of every link that nobody has made, and no other site can send anything', async () => {

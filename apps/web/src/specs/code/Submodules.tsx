@@ -10,6 +10,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepositorySubmodule } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 
 /** Submodules shown before **Show more submodules**. */
@@ -34,6 +35,7 @@ export const repositoryName = (s: Pick<RepositorySubmodule, 'repository' | 'host
 /** `connect`: the address of the project's Repositories setting for whoever may change it, `ask` for everyone else on a project's page; null where there is no project. */
 export function Submodules({ submodules, connect }: { submodules: readonly RepositorySubmodule[]; connect: { href: string } | 'ask' | null }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const [all, setAll] = useState(false)
   const unread = submodules.filter((s): s is RepositorySubmodule & { state: Unread } => s.state !== 'read')
@@ -45,7 +47,7 @@ export function Submodules({ submodules, connect }: { submodules: readonly Repos
       {unread.length > 0 && (
         <>
           <p id={id}>{t('specs.submodules.notRead', { count: unread.length, number: formatNumber(unread.length) })}</p>
-          <ul aria-labelledby={id} className="flex w-full min-w-0 list-disc flex-col gap-1 pl-5">
+          <ul aria-labelledby={id} className="flex w-full min-w-0 list-disc flex-col gap-1.5 pl-5">
             {(all ? unread : unread.slice(0, SUBMODULE_ROWS)).map(s => (
               <li key={s.path} className="min-w-0 break-words" data-submodule={s.path} data-submodule-state={s.state}>
                 <span className="break-all font-mono">{s.path}</span>: {t(SUBMODULE_REASON_KEYS[s.state], { repository: repositoryName(s) })}
@@ -65,7 +67,7 @@ export function Submodules({ submodules, connect }: { submodules: readonly Repos
               {all ? t('specs.submodules.less') : t('specs.submodules.more', { count: more, number: formatNumber(more) })}
             </button>
           )}
-          {connect === 'ask' && unread.some(s => s.state === 'not_connected') && <p className="text-foreground/70">{t('specs.submodules.whoCan')}</p>}
+          {connect === 'ask' && unread.some(s => s.state === 'not_connected') && <p className="text-foreground/70">{who('specs.submodules.whoCan')}</p>}
         </>
       )}
       {read > 0 && <p className="text-foreground/70">{t('specs.submodules.read', { count: read, number: formatNumber(read) })}</p>}

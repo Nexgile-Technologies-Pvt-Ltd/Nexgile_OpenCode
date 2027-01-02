@@ -5,21 +5,36 @@
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, BesidePages, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
-import type { RulesForFiles } from '../content-checks/index.ts'
+import type { ContentPolicy, RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import type { LetterDangers } from '../danger/reports.ts'
+import type { LetterAsks } from '../person-requests/asks.ts'
+import type { Promises } from '../promises/keeper.ts'
+import type { WantedDays } from '../promises/wanted.ts'
 import type { ReleaseIndex } from '../search/index.ts'
+import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { NightRests } from '../night-rest/index.ts'
+import type { Recipients } from './recipients.ts'
+import type { LettersForColleagues } from './for-colleagues.ts'
+import type { LettersOfOthers } from './of-others.ts'
+import type { PromisesConfirmed } from './confirmed.ts'
+import type { PromisedByUs } from './promised.ts'
+import type { ChangesBack } from './changed-back.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
+import type { ValuesOfPapers } from './papers.ts'
+import type { TheirLanguage } from './their-language.ts'
+import type { DaysThatMove } from './days-that-move.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -32,15 +47,21 @@ export interface RunFacts {
   timeZone: string
   /** The people who started it, through every run above it. They cannot approve what it does. */
   startedBy: string[]
+  /** A person has started it, or what it belongs to: it is what somebody wants now. Not so for a schedule, an event or a program. */
+  isWanted?: boolean
   release: { digest: string }
   /** Somebody tries a draft: it reaches only connections for tests, and its keys and limits count for this case alone. */
   isTry: boolean
+  /** In a replay of recorded runs: the state of the package that is replayed. What another state has done was never done for this one. */
+  replays?: string
   /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
   isTalk: boolean
   /** A schedule calls a web address by itself. */
   isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
+  /** Files of its case in which several papers lie one behind the other. */
+  piles?: readonly string[]
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
@@ -212,13 +233,17 @@ export interface CameAlongFiles {
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */
 export interface FilesToSend {
   /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
-  of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  of(scope: ActionRequest['scope'], ids: readonly string[], /** They stay here, for a program that works with them: of one that came with a password, the open one. */ toWork?: 'to work here'): Promise<ReadonlyMap<string, SentFile>>
   /** Why one of these is not among them although the case has it: the Runtime has only a link to it (STP-7), and its bytes go nowhere from here. In words. Null: that is not why. */
   elsewhere?(scope: ActionRequest['scope'], ids: readonly string[]): Promise<string | null>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */
   rulesFor(scope: ActionRequest['scope']): Promise<RulesForFiles>
+  /** What follows when one goes to somebody outside with something in it that stands on none of its pages. Left out, or null: nothing, and nobody looks. */
+  toOutside?(scope: ActionRequest['scope']): Promise<ContentPolicy['filesToOutside'] | null>
+  /** What that is in this one. */
+  besidePages?(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<BesidePages[]>
 }
 
 /** Links that open one file for a short time: `FileLinks` of `../people`. */
@@ -300,6 +325,14 @@ export interface GatewayParts {
   policy: PolicyDecider
   content: ContentChecks
   observations: Observations
+  /** Reads the letters in an answer for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
+  ownData?: Pick<LetterAsks, 'find' | 'keep'>
+  /** And for the day by which their writers want something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'keep'>
+  /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
+  promises?: Pick<Promises, 'ofAction' | 'inLetters'>
+  /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
+  dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.
@@ -308,6 +341,8 @@ export interface GatewayParts {
     notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void>
     /** The call of this request was held back after `use`, and nothing has left. Left out: the yes is gone, also for another step that waits for it. */
     giveBack?(what: { areaId: string; approvalId: string; runId: string; requestKey: string }): Promise<void>
+    /** People had said yes for a time, and then the action waits for the morning: their yes is for `until` now. Left out: they are asked again. */
+    restsUntil?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; until: Date }): Promise<void>
   }
   /** Which agent may change an object in a case. */
   rights: Pick<WriteRights, 'take'>
@@ -324,6 +359,8 @@ export interface GatewayParts {
   whyNotTo?: WhyNotTo
   /** Who has said no to what agents do with them. Without it, nobody has. */
   saidNo?: Pick<SaidNoLook, 'holds'>
+  /** Who gets what an action sends, for the rule that counts that over all agents. Without it, nobody counts. */
+  messagesToOne?: Pick<MessagesToOne, 'of'>
   /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */
@@ -368,8 +405,28 @@ export interface GatewayParts {
   taken?: Pick<TakenFromTexts, 'look'>
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
+  /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
+  nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
+  /** Without it, nobody hears that a letter is in another language than the one of whoever gets it. */
+  theirLanguage?: Pick<TheirLanguage, 'look'>
+  /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
+  recipients?: Pick<Recipients, 'strangers' | 'isOutside'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */
   several?: Pick<SeveralRecords, 'look'>
+  /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
+  ofOthers?: Pick<LettersOfOthers, 'look'>
+  /** Without it, nobody hears that a letter to a customer holds what was read as a note for colleagues. */
+  forColleagues?: Pick<LettersForColleagues, 'look'>
+  /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
+  papers?: Pick<ValuesOfPapers, 'look' | 'left'>
+  /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */
+  promised?: Pick<PromisedByUs, 'look'>
+  /** Without it, "tomorrow" goes out on each day on which the action does. */
+  moving?: Pick<DaysThatMove, 'isHeard'>
+  /** Without it, nobody hears that an action would change back what somebody has changed since the last one. */
+  changesBack?: Pick<ChangesBack, 'isHeard' | 'disagree'>
+  /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
+  confirmed?: Pick<PromisesConfirmed, 'look'>
   clock: Clock
   log: GatewayLog
 }

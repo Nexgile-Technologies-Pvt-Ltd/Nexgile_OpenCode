@@ -22,6 +22,9 @@ export interface Frame {
   because: readonly string[]
   /** By a step that is over: the observations for which the run goes on after it, and did not end or fail there or before. */
   passed: Map<string, readonly string[]>
+  /** When this list begins, and when each step that is over has ended. Steps side by side have a clock each, and the next one begins when those before it are over. */
+  from: number
+  endedAt: Map<string, number>
   /** How much its steps can use, when that is not the usual (`size.ts`). */
   room?: number
   /** When the time of the run is over. Null for the steps of the workflow's `on_failure`: they come after it. */

@@ -435,13 +435,18 @@ const TYPES: Readonly<Record<string, FieldType>> = {
 const LINKS: ReadonlySet<string> = new Set(['LookupType', 'CustomerType', 'OwnerType'])
 const CHOICES: ReadonlySet<string> = new Set(['PicklistType', 'StateType', 'StatusType', 'MultiSelectPicklistType'])
 const MOST_CHOICES = 50
-/** What it stores. People see fewer digits. */
-const DIGITS: Readonly<Record<string, readonly [number, number]>> = { MoneyType: [19, 4], DecimalType: [23, 10] }
+/** What it stores at least, and at the most when the column says so: an exchange rate has twelve digits behind the point, and an amount of money up to ten. People see fewer. */
+const DIGITS: Readonly<Record<string, { before: number; behind: number; most: number }>> = { MoneyType: { before: 15, behind: 4, most: 10 }, DecimalType: { before: 13, behind: 10, most: 12 } }
+function digitsOf(kind: string, precision: number | null | undefined): readonly [number, number] {
+  const { before, behind: least, most } = DIGITS[kind]!
+  const behind = Math.min(most, Math.max(least, precision ?? 0))
+  return [before + behind, behind]
+}
 /** Worked out when somebody looks at it, in part out of other tables. */
 const WORKED_OUT: ReadonlySet<number> = new Set([1, 3])
 
 /** Null for what is no single value: a picture, a file, the people of a mail. */
-function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Description, IsPrimaryId: isKey, MaxLength: most, SourceType: source, Format: format, DateTimeBehavior: behavior, Targets: targets, OptionSet: options }: ColumnSaid, isPlain: boolean): DyField | null {
+function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Description, IsPrimaryId: isKey, MaxLength: most, Precision: precision, SourceType: source, Format: format, DateTimeBehavior: behavior, Targets: targets, OptionSet: options }: ColumnSaid, isPlain: boolean): DyField | null {
   const kind = of?.Value ?? ''
   const usual = TYPES[kind]
   if (usual === undefined || !NAME.test(name)) return null
@@ -474,7 +479,7 @@ function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Descri
   return {
     name, kind, type, property: isLink ? `_${name}_value` : name,
     said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : startOf(about, 1_000),
-    ...(type === 'decimal' && { digits: DIGITS[kind]! }),
+    ...(type === 'decimal' && { digits: digitsOf(kind, precision) }),
     ...(kind !== 'MultiSelectPicklistType' && choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ Value: value }) => String(value)) }),
     ...(isLink && leads.length > 0 && { to: leads.map((table) => ({ table, field: `${table}id` })) }),
     ...(isKey === true && { isFilled: true as const }),

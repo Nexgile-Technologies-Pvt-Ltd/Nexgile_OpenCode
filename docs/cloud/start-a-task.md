@@ -277,6 +277,9 @@ examples of the task's triggers stand in.
 
 - **What it holds for.** Everything that comes in from outside: messages to the address, triggers, and the events of GitHub that the task looks for itself. Its times, **Run
   now** and a link to wake it start it always, and so does **Start again**.
+- **Work that has to look at the clock and may find nothing** is not checked before: each time begins a run, and a run costs something. Let what is new start the task
+  instead. For new files in a repository that is **Code is pushed** with a script that looks at `files`; for anything else, the program that makes them sends a message to the
+  address of the task.
 - **When it is not sure**, the task runs, skips it, or asks first, as you choose. A question stands in **What came in** with **Run** and **Skip**; whoever may start the task can
   answer it, for a week. At most 100 wait at a time, and what comes after them is skipped.
 - **When the check fails**, for example because the file is not there or the model answers with something else, no run starts. The message is skipped with that reason, or you are

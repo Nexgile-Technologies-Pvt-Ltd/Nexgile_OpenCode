@@ -6,13 +6,15 @@ import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, AskedPeople, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
-import type { RuntimeKeys } from '../record/index.ts'
+import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
 import { type AnswerClock, type AnswerTimes, USUAL_TIMES, type WorkTimes } from '../work-time/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
 export interface RecordInTx {
   appendIn(tx: AreaTx, input: { scope: RunScope; eventKey: string; actor: Actor; event: RunEvent }): Promise<unknown>
+  /** What came later for a case, for what somebody had before them. */
+  readIn: StoredRunRecord['readIn']
 }
 
 /** For what nobody waits for: a signal or an email that is tried again. Never holds an amount, a name or an address. */
@@ -37,6 +39,10 @@ export interface PeopleDeps {
   looksIntoFiles?(areaId: string): FileLook | null
   /** Who may see a case with a class such as PROTECTED, and whether its words may stand in an email (GRD-3). Without it, no case has a class. */
   classes?: Pick<ClassDesk, 'classesIn' | 'raiseByFile' | 'whoSees' | 'whyNoSystem' | 'whyNotIn'>
+  /** How long whoever has decided can take it back, and nothing happens. Without it, or with 0, a decision counts at once. */
+  takeBackMs?(areaId: string): number
+  /** Does this at that time, in this program. Without it, and when the program ends before, the clockwork does it in its next round. */
+  soon?(at: Date, work: () => Promise<unknown>): void
   /** When people of an area work, for what counts only that time. Without it, a usual week. */
   workTimes?: WorkTimes
   /** Without it, nobody outside the company is asked, and an email never has the words of a package. */

@@ -5,9 +5,9 @@
  * Append-only design for audit trail and replay capabilities.
  */
 
-import { appendFile } from 'fs/promises';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import type { ActionExecutionResult } from './types.ts';
 
 // ============================================================================
@@ -121,7 +121,7 @@ export class AutomationEventLogger {
     // Retry with exponential backoff
     for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
       try {
-        await appendFile(this.logPath, lines, 'utf-8');
+        appendLinesSync(this.logPath, lines);
         this.flushInProgress = false;
         return; // Success
       } catch (error) {

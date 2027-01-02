@@ -55,6 +55,8 @@ describe('the files in an archive', () => {
     last.writeUInt32LE(0xffffffff, 12)
     last.writeUInt32LE(0xffffffff, 16)
     expect(contents(new Uint8Array(Buffer.concat([made.subarray(0, end), long, last])))).toEqual([['a.txt', 'large']])
+    // a program that packs what comes over a line writes them too, and the old end has the same numbers then
+    expect(contents(new Uint8Array(Buffer.concat([made.subarray(0, end), long, made.subarray(end)])))).toEqual([['a.txt', 'large']])
   })
 
   test('their names: of a Mac, of an old PC, with signs that turn the others around, and twice the same', () => {

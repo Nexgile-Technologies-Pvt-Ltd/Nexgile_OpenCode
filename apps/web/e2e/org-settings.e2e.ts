@@ -145,7 +145,7 @@ test.describe('at 390 px', () => {
   })
 })
 
-test('General as owner: rename, then a new URL name moves the page; the old address is gone', async ({ page, signInAs }, testInfo) => {
+test('General as owner: rename, then a new URL name moves the page, and the old address leads to it', async ({ page, signInAs }, testInfo) => {
   await signInAs(page, 'owner@acme.test', '/unsubscribe')
   const org = await ownOrg(page, testInfo)
   try {
@@ -154,7 +154,7 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     const slug = page.getByLabel(en('web.orgs.create.slug'), { exact: true })
     const save = page.getByRole('button', { name: en('web.settings.general.save') })
     await expect(name).toHaveValue(org.name)
-    await expect(slug).toHaveAccessibleDescription(new RegExp('stays reserved for 30 days'))
+    await expect(slug).toHaveAccessibleDescription(new RegExp('lead to the new one for a year'))
     // Nothing changed: nothing to save
     await expect(save).toBeDisabled()
 
@@ -193,7 +193,7 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     await expect(page.getByRole('button', { name: `Organisation: ${renamed}, Owner` })).toBeVisible()
     expect((await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.name).toBe(renamed)
 
-    // New URL name: the page moves, the server has it, the old address is the not-found page
+    // New URL name: the page moves, the server has it, the old address leads to the same page under the new name
     const moved = `${org.slug}-m`
     await slug.fill(moved)
     await save.click()
@@ -202,9 +202,9 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     // the page started again at the new address, and still says that it was saved
     await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.saved') })).toBeVisible()
     expect((await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.slug).toBe(moved)
-    await page.goto(settings(org.slug, 'general'))
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
-    await page.goto(settings(moved, 'general'))
+    await page.goto(`${settings(org.slug, 'general')}?from=an-email#top`)
+    await expect(page).toHaveURL(`${stack.web}${settings(moved, 'general')}?from=an-email#top`)
+    await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(moved)
     await expectNoSeriousViolations(page)
   } finally {
     // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would

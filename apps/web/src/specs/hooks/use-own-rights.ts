@@ -34,6 +34,9 @@ export interface RightsNews {
   isWaiting: boolean
 }
 
+/** Says whether the reader may do something else in the project now: for an effect that reads an answer again which has rights of its own, such as `allowed` or `mayChoose`. */
+export const rightsIn = ({ myRole, allowed, areas, switchedOff }: Pick<SpecProjectDetail, 'myRole' | 'allowed' | 'areas' | 'switchedOff'>): string => JSON.stringify([myRole, allowed, areas !== undefined, switchedOff !== undefined])
+
 /** What to tell the reader, or null when nothing changed for them. */
 export function newsOf(before: SpecProjectDetail, now: SpecProjectDetail, hasWords: boolean): RightsNews | null {
   const isLess = losesRights(before, now)

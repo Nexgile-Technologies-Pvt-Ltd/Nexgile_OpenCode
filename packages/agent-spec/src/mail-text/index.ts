@@ -61,8 +61,9 @@ function isNoQuote(raw: string): boolean {
 function linesOf(text: string): Line[] {
   const raws = text.replace(/\r\n?/g, '\n').split('\n')
   const lines = raws.map(lineOf)
-  // one alone. Beside others it is a line of the old mail
-  return lines.map((line, at) => (line.depth > 0 && (lines[at - 1]?.depth ?? 0) === 0 && (lines[at + 1]?.depth ?? 0) === 0 && isNoQuote(raws[at]!) && headUpTo(lines, at - 1) === null ? { text: raws[at]!, depth: 0 } : line))
+  // one alone. Beside others, or below "Anna wrote:", it is a line of the old mail
+  const isBelowHead = (at: number): boolean => headUpTo(lines, at > 1 && isBlank(lines[at - 1]!) ? at - 2 : at - 1) !== null
+  return lines.map((line, at) => (line.depth > 0 && (lines[at - 1]?.depth ?? 0) === 0 && (lines[at + 1]?.depth ?? 0) === 0 && isNoQuote(raws[at]!) && !isBelowHead(at) ? { text: raws[at]!, depth: 0 } : line))
 }
 
 const written = (lines: readonly Line[]): string => {
@@ -149,7 +150,8 @@ function endOfBlock(lines: readonly Line[], at: number): number | null {
     const one = keyOf(lines[next]!.text)
     if (one === null) continue
     if (one.key === 'other') {
-      if (next === end) end = next + 1
+      // "Like this one:" below the subject is how somebody begins to write
+      if (next === end && !(one.value === '' && values.has('subject'))) end = next + 1
       continue
     }
     if (values.has(one.key)) break

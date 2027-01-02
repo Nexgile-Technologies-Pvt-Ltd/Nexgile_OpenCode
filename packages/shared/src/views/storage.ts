@@ -9,12 +9,11 @@
  */
 
 import { existsSync, readFileSync } from 'fs';
-import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import type { ViewConfig } from './types.ts';
 import { getDefaultViews } from './defaults.ts';
 import { debug } from '../utils/debug.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { readJsonFileSync, readOwnJson, saveFileSync, wholeEntries } from '../utils/files.ts';
 
 const VIEWS_FILE = 'views.json';
 
@@ -53,8 +52,8 @@ export function loadViewsConfig(workspaceRootPath: string): ViewsConfig {
   }
 
   try {
-    const config = readJsonFileSync<ViewsConfig>(configPath);
-    return config;
+    const config = readOwnJson<ViewsConfig>(configPath, ['views']);
+    return { ...config, views: wholeEntries<ViewConfig>(configPath, config.views ?? [], ['id', 'name', 'expression']) };
   } catch (error) {
     debug('[loadViewsConfig] Failed to parse config:', error);
     return { version: 1, views: getDefaultViews() };

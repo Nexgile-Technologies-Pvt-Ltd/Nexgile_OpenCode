@@ -50,7 +50,7 @@ export interface CopiesWorld {
   empty(): Promise<void>
 }
 
-const pathOf = (name: string): string => { const { kind, id } = keyOf(name); return `ontology/${{ object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words', match: 'matches' }[kind as 'word']}/${id}.yaml` }
+export const pathOf = (name: string): string => { const { kind, id } = keyOf(name); return `ontology/${{ object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words', match: 'matches' }[kind as 'word']}/${id}.yaml` }
 
 export async function copiesWorld(tag: string): Promise<CopiesWorld> {
   const m = await companyWorld(tag)
@@ -94,7 +94,7 @@ export async function copiesWorld(tag: string): Promise<CopiesWorld> {
       const { connections, decisions, rowsFor, ...more } = body
       const how = { ...(connections && { connections }), ...(decisions && { decisions }), ...(rowsFor !== undefined && { rowsFor }) }
       const seen = await t.effect(id, names, how, who)
-      return t.call(who, 'POST', `/projects/${id}/company-map/take`, { entries: seen.entries.map(({ kind, id: entry, at }) => ({ kind, id: entry, at })), base: seen.projectVersion, ...how, ...more })
+      return t.call(who, 'POST', `/projects/${id}/company-map/take`, { entries: seen.entries.map(({ kind, id: entry, at, inPart }) => ({ kind, id: entry, at, ...(inPart && { inPart }) })), base: seen.projectVersion, ...how, ...more })
     },
     async take(id, names, body, who) {
       const answer = await t.takeCall(id, names, body, who)

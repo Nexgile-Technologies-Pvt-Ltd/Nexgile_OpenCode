@@ -104,6 +104,13 @@ export async function touchCards(tx: AreaTx, ids: readonly string[]): Promise<vo
       select id from channel_cards where area_id = ${tx.area} and state = 'open' and about_id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by about_id, id for update)`
 }
 
+/** It waits for people again: also whoever had been told that it waits for them no more sees that. */
+export async function wakeCards(tx: AreaTx, aboutId: string): Promise<void> {
+  await sqlOf(tx)`
+    update channel_cards set touches = touches + 1, look_at = '-infinity' where area_id = ${tx.area} and id in (
+      select id from channel_cards where area_id = ${tx.area} and about_id = ${aboutId} and ((state = 'open' and round > 0) or result = 'not_asked') order by id for update)`
+}
+
 /** The same for all of them, such as after the roles of people have changed. Whoever was not asked any more may be asked again. */
 export async function touchAllCards(tx: AreaTx): Promise<void> {
   await sqlOf(tx)`

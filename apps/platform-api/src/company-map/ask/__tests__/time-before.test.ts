@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { goesOn, notYetCome, timeOfCard, timeOfNobody, timesBeside } from '../time-before.ts'
+import { goesOn, notYetCome, speaksOfThat, takesSome, timeDropped, timeOfCard, timeOfNobody, timesBeside, withoutAnswered, yearOfNobody } from '../time-before.ts'
 
 describe('the time of the last answer, for a question that goes by it', () => {
   test('a month, with the one before it, the one after it and the same one of the year before', () => {
@@ -40,6 +40,12 @@ describe('a question that goes on and names no time keeps the last one', () => {
     'And in the year before?', 'a year earlier', 'the previous one', 'and then?', 'by month', 'and today?', 'and now?', 'und jetzt?', 'et maintenant ?', 'in total since the beginning?', 'And in 2025?', 'And in November?', 'im Vorjahr?', 'und davor?', 'nach Monaten', "et l'année d'avant ?", 'el año anterior',
     "l'anno prima?", 'e no mês seguinte?', 'en daarvoor?', '前年は？', 'その前は？', '去年呢？', '그 전에는?', 'और उससे पहले?', 'والسنة التي قبلها؟',
   ])('another time may be meant: %s', (question) => { expect(timeOfNobody(question, yearBefore, december)).toBeNull() })
+  test('and hears of it also when the time is left out', () => {
+    for (const question of ['only repairs', 'by team please', 'nur Österreich', 'ドイツだけ']) expect([question, timeDropped(question, '', december)]).toEqual([question, "during('2026-12')"])
+    // it could not be read, chooses a time, the one before had none or two, or another time is meant
+    for (const [days, before] of [[undefined, december], [december, december], ['', ''], ['', undefined], ['', `${december} ${yearBefore}`]]) expect([days, before, timeDropped('only repairs', days, before)]).toEqual([days, before, null])
+    for (const question of ['in total since the beginning?', 'And in November?', 'over all years', 'und insgesamt?']) expect([question, timeDropped(question, '', december)]).toEqual([question, null])
+  })
   test('nothing where the same time is counted, beside another one too, and where one of them has none or the last one had two', () => {
     for (const [days, before] of [[december, december], [`${december} ${yearBefore}`, december], ['', december], [undefined, december], [yearBefore, ''], [yearBefore, undefined], ['"2024" is 2024-01-01 to 2024-12-31.', `${december} ${yearBefore}`]]) expect([days, before, timeOfNobody('Only Germany', days, before)]).toEqual([days, before, null])
   })
@@ -65,10 +71,60 @@ test('the time for a card whose model named none, in the language of the questio
 test('a question that goes on from the one before it, in every language: a whole one in Japanese or Chinese has no blank and is no single word', () => {
   for (const question of [
     '11月は？', 'それは目標より多いですか', '¿Y cuánto vendimos en noviembre del año pasado?', '那十一月呢？', '그럼 11월은?', 'और नवंबर में कितना बेचा हमने?', 'وفي نوفمبر؟', 'لكن كم كان ذلك في نوفمبر من العام الماضي؟', '¿Y en 2025?',
-    'Et en novembre ?', 'And in November?', 'E a novembre?',
+    'Et en novembre ?', 'And in November?', 'E a novembre?', 'From how many different customers?', 'Von wie vielen verschiedenen Kunden?', 'De combien de clients différents ?',
   ]) expect([question, goesOn(question)]).toEqual([question, true])
   for (const question of [
     '先月の注文は何件ですか？', '2026年の売上高はいくらですか？', '我们去年十一月卖了多少灯具？', 'How many orders did we get in November?', '지난달에 얼마나 많은 주문이 들어왔나요?', 'كم طلبًا وصلنا في نوفمبر من العام الماضي؟', 'पिछले महीने हमें कितने ऑर्डर मिले थे?',
-    'Entre quelles dates avons-nous vendu le plus ?', 'Orders in November by region and country',
+    'Entre quelles dates avons-nous vendu le plus ?', 'Orders in November by region and country', 'In which month was turnover highest?', 'In welchem Monat war der Umsatz am höchsten?',
   ]) expect([question, goesOn(question)]).toEqual([question, false])
+})
+
+describe('a month without a year', () => {
+  const at = (month: string): string => `"${month}" is ${month}-01 to ${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()}.`
+  test('is the last one that there was, when another one was counted', () => {
+    for (const [question, counted, today, meant] of [
+      ['the same for November', '2025-11', '2026-12-31', '2026-11'], ['What was our turnover in November?', '2024-11', '2026-12-31', '2026-11'], ['und im Oktober?', '2025-10', '2026-12-31', '2026-10'], ['And in December?', '2025-12', '2026-12-31', '2026-12'],
+      // it has not come yet
+      ['And in December?', '2024-12', '2026-11-30', '2025-12'], ['Et en novembre ?', '2025-11', '2026-12-31', '2026-11'], ['11月は？', '2025-11', '2026-12-31', '2026-11'], ['und im Oktober?', '2027-10', '2026-12-31', '2026-10'],
+    ] as const) expect([question, yearOfNobody(question, at(counted), at('2026-12'), today)?.meant]).toEqual([question, `during('${meant}')`])
+  })
+  test('in the first week of a month either the one that has just begun or the whole one of last year', () => {
+    expect(yearOfNobody('in January?', at('2026-01'), undefined, '2027-01-02')).toBeNull()
+    expect(yearOfNobody('in January?', at('2025-01'), undefined, '2027-01-02')?.meant).toBe("during('2027-01')")
+    expect(yearOfNobody('in January?', at('2026-01'), undefined, '2027-01-20')?.meant).toBe("during('2027-01')")
+  })
+  test('or the one of the year that was spoken of', () => {
+    expect(yearOfNobody('and in November?', at('2025-11'), at('2025-12'), '2026-12-31')).toBeNull()
+    expect(yearOfNobody('and in November?', at('2025-11'), '"2025" is 2025-01-01 to 2025-12-31.', '2026-12-31')).toBeNull()
+    expect(yearOfNobody('and in November?', at('2026-11'), at('2025-12'), '2026-12-31')).toBeNull()
+  })
+  test.each(['And in November 2025?', "and in November '25?", 'November of the year before', 'last November', 'im letzten November', 'im November des Vorjahres', 'en novembre dernier', 'el noviembre pasado', '去年11月呢？', 'October and November', 'and in Berlin?'])('says for itself which one, or is none: %s', (question) => {
+    expect(yearOfNobody(question, at('2025-11'), at('2026-12'), '2026-12-31')).toBeNull()
+  })
+  test('nothing where no month alone was counted', () => {
+    for (const days of ['', undefined, '"2025" is 2025-01-01 to 2025-12-31.', `${at('2025-11')} ${at('2026-11')}`, at('2025-10')]) expect([days, yearOfNobody('and in November?', days, at('2026-12'), '2026-12-31')]).toEqual([days, null])
+  })
+})
+
+test('"only repairs" is the number before it, of these rows alone', () => {
+  for (const question of ['only repairs', 'only companies', 'Repairs only', 'just Germany please', 'and only the late ones', 'nur Gas', 'Und nur Firmen?', 'seulement les entreprises', 'les entreprises uniquement', 'solo empresas', 'solo le aziende', 'só empresas', 'alleen bedrijven', '只看德国', '法人のみ', 'ガスだけ', '기업만', 'केवल कंपनियां', 'فقط الشركات'])
+    expect([question, takesSome(question)]).toEqual([question, true])
+  for (const question of ['And in November?', 'How many customers bought only once in 2026?', 'What did we only sell in the last three months of the year?', 'by region', 'nuremberg', 'solothurn', 'justice', 'And of companies?']) expect([question, takesSome(question)]).toEqual([question, false])
+})
+
+test('what speaks of the answer before', () => {
+  for (const question of ['How many customers is that?', 'and how much of it is from companies?', 'How many of them are for gas?', 'Wie viele Kunden sind das?', 'und wie viele davon?', 'Combien de clients cela fait ?', 'And what were those worth?']) expect([question, speaksOfThat(question)]).toEqual([question, true])
+  for (const question of ['How many customers do we have?', 'and in November?', 'What was the turnover with the customers that complained in December 2026, by region?', 'Which of these products did we sell to how many customers in the year before?']) expect([question, speaksOfThat(question)]).toEqual([question, false])
+})
+
+test('a whole question holds nothing that had its answer', () => {
+  const before = ['How much money is overdue today?']
+  for (const [whole, question, is] of [
+    ['How much money is overdue today, and how many customers is that?', 'How many customers is that?', 'How many customers is that? (How much money is overdue today?)'],
+    ['How much money is overdue today and how many customers is that?', 'and how many customers is that?', 'and how many customers is that? (How much money is overdue today?)'],
+    // the two together are what is asked now
+    ['How much money is overdue today by region?', 'by region', 'How much money is overdue today by region?'], ['How many customers have an overdue bill today?', 'How many customers is that?', 'How many customers have an overdue bill today?'],
+    ['How much money is overdue today, and how many customers is that, by region?', 'by region', 'How much money is overdue today, and how many customers is that, by region?'],
+  ] as const) expect(withoutAnswered(whole, question, before)).toBe(is)
+  expect(withoutAnswered('Wie viel ist überfällig, und wie viele Kunden sind das?', 'Wie viele Kunden sind das?', ['Wie viel ist überfällig?'])).toBe('Wie viele Kunden sind das? (Wie viel ist überfällig?)')
 })

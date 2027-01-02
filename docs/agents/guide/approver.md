@@ -6,7 +6,7 @@ An agent wants to do something that it may not do alone, such as pay back more t
 
 ## The way
 
-1. You get an email with a link. The link opens the request after you have signed in. An email never holds the values, so nobody can decide in your name with a forwarded one. Or open the **Inbox**: it lists everything that waits for you, the most urgent first.
+1. You get an email with a link. The link opens the request after you have signed in. An email never holds the values, so nobody can decide in your name with a forwarded one. Or open the **Inbox**: it lists everything that waits for you, the most urgent first. When a letter in the same matter sets a day, such as "please reply by 12 January", the entry says so and stands where that day puts it.
 2. Read what will happen. The top says what is done and for how much: after a yes, this happens once, with exactly the values that stand there.
 3. Look at why you are asked, at the data behind it, and at what the agent did before. The Console asks the system again whether everything still holds, and says when something is different now.
 4. Say **Yes**, or **No, with a reason**.
@@ -25,6 +25,12 @@ A decision cannot be taken back. It says so when the action cannot be undone eit
 ## What to know
 
 - **You started the case yourself?** Then somebody else decides, unless the package allows it and says why.
+- **"This looks like something that was done already"?** The same was done for a number that reads like this one, such as `RE 2027 0815` and `RE-2027-0815`. Press **Open that run** and compare. When it is the paper of an invoice that came by email before, say no. A yes pays it once more.
+- **"Goes somewhere else than before"?** The money or the goods for this supplier went to another place until now, and both stand there. Ask the supplier at a telephone number that you had before, and never at one from a new letter. After a yes this place is known.
+- **"More is in it than its pages show"?** The file for a customer has changes that nobody has accepted, a hidden sheet or the notes of a speaker, and they could read all of it. When they should not, say no and have a file without it sent.
+- **"A day in the text means another one by now"?** The letter says "tomorrow" and was written some days ago. Both days stand there. When the one that is read now is wrong, press **Change the text** and write the day with its date.
+- **"Somebody has changed this since"?** An agent or a run has done the same before, and a colleague has put it right by hand in the other system. What stands there now and what a yes puts there again stand side by side. Ask whoever changed it. After a no it stays, and a run that starts by itself does not ask again.
+- **"Another one of your agents sets this differently"?** Two agents or workflows set the same field in turns, each to its own value. The page says which two, and who has set it lately. Say which value holds: after a yes nobody is asked about this one again for 30 days, after a no it stays as it is now. Tell the people who look after the two agents, because only they can end it.
 - **Two people are asked?** The first yes waits for the second. If somebody was faster, the page says so and nothing happens twice.
 - **You do nothing?** The request has a time. After it, nobody answered, and that is a no. Before that, a stand-in is asked, if the package names one.
 - **You work in several areas?** An inbox is of one area. When something waits for you in another one, **2 wait in other areas** stands at the top of every page. Press it, and choose where to go.

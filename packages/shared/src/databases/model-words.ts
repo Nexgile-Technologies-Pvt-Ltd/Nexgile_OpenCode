@@ -4,10 +4,10 @@
  * something up must not have it printed beside a checked number. What does not pass is left out, and never corrected.
  */
 
-import { languageOf, timeAsAsked } from './asked-in.ts'
+import { languageOf, monthsIn, timeAsAsked, timesIn } from './asked-in.ts'
 import { GivenNumbers, plainDigits } from './given-numbers.ts'
 
-export { thisOneIn, timeIn, timesIn, saidAsToday } from './asked-in.ts'
+export { otherTimeIn, thisOneIn, timeIn, timesIn, saidAsToday } from './asked-in.ts'
 
 const MOST_KNOWN = 400_000
 /** Round numbers and shares as words, in the languages of the app's users that say them in one. */
@@ -183,6 +183,14 @@ const COMPARES = new RegExp([
 /** Whether a question holds one number against another one: "is that more than the target?". One of the two alone is no answer to it. */
 export const asksWhichIsMore = (question: string): boolean => COMPARES.test(question.normalize('NFC'))
 
+const THAN = /(?<!\p{L})(?:(?:than|als|que|che|di|dan)|qu['’]|dell['’])(?: ?(?<!\p{L})(?:in|at|on|the|end|beginning|start|of|im|am|zum|zu|ende|anfang|von|en|a|al|el|final|finales|de|fin|du|nel|alla|fine|di|em|no|na|au|à|la|het|einde|van))* ?$|比$/iu
+const THAN_BEHIND = /^(?:の?(?:時点|末))?(?:より|と比べ)|^(?:\s?(?:말|시점))?보다/u
+/** "Do we have more open claims than three months ago?": the time behind "than" is held against now, which nobody has to say. One number of the two is no answer. */
+export function asksMoreThanAt(question: string): boolean {
+  const plain = plainDigits(question).normalize('NFC').replace(/\s+/g, ' ')
+  return asksWhichIsMore(plain) && [...timesIn(plain), ...monthsIn(plain).map(({ said }) => said)].some((time) => { const at = plain.indexOf(time); return at >= 0 && (THAN.test(plain.slice(0, at)) || THAN_BEHIND.test(plain.slice(at + time.length))) })
+}
+
 const ONE_NUMBER = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${[
   '(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was|were|are|did|do|does))', '(?:für |mit |in )?(?:wie ?viele?n?|wie hoch|was)', '(?:(?:pour|avec|dans|de) )?(?:combien|quel(?:le)? (?:est|était|a été|fut))', '(?:(?:para|con|en|de|a) )?(?:cu[áa]nt[oa]s?|cu[áa]l (?:es|fue|era))',
   '(?:(?:per|con|in|di|a) )?(?:quant[oiae]|qual (?:è|era|è stato|è stata))', '(?:(?:para|com|em|de|a) )?(?:quant[oa]s?|qual (?:é|foi|era))', '(?:(?:voor|met|in) )?(?:hoeveel|wat (?:is|was|waren|zijn))',
@@ -232,6 +240,18 @@ export const notWorkedOut = (question: string, query: string, lines: readonly st
 
 /** Whether a question wants what there is on average. */
 export const asksForAverage = (question: string): boolean => WORKED_OUT[2].is.test(question);
+
+/** "How much is that per customer on average?" wants an average, and no number of customers. "More than on average" holds something against one. */
+const ON_AVERAGE = new RegExp([
+  String.raw`(?<!\p{L})(?<!(?<!\p{L})(?:than|as|als|que|di|dan|above|below|über|unter) )(?:on average|im (?:durchschnitt|schnitt|mittel)|durchschnittlich|en moyenne|en promedio|de media|in media|mediamente|em média|gemiddeld)(?!\p{L})`,
+  '平均(?:して|で|すると|多少|是|每)|평균적으로|औसतन', String.raw`(?<!\p{L})في المتوسط(?!\p{L})`,
+].join('|'), 'iu')
+/** "How many customers gave us less than three stars on average?" does want a number of customers: the average is only held against something. */
+const HELD_AGAINST = new RegExp([
+  String.raw`(?<!\p{L})(?:than|at (?:least|most)|(?:under|over|above|below|up to) (?:\p{N}+|one|two|three|four|five|ten)|(?:\p{L}{3,} als|mindestens|höchstens|(?:unter|über|bis zu) (?:\p{N}+|eine[mnr]?|zwei|drei|vier|fünf|zehn))|(?:plus|moins) de|au (?:moins|plus)|(?:inf|sup)érieure?s? à|(?:más|menos|mais) de|al menos|como (?:mínimo|máximo)|(?:più|meno) di|almeno|al massimo|pelo menos|no (?:mínimo|máximo)|(?:inferior|superior|mayor|menor|maior)(?:es)? [aà]|minstens|hoogstens)(?!\p{L})`,
+  '以上|以下|未満|超える|を超|[低高少多大小]于|[低高少多大]於|不到|不足|超过|超過|미만|이상|이하|초과|से (?:कम|अधिक|ज़्यादा|ज्यादा|ऊपर|नीचे)|(?:أقل|أكثر|أعلى|أدنى) من',
+].join('|'), 'iu')
+export const asksOnAverage = (question: string): boolean => ON_AVERAGE.test(question) && !HELD_AGAINST.test(question)
 
 const LONGEST = new RegExp([
   String.raw`(?<!\p{L})(?:oldest|longest|earliest|[äa]lteste[nrsm]?|aelteste[nrsm]?|l[äa]ngste[nrsm]?|am l[äa]ngsten|plus (?:ancien(?:ne)?s?|vieux|vieille|long(?:ue)?s?)|m[áa]s (?:antigu[oa]s?|larg[oa]s?|viej[oa]s?)|pi[ùu] (?:vecchi[oaie]?|lung[oaih]+|antic[oa])|mais (?:antig[oa]s?|long[oa]s?|velh[oa]s?)|oudste|langste)(?!\p{L})`,

@@ -108,12 +108,17 @@ export const mayStandThere = (error: unknown, taken: string): boolean => wasMayb
 export const unreadWords = (error: unknown): { key: string } | null =>
   (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
 
-/** What is left when a page has no words of its own for a refusal: nobody answered, or nobody expected this, and support asks for the id. */
-export function lastWords(error: unknown): { key: string; values?: { requestId: string } } {
+/**
+ * What is left when a page has no words of its own for a refusal: nobody answered, there were too many at once, the part was turned off while the page was
+ * open, or nobody expected this, and support asks for the id.
+ */
+export function lastWords(error: unknown): { key: string; values?: Record<string, string | number> } {
   const known = serviceWords(error) ?? unreadWords(error)
   if (known) return known
   const code = codeOf(error)
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  if (code === 'rate_limited' || statusOf(error) === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }

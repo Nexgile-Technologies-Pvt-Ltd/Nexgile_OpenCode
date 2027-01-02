@@ -1,7 +1,7 @@
 import type { InformationClass } from './classes.ts'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
+import type { BesideFinding, CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
+import type { AskShare, BelowLeast, CheckedSentences, DeedShare, HeldAsk, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -43,6 +43,7 @@ export type RunEvent =
   | FilePieceCorrected
   | FileReadingAsked
   | FileShown
+  | FileUnlocked
   | ListsSent
   | ListsRead
   | StepStarted
@@ -72,6 +73,7 @@ export type RunEvent =
   | SentencesCheckedAlone
   | SentencesCheckedWithDeeds
   | SentencesCheckedOfAction
+  | SentencesCheckedWithAsks
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -100,8 +102,11 @@ export type RunEvent =
   | ActionFailed
   | ActionUnknown
   | ActionLookedFor
+  | ActionPutOff
+  | ActionLetOut
   | ApprovalAsked
   | ApprovalSaid
+  | ApprovalTakenBack
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
@@ -119,6 +124,8 @@ export type RunEvent =
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
+  | CaseCameAgain
+  | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
   | CaseKeptBack
@@ -524,6 +531,22 @@ interface FilePageRead {
   costUsd: Decimal
 }
 
+/** A file that opens only with a password is open for the work (docs/agents/locked-files.md). The password stands nowhere, and what goes out is the file with its lock. */
+interface FileUnlocked {
+  type: 'file.unlocked'
+  v: 1
+  file: string
+  name: string
+  /** `own`: with one that the area has written down. `typed`: somebody has typed it in, or a program has sent it. `read`: an agent has read it, such as in a second email. */
+  how: 'own' | 'typed' | 'read'
+  /** The name of the secret of the area. Null: it was none of the area. */
+  named: string | null
+  /** Of the agent that has read it. */
+  step: string | null
+  /** An archive in which a file has another password still. */
+  isPartly: boolean
+}
+
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
 interface FileShown {
   type: 'file.shown'
@@ -894,7 +917,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds' | 'asks'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -927,6 +950,17 @@ interface SentencesCheckedOfAction extends Omit<SentencesCheckedWithDeeds, 'v'> 
   v: 3
   /** The name of its tool, and the key of the call. */
   action: { id: string; requestKey: string }
+}
+
+/** The answer, or the text of an action, was held against what was asked: each question and each wish of whoever wrote. */
+interface SentencesCheckedWithAsks extends Omit<SentencesCheckedAlone, 'v' | 'output'> {
+  v: 4
+  asks: AskShare
+  /** Left out: what it says of its own work was not looked at. */
+  deeds?: DeedShare
+  /** Left out: it is an answer. */
+  action?: { id: string; requestKey: string }
+  output: CheckedSentences & { asked: HeldAsk[] }
 }
 
 /**
@@ -1464,6 +1498,29 @@ interface ActionUnknown2 extends Omit<ActionUnknown1, 'v' | 'problem'> {
 
 type ActionUnknown = ActionUnknown1 | ActionUnknown2
 
+/** It may go out, and would make a telephone ring at night. The run waits, and asks again at that time. The same again writes nothing when it is for the same time. */
+interface ActionPutOff {
+  type: 'action.put_off'
+  v: 1
+  requestKey: string
+  until: Time
+  /** Too early or too late in the day, a day of the week that is free, or a public holiday. */
+  because: 'early' | 'late' | 'day' | 'holiday'
+  /** The time zone by whose clock it is the wrong time. */
+  clock: string
+  /** All of them by which `until` is a right one. */
+  clocks: string[]
+}
+
+/** Somebody who looks after the runs did not want it to wait for the morning: it may go out at this hour. */
+interface ActionLetOut {
+  type: 'action.let_out'
+  v: 1
+  requestKey: string
+  person: string
+  reason: string
+}
+
 /** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
 interface ActionLookedFor {
   type: 'action.looked_for'
@@ -1542,6 +1599,17 @@ interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
 }
 
 type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
+
+/** Whoever said this has taken it back, before anything came of it. Their `approval.said` stays. If enough people say yes after that, it is without this one. `channel` as in `approval.said`. */
+interface ApprovalTakenBack {
+  type: 'approval.taken_back'
+  v: 1
+  approvalId: string
+  requestKey: string
+  person: string
+  said: 'yes' | 'no'
+  channel: string | null
+}
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -1906,7 +1974,14 @@ interface ContentChecked2 extends Omit<ContentChecked1, 'v'> {
   v: 2
 }
 
-type ContentChecked = ContentChecked1 | ContentChecked2
+/** The same of a file for somebody outside that holds something which stands on none of its pages. */
+interface ContentChecked3 extends Omit<ContentChecked1, 'v'> {
+  v: 3
+  /** By kind, and no name of a sheet: it can be called after somebody. */
+  beside: BesideFinding[]
+}
+
+type ContentChecked = ContentChecked1 | ContentChecked2 | ContentChecked3
 
 /** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
 interface ConversationHeard {
@@ -1933,6 +2008,33 @@ interface ConversationHeard {
   leftOut: { from: number; to: number } | null
   /** Why no summary of these could be made: `no_connection`. Null: none was wanted. */
   noSummary: string | null
+}
+
+/**
+ * Something else has come for the case of this run, such as a second letter about the same invoice (#2215). Nothing began because of it: it stands here, and whoever has to say yes
+ * reads it first. It can come before the run has begun, and after its end.
+ */
+interface CaseCameAgain {
+  type: 'case.came_again'
+  v: 1
+  /** 1 for the first thing that came after the start of the case, also when the run is repeated in between. */
+  number: number
+  /** The start over which it came, by its id. */
+  start: string
+  startedBy: { kind: 'person' | 'event' | 'api'; id: string }
+  /** After the checks of the content, as the input of a run. */
+  input: JsonObject
+  /** The fields that are different from what came before it: `amount`, or `lines.2.price`. */
+  changed: string[]
+  /** The run waits since then until somebody has looked. */
+  waits: boolean
+}
+/** A person has read what came for the case, up to this number. */
+interface CaseLookedAt {
+  type: 'case.looked_at'
+  v: 1
+  person: string
+  upTo: number
 }
 
 /**
@@ -2118,6 +2220,7 @@ export const RUN_EVENTS = {
   'file.piece_corrected': [1],
   'file.reading_asked': [1],
   'file.shown': [1],
+  'file.unlocked': [1],
   'lists.sent': [1],
   'lists.read': [1],
   'step.started': [1],
@@ -2141,7 +2244,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1, 2, 3],
+  'sentences.checked': [1, 2, 3, 4],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],
@@ -2168,8 +2271,11 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
+  'action.put_off': [1],
+  'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
+  'approval.taken_back': [1],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
@@ -2178,12 +2284,14 @@ export const RUN_EVENTS = {
   'outside.opened': [1],
   'outside.answered': [1, 2],
   'outside.ended': [1],
-  'content.checked': [1, 2],
+  'content.checked': [1, 2, 3],
   'database.asked': [1, 2],
   'database.put_together': [1, 2, 3],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
+  'case.came_again': [1],
+  'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],
   'case.classed': [1],

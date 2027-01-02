@@ -601,6 +601,31 @@ Each change makes the next version of the base, `1`, `2`, `3` and so on. The ans
 - **Go back:** `POST …/back` with the number of an older version makes its documents the next version. Nothing is deleted by it.
 - Two people can bring documents at the same moment. Each change makes its own version, and none undoes what the other brought.
 
+## Something in a document was wrong
+
+On Friday somebody brings a price list with a wrong number, and on Monday a customer calls. Then somebody has to know which answers and letters have that number from there.
+
+1. **Put the document right first**, or take it out. From then on no new run reads the wrong text. A run that has begun keeps the version with which it began, so look at those that are not over yet too: [stop them](stops.md) when they may do harm.
+2. **Open the page of the document** and there **Which runs have read it**. For each text that it had, the page says how many runs have read it, how many of them are not over yet, and when it was read first and last. Tries and tests do not count. This is there for a document that was taken out, too.
+3. **Choose the versions in which the mistake stood.** A document counts by the version in which its text came: when only other documents change, it keeps its number. When somebody has changed another line of it on Sunday, the mistake stands in two versions.
+4. Press **Show the runs that these versions have touched**. The page **Runs** opens with exactly these, with the filter **Document read**. Narrow it there, for example to one **Tool**, such as the one that sends a letter.
+5. Press **Recheck these runs** when several people shall look at them, each run once: [look again at runs that are done](rechecks.md).
+
+| What the document has touched | Why |
+| --- | --- |
+| Each run that has read it | A part of the document was in the answer to a search, or the agent opened it |
+| The later answers of the same conversation | "And how much are two of them?" is answered with the price from the answer before, and nothing is read again |
+| A run that has started such a run, and the one that has started that | It works with what comes back |
+| A [repeat](repeat.md) that took over the step that had read it | It did not read again. A repeat that began before that step has read for itself, and is found when it read the same text |
+
+In the form of the filter, **Also runs that rest on one that has read it** takes the last three in or out.
+
+- **It was read does not mean that the mistake was in the answer.** The record knows which documents a search has given to the agent, and not which line counted. So many of these runs need nothing, and the list makes sure that none is forgotten.
+- **What is not found:** work that goes on in other systems, such as an order that another program has made from the letter. What a run has kept in the [memory of an agent](memory.md) or [put into a base](#a-step-that-keeps-a-document) stays there until somebody puts it right: the page of the run names it. Runs whose record is gone, and those whose personal data was deleted, are not in the numbers any more.
+- **Who sees what.** The numbers are for whoever changes the documents of the base. Which runs these are sees only whoever [sees all runs](runtime.md#reading-runs) of the area. A run with a [class of information](classes-of-information.md) that somebody may not see is in none of their numbers.
+- **Documents of other systems.** A search in Confluence or SharePoint notes its documents too. They have no page here, so write the number of the document into the filter **Document read**. In the record it is the `page` of each document.
+- **For programs:** `GET …/knowledge-bases/<base>/document/reads?name=…` has the numbers, and the name of the document as the record calls it. `GET …/runs?document=knowledge/<base>/<name>&documentVersion=3,4&documentBy=touched` has the runs. A person begins a [recheck](rechecks.md#for-programs), with the same words as its filter.
+
 ## The owner answers for it
 
 `owner` is a role, and its people stand up for what the documents say.
@@ -714,6 +739,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | `packages/agent-runtime/migrations/0107_how_bases_search.sql` | The settings, the fields of a document, and the new index beside the one that answers |
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
 | `packages/agent-runtime/src/knowledge-bases/whole.ts`, `src/store/knowledge-whole.ts`, `apps/agent-runtime/src/routes/knowledge-whole.ts`; `apps/agent-console/src/knowledge/saved-base.ts`, `taking-in.ts` | A base as a file: what goes along and the archive, piece by piece. The Console reads the archive in the browser and takes it in with the routes for every document |
+| `packages/agent-runtime/migrations/0325_documents_read.sql`, `0326_documents_read_before.sql`, `src/store/documents-read.ts` | Which run has read which document in which version, as a digest without its name, and what rests on it. A trigger writes it with each observation |
 | `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
 | `packages/agent-runtime/migrations/0177_documents_from_runs.sql`, `src/store/knowledge-from-runs.ts`, `src/knowledge-bases/from-runs.ts`, `src/interpreter/keeping.ts` | The step that keeps a document: one row for each step of a run, what the base allows, the change and the signal that tells the run, and the step itself with the checks of the content |

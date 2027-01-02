@@ -18,7 +18,7 @@ Nexgile turns these parts on for one organisation after the other. When you do n
 
 - **The strictest counts.** Of several budgets, the first that is used up stops the work. Of several sets of rules, the stricter one counts for each single rule.
 - **Nobody gives what they do not have.** Whoever makes a role puts only rights into it that they have themselves, and nobody says yes to their own request for more money.
-- **A change holds within a minute.** That is so for an agent that works at that moment, too. Only a command that runs already keeps what it began with, and a machine changes its size when it starts the next time.
+- **A change holds within a minute.** That is so for an agent that works at that moment, too. Only a command that runs already keeps what it began with, and a machine changes its size when it starts the next time. A workspace that runs with an older version of Nexgile holds new kinds of rules only after its next start: the pages name it, and you stop it under **Workspaces** in the settings.
 - **Every change can be looked up.** The **Audit log** says who changed what, and when.
 
 ## Budgets

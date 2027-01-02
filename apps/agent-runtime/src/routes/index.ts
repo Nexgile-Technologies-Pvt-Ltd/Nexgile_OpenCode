@@ -99,6 +99,7 @@ import { ruleFindRoutes } from './rule-finds.ts'
 import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runLeftRoutes } from './run-left.ts'
+import { cameAgainRoutes } from './came-again.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
 import { runWorkbenchRoutes } from './run-workbenches.ts'
@@ -109,13 +110,16 @@ import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
+import { startListRoutes } from './start-lists.ts'
 import { startRoutes } from './starts.ts'
 import { helpDoorRoutes } from './help-doors.ts'
 import { heldCaseRoutes } from './held-cases.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
+import { dangerRoutes } from './danger.ts'
 import { personRequestRoutes } from './person-requests.ts'
+import { promiseRoutes } from './promises.ts'
 import { saidNoRoutes } from './said-no.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
@@ -130,6 +134,7 @@ import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
+import { nightRestRoutes } from './night-rest.ts'
 import { workingTimeRoutes } from './working-time.ts'
 import { workerRoutes } from './worker.ts'
 import { visitorRoutes } from './visitors.ts'
@@ -187,7 +192,9 @@ export const ROUTES: readonly Route[] = [
   ...recoveryRoutes,
   ...organizationRulesRoutes,
   ...evidenceRoutes,
+  ...dangerRoutes,
   ...personRequestRoutes,
+  ...promiseRoutes,
   ...saidNoRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
@@ -238,16 +245,19 @@ export const ROUTES: readonly Route[] = [
   ...sheetRoutes,
   ...workRoutes,
   ...workingTimeRoutes,
+  ...nightRestRoutes,
   ...toursRoutes,
   ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...recheckRoutes,
+  ...startListRoutes,
   ...askedOftenRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
   ...runLeftRoutes,
+  ...cameAgainRoutes,
   ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,

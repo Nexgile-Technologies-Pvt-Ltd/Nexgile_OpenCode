@@ -54,6 +54,11 @@ export class CardWriter {
     return day(new Date(at)) === day(this.now) ? this.format({ timeStyle: 'short' }, new Date(at)) : this.moment(at)
   }
 
+  /** `09:14:05`, for what happens in some seconds. */
+  second(at: Date | string): string {
+    return this.format({ timeStyle: 'medium' }, new Date(at))
+  }
+
   /** The day of a moment, where people are. */
   dayOf(at: Date | string): string {
     return this.format({ dateStyle: 'medium' }, new Date(at))
@@ -66,6 +71,26 @@ export class CardWriter {
   /** `1.234` as people of this language write it. */
   decimal(number: string): string {
     return decimalIn(this.language, number)
+  }
+
+  /** What a clock shows somewhere, whoever reads it: "Friday, 8 January 2027 at 15:00" for `2027-01-08T15:00:00+01:00`. */
+  onClock(moment: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${moment.slice(0, 19)}Z`))
+  }
+
+  /** With its weekday: "Friday, 1 January 2027". */
+  weekday(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** "January 2027" */
+  month(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** `1`: "Monday" */
+  dayOfWeek(number: number): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, number)) // the first of them was a Monday
   }
 
   /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
@@ -84,6 +109,11 @@ export class CardWriter {
 
   list(names: readonly string[]): string {
     return new Intl.ListFormat(LOCALE[this.language]).format(names)
+  }
+
+  /** `Polish or English` */
+  either(names: readonly string[]): string {
+    return new Intl.ListFormat(LOCALE[this.language], { type: 'disjunction' }).format(names)
   }
 
   private format(style: Intl.DateTimeFormatOptions, at: Date): string {

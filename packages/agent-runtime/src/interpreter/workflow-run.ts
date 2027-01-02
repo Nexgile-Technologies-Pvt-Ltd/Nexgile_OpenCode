@@ -11,13 +11,16 @@
  * lets the failed step go again and it fails once more.
  */
 import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-words'
+import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
+import { contactsOfTexts, strayIn, textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
+import type { AgentStepResult } from '../agent-step/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import {
-  type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
+  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion, type UnfinishedText, type UnreadAddress,
 } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
@@ -35,6 +38,7 @@ import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { notReadable, StepProblem } from './problems.ts'
 import { HELD_LIMIT, heldBy, mustNotBeTooLarge, whyFull } from './size.ts'
+import { WrittenEarlier } from './written-earlier.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type TakenStep, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
@@ -95,7 +99,7 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.begunAt ?? this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
+    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), from: this.ctx.now().getTime(), endedAt: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
     const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findPerson()) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
     if (!notBegun) await this.tellPins()
     let end = notBegun ?? (await this.stretch(frame))
@@ -430,7 +434,10 @@ export class WorkflowRun {
       steps.map(step => async () => {
         if (!(await gates.get(step.id)!.promise)) return
         try {
-          const end = await this.step(step, frame, order.get(step.id)!)
+          const before = order.get(step.id)!
+          const from = Math.max(frame.from, this.ctx.now().getTime(), ...before.map((id) => frame.endedAt.get(id) ?? 0))
+          const end = await this.step(step, { ...frame, from }, before)
+          frame.endedAt.set(step.id, Math.max(from, this.ctx.now().getTime()))
           ends.set(step.id, end)
           standing.set(step.id, end.kind === 'finished' || end.kind === 'skipped' ? end.kind : 'stopped')
           goOn()
@@ -491,6 +498,7 @@ export class WorkflowRun {
       }
       if (done.kind === 'done') {
         around.steps[step.id] = { output: done.output }
+        if (step.kind === 'agent' || step.kind === 'ask') this.written.add(done.output, this.ctx.now())
         around.rests.set(step.id, done.rests)
         // it could have failed with this input, and then the run would have ended
         const cameBy = together(done.passed ?? [], this.checked.canStopOnFailure(step) ? this.restsOfAll(step, work.frame) : [])
@@ -793,6 +801,15 @@ export class WorkflowRun {
     return { input: this.start.input, steps, run: this.run, kept: this.kept ?? {}, ...(index !== undefined && { item, index }) }
   }
 
+  /** What a later action is done with, once this step has given `output`, and on what that rests. Null: it needs something else that nobody has yet. */
+  inputWith(action: Step, frame: Frame, id: string, output: Json): { value: JsonObject; rests: string[] } | null {
+    const part = this.checked.partOf('value', action, 'with')
+    if (!part) return null
+    const before = this.values(frame)
+    const result = evaluateValue(part.checked, { ...before, steps: { ...before.steps, [id]: { output } } })
+    return result.ok ? { value: result.value as JsonObject, rests: this.restsOf(part, frame) } : null
+  }
+
   private restsOf(part: Pick<Part, 'steps' | 'item' | 'input'>, frame: Frame): string[] {
     return together(frame.because, ...part.steps.map(id => frame.rests.get(id) ?? []), (part.item && frame.rests.get(ITEM)) || [], (part.input && this.start.rests?.input) || [])
   }
@@ -926,6 +943,34 @@ export class WorkflowRun {
   private aiWords: AiWords | null = null
   private get wordsAbove(): readonly string[] {
     return this.start.rests?.words ?? []
+  }
+
+  /** What its agents have written in their answers, and were given nowhere. An agent comes to the same again after a restart, so nothing of it is kept. */
+  private readonly nowhere = new Set<string>()
+  private readonly unread = new Map<string, UnreadAddress>()
+  private readonly salutations = new Map<string, string | undefined>()
+  hasWritten({ nowhere, unread = [], salutations = [] }: Pick<AgentStepResult, 'nowhere' | 'unread' | 'salutations'>): void {
+    for (const one of nowhere) this.nowhere.add(one)
+    for (const { written, read } of salutations) this.salutations.set(written, read)
+    for (const one of unread) this.unread.set(one.address, one)
+  }
+  /** When each text was written that a later step can send. */
+  readonly written = new WrittenEarlier()
+  /** What of it goes out with this action, in its texts. */
+  nowhereIn(id: string, input: JsonObject): Pick<ActionRequest, 'nowhere'> {
+    if (this.nowhere.size + this.salutations.size === 0) return {}
+    const { title, description, input: schema } = this.checked.pkg.actions[id]!
+    const { texts } = textsOfInput({ id, title, description }, schema, input)
+    const nowhere: UnfinishedText[] = [...contactsOfTexts(texts, (written) => this.nowhere.has(written)), ...strayIn(texts, { texts: [] }).filter(({ written }) => this.nowhere.has(written))]
+    for (const { path, text } of texts) for (const [written, read] of this.salutations) if (text.includes(written)) nowhere.push({ kind: 'salutation', path, written, ...(read !== undefined && { read }) })
+    return nowhere.length === 0 ? {} : { nowhere }
+  }
+
+  /** To which of them it goes. Whoever sends something there asks a person first. */
+  unreadIn(input: JsonObject): Pick<ActionRequest, 'unread' | 'insists'> {
+    if (this.unread.size === 0) return {}
+    const unread = addressesAt(input).flatMap(({ path, address }) => (this.unread.has(address) ? [{ ...this.unread.get(address)!, path }] : []))
+    return unread.length === 0 ? {} : { unread, insists: true }
   }
 
   /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */

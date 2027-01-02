@@ -10,6 +10,7 @@ import { restsOnLines } from '../../approvals/model'
 import { doubtOf } from '../../sources/model'
 import { FileState, StateBadge, StateForm, type FileStateProps, type FindFiles } from '../FileState'
 import { SearchHits } from '../SearchHits'
+import { useFindFiles } from '../useFileActions'
 import { badgeOf, DONE_KEYS, markOf, namedFile, PLACE_KEYS, reasonOf, STATE_CHOICES } from '../state-model'
 
 type File = Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
@@ -106,6 +107,49 @@ describe('the form', () => {
     expect(html).toMatch(/role="alert"[^>]*>The file was deleted\./)
     const [, id] = html.match(/<p id="([^"]+)" role="alert"/) ?? []
     expect(html).toMatch(new RegExp(`aria-describedby="[^"]*${id!.replace(/[^\w-]/g, '.')}"`))
+  })
+})
+
+describe('the files that can be named as the one that counts', () => {
+  type Listed = { id: string; name: string; status: 'ready' | 'processing' | 'failed' }
+  /** What is found, where each list holds these files. */
+  const finding = async (held: { org: readonly Listed[]; project?: readonly Listed[] }, inPlaceOf?: string) => {
+    let find: FindFiles | null = null
+    const call = async (route: string, { query }: { query: { limit: number } }) => {
+      const all = (route.includes('.org.') ? held.org : held.project) ?? []
+      return { items: all.slice(0, query.limit), nextCursor: all.length > query.limit ? 'next' : null }
+    }
+    const Reader = () => {
+      find = useFindFiles({ call } as never, { orgId: 'o1', projectId: held.project ? 'p1' : null })
+      return null
+    }
+    render(<Reader />)
+    const { files, isMore } = await find!('page', inPlaceOf)
+    return { ids: files.map((f) => f.id), isMore }
+  }
+  const pages = (count: number, prefix = 'f'): Listed[] => Array.from({ length: count }, (_, n) => ({ id: `${prefix}${n + 1}`, name: `Page ${n + 1}`, status: 'ready' }))
+  const first = (count: number, prefix = 'f') => pages(count, prefix).map((f) => f.id)
+
+  test('the file itself is none of them, and there are eight without it', async () => {
+    expect(await finding({ org: pages(54) }, 'f3')).toEqual({ ids: first(9).filter((id) => id !== 'f3'), isMore: true })
+    expect(await finding({ org: pages(54) }, 'f54')).toEqual({ ids: first(8), isMore: true })
+    // nine with the file itself: no other is left out, wherever it stands
+    for (const itself of ['f1', 'f8', 'f9']) expect(await finding({ org: pages(9) }, itself)).toEqual({ ids: first(9).filter((id) => id !== itself), isMore: false })
+    expect(await finding({ org: pages(10) }, 'f10')).toEqual({ ids: first(8), isMore: true })
+    expect(await finding({ org: pages(1) }, 'f1')).toEqual({ ids: [], isMore: false })
+  })
+
+  test('the search names the first eight of each place, those of the project first', async () => {
+    expect(await finding({ org: pages(8) })).toEqual({ ids: first(8), isMore: false })
+    expect(await finding({ org: pages(9) })).toEqual({ ids: first(8), isMore: true })
+    expect(await finding({ org: pages(9, 'o'), project: pages(3) }, 'f2')).toEqual({ ids: ['f1', 'f3', ...first(8, 'o')], isMore: true })
+  })
+
+  test('a file that is still read or could not be is found by its name, but takes the place of no other', async () => {
+    const org: Listed[] = [{ id: 'new', name: 'Page 0', status: 'processing' }, { id: 'broken', name: 'Page 0b', status: 'failed' }, ...pages(3)]
+    expect(await finding({ org })).toEqual({ ids: ['new', 'broken', ...first(3)], isMore: false })
+    expect(await finding({ org }, 'f1')).toEqual({ ids: ['f2', 'f3'], isMore: false })
+    expect(await finding({ org: [org[0]!, ...pages(8)] }, 'other')).toEqual({ ids: first(8), isMore: false })
   })
 })
 

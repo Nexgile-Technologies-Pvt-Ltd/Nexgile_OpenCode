@@ -171,6 +171,8 @@ function withLinesChosen(query: AskedQuery): AskedQuery {
   const itemOf = (name: string, spot: Spot): AskedItem => inner.items[names.findIndex((one) => one.includes(name.toLowerCase()))] ?? fail('unknown_field', noSuchName(name, names), spot)
   const inside = (expr: AskedExpr): AskedExpr => withNames(expr, ({ name, ...spot }) => itemOf(name, spot).expr)
   const where = around.where && inside(around.where)
+  /** `ORDER BY growth`: what the one around calls so comes first, as in every database. */
+  const isOwn = (expr: AskedExpr): boolean => expr.kind === 'name' && expr.table === null && around.items.some(({ as }) => as?.toLowerCase() === expr.name.toLowerCase())
   if (first !== undefined && where !== null && isOver(where)) fail('not_allowed', 'The SELECT inside chooses among its lines already, and a place or a share around it would be one among those that stay. Write one SELECT with both conditions behind QUALIFY.', around.where!)
   /** `GROUP BY 1` and `ORDER BY bought` mean what the one inside calls so, whatever is left of it. */
   const meant = (expr: AskedExpr): AskedExpr => (expr.kind === 'number' ? (inner.items[Number(expr.value) - 1]?.expr ?? expr) : expr.kind === 'name' && expr.table === null ? (own.get(expr.name.toLowerCase()) ?? expr) : expr)
@@ -179,7 +181,7 @@ function withLinesChosen(query: AskedQuery): AskedQuery {
     ...inner, groupBy: inner.groupBy.map(meant), ...(chosen.length > 0 && { kept: chosen.reduce((left, right): AskedExpr => ({ kind: 'logic', op: 'and', left, right, from: left.from, to: right.to })) }),
     ...(around.isOne ? { orderBy: [], around } : {
       items: around.items.flatMap((item) => (item.expr.kind === 'name' ? [{ ...itemOf(item.expr.name, item.expr), ...(item.as !== null && { as: item.as }) }] : item.expr.kind === 'all' ? inner.items : [{ ...item, expr: inside(item.expr) }])),
-      orderBy: around.orderBy.length > 0 ? around.orderBy.map((one) => ({ ...one, expr: one.expr.kind === 'number' ? one.expr : inside(one.expr) })) : inner.orderBy.map((one) => ({ ...one, expr: meant(one.expr) })), limit: around.limit,
+      orderBy: around.orderBy.length > 0 ? around.orderBy.map((one) => ({ ...one, expr: one.expr.kind === 'number' || isOwn(one.expr) ? one.expr : inside(one.expr) })) : inner.orderBy.map((one) => ({ ...one, expr: meant(one.expr) })), limit: around.limit,
     }),
   }
 }
@@ -433,6 +435,11 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind, tax }
       }
       case 'math': {
+        // in its own row the two currencies beside it decide whether it counts, and here nobody sees them any more
+        for (const part of one.op === '*' || one.op === '/' ? [one.left, one.right] : []) {
+          const rate = part.is === 'cell' ? cells[part.at]!.column : null
+          if (rate?.isRate) fail('wrong_currency', `"${rate.title}" is the exchange rate of its row, and it belongs to the amounts of this row. Take the amount with it in the lines already, such as SELECT net * rate AS net_changed.`, spot)
+        }
         const [left, right] = [numbered(madeOf(one.left)), numbered(madeOf(one.right))]
         const hasUnit = ({ unit }: Made): boolean => unit !== null && unit !== '%'
         // an amount for each order is one, and 20 EUR times 3 orders too

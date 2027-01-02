@@ -4,10 +4,11 @@
  */
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { ContentKind, Json, RunEvent, RunScope, OpenedMark } from '../contracts/index.ts'
+import type { Actor, BesidePages, ContentKind, Json, RunEvent, RunScope, OpenedMark } from '../contracts/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
+import { beginningsIn, type DocumentOfFile } from './documents-of-file.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -62,11 +63,14 @@ const WHY_NOT_HERE: Readonly<Record<NotHere, string>> = {
 const whyNot = (why: Unreadable | NotHere): string => (why in WHY_NOT_HERE ? WHY_NOT_HERE[why as NotHere] : WHY_UNREADABLE[why as Unreadable])
 
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
-export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | NotHere })
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }>; /** Of the scan of a pile: where each paper begins and ends, and which of its pages are not there. */ documents?: readonly DocumentOfFile[] } | { kind: 'no_text'; why: Unreadable | NotHere })
 
 /** `givenTables`: those in the CSV, Excel and JSON files that a person has added, for an agent that is asked about them (DAT-6). */
 /** `opened`: a step has opened the file with a key of the area, so what stands in it is hidden in the run. */
 export type RowsOfCase = RowsRead & { opened?: OpenedMark }
+
+/** What came of a password. `until`: too many were wrong, and nobody tries one before. `no_file`: this case has no such file. The others are those of `../locked-files`. */
+export type PasswordTried = { is: 'open' | 'wrong' | 'rights' | 'other_way' | 'elsewhere' | 'damaged' | 'too_much' | 'lost' | 'not_now' | 'refused' | 'no_file' } | { is: 'too_many'; until: string }
 
 export interface CaseFiles extends Partial<ReadsGivenTables> {
   /**
@@ -83,8 +87,25 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
   /**
    * The same for a step of a run that can wait: when many pages of the file are pictures that nobody has read yet, the number of a wait instead, and the
    * run gets `pagesSignal` when they are read. `stepKey`: whoever asks once more under the same one waits under the same number. Absent: nobody waits.
+   * When the file opens only with a password, and somebody is asked for it, the number of the question: the run gets `questionSignal`, and reads the file then. `asksNobody`: whoever reads it
+   * hears that it needs one, and can have read it somewhere.
    */
-  readOrWait?(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>, id: string, stepKey: string, signal?: AbortSignal): Promise<{ file: FileOfCase | null } | { waitsForPages: string }>
+  readOrWait?(scope: RunScope, id: string, stepKey: string, signal?: AbortSignal, asksNobody?: boolean): Promise<{ file: FileOfCase | null } | { waitsForPages: string } | { waitsForPassword: string }>
+
+  /**
+   * Of files that a step reads in another way: the number of the question for which the run waits, when one of them opens only with a password and somebody is asked for it. Null: none of
+   * them waits for anybody. Absent: nobody is asked.
+   */
+  askForPassword?(scope: RunScope, ids: readonly string[]): Promise<string | null>
+
+  /**
+   * Opens a file that needs a password with the one that an agent has read, such as in a second email (docs/agents/locked-files.md). Absent: no agent can. The password is kept nowhere.
+   *
+   * - Repeat: one that is open stays open. A wrong one counts again, and after five of them nobody tries one for a while.
+   * - Restart: it is tried again.
+   * - Cancel: it runs to its end.
+   */
+  openWith?(scope: RunScope, id: string, password: string, by: { step: string; actor: Actor }): Promise<PasswordTried>
 
   /**
    * The rows of a table in such a file as data, for a step that takes them (FIL-3), or why there are none. Null: nobody gave this case such a file.
@@ -94,6 +115,12 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
    * - Cancel: rejects with the reason of `signal`.
    */
   rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null>
+
+  /**
+   * What goes along in such a file and stands on none of its pages, for whoever sends it to somebody outside (#2215): no agent reads it, and no picture in it is
+   * read. Nobody gave this case such a file, or nobody can open it: nothing is known of it, and the list is empty.
+   */
+  besidePages?(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<BesidePages[]>
 
   /**
    * Hears which kinds of personal data the checks of the content have found in a file that an agent read: kinds, and never a value. The list of all files shows them (FIL-7).
@@ -114,6 +141,11 @@ export const readEvent = (file: string, { about, recognised, ...read }: FileOfCa
   noticed: about?.noticed ?? [],
   recognised: recognised ?? null,
 })
+
+/** Each file is told of once, and one that was locked when somebody looked first a second time when it is open. */
+export const readKey = (id: string, file: FileOfCase): string => `file.read:${id}${isLockedFile(file) ? '/locked' : ''}`
+/** It opens only with a password, and nobody has typed it in yet. */
+export const isLockedFile = (file: FileOfCase | null): boolean => file?.kind === 'no_text' && file.why === 'password'
 
 /** The files that this input names, each once. */
 export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[] {
@@ -136,9 +168,9 @@ export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[]
 export function textOfFile(of: InputFile, file: FileOfCase | null, most: number): SourceText {
   if (file === null) return { source: `the file ${placeOf(of)}`, text: typeof of.field === 'string' ? '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' : '[This file is not here any more.]', unread: true }
   const source = `the file "${file.name}" ${placeOf(of)}`
-  if (file.kind === 'no_text') return { source, text: noText(file), unread: true }
+  if (file.kind === 'no_text') return { source, text: noText(file), unread: true, ...(isLockedFile(file) && { locked: true }) }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
-  const parts = withPlaces(file.parts)
+  const parts = withPlaces(file.parts, beginningsIn(file))
   let from = 0
   const files = (file.files ?? [{ name: '', parts: parts.length }]).map(({ name, parts: count }) => ({ name, texts: parts.slice(from, (from += count)) }))
   const shares = sharesOf(files.map(({ texts }) => lengthOf(texts)), most, file.files ? MOST_OF_A_FILE : most)
@@ -156,7 +188,8 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
  * it anyway. Null: the text of this one stands in the message as usual.
  */
 export function onBench(of: InputFile, file: FileOfCase | null): SourceText | null {
-  if (file === null) return null
+  // what lies there is locked too, and it hears how it can be opened
+  if (file === null || isLockedFile(file)) return null
   const source = `the file "${file.name}" ${placeOf(of)}`
   if (file.kind === 'no_text') return file.why === 'lost' ? null : { source, text: '[Its text is not here. The file itself lies in the folder /work/given of your workbench.]', unread: true }
   // an email or a PDF with files says something itself, and that stands before them under no name
@@ -166,11 +199,12 @@ export function onBench(of: InputFile, file: FileOfCase | null): SourceText | nu
 
 const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${whyNot(why)} When you need it, say so. Do not guess what stands in it.]`
 
-/** Where a page or a chapter begins, its name stands above it. */
-function withPlaces(parts: readonly Part[]): string[] {
+/** Where a page or a chapter begins, its name stands above it. `beginnings`: what else is said there. */
+function withPlaces(parts: readonly Part[], beginnings: ReadonlyMap<string, string>): string[] {
   let last = ''
   return parts.map(({ place, text }) => {
-    const said = place !== '' && place !== last ? `[${place}]\n${text}` : text
+    const begins = beginnings.get(place)
+    const said = place !== '' && place !== last ? `[${place}${begins === undefined ? '' : ` · ${begins}`}]\n${text}` : text
     last = place
     return said
   })
@@ -182,7 +216,7 @@ export function textFrom(file: FileOfCase, from: number, most: number): SourceTe
   if (file.kind === 'no_text') return from === 1 ? { source, text: noText(file) } : null
   const all = file.parts.length
   if (from > Math.max(all, 1)) return null
-  const texts = withPlaces(file.parts.slice(from - 1))
+  const texts = withPlaces(file.parts.slice(from - 1), beginningsIn(file))
   let left = most
   // one part is always there, or nobody would come to the next one
   const end = texts.findIndex((text, index) => (left -= text.length) < 0 && index > 0)

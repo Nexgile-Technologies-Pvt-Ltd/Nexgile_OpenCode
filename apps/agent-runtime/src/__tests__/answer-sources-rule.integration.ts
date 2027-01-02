@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
-import { asksForDeeds, asksForSources, deedsFor, verdictsFor } from '@nexgile/agent-runtime/testing'
+import { asksForAsks, asksFor, asksForDeeds, asksForSources, deedsFor, verdictsFor } from '@nexgile/agent-runtime/testing'
 import { putConnection } from '@nexgile/agent-runtime/store'
 import { type Asked, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
@@ -88,7 +88,7 @@ async function asked(area = 'finance') {
     return found!
   }
   const checked = async (): Promise<unknown[]> =>
-    (await ask('GET', `/runs/${run}/events?limit=500`)).body.events.filter(({ event }: any) => event.type === 'sentences.checked').map(({ event: { became, least, below, claims, held } }: any) => ({ became, least, below, claims, held }))
+    (await ask('GET', `/runs/${run}/events?limit=500`)).body.events.filter(({ event }: any) => event.type === 'sentences.checked').map(({ event: { became, least, below, claims, held, deeds, asks } }: any) => ({ became, least, below, claims, held, deeds, asks }))
   const ends = async (): Promise<string> => {
     let state = ''
     await until('the run is over', async () => ['done', 'failed', 'overdue', 'canceled'].includes((state = (await ask('GET', `/runs/${run}`)).body.state)))
@@ -195,6 +195,59 @@ describe('the organisation wants to know whether it is true what an answer says 
     const content = async (of: string) => (await call(program, admin, 'GET', `/api/v1/areas/${of}`)).body.content
     expect([(await content('finance')).whatWasDone, (await content('finance')).organization.from, (await content('finance')).sources]).toEqual([{ below: 'say_so' }, ['whatWasDone'], null])
     expect((await content('sales')).whatWasDone).toBeNull()
+  })
+})
+
+describe('the organisation wants everything that was asked to be in the answer', () => {
+  const leavesOut = () => {
+    model.script = (asked) => {
+      heard.push(asked)
+      if (asksForAsks(asked.system)) return { says: asksFor(asked.asked[0]!, { 'My order': [['where the order is', 'The parcel'], ['whether the postage is paid back', 'postage']] }) }
+      if (asksForDeeds(asked.system)) return { says: deedsFor(asked.asked[0]!, {}) }
+      if (asksForSources(asked.system)) return { says: verdictsFor(asked.asked[0]!, { '': 'lost by the parcel service' }) }
+      return asked.answers.length === 0 ? { calls: [{ tool: 'get-order', input: { number: '4711' } }] } : { says: { text: 'The parcel is lost.' } }
+    }
+  }
+  const asksForLetter = () => heard.filter(({ system }) => asksForAsks(system)).length
+
+  test.each([
+    ['says nothing about it', sourcedLetters(null)],
+    ['switches it off', sourcedLetters('{ every_sentence: false, every_question: false }')],
+  ])('an agent that %s: a person decides about the answer that leaves something out, and no sentence needs a source', async (_, files) => {
+    leavesOut()
+    await works(files)
+    await takes({ content: { everyQuestion: {} } })
+    const letter = await asked()
+    const { about, id } = await letter.waits()
+    expect(about).toBe('question')
+    expect(await letter.checked()).toMatchObject([{ became: 'asks', below: 'person', claims: 0, held: 0, asks: { asked: 2, answered: 1 } }])
+    expect([looked(), asksForLetter()]).toEqual([0, 1])
+    expect((await letter.ask('POST', `/questions/${id}/answer`, { answer: { answer: 'stop' } })).body).toMatchObject({ outcome: 'taken' })
+    expect(await letter.ends()).toBe('failed')
+  })
+
+  test('with the two other rules beside it each is looked at once, and the stricter word holds', async () => {
+    leavesOut()
+    await works(sourcedLetters(null))
+    await takes({ content: { sources: { below: 'say_so' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'person' } } })
+    const letter = await asked()
+    expect((await letter.waits()).about).toBe('question')
+    expect(await letter.checked()).toMatchObject([{ became: 'asks', below: 'person', claims: 1, held: 1, deeds: { said: 0, held: 0 }, asks: { asked: 2, answered: 1 } }])
+    expect([looked(), heard.filter(({ system }) => asksForDeeds(system)).length, asksForLetter()]).toEqual([1, 1, 1])
+  })
+
+  test('an area without the part answers as before, and its page says that the rule does not hold there', async () => {
+    leavesOut()
+    await works(sourcedLetters(null), 'sales')
+    await takes({ content: { everyQuestion: { below: 'say_so' } } })
+    const of = async (area: string) => (await call(program, admin, 'GET', `/api/v1/areas/${area}/organization-rules`)).body.notHeld
+    expect([await of('finance'), await of('sales')]).toEqual([[], [{ what: 'content.everyQuestion', why: 'no_part' }]])
+    const letter = await asked('sales')
+    expect((await letter.waits()).about).toBe('approval')
+    expect([await letter.checked(), asksForLetter()]).toEqual([[], 0])
+    const content = async (of: string) => (await call(program, admin, 'GET', `/api/v1/areas/${of}`)).body.content
+    expect([(await content('finance')).everyQuestion, (await content('finance')).organization.from, (await content('finance')).sources]).toEqual([{ below: 'say_so' }, ['everyQuestion'], null])
+    expect((await content('sales')).everyQuestion).toBeNull()
   })
 })
 

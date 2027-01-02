@@ -10,6 +10,7 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - A yes stays when nothing was done with it. A pause, or the end of the program, can hold the action back in the last moment, when its approval was already marked as used. Then the approval is given again, and whichever step asks next uses it. It stays used as soon as a call has left, whatever came of it.
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
 - When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
+- When the same was done for [a number that reads like this one](gateway.md#a-number-that-reads-like-one-that-was-done), a person is asked, and reads what was done then.
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
 - When an operator lets a failed step [go again](console.md), a no from before that does not count for the steps of the workflow, and nor does a request that nobody answered: people are asked once more, and see what was said before. For an agent the no still counts.
 - When a step asks for something else than before, what it asked for first is taken back.
@@ -65,13 +66,84 @@ areas:
 - **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
 - **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
 
+## "Tomorrow" in a letter of last Friday
+
+A customer writes on Friday evening: "Please come tomorrow." The agent reads it on Monday. Whoever counts from Monday sends somebody on Tuesday, three days too late, and a visit on a Tuesday looks like every other one.
+
+So before an action is done, the Runtime counts for each day of its input: does one of the texts of the case say a word such as "tomorrow", and does this day only come out of it when somebody counts from today, or from the day on which the run began, and not from the day on which the text was written? Then a person is asked, in every area, whatever the package says. They read: "The text says “tomorrow” and is from Friday, 1 January 2027. Counted from there it is Saturday, 2 January 2027. This request takes Tuesday, 5 January 2027." The button "No, take 2 January 2027" gives the agent the other day. All the rest is as for [a day that can be read in two ways](#a-day-or-a-number-that-can-be-read-in-two-ways): who decides, the cards, the emails, and that nobody is asked twice.
+
+| What | How |
+| --- | --- |
+| The words | "tomorrow", "yesterday", "the day after tomorrow", "in three days", "in 2 weeks", "a week ago", "on Friday", "next Tuesday", "Friday of next week", "at the end of the month", in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish |
+| When a text was written | The day above a letter ("Hamburg, 1 January 2027") or in the head of a mail, also of an [older one below an answer](old-mails.md). Else the time that the system gives beside the text, such as `sentAt` or `created_at`. Else when a message of a conversation was sent, when an event came in, or when that with which the run [began](starts.md) happened over there, and when nobody says it, when the run was asked for |
+| Nobody knows it | Nobody is asked. It is the same for a file without a day above it |
+| The text says the day itself | "Tomorrow, that is Tuesday", "by 5 January": nobody is asked about it. "On Tuesday I am away" does not count |
+| Two can be meant | "Next Friday" is for some the coming one and for others the one after it. Each of them is right, and so is each day of "next week" |
+| Shortly after midnight | Until 4 o'clock in the morning "tomorrow" can also be the day that has just begun |
+| A list of a system | The free days of a calendar do not say why one of them was taken. A day that a system says by itself does |
+
+Nobody is asked about a word that gives no day without a calendar of work, such as "in three working days", or about "today". And what an agent writes in a text, such as "Somebody comes tomorrow", is not counted: there the [check of the sentences](sources-of-answers.md) and the one who reads it have to look.
+
+## "At three", by another clock
+
+"Please call me on Friday at 3 pm", writes a customer in Berlin. The agent asks for an appointment at `2027-01-08T15:00:00Z`. The digits are right, and the `Z` is the clock of Greenwich: in Berlin that is four o'clock. In the list everything looks as it should, and the call comes an hour late.
+
+So before an action is done, the Runtime holds each moment of its input (`format: date-time`) against the times of day in the texts of the case. A person is asked, in every area and whatever the package says, when one of these is so:
+
+| The text says | The request has | What the person reads |
+| --- | --- | --- |
+| A time without a clock: "at 3 pm", "um 15 Uhr", "à 15h30" | The same digits with the zone of Greenwich, or with the one that the place of the workflow has in the other half of the year, and the text says nowhere the time that this makes | "The text says “3 pm”. By the clock of Europe/Berlin that is Friday, 8 January 2027 at 15:00. This request takes Friday, 8 January 2027 at 16:00." |
+| A time with a clock: "3 pm EST", "15:00 UTC", "9 am New York time", "15 Uhr Londoner Zeit" | The same digits by another clock | The same, with the moment that the text means |
+| "3 pm my time", and not where that is | The same digits by the clock of the workflow | That nothing says where the writer is. There is no other time to choose |
+
+The button "No, take 8 January 2027 at 15:00" gives the agent the right time. What begins later on the same day, such as the end of the appointment, moves along by the same hours, and the button names it. All the rest is as for [a day that can be read in two ways](#a-day-or-a-number-that-can-be-read-in-two-ways): who decides, the cards, the emails, and that nobody is asked twice about the same moment.
+
+- **The clock** is the `time_zone` that the [package](package-format.md) gives the workflow, and in a conversation the one of its `chat`. In a text a time without a clock goes by it.
+- **Times** are read in digits and in words, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish: "3-4 pm", "half past three", "halb vier", "15.30 Uhr", "1500 hrs". "At three" can be 3:00 or 15:00, and each of them is right.
+- **Clocks** are known by their letters (EST, CET, MEZ, GMT+2), and by the names of places: the cities of the list of time zones, and some large ones beside them. "EST" in summer can be the clock of New York or the distance of winter, and each of them is right. "All times in EST" holds for each time of its text.
+- **What does not count:** the line above a mail that says when it was sent, and times with seconds and without a clock, as they stand in the log of a program.
+- **Nobody is asked** where no text says a time of day, where the text says the time that the request takes as well, and where a system says this very moment in full, such as the start of an appointment in a calendar. One of several free hours that a system offers does not say why it was taken.
+- **What it does not see:** a customer whose place only stands in another system, such as an address in Texas beside "at 3 pm". The Runtime takes the clock of the workflow there. And a moment in a field without `format: date-time` is a text like every other one.
+
 ## A text that nobody has finished
 
-"Dear [Customer Name], please find the label attached", and there is no label. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "Dear Mr Kim", and the case says "Mrs Kim". Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+
+## A letter that says that somebody was hurt
+
+"The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
+
+## A day that is another one by now
+
+"We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
 
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
+
+## Something for colleagues in a letter
+
+The agent has read the price that you pay yourself, or a note "do not tell customers", and it stands in its letter to a customer. It hears that before its letter goes out. What it sends again all the same, a person reads first, with where it stood. What is found, and what is not, stands in [something for colleagues in a letter to a customer](for-colleagues.md).
+
+## Something of another customer in a letter
+
+The letter goes to Anna, and the account in it is Ben's: the agent has looked at five orders and has taken a line of the wrong one. It hears that before its letter goes out. What it sends again all the same, and what a step of the workflow sends with its words in it, a person reads first, with whose it is. What is found, and what is not, stands in [something of another customer in a letter](of-somebody-else.md).
+
+## Values out of two documents of one scan
+
+Five invoices lie in one scan, and the agent takes the amount of one and the account of the next. It hears that first. What it asks for again all the same, a person decides, also where the package asks nobody, and reads which value stands on which page. When all of it stands in one of the documents, the page says above the file on which page. How the Runtime finds the documents, and what it does not see, stands in [several documents in one scan](files.md#several-documents-in-one-scan). For a program, it is `papers` of `GET /approvals/{approval}`.
+
+## Somebody writes that we have promised it
+
+"Your colleague promised me 200 euros back", and no system, no rule and no colleague has said 200 euros. The agent hears that before any money is gone, and can look whether it is so. When it asks for the same again, a person decides and reads the sentence, also where the package asks nobody. What counts as such a sentence, and who can say that an amount is right, stands in [somebody writes that we have promised it](said-to-be-promised.md).
+
+The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
+
+## Somebody has changed it by hand
+
+The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
+
+When it was not a person but another one of your agents, and the same field goes to and fro between the two, the page names both, and a yes holds for 30 days: [two agents that do not agree](changed-by-hand.md#two-agents-that-do-not-agree).
 
 ## What a system asks for by itself
 
@@ -80,6 +152,10 @@ Some changes wait for a person, also where the package asks for no approval: a p
 ## Somebody has said no
 
 Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
+
+A [file that says more than its pages show](more-than-its-pages.md), such as one with changes that nobody has accepted or with a hidden sheet, goes to somebody outside only with a yes. The page names each file and what is in it.
+
+Whoever has had [many messages from agents](messages-to-one.md) within 24 hours gets the next one only with a yes, where the rules of the area or of the organization say so. The page says how many they were, and from which packages.
 
 ## What would come of it
 
@@ -131,9 +207,58 @@ The first 499 go out. With the second ones it would be 998, so a person is asked
 
 The [check of Studio](checks.md) warns when an amount leads to a person, nothing is added up, and the same thing can be done several times: when the key of the action holds the case, for example, each letter of a customer pays the same invoice once more. It is quiet where the key is what the thing is found by, such as the number of the invoice alone, because each invoice is then paid back once at most. Several invoices of one customer are still several refunds there, and the check does not know whether that is right: say it with `in_parts` where the input has the customer. Where small ones are fine, write `in_parts: { over: none, reason: "…" }`, and whoever approves the release reads the reason.
 
-In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=["customerId"])`.
+In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=lambda c: [c.input.customerId])`.
 
 It needs a Runtime that knows the field. An older one refuses the release and says so.
+
+## Something else came for the case
+
+A customer wrote a second letter while the run waits for a yes, and it says another amount. Above the buttons stands what came, when and from whom, and each field that says something else. The list and the cards say it too. Whoever says yes says that they have read it, and a yes that was faster than the letter does not count. [A second letter about the same case](came-again.md) says what a package can do with it.
+
+## Another bank account than before
+
+A letter that looks like one of the supplier says: "We have a new bank. From now on, please pay to this account." Somebody writes it into the order of the agent, the next invoice is a small one, and nobody is asked about small ones. Or somebody is asked, and the page shows an account number like every other. The money is gone weeks before the supplier sends a reminder. So a package says with `as_before` what has to stay as it was, and for whom:
+
+```yaml
+approval:
+  when: "decimal(${input.amount}) > 1000"
+  by: role:finance-lead
+  deadline: 48h
+  as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }
+```
+
+When money for this supplier goes to another account than in the last 366 days, a person is asked, however small the amount is. The page says above the buttons where the last one went, where this one goes, and how to find out: "Before you say yes, ask them in a way that you knew before, and not by a telephone number or a link in a new letter." When a person is asked anyway, because of the amount, they read the same. So do the cards in a conversation and in a [chat program](#in-a-chat-program), and the record keeps the sentence with the decision.
+
+| Field | What it says |
+| --- | --- |
+| `to` | Where it goes, one to three values: the number of the bank account, the address for the goods, the email address |
+| `for` | For whom it goes there, one to five values: the number of the supplier, of the customer or of the person. It holds over all cases, agents and workflows of the area. A fixed word alone is refused, because all suppliers would be one |
+| `within` | For how long a place stays known after something went there, from one day to 366 days. Each payment begins it anew |
+| `first` | What happens when nothing went out for these values before. `ask` asks a person, and that is so when nothing is written. `fine` asks nobody |
+| `name` | Actions of the package with the same name know the places of each other, such as a payment and a refund. Without it, each action by itself |
+
+- **A place is known when something went there.** What failed for certain and what somebody [took back](gateway.md#taking-an-action-back) makes no place known. What nobody knows yet does not either, until somebody has looked.
+- **A yes makes the place known,** as soon as the action is done. The next ones go there without a question. The old account stays known too until `within` is over, because a supplier can have two.
+- **Two at the same moment** for the same supplier wait for each other for this one question, so the second one knows of the first. While one to a new account waits for a yes, the next ones to it wait for their own.
+- **When nobody can tell, a person is asked:** when the account or the number of the supplier is missing or empty.
+- **One spelling.** `DE02 1203 0000 0000 2020 51` and `de02120300000000202051` are one account.
+- **Each request waits by itself,** also where the package lets people decide [equal small ones together](#what-a-person-can-say).
+- **After an upgrade nothing is known.** With `first: ask`, a person is asked once about each supplier. With `when: "false"`, only about those.
+- **Tests and tries** are kept for their own case, and never with the real ones.
+
+**Hand the account in the input.** When the agent looks it up and writes it into the action itself, this question sees what it wrote. When your own system takes the account from its list of suppliers, the action never holds it, and somebody who changes the list has changed it for everybody. Then put `as_before` on the action that changes the list.
+
+**Write `first: fine` only where the number cannot come from a letter,** because whoever makes up a new supplier number beside the new account is the first one for it. Where the number comes from your own system, a new supplier was looked at there.
+
+**Those who decide may not see the account.** An account number is [personal data](personal-data.md), and without a setting, the page shows a sign in its place. It then says that the two cannot be compared. An administrator of the area can let those who decide read it, with `iban` in [`shownToPeople`](content-checks.md).
+
+The database holds no account number for this, only a digest with a key of the Runtime. It is deleted a month after the longest time. The last account on the page is read from the record of the action that went there, and when the data of that case is deleted, the page shows only when it was.
+
+The [check of Studio](checks.md) warns when an action has a bank account in its input, asks a person only sometimes, and says nothing of this. Where it may go to any account, write `as_before: { to: anywhere, reason: "…" }`, and whoever approves the release reads the reason.
+
+In the kit for TypeScript it is `asBefore: { to: ({ input }) => [input.iban], for: ({ input }) => [input.supplierId], within: '366d' }`, and in the one for Python `as_before=approval.known_place(to=lambda c: [c.input.iban], whose=lambda c: [c.input.supplierId], within="366d")`.
+
+It needs a Runtime that knows the field. An older one refuses the release and says so. And it is no proof: a person who says yes without asking the supplier has made the wrong account a known one.
 
 ## A colleague has answered already
 
@@ -149,6 +274,12 @@ The decision keeps what stood there. [When somebody else has answered the custom
 ## An email stands behind it
 
 Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
+
+## It goes to an address that the agent has read nowhere, or to people who do not know each other
+
+An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.
+
+The same happens when the letter is in German and whoever gets it writes in Polish. The agent writes it again in their language. When it stays with it, a person reads which language it is, and says yes, or no with the language that they want. Nobody is asked about it a second time in this case. [The language of whoever reads it](their-language.md) says what counts.
 
 ## A rule that asks too often
 
@@ -314,6 +445,8 @@ areas:
 
 The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
 
+This is about your own people. From when until when agents may write to the telephones of others is [another rule](night-rest.md).
+
 ### When somebody is away
 
 Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
@@ -344,11 +477,29 @@ For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is
 - **Whoever has said what they want instead does not say yes to it.** It is their own request then, and another person with the role decides, or the stand-in. The Runtime finds this out itself, in everything that was asked in the same case. A request is theirs when it says the same as what they wanted, or when a text that they wrote stands in it: also when the agent adds a hashtag, sends other pictures with it, or takes the same words for another network. So give a role that decides about texts to two people or name a stand-in, or nobody is left who can say yes. Whoever is asked [alone about something of their own](#who-may-decide) still decides it, also in their own words.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
+- **"Take it back"**, for some seconds after a yes or a no, and for as long as nothing has come of a yes ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)).
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
 
 How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there. Yes and no can also be said [in a chat program](#in-a-chat-program).
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
+
+## I have pressed the wrong one
+
+Whoever decides the twentieth request of a morning presses Yes, and sees in the same moment that it was the wrong one. So a decision counts some seconds later, and until then whoever decided takes it back with one press. Then it is as if they had not decided: the request waits for everybody again, with its old deadline.
+
+- **Until it counts, nothing happens.** The approval stays open with the time (`countsAt`), no step goes on, and nobody gets an email. Whoever else may decide it reads who has decided, and can do nothing meanwhile. Whoever pressed the wrong one sees it over the page on which they stand by then, with **Take it back** and the seconds that are left. On a keyboard it is Ctrl+Z, or ⌘Z on a Mac.
+- **How long** an administrator says on the overview of the area: 5 seconds without that, at most 10 minutes, and 0 when a decision counts at once ([`takeBackSeconds`](area-settings.md)). Whoever listens to a page instead of seeing it needs 30 seconds or more. What follows from a yes waits as long, so an area in which people decide while a customer is on the telephone takes few.
+- **"Do not wait"** lets it count at once. It is there when the time is longer than 15 seconds.
+- **As long as nothing has come of a yes, it can be taken back without any time.** The first yes of two, until the other person has said theirs. A yes [for later](#a-yes-for-later), until its time. A yes whose action has not gone out, because the system does not answer, the work is paused, or [it is night there](night-rest.md). That one is not open any more, so the request ends, and the run asks anew when it comes to this place again.
+- **What is done is never done with a yes that was taken back.** The action goes out with the yes in one transaction with its key, and so is the way back: of two that come in the same moment, one wins. Whoever was too late reads that it counts already. Then the way is to [take the action back](gateway.md#taking-an-action-back), where the package can.
+- **Nobody takes back what somebody else has said.** When one of two has said yes and the other one no, a yes that is taken back in these seconds changes nothing in the no.
+- **Everywhere the same.** In the inbox of the Console and for several at once, in a conversation, on a [card in a chat program](#in-a-chat-program), and on the page of [somebody outside the company](outside-answers.md).
+- **Not for answers to questions.** An answer is the output of a step, and the run goes on with it at once.
+
+The [record](record.md) keeps both: that it was said (`approval.said`) and that it was taken back (`approval.taken_back`), each with its person and its time.
+
+For a program, `POST /api/v1/areas/{area}/approvals/{id}/decide` counts at once, as before, unless the body has `mayTakeBack: true`. Then the answer has `countsAt`. `POST …/approvals/{id}/take-back` takes back what the signed-in person has said: `taken`, `late` when something has come of it, or `refused` with `not_said` when nothing of theirs stands there. The same decision sent once more without `mayTakeBack` lets it count at once. With `sameAgain: true` as well it is no new answer: when the first one does not stand any more, because the person took it back in another window, it is refused (`not_said`) and nothing is decided. The yes of a tester who tries a draft, and the answers in a [test of a package](tests.md), always count at once. A yes never counts later than five seconds before the end of the request.
 
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
@@ -362,10 +513,13 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **It can be stopped until then.** Everybody who may decide the approval can still say no, with a reason. Whoever has said yes can also name another time, or send it at once. After its time neither is possible.
 - **It is looked at once more at its time.** The system is asked again what would come of it. When that is something else by now, such as another name of the account or another picture, the yes does not fit any more, and people are asked anew with what is different. When what it is about is gone, the step fails and nothing is written.
 - **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
+- **Not at night.** When the area lets [nothing go out at that hour](night-rest.md), it goes out in the morning after it, and the yes holds until then.
 - **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
+- **What the words say on that day.** The Console says beside the chosen time when a word such as "tomorrow" [means another day by then](days-that-move.md).
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.
 - In the inbox of the Console it leaves the list of what waits, and stands under **Goes out later**, in the order of its times. The overview counts it apart.
+- **Whoever said yes can take it back** until its time ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)). Then the request waits for everybody again, and not as with a no, for nobody.
 - A card in a chat program has a yes for now alone. When somebody has put the approval off in the Console, their card says so.
 
 The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`), also when the same person names another one. `POST /api/v1/areas/{area}/approvals/{id}/decide` takes `goesAt` with a yes; the answers `time_wrong`, `time_over`, `time_too_late` and `no_later` say why a time was not taken.
@@ -398,6 +552,7 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 
 - **It is the same answer.** It goes through the same check of who may decide, the same limits, content checks and look at the data of now, and the first answer counts, wherever it was given. The record names the chat program beside the person, the time and the text that they saw, which is then the text of the card.
 - **Only yes and no**, with a reason, and the answer to a question. Asking back, giving it to the stand-in, wanting other values and saying yes to several at once stay in the Console.
+- **"Take it back" stands on the card** until the answer counts. That is at least 15 seconds there, because a chat program takes a moment until it shows a button. With `takeBackSeconds: 0` it counts at once there too.
 - **A card says which area it is from** to somebody who has a role in more than one: “finance lead is asked · Area Purchasing”.
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).

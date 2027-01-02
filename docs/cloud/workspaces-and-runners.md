@@ -573,6 +573,10 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   only, never the volume) once it has been an orphan for `RUNNER_ORPHAN_GRACE_SECONDS` (default 3600, 60 to 604800),
   counted from the instance's `stopped_at` or, without one, from the sweep that first saw it. It is logged
   `runner_orphan_removed`, audited `runner.orphan_removed` and counted in `runner_orphans_removed_total`.
+- A runner of that kind that belongs to a workspace which starts does not keep its disk for the grace: before the new
+  runner is made, the old one is stopped with its time to write down what it has (at most 5 minutes), removed and audited
+  in the same way. This is how it is after the database went back to an earlier moment
+  ([restore-database.md](../runbooks/restore-database.md#switch-over)).
 - RUN-09's egress resources (containers and networks labelled `nexgile.egress.workspace`, named `nexgile-egress-<id>`)
   of a workspace with no active runner instance are removed after the same grace (`runner_workspace_resources_removed`),
   counted from the stop of the workspace's last runner while the workspace is `stopped`, `failed` or `deleted`.

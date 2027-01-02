@@ -126,8 +126,8 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
           for the title-bar controls. Crowded, the title truncates and the search narrows. */}
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-label-lg font-semibold">{t('workflows.title')}</span>
-          <span className="shrink-0 text-label-sm tabular-nums text-tertiary">{t('workflows.runCount', { count: totalRuns })}</span>
+          <span className="min-w-0 truncate text-label-lg font-semibold" title={t('workflows.title')}>{t('workflows.title')}</span>
+          <span className="shrink-0 max-[16rem]:hidden text-label-sm tabular-nums text-tertiary">{t('workflows.runCount', { count: totalRuns })}</span>
         </div>
         <div className="relative w-64 min-w-0 max-w-[50%]">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" />

@@ -94,6 +94,46 @@ describe('what nobody sees', () => {
   test('a page that is hidden as a whole has no text and says why', () => {
     expect(convertHtml('<body><main hidden><p>Everything</p></main></body>')).toEqual({ markdown: '', notes: [{ code: 'hidden_text', count: 1, places: [] }] })
   })
+
+  test('what is moved out of the page, and what is cut to nothing', () => {
+    for (const style of ['position:absolute;left:-9999px', 'position:fixed; top: -5000px', 'text-indent:-9999px', 'clip:rect(0,0,0,0);position:absolute']) expect([style, textOf(`<p>seen</p><p style="${style}">away</p>`)]).toEqual([style, 'seen'])
+    // a part of a website that opens with a click, and a word that is only moved a little
+    for (const style of ['max-height:0;overflow:hidden', 'position:absolute;left:-4px', 'opacity:0.4', 'text-indent:-18pt']) expect([style, textOf(`<p>seen</p><p style="${style}">there</p>`)]).toEqual([style, 'seen\n\nthere'])
+  })
+
+  test('a website can hide with a class what opens with a click: its words stay', () => {
+    const page = (css: string) => `<html><head><style>${css}</style></head><body><p class="x">words</p></body></html>`
+    for (const css of ['.x{display:none}', '.x{visibility:hidden}', '.x{opacity:0}', '.x{font-size:0}', 'body{display:none}', 'body{opacity:0}']) expect([css, textOf(page(css))]).toEqual([css, 'words'])
+    expect(convertHtml('<body style="display:none"><p>A program shows it.</p></body>').markdown).toBe('A program shows it.')
+  })
+})
+
+describe('the styles of a page that change what its words say', () => {
+  const styled = (css: string, body: string) => textOf(`<html><head><style>${css}</style></head><body>${body}</body></html>`)
+  test('struck, above the line and below it by a class, as programs export a document', () => {
+    const css = '.c1{color:#000;text-decoration:line-through;vertical-align:baseline}.c2{vertical-align:super}.c3{vertical-align:sub}.c4{text-decoration:none}'
+    expect(styled(css, '<p><span class="c4">Price </span><span class="c1">14 EUR</span><span class="c4"> 12 EUR, 10</span><span class="c2">-3</span><span> m</span><span class="c2">2</span></p>')).toBe(`Price ${textOf('<del>14 EUR</del>')} 12 EUR, 10^-3 m^2`)
+    expect(styled('td.old > span{text-decoration:line-through}', '<table><tr><th>a</th></tr><tr><td class="old"><span>14</span></td></tr></table>')).toContain(textOf('<del>14</del>'))
+    // an element says more than a sheet, and a cell or a picture stands on the line
+    expect(styled('.c2{vertical-align:super}', '<p>10<span class="c2" style="vertical-align:baseline">3</span></p>')).toBe('103')
+    expect(styled('td{vertical-align:super}', '<table><tr><th>a</th></tr><tr><td>14</td></tr></table>')).toContain('| 14 |')
+  })
+  test('the ends of lines that people see', () => {
+    // two spaces at the end of a line are its end in Markdown
+    const textOf = (html: string) => convertHtml(html).markdown.replace(/ +$/gm, '')
+    expect(textOf('<div style="white-space:pre-wrap">one\ntwo\n\nthree\n</div>')).toBe('one\ntwo\n\nthree')
+    expect(textOf('<style>.m{white-space:pre-line}</style><div class="m"><span>one\ntwo</span></div><div>three\nfour</div>')).toBe('one\ntwo\n\nthree four')
+    expect(textOf('<div style="white-space:pre-wrap"><p style="white-space:normal">one\ntwo</p>\n<p>three</p>\n</div>')).toBe('one two\n\nthree')
+    expect(textOf('<div style="white-space:nowrap">one\ntwo</div>')).toBe('one two')
+  })
+  test('the letters and the Roman numbers of a list, to which other places point', () => {
+    expect(textOf('<ol type="a"><li>one</li><li>two</li></ol>')).toBe('a. one\n\nb. two')
+    expect(textOf('<ol type="I" start="3"><li>one</li><li>two</li></ol>')).toBe('III. one\n\nIV. two')
+    expect(textOf('<ol style="list-style-type: upper-alpha"><li value="27">one</li></ol>')).toBe('AA. one')
+    expect(styled('ol ol{list-style-type:lower-roman}', '<ol><li>one<ol><li>x</li><li>y</li></ol></li></ol>')).toMatch(/^1\. {2}one\s+i\. x\s+ii\. y$/)
+    expect(textOf('<ol type="1"><li>one</li></ol>')).toMatch(/^1\. +one$/)
+    expect(textOf('<ol type="a" start="0"><li>one</li></ol>')).toMatch(/^0\. +one$/)
+  })
 })
 
 describe('tasks, links, code and lists', () => {
@@ -128,6 +168,13 @@ describe('tasks, links, code and lists', () => {
 
   test('a raised number is no part of the number before it', () => {
     expect(textOf('<p>500<sup>1</sup> EUR, 20 m<sup>2</sup>, the 3<sup>rd</sup>, <sup>4</sup>He, see<sup>[5]</sup></p>')).toBe('500^1 EUR, 20 m^2, the 3rd, 4He, see\\[5\\]')
+    const all: ReadonlyArray<readonly [string, string]> = [
+      ['10<sup>-3</sup>', '10^-3'], ['10<sup>−3</sup>', '10^−3'], ['x<sup>n</sup>', 'x^n'], ['x<sup>n+1</sup>', 'x^(n+1)'], ['10<sup>1/2</sup>', '10^(1/2)'], ['2<sup><b>8</b></sup>', '2^**8**'], ['(a+b)<sup>2</sup>', '(a+b)^2'], ['10<sup>6</sup>', '10^6'],
+      ['M<sup>me</sup> Curie', 'Mme Curie'], ['1<sup>er</sup>', '1er'], ['n<sup>o</sup> 5', 'no 5'], ['Parcel<sup>®</sup>', 'Parcel®'], ['Parcel<sup>TM</sup>', 'ParcelTM'], ['see<sup>*</sup>', 'see\\*'], ['<sup>2</sup> see', '2 see'], ['a <sup></sup>b', 'a b'],
+      // below the line: H2O is read as it is meant, and log28 is not
+      ['H<sub>2</sub>O', 'H2O'], ['log<sub>2</sub>8', 'log_(2)8'], ['CO<sub>2</sub>', 'CO2'], ['5<sub>10</sub>', '5_(10)'], ['x<sub>i</sub>', 'xi'],
+    ]
+    for (const [html, expected] of all) expect([html, textOf(`<p>${html}</p>`)]).toEqual([html, expected])
   })
 
   test('a summary, a legend and choices stand on lines of their own', () => {

@@ -9,6 +9,8 @@
  * in another language is harder to read than all of it in English.
  */
 
+import { marked } from './name-marks.ts';
+
 type Values = Record<string, string | number>;
 type Say = (key: string, values?: Values) => string;
 type Shown = (found: string, language: string, say: Say) => string | null;
@@ -21,9 +23,6 @@ const SHARE = '(?:[Mm]ore than |[Ll]ess than )?\\d+(?:\\.\\d+)?%';
 
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
 const day = (text: string, language: string): string => (/^\d{4}-\d\d-\d\d$/.test(text) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${text}T00:00:00Z`)) : text);
-/** A name between the marks that the language has for it. */
-const MARKS: Readonly<Record<string, readonly [string, string]>> = { ja: ['「', '」'], de: ['„', '“'], fr: ['« ', ' »'] };
-const marked = (name: string, language: string): string => { const [open, close] = MARKS[language.slice(0, 2)] ?? ['“', '”']; return `${open}${name}${close}`; };
 const WORDS: Readonly<Record<string, string>> = { 'the table': 'theTable', 'a document': 'aDocument' };
 /** A place that has no name: a kept answer, or a question, by the end of its id. */
 const KEPT = /^a (kept answer|question that is asked often) \(([^)]+)\): (.+)$/;
@@ -137,6 +136,10 @@ export const SAYS: Readonly<Record<string, string>> = {
   kept: 'Does {digits:amount} in {fields:and} mean {full:amount}?',
   keptCoin: 'Does {digits:amount} in {fields:and} mean {full:amount} euros, and {yen:amount} yen?',
   keptWhy: 'The name or the comment says so. Every answer and every limit then has the amounts in full, and nobody divides or multiplies them any more.',
+  rateIs: 'Are {amount:amount} {from:words} with the rate {rate:amount} in "{field}" worth {full:amount} {to:words}?',
+  rateSeen: 'In {number:number} of {all:number} rows that were looked at, "{own}" is what comes out.',
+  rateWhy: 'The rates in the rows say so. Every question can then add up amounts in several currencies, each with the rate of its row.',
+  rateOpen: '{fields:and} [looks like the exchange rate|look like exchange rates] of each row, and nothing says which way round. Is an amount taken times it or divided by it, and in which currency is it then? Say it at this column. Then amounts in several currencies can be added up.',
   unitSame: 'Is everything in {fields:and} counted in {unit}?',
   unitOnly: 'Nothing else is in {fields:and} today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.',
   fieldsLeftOut: '"{place}" has {columns:number} columns, and an object has at most {most:number} fields. {left:number} were left out, such as {fields:and}. Is one of them needed?',
@@ -169,6 +172,9 @@ export const SAYS: Readonly<Record<string, string>> = {
   linkOfWhen: 'Does "{field}" hold the number of "{table}" when "{by}" is {value}?',
   linkOfSeveral: 'Do {fields:and} together name one "{table}"?',
   byAModel: 'A model proposed it.',
+  insideIs: 'Does each "{title}" lie in the one that "{field}" names, as a product group in a larger one?',
+  insideRows: '{lower:number} rows name {uppers:number} others, and {deeper:number} of them lie still deeper.',
+  insideThen: 'A question can then take one of them with everything below it.',
   linkSays: '"{by}" says what "{field}" is the number of.',
   linkName: 'The name "{field}" says it.',
   linkPart: '"{field}" is a part of the name of the other table.',

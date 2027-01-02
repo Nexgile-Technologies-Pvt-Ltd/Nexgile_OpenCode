@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { ENGINE_PROTOCOL, engineDir, readEndpoint } from '@nexgile/server-core/bootstrap/engine-endpoint'
 import type { LlmConnectionWithStatus } from '@nexgile/shared/config/llm-connections'
 import { findConfigPlace } from '../src/engine/config-dir'
-import { choicesOf, findModel, keysInEnv, offered, useKeyOfEnv } from '../src/engine/models'
+import { choicesOf, findModel, keysInEnv, offered, useKeyOfEnv, withoutTakenKeys } from '../src/engine/models'
 import { engineEnv, installedLib, openEngine, proxyOf } from '../src/engine/start'
 import type { EngineApi } from '../src/engine/connection'
 import { serverOf } from '../src/commands/mcp'
@@ -136,6 +136,10 @@ describe('models', () => {
     // Another provider's key changes nothing while a model can be used
     expect(await useKeyOfEnv(api, root, { DEEPSEEK_API_KEY: 'second', OPENAI_API_KEY: 'third' })).toBeNull()
     expect(await Bun.file(join(root, 'terminal', 'keys-of-env.json')).text()).not.toContain('second')
+    // The commands of the agent do not get the key that was taken. Every other one, and the same one under another name, is theirs
+    expect(withoutTakenKeys(root, { PATH: '/bin', DEEPSEEK_API_KEY: ' second ', OPENAI_API_KEY: 'third', MY_KEY: 'second' })).toEqual({ PATH: '/bin', OPENAI_API_KEY: 'third', MY_KEY: 'second' })
+    expect(withoutTakenKeys(root, { DEEPSEEK_API_KEY: 'another' })).toEqual({ DEEPSEEK_API_KEY: 'another' })
+    expect(withoutTakenKeys(join(root, 'nowhere'), { DEEPSEEK_API_KEY: 'second' })).toEqual({ DEEPSEEK_API_KEY: 'second' })
     expect(keysInEnv({ GOOGLE_API_KEY: ' k ', OPENAI_API_KEY: '' }).map((one) => [one.provider.id, one.key])).toEqual([['google', 'k']])
   })
 })

@@ -6,7 +6,7 @@
  * It has two parts, one in the other. The inner one takes the rows that the person may see and that the question asks for, and works out what each of
  * them has. The outer one makes the lines of the answer. So no text has two places, and every database groups by a column with a name.
  */
-import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom } from '@nexgile/agent-spec/asked'
+import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom, placesOfLevel } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
@@ -71,7 +71,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const having = question.having === null ? null : functions.condition(question.having, true)
   const ofKey = (at: number, isDescending: boolean): Array<Outer & { isDescending: boolean }> => {
     const [key, own] = [question.keys[at]!, { sql: `r.${sql.quoted(keys[at]!)}`, mayBeEmpty: true, isDescending }]
-    return sql.inOrder && key.kind === 'field' && rows.isText(key.field) ? [{ ...own, sql: sql.inOrder(own.sql) }, own] : [own]
+    return sql.inOrder && ((key.kind === 'field' && rows.isText(key.field)) || (key.kind === 'level' && rows.isText(key.fields[0]!))) ? [{ ...own, sql: sql.inOrder(own.sql) }, own] : [own]
   }
   const order = question.order.flatMap(({ by: what, isDescending }) => ('key' in what ? ofKey(what.key, isDescending) : [{ ...functions.written(what.formula), isDescending }]))
   // what the answer shows of a time is worked out, and no index has it. Of very many rows the newest ones are there at once when the order is that of the column itself
@@ -133,7 +133,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       return (cells: ReadonlyArray<string | null>) => keyRead(key, column, byClock(cells[own] ?? null), question.isPart, sql.dayRead)
     }
     const { uses, read } = asks[at]!
-    const isDivided = uses.isDivided || isChangedAmount(source.formula, (id) => rows.isKept(id))
+    const isDivided = uses.isDivided || column.isChanged === true || isChangedAmount(source.formula, (id) => rows.isKept(id))
     return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()
@@ -198,6 +198,11 @@ function keyOf(rows: RowsWriter, key: CheckedKey, isPart: boolean): string {
     case 'field': return isPart && rows.isText(key.field) ? rows.asItIs(key.field) : rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
     case 'part': return rows.part(key.field, key.part)
     case 'number': return rows.number(key.expr)
+    case 'level': {
+      const value = (field: string): string => (isPart && rows.isText(field) ? rows.asItIs(field) : rows.shown(field))
+      const { above, own } = placesOfLevel(key)
+      return above.length === 0 ? value(own) : `case ${above.map(({ when, field }) => `when ${rows.condition(when)} then ${value(field)}`).join(' ')} else ${value(own)} end`
+    }
     // only the number of the group: its name is a text that the model wrote
     default: return `case ${key.cases.map(({ when }, at) => `when ${rows.condition(when)} then ${at}`).join(' ')} else ${key.cases.length} end`
   }

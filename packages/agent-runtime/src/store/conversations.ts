@@ -386,7 +386,7 @@ export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string;
  * Writes the answer of the run, once: what is there already stays. `rest`: what nobody has read of it while it was written. Null: nobody wants it
  * any more, because the person has stopped it or deleted the conversation.
  */
-export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], tokens, at }: { runId: string; answered: Uint8Array | null; rest?: readonly NewTalkEvent[]; tokens: number; at: Date }): Promise<Uint8Array | null> {
+export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], tokens, at, also }: { runId: string; answered: Uint8Array | null; rest?: readonly NewTalkEvent[]; tokens: number; at: Date; /** When this answer is the one that stays. */ also?: () => Promise<void> }): Promise<Uint8Array | null> {
   const sql = sqlOf(tx)
   // the conversation before its turn, as everywhere
   const held = await holdTurnOfRun(tx, runId)
@@ -400,6 +400,7 @@ export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], token
     await sql`
       update conversations set last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${held.conversationId}`
     await addTalkEvents(tx, held, [...rest, { type: 'turn.ended', facts: { state: 'answered' } }], at)
+    await also?.()
   }
   if (held.isNotWanted) return null
   return turn?.answered ? new Uint8Array(turn.answered) : new Uint8Array()
@@ -569,6 +570,8 @@ export interface TurnApproval extends TurnAsked {
   state: ApprovalRowState
   /** Enough people have said yes for this time, and it is open until then. */
   goesAt: Date | null
+  /** Everybody who has to has decided, and whoever did can take it back until then. It is `open` until then, and waits for nobody. */
+  countsAt: Date | null
 }
 
 export interface TurnQuestion extends TurnAsked {
@@ -631,7 +634,7 @@ export async function listTurnApprovals(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnApproval, 'amount' | 'notBy' | 'wantedBy' | 'neverBy'> & { value: string | null; currency: string | null; notBy: string[] | null; wantedBy: string[] | null; neverBy: string[] | null }>`
     select run_id as "runId", id, request_key as call, request->>'actionId' as action, effect, amount::text as value, currency, role, stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt",
-      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", never_by as "neverBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", state = 'open' and goes_at is null and ${reachedNobody(tx, partOf(tx)`approvals.id`)} as "isUnreached", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", never_by as "neverBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", case when state = 'open' then counts_at end as "countsAt", state = 'open' and goes_at is null and counts_at is null and ${reachedNobody(tx, partOf(tx)`approvals.id`)} as "isUnreached", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
     from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`
   return rows.map(({ value, currency, notBy, wantedBy, neverBy, ...row }) => ({ ...row, amount: value === null ? null : { value, currency: currency ?? '' }, notBy: notBy ?? [], wantedBy: wantedBy ?? [], neverBy: neverBy ?? [] }))
 }
@@ -645,4 +648,9 @@ export async function listTurnQuestions(tx: AreaTx, runIds: readonly string[]): 
     from questions q left join decisions d on d.area_id = q.area_id and d.question_id = q.id left join people p on p.id = d.person_id
     where q.area_id = ${tx.area} and q.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by q.created_at, q.id`
   return rows.map(({ answeredById, answeredByName, neverBy, ...row }) => ({ ...row, neverBy: neverBy ?? [], answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' } }))
+}
+
+/** Whether this run answers a message of somebody who talks with an agent. */
+export async function isTurnOfTalk(tx: AreaTx, runId: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from conversation_turns where area_id = ${tx.area} and run_id = ${runId} limit 1`).length > 0
 }

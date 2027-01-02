@@ -115,6 +115,12 @@ export function copyForProject(kind: SharedKind, text: SharedEntry, at: string, 
   return here ? asSaidHere(copy, here) : copy
 }
 
+/** Whether a project that has a copy of `old` gets nothing new with `newest`: all that is different is for each project to say, such as who is responsible for it. */
+export function isSameForProjects(kind: SharedKind, old: SharedEntry, newest: SharedEntry): boolean {
+  const here = copyForProject(kind, old, '', null)
+  return isSameHere(copyForProject(kind, newest, '', here), copyForProject(kind, old, '', here))
+}
+
 /** The same copy, or one that has an approval of the project when nothing is different for the one who gave it. */
 export const withApproval = (copy: SharedEntry, here: SharedEntry): SharedEntry =>
   isSameHere(copy, here) && here.state !== undefined ? { ...copy, state: here.state, ...(here.approved !== undefined && { approved: here.approved }) } : copy

@@ -76,9 +76,9 @@ describe('what is used and left now', () => {
 describe('the part of what a chat cost that counts for the budget of whoever looks', () => {
   const use = { usedUsd: 1.5, seconds: 10, todayUsd: 0.5, monthUsd: 1.5, works: ['chat' as const], isKnown: true }
   test('how much of it, and of that today; nothing of it, when somebody else asked; no word where nothing is known of it', () => {
-    expect(partWords(use, 'en', say)).toBe('Of this, 1.50 US dollars count for your own budget, 0.50 of them today.')
-    expect(partWords({ ...use, usedUsd: 0, todayUsd: 0, monthUsd: 0, works: [] }, 'en', say)).toBe('Nothing of this counts for your own budget.')
-    expect(partWords({ ...use, usedUsd: 0, todayUsd: 0, monthUsd: 0, works: [], isKnown: false }, 'en', say)).toBeNull()
+    expect(partWords(use, 1.5, 'en', say)).toBe('Of this, 1.50 US dollars count for your own budget, 0.50 of them today.')
+    expect(partWords({ ...use, usedUsd: 0, todayUsd: 0, monthUsd: 0, works: [] }, 1.5, 'en', say)).toBe('Nothing of this counts for your own budget.')
+    expect(partWords({ ...use, usedUsd: 0, todayUsd: 0, monthUsd: 0, works: [], isKnown: false }, 1.5, 'en', say)).toBeNull()
   })
 })
 

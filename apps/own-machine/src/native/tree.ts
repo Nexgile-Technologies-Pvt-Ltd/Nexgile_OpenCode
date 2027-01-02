@@ -1,6 +1,5 @@
 /** MCH-11: ends a program and everything that it started. On Windows ../../windows/host.cs holds all of it in a job, which ends with the host; here it is asked for besides. */
-import { createHash } from 'node:crypto'
-import { run, type AccountFacts } from './account.ts'
+import { isSignedInOnMac, run, type AccountFacts } from './account.ts'
 
 /** The children of each process, and the group of each, from `ps -axo pid=,ppid=,pgid=`. */
 export function familyOf(root: number, text: string): number[] {
@@ -57,44 +56,33 @@ export function straysOf(disk: string, standing: string, started: string): numbe
 }
 
 /**
- * The login name of everything that works for this workspace on a Mac. The system hands it on to every child, also to one in a session of its own or of another account, and only
- * root may change it (setlogin(2)). It is the same at each start, so those of a keeper that was killed have it, too. `ps` shows 11 letters of it.
+ * What was left behind by whoever works as the account `uid`, from `ps -axo pid=,ppid=,ruid=`: each of its programs whose own parent ended, which makes it a child of the first
+ * program of the system, and everything below. A runner that works is a child of its keeper, and so is what the machine itself asks for as the account.
  */
-export const loginNameOf = (workspaceId: string): string => `nx${createHash('sha256').update(workspaceId).digest('hex').slice(0, 9)}`
-
-/** Gives this program's session that name. False: the system did not take it, and what a workspace leaves behind is known by its folder and its environment alone. */
-export async function takeLoginName(name: string): Promise<boolean> {
-  if (process.platform !== 'darwin' || process.getuid?.() !== 0) return false
-  try {
-    const { dlopen, ptr } = await import('bun:ffi')
-    const { symbols } = dlopen('/usr/lib/libSystem.B.dylib', { setlogin: { args: ['ptr'], returns: 'i32' } })
-    return symbols.setlogin(ptr(Buffer.from(`${name}\0`))) === 0
-  } catch {
+export function leftTo(uid: number, text: string): number[] {
+  const rows = new Map(text.split('\n').map((line) => line.trim().split(/\s+/).map(Number)).filter((row) => row.length === 3 && !row.some(Number.isNaN)).map(([pid, parent, by]) => [pid!, { parent: parent!, by: by! }]))
+  const isLeft = (pid: number): boolean => {
+    for (let at = rows.get(pid), steps = 0; at?.by === uid && steps <= rows.size; at = rows.get(at.parent), steps++) if (at.parent === 1) return true
     return false
   }
+  return [...rows.keys()].filter((pid) => pid !== process.pid && isLeft(pid))
 }
-
-/** Who works as the account `uid` under that login name, from `ps -axo pid=,ruid=,logname=`. Its keeper and its gateway have the name too, and are other accounts. */
-export const namedSo = (name: string, uid: number, text: string): number[] =>
-  text.split('\n').flatMap((line) => {
-    const [pid, by, login] = line.trim().split(/\s+/)
-    return login === name && Number(by) === uid && Number(pid) > 0 && Number(pid) !== process.pid ? [Number(pid)] : []
-  })
 
 /**
  * A server that a command of the agent left behind belongs to no family any more: its parent ended, and it has a group of its own. Nobody may work on the disk of a workspace
- * that stopped, so they are known by where they stand, by the environment that they were started with, and by their login name: macOS shows nobody the environment of its own
- * programs (`sh`, `sleep`, `ruby`). On Windows the job has them all.
+ * that stopped, so they are known by where they stand and by the environment that they were started with. macOS shows nobody the environment of its own programs (`sh`, `sleep`,
+ * `ruby`), and has no mark that a child inherits and another program can read. So with the last workspace of the computer (`isLast`) everything ends that is left of the account:
+ * also what macOS itself started for it, such as its settings service and Apple's simulators, which come back when somebody asks for them. On Windows the job has them all.
  */
-export async function endStrays(disk: string, workspaceId: string, account: AccountFacts): Promise<void> {
+export async function endStrays(disk: string, account: AccountFacts, isLast: () => Promise<boolean>): Promise<void> {
   if (process.platform !== 'darwin') return
+  const uid = account.kind === 'macos' && (await isLast()) && !(await isSignedInOnMac(account.uid)) ? account.uid : null
+  const left = async () => (uid === null ? [] : leftTo(uid, (await run(['/bin/ps', '-axo', 'pid=,ppid=,ruid='])).out))
+  // or macOS starts its own again
+  if (uid !== null && (await left()).length > 0) await run(['/bin/launchctl', 'bootout', `user/${uid}`], { timeoutMs: 15_000 }).catch(() => null)
   for (let round = 0; round < 3; round++) {
-    const [standing, started, named] = await Promise.all([
-      run(['/usr/sbin/lsof', '-w', '-n', '-P', '-d', 'cwd', '-Fpn']),
-      run(['/bin/ps', '-axEww', '-o', 'pid=,command=']),
-      run(['/bin/ps', '-axo', 'pid=,ruid=,logname=']),
-    ])
-    const strays = [...new Set([...straysOf(disk, standing.out, started.out), ...(account.kind === 'macos' ? namedSo(loginNameOf(workspaceId), account.uid, named.out) : [])])]
+    const [standing, started, orphans] = await Promise.all([run(['/usr/sbin/lsof', '-w', '-n', '-P', '-d', 'cwd', '-Fpn']), run(['/bin/ps', '-axEww', '-o', 'pid=,command=']), left()])
+    const strays = [...new Set([...straysOf(disk, standing.out, started.out), ...orphans])]
     if (strays.length === 0) return
     kill(strays)
     await Bun.sleep(50)

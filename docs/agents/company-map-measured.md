@@ -416,6 +416,8 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
+**2027-01-02, many short questions of one person at one source (#2481).** A person has three places at a source. Who wanted a fourth one looked again after 0.4 seconds, though most of the others had ended after some milliseconds. Now a question that ends calls the next one of the same person. Thirty short questions that one person asks at once take 0.5 seconds, and 3.8 before, on the same machine. The small questions beside an answer come many at a time like this. For the 97 questions of Cowork over several sources it makes no difference that can be measured: 95 of 100 stay under 741 and 804 ms in two runs before, and under 800 and 774 ms in two runs after.
+
 **2027-01-02, the same questions in five other languages once more (#2478, #2481).** `deepseek-flash` over the right map at `d9d288391`, 30 questions with an answer and 10 that nobody can answer, three runs each, and all 120 in German:
 
 | Asked in | Right on 1 January | Right now | Refused on 1 January | Refused now | Wrong numbers on 1 January | Wrong numbers now |
@@ -433,6 +435,39 @@ Written by hand: what was built or repaired between two measurements, and what i
 - **After this measurement** two more were repaired. Who owes more than their limit was counted with what is overdue alone: the model gets the same question without that condition written out (German: right in three of three, before in none of three; Japanese: one of three). And "14日以内" or "14 दिन के भीतर", when an answer forgets it, is said as in English.
 - **Still wrong:** "注文品の出荷から14日以内に届いたもの" is read as the parcels that arrived within 14 days and not as the claims, in each run. The Japanese sentence can be read both ways. And "how many of the broken lamps broke on the way?" was answered with all claims about broken lamps in 3 of the 13 runs.
 - One run differs from the next one by one to three answers, so Arabic is as good as it was, and not worse.
+
+**2027-01-02, how something stood on a day that is over (#2481).** Twelve questions such as "How many open claims did we have at the end of June 2026?" with `deepseek-flash` over the right map. Nine of them can be counted, and each number was held against the made-up company itself. Three ask for a stage or a mark of the past, which no source has:
+
+| | Right, of 9 | Wrong without a word, of 12 | Refused, though it can be counted | What nobody can know, of 3 |
+| --- | --- | --- | --- | --- |
+| Before | 3 | 4 | 4 | 1 refused |
+| After, in one run | 9 | 0 | 0 | 2 refused, and 1 with a sentence on the card |
+
+One run of twelve questions says little. Three more on the same code gave fewer right ones, and three wrong numbers without a word. Each of them was repaired, and the runs after that found more, until three runs had none left:
+
+| Three runs of the twelve | Right, of 27 | Wrong without a word | A wrong one with a sentence | No number, though it can be counted | What nobody can know, of 9 |
+| --- | --- | --- | --- | --- | --- |
+| `7a6fab12db` | 22 | 3 | 1 | 1 | 8 refused, and 1 with a sentence |
+| With the repairs below | 25 | 0 | 0 | 2, one of them with eleven of the twelve months | 6 refused, and 3 with a sentence |
+
+- **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now it is refused before a source is asked, in every question.
+- **Only what came on that one day**: 4 open claims in place of 70, and 56 customers in place of 9,063.
+- **One CASE for all months**: a claim that was open through three months stood in the first one only.
+- **"More than three months ago?"** came as one number, or the model asked what it should compare instead.
+- **`count(*)` in our own hint** became the letters about claims, and not the claims: 52 in place of 47 in January. The hint names what the number counts now.
+- **A state after that day**: the open opportunities that close after September, for what was open at its end.
+- **The same day as the first one and the last one**: 0 open opportunities, because no row can close before a day and after it. Now that is refused.
+- **"Now" as everything there ever was**: 1,884 claims beside the 47 of three months ago, where 82 are open.
+- **The last day of a month** in both conditions is the evening before it, 46 in place of 47 in January. And a day that counts on both sides gave 9,236 products in place of 9,234.
+- **Our own new hint misled too.** It told "How many active customers did we have in France on 31 December 2026?" how customers are counted for a day: 1,873 in place of 775 in one of three runs, and no answer in another one. It is silent now when only the name of a thing stands in the question, or a longer name of another number. The 100 questions were 92 and 97 before that, and 97 and 95 after it, as many as on `f8cb4e7f6`. Together with the repairs of #2557 one run gave 98.
+
+- **"Open claims" is how things are today.** With the end of June beside it, 0 came, where 52 had been open. The line of such a number says now how it reads for another day: what had begun by then and had not ended.
+- **A stage and a mark have no day.** What the open opportunities were worth in September stands in no source, and 0 EUR came for it. Now it is refused. "How many key accounts did we have a year ago?" gets those of today, and the card says that this is the mark of today.
+- **"On 1 October" was once the evening before.** The example in the line names the day and the day after it since then, and 48 came in place of 47.
+- **"Overdue on 1 December"** was 1,377,232 EUR in one run: the number with both days beside it still takes only what is unpaid today. Now the model hears that it has to count the rows itself. 1,427,872.20 EUR is right for the invoices in EUR, and the card says that those in USD are not in it.
+- **Month by month** was the hardest: in one run each month had only what is still open today, without a word. In the last five runs four gave all twelve months right, and one said that it does not know what is meant.
+- **The 100 questions** came to 95, 94 and 95 right in three runs on the same code, and 20, 20 and 19 of the 20 that nobody can answer were refused. On the morning of the same day it was 97 twice, and one run differs from the next one by one to three. No question among the wrong ones asks how something stood, and four of them that were asked once more with every step written down never met one of the new sentences.
+- **Not exact:** "customers on 1 January 2026" came to 9,063, and by the made-up company it is 9,074. The 11 are customers whom only the ERP knows, and the question counts accounts of the CRM.
 
 **2027-01-02, how people go on asking (#2481).** `bun run map:talks` with `deepseek-flash` over the right map:
 

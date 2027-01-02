@@ -474,7 +474,7 @@ test('strange names and texts break nothing, times stand in the zone of the area
   expect(cut).toEqual([])
 })
 
-test('with a thousand entries the pages are there within a second', async ({ context, bench }) => {
+test('with a thousand entries the pages are there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   const number = unique('S')
   await bench.tell('grown', { area: 'memoirs', count: 1_000, value: number, field: 'employee_id', agent: 'trip-booker', name: 'travel' })

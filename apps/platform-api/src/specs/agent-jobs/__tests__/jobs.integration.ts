@@ -57,6 +57,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putWritingStandard } from '../../templates.ts'
 import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
+import { createThread } from '../../comments.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
 import { searchCodeAcross } from '../../../code-index/search.ts'
@@ -1979,7 +1980,10 @@ describe('#2548: the system of the project is switched off', () => {
     script = () => null
     const asked = (spec: { specId: string }) => created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
     const [worksId, answersId] = [await asked(works), await asked(answers)]
+    // they look again after a while only, so that the answer below comes before they do
+    configureAgentJobs({ ...env, waitPollMs: 1_500 })
     await runQueued()
+    configureAgentJobs(env)
     expect([(await jobRow(worksId))!.status, (await jobRow(answersId))!.status]).toEqual(['running', 'running'])
     const waitsId = await asked(waits)
     const before = await docRow(answers.docs.requirements!)
@@ -2007,6 +2011,54 @@ describe('#2548: the system of the project is switched off', () => {
     const next = await asked(waits)
     await dispatchAll()
     expect(await jobRow(next)).toMatchObject({ status: 'succeeded', errorCode: null })
+  })
+
+  test('switched off while the answer is stored: what stands there by then stays, and nothing more comes', async () => {
+    w.clock.now += 3_600_000
+    const changed = DRAFT_MD.replace('for 24 hours.', 'for 48 hours.').replace('WHEN 30 minutes pass', 'WHEN 20 minutes pass')
+    /** The system is switched off as soon as a transaction with this name begins for the `nth` time. */
+    const during = async (name: string, nth: number, run: () => Promise<void>) => {
+      let seen = 0
+      let open: (() => Promise<void>) | null = null
+      const withOrg: typeof env.db.withOrg = async (orgId, fn, opts) => {
+        if (opts?.name === name && ++seen === nth) open = await switchOff(w.t.admin, A, projectId)
+        return env.db.withOrg(orgId, fn, opts)
+      }
+      const db: AgentJobsEnv['db'] = { ...env.db, withOrg }
+      configureAgentJobs({ ...env, db, suggestions: { ...env.suggestions, db }, ...(env.comments ? { comments: { ...env.comments, db } } : {}) })
+      try {
+        await run()
+        expect(open).not.toBeNull()
+      } finally {
+        configureAgentJobs(env)
+        await (open as (() => Promise<void>) | null)?.()
+      }
+    }
+    const answer = async (markdown: string) => {
+      const spec = await newSpec({ markdown: { requirements: DRAFT_MD } })
+      script = () => ({ reply: replyWith(markdown) })
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      return { id, documentId: spec.docs.requirements! }
+    }
+    for (const [nth, stored] of [
+      [1, 0],
+      [2, 1],
+    ] as const) {
+      const job = await answer(changed)
+      await during('specs.suggestions.document', nth, async () => expect((await dispatchAll()).filter(Boolean)).toEqual([]))
+      expect([nth, (await suggestionsOf(job.documentId)).length]).toEqual([nth, stored])
+      expect(await jobRow(job.id)).toMatchObject({ status: 'canceled', errorCode: 'project_read_only', suggestionCount: stored, costUsd: expect.any(Number) })
+    }
+    // a comment of the agent is refused in the same way
+    const page = (await newSpec({ markdown: { requirements: DRAFT_MD } })).docs.requirements!
+    const comment = () => createThread(env.comments!, { userId: P.owner.userId, source: 'agent' }, A, page, { anchor: { type: 'document' }, body: 'Which time zone?' })
+    const open = await switchOff(w.t.admin, A, projectId)
+    try {
+      await expect(comment()).rejects.toMatchObject({ code: 'forbidden', details: { reason: 'project_read_only' } })
+    } finally {
+      await open()
+    }
+    expect((await comment()).id).toBeString()
   })
 })
 

@@ -62,6 +62,8 @@ export const HOST_HEIGHT = `calc(100dvh - ${HOST_TOP})`
  * Retry and Sign in (HND-05). Both start at the top of the app's box (HOST_TOP).
  */
 const TITLE_BAR_TOP = `calc(${HOST_TOP} + var(--shell-banner-height, 0px))`
+/** The row is as high as the panel headers, which grow with the letters that somebody set in the browser */
+const ROW_HEIGHT = `${TITLE_BAR_HEIGHT / 16}rem`
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
 const ROW_EDGE_PADDING = 10
 /** Title-bar icon buttons (TopBarButton) are 28px square */
@@ -113,7 +115,7 @@ export function TitleBarNav({
       <div
         data-titlebar-nav={side}
         className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end border-b border-subtle"
-        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 9 }}
+        style={{ height: side === "right" || isMac ? `calc(2 * ${ROW_HEIGHT})` : ROW_HEIGHT, paddingBottom: 9 }}
       >
         <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
       </div>
@@ -130,12 +132,12 @@ export function TitleBarNav({
   const needsCaptionRow = side === "right" || isMac
 
   return (
-    <div className="titlebar-drag-region shrink-0" style={{ paddingTop: needsCaptionRow ? TITLE_BAR_HEIGHT : 0 }}>
+    <div className="titlebar-drag-region shrink-0" style={{ paddingTop: needsCaptionRow ? ROW_HEIGHT : 0 }}>
       <div
         data-titlebar-nav={side}
         className="flex items-center gap-1 overflow-hidden border-b border-subtle"
         style={{
-          height: TITLE_BAR_HEIGHT,
+          height: ROW_HEIGHT,
           paddingTop: 1,
           paddingInline: ROW_EDGE_PADDING,
         }}
@@ -213,7 +215,7 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
         className="fixed flex items-center"
         style={{
           top: TITLE_BAR_TOP,
-          height: TITLE_BAR_HEIGHT,
+          height: ROW_HEIGHT,
           right: hostRight(hasActions ? rightOffset : TITLE_BAR_CAPTION_INSET),
           paddingLeft: 8,
           paddingRight: hasActions ? 0 : TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING,
@@ -228,7 +230,7 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
     <div
       data-titlebar-floating-toggle="left"
       className="fixed left-0 flex items-center"
-      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+      style={{ top: TITLE_BAR_TOP, height: ROW_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       <SidebarToggleButton onToggleSidebar={onToggleSidebar} side="left" />
     </div>
@@ -267,7 +269,7 @@ export function WindowsCaptionButtons() {
   return (
     <div ref={showCaption} popover="manual" data-window-caption=""
       className="titlebar-no-drag pointer-events-auto fixed inset-auto right-0 top-0 m-0 flex overflow-visible border-0 bg-transparent p-0 text-secondary"
-      style={{ width: TITLE_BAR_CAPTION_INSET, height: TITLE_BAR_HEIGHT - 1 }}>
+      style={{ width: TITLE_BAR_CAPTION_INSET, height: `calc(${ROW_HEIGHT} - 1px)` }}>
       <button type="button" className={neutralButtonClass} aria-label={t('menu.minimize')} title={t('menu.minimize')} onClick={() => void window.electronAPI.menuMinimize()}>
         <Minus size={12} />
       </button>
@@ -340,8 +342,9 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
     <div
       ref={ref}
       data-titlebar-actions=""
+      data-print-hide=""
       className="fixed flex items-center gap-1 pl-2"
-      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, right: hostRight(TITLE_BAR_CAPTION_INSET), paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+      style={{ top: TITLE_BAR_TOP, height: ROW_HEIGHT, right: hostRight(TITLE_BAR_CAPTION_INSET), paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       {/* The shell runs in the app's main process (in the web app, in the workspace's runner) */}
       {sessionControls && terminalAvailable && (

@@ -114,6 +114,10 @@ describe('a link', () => {
 
   test('of a table with itself: one record leads to another one of them', () => {
     const merged = { from: { object: 'customer', fields: ['country'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(says('link', 'Lies in', { ...merged, inside: true })).toEqual([
+      'One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.',
+      'Each “Customer” lies in the one that it points to. So a question can take one of them with everything below it.',
+    ])
     expect(says('link', 'Merged into', merged)).toEqual(['One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.'])
   })
   test('of an object and a thing that lies in several sources', () => {

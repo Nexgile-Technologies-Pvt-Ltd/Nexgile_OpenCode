@@ -10,6 +10,7 @@ import { LIST_FUNCTIONS, itemOf } from './list-functions.ts'
 import { compare, isWhole, parseExact, round, wholeNumber } from './number.ts'
 import { MAX_MATCHED_LENGTH, Pattern, PatternError } from './pattern.ts'
 import { SHAPE_FUNCTIONS } from './shape-functions.ts'
+import { SHARE_FUNCTIONS } from './share-functions.ts'
 import { TEXT_FUNCTIONS } from './text-functions.ts'
 import { DATE, DECIMAL, BOOLEAN, TEXT, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprType } from './types.ts'
@@ -347,6 +348,7 @@ const FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   },
   ...LIST_FUNCTIONS,
   ...SHAPE_FUNCTIONS,
+  ...SHARE_FUNCTIONS,
   ...DATE_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   one_of: {

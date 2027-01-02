@@ -1524,8 +1524,12 @@ describe('stop', () => {
   test('a project that is archived takes its runs along, also one that waits for its turn: their agents are told to stop; restored, it says why', async () => {
     const project = `/api/v1/orgs/${A}/spec-projects/${projectId}`
     const look = () => runQueued(specsActivityJobKind('handoff.project'))
-    const run = await running(P.dana, (await newItem()).key)
+    const { id: itemId, key } = await newItem()
+    const run = await running(P.dana, key)
     const waits = await created(P.dana, (await newItem()).key)
+    // as the tables have it: nobody reaches the item while its project is archived
+    const shownNow = async () => [await w.t.admin`select status, version from work_items where id = ${itemId}`, await w.t.admin`select body from work_item_comments where item_id = ${itemId} order by created_at`]
+    let shown: unknown[] = []
     const told = () => callsOf('threads:stopThread').length
     const before = told()
     // brought back before anybody looked: what runs goes on
@@ -1543,7 +1547,9 @@ describe('stop', () => {
       expect(told()).toBe(before + 1)
       expect(callsOf('threads:stopThread').at(-1)!.args).toEqual([ENGINE_WS, RUNNER_PROJECT, run.threadId])
       // the thread's last word, and the dispatch of the one that waited, change nothing
+      shown = await shownNow()
       await event(run, { state: 'stopped', stopReason: 'person' })
+      expect(await shownNow()).toEqual(shown)
       const starting = starts.length
       await due(DISPATCH_JOB, waits.id)
       await runQueued()
@@ -1552,6 +1558,9 @@ describe('stop', () => {
       expect((await api.call(P.owner, 'POST', `${project}/restore`)).status).toBe(200)
     }
     expect((await api.call(P.dana, 'GET', runPath(run.id))).body.run).toMatchObject({ status: 'stopped', errorCode: 'project_archived' })
+    // and no person stopped it, whenever the runner says that it stopped
+    await event(run, { state: 'stopped', stopReason: 'person' })
+    expect(await shownNow()).toEqual(shown)
   })
 
   test('#2548: the system of the project is switched off: what runs or waits ends as with an archived one, nothing more begins, and the run says why', async () => {
@@ -1587,8 +1596,15 @@ describe('stop', () => {
       expect(told()).toBe(before + 1)
       expect(callsOf('threads:stopThread').at(-1)!.args).toEqual([ENGINE_WS, RUNNER_PROJECT, run.threadId])
       const shown = [await item(goesOn.key), await comments(goesOn.key)]
-      await event(run, { state: 'finished', summary: 'All of it is done.' })
-      expect([await item(goesOn.key), await comments(goesOn.key)]).toEqual(shown)
+      for (const change of [
+        { state: 'stopped', stopReason: 'person' },
+        { state: 'needs_you', summary: 'Which table?' },
+        { state: 'finished', summary: 'All of it is done.' },
+        { state: 'finished', pr: pr(2548) },
+      ] as const) {
+        await event(run, change)
+        expect([await item(goesOn.key), await comments(goesOn.key)], JSON.stringify(change)).toEqual(shown)
+      }
       // one whose turn comes before anybody looked
       await w.t.admin`update work_item_runs set status = 'queued', finished_at = null, error_code = null where id = ${waits.id}`
       const starting = starts.length
@@ -1600,6 +1616,9 @@ describe('stop', () => {
     } finally {
       await opens()
     }
+    // the runner says it once more, now that the project is open again: no person stopped it
+    await event(run, { state: 'stopped', stopReason: 'person' })
+    expect((await comments(goesOn.key)).filter((one) => one.body.includes('A person stopped it'))).toEqual([])
     const next = await created(P.dana, mine.key)
     await runQueued()
     expect((await runRow(next.id))!.status).not.toBe('refused')

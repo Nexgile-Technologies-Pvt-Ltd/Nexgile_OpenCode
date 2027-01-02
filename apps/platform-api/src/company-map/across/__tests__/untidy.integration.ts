@@ -111,9 +111,12 @@ describe('one source', () => {
     for (const mail of ['ada@acme.test', 'ADA@ACME.TEST', 'Ada@Acme.test']) expect([mail, (await answerTo(`select count(*) from shop_order where mail = '${mail}'`)).rows]).toEqual([mail, all])
     expect((await answerTo(`select count(*) from shop_order where mail in ('ada@acme.test', 'bo@acme.test')`)).rows).toEqual(all)
     expect((await answerTo(`select count(*) from shop_order where mail != 'ada@acme.test'`)).rows).toEqual([['0']])
-    // each way of writing it is shown, and counted, by itself
-    expect((await answerTo('select mail, count(*) from shop_order group by mail')).rows.toSorted()).toEqual([['Ada@Acme.test', '120'], ['ada@acme.TEST', '120']])
-    expect((await answerTo('select count(distinct mail) from shop_order')).rows).toEqual([['2']])
+    // both ways of writing it are in one line, and where each counts as one more the answer says how many there are
+    const said = (so: string) => [expect.stringMatching(new RegExp(`^".*" of ".*" has the same in several ways of writing, such as "Ada@Acme\\.test" and "ada@acme\\.TEST", and each of them ${so}$`))]
+    const line = await answerTo('select mail, count(*) from shop_order group by mail')
+    expect([line.rows, line.notes]).toEqual([[['Ada@Acme.test', '240']], said('is in one line with the others here\\.')])
+    const different = await answerTo('select count(distinct mail) from shop_order')
+    expect([different.rows, different.notes]).toEqual([[['2']], said('counts here as one more\\. Written alike, there are 1\\.')])
   })
 
   test('a name with a quote in it is refused in a sentence that says why', async () => {

@@ -11,6 +11,7 @@ import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
 import { onlyGivenOnPages } from './data-pages'
 import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
+import { goOnWithOwnTurn } from './own-turns'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -34,6 +35,7 @@ import {
   type BrowserPaneFns,
 } from '@nexgile/shared/agent'
 import { resolveBackendContext, createBackendFromResolvedContext } from '@nexgile/shared/agent/backend'
+import { joinedEnv } from '@nexgile/shared/agent/secret-output'
 import type { PermissionRisk } from '@nexgile/core/types'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -111,10 +113,11 @@ import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
+import { standingContextOf } from './standing-context'
 import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
-import { agentShellEnv } from './shell-env'
+import { agentShellEnv, appsSecrets } from './shell-env'
 import { editorCallbacks } from './editor'
 import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
@@ -277,9 +280,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // with its `Nexgile-Thread:` trailer (the repository's own hooks still run first).
     const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
-      ...agentShellEnv(managed),
-      ...projectEnv,
-      ...threadEnv,
+      ...joinedEnv(appsSecrets(), agentShellEnv(managed), projectEnv, threadEnv),
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch
       // use the correct model for summarization (instead of hardcoded Haiku)
@@ -439,6 +440,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
       getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
+      getStandingContext: maxChars => standingContextOf(managed, maxChars),
       markMoveNoteTold: () => moveNoteTold.call(this, managed),
       mcpPool: managed.mcpPool,
       poolServerUrl,
@@ -1941,6 +1943,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.agent.setBackgroundEventSink?.((event: AgentEvent) => {
       void this.processEvent(managed, event)
     })
+    managed.agent.setOwnTurnSink?.(() => goOnWithOwnTurn.call(this, managed))
 
     // Wire up onSourceActivationRequest to auto-enable sources when agent tries to use them
     managed.agent.onSourceActivationRequest = async (sourceSlug: string): Promise<boolean> => {

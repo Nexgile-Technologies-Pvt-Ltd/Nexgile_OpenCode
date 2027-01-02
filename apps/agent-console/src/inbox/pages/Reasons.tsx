@@ -35,6 +35,7 @@ export function WhyAsked({ view }: { view: Approval }) {
       {view.inFiles.map((file) => (
         <InFile key={file.id} file={file} />
       ))}
+      {view.inFiles.some(({ beside }) => beside.length > 0) && <p className="mt-1 break-words">{t('inbox.why.file.beside.then')}</p>}
       {view.checks.map(({ judged, ...check }, at) => (judged === null ? <CompanyCheck key={check.name} {...check} /> : <OpenPage<AgainstRuleProps> key={at} page={AGAINST_RULE} {...judged} name={check.name} reason={check.reason} />))}
       {view.because && (
         <p className="mt-1 text-label break-words">
@@ -47,11 +48,36 @@ export function WhyAsked({ view }: { view: Approval }) {
 }
 
 /** What the check of the content found in a file that goes out. In a file nothing is hidden, so whoever says yes sends it too. */
-function InFile({ file: { name, found, isUnread } }: { file: Approval['inFiles'][number] }) {
+function InFile({ file: { name, found, beside, isUnread } }: { file: Approval['inFiles'][number] }) {
   const { t, language } = useTexts()
   const about = { name: name === null ? t('inbox.why.file.noName') : visible(name) }
   const what = found.length === 0 ? null : replacedText(found, { t, list: (all) => new Intl.ListFormat(language).format(all) })
-  return <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>
+  return (
+    <>
+      {(isUnread || what !== null || beside.length === 0) && <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>}
+      {beside.length > 0 && <BesidePages name={about.name} beside={beside} />}
+    </>
+  )
+}
+
+/** It goes to somebody outside, and this stands on none of its pages. Whoever sends it has most often not thought of it, so each kind has a line with what it is called. */
+function BesidePages({ name, beside }: { name: string; beside: Approval['inFiles'][number]['beside'] }) {
+  const { t, language } = useTexts()
+  const inWords = ({ what, count, names, inside }: (typeof beside)[number]): string => {
+    const quoted = names.map((one) => (what === 'hidden_slides' ? visible(one) : t('inbox.why.file.beside.sheet', { name: visible(one) })))
+    const words = t(`inbox.why.file.beside.${what}`, { count, names: new Intl.ListFormat(language).format(names.length > 0 && names.length < count && what !== 'hidden_cells' ? [...quoted, t('inbox.why.file.beside.more')] : quoted) })
+    return inside === null ? words : t('inbox.why.file.beside.inside', { what: words, name: visible(inside) })
+  }
+  return (
+    <div className="mt-1 break-words">
+      <p>{t('inbox.why.file.beside', { name })}</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {beside.map((one, at) => (
+          <li key={at}>{inWords(one)}</li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 /** What a server of the company said, in its words. They come from outside of the Runtime, but for those of our own check. */

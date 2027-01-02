@@ -111,6 +111,26 @@ tokens). The cost is worked out when the model is used, with the price of that m
 changes nothing before noon. **A model without a known price** counts as 0 dollars and is named on the page, with the way
 to enter its price. At the end of a budget a model whose price is known to be 0 goes on; one without a price does not.
 
+A provider's page says more than one number for a model. All of this is counted, in workspaces, in the chat without a
+workspace and in the Wiki (`packages/shared/src/config/list-prices.ts`, held against the pages on 2 January 2027):
+
+| What | How it counts |
+| --- | --- |
+| A long question | Above the length that the provider names, the whole call costs more: Claude Haiku 5.5 five times as much above 100,000 tokens, others twice as much above 200,000 or 272,000. What was read from the cache counts to the length. What is held before the call is counted with the higher price when the question can be that long |
+| Kept in the cache for an hour | twice the price of the input at Anthropic, in place of 1.25 times for five minutes |
+| The hour | DeepSeek takes half outside of Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC. The hour in which the call goes out counts |
+| The place | 10 % more where a provider keeps the data in a part of the world (OpenAI, Google, Claude at Google), and the prices of the region at Amazon Bedrock |
+| How fast | the prices of the speed that the answer says that it had (`priority`, `flex`, `fast`) |
+| What the provider says itself | OpenRouter says with each answer what it charged; that amount counts, also for a model that no list has |
+| Another model answered | the price of the one that answered, where a list has it |
+
+**A price that the organisation enters stands before all of these**, at every hour and in every place, because it is what
+the contract says. Only for a long question and for one hour in the cache it goes up as the list does.
+
+What nobody can know from here, so that the bill can differ: a discount for a whole account, taxes, the public holidays
+of China (DeepSeek takes half on them too), and a region of Azure whose prices are not the usual ones. For those, enter
+the prices of the contract.
+
 **What was used before the switch was on** is copied once, two months back, from the page of the use. It is known for the
 organisation and the person, not for each kind of work: it counts as `other`.
 
@@ -159,6 +179,10 @@ it from a purse, passes the request on, measures the answer as it comes, and giv
 - **What counts in the end is the report** that the agent's engine writes about its use, as before. Where a report never
   comes (the runner was killed, or the engine reported much less than was measured), the measure counts, once: the book of
   open requests is on the workspace's disk and is worked off at the next start.
+- **An answer that a person stops**, or that breaks off, has no count of most providers. It counts for the words that had
+  come (a quarter of a token for each letter of the Latin alphabet), and for what was sent: as many tokens as the same model
+  made of such a request before, and what the chat had sent in the five minutes before as read from the cache
+  (`apps/cloud-runner/src/spending/measure.ts`, `sent.ts`). What a model thought and did not show is not known then.
 - **Dictation** counts for the person who speaks, by the length of the recording. At their end, a speech model that costs
   nothing or the one on the runner itself takes over; a dictation is never lost. **Web searches of a provider** are
   counted with the request they belong to. Requests whose answers come later (batches of a provider) are refused while money
@@ -184,7 +208,7 @@ may open the workspace; it is never written into files of a project or a reposit
 **An older image of the runner** knows nothing of this. Its use is counted from its reports, and at the end the platform
 refuses the calls of its own that would begin new work there (a run in the cloud, a job, a scheduled task). Chats that
 people write in go on, and are counted, until the workspace starts with the new image: on the page of the budgets such a
-person can stand over the end. A new image with an older platform counts nothing and stops nothing.
+person can stand over the end, and the page [names these workspaces](rule-sets.md#a-workspace-that-runs-an-older-version). A new image with an older platform counts nothing and stops nothing.
 
 ## The pages
 
@@ -230,7 +254,9 @@ opens the chat. The same numbers come from the API with the person's own token (
 **The cost of a chat, a thread and a project** in a workspace says beside it which part counts for the budget of whoever
 looks: in a shared chat each person pays for what they asked (`budgets.chat`). A workspace names the thread and the project
 with each cost (`usage.ai_tokens`), so all chats that a thread had count together. While the platform knows nothing of it
-(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it.
+(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it. The cost
+holds the answers alone. The budget also has what is asked beside them (a name for the chat, suggestions, checks) and answers
+that were stopped, so it can be more, and the line then says so.
 
 ### The small sign
 

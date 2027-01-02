@@ -37,7 +37,7 @@ import { authorizationServerMetadata, issuerOf, METADATA_CACHE_CONTROL, protecte
 import { checkRegistration } from './register.ts'
 import { scopeString } from './resources.ts'
 import { listGrants, revokeOwnGrant } from './grants.ts'
-import { decideRequest, openRequest, touchClient } from './store.ts'
+import { decideRequest, deviceDecision, devicePageAfter, openRequest, touchClient } from './store.ts'
 import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
 import { networkOf } from '../../http/middleware/client-ip.ts'
 import { ownRoom } from '../../http/middleware/rate-limit.ts'
@@ -320,7 +320,11 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = new Date(deps.now())
         const request = await openRequest(deps.db, signedIn(ctx), params.requestId, now)
-        if (!request) throw new ApiError('not_found')
+        if (!request) {
+          const decision = body.allow ? 'allow' : 'deny'
+          if ((await deviceDecision(deps.db, signedIn(ctx), params.requestId, now)) === decision) return { redirectTo: devicePageAfter(decision) }
+          throw new ApiError('not_found')
+        }
         const places = await placesOf(signedIn(ctx), [...COWORK_OAUTH_SCOPES, ...MAP_OAUTH_SCOPES], request.clientKind)
         const result = await decideRequest(deps.db, deps.auditSink, signedIn(ctx), params.requestId, {
           allow: body.allow,

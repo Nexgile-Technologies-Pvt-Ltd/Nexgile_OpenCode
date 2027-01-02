@@ -1,6 +1,7 @@
 /* Leave room for pinned tool names and the scrollbar, even on compact screens.
    The folded menu and phone drawer have their own widths below. */
 .project-menu {
+  --menu-gutter: .5rem;
   position: sticky;
   z-index: calc(var(--z-sticky) + 5);
   top: 0;
@@ -12,7 +13,7 @@
   flex-direction: column;
   align-self: flex-start;
   gap: .25rem;
-  padding: .5rem .375rem;
+  padding: .5rem var(--menu-gutter);
   border-inline-end: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
@@ -20,15 +21,14 @@
   font-size: var(--fs-label);
 
   & h2 {
-    padding: .625rem .5rem .25rem;
-    color: var(--text-secondary);
-    font-size: var(--fs-label-sm);
-    font-weight: 600;
+    padding: .875rem .75rem .25rem;
+    @media (max-height: 48rem) { padding-block: .5rem .125rem; }
     overflow-wrap: anywhere;
   }
 
   &[data-folded] {
     width: 3.25rem;
+    --menu-gutter: .375rem;
 
     /* a line where the name of the group stood */
     & h2 { height: 0; margin: .4375rem .25rem; padding: 0; border-block-start: 1px solid var(--border); overflow: hidden; }
@@ -44,8 +44,8 @@ nav.project-menu[data-project-menu] {
     min-height: 2.75rem;
     flex: none;
     align-items: center;
-    margin-inline: -.375rem;
-    padding-inline: .375rem;
+    margin-inline: calc(-1 * var(--menu-gutter));
+    padding-inline: var(--menu-gutter);
     border-block-end: 1px solid var(--border);
     @media (pointer: coarse) { min-height: 2.8125rem; }
   }
@@ -68,7 +68,7 @@ nav.project-menu[data-project-menu] {
 .project-menu-foot {
   display: flex;
   flex-direction: column;
-  gap: .25rem;
+  gap: .125rem;
 }
 
 .project-menu-foot { padding-block-start: .375rem; border-block-start: 1px solid var(--border); }
@@ -79,19 +79,18 @@ nav.project-menu[data-project-menu] {
   width: 100%;
   min-height: 2rem;
   align-items: center;
-  gap: .5rem;
-  padding: .25rem .5rem;
+  gap: .625rem;
+  padding: .25rem .75rem;
   border-radius: .5rem;
-  color: inherit;
-  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary);
+  font-weight: 400;
   text-align: start;
   text-decoration: none;
 
-  & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
-  &:hover { background: var(--fill-hover); }
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
-  &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-  &[aria-current=page] > svg { color: inherit; }
+  &[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
 
   @media (pointer: coarse) { min-height: 2.75rem; }
   @media (forced-colors: active) { &[aria-current=page] { outline: 2px solid Highlight; outline-offset: -2px; } }
@@ -202,8 +201,8 @@ nav.project-menu[data-project-menu] {
   flex: none;
   place-items: center;
   border-radius: .375rem;
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--accent-solid);
+  color: var(--on-accent);
   forced-color-adjust: none;
   font-size: .625rem;
   font-weight: 700;
@@ -234,7 +233,7 @@ nav.project-menu[data-project-menu] {
 
   & > div:first-child { display: flex; min-height: 0; flex-direction: column; }
   & .project-menu-name { position: static; width: auto; height: auto; clip-path: none; }
-  & .project-menu-row.project-menu-row { justify-content: flex-start; padding-inline: .5rem; }
+  & .project-menu-row.project-menu-row { justify-content: flex-start; padding-inline: .75rem; }
 }
 
 .project-switcher-find {

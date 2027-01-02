@@ -12,10 +12,11 @@ import type { KnowledgeBases } from '../knowledge-bases/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
 import { addAreaEvent, CannotDecrypt, CaseIsHeld, CaseIsOpen, deletePersonalData, findCases, type ForgettingEngine, type FoundCase, type PersonText, personText, type RuntimeKeys, textsIn } from '../record/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
+import { openLine, openListKey } from '../start-lists/index.ts'
 import {
-  type AreaActor, type AreaTx, areDocumentsOutside, conversationOfCase, countFinds, deleteChannelPerson, deleteEventMessage, deleteMemoryEntry, deleteMemoryProposal, dropEmptyMemory, dropUnseenFinds, endRequestWork, FIND_PLACES, type FindPlace, type FindRow, type FindWhy,
+  type AreaActor, type AreaTx, areDocumentsOutside, conversationOfCase, countFinds, deleteChannelPerson, deleteEventMessage, deleteMemoryEntry, deleteMemoryProposal, dropEmptyMemory, dropUnseenFinds, emptyStartLine, endRequestWork, FIND_PLACES, type FindPlace, type FindRow, type FindWhy,
   getPersonRequest, holdPersonRequest, isDown, isEventMessageHeld, isMemoryHeld, isMemoryOutside, isTalkOutside, letGoPersonRequests, newHolder, nextFindToDelete, nextTryOfFinds, noteFind, noteRequestPlaces, pageBaseTexts, pageChannelPeople, pageEventMessages, pageKeptTexts, pageMemoryTexts,
-  pageUnreadTexts, pagePeopleHere, pageProposalTexts, pageQuestionTexts, type PersonRequestRow, putFinds, removeKnownQuestions, type Store, takePersonRequest,
+  pageUnreadTexts, pagePeopleHere, pageStartLineTexts, pageProposalTexts, pageQuestionTexts, type PersonRequestRow, putFinds, removeKnownQuestions, type Store, takePersonRequest,
 } from '../store/index.ts'
 import { endRequest, openAbout, openWho, placesOf, sealAbout } from './desk.ts'
 import { type About, type LookedPlace, type Places, waiting } from './kinds.ts'
@@ -280,6 +281,36 @@ export class RequestWork {
       if (notRead > 0) await step({ notRead })
       return {}
     },
+    starts: async (ours, _, step) => {
+      const { store, keys } = this.options
+      let notRead = 0
+      let listKey: { of: string; key: Uint8Array | null } | null = null
+      for (let after: { list: string; line: number } | null = null; ; ) {
+        const page = await store.inArea(ours.areaId, (tx) => pageStartLineTexts(tx, after, PAGE), 'person_requests.start_lines')
+        const found = page.filter(({ list, line, key, input, says }) => {
+          if (says !== null && has(ours, says)) return true
+          if (!input || !key) return false
+          try {
+            if (listKey?.of !== list) {
+              // one that cannot be opened is not tried again for each of its lines
+              listKey = { of: list, key: null }
+              listKey.key = openListKey(keys, ours.areaId, list, key)
+            }
+            if (listKey.key !== null) return has(ours, openLine(listKey.key, ours.areaId, list, line, input))
+          } catch (err) {
+            if (!(err instanceof CannotDecrypt || err instanceof SecretUnreadable)) throw err
+          }
+          notRead++
+          return false
+        })
+        await this.put(ours, 'starts', found.map(({ list, line, name, package: of, workflow, input, madeAt }) =>
+          ({ id: `line:${list}:${line}`, about: { in: 'line' as const, list, name, line, package: of, workflow, waits: input !== null, at: madeAt.toISOString() } })))
+        if (page.length < PAGE) break
+        after = page.at(-1)!
+      }
+      if (notRead > 0) await step({ notRead })
+      return {}
+    },
   }
 
   /** The memories whose subject one of the texts is. The number of an account that the area hides is found by its digest, and by nothing else. */
@@ -408,6 +439,12 @@ export class RequestWork {
           if (await deleteEventMessage(tx, id)) await addAreaEvent(tx, clock, { type: 'event_address.message_deleted', v: 1, actor, details: { address: about.address, message: id, reason } })
           return GONE
         }, 'person_requests.message_delete')
+      case 'line':
+        // one that has begun meanwhile is a case, and the last look finds it
+        return store.inArea(areaId, async (tx) => {
+          if (await emptyStartLine(tx, about)) await addAreaEvent(tx, clock, { type: 'start_list.line_deleted', v: 1, actor, details: { list: about.list, line: about.line, reason } })
+          return GONE
+        }, 'person_requests.line_delete')
     }
   }
 }

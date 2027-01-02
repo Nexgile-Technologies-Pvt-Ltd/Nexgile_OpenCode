@@ -43,7 +43,7 @@ export function ConflictView({ file, choice, onChange, disabled = false }: { fil
     <section aria-labelledby={`${id}-path`} className="flex flex-col gap-2 rounded-md border border-border p-3" data-conflict-file={file.path}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 id={`${id}-path`} className="break-all font-mono text-label-sm font-medium">{file.path}</h4>
-        <div role="group" aria-label={t('specs.repo.conflict.wholeFile', { path: file.path })} className="flex flex-wrap gap-1">
+        <div role="group" aria-label={t('specs.repo.conflict.wholeFile', { path: file.path })} className="flex flex-wrap gap-x-1 gap-y-2">
           <button type="button" className={button(whole === 'mine')} aria-pressed={whole === 'mine'} disabled={disabled} onClick={() => onChange({ kind: 'take', side: 'mine' })} data-conflict-take="mine">
             {t('specs.repo.conflict.keepOurs')}
           </button>

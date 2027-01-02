@@ -19,11 +19,17 @@ beforeEach(() => {
 })
 afterEach(() => its.remove())
 
+/** Below those that the system gives to whoever asks for any: nothing else on this machine takes it between this look and the start of the program. */
 const free = (): number => {
-  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
-  const { port } = server
-  void server.stop(true)
-  return port!
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000)
+    try {
+      void Bun.serve({ port, hostname: '127.0.0.1', fetch: () => new Response() }).stop(true)
+      return port
+    } catch {
+      // somebody has it
+    }
+  }
 }
 /** Everything that lies in its folder, also below. */
 const written = (): string => readdirSync(its.folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => readFileSync(join(one.parentPath, one.name), 'latin1')).join('\n')

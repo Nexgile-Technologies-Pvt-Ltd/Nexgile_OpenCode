@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1377 actions, of which 563 only read and 814 change something, and 123 starts.
+43 systems with 1382 actions, of which 568 only read and 814 change something, and 123 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -27,15 +27,15 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 9 | A made-up service |
-| [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
+| [Freshdesk](customer-systems.md#freshdesk) | 15 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
 | [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
-| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 10 | A made-up service |
+| [HubSpot](customer-systems.md#hubspot) | 45 | 62 | 10 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
-| [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
+| [Intercom](customer-systems.md#intercom) | 18 | 21 | 4 | A made-up service |
 | [Jira](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
@@ -55,7 +55,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
 | [X](social-systems.md#x) | 8 | 5 | 1 | A made-up service |
 | [YouTube](social-systems.md#youtube) | 8 | 9 | 1 | A made-up service |
-| [Zendesk](customer-systems.md#zendesk) | 9 | 7 | 2 | A made-up service |
+| [Zendesk](customer-systems.md#zendesk) | 10 | 7 | 2 | A made-up service |
 <!-- /systems -->
 
 ## Set one up
@@ -491,15 +491,18 @@ What everybody can see, what goes to many people and what is gone for good waits
 asks_first: [{ because: public }]                                            # every time
 asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # only for more than one receiver
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
+asks_first: [{ because: strangers, when: { see_each_other: [to, cc] } }]      # everybody in these fields reads the addresses of the others
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten), and `strangers` for what people get together who may not know each other. `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+
+`strangers` stands beside `see_each_other` alone, which names the fields with email addresses that everybody reads who gets it. It asks only about an action of an agent, and only when [the people in them do not know each other](who-gets-it.md#people-who-do-not-know-each-other). Hidden copies do not belong there.
 
 The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees. For `for_good`, nobody can let it go: the settings refuse it, the page does not offer it, and also where a package lets people decide alone about [something of their own](approvals.md), somebody else says yes.
 
 **What an area has to name.** `when_named: true` marks an action that is more private than the rest of its system, such as the notes of a meeting. "Everything" does not open it: the settings of the area name it in `actions`, or somebody ticks it on the page of the connection, which says so beside it. The right for it is asked for only then.
 
-An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
+An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested. Only `strangers` may be added to a version that is there: an agent hears it before anybody is asked.
 
 #### Whether somebody has answered already
 
@@ -580,7 +583,7 @@ Some systems take no bytes and fetch a file by themselves, such as Instagram. An
 
 **A picture that everybody sees** needs words for people who cannot see it. `told_of: { pictures: pictureTexts }` says which field has them. When a package gives the picture and not the words, `check` says so as a warning.
 
-**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, `{ plain: body }` gives the text that a person sees where the system writes HTML, `{ said: body, subject: subject }` what the sender of a mail has written now, `{ older: … }` [the old mails below it](old-mails.md) and `{ passes_on: … }` whether it passes another one on, with the same two places (and with `page: true` where the system writes HTML), `{ as_text: status }` makes `"3"` of the number 3 that is the name of something, `{ linked: Contact.Name }` takes a value of another record that comes along (when the system writes `null` for the whole record, this is `null` too, and not missing), and `{ each: attendees, fields: { mail: email } }` a list of objects. A system that writes `0` for nobody says so with `nothing`: `{ text: "{assignee_id}", nothing: "0" }` gives `null`. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, `{ plain: body }` gives the text that a person sees where the system writes HTML (with struck words as `~~90~~`, the rows of a table as lines, and nothing of what is hidden), `{ plain: body, pictures: ["/inline/attachment?"] }` also says where somebody has put a picture, when its address has this part (`[image: screen.png]`), `{ written: body, pictures: ["/attachments/"] }` does the same for a text that is no HTML and has its pictures as `![](https://…)`, `{ said: body, subject: subject }` what the sender of a mail has written now, `{ older: … }` [the old mails below it](old-mails.md) and `{ passes_on: … }` whether it passes another one on, with the same two places (and with `page: true` where the system writes HTML), `{ as_text: status }` makes `"3"` of the number 3 that is the name of something, `{ linked: Contact.Name }` takes a value of another record that comes along (when the system writes `null` for the whole record, this is `null` too, and not missing), and `{ each: attendees, fields: { mail: email } }` a list of objects. A system that writes `0` for nobody says so with `nothing`: `{ text: "{assignee_id}", nothing: "0" }` gives `null`. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
 
 **What says something about a person.** `personal` names the fields of the output that hold it, and what they hold: `personal: { name: name, mail: email, "manager.name": name, birthDate: birth_date }`. The kinds are those of the [content checks](content-checks.md#what-a-system-says-about-its-own-answer). A list is as its entries, and a list of texts as each of them. Write it for every action and every start of a system for people. Without it, the checks look at the value alone, and a name that is a word too goes through. A field that nobody needs and that says something about a person belongs into no output at all.
 

@@ -26,12 +26,16 @@ export async function typedIsLost(page: Page): Promise<string[]> {
       throw error
     })
     if (!isEditable) continue
+    let isWritten = false
     try {
       await field.fill((await field.getAttribute('type', LIMIT)) === 'number' ? '7' : 'Words of mine', LIMIT)
+      isWritten = true
       // a field may write them in its own way, such as the key of a project
       await field.evaluate((one: HTMLInputElement, at) => Object.assign(one.dataset, { typed: one.value, typedAt: at }), at, LIMIT)
     } catch (error) {
       if (await fields.count() > at) throw error
+      // gone between the two looks, without a word in it: as above
+      if (!isWritten) continue
       return [`field ${at + 1} went away while somebody wrote in it`]
     }
     typed.push(at)

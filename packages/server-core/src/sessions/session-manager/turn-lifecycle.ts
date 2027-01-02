@@ -20,6 +20,7 @@ import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
 import { endTurnInEditor } from './editor'
 import { endBudgetWait } from './budget-end'
+import { goOnWithOwnTurn } from './own-turns'
 import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
@@ -609,6 +610,9 @@ export async function onProcessingStopped(
     // Not handed to a replay: the queue emptied meanwhile, or a step above threw.
     releaseReplay?.()
   }
+
+  // One that the program began while this turn ended (own-turns.ts)
+  if (managed.agent?.hasOwnTurn?.() && managed.messageQueue.length === 0) goOnWithOwnTurn.call(this, managed)
 
   // 7. The agent switched mode with switch_mode (MSH-02): continue the task in the new mode,
   // whose tools reach the model only with a new message. A stopped or failed turn does not.

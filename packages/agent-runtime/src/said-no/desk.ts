@@ -5,9 +5,9 @@
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
-import { addSaidNo, type AreaActor, type AreaTx, countSaidNo, endSaidNo, getPersonRequest, getSaidNo, holdArea, listSaidNo, type SaidNoRow, type SaidNoTo, saidNoOf, type Store } from '../store/index.ts'
+import { addSaidNo, type AreaActor, type AreaTx, countSaidNo, endSaidNo, getPersonRequest, getSaidNo, holdArea, listMarksOf, listSaidNo, type SaidNoRow, type SaidNoTo, saidNoOf, type Store } from '../store/index.ts'
 import { formsOf, formsTyped, type NotAMark, type WrittenMark } from './marks.ts'
-import { keptPrints, printsOf, sealMark } from './prints.ts'
+import { keptPrints, openMark, printsOf, sealMark } from './prints.ts'
 
 /**
  * `not_there`: there is no such no. `over`: it was taken back already. `no_request`: there is no such request in this area. `no_marks`: nothing says who it is.
@@ -60,7 +60,22 @@ export class SaidNoDesk {
   }
 
   /** `isNew` false: the same holds for them already. So a program can tell all it knows every night. */
-  async add(areaId: string, { what, marks, request }: NewSaidNo, actor: AreaActor & { id: string }): Promise<{ number: number; isNew: boolean }> {
+  add(areaId: string, said: NewSaidNo, actor: AreaActor & { id: string }): Promise<{ number: number; isNew: boolean }> {
+    return this.note(areaId, said, actor, null)
+  }
+
+  /** After a restore: a no that the copy does not know holds again. `by`: who noted it. `again`: the event that said it first. */
+  addAgain(areaId: string, said: NewSaidNo, { by, again }: { by: AreaActor & { id: string }; again: string }): Promise<{ number: number; isNew: boolean }> {
+    return this.note(areaId, said, by, again)
+  }
+
+  /** By what they are known, as it was written. Null: it was taken back. For `ChangesSince`, which keeps it beside the database for a restore. */
+  async marksOf(tx: AreaTx, number: number): Promise<WrittenMark[] | null> {
+    const marks = await listMarksOf(tx, number)
+    return marks.length === 0 ? null : marks.map((mark) => openMark(this.sealer, tx.area, number, mark))
+  }
+
+  private async note(areaId: string, { what, marks, request }: NewSaidNo, actor: AreaActor & { id: string }, again: string | null): Promise<{ number: number; isNew: boolean }> {
     const { store, clock } = this.options
     if (marks.length === 0) throw new SaidNoRefused('no_marks', 'Name an address, a telephone number or the number by which this person is known.')
     const read = marks.map((mark, place) => {
@@ -70,12 +85,16 @@ export class SaidNoDesk {
     })
     return store.inArea(areaId, async (tx) => {
       await holdArea(tx)
-      if (request !== null && !(await getPersonRequest(tx, request))) throw new SaidNoRefused('no_request', 'There is no such request in this area.')
+      if (request !== null && !(await getPersonRequest(tx, request))) {
+        // the copy does not know the request either
+        if (again !== null) request = null
+        else throw new SaidNoRefused('no_request', 'There is no such request in this area.')
+      }
       const before = await this.same(tx, what, request, read.map(({ all }) => all))
       if (before !== null) return { number: before, isNew: false }
       const notedBy = actor.kind === 'access_key' ? `key:${actor.id}` : actor.id
       const number = await addSaidNo(tx, { what, request, notedBy, at: clock.now(), marks: (of) => read.map(({ kind, is, prints }, index) => ({ kind, prints, written: sealMark(this.sealer, areaId, of, index + 1, is) })) })
-      await addAreaEvent(tx, clock, { type: 'no.said', v: 1, actor, details: { no: number, what, request, marks: [...new Set(read.map(({ kind }) => kind))] } })
+      await addAreaEvent(tx, clock, { type: 'no.said', v: 1, actor: again === null ? actor : { kind: 'system' }, details: { no: number, what, request, marks: [...new Set(read.map(({ kind }) => kind))], ...(again !== null && { again }) } })
       return { number, isNew: true }
     }, 'said_no.add')
   }

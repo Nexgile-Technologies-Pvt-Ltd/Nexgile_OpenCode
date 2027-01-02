@@ -685,7 +685,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return kinds.length === 0 ? value : ((await check({ ...of, place: 'to_system', value, hides: kinds }, signal)).value as unknown as T)
   }
 
-  async function daysInSigns<T extends { text: string; inputs: Json[] }>({ value, ...of }: ContentOf & { value: T }): Promise<T> {
+  async function daysInSigns<T extends { text: string; inputs: Json[] }>({ value, before = [], ...of }: ContentOf & { value: T; before?: readonly string[] }): Promise<T> {
     if (!movesDays(await policyOf(of.areaId, of))) return value
     const { text, inputs } = value
     let holds = holdsDays(text)
@@ -699,7 +699,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const inTool = (one: string): string => daysAsSigns(one, days, { isForTool: true })
     const withSigns: Json[] = []
     for (const input of inputs) withSigns.push(await inTurns(mapTexts(input, '', inTool), turns))
-    return { ...value, text: daysAsSigns(text, days, { isForTool: false }), inputs: withSigns }
+    return { ...value, text: daysAsSigns(text, days, { isForTool: false, before }), inputs: withSigns }
   }
 
   async function looksAtAnswers(of: ContentOf): Promise<boolean> {
@@ -709,10 +709,15 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false)
   }
 
+  async function tellsDay(of: ContentOf): Promise<boolean> {
+    const { places } = await policyOf(of.areaId, of)
+    return places.to_model.date !== 'ask' && places.to_model.date !== 'refuse'
+  }
+
   async function sourcesRule(of: ContentOf): Promise<SentencesRule | null> {
     if (!holdsSentences(of.areaId)) return null
-    const { sources, whatWasDone } = await policyOf(of.areaId, of)
-    return ruleOfAnswers(sources, whatWasDone)
+    const { sources, whatWasDone, everyQuestion } = await policyOf(of.areaId, of)
+    return ruleOfAnswers(sources, whatWasDone, everyQuestion)
   }
 
   async function fitRules(of: ContentOf): Promise<FitRules | null> {
@@ -739,7 +744,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return known.flatMap(({ sign, ...hidden }) => (texts.some((text) => standsIn(text, hidden)) ? [sign] : []))
   }
 
-  return { check, reveal, keepOpened, knownIn, withoutNotKept, daysInSigns, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
+  return { check, reveal, keepOpened, knownIn, withoutNotKept, daysInSigns, looksAtAnswers, tellsDay, sourcesRule, fitRules, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

@@ -1994,6 +1994,21 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Agents are asked about "order" and "customer", and may not join them by this link: "customer" of "order" does not say "join".
 - **Repair:** Add "join" to "agents_may" of "customer" in ontology/objects/order.yaml, or write agents_may: never there when nobody may ask about both at once.
 
+### INSIDE_TWICE
+
+**A warning.** Two links of one object both say with "inside" that its rows lie in each other. Nobody can tell which of the two a question means, so "Garden with everything below it" is refused, and so is the main group of a row.
+
+`ontology/links/customer-pays-for.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ many: from
+-inside: true
+ state: approved
+```
+
+- **The check says:** The rows of "customer" already lie in each other by the link "customer-belongs-to", and this one says it too. A question that asks for a group with everything below it does not know which of them is meant.
+- **Repair:** Leave "inside: true" in the one by which people add up, and take it out of the other. Both stay links.
+
 ### TEST_ROWS
 
 A test makes up rows that do not fit the business object that they are for, or it waits for rows from an agent who cannot ask about any table. The test would ask other tables than those that agents ask, or it could never pass. What it says about the agent would be worth nothing.
@@ -2692,7 +2707,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `made_twice` | A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more. | `formula: sum(net_amount) / 100` | "Net amount" comes in full, in EUR: the map knows in what its source keeps it. Take "/ 100" out. At "formula" in ontology/numbers/turnover.yaml: take "/ 100" out. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Write average(pieces), take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: write average(pieces), take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, is_right_number, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, write_as, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, share_out, in_parts, date_add, working_days_between, month_start, month_end, format_date, parse_date, is_right_number, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, write_as, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -3339,6 +3354,38 @@ Two actions say that they are added up with each other, and they never can be. T
 - **The check says:** "book-refund" is for somebody of the company ("employee"), and a person with role:finance-lead says yes to it. When these two are one person, they say yes to what they get themselves.
 - **Repair:** Write beside "by" in line 24 of ontology/actions/book-refund.yaml who must not decide: never_by: ["${input.employee}"]. It has to be the email address of the person, or a list of them. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.
 
+### APPROVAL_ANY_ACCOUNT
+
+**A warning.** Money goes to a bank account that stands in the input, and nobody is asked when it is another one than before. A letter that looks like one of the supplier says "we have a new bank". The next invoice is small, so nobody is asked, and the money is gone before the supplier sends a reminder.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d } }
+ state: approved
+```
+
+- **The check says:** "book-refund" goes to the bank account in "iban", and whoever writes the input writes the account. Nobody is asked when it is another one than before, as long as "when" is not true.
+- **Repair:** Write beside "when" in line 25 of ontology/actions/book-refund.yaml what has to stay as it was: as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d }. "for" names the field that says whose account it is. Then a person is asked about each other account, however small the amount is. When it may go to any account, write as_before: { to: anywhere, reason: "..." }.
+
+### PLACES_DO_NOT_MEET
+
+Two actions say that they know the places of each other, and they never can. They have the same name there, and one says the supplier and the other also the invoice. Each then knows only what it did itself, and nobody notices.
+
+`ontology/actions/give-voucher.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}", "${input.invoiceId}"], within: 366d, name: accounts } }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d, name: accounts } }
+ state: approved
+```
+
+- **The check says:** "give-voucher" and "book-refund" know the places of each other as "accounts", and one has 2 values in "for", the other 1 value in "for". So what one of them did is never known to the other.
+- **Repair:** Write the same values into "for" of both, in the same order, such as the number of the supplier alone.
+
 ### BRANCH_BY_A_WORD
 
 **A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.
@@ -3402,6 +3449,30 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## The language in which an agent writes
+
+Everybody is answered in the language in which they write, and a program looks at it. A company that writes in certain languages says so in
+[`languages`](their-language.md#a-company-that-writes-in-certain-languages), and not in the instructions.
+
+<!-- codes: languages -->
+
+### LANGUAGE_IN_INSTRUCTIONS
+
+**A warning.** The instructions of an agent that writes to people name the language of its answers, and its file has no `languages`. A model forgets such a sentence when somebody writes in another language. With `languages`, a program looks at each answer and each letter before it goes out.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ with read:search-help, an order with read:get-order, a parcel with read:get-parcel, and what sending costs with
+-rule:sending-costs. Always answer in polite German.
++rule:sending-costs. Answer in the language in which the visitor writes.
+```
+
+- **The check says:** The instructions of the agent "help" say that it writes in German, and no program looks whether it does.
+- **Repair:** Write "languages: { only: [de] }" into the file of the agent, and take the sentence out in line 5 of agents/help.yaml. Whoever writes in another language gets German then.
 
 <!-- end -->
 
@@ -3626,7 +3697,7 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 ### GOES_ALONG
 
-**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
+**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, the notes of a speaker, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
 
 `templates/claim.docx`, where `-` is wrong and `+` is right:
 

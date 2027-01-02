@@ -19,6 +19,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { FeatureRuleList, OVERLAP_LIMITS, ProjectDocumentSummary, RULE_CHANGE_VERDICTS as CLIENT_VERDICTS, Spec, SpecOverlap, SpecOverlapList, SpecRuleChange } from '@nexgile/platform-client'
 import { RULE_CHANGE_VERDICTS } from '@nexgile/spec-model/spec-overlaps'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -463,6 +464,35 @@ describe('a spec that is not open', () => {
     expect((await overlaps(P.ann, ann)).total).toBe(1)
     await w.t.admin`update spec_projects set archived_at = now() where id = ${two}`
     expect((await overlaps(P.ann, ann)).total).toBe(0)
+  })
+
+  test('#2546: of a project whose system was switched off is left out, and nobody hears of it there, until it is opened again', async () => {
+    const [one, two] = [await aProject(), await aProject([...firstTeam()])]
+    const git = await aRepository(`ovl/switched-off-${n}`)
+    await connect(one, git)
+    await connect(two, git)
+    const ben = await aSpec(P.ben, two, 'Refund mail', { files: ['`src/refunds.ts`'] })
+    const was = await aSpec(P.ann, one, 'Refund list', { files: ['`src/refunds.ts`'] })
+    await look()
+    const pair = await only(P.ann, was)
+    const heard = await told(P.ben, ben)
+    const activity = async () => (await w.t.admin`select count(*)::int as n from spec_activity where project_id = ${two}`)[0]
+    const before = await activity()
+    const open = await switchOff(w.t.admin, A, two)
+    try {
+      const ann = await aSpec(P.ann, one, 'Refund job', { files: ['`src/refunds.ts`'] })
+      await look()
+      // the two in the project that goes on, and no word of the one that rests
+      expect((await overlaps(P.ann, ann)).items.map((o) => o.other?.id)).toEqual([was.id])
+      expect([await told(P.ben, ben), await activity()]).toEqual([heard, before])
+      expect((await overlaps(P.ben, ben)).total).toBe(0)
+      // nor does an agreement of somebody who may see both reach it
+      expect((await agreeCall(P.olga, was, pair.id, { how: 'Ben gives way', key: pair.key })).status).toBe(404)
+      expect(await activity()).toEqual(before)
+    } finally {
+      await open()
+    }
+    expect((await overlaps(P.ben, ben)).total).toBe(1)
   })
 })
 

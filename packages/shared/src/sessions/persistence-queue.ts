@@ -311,6 +311,11 @@ class SessionPersistenceQueue {
     await Promise.all([...sessionIds].map(id => this.flush(id)))
   }
 
+  /** Whether a write of the session is under way: its `session.jsonl.tmp` is the next copy of the chat then, and nothing that a crash left. */
+  isWriting(sessionId: string): boolean {
+    return this.writing.has(sessionId)
+  }
+
   /**
    * Check if a session has a pending write.
    */

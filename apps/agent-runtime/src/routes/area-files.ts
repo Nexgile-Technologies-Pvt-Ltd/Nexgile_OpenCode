@@ -4,6 +4,7 @@
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
 import { LARGE_KINDS, MEMORY_OF_READING } from '@nexgile/agent-runtime/documents'
+import { opensFiles } from '@nexgile/agent-runtime/secrets'
 import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
@@ -52,6 +53,12 @@ const Filter = z.object(FILTER)
 const filterOf = ({ ids, olderThanDays, search, kind, origin, only, sha256, mark }: z.output<typeof Filter>, now: Date): AreaFilesFilter => ({
   ...(ids && { ids }), ...(search !== undefined && { search }), ...(kind && { kind }), ...(origin && { origin }), ...(only && { only }), ...(sha256 && { digest: sha256 }), ...(mark && { mark }), ...(olderThanDays !== undefined && { before: new Date(now.getTime() - olderThanDays * DAY_MS) }),
 })
+
+/** How many are written down, and never which. */
+function passwordsIn({ areaSettings }: Runtime, area: string): { written: number; ask: { role: string; hours: number } | null } {
+  const { ask, hours } = areaSettings.of(area, 'filePasswords')
+  return { written: Object.values(areaSettings.of(area, 'secrets')).filter(opensFiles).length, ask: ask === undefined ? null : { role: ask, hours } }
+}
 
 const Kept = z.object({
   /**
@@ -249,6 +256,11 @@ export const areaFileRoutes = [
        * `inside`: so many bytes more than the archive itself all files in it may have together.
        */
       reading: z.array(z.object({ kind: z.enum(LARGE_KINDS), memory: z.int(), pages: z.int().nullable(), inside: z.int().nullable() })),
+      /**
+       * Files that open only with a password (docs/agents/locked-files.md). `written`: so many passwords are written down here, and each such file is tried with them. `ask`: whom a run asks when
+       * none fits, and for how many hours it waits. Null: nobody is asked.
+       */
+      passwords: z.object({ written: z.int(), ask: z.object({ role: z.string(), hours: z.int() }).nullable() }),
       /** From where the area takes links to files that stay in their system (`linkPlaces`, `files.link`). */
       links: z.object({
         places: z.array(z.object({ /** Its name, for programs. */ place: z.string(), title: z.string(), connection: z.string(), /** The folder. Null: all of what the connection leads to. */ below: z.string().nullable(), looksItself: z.boolean() })),
@@ -272,7 +284,7 @@ export const areaFileRoutes = [
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
         time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area),
         reading: LARGE_KINDS.map((kind) => ({ kind, memory: MEMORY_OF_READING[kind], pages: kind === 'scan' ? runtime.files.mostPages(area) : null, inside: kind === 'zip' ? ARCHIVE_LIMITS.allBytes : null })),
-        links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
+        passwords: passwordsIn(runtime, area), links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
       }
     },
   }),

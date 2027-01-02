@@ -13,8 +13,22 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 | The shape of the answer | `output` |
 | The input | A message of its own, marked as data. Its lists, and those that tools answer, can stand there in [a short form](short-lists.md) |
 | [The files that the input names](#a-file-in-the-input) | Their text, below the input and marked as data |
+| [What day it is](#what-day-it-is) | Behind the input: the day and the time in the time zone of the workflow, and when what the work is about came in |
 
 Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order, and neither is what stands on a picture. The words with which a system refuses a call, the reason of a person who said no, the text of a window that a web page opens, and the names in a note about an answer are such texts too. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+
+### What day it is
+
+A model does not know what day it is, and a letter says "tomorrow". So behind the input it reads for example:
+
+> [It is Monday, 4 January 2027 at 10:00, Europe/Berlin. What this work is about came in on Friday, 1 January 2027 at 16:40. A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is 2027-01-04T15:00:00+01:00.]
+
+- **When it came in** stands there when the source of the [start](starts.md) says it: when the mail was sent, when the ticket was opened. A letter that came on Friday evening and is read on Monday has both days. A run that somebody [repeats](repeat.md) keeps the time of the first one.
+- **When days have gone by.** Where nobody knows when it came in, and the run began on another day than this step, the agent reads when the work began. An agent that has waited in the middle of its step, such as for a yes, reads behind the answer: "Time has gone by since the last message. It is Tuesday, 5 January 2027 at 08:12, Europe/Berlin now."
+- **In a conversation** each message of the person has its time, as before.
+- **In a [test](tests.md#time)** it is the time of the test. `at` says which one.
+- **Where the rules of an area hide days** from its models ([content-rules.md](content-rules.md)), this one is hidden or moved like every other one. Where a day on its way to a model waits for a person or stops, the agent is not told what day it is, because nothing would go on.
+- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday) and [holds each time against the clock](approvals.md#at-three-by-another-clock).
 
 ### A file in the input
 
@@ -31,7 +45,7 @@ input:
 - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${steps.ask-letter.output.letter}" } }
 ```
 
-- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with the part **Files** ([how to turn it on](new-parts.md#turn-a-part-on-and-off)), also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. A file with a password and every other kind have no text here. The model is told why, and that it must not guess.
+- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with the part **Files** ([how to turn it on](new-parts.md#turn-a-part-on-and-off)), also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. Every other kind has no text here, and neither has [a file with a password that nobody has typed in](locked-files.md). The model is told why, and that it must not guess.
 - **How much:** 40,000 characters of a file, and 100,000 of all files of one step. What is longer ends with a note that says how much is missing. A list of files works too, with at most 10 of them. The text counts against the [budget](#limits) of the agent as everything else that it reads.
 - **Which files:** only those of the same case: the ones with which its run began, and those that a person gave with an answer. For any other number the model reads that there is no such file. A helper reads a file when the agent hands the number over.
 - **What is in it is checked** as everything from outside ([content checks](content-checks.md)). When it seems to give orders to a model, the next action of the run waits for a person. A value that the area hides has a sign in its place, and what the area refuses ends the step with `content_refused`.

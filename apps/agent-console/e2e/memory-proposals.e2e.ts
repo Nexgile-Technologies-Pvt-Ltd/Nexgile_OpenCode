@@ -5,6 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { seen } from './support/opens-in.ts'
+import { askedOnceMore } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
@@ -113,6 +114,7 @@ test('one that speaks against an entry takes its place, stands beside it, or goe
   expect(await entries()).toEqual([`1.2 ${first}`, '2.1 Is there until noon.', '3.1 Has one cat.', `4.1 ${second}`])
 
   // somebody corrects the entry while the page still shows the old one
+  await askedOnceMore(page)
   const others = await browser.newContext()
   try {
     const eve = await open(bench, others, { path: `memory/${memory}`, name: 'Eve' })
@@ -249,7 +251,7 @@ test('strange names and texts break nothing on a phone, times stand in the zone 
   expect(cut).toEqual([])
 })
 
-test('with a thousand that wait the page is there within a second, and people look for one agent', async ({ context, bench }) => {
+test('with a thousand that wait the page is there within a second, and people look for one agent', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   for (let n = 0; n < 50; n++) await found(bench, Array.from({ length: 20 }, (_, at) => fact(`Fact ${n}.${at}`)), { area: 'hayloft', texts: [], agent: n === 0 ? 'trip-booker' : 'letter-reader', name: n === 0 ? 'travel' : 'refund' })
   const page = await open(bench, context, { area: 'hayloft' })

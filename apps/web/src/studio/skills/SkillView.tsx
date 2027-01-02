@@ -171,7 +171,7 @@ function Versions({ now: { skill, shown, versions }, pathOf }: Pick<SkillViewPro
         {versions.map((one) => {
           const { version, note, source, writtenBy, writtenAt, reason } = one
           return (
-            <li key={version} className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2.5" data-skill-at={version}>
+            <li key={version} className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-2.5" data-skill-at={version}>
               <div className="flex min-w-0 flex-1 basis-60 flex-col items-start gap-1">
                 <VersionBadge of={one} newest={skill.version} />
                 <p className="text-label-sm text-secondary wrap-anywhere">

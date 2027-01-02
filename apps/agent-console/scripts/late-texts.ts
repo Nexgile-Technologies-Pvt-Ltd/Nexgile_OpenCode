@@ -1,11 +1,12 @@
 /**
- * Cuts each file of a language while the Console is built or served: with `?start&late` behind its name what a start needs, with a list of the files of all others of this language,
+ * Cuts each file of a language while the Console is built or served: with `?start&late` behind its name what a start needs, with the way to the files of all others of this language,
  * and with `?budgets&late` what a page brings along that shows texts with this beginning (`src/i18n/late.ts`).
  */
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { basename } from 'node:path'
-import type { Plugin, Rollup } from 'vite'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
+import { FETCHED_FIRST } from '@nexgile/ui/late-files'
+import type { Plugin } from 'vite'
 import { LATE, type LateTexts, lateOf } from '../src/i18n/late.ts'
 
 export const LATE_FILE = /[\\/]i18n[\\/]locales[\\/]\w+\.json\?([\w.]+)&late$/
@@ -32,16 +33,8 @@ export function partOf(texts: Texts, late: LateTexts | null): Texts {
 /** A new text gives the files of its language a new name, and so does another way of cutting them: a browser keeps a file for a year, and would miss in the old one what came into it. */
 export const hashOf = (texts: string, late: readonly string[] = LATE): string => createHash('sha256').update(`${late.join()}\n${texts}`).digest('base64url').slice(0, 8)
 
-/**
- * `assets/de.budgets.stop-3kXb9_aQ.js`, the file with the texts of a page; null for any other. Every start loads a list with the names of all of them. A hash of its own in each name cannot be
- * compressed, so all files of a language have the same one.
- */
-export function lateFileName(id: string | null | undefined, hash: (file: string) => string): string | null {
-  const name = LATE_FILE.exec(id ?? '')?.[1]
-  if (name === undefined || name === START) return null
-  const file = id!.replace(/\?.*$/, '')
-  return `assets/${basename(file, '.json')}.${name}-${hash(file)}.js`
-}
+/** `de.budgets.stop-3kXb9_aQ.js`, the file with the texts of a page. All files of a language have the same hash, so that a start can say the name of each and needs no list of hundreds of them. */
+export const lateFileName = (language: string, late: string, hash: string): string => `${language}.${late}-${hash}.js`
 
 export function lateTexts(): Plugin {
   const last = new Map<string, { text: string; texts: Texts }>()
@@ -53,14 +46,20 @@ export function lateTexts(): Plugin {
     last.set(file, { text, texts })
     return texts
   }
+  let languages: readonly string[] | null = null
   return {
     name: 'console-late-texts',
     enforce: 'pre',
-    outputOptions(options) {
-      const others = options.chunkFileNames ?? 'assets/[name]-[hash].js'
-      const hashes = new Map<string, string>()
-      const hash = (file: string): string => hashes.get(file) ?? hashes.set(file, hashOf(readFileSync(file, 'utf8'))).get(file)!
-      return { ...options, chunkFileNames: (chunk: Rollup.PreRenderedChunk) => lateFileName(chunk.facadeModuleId, hash) ?? (typeof others === 'function' ? others(chunk) : others) }
+    configResolved({ command, root }) {
+      const folder = resolve(root, 'i18n/locales')
+      languages = command === 'build' ? readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => resolve(folder, name)) : null
+    },
+    // nothing in the program names these files, so the build hears of them here
+    buildStart() {
+      for (const file of languages ?? []) {
+        const [language, hash] = [basename(file, '.json'), hashOf(readFileSync(file, 'utf8'))]
+        for (const late of LATE) this.emitFile({ type: 'chunk', id: `${file}?${late}&late`, fileName: `assets/${lateFileName(language, late, hash)}`, preserveSignature: 'strict' })
+      }
     },
     load(id) {
       const found = LATE_FILE.exec(id)
@@ -71,8 +70,17 @@ export function lateTexts(): Plugin {
       const late = LATE.find((one) => one === name) ?? null
       if (late === null && name !== START) throw new Error(`No text of a page begins with "${name}." (src/i18n/late.ts).`)
       const code = `export default ${JSON.stringify(partOf(textsOf(file), late))}`
-      const files = LATE.map((one) => `${JSON.stringify(one)}: () => import(${JSON.stringify(`./${basename(file)}?${one}&late`)})`)
-      return late === null ? `${code}\nexport const late = { ${files.join(', ')} }` : code
+      if (late !== null) return code
+      if (languages === null) return `${code}\nconst files = { ${LATE.map((one) => `${JSON.stringify(one)}: () => import(${JSON.stringify(`./${basename(file)}?${one}&late`)})`).join(', ')} }\nexport const late = (name) => files[name]()`
+      const its = lateFileName(basename(file, '.json'), '\0', hashOf(readFileSync(file, 'utf8'))).split('\0').map((part) => JSON.stringify(part))
+      // fetched first and then run, as every other part that comes later: Vite does that by itself only for a name that it can read
+      return `import { byReading, fetchedFirst } from ${JSON.stringify(FETCHED_FIRST)}
+${code}
+const load = fetchedFirst(byReading, './', import.meta.url)
+export const late = (name) => {
+  const file = './' + ${its[0]} + name + ${its[1]}
+  return load(() => import(/* @vite-ignore */ file), [file])
+}`
     },
   }
 }

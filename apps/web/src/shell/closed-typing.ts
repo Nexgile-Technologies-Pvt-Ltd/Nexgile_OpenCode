@@ -8,6 +8,8 @@
  *   another window, and closes then (`left`). A form that still stands a moment later (`LEFT_MS`) was only left.
  * - A press that the server refused counts for nothing (`refused`): "Somebody was faster" is said, and the form is gone for the same reason.
  * - A form can go before the answer to its press is there, when the page hears first what the colleague did. Its words wait for the answer (`unanswered`).
+ *   So it is when its person went on to another page. A field that keeps its words for the next visit (`data-keeps-itself="page"`, a comment) has them
+ *   still, unless the answer is that what they were about is gone or not theirs (`NO_NEXT_VISIT`).
  * - A form that kept what its person had typed shows it when it opens again. That is theirs as well, though they typed nothing this time (`claim`).
  * - What is typed after the press, until its answer closes the form, was not sent with it. The card then says that the words from before are stored
  *   (`saved`), and a second press of a button that waits for the first one is none.
@@ -29,7 +31,8 @@ let sent = new Map<Field, string>()
 let isStored = false
 let sentAt = 0
 /** What was sent with a press whose answer is still to come, when its form went meanwhile. */
-let unanswered: { asked: Set<Asked>; give(): void } | null = null
+let unanswered: { asked: Set<Asked>; give(status: number): void } | null = null
+const NO_NEXT_VISIT: ReadonlySet<number> = new Set([403, 404, 409, 410])
 
 const OFF = 'button:disabled, [aria-disabled="true"]'
 const FORM = 'form, dialog, [role="dialog"], [role="alertdialog"], section'
@@ -42,7 +45,7 @@ function onSend(from: Element): void {
 
 function onAnswer(status: number, asked: Asked | null): void {
   if (asked && unanswered?.asked.delete(asked)) {
-    if (status >= 400 && status !== 401) unanswered.give()
+    if (status >= 400 && status !== 401) unanswered.give(status)
     unanswered = null
   }
   isStored ||= status < 400
@@ -82,9 +85,12 @@ type Gone = (page: string, fields: KeptField[]) => void
 /** Who shows the words now. */
 let show: Gone | null = null
 
+/** What a form gave back itself, and when: who removes it at once does not get it a second time. */
+let itself: { at: number; texts: readonly string[] } = { at: 0, texts: [] }
 /** A form that was sent and refused after its person had gone on to another page: nothing else shows its words any more. */
 export function giveBack(page: string, fields: KeptField[]): void {
   const worth = fields.filter(({ text }) => text.trim().length >= KEPT_FROM_CHARS && !standsSomewhere(text))
+  itself = { at: performance.now(), texts: worth.map(({ text }) => text) }
   if (worth.length > 0) show?.(page, worth)
 }
 
@@ -166,17 +172,19 @@ export function watchClosed(onGone: Gone, userId = '', where: Document = documen
     const gone = closed.filter((field) => names.has(field) && !wasTold(field) && (last === 'pressed' ? sent.has(field) : last === 'refused' || (!field.readOnly && !field.disabled)) && isForKeeping(field, true) && field.value.trim() !== '' && field.value !== heldBefore(field))
     if (!gone.some((field) => field.value.trim().length >= KEPT_FROM_CHARS)) return
     const savedOf = (field: Field) => (isStored && last === 'typed' && sent.get(field)?.trim() ? { saved: sent.get(field)! } : {})
-    const found = gone.map((field) => ({ page: `${names.get(field)!.path}${queryOf(field)}`, dialog: names.get(field)!.dialog, label: names.get(field)!.label, text: field.value, ...savedOf(field) }))
-    const give = () => {
+    const found = gone.map((field) => ({ page: `${names.get(field)!.path}${queryOf(field)}`, dialog: names.get(field)!.dialog, label: names.get(field)!.label, text: field.value, ...savedOf(field), isKept: field.matches('[data-keeps-itself]') }))
+    const give = (status: number | null) => {
+      const since = performance.now()
+      const isGiven = (text: string) => itself.at >= since && itself.texts.includes(text)
       const timer = setTimeout(() => {
         timers.delete(timer)
-        const fields = found.filter(({ page, text }) => PAGES.test(page) && !standsSomewhere(text))
-        if (fields.length > 0) onGone(fields[0]!.page, fields.map(({ page: _, ...field }) => field))
+        const fields = found.filter(({ page, text, isKept }) => PAGES.test(page) && !(isKept && status !== null && !NO_NEXT_VISIT.has(status)) && !isGiven(text) && !standsSomewhere(text))
+        if (fields.length > 0) onGone(fields[0]!.page, fields.map(({ page: _, isKept: __, ...field }) => field))
       }, SETTLED_MS)
       timers.add(timer)
     }
     if (asked.length > 0) unanswered = { asked: new Set(asked), give }
-    else give()
+    else give(null)
   })
   // Before the page hears of them, as `watchTyping` does
   where.addEventListener('input', onInput, true)

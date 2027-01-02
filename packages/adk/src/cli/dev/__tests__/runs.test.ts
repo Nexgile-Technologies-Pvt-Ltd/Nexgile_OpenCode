@@ -213,6 +213,7 @@ test('a program that people wrote and one of an agent are told in words, with wh
     type: 'sentences.checked', step: 'reply', answer: 1, least: '0.8', below: 'person', person: null, without: null, ...says,
     output: { texts: [{ field: '', text: 'A-17 is paid. You get a voucher.' }], passages: [], sources: [], sentences: are.map((is, at) => ({ field: '', start: [0, 14][at], end: [13, 32][at], is, missing: [], by: [], ...(deeds[at] && { deed: deeds[at] }) })) },
   })
+  const asksOf = (says: object, all: object[]) => { const event = looked(says, ['nothing', 'nothing']); return { ...event, output: { ...event.output, asked: all } } }
   const events = [
     began({}),
     asked('people', 'javascript'),
@@ -239,6 +240,11 @@ test('a program that people wrote and one of an agent are told in words, with wh
     looked({ claims: 2, held: 0, percent: 0, became: 'asks', deeds: null, without: 'unavailable' }, ['unknown', 'unknown']),
     ...['again', 'said', 'taken_out'].map((became) => looked({ claims: 1, held: 0, percent: 0, became, deeds: { said: 1, held: 0 }, action: { id: 'write-letter', requestKey: 'k' } }, ['nothing', 'none'], [undefined, 'did'])),
     looked({ claims: 0, held: 0, percent: 100, became: 'taken_out', deeds: { said: 0, held: 0 }, action: { id: 'write-letter', requestKey: 'k' } }, []),
+    asksOf({ claims: 0, held: 0, percent: 100, became: 'again', asks: { asked: 2, answered: 1 } }, [{ quote: 'And send the invoice.', says: 'send the invoice', is: 'left_out', by: [] }, { quote: 'Is it paid?', says: 'whether it is paid', is: 'answered', by: [0] }]),
+    asksOf({ claims: 2, held: 1, percent: 50, became: 'asks', asks: { asked: 1, answered: 0 }, deeds: { said: 1, held: 1 } }, [{ quote: 'And send the "invoice".', says: '', is: 'left_out', by: [] }]),
+    asksOf({ claims: 0, held: 0, percent: 100, became: 'enough', asks: { asked: 0, answered: 0 } }, []),
+    asksOf({ claims: 0, held: 0, percent: 100, became: 'said', asks: null, without: 'unavailable', action: { id: 'write-letter', requestKey: 'k' } }, []),
+    asksOf({ claims: 0, held: 0, percent: 100, became: 'taken_out', asks: { asked: 1, answered: 1 } }, []),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
   const lines: string[] = []
@@ -276,6 +282,11 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 reply: in the text for write-letter, 0 of 1 that say what was done or will be done are true: the action is done all the same. Nothing that was done shows "You get a voucher."',
     'INV-1 reply: in the text for write-letter, 0 of 1 that say what was done or will be done are true: a person has taken sentences out. Nothing that was done shows "You get a voucher."',
     'INV-1 reply: a person has taken every sentence that nothing shows out of the text for write-letter',
+    'INV-1 reply: it deals with 1 of 2 things that were asked: it has to answer once more. Left out: "send the invoice"',
+    'INV-1 reply: 1 of 2 sentences have a source (50 %), and 1 of 1 that say what was done or will be done are true, and it deals with 0 of 1 thing that was asked: a person is asked. Left out: "And send the \\"invoice\\"."',
+    'INV-1 reply: nothing was asked: that is enough',
+    'INV-1 reply: in the text for write-letter, nobody could look whether everything that was asked is in it: the action is done all the same. The model that compares the meaning was not there (unavailable)',
+    'INV-1 reply: a person has taken every sentence that nothing shows out of the answer',
     'INV-1: done',
   ])
 })
@@ -311,6 +322,20 @@ test('whether what came in was something for the agent is told with the topics, 
     'INV-1 answer: what came in is only in a file that nobody could read here: the agent does not begin',
     'INV-1 answer: what came in says nothing (random, 0.97): the agent does not begin',
     'INV-1: done',
+  ])
+})
+
+test('what came later for the case is told with what it says, and who has read it', async () => {
+  const came = { type: 'case.came_again', number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { amount: '90.00' }, changed: ['amount'] }
+  const lines: string[] = []
+  const stop = new AbortController()
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'refund', parent: null, events: [began({}), { ...came, waits: false }, { ...came, waits: true }, { type: 'case.looked_at', person: 'p1', upTo: 2 }] }]), (line) => lines.push(line), new Map(), () => {})
+  const following = runs.follow(stop.signal)
+  while (!lines.some((line) => line.includes('has read'))) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: refund begins with {}', 'INV-1: something else came for this case: {"amount":"90.00"}', 'INV-1: something else came for this case: {"amount":"90.00"}. The run waits until somebody has read it in the Console', 'INV-1: p1 has read what came',
   ])
 })
 

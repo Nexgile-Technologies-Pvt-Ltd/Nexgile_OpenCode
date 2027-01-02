@@ -13,6 +13,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -81,10 +82,11 @@ const rank = (s: SharedRequirement) => (!s.withdrawn && s.draft.state !== 'same'
 
 export function SharedList({ value, at }: { value: SharedRequirements; at: { orgSlug: string; projectKey: string } }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   if (value.items.length === 0)
     return (
       <ProjectEmpty icon={Share2} data-shared-empty="">
-        <p className="max-w-xl text-label-sm text-muted-foreground">{t(value.mayPublish ? 'specs.shared.empty' : 'specs.shared.emptyRead')}</p>
+        <p className="max-w-xl text-label-sm text-muted-foreground">{who(value.mayPublish ? 'specs.shared.empty' : 'specs.shared.emptyRead')}</p>
       </ProjectEmpty>
     )
   const items = [...value.items].sort((a, b) => rank(a) - rank(b))

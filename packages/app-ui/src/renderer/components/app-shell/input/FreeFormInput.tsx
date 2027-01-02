@@ -2188,6 +2188,11 @@ export function FreeFormInput({
     disabled,
   })
   dictationRef.current = dictation
+  // What the microphone opens stands under the words: in a chat that scrolls as a whole that is below the window, and nobody would see that it asks
+  const dictationRowRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (room.scrolls) dictationRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [dictation.phase, room])
 
   const sendButton = (
     <div className={cn('flex items-center gap-1', compactMode && 'pointer-coarse:gap-0', isCollapsedInCompact && 'pointer-coarse:[&>[data-voice=idle]]:hidden')}>
@@ -2209,7 +2214,9 @@ export function FreeFormInput({
         className={cn(
           // Own the panel query boundary: standalone/playground composers must collapse chips
           // at the input's width too, not depend on an AppShell ancestor being present.
-          '@container/panel flex flex-col min-h-0 overflow-hidden transition-colors',
+          '@container/panel flex flex-col min-h-0 transition-colors',
+          // Clipped and not hidden where the chat scrolls as a whole: what is sticky in the box keeps to the window then
+          onlyTextIsLimited ? 'overflow-clip' : 'overflow-hidden',
           detachedToolbar && 'px-0.5 pt-0.5',
           // Container styling - only when not wrapped by InputContainer
           !unstyled && cn('rounded-2xl', COMPOSER_SURFACE, COMPOSER_LIFT),
@@ -2433,8 +2440,8 @@ export function FreeFormInput({
         {detachedToolbar && !dictation.isOn && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
         </div>
         </div>
-        {/* In a low window it scrolls: what it asks is higher than the box may be */}
-        {dictation.bar && <div className="col-span-2 min-h-0 min-w-0 shrink overflow-y-auto overscroll-contain" data-composer-dictation="">{dictation.bar}</div>}
+        {/* In a low window it scrolls, or the whole chat does: what it asks is higher than the box may be, and its buttons stay in sight */}
+        {dictation.bar && <div ref={dictationRowRef} className={cn('col-span-2 min-h-0 min-w-0 shrink', !onlyTextIsLimited && 'overflow-y-auto overscroll-contain')} data-composer-dictation="">{dictation.bar}</div>}
         </div>
 
         {/* EVR-6: what a first message leaves out. Not in the box that edits a setting (compact, without its

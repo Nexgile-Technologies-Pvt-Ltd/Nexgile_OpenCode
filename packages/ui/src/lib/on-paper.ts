@@ -2,7 +2,7 @@
  * For browser tests: what a page of the web app or of the Console loses on paper (Ctrl+P, "Save as PDF"). Paper does not scroll, nobody points at
  * a name on it to see the rest, and a browser leaves out the backgrounds unless the page says that they count (`print-color-adjust: exact`):
  *
- * - What scrolls on the screen is there as a whole, and no name is cut off.
+ * - What scrolls on the screen is there as a whole, and no name is cut off. A frame that holds most of the page and has no height prints nothing.
  * - A mark that is only a colour, such as the bar of a chart, is there.
  * - Nothing stays in the window, where it would lie over the text of a sheet.
  * - Nothing is wider than the sheet: a browser makes all the letters on it smaller then.
@@ -52,8 +52,10 @@ export async function lostOnPaper(page: Page, { words = false }: { words?: boole
       const over = [...document.body.querySelectorAll('*')].filter((one) => isOver(one) && ![...one.children].some(isOver))
       found.add(`wider than the sheet: ${scrollWidth} instead of ${clientWidth} pixels, by ${over.slice(0, 3).map(name).join(', ')}`)
     }
+    const all = (document.querySelector('main') ?? document.body).textContent!.trim().length
     for (const one of document.body.querySelectorAll<HTMLElement>('*')) {
       const box = one.getBoundingClientRect()
+      if (box.height < 2 && box.width > 2 && getComputedStyle(one).overflowY !== 'visible' && one.scrollHeight > 20 && one.textContent!.trim().length > all / 2) found.add(`not on the sheet at all: ${name(one)}`)
       if (box.width < 2 || box.height < 2 || !one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || one.closest('.sr-only, svg')) continue
       const style = getComputedStyle(one)
       const words = one instanceof HTMLTextAreaElement ? one.value : one.textContent

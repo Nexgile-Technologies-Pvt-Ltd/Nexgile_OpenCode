@@ -5,6 +5,8 @@
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Severity } from '@nexgile/agent-spec/content-rules'
 import type { Decimal } from '../contracts/json.ts'
+import { hasUnread } from './came-again.ts'
+import { isReadOf, touchedBy } from './documents-read.ts'
 import { partOf, type AreaTx } from './internal.ts'
 import { hasSomethingLeft, isLeftAlone, isPieceOfWork } from './run-left.ts'
 import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
@@ -16,9 +18,11 @@ export const ANY_MODEL = '*'
  * What a run has when one of the numbers above the list is counted from it (SEE-3), or a file that belongs to it. `sources`: a question over several sources (#2471), `sources_refused`: one
  * that got no answer, `sources_unmatched`: an answer in which more found no partner than may. `left`: it ended in the middle, nobody has repeated it or will, and what it has done in
  * other systems stands there (`run-left.ts`). `half_done`: it is open, and something that it has done there stands. Both are said of the run around, and not of those that it has started.
- * `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be done, and nothing shows it.
+ * `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be done, and nothing shows it,
+ * `answers_incomplete`: one that leaves out something that was asked.
+ * `came_again`: something else came for its case, and nobody has read it (`came-again.ts`).
  */
-export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'sources', 'sources_refused', 'sources_unmatched', 'left', 'half_done', 'answers_unsourced', 'answers_untrue'] as const
+export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'sources', 'sources_refused', 'sources_unmatched', 'left', 'half_done', 'answers_unsourced', 'answers_untrue', 'answers_incomplete', 'came_again'] as const
 export type RunHas = (typeof RUN_HAS)[number]
 
 /** Whoever started a run, or in whose name it works. */
@@ -66,6 +70,8 @@ export type RunAsk = {
   | { by: 'costUsd'; more?: Decimal; less?: Decimal }
   /** What judges gave it, from 1 to 5: the mean when several agents have worked in it. Unlike the numbers above, these two are in it. */
   | { by: 'score'; from?: number; to?: number }
+  /** It has read one of these documents, in one of these versions when there are some. `orTouched`: or it rests on a run that has (`touchedBy`). */
+  | { by: 'document'; any: readonly string[]; versions?: readonly string[]; orTouched?: boolean }
   /** Nothing: whoever asks may not know it. */
   | { by: 'nothing' }
 )
@@ -115,6 +121,8 @@ export const RUNS_WITH: Readonly<Record<RunHas, (tx: AreaTx) => SqlFragment>> = 
   half_done: (tx) => partOf(tx)`f.state not in ('done', 'failed', 'canceled', 'overdue') and ${isPieceOfWork(tx, partOf(tx)`f.run_id`)} and ${hasSomethingLeft(tx, partOf(tx)`f.run_id`)}`,
   answers_unsourced: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'sentences.checked' and x.details->>'became' in ('said', 'let_go') and (x.details->>'held')::int < (x.details->>'claims')::int`),
   answers_untrue: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'sentences.checked' and x.details->>'became' in ('said', 'let_go') and (x.details->'deeds'->>'held')::int < (x.details->'deeds'->>'said')::int`),
+  answers_incomplete: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'sentences.checked' and x.details->>'became' in ('said', 'let_go', 'taken_out') and (x.details->'asks'->>'answered')::int < (x.details->'asks'->>'asked')::int`),
+  came_again: (tx) => hasUnread(tx, partOf(tx)`f.run_id`),
 }
 
 /** A list as one value of the question. A name can hold a comma, so the values go as JSON. */
@@ -168,6 +176,10 @@ function meantBy(tx: AreaTx, ask: RunAsk): SqlFragment {
     case 'has': return orOf(tx, ask.any.map((one) => part`(${RUNS_WITH[one](tx)})`))
     case 'severity': return isIn(tx, part`rule_finds x`, oneOf(tx, part`x.severity`, ask.any))
     case 'rule': return isIn(tx, part`rule_finds x`, oneOf(tx, part`(x.what || '/' || x.rule)`, ask.any))
+    case 'document': {
+      const read = { documents: ask.any, ...(ask.versions && { versions: ask.versions }) }
+      return ask.orTouched ? part`exists (select 1 from (${touchedBy(tx, read)}) x where x.id = f.run_id)` : isIn(tx, part`documents_read x`, isReadOf(tx, read))
+    }
     case 'mark': return isIn(tx, part`run_marks x`, part`x.is_good = any(string_to_array(${ask.any.map((mark) => mark === 'good').join(',')}, ',')::boolean[])`)
     case 'channel': case 'language': {
       const column = ask.by === 'channel' ? part`x.channel` : part`x.language`

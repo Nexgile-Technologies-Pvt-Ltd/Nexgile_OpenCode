@@ -24,7 +24,7 @@ export interface AreaSecretsDeps {
   services: Partial<Record<ServiceName, KeyService>>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Whether a named secret is a key for steps that encrypt and sign. Without it, none is. */
-  isKey?(areaId: string, secret: string): boolean
+  isKey?(areaId: string, secret: string): boolean | 'files'
 }
 
 export interface ReadSecret {
@@ -217,7 +217,8 @@ export class AreaSecrets {
     return this.withOld(areaId, `protect.${secret}`, effect, () => this.lookAtNamed(areaId, secret, secret))
   }
   private refuseKey(areaId: string, secret: string): void {
-    if (this.deps.isKey?.(areaId, secret)) throw new SecretUnreadable('not_allowed', isAKey(secret))
+    const isKey = this.deps.isKey?.(areaId, secret)
+    if (isKey) throw new SecretUnreadable('not_allowed', isAKey(secret, isKey))
   }
 
   /** The keys that a named secret had before and that still open what was locked with them (STP-1), the newest first. One that nobody can open any more is left out: the others open their texts all the same. */

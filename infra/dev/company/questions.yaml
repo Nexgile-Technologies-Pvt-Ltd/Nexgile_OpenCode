@@ -408,6 +408,7 @@
   unit: claims
   ranked: true
   sql: select p.name, count(*) from claims k join products p on p.no = k.product_no where k.written_on between '2026-01-01' and '2026-12-31' group by 1 order by 2 desc, 1 limit 3
+  also: select name, claims from (select p.name, count(*) as claims, rank() over (order by count(*) desc) as place from claims k join products p on p.no = k.product_no where k.written_on between '2026-01-01' and '2026-12-31' group by 1) x where place <= 3 order by 2 desc, 1
   wrong:
     letters: select p.name, sum(k.letters) from claims k join products p on p.no = k.product_no where k.written_on between '2026-01-01' and '2026-12-31' group by 1 order by 2 desc, 1 limit 3
 - id: claims-with-unpaid-invoice

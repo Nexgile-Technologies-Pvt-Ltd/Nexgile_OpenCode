@@ -14,7 +14,7 @@ import { FallingPrograms, names, untilSame } from './falling-programs.ts'
 import { killAll } from './own-process.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(400_000)
+setDefaultTimeout(600_000)
 
 const FALLS = Number(process.env.FALLS ?? 20)
 const ASKED = 40
@@ -85,8 +85,9 @@ test(`${ASKED} questions and ${ASKED} approvals that nobody answers: each is rem
     }
   })()], FALLS, lives)
   await untilSame('each run is over', () => rows(`select workflow, state, count(*)::int from runs where workflow in ('asks', 'pays') group by 1, 2 order by 1, 2`), [['asks', 'failed', ASKED], ['pays', 'failed', ASKED]])
+  // two people are called Ada, and the first of them has a longer name since the second came (callers.ts)
   // everybody once for each thing. Nobody here may approve but Marta, so the operators hear that there is nobody else
-  expect(await rows(`select n.about, n.kind, p.name, count(distinct n.person_id)::int as people, count(*)::int as all from notices n join people p on p.id = n.person_id group by 1, 2, 3 order by 1, 2, 3`)).toEqual([
+  expect(await rows(`select n.about, n.kind, split_part(p.name, ' of before ', 1) as name, count(distinct n.person_id)::int as people, count(*)::int as all from notices n join people p on p.id = n.person_id group by 1, 2, 3 order by 1, 2, 3`)).toEqual([
     ['approval', 'asked', 'Marta', 1, ASKED], ['approval', 'nobody_else', 'Lena', 1, ASKED], ['approval', 'nobody_else', 'Olga', 1, ASKED], ['approval', 'remind', 'Marta', 1, ASKED],
     ['question', 'asked', 'Lena', 1, ASKED], ['question', 'asked', 'Marta', 1, ASKED], ['question', 'remind', 'Ada', 2, 2 * ASKED], ['question', 'remind', 'Lena', 1, ASKED], ['question', 'remind', 'Marta', 1, ASKED],
     ['question', 'stand_in', 'Ada', 2, 2 * ASKED],

@@ -572,7 +572,8 @@ test('a model writes drafts of questions, and none of them counts before a perso
   await dialog(page).getByRole('button', { name: 'Keep the question' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(drafts.getByRole('heading')).toHaveText('When do I get all my money back?', { timeout: 1 })
-  await page.unroute(isList)
+  // the page asks for the list once more a second after a change, and that question may be on its way
+  await page.unrouteAll({ behavior: 'wait' })
   await drafts.getByRole('button', { name: 'Right, use it' }).click()
   await expect(main(page)).toContainText('No draft waits.')
   await button(page, 'Known (2)').click()

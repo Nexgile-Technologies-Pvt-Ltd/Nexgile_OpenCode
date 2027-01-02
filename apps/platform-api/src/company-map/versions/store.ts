@@ -2,6 +2,7 @@
  * The versions of the company map and the uses of its entries in the database (CMP-7; migration 0791_company_map_versions.sql). Every function runs in the caller's organisation
  * transaction. What somebody may see is looked at in each statement, as everywhere in the map (access.ts): a version in which only other things changed is none for them.
  */
+import { isSameForProjects, type SharedEntry, type SharedKind } from '@nexgile/agent-spec/library'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapBecame, CompanyMapKey, CompanyMapUsePart, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { isOpenOrg } from '../../authz/halted.ts'
@@ -260,19 +261,34 @@ export async function namedFrom(tx: OrgTx, names: readonly string[]): Promise<st
   return rows.map(({ name }) => name)
 }
 
+/** `asked`: these entries, each with a moment, and `at`: which version counted at it. */
+const atMoments = (tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>): SqlFragment => tx.fragment`
+  asked as (select r->>'name' as name, r->>'moment' as moment from jsonb_array_elements((${{ pairs }}::jsonb)->'pairs') r),
+  at as materialized (select m.moment, (select v.version from company_map_versions v where v.org_id = ${tx.orgId} and v.made_at <= m.moment::timestamptz order by v.made_at desc limit 1) as version from (select distinct moment from asked) m)`
+
 /** Which of these entries have another text now than the one that counted at each of these moments, as pairs `name moment`. `onlyWhatCounted`: not one that did not count at its moment. */
 export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>, { onlyWhatCounted = false }: { onlyWhatCounted?: boolean } = {}): Promise<Set<string>> {
   if (pairs.length === 0) return new Set()
   const { version: counts } = await headThatCounts(tx)
   const rows = await tx.named('company_map.changed_after')<{ name: string; moment: string }>`
-    with asked as (select r->>'name' as name, r->>'moment' as moment from jsonb_array_elements((${{ pairs }}::jsonb)->'pairs') r),
-    at as materialized (select m.moment, (select v.version from company_map_versions v where v.org_id = ${tx.orgId} and v.made_at <= m.moment::timestamptz order by v.made_at desc limit 1) as version from (select distinct moment from asked) m)
+    with ${atMoments(tx, pairs)}
     select a.name, a.moment from asked a join at on at.moment = a.moment
       left join company_map_texts o on o.org_id = ${tx.orgId} and o.kind = split_part(a.name, '/', 1) and o.entry_id = substr(a.name, strpos(a.name, '/') + 1) and o.from_version <= at.version and (o.to_version is null or o.to_version > at.version)
       left join company_map_texts n on n.org_id = ${tx.orgId} and n.kind = split_part(a.name, '/', 1) and n.entry_id = substr(a.name, strpos(a.name, '/') + 1) and n.to_version is null
     where (o.digest is distinct from n.digest or o.state is distinct from n.state) and not (o.to_version > ${counts} and coalesce(n.from_version > ${counts} and n.state = 'approved', false))
       and (not ${onlyWhatCounted} or coalesce(o.state = 'approved', false))`
   return new Set(rows.map(({ name, moment }) => `${name} ${moment}`))
+}
+
+/** Of these pairs those whose text of now has nothing new for a project that holds a copy of the other one: who is responsible and who sees which rows is for each project to say. */
+export async function sameForProjects(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>): Promise<Set<string>> {
+  if (pairs.length === 0) return new Set()
+  const { version: counts } = await headThatCounts(tx)
+  const text = (at: SqlFragment) => tx.fragment`(select t.content::text from company_map_texts t where t.org_id = ${tx.orgId} and t.kind = split_part(a.name, '/', 1) and t.entry_id = substr(a.name, strpos(a.name, '/') + 1)
+    and t.from_version <= ${at} and (t.to_version is null or t.to_version > ${at}) and t.state = 'approved')`
+  const rows = await tx.named('company_map.same_for_projects')<{ name: string; moment: string; old: string | null; now: string | null }>`
+    with ${atMoments(tx, pairs)} select a.name, a.moment, ${text(tx.fragment`at.version`)} as old, ${text(tx.fragment`${counts}`)} as now from asked a join at on at.moment = a.moment`
+  return new Set(rows.flatMap(({ name, moment, old, now }) => (old !== null && now !== null && isSameForProjects(keyOfName(name).kind as SharedKind, JSON.parse(old) as SharedEntry, JSON.parse(now) as SharedEntry) ? [`${name} ${moment}`] : [])))
 }
 
 // ── who was told ─────────────────────────────────────────────────────────────

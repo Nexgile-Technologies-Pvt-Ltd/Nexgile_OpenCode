@@ -1,6 +1,6 @@
 /** What the rules of the organisation mean beside those of an area (SAF-1, #2033): the stricter one wins, for each kind, each place and each choice. */
 import { describe, expect, test } from 'bun:test'
-import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
+import { FILE_EXTRA_RULES, FILE_EXTRAS, type OrganizationRules, type ReadRules } from '@nexgile/agent-spec/content-rules'
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
@@ -60,6 +60,7 @@ describe('for a text of an area', () => {
     }
     const fails = ['note', 'approval', 'refuse'] as const
     for (const [a, ofAll] of fails.entries()) for (const [b, own] of fails.entries()) expect(joined({ outsideCheckFails: ofAll }, { outsideCheckFails: own }).outsideCheckFails).toBe(fails[Math.max(a, b)]!)
+    for (const what of FILE_EXTRAS) for (const [a, ofAll] of fails.entries()) for (const [b, own] of fails.entries()) expect(joined({ filesToOutside: { [what]: ofAll } }, { filesToOutside: { [what]: own } }).filesToOutside[what]).toBe(fails[Math.max(a, b)]!)
   })
 
   test('sources of answers: with every two choices, and an area alone or the organisation alone', () => {
@@ -70,6 +71,12 @@ describe('for a text of an area', () => {
     expect(joined({ sources: {} }, {}).sources).toEqual({ least: '0.8', below: 'person' })
     expect(joined({}, { sources: { below: 'say_so' } }).sources).toEqual({ least: '0.8', below: 'say_so' })
     expect(joined({ places: {} }, {}).sources).toBeNull()
+  })
+
+  test('what was asked and is not in an answer: with every two choices, and an area alone or the organisation alone', () => {
+    const below = ['say_so', 'try_again', 'person'] as const
+    for (const [a, ofAll] of below.entries()) for (const [b, own] of below.entries()) expect(joined({ everyQuestion: { below: ofAll } }, { everyQuestion: { below: own } }).everyQuestion).toEqual({ below: below[Math.max(a, b)]! })
+    expect([joined({ everyQuestion: {} }, {}), joined({}, { everyQuestion: { below: 'say_so' } }), joined({ whatWasDone: {} }, {})].map((one) => one.everyQuestion)).toEqual([{ below: 'person' }, { below: 'say_so' }, null])
   })
 
   test('what an answer says was done: with every two choices, and an area alone or the organisation alone', () => {
@@ -120,10 +127,13 @@ describe('for a text of an area', () => {
       readable: ['Acme', 'Rose', 'Mill'].slice(next(4)),
       shownToPeople: KINDS_FOR_PEOPLE.filter(() => next(2) === 0),
       outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+      filesToOutside: { [pick(FILE_EXTRAS)]: pick(FILE_EXTRA_RULES) },
       ...(next(2) === 0 && { onlyTopics: { topics: ['the law', 'health', 'cars'].slice(next(3)).map((about, at) => ({ name: `about ${at}`, about })), sure: pick(['loose', 'usual', 'strict'] as const), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sources: { least: pick(['0.5', '0.8', '1']), below: pick(['person', 'say_so', 'try_again'] as const) } }),
+      ...(next(2) === 0 && { messagesToOne: { most: 1 + next(5), over: pick(['ask', 'refuse'] as const), ...(next(2) === 0 && { except: ['acme.com', 'eva@weber.example'].slice(next(2)) }) } }),
       ...(next(2) === 0 && { whatWasDone: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
+      ...(next(2) === 0 && { everyQuestion: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),
     })
     for (let round = 0; round < 1_500; round++) {

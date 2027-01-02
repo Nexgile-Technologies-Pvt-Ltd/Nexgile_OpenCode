@@ -63,14 +63,21 @@ export class SentActions {
 /** `endKey` of the gateway names the attempt at the end. */
 const attemptOf = (key: string): string => key.slice(key.lastIndexOf('/') + 1)
 
+/** Whose last word before this event is a yes: whoever has taken it back, or has said no after it, has not said yes. */
+function saidYes(words: readonly ApprovalWord[], type: 'approval.said' | 'outside.answered', before: number): Set<string | null> {
+  const people = new Set(words.filter((word) => word.type === type && word.number < before).map(({ person }) => person))
+  return new Set([...people].filter((person) => words.findLast((word) => word.person === person && word.number < before && (word.type === type || word.type === 'approval.taken_back'))?.answer === 'yes'))
+}
+
 /** What the record does not say about an approval, from its events before the action. Null: everybody who had to say yes did. */
 function missingYes(words: readonly ApprovalWord[]): string | null {
-  const decided = words.find(({ type, result, people }) => type === 'approval.decided' && result === 'given' && people.length > 0)
-  if (!decided) return 'a person gave it'
+  // the last one: a yes that was given and taken back is none
+  const decided = words.findLast(({ type }) => type === 'approval.decided')
+  if (!decided || decided.result !== 'given' || decided.people.length === 0) return 'a person gave it'
   const asked = words.find(({ type }) => type === 'approval.asked')
   // A program from before wrote no event for the word of each person. It may have asked, taken the first yes, or decided
   if (decided.v < 2 || (asked && asked.v < 3)) return null
-  const said = new Set(words.filter(({ type, answer, number }) => type === 'approval.said' && answer === 'yes' && number < decided.number).map(({ person }) => person))
+  const said = saidYes(words, 'approval.said', decided.number)
   const forged = decided.people.find((person) => !said.has(person))
   if (forged !== undefined) return `the person ${forged} said yes, whom it names`
   const early = decided.people.map((person) => words.findLast((word) => word.type === 'approval.said' && word.person === person && word.number < decided.number)).find((word) => word?.goesAt && new Date(word.goesAt) > decided.at)
@@ -79,7 +86,7 @@ function missingYes(words: readonly ApprovalWord[]): string | null {
   if (said.size < needed) return `${needed} people said yes, as many as it needs`
   // all those outside are one of them, and only when so many of them have said yes
   if (asked?.outsideNeeded && decided.people.some((person) => outsideIdOf(person) !== null)) {
-    const outside = new Set(words.filter(({ type, answer, number }) => type === 'outside.answered' && answer === 'yes' && number < decided.number).map(({ person }) => person))
+    const outside = saidYes(words, 'outside.answered', decided.number)
     if (outside.size < asked.outsideNeeded) return `${asked.outsideNeeded} people outside the company said yes, as many as it needs`
   }
   // where two people are needed, one of them is of the area

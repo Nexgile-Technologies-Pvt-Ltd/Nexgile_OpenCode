@@ -7,7 +7,7 @@ import {
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, SHAPES_BY_CHOICE, writtenSays,
 } from '@nexgile/agent-spec/content'
 import { type ClassRule, type ClassRules, INFORMATION_CLASSES, type InformationClass, rankOfClass } from '@nexgile/agent-spec/classes'
-import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, setsInUse, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, type WorkRule, workRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type MessagesRule, messagesRuleOf, type SetAnswer, type SetInUse, type SetLawyer, setsInUse, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, type WorkRule, workRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from './fit-rules'
@@ -31,9 +31,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, sources, whatWasDone, sense, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `whatWasDone`, and an empty `sense`: the usual rule about texts without any
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(whatWasDone && { whatWasDone }), ...(sense && { sense }) } })
+  const { harm, sources, whatWasDone, everyQuestion, messagesToOne, sense, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `whatWasDone` or `everyQuestion`, an empty `messagesToOne`: three, then a person, and an empty `sense`: the usual rule about texts without any
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(whatWasDone && { whatWasDone }), ...(everyQuestion && { everyQuestion }), ...(messagesToOne && { messagesToOne }), ...(sense && { sense }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -116,6 +116,23 @@ export const withSources = (change: Partial<SourcesRule> | null): Change => (rul
 /** What follows when an answer says that something was done, and nothing shows it. Null: the version says nothing about that, and each agent decides. */
 export const workOf = ({ content }: Rules): WorkRule | null => (content?.whatWasDone ? workRuleOf(content.whatWasDone) : null)
 export const withWork = (rule: WorkRule | null): Change => (rules) => withContent(rules, { whatWasDone: rule ?? undefined })
+
+/** What follows when an answer leaves out something that was asked. Null: the version says nothing about that, and each agent decides. */
+export const askedOf = ({ content }: Rules): WorkRule | null => (content?.everyQuestion ? workRuleOf(content.everyQuestion) : null)
+export const withAsked = (rule: WorkRule | null): Change => (rules) => withContent(rules, { everyQuestion: rule ?? undefined })
+
+// ── messages of agents to one person ─────────────────────────────────────────
+
+/** Null: the version says nothing about them, and each area decides. */
+export const messagesOf = ({ content }: Rules): MessagesRule | null => (content?.messagesToOne ? messagesRuleOf(content.messagesToOne) : null)
+const writtenMessages = ({ most, over, except }: MessagesRule): NonNullable<Content['messagesToOne']> => ({ most, over, ...(except.length > 0 && { except: [...except] }) })
+/** Both parts are written, so that a version says what somebody has seen when they chose. Null: it says nothing any more. */
+export const withMessages = (change: Partial<MessagesRule> | null): Change => (rules) => withContent(rules, { messagesToOne: change === null ? undefined : writtenMessages({ ...(messagesOf(rules) ?? messagesRuleOf({})), ...change }) })
+/** Whose messages are not counted. Where somebody has taken the rule away meanwhile, there is nobody to leave out. */
+export const withoutCounting = (came: { added: readonly string[]; gone: readonly string[] }): Change => (rules) => {
+  const now = messagesOf(rules)
+  return now === null ? rules : withMessages({ except: withWords(now.except, came) })(rules)
+}
 
 // ── only these topics, and texts without sense ───────────────────────────────
 

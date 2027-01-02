@@ -128,6 +128,8 @@ class RunReader {
   private readonly open = new Map<string, Open>()
   /** The request of a tool for which an approval was asked. */
   private readonly requests = new Map<string, string>()
+  /** Of an action that waits for the morning, until when. */
+  private readonly mornings = new Map<string, number>()
   /** Of each step, when its last call of a model had failed: the pause before the next one is time that the model took. */
   private readonly failedAt = new Map<string, number>()
 
@@ -142,7 +144,7 @@ class RunReader {
     this.put({ part: 'queue', step: '', name: null }, [createdAt.getTime(), startedAt?.getTime() ?? this.until])
     for (const event of events) this.take(event)
     // people first: the tool that waits for one goes on without that time
-    for (const key of [...this.open.keys()].sort((a, b) => Number(b.startsWith('person')) - Number(a.startsWith('person')))) this.end(key, this.until)
+    for (const key of [...this.open.keys()].sort((a, b) => Number(a.startsWith('tool')) - Number(b.startsWith('tool')))) this.end(key, this.until)
     return this
   }
 
@@ -210,10 +212,19 @@ class RunReader {
         this.end(tool, at)
         break
       }
+      case 'action.put_off': {
+        // it goes out at that time, or earlier when somebody has changed the rule
+        const until = Date.parse(textOf(said.until))
+        this.mornings.set(tool, Number.isNaN(until) ? at : until)
+        this.requests.set(`morning ${tool}`, tool)
+        this.begin(`morning ${tool}`, { part: 'wait', at, step: this.open.get(tool)?.step ?? step, name: null })
+        break
+      }
       case 'action.done':
       case 'action.refused':
       case 'action.failed':
       case 'action.unknown':
+        this.end(`morning ${tool}`, Math.min(at, this.mornings.get(tool) ?? at))
         this.end(tool, at)
         break
       case 'computer.acted':

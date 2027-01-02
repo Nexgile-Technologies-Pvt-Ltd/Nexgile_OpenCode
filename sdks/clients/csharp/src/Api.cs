@@ -134,10 +134,16 @@ internal static class Api
         evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
         evidence.changes GET /api/v1/areas/{area}/evidence/changes
         evidence.files GET /api/v1/areas/{area}/evidence/files
+        danger_reports.list GET /api/v1/areas/{area}/danger-reports
+        danger_reports.get GET /api/v1/areas/{area}/danger-reports/{report}
         person_requests.list GET /api/v1/areas/{area}/person-requests
         person_requests.days GET /api/v1/areas/{area}/person-request-days
         person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
         person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
+        person_asks.list GET /api/v1/areas/{area}/person-asks
+        person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
+        promises.list GET /api/v1/areas/{area}/promises
+        promises.get GET /api/v1/areas/{area}/promises/{promise}
         said_no.list GET /api/v1/areas/{area}/said-no
         said_no.add POST /api/v1/areas/{area}/said-no
         studio.page GET /api/v1/areas/{area}/studio
@@ -157,6 +163,7 @@ internal static class Api
         knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+        knowledge_bases.document_reads GET /api/v1/areas/{area}/knowledge-bases/{base}/document/reads
         knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
         knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
         knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
@@ -323,6 +330,7 @@ internal static class Api
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
+        files.open POST /api/v1/areas/{area}/files/{file}/open
         files.content GET /api/v1/areas/{area}/files/{file}/content
         runs.files GET /api/v1/areas/{area}/runs/{run}/files
         files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -366,6 +374,7 @@ internal static class Api
         runs.left GET /api/v1/areas/{area}/runs/{run}/left
         stops.would_end GET /api/v1/areas/{area}/stops/would-end
         stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+        runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
         actions.find GET /api/v1/areas/{area}/actions
@@ -430,7 +439,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, translations, usage, web, workbench</summary>
+    /// <summary>a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, start_lists, tours, translations, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
@@ -1026,6 +1035,7 @@ public sealed record Started
 {
     [JsonPropertyName("runId")] public string RunId { get; init; } = null!;
     [JsonPropertyName("isNew")] public bool IsNew { get; init; }
+    [JsonPropertyName("cameAs")] public long? CameAs { get; init; }
     [JsonPropertyName("waitsFor")] public StartedWaitsFor? WaitsFor { get; init; }
     [JsonPropertyName("callsWebhook")] public bool? CallsWebhook { get; init; }
     [JsonPropertyName("isSeen")] public JsonElement? IsSeen { get; init; }
@@ -1067,6 +1077,17 @@ public sealed record FileInfoProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoLock
+{
+    /// <summary>closed, partly, open</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    /// <summary>own, typed, read</summary>
+    [JsonPropertyName("how")] public string? How { get; init; }
+    [JsonPropertyName("openedAt")] public DateTimeOffset? OpenedAt { get; init; }
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
@@ -1127,6 +1148,13 @@ public sealed record FileInfoRecognised
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoPapersLeft
+{
+    [JsonPropertyName("from")] public long From { get; init; }
+    [JsonPropertyName("to")] public long To { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoBaseDocument
 {
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
@@ -1160,6 +1188,7 @@ public sealed record FileInfo
     [JsonPropertyName("digest")] public string? Digest { get; init; }
     [JsonPropertyName("problem")] public FileInfoProblem? Problem { get; init; }
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lock")] public FileInfoLock? Lock { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("linked")] public FileInfoLinked? Linked { get; init; }
@@ -1169,6 +1198,7 @@ public sealed record FileInfo
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("papersLeft")] public IReadOnlyList<FileInfoPapersLeft>? PapersLeft { get; init; }
     [JsonPropertyName("base")] public FileInfoBase? Base { get; init; }
 }
 
@@ -1194,6 +1224,17 @@ public sealed record RunFileProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileLock
+{
+    /// <summary>closed, partly, open</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    /// <summary>own, typed, read</summary>
+    [JsonPropertyName("how")] public string? How { get; init; }
+    [JsonPropertyName("openedAt")] public DateTimeOffset? OpenedAt { get; init; }
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1254,6 +1295,13 @@ public sealed record RunFileRecognised
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFilePapersLeft
+{
+    [JsonPropertyName("from")] public long From { get; init; }
+    [JsonPropertyName("to")] public long To { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
 public sealed record RunFile
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -1270,6 +1318,7 @@ public sealed record RunFile
     [JsonPropertyName("digest")] public string? Digest { get; init; }
     [JsonPropertyName("problem")] public RunFileProblem? Problem { get; init; }
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lock")] public RunFileLock? Lock { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("linked")] public RunFileLinked? Linked { get; init; }
@@ -1279,6 +1328,7 @@ public sealed record RunFile
     [JsonPropertyName("read")] public RunFileRead? Read { get; init; }
     [JsonPropertyName("recognised")] public RunFileRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("papersLeft")] public IReadOnlyList<RunFilePapersLeft>? PapersLeft { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1526,6 +1576,14 @@ public sealed record RunInfoThroughKey
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoCameAgain
+{
+    [JsonPropertyName("came")] public long Came { get; init; }
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("run")] public string Run { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesStepsPlanMoney
 {
     [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
@@ -1714,6 +1772,7 @@ public sealed record RunInfo
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
     [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
     [JsonPropertyName("throughKey")] public RunInfoThroughKey? ThroughKey { get; init; }
+    [JsonPropertyName("cameAgain")] public RunInfoCameAgain? CameAgain { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

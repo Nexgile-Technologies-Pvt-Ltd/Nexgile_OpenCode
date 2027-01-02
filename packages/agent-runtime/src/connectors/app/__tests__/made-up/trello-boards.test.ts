@@ -159,7 +159,7 @@ describe('a board that is there', () => {
     expect((await done('change-board', { board: id, seenBy: 'people', votedBy: 'workspace', invitedBy: 'administrators', about: null })).before).toMatchObject({ about: 'In **May**', seenBy: 'workspace' })
     expect(board('Move to Graz')).toMatchObject({ desc: '', prefs: { permissionLevel: 'private', voting: 'org', invitations: 'admins' } })
     await notDone('change-board', { board: id }, /Say what to change/)
-    expect(APPS.trello!.actions['change-board']!.asks_first!.map(({ because, when }) => [because, when!.field])).toEqual([['rights', 'seenBy'], ['rights', 'votedBy'], ['rights', 'invitedBy']])
+    expect(APPS.trello!.actions['change-board']!.asks_first!.map(({ because, when }) => [because, 'field' in when! && when.field])).toEqual([['rights', 'seenBy'], ['rights', 'votedBy'], ['rights', 'invitedBy']])
   })
   test('is found again after a lost answer, although it has another name now', async () => {
     expect((await lost('change-board', { board: 'Office move', name: 'Move to Graz' }, put)).found).toMatchObject({ kind: 'found', output: { before: { name: 'Office move' } } })

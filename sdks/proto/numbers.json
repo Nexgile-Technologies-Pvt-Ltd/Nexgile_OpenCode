@@ -32,7 +32,8 @@
       "is_new": [2,"bool"],
       "waits_for": [3,".LimitWait"],
       "calls_webhook": [4,"bool"],
-      "is_seen": [5,"bool"]
+      "is_seen": [5,"bool"],
+      "came_as": [6,"int64"]
     },
     "LimitWait": {
       "for_what": [1,"string"],
@@ -99,7 +100,8 @@
       "through_key": [36,".Run.ThroughKey"],
       "connections": [37,"list .Run.Connection"],
       "bases": [38,"map string"],
-      "more_children": [39,"int64"]
+      "more_children": [39,"int64"],
+      "came_again": [40,".CameCount"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -295,7 +297,10 @@
       "severity": [39,"string"],
       "rule": [40,"string"],
       "choice": [41,"string"],
-      "without": [42,"string"]
+      "without": [42,"string"],
+      "document": [43,"string"],
+      "document_version": [44,"string"],
+      "document_by": [45,"string"]
     },
     "RunPage": {
       "runs": [1,"list .RunPage.Run"],
@@ -429,7 +434,9 @@
       "has_pictures": [20,"bool"],
       "base": [21,".File.Base"],
       "is_shut": [22,"bool"],
-      "linked": [23,".File.Linked"]
+      "linked": [23,".File.Linked"],
+      "lock": [24,".File.Lock"],
+      "papers_left": [25,".File.PapersLeftList"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -529,7 +536,10 @@
       "is_test": [16,"bool"],
       "is_talk": [17,"bool"],
       "is_far_above": [18,"bool"],
-      "mail_sender": [19,"string"]
+      "mail_sender": [19,"string"],
+      "has_came_again": [20,"bool"],
+      "counts_at": [21,"string"],
+      "wanted": [22,".WantedDay"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -572,7 +582,10 @@
       "clock": [30,"string"],
       "not_reached": [31,"list .Question.NotReached"],
       "passed_on": [32,"bool"],
-      "never_by": [33,"list string"]
+      "never_by": [33,"list string"],
+      "came_again": [34,".CameAgain"],
+      "needs_password": [35,".Question.NeedsPassword"],
+      "wanted": [36,".WantedDay"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -669,7 +682,9 @@
       "passages": [11,"list .SentenceCheck.Passage"],
       "sources": [12,"list .SentenceCheck.Source"],
       "deeds": [13,".SentenceCheck.Deeds"],
-      "action": [14,".SentenceCheck.Action"]
+      "action": [14,".SentenceCheck.Action"],
+      "asks": [15,".SentenceCheck.Asks"],
+      "asked": [16,"list .SentenceCheck.Asked"]
     },
     "SentenceCheck.Text": {
       "field": [1,"string"],
@@ -832,7 +847,20 @@
       "never_by": [69,"list string"],
       "is_about_you": [70,"bool"],
       "unfinished": [71,"list .Approval.Unfinished"],
-      "one_of": [72,"list .Approval.OneOf"]
+      "reads_alike": [72,".Approval.ReadsAlike"],
+      "came_again": [73,".CameAgain"],
+      "unread": [74,"list .Approval.Unread"],
+      "elsewhere": [75,".Approval.Elsewhere"],
+      "one_of": [76,"list .Approval.OneOf"],
+      "not_now": [77,".Approval.NotNow"],
+      "papers": [78,".Approval.Papers"],
+      "promised": [79,".Approval.Promised"],
+      "danger": [80,"list .Approval.Danger"],
+      "moving": [81,".Approval.Moving"],
+      "counts_at": [82,"string"],
+      "take_back_seconds": [83,"int64"],
+      "puts_back": [84,".Approval.PutsBack"],
+      "wanted": [85,".WantedDay"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -933,7 +961,8 @@
       "values": [11,"string"],
       "read": [12,".File.Read"],
       "recognised": [13,".File.Recognised"],
-      "has_pictures": [14,"bool"]
+      "has_pictures": [14,"bool"],
+      "papers_left": [15,".Approval.File.PapersLeftList"]
     },
     "Approval.File.HoldsList": {
       "items": [1,"list .File.Written.Hold"]
@@ -948,7 +977,8 @@
       "id": [1,"string"],
       "name": [2,"string"],
       "found": [3,"list .Approval.InFile.Found"],
-      "is_unread": [4,"bool"]
+      "is_unread": [4,"bool"],
+      "beside": [5,"list .Approval.InFile.Beside"]
     },
     "Approval.InFile.Found": {
       "kind": [1,"string"],
@@ -1009,7 +1039,8 @@
       "goes_at": [8,"string"],
       "channel": [9,"string"],
       "saw": [10,"string"],
-      "is_about_them": [11,"bool"]
+      "is_about_them": [11,"bool"],
+      "taken_back_at": [12,"string"]
     },
     "Approval.Change": {
       "in_which": [1,"string"],
@@ -1037,7 +1068,8 @@
       "may_ask_back": [4,"bool"],
       "may_hand_over": [5,"bool"],
       "may_stop": [6,"bool"],
-      "may_move": [7,"bool"]
+      "may_move": [7,"bool"],
+      "may_take_back": [8,"bool"]
     },
     "DecideRequest": {
       "area": [1,"string"],
@@ -1045,7 +1077,10 @@
       "answer": [3,"string"],
       "reason": [4,"string"],
       "wanted": [5,"Struct"],
-      "goes_at": [6,"string"]
+      "goes_at": [6,"string"],
+      "came_again": [7,"int64"],
+      "may_take_back": [8,"bool"],
+      "same_again": [9,"bool"]
     },
     "Decided": {
       "outcome": [1,"string"],
@@ -1512,7 +1547,9 @@
       "took": [4,"string"],
       "other": [5,"string"],
       "tells": [6,"string"],
-      "by": [7,"string"]
+      "by": [7,"string"],
+      "written_on": [8,"string"],
+      "time_zone": [9,"string"]
     },
     "SentenceCheck.Deeds": {
       "said": [1,"int64"],
@@ -1540,7 +1577,73 @@
     "Approval.Unfinished": {
       "path": [1,"list string"],
       "kind": [2,"string"],
-      "written": [3,"string"]
+      "written": [3,"string"],
+      "read": [4,"string"],
+      "is_what": [5,"string"],
+      "language": [6,"string"],
+      "theirs": [7,"list string"],
+      "in_field": [8,"bool"]
+    },
+    "Approval.ReadsAlike": {
+      "at": [1,"string"],
+      "key": [2,"string"],
+      "amount": [3,".Inbox.Entry.Amount"],
+      "is_done": [4,"bool"],
+      "run_id": [5,"string"]
+    },
+    "CameCount": {
+      "came": [1,"int64"],
+      "read": [2,"int64"],
+      "run": [3,"string"]
+    },
+    "CameAgain": {
+      "came": [1,"int64"],
+      "read": [2,"int64"],
+      "run": [3,"string"],
+      "last": [4,".CameAgain.Last"],
+      "fields": [5,".Approval.InputFields"]
+    },
+    "CameAgain.Last": {
+      "number": [1,"int64"],
+      "at": [2,"string"],
+      "start": [3,"string"],
+      "by": [4,".Starter"],
+      "waits": [5,"bool"],
+      "differs": [6,".CameAgain.Last.DiffersList"],
+      "has_more": [7,"bool"]
+    },
+    "CameAgain.Last.Differ": {
+      "path": [1,"list string"],
+      "before": [2,"Value"],
+      "now": [3,"Value"]
+    },
+    "CameAgain.Last.DiffersList": {
+      "items": [1,"list .CameAgain.Last.Differ"]
+    },
+    "Approval.Unread": {
+      "path": [1,"list string"],
+      "address": [2,"string"],
+      "near": [3,"list string"]
+    },
+    "SentenceCheck.Asks": {
+      "asked": [1,"int64"],
+      "answered": [2,"int64"]
+    },
+    "SentenceCheck.Asked": {
+      "quote": [1,"string"],
+      "says": [2,"string"],
+      "is_what": [3,"string"],
+      "by": [4,"list int64"]
+    },
+    "Approval.Elsewhere": {
+      "kind": [1,"string"],
+      "to": [2,"list string"],
+      "for_what": [3,"list string"],
+      "count": [4,"int64"],
+      "since": [5,"string"],
+      "last": [6,"string"],
+      "was": [7,".Strings"],
+      "is_hidden": [8,"bool"]
     },
     "Approval.OneOf": {
       "paths": [1,"Value"],
@@ -1552,8 +1655,8 @@
       "tells": [7,"string"],
       "said": [8,"string"],
       "is_theirs": [9,"bool"],
-      "fields": [10,".Approval.InputFields"],
-      "is_cut": [11,"bool"]
+      "is_cut": [10,"bool"],
+      "fields": [11,".Approval.InputFields"]
     },
     "Approval.OneOf.Took": {
       "key": [1,"string"],
@@ -1572,6 +1675,128 @@
     },
     "Approval.OneOf.Other.PutsList": {
       "items": [1,"list .Approval.OneOf.Other.Put"]
+    },
+    "Approval.NotNow": {
+      "until": [1,"string"],
+      "because": [2,"string"],
+      "zone": [3,"string"],
+      "zones": [4,"int64"],
+      "reaches": [5,"string"]
+    },
+    "Approval.InFile.Beside": {
+      "what": [1,"string"],
+      "count": [2,"int64"],
+      "names": [3,"list string"],
+      "inside": [4,"string"]
+    },
+    "Approval.Papers": {
+      "file": [1,"string"],
+      "documents": [2,"int64"],
+      "is_mixed": [3,"bool"],
+      "parts": [4,"list .Approval.Papers.Part"]
+    },
+    "Approval.Papers.Part": {
+      "from_where": [1,"int64"],
+      "to": [2,"int64"],
+      "fields": [3,"Value"]
+    },
+    "Approval.Promised": {
+      "sentences": [1,"list string"],
+      "more": [2,"int64"],
+      "is_theirs": [3,"bool"],
+      "amounts": [4,"list .Approval.Promised.Amount"]
+    },
+    "Approval.Promised.Amount": {
+      "value": [1,"string"],
+      "currency": [2,"string"]
+    },
+    "Approval.Danger": {
+      "id": [1,"string"],
+      "says": [2,"list string"],
+      "came": [3,"string"],
+      "sentences": [4,".Strings"],
+      "state": [5,"string"],
+      "may_open": [6,"bool"]
+    },
+    "File.Lock": {
+      "state": [1,"string"],
+      "how": [2,"string"],
+      "opened_at": [3,"string"],
+      "may_open": [4,"bool"]
+    },
+    "Question.NeedsPassword": {
+      "file": [1,"string"],
+      "name": [2,"string"],
+      "type": [3,"string"],
+      "size": [4,"int64"],
+      "is_partly": [5,"bool"],
+      "is_open": [6,"bool"]
+    },
+    "Approval.Moving": {
+      "on": [1,"string"],
+      "time_zone": [2,"string"],
+      "words": [3,"list .Approval.Moving.Word"]
+    },
+    "Approval.Moving.Word": {
+      "path": [1,"list string"],
+      "written": [2,"string"],
+      "says": [3,"string"],
+      "shift": [4,"int64"],
+      "written_on": [5,"string"],
+      "meant": [6,"string"],
+      "right_until": [7,"string"],
+      "is_moved": [8,"bool"],
+      "reads": [9,"string"]
+    },
+    "Approval.PutsBack": {
+      "at": [1,"string"],
+      "about": [2,"string"],
+      "fields": [3,"list .Approval.PutsBack.Field"],
+      "is_theirs": [4,"bool"],
+      "taken_back": [5,".Approval.TakenBack"],
+      "said_no": [6,".Approval.PutsBack.SaidNo"],
+      "run_id": [7,"string"],
+      "in_turns": [8,".Approval.PutsBack.InTurns"]
+    },
+    "Approval.PutsBack.Field": {
+      "field": [1,"string"],
+      "now": [2,"string"],
+      "wanted": [3,"string"]
+    },
+    "Approval.PutsBack.SaidNo": {
+      "approval_id": [1,"string"],
+      "at": [2,"string"]
+    },
+    "WantedDay": {
+      "what": [1,"string"],
+      "day": [2,"string"],
+      "is_over": [3,"bool"],
+      "in_talk": [4,"bool"],
+      "is_last": [5,"bool"]
+    },
+    "File.PapersLeft": {
+      "from_where": [1,"int64"],
+      "to": [2,"int64"]
+    },
+    "File.PapersLeftList": {
+      "items": [1,"list .File.PapersLeft"]
+    },
+    "Approval.File.PapersLeftList": {
+      "items": [1,"list .File.PapersLeft"]
+    },
+    "Approval.PutsBack.InTurns": {
+      "times": [1,"int64"],
+      "by": [2,"list .Approval.PutsBack.InTurns.By"]
+    },
+    "Approval.PutsBack.InTurns.By": {
+      "at": [1,"string"],
+      "is_same": [2,"bool"],
+      "is_agreed": [3,"bool"],
+      "package": [4,"string"],
+      "kind": [5,"string"],
+      "id": [6,"string"],
+      "title": [7,"string"],
+      "run_id": [8,"string"]
     }
   },
   "calls": {

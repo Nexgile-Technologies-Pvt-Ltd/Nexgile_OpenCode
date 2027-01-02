@@ -116,6 +116,44 @@ test('what nobody here may answer is said once, and what the Runtime refuses is 
   expect(o.sent).toHaveLength(1)
 })
 
+test('what came later for the case stands above the place for the yes, and a yes says how much of it was read', async () => {
+  const differs = [{ path: ['amount'], before: '900.00', now: '90.00' }, { path: ['lines', '0'], now: { piece: 1 } }, { path: ['note'], before: 'x' }]
+  let cameAgain: object | null = null
+  const o = office({ a1: () => approval(true, { cameAgain }) }, [{ outcome: 'refused', problem: { code: 'came_again', message: 'Something else came meanwhile.' } }])
+  await o.settled()
+  expect(o.said.at(-1)).toBe('  lines: [1]')
+  cameAgain = { came: 1, last: { differs, hasMore: false } }
+  expect(await o.type('yes')).toBe('Ann, yes or no? ')
+  expect(o.said.slice(-8)).toEqual([
+    'Something else came meanwhile.', 'C-1 a1: Book a refund', '  amount: 900.00', '  lines: [1]',
+    '  Something else came for this case later. It says something else:', '    amount: 900.00 → 90.00', '    lines.0: not there → {"piece":1}', '    note: x → not there',
+  ])
+  await o.type('yes')
+  expect(o.sent.map(({ body }) => body)).toEqual([{ answer: 'yes' }, { answer: 'yes', cameAgain: 1 }])
+
+  const came = (last: object) => office({ q1: () => ({ ...question({ x: { type: 'string' } }), cameAgain: { came: 3, last } }) })
+  const [same, more, hidden] = [came({ differs: [], hasMore: false }), came({ differs: differs.slice(0, 1), hasMore: true }), came({ differs: null, hasMore: false })]
+  for (const one of [same, more, hidden]) await one.settled()
+  expect(same.said).toContain('  3 more things came for this case later, and the last one says again what stands here')
+  expect(more.said.slice(2, 5)).toEqual(['  3 more things came for this case later. The last one says something else:', '    amount: 900.00 → 90.00', '    There is more. The Console shows all of it.'])
+  expect(hidden.said).toContain('  3 more things came for this case later')
+})
+
+test('the day by which a letter wants something stands above the place for the yes', async () => {
+  const day = '2027-01-12'
+  const o = office({
+    a1: () => approval(true, { wanted: { what: 'answer', day, isOver: false, isLast: true } }),
+    q1: () => ({ ...question({ x: { type: 'string' } }), wanted: { what: 'offer', day, isOver: true, isLast: false } }),
+  })
+  await o.settled()
+  expect(o.said.at(-1)).toBe(`  An answer is wanted by ${day}, and it was said what happens otherwise`)
+  for (const [what, words] of [['offer', 'An offer holds until'], ['money', 'Money is wanted by'], ['send', 'Something is to be sent by'], ['do', 'Something is to be done by']] as const) {
+    const one = office({ q1: () => ({ ...question({ x: { type: 'string' } }), wanted: { what, day, isOver: true, isLast: false } }) })
+    await one.settled()
+    expect(one.said).toContain(`  ${words} ${day}. That day is over`)
+  }
+})
+
 test('each kind of field is typed, and what does not fit is asked again alone', async () => {
   const o = office({
     q1: () => question({

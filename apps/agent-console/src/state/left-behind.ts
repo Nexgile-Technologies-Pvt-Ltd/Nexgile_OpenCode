@@ -21,8 +21,8 @@ const MOST = 3
 /** What a page sends by itself, what only looks or tries, and what has a place of its own in the frame: nobody waits for that on another page. */
 const QUIET = new RegExp(
   [
-    String.raw`^(?:sign_in|my_tours|outside_page)\.`,
-    String.raw`^(?:files\.(?:begin|go_on|drop|read_page|link)|(?:knowledge_facts|guard)\.ask|changes\.check_seal|connections\.check\.account|case_sets\.open|rule_measures\.go|rechecks\.next|runs\.(?:use_\w+|program_again))$`,
+    String.raw`^(?:sign_in|my_tours|outside_page)\.|^approvals\.take_back$`,
+    String.raw`^(?:files\.(?:begin|go_on|drop|read_page|link)|(?:knowledge_facts|guard)\.ask|changes\.check_seal|connections\.check\.account|case_sets\.open|rule_measures\.go|rechecks\.next|start_lists\.(?:read|check)|runs\.(?:use_\w+|program_again))$`,
     String.raw`\.(?:look\w*|see|unsee|search|find|draft|try(?!_now)\w*|test\w*|list_indexes|service_tools|compare|keep|for_package|begin_file|go_on_with_file|drop_file)$`,
   ].join('|'),
 )

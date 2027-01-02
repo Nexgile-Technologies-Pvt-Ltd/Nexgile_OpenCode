@@ -320,6 +320,9 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`, which opens the thread beside its
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
+- A link works as long as what it names is there. An organisation's [older URL name](organisations-and-roles.md#organisations-and-slugs)
+  leads on for a year, and a sign that a chat or a mail left behind the link is taken off (`apps/web/src/shell/sent-link.ts`). A
+  workstream, a scheduled task, a chat or a thread that somebody deleted since is said to be no longer there, where it would have opened.
 - No remote image, no tracking pixel, no rewritten link.
 - The layout is made for the mail programs that read little of a style: the classic Outlook on Windows draws with Word,
   which knows neither a greatest width nor room around a link. So the text stands in a table of 560 points for it, and

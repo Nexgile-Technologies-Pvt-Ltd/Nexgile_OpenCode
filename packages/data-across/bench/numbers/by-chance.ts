@@ -5,7 +5,7 @@
 import type { MapEntries } from '@nexgile/agent-spec/asked'
 import { checkAcross, type MapForNumbers, splitsOf } from '@nexgile/agent-spec/meanings'
 import { dice } from '../plan/world.ts'
-import { aroundItsEnd, ByHand, conditionBy, mapWith, moneyBy, NotPossible, numberBy, numbersIn, rowsBy, shownField, type Wanted, whereText, type Written } from './counted-by-hand.ts'
+import { aroundItsEnd, ByHand, conditionBy, mapWith, moneyBy, NotPossible, numberBy, numbersIn, rowsBy, shownField, togetherOf, type Wanted, whereText, type Written } from './counted-by-hand.ts'
 
 /** No question here needs to know which day it is. */
 export const NUMBERS_TODAY = '2026-12-31'
@@ -27,6 +27,8 @@ export interface NumberAsked {
   isByMonths: boolean
   /** Null: there is no number, because an amount has no rate. */
   byHand: ReturnType<ByHand['count']> | null
+  /** The same with one line for texts that differ only in capitals. An answer that says it has put them together is held against it. */
+  together: ReturnType<ByHand['count']> | null
 }
 export type NumberAnswer = { lines: ReadonlyArray<ReadonlyArray<string | null>>; notes: readonly string[] } | { why: string }
 
@@ -86,15 +88,15 @@ export class NumbersByChance {
     }
     return wanted.map(([number, one]) => {
       const text = textOf(number, one)
-      const byHand = (() => { try { return hand.count(number.id, one) } catch (error) { if (error instanceof NotPossible) return null; throw error } })()
-      return { text, about: `${text}  ${JSON.stringify(map.numbers[number.id], ['object', 'thing', 'formula', 'where', 'day', 'looks_back', 'rates'])}`, number, isByMonths: one.months, byHand }
+      const counted = (isTogether: boolean) => { try { return hand.count(number.id, one, isTogether) } catch (error) { if (error instanceof NotPossible) return null; throw error } }
+      return { text, about: `${text}  ${JSON.stringify(map.numbers[number.id], ['object', 'thing', 'formula', 'where', 'day', 'looks_back', 'rates'])}`, number, isByMonths: one.months, byHand: counted(false), together: counted(true) }
     })
   }
 
   private count(what: string): void { this.tally[what] = (this.tally[what] ?? 0) + 1 }
 
   /** Holds an answer against the count by hand. What is not the same stands in `wrong` then. */
-  hold({ about, number, isByMonths, byHand }: NumberAsked, answer: NumberAnswer): void {
+  hold({ about, number, isByMonths, byHand, together }: NumberAsked, answer: NumberAnswer): void {
     if ('why' in answer) {
       // an amount without a rate gives no number, and never one that is too small
       if (byHand === null) this.count('without a rate')
@@ -105,9 +107,13 @@ export class NumbersByChance {
     const { lines, notes } = answer
     this.count('asked')
     if (byHand === null) { this.wrong.push({ about, why: 'there is no rate for an amount, and it gives a number', got: lines.slice(0, 3) }); return }
-    const got = new Map(lines.map((line) => [JSON.stringify(line.slice(0, -1)), line.at(-1)!]))
-    for (const key of new Set([...got.keys(), ...byHand.keys()])) {
-      const [value, right] = [got.get(key), byHand.get(key)]
+    const isTogether = notes.some((note) => note.endsWith(', and each of them is in one line with the others here.'))
+    if (isTogether) this.count('with several ways of writing in one line')
+    const counted = isTogether ? together! : byHand
+    const got = new Map(lines.map((line) => [JSON.stringify(line.slice(0, -1).map((key) => (isTogether ? togetherOf(key) : key))), line.at(-1)!]))
+    if (got.size < lines.length) { this.wrong.push({ about, why: 'two lines are one', got: lines.slice(0, 6), notes }); return }
+    for (const key of new Set([...got.keys(), ...counted.keys()])) {
+      const [value, right] = [got.get(key), counted.get(key)]
       // a source that has nothing of that time yet does not count for 0
       if (value === null && notes.some((note) => note.includes('because one of its sources has nothing of that time yet'))) { this.count('not begun'); continue }
       if (!isSame(value, right, number.isMoney ? 0.005001 : 0.000051)) { this.wrong.push({ about, key, got: value, byHand: right, notes }); return }

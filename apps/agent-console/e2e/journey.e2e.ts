@@ -255,6 +255,9 @@ models:
   await step('Ledgerly', 'takes a refund, loses its answer and goes silent', async () => {
     await company.fault({ system: 'ledgerly', fault: 'lost_answer', method: 'POST', path: '/refunds', times: 1 })
     await send(8, 'I do not need the screw box after all.')
+    // below 100 euros, and above it together with the return 12 of the same invoice: so a person is asked here too
+    await waitsFor(8, 'waiting', 'approval')
+    await (await approval(olivia, /^Book the refund for a return: EUR\s64\.42/)).click()
     await expect.poll(async () => (await bookedFor(company))[8], { intervals: [50] }).toBeDefined()
     await company.fault({ system: 'ledgerly', fault: 'error_500', times: 1000 })
   })

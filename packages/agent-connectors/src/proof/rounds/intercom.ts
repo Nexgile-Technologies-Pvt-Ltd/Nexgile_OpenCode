@@ -1,5 +1,5 @@
 import type { Round } from '../round.ts'
-import { always, has, neededFields, ownField } from './help.ts'
+import { always, customersFiles, has, neededFields, ownField } from './help.ts'
 
 /** Only a customer begins a conversation. So a person writes one before, as a visitor of their own page. */
 export const intercom: Round = {
@@ -44,14 +44,16 @@ export const intercom: Round = {
       await change('change-ticket', { ticket, type, title: name('a ticket, changed'), colleague })
       await change('write-note-to-ticket', { ticket, text: name('a note'), colleague })
       await change('answer-ticket', { ticket, text: name('an answer'), colleague })
+      await read('read-ticket-files', { ticket }, { has: { files: (all: any[]) => all.length === 0 } })
       await start('ticket-made', { type }, { ticket }, { within: '2m' })
       await start('ticket-changed', { type }, { ticket }, { within: '2m' })
       await read('find-tickets', { title: name('a ticket'), type }, { within: '2m', has: has('ticket', ticket) })
     })
 
-    const words = { en: `Write "${mark}" to your company as a visitor, in the messenger of Intercom.`, de: `Schreiben Sie Ihrer Firma als Besucher „${mark}“, im Messenger von Intercom.` }
+    const words = { en: `Write "${mark}" to your company as a visitor, in the messenger of Intercom, and send a picture with it.`, de: `Schreiben Sie Ihrer Firma als Besucher „${mark}“, im Messenger von Intercom, und schicken Sie ein Bild mit.` }
     const { conversation } = await person('conversation', { words })
     await read('read-conversation', { conversation })
+    await part(() => customersFiles(here, 'conversation', [conversation]))
     await change('write-note', { conversation, text: name('a note'), colleague })
     await change('answer-customer', { conversation, text: name('an answer'), colleague })
     await change('assign-conversation', { conversation, assignee: colleague, colleague })

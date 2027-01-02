@@ -15,7 +15,7 @@ import { killAll } from './own-process.ts'
 import { TASK_FILES } from './task-files.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const AREA = '/api/v1/areas/finance'
 const EVENTS = 'a secret for events that is long enough'

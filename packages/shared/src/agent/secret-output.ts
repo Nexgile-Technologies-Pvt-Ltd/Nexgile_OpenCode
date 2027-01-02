@@ -24,6 +24,9 @@
  * The own secrets of the people in a workspace (CTL-8) are masked in everybody's chats, whoever's they are: one that somebody's program wrote into a file of the
  * shared folder comes up in the chat of whoever looks at that file.
  *
+ * Of what a person brought along themselves, in the shell that `nexgile` is used from or in the environment of the app, nobody said which is a secret: their
+ * names and values do (`secret-names.ts`). They are masked too, or a token for a registry would stand in the log of a build server.
+ *
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
 import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
@@ -31,6 +34,7 @@ import { SESSION_IDENTITY_ENV } from '../sandbox/session-identity.ts'
 import { ownSecretsKnown } from '../sandbox/session-secrets.ts'
 import { isEngineOutput } from './core/engine-output.ts'
 import { getSecretCommandEnv } from './extra-env.ts'
+import { secretNamesOf } from './secret-names.ts'
 import { spellingsOf } from './secret-spellings.ts'
 
 export { SECRET_ENV_NAMES_ENV }
@@ -184,14 +188,32 @@ export class MaskedStream {
   }
 }
 
-/** The variables of `env` that `SECRET_ENV_NAMES_ENV` names. */
-export function namedSecrets(env: Readonly<Record<string, string | undefined>> | undefined): Record<string, string> {
+/** Stands before the name of a secret that came out of the person's own shell. Their own editor may show it, as their own terminal does. */
+const OF_THEIR_SHELL = '~'
+
+/** The variables of `env` that `SECRET_ENV_NAMES_ENV` names. `isShellLeftOut`: without those of the person's own shell. */
+export function namedSecrets(env: Readonly<Record<string, string | undefined>> | undefined, isShellLeftOut = false): Record<string, string> {
   const secrets: Record<string, string> = {}
-  for (const name of (env?.[SECRET_ENV_NAMES_ENV] ?? '').split(',')) {
+  for (const entry of (env?.[SECRET_ENV_NAMES_ENV] ?? '').split(',')) {
+    const isOfShell = entry.startsWith(OF_THEIR_SHELL)
+    if (isOfShell && isShellLeftOut) continue
+    const name = isOfShell ? entry.slice(1) : entry
     const value = env?.[name]
     if (name && value) secrets[name] = value
   }
   return secrets
+}
+
+/** The variables of a person's own shell, and beside them which hold a secret (`secret-names.ts`). */
+export function shellSecretsNamed(env: Readonly<Record<string, string>>): Record<string, string> {
+  const names = secretNamesOf(env)
+  return names.length > 0 ? { ...env, [SECRET_ENV_NAMES_ENV]: names.map((name) => OF_THEIR_SHELL + name).join(',') } : { ...env }
+}
+
+/** Several environments as one, the later ones first in rank. What one of them names as a secret stays one. */
+export function joinedEnv(...parts: ReadonlyArray<Readonly<Record<string, string>>>): Record<string, string> {
+  const names = parts.map((part) => part[SECRET_ENV_NAMES_ENV]).filter(Boolean).join(',')
+  return { ...Object.assign({}, ...parts) as Record<string, string>, ...(names ? { [SECRET_ENV_NAMES_ENV]: names } : {}) }
 }
 
 const isCloudSignIn = (claims: string): boolean => {
@@ -227,8 +249,8 @@ export const together = (...masks: Array<SecretMask | null>): SecretMask | null 
 }
 
 /** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), the project's, from its `envOverrides`, people's own, and the sign-ins to cloud accounts. */
-export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
-  const mask = createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
+export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined, isShellLeftOut = false): SecretMask | null {
+  const mask = createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides, isShellLeftOut) })
   return together(process.env[SESSION_IDENTITY_ENV] ? maskCloudSignIns : null, ownSecretMask(), mask)
 }
 

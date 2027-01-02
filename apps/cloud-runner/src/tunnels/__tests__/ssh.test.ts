@@ -8,14 +8,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { SSH_DOOR_PORT } from '@nexgile/platform-client/internal'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox/backends'
 import { SANDBOX_BASH_ENV_ENV } from '@nexgile/shared/sandbox/settings'
 import { createSandboxLauncher, type SandboxLauncher } from '../../sandbox-launcher.ts'
-import { COMMANDS_BASH_ENV } from '../../tool-folders.ts'
 import { PersonShells, type Entered, type ShellLine } from '../shells.ts'
 
 const backend = process.platform === 'linux' ? await detectSandboxBackend('linux') : { kind: null }
@@ -80,8 +79,10 @@ describe.skipIf(!isThere)('a person with SSH', () => {
 
   beforeAll(async () => {
     process.env.NEXGILE_SANDBOX_REQUIRED = '1'
-    process.env[SANDBOX_BASH_ENV_ENV] = COMMANDS_BASH_ENV
     root = mkdtempSync('/var/tmp/cli4-')
+    // The image has it in /opt/nexgile/etc; a machine that only runs the tests has the repository's
+    copyFileSync(join(import.meta.dir, '../../../../../infra/runner/etc/commands.sh'), join(root, 'commands.sh'))
+    process.env[SANDBOX_BASH_ENV_ENV] = join(root, 'commands.sh')
     const data = join(root, 'data')
     paths = { dataDir: data, configDir: join(data, 'config'), homeDir: join(data, 'home'), workspaceRoot: join(data, 'workspace'), gitCredentialSocket: join(root, 'git.sock'), tokenFiles: [] }
     project = join(paths.workspaceRoot, 'shop-demo')

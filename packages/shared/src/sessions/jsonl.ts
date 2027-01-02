@@ -9,14 +9,16 @@ import { openSync, readSync, closeSync, existsSync, statSync, renameSync, unlink
 import type { Stats } from 'fs';
 import { open, stat, rename, unlink } from 'fs/promises';
 import type { FileHandle } from 'fs/promises';
-import { dirname } from 'path';
+import { basename, dirname } from 'path';
 import type { SessionHeader, StoredSession, StoredMessage, SessionTokenUsage } from './types.ts';
 import type { PermissionMode } from '../agent/mode-types.ts';
 import { parsePermissionMode } from '../agent/mode-types.ts';
 import { toPortablePath, expandPath, normalizePath } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
 import { safeJsonParse } from '../utils/files.ts';
-import { withTimeout } from '../utils/async.ts';
+import { brokenName, fieldsBeforeCut, isNotedBroken, keepBrokenFile, noteBrokenFile, noteReplacedFile, noteWholeFile } from '../utils/broken-files.ts';
+import { onDisk } from '../utils/on-disk.ts';
+import { firstLineAsync, firstLineSync, type FirstLine } from '@nexgile/session-tools-core/first-line';
 import { pickSessionFields } from './utils.ts';
 import { endsStopped } from './turn-stopped.ts';
 import { openNewOwnFile, ownFileFlags, readOwnText, writeOwnFile } from '../sandbox/own-files.ts';
@@ -25,9 +27,29 @@ import { openNewOwnFile, ownFileFlags, readOwnText, writeOwnFile } from '../sand
  * Per-file backstop timeout for an async session-header read. Resident 8 KiB
  * reads are sub-millisecond; this only fires for a pathologically slow read we
  * couldn't rule out from metadata (e.g. a non-macOS cloud file). Generous so a
- * healthy-but-slow disk is never dropped.
+ * healthy-but-slow disk is never dropped. Only time in which the program could take
+ * an answer counts: see `inTime`.
  */
 export const SESSION_HEADER_READ_TIMEOUT_MS = 2000;
+
+/** Into how many waits a timeout is divided. */
+const WAITS = 20;
+
+/**
+ * Whether `reading` ends within `ms`, counted in short waits. The app does much at once when it starts. A single clock of two seconds that ran out while the program
+ * was busy with something else dropped every chat that was being read just then, although each had long been read (#2305). Between two waits the program takes what
+ * has come, so being busy, however long, costs one wait.
+ */
+async function inTime(reading: Promise<unknown>, ms: number): Promise<boolean> {
+  let isDone = false;
+  const done = reading.then(() => { isDone = true; }, () => { isDone = true; });
+  for (let wait = 0; wait < WAITS && !isDone; wait++) {
+    let clock: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([done, new Promise((next) => { clock = setTimeout(next, ms / WAITS); })]);
+    clearTimeout(clock);
+  }
+  return isDone;
+}
 
 /**
  * Heuristic for a cloud-evicted (dataless / File-Provider-offloaded) file on
@@ -104,9 +126,17 @@ function normalizeHeaderPermissionModes<T extends SessionHeader>(header: T): T {
   return header;
 }
 
-/** A stored header line as the header readers return it: session paths expanded, permission modes normalized. */
+/** Whether a first line that could be read is the header of a chat: not a message, and not something that only happens to be JSON. */
+const isHeader = (value: unknown): value is SessionHeader => {
+  const header = value as Partial<SessionHeader> | null;
+  return !!header && typeof header === 'object' && typeof header.id === 'string' && typeof header.workspaceRootPath === 'string';
+};
+
+/** A stored header line as the header readers return it: session paths expanded, permission modes normalized. Throws for a line that is no header. */
 function parseHeaderLine(line: string, sessionFile: string): SessionHeader {
-  return normalizeHeaderPermissionModes(safeJsonParse(expandSessionPath(line, dirname(sessionFile))) as SessionHeader);
+  const header = safeJsonParse(expandSessionPath(line, dirname(sessionFile)));
+  if (!isHeader(header)) throw new Error('The first line is not the header of a chat');
+  return normalizeHeaderPermissionModes(header);
 }
 
 /**
@@ -123,15 +153,9 @@ export function readSessionHeader(sessionFile: string): SessionHeader | null {
       return null;
     }
 
-    fd = openSync(sessionFile, ownFileFlags());
-    const buffer = Buffer.alloc(8192); // 8KB is plenty for metadata header
-    const bytesRead = readSync(fd, buffer, 0, 8192, 0);
-
-    const content = buffer.toString('utf-8', 0, bytesRead);
-    const firstNewline = content.indexOf('\n');
-    const firstLine = firstNewline > 0 ? content.slice(0, firstNewline) : content;
-
-    return parseHeaderLine(firstLine, sessionFile);
+    const file = fd = openSync(sessionFile, ownFileFlags());
+    const { line } = firstLineSync((into, at) => readSync(file, into, 0, into.length, at));
+    return parseHeaderLine(line.toString('utf-8'), sessionFile);
   } catch (error) {
     debug('[jsonl] Failed to read session header:', sessionFile, error);
     return null;
@@ -157,14 +181,12 @@ export function readSessionJsonl(sessionFile: string): StoredSession | null {
     if (!firstLine) return null;
 
     const sessionDir = dirname(sessionFile);
-    const header = normalizeHeaderPermissionModes(
-      safeJsonParse(expandSessionPath(firstLine, sessionDir)) as SessionHeader
-    );
+    const header = parseHeaderLine(firstLine, sessionFile);
     // Parse messages resiliently: skip lines that fail to parse (e.g. truncated by crash)
     // rather than losing the entire session's messages.
     // Expand session path tokens before parsing so embedded paths resolve correctly.
     const expandedMessageLines = lines.slice(1).map(line => expandSessionPath(line, sessionDir));
-    const messages = parseMessagesResilient(expandedMessageLines);
+    const messages = parseMessagesResilient(expandedMessageLines, sessionFile);
 
     // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
     // This is correct because the old code used workingDirectory for SDK's cwd parameter.
@@ -218,6 +240,7 @@ export function writeSessionJsonl(sessionFile: string, session: StoredSession): 
  * start deleted it (DSK-13).
  */
 export function replaceSessionFileSync(tmpFile: string, sessionFile: string): void {
+  keepBrokenFile(sessionFile);
   try {
     renameSync(tmpFile, sessionFile);
     return;
@@ -308,7 +331,10 @@ export async function rewriteSessionHeader(
 
   try {
     beforeReplace?.(parseHeaderLine(headerLine, sessionFile));
+    const isBroken = isNotedBroken(sessionFile);
     await replaceFile(tmpFile, sessionFile);
+    // The new file holds the same lines, also the one that cannot be read
+    if (isBroken) noteBrokenFile(sessionFile);
   } catch (error) {
     // When Windows deleted the file before a rename that still failed, the temp is the only copy left
     if (existsSync(sessionFile)) await unlink(tmpFile).catch(() => { /* already gone */ });
@@ -335,14 +361,13 @@ async function writeHeaderPatchedCopy(
   const out = await openNewOwnFile(tmpFile);
   try {
     await writeAll(out, Buffer.from(headerLine + '\n', 'utf-8'));
-    if (messagesStart === -1) return;
     const chunk = Buffer.allocUnsafe(COPY_CHUNK_BYTES);
-    for (let position = messagesStart; ;) {
+    for (let position = messagesStart; position !== -1;) {
       const { bytesRead } = await source.read(chunk, 0, chunk.length, position);
-      if (bytesRead === 0) return;
       await writeAll(out, chunk.subarray(0, bytesRead));
-      position += bytesRead;
+      position = bytesRead === 0 ? -1 : position + bytesRead;
     }
+    await onDisk(out);
   } finally {
     await out.close();
   }
@@ -361,22 +386,9 @@ async function readStoredHeader(
   handle: FileHandle,
   sessionFile: string,
 ): Promise<{ header: Record<string, unknown>; messagesStart: number } | null> {
-  const chunks: Buffer[] = [];
-  let messagesStart = -1;
+  let first: FirstLine;
   try {
-    for (let position = 0; ;) {
-      const chunk = Buffer.alloc(64 * 1024);
-      const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
-      if (bytesRead === 0) break;
-      const newline = chunk.subarray(0, bytesRead).indexOf(0x0a);
-      if (newline !== -1) {
-        chunks.push(chunk.subarray(0, newline));
-        messagesStart = position + newline + 1;
-        break;
-      }
-      chunks.push(chunk.subarray(0, bytesRead));
-      position += bytesRead;
-    }
+    first = await firstLineAsync(async (into, at) => (await handle.read(into, 0, into.length, at)).bytesRead);
   } catch (error) {
     debug('[jsonl] Failed to read session header for rewrite:', sessionFile, error);
     return null;
@@ -384,17 +396,18 @@ async function readStoredHeader(
 
   let header: unknown;
   try {
-    header = safeJsonParse(Buffer.concat(chunks).toString('utf-8'));
+    header = safeJsonParse(first.line.toString('utf-8'));
   } catch (error) {
     debug('[jsonl] Unreadable session header, not rewritten:', sessionFile, error);
     return null;
   }
   if (!header || typeof header !== 'object' || Array.isArray(header)) return null;
-  return { header: header as Record<string, unknown>, messagesStart };
+  return { header: header as Record<string, unknown>, messagesStart: first.next };
 }
 
 /** `replaceSessionFileSync`, without blocking. */
 export async function replaceSessionFile(tmpFile: string, sessionFile: string): Promise<void> {
+  keepBrokenFile(sessionFile);
   try {
     await rename(tmpFile, sessionFile);
     return;
@@ -418,16 +431,6 @@ export function settleSessionTmpSync(sessionFile: string): void {
   try {
     if (!existsSync(sessionFile) && readSessionHeader(tmpFile)) renameSync(tmpFile, sessionFile);
     else unlinkSync(tmpFile);
-  } catch { /* best effort */ }
-}
-
-/** `settleSessionTmpSync`, without blocking. */
-export async function settleSessionTmp(sessionFile: string): Promise<void> {
-  const tmpFile = sessionFile + '.tmp';
-  if (!existsSync(tmpFile)) return;
-  try {
-    if (!existsSync(sessionFile) && await readSessionHeaderAsync(tmpFile)) await rename(tmpFile, sessionFile);
-    else await unlink(tmpFile);
   } catch { /* best effort */ }
 }
 
@@ -508,53 +511,98 @@ function extractPreview(messages: StoredMessage[]): string | undefined {
   return sanitized.substring(0, 150) || undefined;
 }
 
+/** Why there is no header: `broken`, the file is here and its first line is none; `late`, it was not read in time; `away`, there is no file to read (gone, closed, offloaded). */
+export type NoSessionHeader = 'broken' | 'late' | 'away';
+
 /**
- * Async version of readSessionHeader for parallel I/O off the main thread.
+ * Async version of readSessionHeader for parallel I/O off the main thread, which also says why there is none.
  * Uses fs/promises so reads run on the libuv threadpool.
  *
  * Resilience (see #1113): a `stat` pre-check skips cloud-evicted files without
  * opening them, and the whole operation is wrapped in a per-file timeout
- * backstop. The inner read never rejects (errors resolve to `null`); if the
- * backstop fires, the abandoned read still settles and closes its own handle in
- * the background, so there is no descriptor leak and no unhandled rejection.
+ * backstop. The inner read never rejects; if the backstop fires, the abandoned
+ * read still settles and closes its own handle in the background, so there is no
+ * descriptor leak and no unhandled rejection.
  */
-export async function readSessionHeaderAsync(
-  sessionFile: string,
-  opts?: { timeoutMs?: number },
-): Promise<SessionHeader | null> {
-  const timeoutMs = opts?.timeoutMs ?? SESSION_HEADER_READ_TIMEOUT_MS;
-
-  const read: Promise<SessionHeader | null> = (async () => {
+export async function lookAtSessionHeader(sessionFile: string, timeoutMs = SESSION_HEADER_READ_TIMEOUT_MS): Promise<SessionHeader | NoSessionHeader> {
+  const read: Promise<SessionHeader | NoSessionHeader> = (async () => {
+    let line: string;
     try {
       // Skip cloud-evicted files without opening them (see isLikelyEvicted).
       if (isLikelyEvicted(await stat(sessionFile))) {
         debug('[jsonl] Skipping cloud-evicted session header (async):', sessionFile);
-        return null;
+        return 'away';
       }
 
       const handle = await open(sessionFile, ownFileFlags());
       try {
-        const buffer = Buffer.alloc(8192);
-        const { bytesRead } = await handle.read(buffer, 0, 8192, 0);
-        const content = buffer.toString('utf-8', 0, bytesRead);
-        const firstNewline = content.indexOf('\n');
-        const firstLine = firstNewline > 0 ? content.slice(0, firstNewline) : content;
-        return parseHeaderLine(firstLine, sessionFile);
+        line = (await firstLineAsync(async (into, at) => (await handle.read(into, 0, into.length, at)).bytesRead)).line.toString('utf-8');
       } finally {
         await handle.close().catch(() => { /* already closed / gone */ });
       }
     } catch (error) {
       debug('[jsonl] Failed to read session header async:', sessionFile, error);
-      return null;
+      return 'away';
+    }
+    try {
+      return parseHeaderLine(line, sessionFile);
+    } catch (error) {
+      debug('[jsonl] The first line of a session is no header:', sessionFile, error);
+      return 'broken';
     }
   })();
 
+  if (await inTime(read, timeoutMs)) return read;
+  // Backstop fired. `read` keeps running and closes its handle: nothing to clean up here beyond logging.
+  debug(`[jsonl] Session header read timed out after ${timeoutMs}ms:`, sessionFile);
+  return 'late';
+}
+
+/** `lookAtSessionHeader` for whoever only wants the header. */
+export async function readSessionHeaderAsync(sessionFile: string, opts?: { timeoutMs?: number }): Promise<SessionHeader | null> {
+  const header = await lookAtSessionHeader(sessionFile, opts?.timeoutMs);
+  return typeof header === 'string' ? null : header;
+}
+
+/**
+ * A chat whose first line cannot be read has all its messages, and was in no list any more (#2305). Here the first line is written again: from what the broken one
+ * still tells and from the messages. The file as it was stays beside the new one. Null when no message can be read either: then the file is left as it is.
+ */
+export function mendSessionFile(sessionFile: string): SessionHeader | null {
+  const newFile = `${sessionFile}.tmp`;
   try {
-    return await withTimeout(read, timeoutMs, `Session header read timed out after ${timeoutMs}ms: ${sessionFile}`);
+    const sessionDir = dirname(sessionFile);
+    const stats = statSync(sessionFile);
+    if (isLikelyEvicted(stats)) return null;
+    const lines = readOwnText(sessionFile).split('\n').filter(Boolean).map(line => expandSessionPath(line, sessionDir));
+    try { return parseHeaderLine(lines[0] ?? '', sessionFile); } catch { /* it is broken indeed */ }
+    // The line of the header may be the one that went, so that the first one is a message
+    const messages = parseMessagesResilient(lines);
+    const [first, last] = [messages[0], messages.at(-1)];
+    if (!first || !last) { noteBrokenFile(sessionFile); return null; }
+    const told = fieldsBeforeCut(lines[0]!);
+    const session = {
+      ...pickSessionFields(told),
+      id: basename(sessionDir),
+      workspaceRootPath: dirname(dirname(sessionDir)),
+      createdAt: typeof told.createdAt === 'number' ? told.createdAt : first.timestamp ?? stats.mtimeMs,
+      lastUsedAt: last.timestamp ?? stats.mtimeMs,
+      lastMessageAt: last.timestamp ?? stats.mtimeMs,
+      messages,
+      tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0, ...(told.tokenUsage as object | undefined) },
+    } as StoredSession;
+    const text = [createSessionHeader(session), ...messages].map(line => `${makeSessionPathPortable(JSON.stringify(line), sessionDir)}\n`).join('');
+    writeOwnFile(newFile, text);
+    // The new one stands before the old one goes: whoever is stopped between the two leaves a copy that the next start takes (settleSessionTmpSync)
+    const copy = brokenName(sessionFile);
+    renameSync(sessionFile, copy);
+    renameSync(newFile, sessionFile);
+    noteReplacedFile(sessionFile, copy);
+    debug(`[jsonl] Wrote the first line of a session again from its ${messages.length} message(s):`, sessionFile);
+    return readSessionHeader(sessionFile);
   } catch (error) {
-    // Backstop fired. `read` keeps running, resolves to null on its own, and
-    // closes its handle — nothing to clean up here beyond logging.
-    debug('[jsonl] Session header read timed out:', sessionFile, error);
+    debug('[jsonl] A session with a broken first line could not be mended:', sessionFile, error);
+    if (existsSync(sessionFile)) try { unlinkSync(newFile); } catch { /* not written */ }
     return null;
   }
 }
@@ -571,7 +619,7 @@ export function readSessionMessages(sessionFile: string): StoredMessage[] {
     // Skip first line (header), expand session path tokens, parse rest as messages resiliently
     const sessionDir = dirname(sessionFile);
     const expandedLines = lines.slice(1).map(line => expandSessionPath(line, sessionDir));
-    return parseMessagesResilient(expandedLines);
+    return parseMessagesResilient(expandedLines, sessionFile);
   } catch (error) {
     debug('[jsonl] Failed to read session messages:', sessionFile, error);
     return [];
@@ -581,17 +629,21 @@ export function readSessionMessages(sessionFile: string): StoredMessage[] {
 /**
  * Parse message lines resiliently: skip lines that fail JSON.parse
  * (e.g. truncated by a crash mid-write) rather than losing all messages.
+ * `sessionFile`, where they stand, is noted when one was left out: the person is told, and the next save keeps the file as it was (#2305).
  */
-function parseMessagesResilient(lines: string[]): StoredMessage[] {
+function parseMessagesResilient(lines: string[], sessionFile?: string): StoredMessage[] {
   const messages: StoredMessage[] = [];
   for (const line of lines) {
     try {
-      messages.push(JSON.parse(line) as StoredMessage);
+      const message = JSON.parse(line) as StoredMessage | null;
+      // `null`, a number, a list, the header of a chat: JSON, and no message. One of them kept the whole chat from opening (#2305)
+      if (typeof message?.type === 'string') messages.push(message);
     } catch {
       // Corrupted/truncated line (likely from a crash during write).
       // Skip it and continue — losing one message is better than losing all.
       debug('[jsonl] Skipping corrupted message line (truncated?):', line.substring(0, 100));
     }
   }
+  if (sessionFile) (messages.length < lines.length ? noteBrokenFile : noteWholeFile)(sessionFile);
   return messages;
 }

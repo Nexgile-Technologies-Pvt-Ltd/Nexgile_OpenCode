@@ -208,7 +208,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
       {(items.length > 0 || props.uploads.length > 0) && (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t(props.headingKey ?? 'specs.workItems.attachments.heading')}>
           {items.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-item-attachment={a.id}>
+            <li key={a.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-item-attachment={a.id}>
               <a href={a.url} className="min-w-0 truncate font-medium underline-offset-2 hover:underline" aria-label={t('specs.workItems.attachments.download', { name: a.name })} data-item-attachment-link="">
                 {a.name}
               </a>

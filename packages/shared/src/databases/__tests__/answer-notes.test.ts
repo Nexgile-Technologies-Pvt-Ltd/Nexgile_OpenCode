@@ -6,11 +6,12 @@ import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
 const texts = (await Bun.file(resolve(import.meta.dir, '../../i18n/locales/en.json')).json()) as Record<string, string>;
-const t = (key: string, values: Record<string, string | number>): string => {
+const t = (key: string, values: Record<string, string | number>): string => inWords(texts, key, values);
+function inWords(texts: Record<string, string>, key: string, values: Record<string, string | number>): string {
   const text = texts[key] ?? texts[`${key}_${values.count === 1 ? 'one' : 'other'}`];
   if (!text) throw new Error(`no text for ${key}`);
   return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => { if (values[name] === undefined) throw new Error(`${key} has no ${name}`); return String(values[name]); });
-};
+}
 /** Each as its program writes it: packages/agent-ontology/src/numbers/answer.ts, packages/data-across/src/{plan/expand,plan/rights,run/index}.ts, apps/platform-api/src/data-connections/statement/check.ts, packages/agent-spec/src/meanings/across/{days,splits}.ts, apps/platform-api/src/company-map/versions/values.ts. */
 const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Amounts in USD, GBP and CHF were changed into EUR with the rates of "Rates".', 'Amounts in USD, GBP, and CHF were changed into EUR with the rates of “Rates”.'],
@@ -18,15 +19,15 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Average order" has no number, because nothing is there that counts. Say so, and do not write 0.', '“Average order” has no number, because nothing is there that counts.'],
   ['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.', '“Orders for each claim” has no number in 1 of 3 rows, because it is divided by something that is 0 there.'],
   ['"Claims" has no number in 12 of these 1200 lines, because one of its sources has nothing of that time yet, and that is not 0. Say so, and do not write 0.', '“Claims” has no number in 12 of 1,200 rows, because one of its systems has nothing of that time yet. That is not 0.'],
-  [onlyOne('Turnover', ['Complaints']), 'Only “Turnover” stands here. Ask for this by itself: Complaints.'],
-  [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
-  ['Worked out of 12 lines, one for each "month".', 'Worked out of one value for each month: 12.'],
-  ['Worked out of 1200 lines, one for each "Region" and "City, as written".', 'Worked out of one value for each Region and City, as written: 1,200.'],
+  [onlyOne('Turnover', ['Complaints']), 'Only “Turnover” stands here. Ask for this by itself: “Complaints”.'],
+  [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: “Complaints”, “Invoices”, and “Returns”.'],
+  ['Worked out of 12 lines, one for each "month".', 'Worked out of one value for each “month”: 12.'],
+  ['Worked out of 1200 lines, one for each "Region" and "City, as written".', 'Worked out of one value for each “Region” and “City, as written”: 1,200.'],
   ['There are more rows than the 1000 of this answer.', 'There are more rows than the 1,000 of this answer. So do not add these up.'],
   ['Worked out of 1 line.', 'Number of rows that this is worked out of: 1.'],
-  ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no Region is not shown here: Turnover €120.50.'],
-  ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no Region and City, as written is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],
-  ['What belongs to no "Region" is in none of these lines: "Last order" 2026-12-01. Say so.', 'What has no Region is not shown here: "Last order" 2026-12-01.'],
+  ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no “Region” is not shown here: Turnover €120.50.'],
+  ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no “Region” and “City, as written” is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],
+  ['What belongs to no "Region" is in none of these lines: "Last order" 2026-12-01. Say so.', 'What has no “Region” is not shown here: "Last order" 2026-12-01.'],
   ['The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.', '“Claims” begins on Nov 28, 2026. Nothing is known of it before that day, so a part of the time is missing in this number.'],
   ['"Active customers" looks back 90 days. It counts 2026-10-03 to 2026-12-31 here.', '“Active customers” looks back 90 days: here it counts Oct 3, 2026 to Dec 31, 2026.'],
   ['"Active customers" looks back 1 quarter from the last day of each line.', '“Active customers” looks back 3 months from the last day of each line.'],
@@ -43,7 +44,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['1,204 rows of "Customer" have a key that another row there has too, and only one row of each key counts here. Say so.', 'Rows of “Customer” with a key that another row has too: 1,204. Only one row of each key counts here.'],
   ['The company has a number of its own for this: turnover (Turnover).', 'The company has an approved number for this, “Turnover”, and this one was counted without it.'],
   ["The company has a number of its own for this: turnover (Turnover). It counts only rows with state = 'paid', and this query counts all.", "The company has an approved number for this, “Turnover”. It counts only rows with state = 'paid', and this one counts all."],
-  ['"Turnover" finds its "Region" over "invoice_customer" and "customer_region", as the map says, and not over "invoice_region", as the query is written.', '“Turnover” finds its “Region” over invoice_customer and customer_region, as the company map says.'],
+  ['"Turnover" finds its "Region" over "invoice_customer" and "customer_region", as the map says, and not over "invoice_region", as the query is written.', '“Turnover” finds its “Region” over “invoice_customer” and “customer_region”, as the company map says.'],
   ['"Person in charge" of Firm stands in "crm" and "erp", and nobody has decided which of them counts. This answer has the value of "crm". Say so.', '“Person in charge” of Firm is in crm and erp, and nobody has decided which of them counts. Here it is the one of crm.'],
   ['"Country" of Firm is the one of "crm" here.', '“Country” of Firm is the one of crm.'],
   ['Here "crm" says which ones of "Firm" there are. Whoever may ask more sources can get other ones.', 'Here crm says which ones of “Firm” there are. Whoever may ask more sources can get other ones.'],
@@ -60,31 +61,49 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Each row of "Balances" says how it stood in one period, so the periods are not added up. In each line its last period counts.', 'Each row of “Balances” says how it stood in one period. So the periods are not added up here: in each row of this answer, the last one counts.'],
   ['Every row of "Addresses" counts here, also of a time that is over: each of them says what held from "Valid from" until "Valid until". How it is today: address.valid_from <= today() AND (address.valid_until IS NULL OR address.valid_until >= today()).', 'Each row of “Addresses” says what was valid from “Valid from” until “Valid until”. All of them count here, also those whose time is over.'],
   ['"Patrons" counts only what has no "Left us on" until today. What has one by now is left out, also of the time that this question names.', '“Patrons” counts only rows in which “Left us on” is still empty today. Rows in which it has been filled in since are missing, also for the time in this question.'],
-  ['"Patrons" counts only what has no "Left us on" and no "Closed on" until today. What has one by now is left out, also of the time that this question names.', '“Patrons” counts only rows in which “Left us on and Closed on” is still empty today. Rows in which it has been filled in since are missing, also for the time in this question.'],
+  ['"Patrons" counts only what has no "Left us on" and no "Closed on" until today. What has one by now is left out, also of the time that this question names.', '“Patrons” counts only rows in which “Left us on” and “Closed on” is still empty today. Rows in which it has been filled in since are missing, also for the time in this question.'],
   ['"Quantity" of "Deliveries" is added up as it stands, whatever unit "Base unit" of "Articles" names.', '“Quantity” of “Deliveries” is added up as it stands, whatever unit “Base unit” of “Articles” names.'],
   ['"Quantity" of "Deliveries" is added up as it stands, whatever unit "Unit" of "Deliveries" names: "KG" 12500, "ST" 12 and "L" 3.', '“Quantity” of “Deliveries” is added up as it stands, whatever unit “Unit” of “Deliveries” names. The rows counted here: KG (12,500), ST (12), and L (3).'],
   ['"Net amount" of "Invoice" is taken off here, although it is below zero already.', '“Net amount” of “Invoice” is taken off here, although it is below zero already. So it makes the result larger.'],
   ['"Net amount" of "Invoice" is added up without a minus, whatever "Kind" of "Invoice" says.', '“Net amount” of “Invoice” was added up without a minus, whatever “Kind” of “Invoice” says.'],
   ['"Net amount" of "Invoice item" is added up without a minus, whatever "Kind" of "Invoice" says: "invoice" 1200 and "credit_note" 54.', '“Net amount” of “Invoice item” was added up without a minus, whatever “Kind” of “Invoice” says. The rows counted here: invoice (1,200) and credit_note (54).'],
+  ['"Amount" of "Figure" is added up over every "Scenario" of "Figure", and the same can be in it more than once.', '“Amount” of “Figure” was added up over every “Scenario” of “Figure”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice.'],
+  ['"Amount" of "Figure" is added up over every "Scenario" of "Figure", and the same can be in it more than once: "Actual" 1200, "Budget" 240 and "Forecast 2" 120.', '“Amount” of “Figure” was added up over every “Scenario” of “Figure”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice. The rows counted here: Actual (1,200), Budget (240), and Forecast 2 (120).'],
   ['"Net price" of "Order item" is for as many as "Price unit" says, and nothing here divides by that.', '“Net price” of “Order item” is a price for as many pieces as “Price unit” says, and nothing here divided by that.'],
   ['"Net price" of "Order item" is for as many as "Price unit" says, and nothing here divides by that: "1" 1500 and "100" 12.', '“Net price” of “Order item” is a price for as many pieces as “Price unit” says, and nothing here divided by that. The rows counted here: 1 (1,500) and 100 (12).'],
   ['"Net amount" of "Invoice item" is added up as it stands, whatever currency "Currency" of "Invoice" names.', '“Net amount” of “Invoice item” is added up as it stands, whatever currency “Currency” of “Invoice” names.'],
+  ['Every row of "Invoice" counts here whose "Customer" has one of "Rental contract", also those that have nothing to do with it.', 'All rows of “Invoice” count here whose “Customer” has an entry in “Rental contract”, also those that have nothing to do with it.'],
+  ['Each "Customer" with one "Invoice" that matches counts here with all of them, also those that do not match.', 'Each entry of “Customer” with at least one matching row in “Invoice” counts here with all of its rows there, also those that do not match.'],
   ['"Kind" of "Job" can be "repair", and all the others count here too.', '“Kind” of “Job” can be “repair”. All the others count here too.'],
   ['The map says of "State" of "Job": "void: entered by mistake, it does not count." Nothing here looks at that, and every row counts.', 'The company map says of “State” of “Job”: “void: entered by mistake, it does not count.” Nothing looked at that here, and every row counts.'],
   ['The map says of "State" of "Job": "void: "a mistake". It does not count." Nothing here looks at that, and every row counts: "done" 4866, "a, b" 177 and "open" 2.', 'The company map says of “State” of “Job”: “void: "a mistake". It does not count.” Nothing looked at that here, and every row counts: done (4,866), a, b (177), and open (2).'],
-  ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see City in an answer, so this answer is grouped by “Customer kind” instead.'],
-  ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see First name and Last name in an answer, so this answer is grouped by “Team” instead.'],
-  ['What has "revoked" or "ended" as "Contract state" of "Contract" does not count here, and the question does not say so.', 'Not counted here: what has revoked or ended as “Contract state” of “Contract”. The question does not say so.'],
-  ['Only the rows of "Customer" count here in which "Customer kind" is "P", "X", and nobody has explained what that means.', 'Only rows count here where “Customer kind” of “Customer” is P and X. Nobody has explained what that means.'],
+  ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see “City” in an answer, so this answer is grouped by “Customer kind” instead.'],
+  ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see “First name” and “Last name” in an answer, so this answer is grouped by “Team” instead.'],
+  ['Working days are Monday to Friday here, and holidays are among them.', 'Working days here are Monday to Friday. Public holidays count as working days too.'],
+  ['The question speaks of working days, and every day of the week counts here.', 'You asked about working days. Every day of the week counts here, also Saturday and Sunday.'],
+  ['The time here goes by "Planned for", and each line goes by "Finished at".', 'The period was chosen by the date in “Planned for”, and the lines go by the date in “Finished at”.'],
+  ['The time here goes by "Planned for", and the question says "finished".', 'The period was chosen by the date in “Planned for”. You asked about “finished”.'],
+  ['This is how many customers there are, and the question asks for contracts.', 'This is how many customers there are. The question asks for contracts.'],
+  ['"Quantity" counts every row of "Bill line" here, whatever stands in "Division" and "Kind". The question only chooses by them what has at least one such row.', '“Quantity” counts every row of “Bill line” that belongs to what was found, whatever stands in “Division” and “Kind”.'],
+  ['"Amount overdue" counts only what is late already, and the question asks for all that is not paid.', '“Amount overdue” counts only what is late already. The question asks for all that is not paid.'],
+  ['What has "cancelled" as "State" of "Job" does not count here.', 'Not counted here: what has “cancelled” as “State” of “Job”.'],
+  ['What has "revoked" or "ended" as "Contract state" of "Contract" does not count here, and the question does not say so.', 'Not counted here: what has “revoked” or “ended” as “Contract state” of “Contract”. The question does not say so.'],
+  ['Only the rows of "Customer" count here in which "Customer kind" is "P", "X", and nobody has explained what that means.', 'Only rows count here where “Customer kind” of “Customer” is “P” and “X”. Nobody has explained what that means.'],
   ['The map says of "Status" of "Contract": "ST: cancelled, the machine never went out." Such rows count here too.', 'The company map says of “Status” of “Contract”: “ST: cancelled, the machine never went out.” Such rows count here too.'],
   ['The map says of "Status" of "Contract": "ST: cancelled. AN: an offer." Such rows count here too: "ST" 1840 and "AN" 12.', 'The company map says of “Status” of “Contract”: “ST: cancelled. AN: an offer.” Such rows count here too: ST (1,840) and AN (12).'],
   ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them.'],
   ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 54.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them: G (54).'],
+  ['"Deleted" of "Invoice" is yes for 1200 of these rows, and they count here too.', 'Rows that count here too, although “Deleted” of “Invoice” is yes: 1,200.'],
+  ['"Active" of "Customer" is no for 67 of these rows, and they count here like the others.', 'Rows that count here too, although “Active” of “Customer” is no: 67.'],
+  ['"Test" of "Invoice" is yes for 109 of all its rows, and nothing here leaves them out.', 'Nothing here leaves out the rows of “Invoice” where “Test” is yes. So many there are in all: 109.'],
+  ['"Active" of "Customer" is no for 67 of all its rows, and nothing here looks at that.', 'Nothing here leaves out the rows of “Customer” where “Active” is no. So many there are in all: 67.'],
+  ['Nothing here looks at whether "Deleted" of "Invoice" is yes, and every row counts.', 'Nothing here looks at whether “Deleted” of “Invoice” is yes. Every row counts.'],
+  ['Nothing here looks at whether "Active" of "Customer" is no, and all of them count.', 'Nothing here looks at whether “Active” of “Customer” is no. Every row counts.'],
   ['"Disposal date" of "Crane" says which ones are gone or over, and they count here too.', '“Disposal date” of “Crane” says which ones are gone or over. They count here too.'],
-  ['Nobody has explained "Deleted flag" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Deleted flag of “Customers”. Every row counts here, whatever stands there.'],
-  ['Nobody has explained "Type", "Blocked, or not" and "Gone on" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Type, Blocked, or not, and Gone on of “Customers”. Every row counts here, whatever stands there.'],
-  ['"Name of the office" comes from "Offices". "Region" of "Customers" has names of its own for the same ones, such as "North" and "South, at the sea".', 'The names under “Name of the office” come from “Offices”. “Region” of “Customers” has its own names for the same ones, such as North and South, at the sea.'],
-  ['ERP: Times without a zone: "Placed at" and "Paid at" of "Orders". The connection does not say which one is meant, so they are taken as UTC.', '“Placed at and Paid at” of “ERP, Orders” is a time without a time zone, and the connection does not say which one is meant. It is read as UTC here, so a day or a month can begin some hours too early or too late.'],
+  ['Nobody has explained "Deleted flag" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained “Deleted flag” of “Customers”. Every row counts here, whatever stands there.'],
+  ['Nobody has explained "Type", "Blocked, or not" and "Gone on" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained “Type”, “Blocked, or not”, and “Gone on” of “Customers”. Every row counts here, whatever stands there.'],
+  ['"Name of the office" comes from "Offices". "Region" of "Customers" has names of its own for the same ones, such as "North" and "South, at the sea".', 'The names under “Name of the office” come from “Offices”. “Region” of “Customers” has its own names for the same ones, such as “North” and “South, at the sea”.'],
+  ['ERP: Times without a zone: "Placed at" and "Paid at" of "Orders". The connection does not say which one is meant, so they are taken as UTC.', '“Placed at” and “Paid at” of “ERP, Orders” is a time without a time zone, and the connection does not say which one is meant. It is read as UTC here, so a day or a month can begin some hours too early or too late.'],
   ['The newest "Ordered at" of the rows of "Orders" is 2026-12-31 06:40, so there is none of 2027-01-02, which was asked for. It looks like this when a table is filled at night or once a week, or when its last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.', 'The newest “Ordered at” in “Orders” is Dec 31, 2026, 6:40 AM. What happened after that is not counted here.'],
   ['The newest "Ordered on" of the rows of "Orders" that this person may see is 2026-12-30, so the 3 days after it are not in this answer. It looks like this when a table is filled at night or once a week, or when its last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.', 'The newest “Ordered on” among the rows of “Orders” that you may see is Dec 30, 2026. What happened after that is not counted here.'],
   ['No row of "Orders" has a "Ordered on" in the last 12 months, so there is none of 2026-12-03 to 2027-01-02, which was asked for. It looks like this when a table is filled at night or once a week, or when its last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.', '“Orders” has no row of the last 12 months (“Ordered on”), so nothing newer is counted here.'],
@@ -99,18 +118,18 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
-  [neverThereAny('Sales offices', ['North', 'South'], 'Name in German'), 'Nothing in “Sales offices” has one of these as “Name in German”: North and South. That is why it counts to 0.'],
+  [neverThereAny('Sales offices', ['North', 'South'], 'Name in German'), 'Nothing in “Sales offices” has one of these as “Name in German”: “North” and “South”. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
   // one that somebody else may see is there all the same
   [neverThere('Customer', 'Kranbau', 'Name', true), 'None of the rows of “Customer” that you may see has “Kranbau” as “Name”. That is why it counts to 0.'],
-  [neverThereAny('Customer', ['Kranbau', 'Seilwerk'], 'Name', true), 'None of the rows of “Customer” that you may see has one of these as “Name”: Kranbau and Seilwerk. That is why it counts to 0.'],
+  [neverThereAny('Customer', ['Kranbau', 'Seilwerk'], 'Name', true), 'None of the rows of “Customer” that you may see has one of these as “Name”: “Kranbau” and “Seilwerk”. That is why it counts to 0.'],
   [neverLeftOut('Customer', 'Kranbau', 'Name', true), 'None of the rows of “Customer” that you may see has “Kranbau” as “Name”. So leaving it out changed nothing.'],
   [leadsElsewhere('Country', 'Clients of Support', 'Customers of the ERP'), '“Country” comes from “Clients of Support” here. Your company has decided that “Customers of the ERP” is right for it.'],
   [judged('best'), 'Your question says “best”, and nothing that was counted here says what it means. Look at how it was counted, and whether you mean the same.'],
   [onlyYes('Key account', 'Customer'), 'Only the rows with yes at “Key account” (Customer) are counted here, and your question does not name that. Check that it is what you mean.'],
   [notNamed('L-20'), 'Your question says “L-20”, and what was counted does not name it. Look at how it was counted before you use this number.'],
-  [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for Birch Trade and Oak, Ash and Sons.'],
-  ['Nothing was found for "2026-12-01".', 'Nothing was found for 2026-12-01.'],
+  [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for “Birch Trade” and “Oak, Ash and Sons”.'],
+  ['Nothing was found for "2026-12-01".', 'Nothing was found for “2026-12-01”.'],
   ['Nothing was found for 1363 of 1461 from "2023-01-01" to "2026-12-31", so they have no line.', 'From 2023-01-01 to 2026-12-31, 1,363 of 1,461 have no line, because nothing was found for them.'],
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
   ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
@@ -120,9 +139,9 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ["The company has a number of its own for this: sales (売上). It counts only rows with field_6 != \"取消\", and this query counts all. In the words of the company: 状態 != \"取消\".", "The company has an approved number for this, “売上”. It counts only rows with 状態 != \"取消\", and this one counts all."],
   ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],
   ['What is found here is decided by "Overdue", which counts only the rows with is_missing(paid_on) and due_on < today(). When the question means others too, work it out yourself: sum(amount) of the rows that are meant.', 'What counts here is decided by the company’s number “Overdue”.'],
-  ['Not counted here: rows of "Customer" that have "Left us on".', 'Not counted here: rows of “Customer” that have Left us on.'],
-  ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have Left us on or Became part of.'],
-  ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
+  ['Not counted here: rows of "Customer" that have "Left us on".', 'Not counted here: rows of “Customer” that have “Left us on”.'],
+  ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have “Left us on” or “Became part of”.'],
+  ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where “Closed, or not” is yes.'],
   ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
   ['"Net in cents" is held against 10,000 cents here, and that is 100 in the currency itself.', '“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself.'],
   ['"credit notes" also counts rows that "amount (EUR)" leaves out.', '“credit notes” also counts rows that “amount (EUR)” leaves out.'],
@@ -137,20 +156,36 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['The lines are in the order of "Total", whatever currency each of them has. So the first one need not be the most.', 'The lines are in the order of “Total”, whatever currency each of them is in. So the first one is not always worth the most.'],
   ['"Weight" is counted in kg, and nobody has said in what "Pallets" is counted. So what is worked out of both can be wrong.', '“Weight” is counted in kg, and nobody has said in what “Pallets” is counted. So what is worked out of both can be wrong.'],
   ['"Quantity" is counted in the unit that "uom" names in each row, and nobody has said in what "Pallets" is counted. So what is worked out of both can be wrong.', '“Quantity” is counted in the unit that “uom” names in each row, and nobody has said in what “Pallets” is counted. So what is worked out of both can be wrong.'],
-  ['Without the tax: "Dealer turnover".', 'Without the tax: Dealer turnover.'],
-  ['With the tax in it: "Shop turnover", "Paid" and "Largest order".', 'With the tax in it: Shop turnover, Paid, and Largest order.'],
+  ['Without the tax: "Dealer turnover".', 'Without the tax: “Dealer turnover”.'],
+  ['With the tax in it: "Shop turnover", "Paid" and "Largest order".', 'With the tax in it: “Shop turnover”, “Paid”, and “Largest order”.'],
   ['"Shop turnover" has the tax in it, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Shop turnover” has the tax in it, and nobody has said whether it is in “Shipping” too. So what is worked out of both can be wrong by the tax.'],
   ['"Dealer turnover" is without the tax, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Dealer turnover” is without the tax, and nobody has said whether the tax is in “Shipping”. So what is worked out of both can be wrong by the tax.'],
   ['Those that have none at all are not in this answer, though they have the least.', 'Those that have none at all are not in this answer, though they have the least.'],
   ['Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.', 'Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.'],
   ['Each line counts the same in this average, and each of them is a share or an average itself. So the number of everything together can be another one.', 'Each of these values counts the same in this average, although each is a share or an average itself. So the number for everything together can be different.'],
+  ['"Region" of "Turnover by region" has lines that hold a total of the others, "Total" 12 and "All regions" 1, and they count here like any other line.', 'In “Region” of “Turnover by region” some rows hold a total of the others: Total (12) and All regions (1). They count here like any other row, so something is counted twice.'],
   ['"Phone" of "Customers" has values that often only fill an empty field, "n/a" 1400 and "-" 3, and these rows count here as filled in.', 'In “Phone” of “Customers” there are values that often only fill an empty field: n/a (1,400) and - (3). These rows count here as filled in.'],
   ['"Left on" of "Customers" has values that often only fill an empty field, "9999-12-31" 40, and these rows do not count here as empty.', 'In “Left on” of “Customers” there are values that often only fill an empty field: 9999-12-31 (40). These rows do not count here as empty.'],
   ['"Supplier" of "Orders" has values that often only fill an empty field, "unknown" 2, and each of them counts here as a value of its own.', 'In “Supplier” of “Orders” there are values that often only fill an empty field: unknown (2). Each of them counts here as a value of its own.'],
   ['"Stars" of "Ratings" has values that often only fill an empty field, "0" 31, and they count here like any other value.', 'In “Stars” of “Ratings” there are values that often only fill an empty field: 0 (31). They count here like any other value.'],
   ['"Paid on" of "Invoices" has values that often only fill an empty field, "9999-12-31" 7, and some of these rows may count here.', 'In “Paid on” of “Invoices” there are values that often only fill an empty field: 9999-12-31 (7). Some of these rows may count here.'],
+  ['Below "Garden" of "Product group" lie 5 others, such as "Furniture", "Tools" and "Chairs", and what belongs to them does not count here.', 'Below “Garden” in “Product group” there is more: 5 (“Furniture”, “Tools”, and “Chairs”). What belongs to it does not count here.'],
+  ['Below "Garden" and "House" of "Product group" lies 1 other, "Saws", and what belongs to it counts here all the same.', 'Below “Garden” or “House” in “Product group” there is more: 1 (“Saws”). What belongs to it counts here all the same.'],
+  ['Below "12" of "Departments" lie more than 1200 others, and what belongs to them does not count here.', 'Below “12” in “Departments” there is more: more than 1,200. What belongs to it does not count here.'],
+  ['Each line is one "Product group" alone, without what lies below it.', 'Each line shows one “Product group” alone, without what lies below it.'],
+  ['1200 of "Product group" lie deeper than 10 levels, or in a circle, and nobody looked higher than that.', 'Rows of “Product group” that lie deeper than 10 levels, or in a circle: 1,200. What lies above the last level was not looked at.'],
+  ['1 of "Product group" lies deeper than 10 levels, or in a circle, and nobody looked higher than that.', 'Rows of “Product group” that lie deeper than 10 levels, or in a circle: 1. What lies above the last level was not looked at.'],
+  ['1200 rows of "Invoices" in another currency have no exchange rate in "Rate", so their amounts are left out here.', 'Rows of “Invoices” in another currency with no exchange rate in “Rate”: 1,200. Their amounts are left out here.'],
+  ['1 row of "Invoices" in another currency has no exchange rate in "Rate", so its amount is left out here.', 'Rows of “Invoices” in another currency with no exchange rate in “Rate”: 1. Their amounts are left out here.'],
+  ['2 rows of "Invoices" in another currency have no exchange rate in "Rate", and where they count here, their amounts are left out.', 'Rows of “Invoices” in another currency with no exchange rate in “Rate”: 2. Where they count here, their amounts are left out.'],
   ['"Name" of "Customers" is the same for several of them, "Meyer \"Nord\"" 1200 and "Otte" 2, and each name stands here in one line.', 'Several of “Customers” have the same “Name”: Meyer "Nord" (1,200) and Otte (2). Each of these names stands here in one line, with everything of all who have it.'],
   ['"Name" of "Customers" is the same for several of them, and each name counts here once.', 'Several of “Customers” have the same “Name”, and each name counts here only once.'],
+  ['"Town" of "Accounts" also has the same in other letters, "STUTTGART" 1400 and "Stuttgart " 3, and these rows do not count here.', 'In “Town” of “Accounts” the same is also written in other ways: “STUTTGART” (1,400) and “Stuttgart ” (3). These rows do not count here.'],
+  ['"Town" of "Accounts" also has the same in other letters, "ULM" 3, and these rows count here all the same.', 'In “Town” of “Accounts” the same is also written in other ways: “ULM” (3). These rows count here all the same.'],
+  ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm" and "ULM", and each of them has a line of its own here.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm” and “ULM”. Each of them has a line of its own here.'],
+  ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm" and "ULM", and each of them is in one line with the others here.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm” and “ULM”. They are in one line here.'],
+  ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm", "ULM" and "ulm", and each of them counts here as one more.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm”, “ULM”, and “ulm”. Each of them counts here as one more.'],
+  ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm" and "ULM", and each of them counts here as one more. Written alike, there are 1812.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm” and “ULM”. Each of them counts here as one more. Written alike, there are 1,812.'],
   ['"Growth" has no number, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number, because what it has changed from is 0 or less. From that, nothing changes by a percentage.'],
   ['"Growth" has no number in 2 of these 3 lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number in 2 of 3 rows, because what it has changed from is 0 or less there. From that, nothing changes by a percentage.'],
 ];
@@ -162,15 +197,20 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
   ['The lines are split by years of the calendar, and the business year of the company begins in October, so these are not its years.', 'The rows are split by years of the calendar. The business year begins in October, so these are not business years.'],
   ['The lines are split by quarters of the calendar, and the business year of the company begins in February, so these are not its quarters.', 'The rows are split by quarters of the calendar. The business year begins in February, so these are not its quarters.'],
 ];
+/** One number under two names, and a way round about (packages/agent-spec/src/asked/same-twice.ts, round-about.ts): beside the number too. */
+const OF_QUERY: ReadonlyArray<[note: string, says: string]> = [
+  ['Not counted here: rows of "Letters about claims" without an entry in "Orders", because they are looked for by way of it.', 'Not counted here: rows of “Letters about claims” without an entry in “Orders”, because they are looked for by way of it.'],
+  ['"how many 2026" and "how many 2025" are one and the same number here, so the second one says nothing of its own.', '“how many 2026” and “how many 2025” are one and the same number here, so the second one says nothing of its own.'],
+];
 /** They stand beside the number. */
 const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
-const ALWAYS_SAYS = 'Counted over all days: Turnover and Claims. The period in the question only chooses among the rows of order and claim.';
+const ALWAYS_SAYS = 'Counted over all days: “Turnover” and “Claims”. The period in the question only chooses among the rows of order and claim.';
 const TWICE = 'Counted by "customer_no" of order: two of them can stand for one and the same of "Customer", and then it counts twice. To count each once, join customer and take customer.account_no.';
 const TWICE_SAYS = 'Each different “customer_no” of order counts here. One entry of “Customer” can have two of them, and then it counts twice.';
 const APART = '"Shipping cost" and "Claims" count all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.';
 const HALF = '"Returns paid back on time" counts all rows of "Returns that arrived", and the person who asks may see only some rows of "Money paid back" and "Customers of the ERP". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.';
-const HALF_SAYS = 'All rows of “Returns that arrived” count in Returns paid back on time, and you may see only some rows of Money paid back and Customers of the ERP. What you may not see counts here as if it were not there, so this number can be wrong.';
-const APART_SAYS = 'All rows count in Shipping cost and Claims, and only those that you may see in Turnover. So they are not about the same, and what is worked out of both can be wrong.';
+const HALF_SAYS = 'All rows of “Returns that arrived” count in “Returns paid back on time”, and you may see only some rows of “Money paid back” and “Customers of the ERP”. What you may not see counts here as if it were not there, so this number can be wrong.';
+const APART_SAYS = 'All rows count in “Shipping cost” and “Claims”, and only those that you may see in “Turnover”. So they are not about the same, and what is worked out of both can be wrong.';
 
 describe('what is said beside the rows', () => {
   it.each(NOTES.map((one) => [...one] as const))('%s', (note, says) => {
@@ -183,6 +223,21 @@ describe('what is said beside the rows', () => {
     expect(values(NOTES[4]![0])).toEqual({ of: 'Claims', count: '12', lines: '1.200' });
     expect(values(OF_YEAR[2]![0])).toEqual({ month: 'Februar', from: '01.08.2026', to: '31.10.2026' });
     expect(values('The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number.').day).toBe('28.11.2026');
+  });
+  it('has each name in the marks of the language, and none of them twice', async () => {
+    const MARKS = { de: '„“', en: '“”', es: '«»', fr: '«»', it: '«»', ja: '「」', ko: '“”', 'pt-BR': '“”', 'zh-Hans': '“”' };
+    const wrong: string[] = [];
+    for (const [language, [open, close]] of Object.entries(MARKS)) {
+      const own = (await Bun.file(resolve(import.meta.dir, `../../i18n/locales/${language}.json`)).json()) as Record<string, string>;
+      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY]) {
+        const says = notesForReaders([note]).map((one) => noteInWords(one, language, (key, values) => inWords(own, key, values)))[0]!;
+        let depth = 0;
+        // a rule of the map is quoted whole, and can quote a name itself
+        const isWrong = [...says].some((sign) => { depth += sign === open ? 1 : sign === close ? -1 : 0; return depth < 0 || depth > 1; }) || depth !== 0;
+        if (isWrong || (language === 'fr' && /« | [»:;?!](?:\s|$)/.test(says))) wrong.push(`${language}: ${says}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
   it('stays as the program said it where it has no text yet, without what an agent has to do', () => {
     expect(notesForReaders(['Something new was left out. Say so.']).map((one) => noteInWords(one, 'de', t))).toEqual(['Something new was left out.']);
@@ -246,9 +301,9 @@ describe('a card', () => {
   it('has beside the number that it is of all days, where the question named a time', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
-    expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
+    expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('“Turnover” and “Claims”', '“Turnover”'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
   });
-  it.each(OF_YEAR.map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
+  it.each([...OF_YEAR, ...OF_QUERY].map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
     expect(isKnownNote(note)).toBe(true);
     expect(restsInWords(cardOf([NOTES[1]![0], note]), 'en', t)).toEqual({ beside: [says], below: [NOTES[1]![1]], from: [] });
   });
@@ -256,22 +311,22 @@ describe('a card', () => {
     const only = (what: string) => `Counted over all days: the time in this query chooses only ${what}, and "Turnover" and "Claims" have none here.`;
     const all = ['the order of the lines', 'which lines there are', 'the order of the lines and which lines there are'].map(only);
     expect(all.map(isKnownNote)).toEqual([true, true, true]);
-    const lines = 'Counted over all days: Turnover and Claims. The period in the question only decides which rows stand here.';
-    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['Counted over all days: Turnover and Claims. The period in the question only decides the order of the rows.', lines]);
+    const lines = 'Counted over all days: “Turnover” and “Claims”. The period in the question only decides which rows stand here.';
+    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['Counted over all days: “Turnover” and “Claims”. The period in the question only decides the order of the rows.', lines]);
     expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
   });
   it('has beside the number that all days decided which rows stand here, or their order, and only what is shown has a time', () => {
     const by = (what: string) => `Counted over all days: "Turnover" and "Claims" decide ${what} by all days, and what is shown has a time.`;
     const all = ['the order of the lines', 'which lines there are', 'the order of the lines and which lines there are'].map(by);
     expect([...all, 'Counted over all days: "Turnover" decides which lines there are by all days, and what is shown has a time.'].map(isKnownNote)).toEqual([true, true, true, true]);
-    const lines = 'Which rows stand here goes by all days: Turnover and Claims. Only what is shown is of the period in the question.';
-    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['The order of the rows goes by all days: Turnover and Claims. Only what is shown is of the period in the question.', lines]);
+    const lines = 'Which rows stand here goes by all days: “Turnover” and “Claims”. Only what is shown is of the period in the question.';
+    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['The order of the rows goes by all days: “Turnover” and “Claims”. Only what is shown is of the period in the question.', lines]);
     expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
   });
   it('has beside the number that a share of one time was held against all days', () => {
     const note = 'Counted over all days: "Turnover" of one time is held here against "Turnover" of all days together.';
     expect([note, note.replace('against "Turnover"', 'against "Claims"')].map(isKnownNote)).toEqual([true, false]);
-    expect(restsInWords(cardOf([note]), 'en', t).beside).toEqual(['Held against all days: Turnover. Only the upper part of this share has the period of the question, and the whole below it counts every day.']);
+    expect(restsInWords(cardOf([note]), 'en', t).beside).toEqual(['Held against all days: “Turnover”. Only the upper part of this share has the period of the question, and the whole below it counts every day.']);
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

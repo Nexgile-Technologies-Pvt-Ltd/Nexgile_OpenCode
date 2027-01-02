@@ -35,12 +35,16 @@ export const saysUnit = (unit: UnitOf | null): Pick<CheckedColumn, 'measure' | '
 
 /** With this begins the note of lines that stand in the order of numbers in several units, or of amounts in several currencies. */
 export const IN_ORDER_OF = 'The lines are in the order of'
-export type InOrder = Pick<CheckedColumn, 'title' | 'from' | 'unitFrom' | 'currencyFrom'>
+export type InOrder = Pick<CheckedColumn, 'title' | 'from' | 'unitFrom' | 'currencyFrom'> & Partial<Pick<CheckedColumn, 'kind'>>
+/** What the lines are in the order of, before anything else. */
+export function inOrderOf(all: readonly InOrder[], order: CheckedQuestion['order']): InOrder | undefined {
+  const by = order[0]?.by
+  return by === undefined ? undefined : all.find(({ from }) => ('key' in by ? 'key' in from && from.key === by.key : 'formula' in from && from.formula === by.formula))
+}
 /** Lines of 200 and 65, and nobody reads that one is in boxes; 90,000 yen stand above 900 euros, and nobody reads that they are less: what the answer does not say. `hidden`: what the lines can be in the order of, and no column shows. */
 export function aboutUnits({ columns, keys, order }: Pick<CheckedQuestion, 'columns' | 'keys' | 'order'>, hidden: readonly InOrder[], used: readonly UsedTable[]): string[] {
   const shown = new Set(columns.flatMap(({ from }) => { const key = 'key' in from ? keys[from.key] : undefined; return key?.kind === 'field' ? [key.field] : [] }))
-  const by = order[0]?.by
-  const first = [...columns, ...hidden].find(({ from }) => by !== undefined && ('key' in by ? 'key' in from && from.key === by.key : 'formula' in from && from.formula === by.formula))
+  const first = inOrderOf([...columns, ...hidden], order)
   return ([['unit', 'unitFrom', 'a unit'], ['currency', 'currencyFrom', 'a currency']] as const).flatMap(([word, at, one]) => {
     const open = columns.filter((column) => column[at] !== undefined)
     return [

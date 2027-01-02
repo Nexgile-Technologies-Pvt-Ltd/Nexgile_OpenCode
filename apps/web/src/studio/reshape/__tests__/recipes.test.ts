@@ -16,6 +16,10 @@ const written: [Recipe, DataResult][] = [
   [{ kind: 'days', list: LINES, field: 'delivery', pattern: 'dd.MM.yyyy HH:mm', zone: 'Europe/Berlin', language: '' }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "dd.MM.yyyy HH:mm", "Europe/Berlin")' } }],
   [{ kind: 'days', list: LINES, field: 'delivery', pattern: 'd MMMM yyyy', zone: '', language: 'de' }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "d MMMM yyyy", "de")' } }],
   [{ kind: 'days', list: LINES, field: 'delivery', pattern: 'dd. MMMM \'um\' HH:mm "x\\', zone: 'UTC', language: 'fr' }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "dd. MMMM \'um\' HH:mm \\"x\\\\", "UTC", "fr")' } }],
+  [{ kind: 'share', list: LINES, amount: '${input.freight}', share: '', field: 'freight', digits: '' }, `share_out(${LINES}, \${input.freight}, "freight")`],
+  [{ kind: 'share', list: LINES, amount: 'sum(${input.a}, "b")', share: 'weight', field: 'my-part', digits: '' }, `share_out(${LINES}, sum(\${input.a}, "b"), "my-part", "weight")`],
+  [{ kind: 'share', list: LINES, amount: '${input.n}', share: 'at.weight', field: 'pallets', digits: '0' }, `share_out(${LINES}, \${input.n}, "pallets", "at.weight", 0)`],
+  [{ kind: 'share', list: LINES, amount: '${input.n}', share: '', field: 'hours', digits: '1' }, `share_out(${LINES}, \${input.n}, "hours", 1)`],
 ]
 
 describe('a recipe', () => {
@@ -81,6 +85,8 @@ describe('a recipe', () => {
     for (const result of [
       '', '${input.a}', 'merge(', 'merge(${input.a}, ${input.b}, ${input.key})', 'merge(${input.a}, ${input.b}, "part", ${input.how})', 'merge(${input.a}, ${input.b}, "part", "right")', 'merge(${input.a}, ${input.b}, "part = a = b")', 'merge(${input.a}, ${input.b}, "")',
       'len(merge(${input.a}, ${input.b}, "part"))', 'group_sum(${input.a}, "", "x")', 'group_sum(${input.a}, "plant")', 'group(${input.a}, "plant")',
+      'share_out(${input.a}, ${input.b})', 'share_out(${input.a}, ${input.b}, ${input.key})', 'share_out(${input.a}, ${input.b}, "a b")', 'share_out(${input.a}, ${input.b}, "x", ${input.key})', 'share_out(${input.a}, ${input.b}, "x", "s", 9)',
+      'share_out(${input.a}, ${input.b}, "x", "s", "t")', 'share_out(${input.a}, ${input.b}, "x", 1, 2)', 'share_out(${input.a}, ${input.b}, "x", "")', 'in_parts(${input.b}, 3)',
       { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "dd.MM.yyyy")', total: '1' } }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "dd.MM.yyyy")' }, only: true }, { each: LINES, fields: {} }, { each: LINES },
       { each: LINES, fields: { day: 'format_date(${item.delivery}, "dd.MM.yyyy")' } }, { each: LINES, fields: { delivery: 'format_date(${input.delivery}, "dd.MM.yyyy")' } }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, ${input.pattern})' } },
       { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "HH:mm", "UTC", "Europe/Berlin")' } }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "HH:mm", "de", "fr")' } },
@@ -91,15 +97,18 @@ describe('a recipe', () => {
   })
 
   test('that is not finished writes nothing, and names what is open', () => {
-    expect(RECIPE_KINDS.map((kind) => [kind, [...openIn(NEW[kind])], resultOf(NEW[kind])])).toEqual([['rows', ['file', 'columns'], null], ['merge', ['list', 'other', 'keep', 'keys'], null], ['sums', ['list', 'by', 'sums'], null], ['days', ['list', 'field', 'pattern'], null]])
+    expect(RECIPE_KINDS.map((kind) => [kind, [...openIn(NEW[kind])], resultOf(NEW[kind])])).toEqual([['rows', ['file', 'columns'], null], ['merge', ['list', 'other', 'keep', 'keys'], null], ['sums', ['list', 'by', 'sums'], null], ['share', ['list', 'amount', 'field'], null], ['days', ['list', 'field', 'pattern'], null]])
     expect([...openIn({ ...written[0]![0], keys: [{ field: 'part', other: 'number' }, { field: 'x', other: '' }] } as Recipe)]).toEqual(['keys'])
+    const share: Recipe = { kind: 'share', list: LINES, amount: '${input.a}', share: '', field: 'part', digits: '' }
+    expect(['part', ' my-part ', 'x'.repeat(64), '', ' ', 'my part', '1st', 'x'.repeat(65), 'größe'].map((field) => openIn({ ...share, field }).has('field'))).toEqual([false, false, false, true, true, true, true, true, true])
+    expect(resultOf({ ...share, field: ' my-part ' })).toBe(`share_out(${LINES}, \${input.a}, "my-part")`)
   })
 
   test('is right in the example package, with the check and the values of a run', () => {
     const files = example('orders')
     const { steps } = lookAt(files, 'workflows/price-order.yaml')!.value as unknown as { steps: { results: Record<string, unknown> }[] }
     expect(Object.entries(steps[2]!.results).map(([name, result]) => [name, recipeOf(result)?.kind ?? null])).toEqual([['all', 'merge'], ['marked', null], ['without_price', null], ['lines', null], ['plants', 'sums'], ['remarks', null]])
-    for (const [recipe] of [written[0]!, written[3]!, written[4]!]) {
+    for (const recipe of [written[0]![0], written[3]![0], written[4]![0], { kind: 'share', list: LINES, amount: '100.00', share: 'quantity', field: 'freight', digits: '' } satisfies Recipe]) {
       const now = resultsNow(files, 'workflows/price-order.yaml', ['steps', 2], { draft: { name: 'new', result: resultOf(recipe)! } }).get('new')!
       expect([now.errors, now.type?.kind]).toEqual([[], 'list'])
     }

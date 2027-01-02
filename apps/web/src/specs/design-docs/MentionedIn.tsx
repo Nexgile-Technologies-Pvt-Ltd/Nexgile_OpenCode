@@ -33,7 +33,7 @@ export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: r
   if (items.length === 0) return <p className="text-label-sm text-foreground/70" data-mentioned-in-none="">{t(kind === 'component' ? 'specs.mentions.mentionedIn.noneOfComponent' : 'specs.mentions.mentionedIn.none')}</p>
   const names = backlinkNames(items, t)
   return (
-    <ul className="flex flex-col gap-1" data-mentioned-in-list="">
+    <ul className="flex flex-col gap-1.5" data-mentioned-in-list="">
       {items.map(b => {
         const path = mentionerPath(b, orgSlug, projectKey)
         const label = names.get(b.documentId)

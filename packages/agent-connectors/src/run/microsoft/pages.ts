@@ -11,10 +11,10 @@
  */
 import { endOf, startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, InUse } from '../../calls/fill.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, sent } from '../asking.ts'
 import { asAsked, isText, withId } from '../common.ts'
-import { textOfPage } from '../texts/page.ts'
 import { wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -151,10 +151,10 @@ function blockOf(part: Part): JsonObject {
   const block = part.id ?? null
   if (part.innerHtml !== undefined) {
     const html = part.innerHtml
-    const text = textOfPage(html).trim()
+    const text = asText(html)
     if (/<table[\s>]/i.test(html)) return { block, kind: 'table', text, rows: rowsIn(html) }
     const [, address, words = ''] = /^\s*<p[^>]*>\s*<a\s[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>\s*<\/p>\s*$/i.exec(html) ?? []
-    if (address !== undefined) return { block, kind: 'link', text: textOfPage(words).trim(), address: plainOf(address) }
+    if (address !== undefined) return { block, kind: 'link', text: asText(words), address: plainOf(address) }
     return { block, kind: /^\s*<h[1-6][\s>]/i.test(html) && !/<p[\s>]/i.test(html) ? 'heading' : /^\s*<[uo]l[\s>]/i.test(html) && !/<p[\s>]/i.test(html) ? 'list' : 'text', text }
   }
   const { title, properties, serverProcessedContent: content } = (part.data ?? {}) as { title?: string; properties?: JsonObject; serverProcessedContent?: { searchablePlainTexts?: Array<{ value?: string }>; imageSources?: Array<{ value?: string }> } }
@@ -162,7 +162,7 @@ function blockOf(part: Part): JsonObject {
   return { block, kind: 'other', text: [title ?? '', ...(content?.searchablePlainTexts ?? []).map(({ value = '' }) => value)].filter((one) => one !== '').join('\n') }
 }
 const plainOf = (text: string): string => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-const rowsIn = (html: string): string[][] => [...html.matchAll(/<tr[\s>][\s\S]*?<\/tr>/gi)].map(([row]) => [...row.matchAll(/<t[hd](?:\s[^>]*)?>([\s\S]*?)<\/t[hd]>/gi)].map(([, cell]) => textOfPage(cell!).trim()))
+const rowsIn = (html: string): string[][] => [...html.matchAll(/<tr[\s>][\s\S]*?<\/tr>/gi)].map(([row]) => [...row.matchAll(/<t[hd](?:\s[^>]*)?>([\s\S]*?)<\/t[hd]>/gi)].map(([, cell]) => asText(cell!)))
 const partsOf = ({ horizontalSections = [], verticalSection }: Layout = {}): Part[] => [...horizontalSections.flatMap(({ columns = [] }) => columns.flatMap(({ webparts = [] }) => webparts)), ...(verticalSection?.webparts ?? [])]
 
 const MOST_READ = 200_000

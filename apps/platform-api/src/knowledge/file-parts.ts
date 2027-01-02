@@ -44,7 +44,7 @@ export interface OpenFile {
 }
 
 /** A part as the converter answers it. */
-export interface FilePart extends Omit<ReadPart, 'whole' | 'holds'> {
+export interface FilePart extends Omit<ReadPart, 'whole' | 'holds' | 'seenAnyway'> {
   /** Its number, from 1. */
   part: number
   personalData: PersonalDataFinding[]
@@ -66,7 +66,7 @@ export const partLeftOut = (part: number, left: ExtractFailure): FilePart => ({ 
 /** Part `part` of a file as the converter answers it, with the personal data that `find` sees in it. */
 export function answered(part: number, read: ReadPart | null, find: (text: string) => PersonalDataFinding[]): FilePart {
   if (!read) return partLeftOut(part, 'convert_error')
-  const { whole, scanned, holds: _, ...rest } = read
+  const { whole, scanned, holds: _, seenAnyway: __, ...rest } = read
   return { part, ...rest, personalData: find(whole ?? read.markdown), ...(scanned ? { scanned } : {}) }
 }
 

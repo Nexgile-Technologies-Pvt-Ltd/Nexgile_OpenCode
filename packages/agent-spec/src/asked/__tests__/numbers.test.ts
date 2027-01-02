@@ -94,6 +94,12 @@ describe('a query about a number over several sources', () => {
     expect([question.across.places, question.used.periods]).toEqual([[1, 0], [{ words: 'this year', field: OWN_DAY, from: '2026-01-01', to: '2026-12-31' }]])
   })
 
+  test('a line with nothing of it has 0, however a query writes that', () => {
+    const made = (having: string) => JSON.stringify(asked(`SELECT region, orders FROM customer GROUP BY region HAVING ${having}`).having, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value))
+    const then = "orders FILTER (WHERE during('2026-12'))"
+    expect([made(`${then} IS NULL`), made(`${then} IS NULL OR ${then} = 0`), made('turnover IS NOT NULL')]).toEqual([made(`${then} = 0`), made(`${then} = 0 OR ${then} = 0`), made('NOT turnover = 0')])
+  })
+
   test('asks the same number for other rows beside each other', () => {
     expect(wanted("SELECT orders FILTER (WHERE during('2026')) AS now, orders() FILTER (WHERE during('2025')) AS before, 100 * now / before AS share, now - before FROM order WHERE channel = 'web'")).toEqual([
       { id: 'orders', days: ['2026-01-01/2026-12-31'], where: ['p0:order'] }, { id: 'orders', days: ['2025-01-01/2025-12-31'], where: ['p0:order'] },
@@ -266,14 +272,20 @@ describe('only the rows to which others belong', () => {
 
 test('a table that nobody asks anything of, and that no link brings together with the one for the split, is told to be left out', () => {
   const BY_GROUP = 'product p ON 1 = 1 GROUP BY p."group"'
-  const TOLD = / Nothing is asked of (.+) here, and a number of the company brings its own tables along: write FROM (.+) without (it|them)\.$/
+  const TOLD = / Nothing is asked of (.+) here, and a number of the company brings its own tables along: write FROM (.+) without (it|them)\.$/m
   const told = (query: string) => { const said = refused(query); return [said.includes('No link of the map brings'), TOLD.exec(said)?.slice(1) ?? null] }
   expect(told(`SELECT p."group", turnover FROM letter JOIN ${BY_GROUP}`)).toEqual([true, ['letter', 'product p', 'it']])
   expect(told(`SELECT p."group", o.turnover AS t FROM order o JOIN ${BY_GROUP} HAVING t > 5 ORDER BY t`)).toEqual([true, ['o', 'product p', 'it']])
   expect(told('SELECT product."group", turnover FROM product JOIN letter l ON 1 = 1 JOIN claim ON claim.order_ref = l.order_ref GROUP BY 1')).toEqual([true, ['l, claim', 'product', 'them']])
+  expect(refused('SELECT product."group", turnover FROM letter GROUP BY 1')).toBe('unknown_table: "product" is no table of this query. It has letter. Nothing is asked of letter here, and a number of the company brings its own tables along: write FROM product without it.')
+  expect(refused('SELECT product."group", letter.reason, turnover FROM letter GROUP BY 1, 2').split('\n')[0]).toBe('unknown_table: "product" is no table of this query. It has letter. Bring product in with JOIN.')
+  expect(refused('SELECT products."group", turnover FROM letter GROUP BY 1')).toBe('unknown_table: "products" is no table of this query. It has letter.')
+  expect(refused('SELECT rate.kind, turnover GROUP BY 1')).toBe('unknown_table: "rate" is no table of this query. It has order. A number of the company brings its own tables along: write FROM rate.')
+  expect(refused('SELECT products."group", turnover GROUP BY 1')).toBe('unknown_table: "products" is no table of this query. It has order.')
   // several are asked for something, or it is not sure that one is not
   for (const query of [`SELECT l.reason, p."group", turnover FROM letter l JOIN ${BY_GROUP}, l.reason`, `SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE l.reason = 'late' GROUP BY 1`, `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP} ORDER BY l.reason`,
-    `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP}, reason`, 'SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE EXISTS (SELECT 1 FROM customer c WHERE c.account_no = l.client_ref) GROUP BY 1', 'SELECT turnover FROM letter l JOIN product p ON 1 = 1',
+    ...["l.reason IN ('late')", 'l.reason IS NULL', "l.reason LIKE 'la%'"].map((rule) => `SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE ${rule} GROUP BY 1`), `SELECT p."group", turnover FILTER (WHERE l.reason = 'late') FROM letter l JOIN ${BY_GROUP}`,
+    `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP}, reason`, 'SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE EXISTS (SELECT 1 FROM customer c WHERE c.account_no = l.client_ref) GROUP BY 1', 'SELECT turnover FROM letter l JOIN product p ON 1 = 1', `SELECT p."group", orders, l.turnover FROM letter l JOIN ${BY_GROUP}`, `SELECT p."group", orders, x.turnover FROM order o JOIN ${BY_GROUP}`,
     `SELECT p."group", turnover FROM order o JOIN ${BY_GROUP} HAVING o.turnover > max(o.weight)`, 'SELECT p."group", o.turnover FROM letter l JOIN product p ON 1 = 1 JOIN order o ON o.order_no = l.order_ref GROUP BY 1']) expect([query, ...told(query)]).toEqual([query, true, null])
 })
 
@@ -309,6 +321,8 @@ describe('refused, with the reason', () => {
     'a 0 in place of nothing': ['SELECT coalesce(claims_per_thousand, 0) FROM customer', 'What cannot be worked out stays empty, and is not 0.'],
     'amounts of two kinds': ['SELECT turnover * turnover FROM order', 'Two amounts of money are never multiplied.'],
     'a number among the conditions of the rows': ['SELECT orders FROM order WHERE orders > 5', 'It is worked out for each line of GROUP BY, as in GROUP BY name HAVING orders > 1000. A condition over it stands in HAVING.'],
+    'a number of a time among the conditions of the rows': ["SELECT c.region FROM customer c WHERE NOT EXISTS (SELECT 1 FROM order o WHERE o.buyer_no = c.buyer_no AND orders FILTER (WHERE during('2026')) > 0)", 'NOT EXISTS (SELECT 1 FROM … WHERE …), with the table of these rows and with their own day in during(…).'],
+    'a share of nothing': ['SELECT region, orders FROM customer GROUP BY region HAVING claims_per_thousand IS NULL', 'HAVING needs a comparison'],
     'DISTINCT': ['SELECT DISTINCT region, orders FROM customer', 'SELECT DISTINCT and the numbers of the company do not go together.'],
     'a number that nobody knows': ['SELECT measure(margin), orders FROM order', 'The company has no number of this name.'],
     'names that stand for each other': ['SELECT orders + b AS a, orders + a AS b FROM order', 'is made of itself here'],

@@ -86,6 +86,10 @@ export function keepSummariesShort(
   runtime: Pick<ModelRuntime, 'streamSimple'>,
   windowOf: (model: { contextWindow: number }) => number,
   log: (message: string) => void,
+  /** What else a request for a summary says at this moment. */
+  moreRules: () => string | null = () => null,
+  /** What the requests for one summary used, also when it failed or was stopped: no message of the chat holds it. */
+  onUsed: (model: string, usage: AssistantMessage['usage']) => void = () => {},
 ): void {
   const streamSimple = runtime.streamSimple.bind(runtime)
   runtime.streamSimple = (model, context, options) => {
@@ -95,7 +99,7 @@ export function keepSummariesShort(
     const room = wordsFor(windowOf(model) / 4)
     const answer = createAssistantMessageEventStream()
     void (async () => {
-      let message = await streamSimple(model, withPrompt(context, prompt => `${prompt}\n\n${lengthRule(words)}\n\n${roomRule(room)}`), options).result()
+      let message = await streamSimple(model, withPrompt(context, prompt => [prompt, lengthRule(words), roomRule(room), moreRules()].filter(Boolean).join('\n\n')), options).result()
       const summary = textOf(message)
       if (message.stopReason === 'stop' && summary.length > tokens * CHARACTERS_PER_TOKEN * TOLERANCE) {
         const shorter = await streamSimple(model, withPrompt(context, () => shortenPrompt(summary, words)), options).result()
@@ -104,6 +108,7 @@ export function keepSummariesShort(
         log(`[summary] ${summary.length} characters where ${words} words were asked for; written again: ${usable ? text.length : `not usable (${shorter.stopReason})`}`)
         message = { ...(usable ? shorter : message), usage: usageOfBoth(message.usage, shorter.usage) }
       }
+      onUsed(model.id, message.usage)
       if (message.stopReason === 'error' || message.stopReason === 'aborted') answer.push({ type: 'error', reason: message.stopReason, error: message })
       else answer.push({ type: 'done', reason: message.stopReason === 'pending' ? 'stop' : message.stopReason, message })
       answer.end()

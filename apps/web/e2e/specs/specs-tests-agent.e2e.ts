@@ -27,6 +27,8 @@
  *   the marks but no button; axe on the page with the panel.
  * - **Stop** while the first case runs: the header says who stopped it after 0 of 2 cases, both executions stay
  *   Untested, and the button is on again.
+ * - The system of the project is switched off while the first case runs: the agent stops by itself, the header says why, and the button is on again
+ *   once the system is open. The same for the agent that goes through a program whose source is lost (DBR-10), which takes the same workspace.
  * - What a run costs: the dialog says it before the start; the day's limit of the organisation's agents ends a run between two cases, refuses
  *   the next one with who can raise it, and lets it begin once the Owner did.
  * - The nightly real-model run (`realModel`, skipped without its key): the same four cases, scored with the Run tests
@@ -50,6 +52,7 @@ import { asOwner, shareModels } from '../support/workspace.ts'
 import { fixtureShop, type FixtureShop } from './support/fixture-shop.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -524,6 +527,109 @@ test.describe('Run with agent with runner containers', () => {
     const asEditor = clientOf(team, team.people[EDITOR]!)
     const results = async () => (await asEditor.call('specs.testRuns.executions', { params: { orgId: team.orgId, runId: s.runId }, query: { limit: 100, groupBy: 'none' } })).items.map((e) => [e.caseKey, e.result])
     await holds(async () => [await results(), turns], [[['TC-1', 'untested'], ['TC-2', 'untested']], 1], 10_000, 'the executions and the turns')
+  })
+
+  test('#2548: the system of the project is switched off while the first case runs: the agent stops by itself within seconds, the page says why, both stay Untested; opened again, the button is on again', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let turns = 0
+    const model = await scriptedModel((body) => {
+      if (!turnOf(body)) return undefined
+      turns++
+      return { content: 'Looking at the page…', holdUntil: held }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await allowStackHost(team, shop.host)
+    await shareConnection(team, model)
+    const s = await seed(team, 'AGC', { count: 2 })
+    const editor = team.people[EDITOR]!.page
+    let open = async () => {}
+    try {
+      await openRun(editor, team, s)
+      await pressTool(editor, AGENT)
+      await dialog(editor).locator('[data-agent-url]').fill(shop.url)
+      await testSystem(dialog(editor)).check()
+      await dialog(editor).locator('[data-agent-start]').click()
+      await expect.poll(() => turns, { message: 'the agent asks the model', timeout: 420_000 }).toBeGreaterThanOrEqual(1)
+      const at = Date.now()
+      open = await switchOffSystem(team.orgId, s.project.id)
+      await expect(panel(editor)).toHaveAttribute('data-agent-run', 'stopped', { timeout: 20_000 })
+      console.log(`[tst-4] stopped ${Date.now() - at} ms after the system was switched off`)
+      await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.end.projectReadOnly', { done: 0, total: 2 }))
+      await editor.reload()
+      await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.end.projectReadOnly', { done: 0, total: 2 }))
+      await expect(editor.locator('[data-agent-stop]')).toHaveCount(0)
+      expect(await hasTool(editor, AGENT)).toBe(false)
+      await expectNoSeriousViolations(editor)
+      await open()
+      open = async () => {}
+      await editor.reload()
+      await expect.poll(() => hasTool(editor, '[data-run-agent="on"]'), { timeout: 30_000 }).toBe(true)
+    } finally {
+      release()
+      await open()
+    }
+    const asEditor = clientOf(team, team.people[EDITOR]!)
+    const results = async () => (await asEditor.call('specs.testRuns.executions', { params: { orgId: team.orgId, runId: s.runId }, query: { limit: 100, groupBy: 'none' } })).items.map((e) => [e.caseKey, e.result])
+    await holds(async () => [await results(), turns], [[['TC-1', 'untested'], ['TC-2', 'untested']], 1], 10_000, 'the executions and the turns')
+  })
+
+  test('#2548: the same for the agent that goes through a program whose source is lost: it stops within seconds, the page says why, and the screen that it had recorded stays', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    const model = await scriptedModel((body) => {
+      const record = offeredToolName(body, /record_screen$/)
+      if (!record) return undefined
+      asked++
+      if (lastMessageRole(body) !== 'tool') return { toolCalls: [{ name: record, arguments: { name: 'Shop', address: shop.url, buttons: [{ name: 'Sign in' }] } }] }
+      return { content: 'Looking at the next screen…', holdUntil: held }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await allowStackHost(team, shop.host)
+    await shareConnection(team, model)
+    const project = await createProject(team, { name: 'The old shop', key: 'AGL' })
+    await addProjectMember(team, project.id, EDITOR, 'editor')
+    const asEditor = clientOf(team, team.people[EDITOR]!)
+    const made = await asEditor.call('specs.lostPrograms.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Shop 98', testAddress: shop.url, isTest: true } })
+    const editor = team.people[EDITOR]!.page
+    await editor.goto(`${specsPaths.project(team.orgSlug, 'AGL')}/lost-programs/${made.id}`)
+    const agent = editor.locator('[data-lost-session]')
+    const why = en('specs.lostPrograms.session.readOnly')
+    let open = async () => {}
+    try {
+      await editor.locator('[data-lost-start]').click()
+      await editor.locator('dialog[open]').getByRole('button', { name: en('specs.lostPrograms.session.start'), exact: true }).click()
+      await expect.poll(() => asked, { message: 'the agent recorded a screen and asks the model again', timeout: 420_000 }).toBeGreaterThanOrEqual(2)
+      const at = Date.now()
+      open = await switchOffSystem(team.orgId, project.id)
+      await expect(agent).toContainText(why, { timeout: 20_000 })
+      console.log(`[dbr-10] stopped ${Date.now() - at} ms after the system was switched off`)
+      await editor.reload()
+      await expect(agent).toContainText(why)
+      await expect(editor.locator('[data-lost-stop], [data-lost-start]')).toHaveCount(0)
+      await expect(editor.locator('[data-lost-screen="Shop"]')).toBeVisible()
+      await expectNoSeriousViolations(editor)
+      await open()
+      open = async () => {}
+      await editor.reload()
+      await expect(editor.locator('[data-lost-start]')).toBeVisible({ timeout: 30_000 })
+    } finally {
+      release()
+      await open()
+    }
+    const screens = async () => (await asEditor.call('specs.lostPrograms.get', { params: { orgId: team.orgId, projectId: project.id, programId: made.id } })).screens.map((s) => s.name)
+    await holds(async () => [await screens(), asked], [['Shop'], 2], 10_000, 'the screens and the turns')
   })
 
   test("what a run costs: said before the start and counted in the day of the organisation's agents, which ends a run between two cases and lets none begin until the Owner raises it", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {

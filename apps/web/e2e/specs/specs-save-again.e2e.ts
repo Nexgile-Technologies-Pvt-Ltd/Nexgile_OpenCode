@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
+import { pressIn } from '../support/toasts.ts'
 import { pressTool, toolOrMenu } from './support/own-bar.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -90,7 +91,7 @@ test('a title that is saved again after its answer was lost is saved: a test cas
   const corner = page.locator('[data-sonner-toast]').filter({ hasText: en('specs.workItems.sheet.leftBehind', { key: testCase.key }) })
   await expect(corner).toBeVisible({ timeout: 30_000 })
   answers.lost = false
-  await corner.getByRole('button', { name: en('specs.views.tryAgain') }).click()
+  await pressIn(corner, en('specs.views.tryAgain'))
   await expect(corner).toHaveCount(0)
   expect((await client.call('specs.testCases.get', { params: { orgId: team.orgId, caseId: testCase.id } })).testCase).toMatchObject({ title: 'Saved from another page', version: 3 })
 })

@@ -1526,6 +1526,9 @@ def workflow(
     case_key: Condition[Given],
     case_keep: Duration | None = None,
     case_class: Condition[Given] | None = None,
+    again_open: Literal["tell", "wait", "nothing"] | None = None,
+    again_over: Literal["tell", "begin", "nothing"] | None = None,
+    again_ignore: Sequence[str] | None = None,
     triggers: Sequence[Trigger] = (),
     input: Fields,
     kept: Sequence[Kept] = (),
@@ -1551,7 +1554,9 @@ def workflow(
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
     same key gives the run that is there. ``case_class`` is the class of its information for the rules of the organisation: one that every case has,
-    such as ``"protected"``, or the field that says it. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
+    such as ``"protected"``, or the field that says it. ``again_open``, ``again_over`` and ``again_ignore`` say what becomes of something else that comes for the same case, such as a second
+    letter about the same invoice: while its run is open, when it is over, and which fields are nothing new alone.
+    ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
     can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
@@ -1565,10 +1570,11 @@ def workflow(
         w = Steps(kept)
         output = function(w)
         w._finished()
+        again = written(open=again_open, over=again_over, ignore=None if again_ignore is None else list(again_ignore))
         value = {
             **written(
                 id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
-                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep), **{"class": maybe_expression(case_class, Given())}),
+                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep), again=again or None, **{"class": maybe_expression(case_class, Given())}),
                 triggers=[trigger.value for trigger in triggers], input=shape_of(input), kept=kept_by(id, kept),
             ),
             "steps": w._list,

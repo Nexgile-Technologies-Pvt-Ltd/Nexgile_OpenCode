@@ -76,10 +76,18 @@ function Sign({ orgId, slug, works, isCompact = false, isWorking = false, classN
   )
 }
 
-/** Nothing where the platform knows nothing of it: the cost beside it would be denied. */
-export function partWords(use: OwnUseOfChat, locale: string, say: Say): string | null {
+/** More than this is seen beside a cost that is written with two places. */
+const SEEN_USD = 0.005
+
+/**
+ * Nothing where the platform knows nothing of it: the cost beside it would be denied. `cost`: that one, which holds the answers alone. The budget has also what
+ * is asked beside them and what was stopped, so it can be more, and then it is no part "of this".
+ */
+export function partWords(use: OwnUseOfChat, cost: number | undefined, locale: string, say: Say): string | null {
   if (!use.isKnown) return null
-  return use.usedUsd === 0 ? say('web.budgets.part.none') : say('web.budgets.part.some', { used: usd(use.usedUsd, locale, say), today: usd(use.todayUsd, locale, say) })
+  if (use.usedUsd === 0) return say('web.budgets.part.none')
+  const isMore = cost !== undefined && use.usedUsd - cost >= SEEN_USD
+  return say(isMore ? 'web.budgets.part.more' : 'web.budgets.part.some', { used: usd(use.usedUsd, locale, say), today: usd(use.todayUsd, locale, say) })
 }
 
 /** A workspace reports a cost a moment after it shows it. */
@@ -100,7 +108,7 @@ function Part({ orgId, workspaceId, of, cost, className = '' }: { orgId: string;
       clearTimeout(again)
     }
   }, [orgId, workspaceId, key, cost])
-  const words = use && partWords(use, i18n.language || 'en', t)
+  const words = use && partWords(use, cost, i18n.language || 'en', t)
   return words ? <p className={`text-label-sm text-tertiary ${className}`} data-own-part={use.usedUsd}>{words}</p> : null
 }
 

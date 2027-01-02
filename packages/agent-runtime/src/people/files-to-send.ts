@@ -4,13 +4,13 @@
  */
 import { isDangerous, kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { CaseFiles, FileOfCase } from '../agent-step/index.ts'
-import type { RulesForFiles } from '../content-checks/index.ts'
-import type { RunScope, SentFile } from '../contracts/index.ts'
+import type { ContentPolicy, RulesForFiles } from '../content-checks/index.ts'
+import type { BesidePages, RunScope, SentFile } from '../contracts/index.ts'
 import { LEFT_OUT } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { loadFile, type Store } from '../store/index.ts'
-import { type FileFound, fileOfCase } from './case-files.ts'
+import { type FileFound, fileOfCase, toRead } from './case-files.ts'
 
 /** A longer text is not looked through before a call: a person decides about it. That are about 800 pages. */
 export const MOST_TO_LOOK_THROUGH = 2_000_000
@@ -23,8 +23,10 @@ export interface FilesToSendOptions {
   store: Store
   keys: RuntimeKeys
   /** Reads them for the checks of the content, as for an agent. */
-  texts: Pick<CaseFiles, 'read'>
+  texts: Pick<CaseFiles, 'read' | 'besidePages'>
   rulesFor(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles>
+  /** What follows when one goes to somebody outside with something in it that stands on none of its pages. Left out: nothing, and nobody looks. */
+  toOutside?(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<ContentPolicy['filesToOutside']>
 }
 
 export class StoredFilesToSend {
@@ -40,14 +42,19 @@ export class StoredFilesToSend {
     return this.options.rulesFor(scope)
   }
 
-  async of({ areaId, caseId }: RunScope, ids: readonly string[]): Promise<Map<string, SentFile>> {
+  async toOutside(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<ContentPolicy['filesToOutside'] | null> {
+    return (await this.options.toOutside?.(scope)) ?? null
+  }
+
+  /** `toWork`: for a program that works with them here. It gets the open one of a file that came with a password, and nobody outside ever does. */
+  async of({ areaId, caseId }: RunScope, ids: readonly string[], toWork?: 'to work here'): Promise<Map<string, SentFile>> {
     const wanted = [...new Set(ids)]
     if (wanted.length === 0) return new Map()
     const found = await this.options.store.inArea(areaId, async (tx) => {
       const files: Array<[string, FileFound]> = []
       for (const id of wanted) {
         const file = await fileOfCase(tx, caseId, id)
-        if (file) files.push([id, file])
+        if (file) files.push([id, toWork ? toRead(file) : file])
       }
       return files
     }, 'files.to_send')
@@ -81,6 +88,11 @@ export class StoredFilesToSend {
     if (read === null || !isWhole(read)) return null
     const texts = read.kind === 'text' ? read.parts.map(({ text }) => text) : []
     return texts.reduce((all, { length }) => all + length, 0) > MOST_TO_LOOK_THROUGH ? null : texts
+  }
+
+  async besidePages({ areaId, caseId }: RunScope, id: string, signal?: AbortSignal): Promise<BesidePages[]> {
+    const found = await this.options.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.to_look_through')
+    return this.inTurn((found?.ofRun ?? found?.ofAnswer)?.size ?? 0, async () => (await this.options.texts.besidePages?.({ areaId, caseId }, id, signal)) ?? [])
   }
 
   private inTurn<T>(size: number, work: () => Promise<T>): Promise<T> {

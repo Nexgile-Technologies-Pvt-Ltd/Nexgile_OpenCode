@@ -5,7 +5,7 @@
  */
 import { exprChangedFrom, FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn, partsOf } from '@nexgile/agent-spec/meanings'
+import { columnsIn, partsOf, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { DayRead } from './clock.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import { NotWritten } from './write.ts'
@@ -17,10 +17,10 @@ const asCounted: DayRead = (day) => day
 const pad = (value: number, digits = 2): string => String(value).padStart(digits, '0')
 
 export const lastOf = (path: string): string => path.slice(path.indexOf('.') + 1)
-export const nameOf = (key: CheckedKey): string => (key.kind === 'field' ? lastOf(key.field) : key.kind === 'part' ? (key.part === 'day' ? lastOf(key.field) : key.part) : key.kind === 'choice' ? 'choice' : 'value')
+export const nameOf = (key: CheckedKey): string => (key.kind === 'field' ? lastOf(key.field) : key.kind === 'part' ? (key.part === 'day' ? lastOf(key.field) : key.part) : key.kind === 'choice' ? 'choice' : key.kind === 'level' ? lastOf(key.fields[0]!) : 'value')
 
 /** A number goes as a text with all its digits: some drivers would make one with fifteen of them. */
-export const isNumber = (key: CheckedKey, { kind }: CheckedColumn): boolean => key.kind !== 'field' || kind !== 'text'
+export const isNumber = (key: CheckedKey, { kind }: CheckedColumn): boolean => (key.kind !== 'field' && key.kind !== 'level') || kind !== 'text'
 
 export interface Uses {
   functions: Set<number>
@@ -140,16 +140,18 @@ export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | n
 }
 
 /**
- * Cents times the exchange rate of their row have more digits than somebody reads as well. Whoever wrote that over cents divided by 100, which said so. Where the map has the amount in full there is no
+ * An amount times the exchange rate of its row, and cents times any number, have more digits than somebody reads as well. Whoever wrote that over cents divided by 100, which said so. Where the map has the amount in full there is no
  * division any more. `isKept`: whether a column is one that its source does not keep in full.
  */
 export const isChangedAmount = (expr: Expr, isKept: (id: string) => boolean): boolean =>
-  [...partsOf(expr)].some((part) => part.kind === 'math' && part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0))
+  [...partsOf(expr)].some((part) => part.kind === 'math' && ([part.left, part.right].some((one) => [...partsOf(one)].some((inside) => inside.kind === 'call' && inside.name === RATE_IN_ROW)) || part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0)))
 
-/** More digits than somebody reads come from a division alone. */
+/** Behind the point, of an amount that was divided, or changed with a rate, and that a program adds up with others. Two would be wrong by a cent after some lines, and all of them leave no room for the sum. */
+export const DIGITS_OF_PART = 15
+/** More digits than somebody reads come from a division alone. `isPart`: a program goes on with it. */
 export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean, isPart = false, dayRead = asCounted): string | null {
   if (value === null) return null
   if (kind === 'day') return writeDay(dayRead(FIRST + Number(value.over / value.under)))
   if (digits !== null) return writtenWith(value, digits)
-  return isDivided ? writtenWith(value, /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, isPart ? MOST_DIGITS : 10)
+  return isDivided ? writtenWith(value, isPart ? DIGITS_OF_PART : /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, isPart ? MOST_DIGITS : 10)
 }

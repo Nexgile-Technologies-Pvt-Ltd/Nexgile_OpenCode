@@ -83,7 +83,7 @@ An organization can have [rules above those of its areas](content-rules.md): the
 ```yaml
 areas:
   finance:
-    features: [answer_sources]
+    features: [answer_sources, organization_rules]
     content:
       places:
         to_model: { email: hide, phone: hide }
@@ -92,12 +92,17 @@ areas:
       outsideCheckFails: approval
       sources: { least: "0.9", below: person }   # every sentence of an answer rests on a source, for all agents of the area
       whatWasDone: { below: person }             # what an answer says was done has to be true, for all agents of the area
+      everyQuestion: { below: person }           # everything that was asked has to be in the answer, for all agents of the area
+      messagesToOne: { most: 3, over: ask }      # so many messages from all agents together one person gets in 24 hours
+      filesToOutside: { open_changes: refuse }   # a file with changes that nobody has accepted does not go to somebody outside
       readable: [Harbour Insurance]           # what is never hidden: the company, its products, its own people
       shownToPeople: [name, address, email]   # whoever decides reads these, and no signs
 ```
 
 [personal-data.md](personal-data.md) explains `readable` and `shownToPeople`, and
-[sources-of-answers.md](sources-of-answers.md#for-all-agents) explains `sources` and [`whatWasDone`](sources-of-answers.md#what-was-done). Both need the part `answer_sources`.
+[sources-of-answers.md](sources-of-answers.md#for-all-agents) explains `sources`, [`whatWasDone`](sources-of-answers.md#what-was-done) and [`everyQuestion`](sources-of-answers.md#what-was-asked). All three need the part `answer_sources`.
+[messages-to-one.md](messages-to-one.md) explains `messagesToOne`, which needs the part `organization_rules`.
+[more-than-its-pages.md](more-than-its-pages.md) explains `filesToOutside`: what stands on none of the pages of a file, such as open changes, a hidden sheet or the notes of a speaker. A person decides about it without a setting too.
 
 A [unit of the organisation](units.md#in-a-runtime) can say in Studio what the checks do at least. Of its rule and the one of the area the stricter counts, in the order `let_through`, `note`, `hide`, `ask`, `refuse`.
 

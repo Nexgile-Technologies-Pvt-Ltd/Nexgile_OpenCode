@@ -11,6 +11,7 @@ import { COLUMN_RIGHTS, TAXES, type ColumnRight } from './asked-words'
 import { waysOfDays, withDays } from './digit-days'
 import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
 import { waysOfKeeping, withKeeping } from './kept-in'
+import { canBeRate, firstRate, rateSaid, withRate, type RateSaid, type RateWay } from './rate-of-row'
 
 export interface AskedFieldsProps {
   content: Fields
@@ -54,7 +55,7 @@ export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, t
         <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
       )}
       <ul role="list" className="flex min-w-0 flex-col gap-3">
-        {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} takeOut={takeOut} unitColumns={unitColumns} />)}
+        {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} takeOut={takeOut} unitColumns={unitColumns} fields={fieldsOf(content.fields)} />)}
       </ul>
       {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
       {children}
@@ -69,7 +70,7 @@ function possible({ type, format }: Fields): ReadonlySet<ColumnRight> {
   return new Set(COLUMN_RIGHTS.filter((right) => (right === 'add_up' ? isAmount : right === 'show' || isSingle)))
 }
 
-function ColumnForm({ name, field, disabled, onChange, takeOut, unitColumns }: { unitColumns: readonly UnitColumn[]; name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void; takeOut: ColumnsFormProps['takeOut'] }) {
+function ColumnForm({ name, field, disabled, onChange, takeOut, unitColumns, fields }: { unitColumns: readonly UnitColumn[]; fields: Fields; name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void; takeOut: ColumnsFormProps['takeOut'] }) {
   const t = useMapText()
   const { title, description, column, agents_may: may, also, examples, value_words: valueWords, personal, type, format } = field
   const called = written(textOf(title) || textOf(column) || name)
@@ -123,6 +124,7 @@ function ColumnForm({ name, field, disabled, onChange, takeOut, unitColumns }: {
               {hasValues && <WordsField name="examples" label={t('studio.form.label.fields_examples')} hint={t('studio.map.questions.form.examplesHint')} value={itemsOf(examples)} disabled={disabled} onChange={(words) => onChange(withField(field, 'examples', typed(words).length > 0 ? typed(words) : undefined))} />}
               <DaysChoice field={field} disabled={disabled} onChange={onChange} />
               <KeptChoice field={field} disabled={disabled} onChange={onChange} />
+              <RateChoice name={name} field={field} fields={fields} columns={unitColumns} disabled={disabled} onChange={onChange} />
               <TaxChoice field={field} disabled={disabled} onChange={onChange} />
               <UnitChoice field={field} columns={unitColumns} disabled={disabled} onChange={onChange} />
               {hasValues && <ValueWords value={itemsOf(valueWords).map(fieldsOf)} disabled={disabled} typed={typed} onChange={(next) => onChange(withField(field, 'value_words', next.length > 0 ? next : undefined))} />}
@@ -183,7 +185,7 @@ function KeptChoice({ field, disabled, onChange }: { field: Fields; disabled: bo
 /** What people have paid and the price without the tax are both euros, and a source rarely says which of them a column holds. Nobody has to say it, and then nothing is refused. */
 function TaxChoice({ field, disabled, onChange }: { field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
   const t = useMapText()
-  if (field.type !== 'string' || field.format !== 'decimal' || field.unit !== undefined || field.unit_field !== undefined) return null
+  if (field.type !== 'string' || field.format !== 'decimal' || field.unit !== undefined || field.unit_field !== undefined || field.rate !== undefined) return null
   return (
     <Labelled label={t('studio.map.questions.form.tax')} hint={t('studio.map.questions.form.taxHint')}>
       {(ids) => (
@@ -193,6 +195,66 @@ function TaxChoice({ field, disabled, onChange }: { field: Fields; disabled: boo
         </select>
       )}
     </Labelled>
+  )
+}
+
+const RATE_WAYS = ['times', 'divided'] as const satisfies readonly RateWay[]
+/** SAP writes what one dollar is worth in euros, and Business Central how many dollars one euro is worth. Nobody sees in the digits which of the two it is, and once somebody has said it every question is right. */
+function RateChoice({ name, field, fields, columns, disabled, onChange }: { name: string; field: Fields; fields: Fields; columns: readonly UnitColumn[]; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const t = useMapText()
+  const [way, setWay] = useState<RateWay | null>(null)
+  // what may be done with the column before somebody said that it is a rate
+  const [before, setBefore] = useState<unknown>(undefined)
+  if (!canBeRate(field)) return null
+  const isField = (one: string): boolean => columns.some((column) => column.name === one)
+  const said = rateSaid(field.rate, isField, way)
+  const say = (next: RateSaid) => onChange(withRate(field, next))
+  const choose = (next: string) => {
+    if (next === '') { setWay(null); return onChange({ ...withRate(field, null), ...(before !== undefined && { agents_may: before }) }) }
+    setWay(next as RateWay)
+    if (said) return say({ ...said, way: next as RateWay })
+    setBefore(field.agents_may)
+    const { [name]: _own, ...others } = fields
+    say({ ...firstRate(others, columns), way: next as RateWay })
+  }
+  // a currency of its own can stand where the form has a column, and the form only keeps that
+  const ofs = said === null || said.of === '' || isField(said.of) ? columns : [...columns, { name: said.of, called: said.of }]
+  return (
+    <div className="flex min-w-0 flex-col gap-2 sm:col-span-2" data-rate-of={name}>
+      <Labelled label={t('studio.map.questions.form.rate')} hint={t('studio.map.questions.form.rateHint')}>
+        {(ids) => (
+          <select {...ids} value={said?.way ?? ''} disabled={disabled} onChange={({ target }) => choose(target.value)} className={INPUT} data-column-rate="">
+            <option value="">{t('studio.map.questions.form.rateNone')}</option>
+            {RATE_WAYS.map((one) => <option key={one} value={one}>{t(one === 'times' ? 'studio.map.questions.form.rateTimes' : 'studio.map.questions.form.rateDivided')}</option>)}
+          </select>
+        )}
+      </Labelled>
+      {said && (
+        <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+          <Labelled label={t('studio.map.questions.form.rateOf')}>
+            {(ids) => (
+              <select {...ids} value={said.of} disabled={disabled} onChange={({ target }) => say({ ...said, of: target.value })} className={INPUT} data-rate-amount="">
+                <option value="">{t('studio.map.questions.form.unitNone')}</option>
+                {ofs.map((one) => <option key={one.name} value={one.name}>{one.called}</option>)}
+              </select>
+            )}
+          </Labelled>
+          <Labelled label={t('studio.map.questions.form.rateInto')}>
+            {(ids) => (
+              <select {...ids} value={isField(said.into) ? said.into : ONE_UNIT} disabled={disabled} onChange={({ target }) => say({ ...said, into: target.value === ONE_UNIT ? '' : target.value })} className={INPUT} data-rate-into="">
+                <option value={ONE_UNIT}>{t('studio.map.questions.form.rateSame')}</option>
+                {columns.map((one) => <option key={one.name} value={one.name}>{one.called}</option>)}
+              </select>
+            )}
+          </Labelled>
+          {!isField(said.into) && (
+            <Labelled label={t('studio.map.questions.form.rateWhich')}>
+              {(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={3} value={said.into} disabled={disabled} onChange={({ target }) => say({ ...said, into: target.value.toUpperCase() })} className={INPUT} data-rate-code="" />}
+            </Labelled>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -206,7 +268,7 @@ function UnitChoice({ field, columns, disabled, onChange }: { field: Fields; col
   const [isOpen, setOpen] = useState(false)
   const { unit, unit_field: holder, ...own } = field
   const { type, format, currency, currency_field: money } = own
-  if (!(type === 'integer' || (type === 'string' && format === 'decimal')) || currency !== undefined || money !== undefined) return null
+  if (!(type === 'integer' || (type === 'string' && format === 'decimal')) || currency !== undefined || money !== undefined || own.rate !== undefined) return null
   const isOne = unit !== undefined || (isOpen && holder === undefined)
   // the unit can stand in another table, and the form only keeps that
   const all = textOf(holder) === '' || columns.some(({ name }) => name === holder) ? columns : [...columns, { name: textOf(holder), called: written(textOf(holder)) }]

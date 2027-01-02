@@ -108,7 +108,7 @@ test('GDPR: switched on after a look at the difference, three questions answered
     await adam.setViewportSize({ width: 1440, height: 900 })
     await ready(adam)
     for (const set of LAW_SET_IDS) await expect(row(adam, set)).toHaveAttribute('data-on', 'false')
-    await expect(row(adam, 'eu-ai-act')).toContainText('12 rules, 3 need your answer')
+    await expect(row(adam, 'eu-ai-act')).toContainText('13 rules, 3 need your answer')
     await expect(row(adam, 'fair')).toContainText('Compares groups of people in tests')
     await expect(adam.locator('[data-rules-no-advice]')).toHaveText(en('studio.contentRules.sets.noAdvice'))
 

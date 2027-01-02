@@ -38,6 +38,7 @@ import {
 import { REWIND_MAX_UNTRACKED_BYTES, RewindRefusal, threadPointRef, threadPointRefs, threadRewindRef } from '@nexgile/shared/threads/rewind'
 import { gitReason } from '../services/coding-repos/worktree'
 import { ChangesDoNotFit, treeOfSent, type SentChanges } from './sent-changes'
+import { stateTreeOf } from './state-tree'
 import { git, gitText, gitToFile } from './worktrees'
 
 const BIG_TIMEOUT_MS = 5 * 60_000
@@ -140,19 +141,8 @@ export class ThreadReviewGit {
    * The tree of the checkout at `top` as it stands now, tracked changes and new files (not what
    * git ignores), written through an index of its own so nothing of the checkout changes.
    */
-  async stateTree(top: string, key: string): Promise<string> {
-    mkdirSync(this.scratch, { recursive: true })
-    // A name of its own for each read. With a shared one, the read that ends first removes the file, and git writes an empty tree
-    // for the other: every file of the repository as deleted, in Review changes and in what Apply to my folder brings over
-    const indexFile = join(this.scratch, `.review-${key}-${randomUUID()}.index`)
-    const env = { GIT_INDEX_FILE: indexFile }
-    try {
-      await gitText(top, ['read-tree', 'HEAD'], { env })
-      await gitText(top, [...this.noHooks(), 'add', '-A', '--', '.'], { env, timeoutMs: BIG_TIMEOUT_MS })
-      return await gitText(top, ['write-tree'], { env })
-    } finally {
-      rmSync(indexFile, { force: true })
-    }
+  stateTree(top: string, key: string): Promise<string> {
+    return stateTreeOf(top, { scratch: this.scratch, name: `review-${key}`, noHooks: this.noHooks(), timeoutMs: BIG_TIMEOUT_MS })
   }
 
   /** The bytes of the checkout's untracked (not ignored) files. */

@@ -12,6 +12,7 @@
 import { quoteIndex, quoteProblem } from './quote-find.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 import { ownLineBlocks } from './text-ends.ts';
+import { OF_A_WORD } from './word-edges.ts';
 
 /** The tag of the fenced block an answer is in. */
 export const CHANGE_REASON_LANGUAGE = 'change-reason';
@@ -90,10 +91,15 @@ export type TicketRef = { kind: 'key'; key: string } | { kind: 'issue' | 'merge_
 /** Standards and formats that are written like a ticket's key. */
 const NO_TICKETS = new Set(['UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'CWE', 'AES', 'RSA', 'TLS', 'SSL', 'HTTP', 'EN', 'DIN', 'IEC', 'IEEE', 'COVID', 'GPT', 'MD', 'ES', 'WIN', 'CP', 'LATIN', 'ADR', 'BASE', 'IPV', 'PEP', 'ECMA', 'OWASP', 'MP', 'H']);
 
+const TICKETS = new RegExp(
+  String.raw`(?<!${OF_A_WORD}|[_/#-])([A-Z][A-Z0-9_]{0,19})-([1-9]\d{0,6})(?!${OF_A_WORD}|_|-\d)|(?<!${OF_A_WORD}|[_/&#])([#!])([1-9]\d{0,8})(?!${OF_A_WORD}|_)`,
+  'gu',
+);
+
 /** The tickets a text names, each once, in its order. `[ABC-12]`, `Fixes #45`, `!12` on GitLab; not `other/repository#3`. */
 export function ticketRefs(text: string): TicketRef[] {
   const found = new Map<string, TicketRef>();
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}_/#-])([A-Z][A-Z0-9_]{0,19})-([1-9]\d{0,6})(?![\p{L}\p{N}_]|-\d)|(?<![\p{L}\p{N}_/&#])([#!])([1-9]\d{0,8})(?![\p{L}\p{N}_])/gu)) {
+  for (const m of text.matchAll(TICKETS)) {
     if (m[1]) {
       const prefix = m[1].replace(/(?<!\d)\d+$/, '');
       if (m[1].length < 2 || NO_TICKETS.has(m[1]) || NO_TICKETS.has(prefix)) continue;

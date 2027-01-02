@@ -30,6 +30,7 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'a2a.agent_gone': 'studio.runtimes.trouble.a2a.agent_gone',
+  'action.in_turns': 'studio.runtimes.trouble.action.in_turns',
   'agent.silent': 'studio.runtimes.trouble.agent.silent',
   'alert.agent_gone': 'studio.runtimes.trouble.alert.agent_gone',
   'alert.not_sent': 'studio.runtimes.trouble.alert.not_sent',
@@ -40,6 +41,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
   'channel.agent_gone': 'studio.runtimes.trouble.channel.agent_gone',
+  'case.came_too_often': 'studio.runtimes.trouble.case.came_too_often',
   'channel.button_changed': 'studio.runtimes.trouble.channel.button_changed',
   'channel.certificate_ends': 'studio.runtimes.trouble.channel.certificate_ends',
   'channel.file_not_read': 'studio.runtimes.trouble.channel.file_not_read',
@@ -59,6 +61,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'connection.share_used_up': 'studio.runtimes.trouble.connection.share_used_up',
   'content.harm': 'studio.runtimes.trouble.content.harm',
   'content.rule': 'studio.runtimes.trouble.content.rule',
+  'danger.may_have_come': 'studio.runtimes.trouble.danger.may_have_come',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'event_address.certificate_ends': 'studio.runtimes.trouble.event_address.certificate_ends',
   'event_address.workflow_gone': 'studio.runtimes.trouble.event_address.workflow_gone',
@@ -110,6 +113,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'release.taken_back': 'studio.runtimes.trouble.release.taken_back',
   'release.tests': 'studio.runtimes.trouble.release.tests',
   'report.not_sent': 'studio.runtimes.trouble.report.not_sent',
+  'request.may_have_come': 'studio.runtimes.trouble.request.may_have_come',
   'rules.not_held': 'studio.runtimes.trouble.rules.not_held',
   'rules.not_taken': 'studio.runtimes.trouble.rules.not_taken',
   'schedule.no_connection': 'studio.runtimes.trouble.schedule.no_connection',

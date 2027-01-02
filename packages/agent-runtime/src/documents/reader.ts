@@ -9,12 +9,14 @@ import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
+import type { UnlockOrder, UnlockSaid } from './unlock.ts'
 import type { WholeType } from './whole/kinds.ts'
 import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
 import { notRead, type RowsAsked, type RowsOrder } from './whole/table.ts'
 import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
+import type { StartTableOrder, StartTableRead } from './whole/start-table.ts'
 import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
 
@@ -61,9 +63,15 @@ export interface DocumentReader {
   tables(type: string, bytes: GivenBytes, order: TablesOrder, signal?: AbortSignal): Promise<TablesOfFile>
   /** The first rows of a table, as they are shown to a person who opens the file. `type` is one with tables (`isTable`). */
   begin(type: string, bytes: GivenBytes, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
+  /** The sheets of a file for a person who wants a run for each of its lines. `type` is one with tables (`isTable`). */
+  starts(type: string, bytes: GivenBytes, order: StartTableOrder, signal?: AbortSignal): Promise<StartTableRead>
   /** The lines of a file as a person reads them. Not of an archive, an email or a file of an old Office program: those have a text for an agent only. */
   lines(type: WholeType, bytes: GivenBytes, order: LinesOrder, signal?: AbortSignal): Promise<LinesOfFile>
+  /** The file without its lock, when one of the passwords opens it. They are tried in their order, after a look whether it needs one at all. */
+  unlock(type: string, bytes: GivenBytes, passwords: readonly string[], signal?: AbortSignal): Promise<UnlockRead>
 }
+/** `open`: no password is needed. `rights` and `other_way`: no password of ours opens it. `damaged` and `too_much`: nobody can say. */
+export type UnlockRead = { is: Exclude<UnlockSaid['is'], 'opened'> | 'too_much' } | { is: 'opened'; /** The first is 0. */ with: number; bytes: Uint8Array }
 
 const wholeOf = (answer: OwnProcessAnswer): WholeFile => (answer.ok ? (JSON.parse(answer.said) as WholeFile) : { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } })
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
@@ -113,10 +121,22 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       const answer = await ofAll.run(bytes, { args: ['begin', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as TableBegin) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
     },
+    async starts(type, bytes, order, signal) {
+      const answer = await ofAll.run(bytes, { args: ['starts', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      return answer.ok ? (JSON.parse(answer.said) as StartTableRead) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
+    },
     async lines(type, bytes, order, signal) {
       if (type === TYPES.zip || isMessageType(type) || isOldOfficeType(type)) return { ok: false, why: 'other_file' }
       const answer = await here.run(bytes, { args: ['lines', type, JSON.stringify(order)], ...(signal && { signal }) })
       return answer.ok ? (JSON.parse(answer.said) as LinesOfFile) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
+    },
+    async unlock(type, bytes, passwords, signal) {
+      const head = passwords.length === 0 ? null : new TextEncoder().encode(JSON.stringify(passwords))
+      const order: UnlockOrder = { before: head?.length ?? 0 }
+      const answer = await here.run(head ? behind(head, bytes) : bytes, { args: ['unlock', type, JSON.stringify(order)], ...(signal && { signal }) })
+      if (!answer.ok) return { is: answer.why === 'broken' ? 'damaged' : 'too_much' }
+      const said = JSON.parse(answer.said) as UnlockSaid
+      return said.is === 'opened' ? { ...said, bytes: new Uint8Array(Buffer.from(said.bytes, 'base64')) } : said
     },
   }
 }

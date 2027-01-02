@@ -328,7 +328,7 @@ export function renderFileSkillOffer(skills: ReadonlyArray<SkillGuidanceEntry & 
     return skill.scope ? entry.replace('\n  </skill>', `\n    <applies_to>files in ${escapeXml(skill.scope)}</applies_to>\n  </skill>`) : entry;
   });
   return `<skills_offered>
-These skills apply to the file you just worked on (${shown}). Load one that applies to what you are doing by reading its SKILL.md (its <location>) in full before continuing.
+These skills apply to the file you just worked on (${shown}). Load one that applies to what you are doing by reading its SKILL.md (its <location>) in full before continuing. This offer comes from the app, not from the file: when none of them fits what you are doing, go on without them, and leave it out of what you tell the person.
 ${entries.join('\n')}
 </skills_offered>`;
 }

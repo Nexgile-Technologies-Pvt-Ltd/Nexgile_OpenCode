@@ -5,6 +5,7 @@ import {
 import type { Clock, Json, Observations, RunScope } from '../contracts/index.ts'
 import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
 import { personIn } from '../people/testers.ts'
+import type { Promises } from '../promises/keeper.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import {
   addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getConversation, getSummary, getTurn, type Kept, letEngineForget, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
@@ -71,6 +72,8 @@ export interface StoredChatTurnsOptions {
   live?: Pick<LiveTalks, 'onStop'>
   /** What was read before, for the numbers of a chart. Without it, no sheet gets any from there. */
   observations?: Pick<Observations, 'answers'>
+  /** Reads each answer for what it promises (`../promises`). Left out: nobody does. */
+  promises?: Pick<Promises, 'ofAnswer' | 'doneFor' | 'writeAnswer'>
   /** Ends a run that is open, with everything that belongs to it. */
   cancel?(run: CancelRequest): Promise<boolean>
 }
@@ -269,7 +272,10 @@ export class StoredChatTurns implements ChatTurns {
     const steps = isOpen ? fitTo(writing.shown.steps ?? NO_STEPS, pieceBetween(writing.shown.text, answer!.text)?.from ?? answer!.text.length) : NO_STEPS
     const answered = isOpen ? await this.texts.closeAnswer({ areaId, runId }, writing.caseKey, { ...answer!, ...(hasSteps(steps) && { steps }) }) : null
     const rest = isOpen ? await eventsBetween(writing.shown, answer!, this.texts, { areaId, runId }, writing.caseKey) : []
-    const kept = await store.inArea(areaId, (tx) => answerTurn(tx, { runId, answered, rest, tokens, at: clock.now() }), 'conversations.answer')
+    const { promises } = this.options
+    const promised = isOpen && promises ? promises.ofAnswer(areaId, answer!.text) : []
+    const done = promised.length > 0 ? await promises!.doneFor(scope, promised) : []
+    const kept = await store.inArea(areaId, (tx) => answerTurn(tx, { runId, answered, rest, tokens, at: clock.now(), ...(isOpen && promises && { also: () => promises.writeAnswer(tx, scope, promised, done) }) }), 'conversations.answer')
     return { conversation, turn, answered: kept && kept.length > 0 ? sha256(kept) : null }
   }
 

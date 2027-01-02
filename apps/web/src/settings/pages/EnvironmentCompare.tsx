@@ -118,7 +118,7 @@ function Comparison({ comparison, locale }: { comparison: EnvironmentComparison;
         {parts.length > 0 && <p className="text-secondary">{t('web.settings.environments.compare.disk')} {parts.map(part => t(part.key, part.values)).join(', ')}</p>}
       </Part>
       <Part title={t('web.settings.environments.compare.commits')}>
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-1.5">
           {commits.map((c) => {
             const [a, b] = [c.from?.slice(0, 7), c.to?.slice(0, 7)]
             return (

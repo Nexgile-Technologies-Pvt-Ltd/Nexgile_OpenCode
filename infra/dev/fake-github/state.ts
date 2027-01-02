@@ -331,6 +331,12 @@ export class FakeState {
   /** The id of a repository by a name that it had before: GitHub leads from there to the repository. */
   readonly namesBefore = new Map<string, number>()
 
+  /** The repository that had this name before. */
+  repoBefore(fullName: string): FixtureRepository | undefined {
+    const id = this.namesBefore.get(fullName.toLowerCase())
+    return id === undefined ? undefined : this.fixtures.repositories.find(r => r.id === id)
+  }
+
   /** Gives a repository another name, or another account (a transfer): its Git data, pull requests, issues and installations follow. */
   renameRepository(repo: FixtureRepository, fullName: string): void {
     const [owner, name] = fullName.split('/')

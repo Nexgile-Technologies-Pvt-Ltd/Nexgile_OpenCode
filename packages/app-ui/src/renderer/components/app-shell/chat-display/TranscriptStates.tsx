@@ -131,14 +131,15 @@ export function CompactEmptyState({ question }: { question?: string }) {
 /**
  * A new, empty chat in the app (not EditPopover): the transcript's display moment (design spec §7.8,
  * serif only at display size). The composer stays where it is; `children` (the suggestion chips)
- * sit under the copy and take clicks, the rest of the overlay lets them through.
+ * sit under the copy and take clicks, the rest of the overlay lets them through. In a low window, or with
+ * large letters, there is more of it than room: then it begins at the top and scrolls.
  */
 export function NewChatEmptyState({ compact = false, sessionId, children }: { compact?: boolean; sessionId?: string; children?: React.ReactNode }) {
   const { t } = useTranslation()
   // Desktop: a quiet centre — the app mark, the sessions waiting on the user, then the starters
   if (!compact) {
     return (
-      <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center gap-3 px-6">
+      <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 *:shrink-0">
         <CraftAgentsSymbol className="mb-1 h-7 text-accent" />
         <WaitingSessionCards excludeSessionId={sessionId} />
         {children && <div className="pointer-events-auto mt-2 flex justify-center">{children}</div>}
@@ -146,9 +147,9 @@ export function NewChatEmptyState({ compact = false, sessionId, children }: { co
     )
   }
   return (
-    <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center gap-2 px-6 text-center">
-      <h2 className={cn('font-serif text-foreground', compact ? 'text-title' : 'text-display')}>{t('chat.newChatTitle')}</h2>
-      <p className="max-w-md text-label text-secondary">{t('chat.newChatSubtitle')}</p>
+    <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center-safe gap-2 overflow-y-auto px-6 text-center *:shrink-0">
+      <h2 className={cn('pointer-events-auto font-serif text-foreground', compact ? 'text-title' : 'text-display')}>{t('chat.newChatTitle')}</h2>
+      <p className="pointer-events-auto max-w-md text-label text-secondary">{t('chat.newChatSubtitle')}</p>
       {children && <div className="pointer-events-auto mt-4 flex justify-center">{children}</div>}
     </div>
   )

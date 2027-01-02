@@ -113,9 +113,6 @@ function fieldOfDays(days: readonly number[]): string {
 // --- In words ---------------------------------------------------------------------------------------------------------------------------------
 
 
-/** `Berlin` of `Europe/Berlin`: what people call the zone. */
-export const cityOf = (timeZone: string): string => timeZone.split('/').at(-1)!.replaceAll('_', ' ')
-
 const listIn = (language: Language, words: readonly string[]): string => new Intl.ListFormat(language === 'en' ? 'en-GB' : 'de-DE').format(words)
 
 /** Every so many minutes, of a line such as `*\/15 * * * *`. Only a part of an hour comes at the same distance over the full hour too. */

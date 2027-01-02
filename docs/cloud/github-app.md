@@ -440,6 +440,36 @@ urgent fixes, to what stopped workspaces wait for, and to the code that requirem
 renames in a row come out right in any order. When another repository has taken the earlier name since, only what is older
 than the rename follows. The other Git hosts use the same job.
 
+#### In the workspaces that have the repository
+
+People's chats, threads and projects work in the folder of a checkout, and it can hold work that nobody has committed yet. So the folder
+stays when the repository gets another name or another account (LST, #2305):
+
+- The transaction that writes the new name also keeps the earlier one as the name of the folder (`workspace_repositories.folder_name`), in
+  the workspaces of people. `modules/runners/repository-folders.ts` says where a runner finds each repository. Another repository that
+  has the earlier name now gets a folder of its own, below the host (`/data/workspace/github.com/<owner>/<name>`). The workspaces of our
+  own agents (reviews, searches, Specs) clone the repository again under its new name.
+- The runner hears of it with its next heartbeat (30 seconds). It knows the repository again by its id and gives the checkout its new
+  address: its remotes, which its worktrees share, and the branches that name an address. An address that somebody set themselves stays.
+  Then it fetches, and everything there is pushed to the new address.
+- A new workspace that begins with the disk of an [environment](environments.md) from before finds the repository in the folder that the build
+  had, with what was installed there, and asks at the new address too. The next build has the new name.
+- The pull requests of threads and those pinned to chats get their new addresses. So their checks and reviews are told as before, and
+  **Merge when ready** still merges. The index of the code is built again under the new name, and the earlier one is deleted.
+- A runner that is stopped does all of this when it starts. What fails is tried again after the next fetch.
+
+Git learns a repository's default branch when it clones it, and never again. So the runner compares it after each fetch with the one
+that we know from GitHub. New threads and chats start from the new one. What becomes of work that started from the earlier one depends on
+whether that branch is still there:
+
+- It is there: a thread goes on with the branch that it started from, and its pull request goes into it.
+- It is gone, because somebody renamed it (`master` is `main` now): the local branch gets the new name too, with everything in it, as GitHub
+  tells people to do in their own clones. The threads that started from it are compared with the new one and updated from it, and their
+  pull requests go into it. A project whose **Base branch** named the earlier one names the new one (`threads/renamed-branch.ts`).
+
+A submodule is found by the address in `.gitmodules`: when that one still has the earlier name, its repository counts as not connected
+([the code index](code-index.md)).
+
 A request to a repository's former name is answered by GitHub with a redirect until we hear of the new one. The client follows it on the
 same server, up to three times.
 

@@ -339,11 +339,11 @@ export class Systems {
     return (await this.lookAndShow(...asked)).evidence
   }
 
-  /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. */
-  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
+  /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. `signed`: the same with signs in place of hidden values, null when a check lets nobody see it. */
+  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json; signed: Json }> {
     const { check } = tool
-    const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
-    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
+    const unclear = (code: string, message: string) => ({ evidence: { saw: 'unclear' as const, code, message }, shown: null, signed: null })
+    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null, signed: null }
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -354,12 +354,12 @@ export class Systems {
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
-    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output }
+    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output, signed: seen.shown?.value ?? null }
     const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output, signed: seen.shown?.value ?? null }
   }
 
   /** `ToolConnector.leavesNoTrace` */
@@ -627,14 +627,17 @@ export class Systems {
   }
 
   /** Why the system wants a person to say yes before this, whatever the package says. What cannot be called is told by the call. */
-  async asksFirst(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<AskReason[]> {
+  async asksFirst(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<AsksFirst> {
     // only the catalogue of ready connections has such reasons, and every other change is spared one more look at the settings
-    if (tool.connection.kind !== 'app') return []
+    if (tool.connection.kind !== 'app') return NO_REASON
     const found = await this.connectorFor(asking, tool)
-    if ('code' in found || !found.connector.asksFirst) return []
+    if ('code' in found || !found.connector.asksFirst) return NO_REASON
     const sent = sentData(tool.input, input)
     const person = await whoIn(asking, tool)
-    return sent.ok ? found.connector.asksFirst({ operation: tool.operation, input: sent.value as JsonObject, ...(person && { person }) }) : []
+    if (!sent.ok) return NO_REASON
+    const call = { operation: tool.operation, input: sent.value as JsonObject, ...(person && { person }) }
+    const reasons = found.connector.asksFirst(call)
+    return { reasons, see: reasons.includes('strangers') ? (found.connector.seeEachOther?.(call) ?? null) : null }
   }
 
   /**
@@ -656,6 +659,18 @@ export class Systems {
     await this.tellIfRefused(asking, to.call, outcome)
     if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /**
+   * Of an action that carries a file, what only its system knows: whether everybody can see what it writes, whether it answers somebody whose address stands in no field of the
+   * input, and the addresses in the settings of the connection, which are of the company itself. `input`: as the system gets it.
+   */
+  async reaches(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ everybody: boolean; answers: boolean; ours: string[] }> {
+    const found = tool.connection.kind === 'app' ? await this.connectorFor(asking, tool) : null
+    if (found === null || 'code' in found) return { everybody: false, answers: false, ours: [] }
+    const person = await whoIn(asking, tool)
+    const call = { operation: tool.operation, input, ...(person && { person }) }
+    return { everybody: found.connector.asksFirst?.(call).includes('public') === true, answers: found.connector.answered?.isFor(tool.operation) === true, ours: found.connector.seeEachOther?.(call).ours ?? [] }
   }
 
   /** Whether this action answers a customer, and its system can say who else has. */
@@ -839,6 +854,13 @@ function filesOf(connector: ToolConnector, { kind, operation, input: schema }: P
   const opened = of(connector.opens?.({ areaId, operation, input, ...(person && { person }) }, way))
   return { opened, named: of(connector.tellsOf?.({ operation, input, ...(person && { person }) }, way)).filter((id) => !opened.includes(id)) }
 }
+/** Why a person says yes first, by the system itself, and who would read the addresses of one another. */
+export interface AsksFirst {
+  reasons: AskReason[]
+  see: ReturnType<NonNullable<ToolConnector['seeEachOther']>> | null
+}
+const NO_REASON: AsksFirst = { reasons: [], see: null }
+
 const neverRead = (): never => {
   throw new TypeError('The connector has not said that it opens this file.')
 }

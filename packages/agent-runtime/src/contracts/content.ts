@@ -128,13 +128,41 @@ export interface ContentFinding {
 }
 
 /**
- * A file that leaves with a call, and because of which a person is asked (FIL-5): what a rule of the area found in it, by kind, or that nobody could
- * read it. Neither: a subject that can hurt, or a server of the company. Never a value.
+ * What goes along in a file and stands on none of its pages (#2215): whoever gets the file sees it with two clicks.
+ *
+ * - `open_changes`: words that somebody has put in or struck, and nobody has accepted: whoever gets the file reads what stood there before
+ * - `comments`: what people have said to each other beside the text
+ * - `hidden_sheets`, `hidden_cells`, `hidden_slides`, `hidden_text`: a sheet, rows or columns, a slide, and words that the program shows only to whoever asks for them
+ * - `speaker_notes`: what somebody wanted to say while they show a slide
+ */
+export const BESIDE_PAGES = ['open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'speaker_notes'] as const
+export type BesidePage = (typeof BESIDE_PAGES)[number]
+export interface BesidePages {
+  what: BesidePage
+  /** Of `hidden_cells`, the sheets in which there are some. Of `speaker_notes`, the slides. */
+  count: number
+  /** Of sheets, and the numbers of slides. Never a word of the text. */
+  names: string[]
+  /** The name of a file in the archive, or on the email or the PDF, in which it is. */
+  inside?: string
+}
+/** What the record keeps of it, and what follows by the rules of the area. No name: a sheet can be called after somebody. */
+export interface BesideFinding {
+  what: BesidePage
+  rule: 'note' | 'approval' | 'refuse'
+  count: number
+  paths: string[]
+}
+
+/**
+ * A file that leaves with a call, and because of which a person is asked (FIL-5): what a rule of the area found in it, by kind, that nobody could
+ * read it, or what somebody outside finds `beside` its pages. None of them: a subject that can hurt, or a server of the company. Never a value.
  */
 export interface FoundInFile {
   file: string
   found: Array<Pick<ContentFinding, 'kind' | 'by' | 'count'>>
   isUnread?: true
+  beside?: BesidePages[]
 }
 
 /** A subject that can hurt, with the worst level of it, how many sentences there are and where. Never a word of them. */
@@ -317,6 +345,8 @@ export interface ContentAnswer<T extends Json = Json> {
   harms?: HarmFinding[]
   /** Left out where no server of the company had something to say. */
   checks?: CheckFinding[]
+  /** Of a file that goes to somebody outside: what stands on none of its pages, and what the area does then. Left out where nothing is there. */
+  beside?: BesideFinding[]
   marks: ContentMark[]
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
   raisesApproval: boolean
@@ -360,6 +390,16 @@ export interface ContentChecks {
   looksAtAnswers?(of: ContentOf): Promise<boolean>
 
   /**
+   * Whether an agent can be told what day it is. Not where a day on its way to a model waits for a person or stops: then nothing would go on. Where days
+   * are hidden or moved, this one is too. Without this method: yes.
+   *
+   * - Repeat: the same answer, until an administrator changes the settings of the area.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings.
+   */
+  tellsDay?(of: ContentOf): Promise<boolean>
+
+  /**
    * The value with a sign in the place of everything that the rules of the area keep nowhere (`notKept`), before anything of it is written down: a
    * model can write such a number by itself. Everything else stays as it is, and nobody is asked. Without this method: the value itself.
    *
@@ -372,12 +412,14 @@ export interface ContentChecks {
   /**
    * What a model wrote, with a sign in the place of each day that it has worked out from days that were moved (`ContentAnswer.daysAreMoved`): the true
    * day takes its place wherever a value does. Everything else stays as it is. Without this method, or where nothing was moved: the value itself.
+   * `before`: what the same model wrote before. A day that stayed in its text there is one that it knows itself, such as one of history, and stays again:
+   * it has read its own answer since then, so that day is near the days of the case now.
    *
    * - Repeat: the same answer, as long as the case has its values.
    * - Restart: the signs of a case stay, and by how much its days are moved does too.
    * - Cancel: there is nothing to end.
    */
-  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T }): Promise<T>
+  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T; before?: readonly string[] }): Promise<T>
 
   /**
    * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an

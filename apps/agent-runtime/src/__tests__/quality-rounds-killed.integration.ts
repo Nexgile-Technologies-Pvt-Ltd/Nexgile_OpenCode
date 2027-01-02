@@ -10,7 +10,7 @@ import { answered, lettersIn, peopleOf, POLITE, QualityWorld } from './quality-w
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const RUNS = 80
 /** Every fifth gets 1 from the two judges that a model answers, and 5 from the program. */

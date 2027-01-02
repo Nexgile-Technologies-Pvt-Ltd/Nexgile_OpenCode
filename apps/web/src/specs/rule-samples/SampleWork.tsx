@@ -15,6 +15,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import type { UsesPlace } from '../code-uses/UsesPanel'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -191,12 +192,13 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
 /** Before the first draw: what a sample is for. */
 function NoSample({ mayDraw, onDraw }: { mayDraw: boolean; onDraw(): void }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   return (
     <div className={BOX} data-sample-none="">
       <Dices aria-hidden="true" className="size-6 text-foreground/70" />
       <h3 className="text-label-lg font-semibold">{t('specs.ruleSamples.first.title')}</h3>
       <p className="max-w-3xl text-label-sm wrap-anywhere">{t('specs.ruleSamples.first.text')}</p>
-      {mayDraw ? <PrimaryButton onClick={onDraw} data-sample-first="">{t('specs.ruleSamples.draw.first')}</PrimaryButton> : <p className="text-label-sm text-foreground/70">{t('specs.ruleSamples.first.reader')}</p>}
+      {mayDraw ? <PrimaryButton onClick={onDraw} data-sample-first="">{t('specs.ruleSamples.draw.first')}</PrimaryButton> : <p className="text-label-sm text-foreground/70">{who('specs.ruleSamples.first.reader')}</p>}
     </div>
   )
 }

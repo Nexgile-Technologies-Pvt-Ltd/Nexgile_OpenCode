@@ -609,7 +609,7 @@ export function withoutComments(code: string): string {
 /** What is read of a name, of a type and of what stands in brackets: a line of a packed file is one word of 100,000 signs. */
 const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]{0,200}';
 /** `KEEP_DAYS = 60`, `keepDays: number = 60`, `"keep-days": 60`, `keep_days := 60`; never a comparison or an arrow. */
-const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?)?\\s*(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
+const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?\\s*)?(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
 /**
  * `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`,
  * `define('KEEP_DAYS', 60)`, `env("KEEP_DAYS", 60)`.

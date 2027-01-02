@@ -69,14 +69,23 @@ export function threadIdKey(id: string): string {
   return body.slice(0, 8)
 }
 
-/** A title as a branch or folder part: lower case, `a-z0-9-`, cut at a word near `max`; `task` when nothing is left. */
-export function threadSlug(text: string, max = 40): string {
-  const slug = text
+/** Latin letters that are no letter with a mark, so that `normalize` leaves them: "Größe" is `grosse`, not `gro-e`. */
+const LATIN: Readonly<Record<string, string>> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i', ħ: 'h' }
+
+/** The Latin letters and digits of a title, in lower case with `-` between its words; empty when it has none. */
+export function latinSlug(text: string): string {
+  return text
     .toLowerCase()
+    .replace(/[ßæœøłđðþıħ]/g, letter => LATIN[letter]!)
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
+}
+
+/** A title as a branch or folder part: lower case, `a-z0-9-`, cut at a word near `max`; `task` when nothing is left. */
+export function threadSlug(text: string, max = 40): string {
+  const slug = latinSlug(text)
   let cut = slug.slice(0, max)
   if (slug.length > max) {
     const boundary = cut.lastIndexOf('-')
@@ -95,9 +104,27 @@ export function threadBranchNamespace(projectId: string): string {
   return `${THREAD_BRANCH_PREFIX}${threadIdKey(projectId)}/`
 }
 
-/** `nexgile/thread-<project8>/<slug>`, the slug from the title; `-<n>` from the second thread of that title on. */
-export function threadBranch(projectId: string, title: string, ordinal = 1): string {
-  return `${threadBranchNamespace(projectId)}${threadSlug(title, 40)}${ordinal > 1 ? `-${ordinal}` : ''}`
+/** What a thread's branch is named after. `branchWords`: a few English words for a title in Japanese, Arabic, Russian (`start_thread`). */
+export interface ThreadBranchNames { threadId: string; title: string; branchWords?: string }
+
+/** Whether a slug keeps little of a title: its letters are mostly not Latin, as in "商品案内.html を作成". */
+function losesTitle(title: string): boolean {
+  const letters = title.match(/\p{L}/gu) ?? []
+  return letters.filter(letter => /\p{Script=Latin}/u.test(letter)).length * 2 < letters.length
+}
+
+/**
+ * `nexgile/thread-<project8>/<slug>`, the slug from the title; `-<n>` from the second thread of that title on. A title of which a slug
+ * keeps little gives its English words instead; without them what is left of it (`csv`, else `task`) stands before the thread's own
+ * eight characters, so that a team that writes Japanese does not have `task`, `task-2`, `task-3` in its list of branches. After
+ * `MAX_BRANCH_ORDINAL` threads of one title the next has its own characters too.
+ */
+export function threadBranch(projectId: string, { threadId, title, branchWords }: ThreadBranchNames, ordinal = 1): string {
+  const isLost = losesTitle(title)
+  const words = isLost && branchWords && !losesTitle(branchWords) ? branchWords : undefined
+  const slug = threadSlug(words ?? title, 40)
+  const number = ordinal > 1 && ordinal <= MAX_BRANCH_ORDINAL ? `-${ordinal}` : ''
+  return `${threadBranchNamespace(projectId)}${slug}${isLost && !words || ordinal > MAX_BRANCH_ORDINAL ? `-${threadIdKey(threadId)}` : ''}${number}`
 }
 
 /** The lock reason of a thread's worktree, so no `git worktree prune` removes it. */

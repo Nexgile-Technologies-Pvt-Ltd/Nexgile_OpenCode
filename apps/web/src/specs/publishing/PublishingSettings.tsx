@@ -19,6 +19,7 @@ import { browserTimezone } from '../automations/model'
 import { CardChoice } from '../components/CardChoice'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { rightsIn } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { connectionsPath, specPath } from '../paths'
@@ -118,12 +119,14 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
   }, [client, onNotAllowed, orgId, project.id])
   const latest = useRef(refresh)
   latest.current = refresh
+  // the answer says what the reader may do here
+  const rights = rightsIn(project)
   useEffect(() => {
     void latest.current()
     return () => {
       turn.current += 1
     }
-  }, [client, orgId, project.id])
+  }, [client, orgId, project.id, rights])
   usePeriodicRefresh(() => {
     if (!saving) void refresh()
   }, REFRESH_MS)

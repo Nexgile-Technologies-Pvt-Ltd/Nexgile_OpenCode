@@ -255,7 +255,7 @@ function WhyFirst({ one: { asks_first: asks = [], input } }: { one: ActionDescri
   return asks.map(({ because, when }, index) => (
     <p key={index} className="mt-1 break-words">
       {t(`connections.actions.first.${because}`)}
-      {when && ` ${t('connections.actions.first.when', { field: input.properties[when.field]?.title ?? when.field })}`}
+      {when && 'field' in when && ` ${t('connections.actions.first.when', { field: input.properties[when.field]?.title ?? when.field })}`}
     </p>
   ))
 }

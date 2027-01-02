@@ -164,6 +164,8 @@ export const RPC_CHANNELS = {
     VERSIONS: 'system:versions',
     HOME_DIR: 'system:homeDir',
     IS_DEBUG_MODE: 'system:isDebugMode',
+    /** Files of the app that it could not read, and where each is kept (#2305) */
+    GET_BROKEN_FILES: 'system:getBrokenFiles',
   },
   update: {
     CHECK: 'update:check',
@@ -1888,7 +1890,7 @@ export const RPC_CHANNELS = {
   },
   /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
   terminalProgram: {
-    /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */
+    /** (sessionId, env, { endsWithClient?, answerReader? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone; who reads its last message where that is printed (`nexgile -p`) */
     SHELL: 'terminalProgram:shell',
     /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
     HAND_OVER: 'terminalProgram:handOver',

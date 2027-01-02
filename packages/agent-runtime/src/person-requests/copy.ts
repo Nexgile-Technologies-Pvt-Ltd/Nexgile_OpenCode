@@ -7,8 +7,9 @@ import type { JsonObject } from '../contracts/index.ts'
 import { openMessage } from '../event-addresses/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { addAreaEvent, exportCase } from '../record/index.ts'
-import { type AreaActor, type FindKey, getEventMessage, getPersonRequest, listFinds, readChannelPerson, readDocumentTexts, readKeptText, readMemoryTexts, readProposalText } from '../store/index.ts'
+import { type AreaActor, type FindKey, getEventMessage, getPersonRequest, getStartLineText, listFinds, readChannelPerson, readDocumentTexts, readKeptText, readMemoryTexts, readProposalText } from '../store/index.ts'
 import type { Asker } from '../knowledge-bases/index.ts'
+import { openLine, openListKey } from '../start-lists/index.ts'
 import { openAbout, type RequestDeskOptions, RequestRefused } from './desk.ts'
 import { type About, isLookedFor } from './kinds.ts'
 
@@ -70,6 +71,13 @@ export async function copyRequest(
           const message = await store.inArea(areaId, (tx) => getEventMessage(tx, id), 'person_requests.copy')
           const { headers = {}, body = null, text = null } = message ? openMessage(keys, areaId, message) : {}
           await line({ kind: 'message', address: about.address, at: about.at, headers, body, text })
+          break
+        }
+        case 'line': {
+          // it can have begun meanwhile: then its case is found, too
+          const text = await store.inArea(areaId, (tx) => getStartLineText(tx, about), 'person_requests.copy')
+          const input = text?.input && text.key ? openLine(openListKey(keys, areaId, about.list, text.key), areaId, about.list, about.line, text.input) : null
+          await line({ kind: 'line-of-a-start-list', package: about.package, workflow: about.workflow, list: about.name, line: about.line, at: about.at, input, text: text?.says ?? null })
           break
         }
       }

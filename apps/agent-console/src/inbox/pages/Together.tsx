@@ -13,8 +13,10 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { isBlocked, useSend } from '../use-send.ts'
+import { hold } from '../hold.ts'
 import { deedOf } from '../own-title.ts'
 import { titleOfFiles } from '../file-words.ts'
+import { standing } from '../standing.ts'
 import { type Approval, refusedText } from '../words.ts'
 import { FilesBehind } from './FilesBehind.tsx'
 import { HowReal } from './HowReal.tsx'
@@ -23,9 +25,10 @@ import { SendingNotice } from './SendingNotice.tsx'
 import { One, Values } from './Values.tsx'
 
 type Line = Answer<'approvals.alike'>['approvals'][number]
-type Result = Omit<Answer<'approvals.decide_together'>['results'][number], 'outcome'> & {
+type Result = Omit<Answer<'approvals.decide_together'>['results'][number], 'outcome' | 'countsAt'> & {
   /** `open`: the answer got lost, and this one still waits. */
   outcome: Answer<'approvals.decide_together'>['results'][number]['outcome'] | 'open'
+  countsAt?: string | null
 }
 
 export interface TogetherProps {
@@ -40,7 +43,7 @@ export interface TogetherProps {
 export function Together({ place, view, reason, isOpen, times }: TogetherProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { client } = useConsole()
+  const { client, held } = useConsole()
   const known = useAnswer('approvals.alike', { params: { area: place.area.id, approval: view.id } })
   const { state, send } = useSend(known.refresh)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
@@ -57,7 +60,8 @@ export function Together({ place, view, reason, isOpen, times }: TogetherProps) 
 
   const show = async (deeds: ReadonlyMap<string, string>, answer: readonly Result[]): Promise<void> => {
     const isTaken = answer.every(({ outcome }) => outcome === 'taken')
-    if (isTaken) return await place.goOn(t('inbox.done.together', { count: answer.length }), answer.map(({ id }) => id))
+    // what can still be taken back stands in the bar over every page
+    if (isTaken) return await place.goOn(answer.some(({ countsAt }) => countsAt != null) ? '' : t('inbox.done.together', { count: answer.length }), answer.map(({ id }) => id))
     setTicked(new Set(answer.filter(({ outcome }) => outcome === 'open').map(({ id }) => id)))
     // in the order of the list, in which the person ticked them
     setResults([...deeds].flatMap(([id, deed]) => answer.filter((result) => result.id === id).map((result) => ({ ...result, deed }))))
@@ -68,8 +72,18 @@ export function Together({ place, view, reason, isOpen, times }: TogetherProps) 
     setSent(deeds)
     setResults([])
     await send(
-      () => client('approvals.decide_together', { params: { area: place.area.id }, body: { approvals: [...deeds.keys()], answer: 'yes' } }),
+      () => client('approvals.decide_together', { params: { area: place.area.id }, body: { approvals: [...deeds.keys()], answer: 'yes', mayTakeBack: true } }),
       async (answer) => {
+                // each can be taken back until the first of them counts: then nobody has to ask which
+        const taken = answer.results.filter(({ outcome, countsAt }) => outcome === 'taken' && countsAt !== null)
+        const first = taken.map(({ countsAt }) => countsAt!).sort()[0]
+        if (first !== undefined) {
+          const ids = taken.map(({ id }) => id)
+          hold(held, {
+            area: place.area.id, approvals: ids, deed: ids.length === 1 ? deeds.get(ids[0]!)! : null, said: t('inbox.done.together', { count: ids.length }), countsAt: first,
+            now: () => Promise.all(ids.map((id) => client('approvals.decide', { params: { area: place.area.id, approval: id }, body: { answer: 'yes', sameAgain: true } }))),
+          })
+        }
         await show(deeds, answer.results)
         await known.refresh()
       },
@@ -162,7 +176,7 @@ export function Together({ place, view, reason, isOpen, times }: TogetherProps) 
 async function becameOf(client: Client, area: string, id: string): Promise<Result> {
   try {
     const { decisions, state } = await client('approvals.get', { params: { area, approval: id } })
-    return { id, outcome: decisions.some(({ isMine, answer }) => isMine && answer === 'yes') ? 'taken' : state === 'open' ? 'open' : 'late', problem: null }
+    return { id, outcome: standing(decisions).some(({ isMine, answer }) => isMine && answer === 'yes') ? 'taken' : state === 'open' ? 'open' : 'late', problem: null }
   } catch (error) {
     // it is not for this person any more
     if (error instanceof ApiError && error.code === 'not_found') return { id, outcome: 'late', problem: null }

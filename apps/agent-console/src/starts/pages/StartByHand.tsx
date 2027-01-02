@@ -15,6 +15,7 @@ import { type AreaOfMe, isHere, seesAllRuns } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import { codeOfStart, mayUseCode } from '../../ready-code/place.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
+import { tablePath } from '../../start-lists/paths.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { ForNow } from '../../stopped/ForNow.tsx'
@@ -35,6 +36,7 @@ import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { refusalText } from '../refusal.ts'
 import { ForProgram } from './ForProgram.tsx'
 import { InputFields } from './InputFields.tsx'
+import { InYourName } from './InYourName.tsx'
 
 type Form = Answer<'starts.form'>
 type Example = Form['examples'][number]
@@ -55,11 +57,13 @@ export interface StartWords {
   real: TextKey
   started: TextKey
   there: TextKey
+  /** The same, and what they entered says something else. */
+  thereNew: TextKey
   toThere: TextKey
   toList: TextKey
   person: TextKey
 }
-const WORDS: StartWords = { title: 'starts.form.title', go: 'starts.form.go', real: 'starts.form.real', started: 'starts.form.started', there: 'starts.form.there', toThere: 'starts.form.toRun', toList: 'starts.form.toList', person: 'starts.form.person' }
+const WORDS: StartWords = { title: 'starts.form.title', go: 'starts.form.go', real: 'starts.form.real', started: 'starts.form.started', there: 'starts.form.there', thereNew: 'starts.form.there.new', toThere: 'starts.form.toRun', toList: 'starts.form.toList', person: 'starts.form.person' }
 
 /** `tables`: of what there is to choose, for those who look after it. The page gives it, because the pages for employees have none and load nothing of it. */
 export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: string; words?: StartWords; tables?(form: Form, refresh: () => void): ReactNode }) {
@@ -76,7 +80,12 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
   const isForPrograms = !words && area.roles.some((role) => FOR_PROGRAMS.includes(role))
   return (
     <>
-      <Page title={data ? t(title, { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }} actions={!words && data && mayUseCode(area) && <LinkButton to={codeOfStart(area.id, id)}>{t('starts.code')}</LinkButton>}>
+      <Page title={data ? t(title, { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }} actions={!words && data && (
+        <div className="flex flex-wrap gap-2">
+          {data.kind === 'manual' && isHere({ feature: 'start_lists' }, area) && <LinkButton to={tablePath(area.id, id)}>{t('starts.form.table')}</LinkButton>}
+          {mayUseCode(area) && <LinkButton to={codeOfStart(area.id, id)}>{t('starts.code')}</LinkButton>}
+        </div>
+      )}>
         {data && (
           <div className="space-y-4">
             <div className="max-w-3xl space-y-1">
@@ -128,7 +137,8 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
   /** The case has a class that the person who has started it may not see. */
   const [unseen, setUnseen] = useState<{ isNew: boolean } | null>(null)
   /** The run that the case had already. */
-  const [there, setThere] = useState<string | null>(null)
+  /** The run that the case had already. `isSaidNew`: what they entered says something else, and stands with it now. */
+  const [there, setThere] = useState<{ run: string; isSaidNew: boolean } | null>(null)
   /** What is wrong stands in the row of a file. */
   const [isInRow, setIsInRow] = useState(false)
   const nameOf = useMemo(namesOfRequests, [])
@@ -193,7 +203,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           throw error
         }
       },
-      ({ runId, isNew, waitsFor, isSeen }) => {
+      ({ runId, isNew, waitsFor, isSeen, cameAs }) => {
         if (isSeen === false) {
           if (isNew) {
             desk?.files.handOver()
@@ -201,7 +211,11 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           }
           return setUnseen({ isNew })
         }
-        if (!isNew) return setThere(runId)
+        if (!isNew) {
+          // what stands with the run now has its files too
+          if (cameAs !== undefined) desk?.files.handOver()
+          return setThere({ run: runId, isSaidNew: cameAs !== undefined })
+        }
         desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
         voice.say(waitsFor ? budgetSays(waitsFor, 'waits') : t(words.started))
@@ -258,7 +272,8 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
         {unseen && <OpenPage<UnseenProps> page={UNSEEN} {...unseen} />}
         {there !== null && (
           <Notice title={t(words.there)}>
-            <Link to={areaPath(area, 'runs', there)} className="underline underline-offset-2">
+            {there.isSaidNew && <p>{t(words.thereNew)}</p>}
+            <Link to={areaPath(area, 'runs', there.run)} className="underline underline-offset-2">
               {t(words.toThere)}
             </Link>
           </Notice>
@@ -271,20 +286,6 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
 
 /** In front of the name, in what the Runtime says about a field. */
 const CONNECTIONS = 'connections.'
-
-/** Nothing acts with somebody's rights before they have read that it does. */
-function InYourName({ title, connections, limits, questions, named }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
-  const { t, language } = useTexts()
-  const list = (all: ReadonlyArray<{ title: string }>): string => new Intl.ListFormat(language).format(all.map(({ title }) => t('runs.quoted', { text: visible(title) })))
-  return (
-    <Notice title={title}>
-      {connections.length > 0 && <p className="break-words">{t('starts.form.person.access', { names: list(connections) })}</p>}
-      {limits.length > 0 && <p className="break-words">{t('starts.form.person.limits', { names: list(limits) })}</p>}
-      {questions.length > 0 && <p className="break-words">{t('starts.form.person.questions', { names: list(questions) })}</p>}
-      {named.length > 0 && <p className="break-words">{t('starts.form.person.named', { names: list(named) })}</p>}
-    </Notice>
-  )
-}
 
 /** The first on the page. Of a list or a group, its first field, or the button that makes one. */
 function firstWrong(form: HTMLFormElement | null): HTMLElement | null | undefined {

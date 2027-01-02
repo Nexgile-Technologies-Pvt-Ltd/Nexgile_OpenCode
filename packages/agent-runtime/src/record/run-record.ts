@@ -66,6 +66,12 @@ export interface RunRecordOptions {
   tell?(tx: AreaTx, input: EventInput, at: Date): Promise<void>
 }
 
+interface FoundRows {
+  scope: Omit<RunScope, 'releaseDigest'>
+  rows: RunEventRow[]
+  caseKey: Uint8Array | null
+}
+
 export class StoredRunRecord implements RunRecord {
   constructor(private readonly options: RunRecordOptions) {}
 
@@ -144,6 +150,14 @@ export class StoredRunRecord implements RunRecord {
     return events
   }
 
+  /** The same in the transaction of the caller, for whoever holds the run meanwhile. */
+  async readIn(tx: AreaTx, { runId, after, limit }: { runId: string; after: number; limit: number }): Promise<KeptEvent[]> {
+    const found = await this.rowsIn(tx, runId, () => listRunEvents(tx, runId, { after, limit }))
+    const events: KeptEvent[] = []
+    for (const row of found?.rows ?? []) events.push(await this.open(found!, row))
+    return events
+  }
+
   /** The events of a run after a number, one after the other, however many there are: whoever asks for the next one has let the one before go. */
   async *each({ areaId, runId, after = 0 }: { areaId: string; runId: string; after?: number }): AsyncGenerator<KeptEvent> {
     for (let last = after; ; ) {
@@ -192,17 +206,15 @@ export class StoredRunRecord implements RunRecord {
     return events.reverse()
   }
 
-  private rowsOf(areaId: string, runId: string, read: (tx: AreaTx) => Promise<RunEventRow[]>): Promise<{ scope: Omit<RunScope, 'releaseDigest'>; rows: RunEventRow[]; caseKey: Uint8Array | null } | null> {
-    return this.options.store.inArea(
-      areaId,
-      async (tx) => {
-        const run = await getRun(tx, runId)
-        if (!run) return null
-        const scope = { areaId, runId, caseId: run.caseId }
-        return { scope, rows: await read(tx), caseKey: await readCaseKey(this.options.keys, tx, scope) }
-      },
-      'record.read',
-    )
+  private rowsOf(areaId: string, runId: string, read: (tx: AreaTx) => Promise<RunEventRow[]>): Promise<FoundRows | null> {
+    return this.options.store.inArea(areaId, (tx) => this.rowsIn(tx, runId, read), 'record.read')
+  }
+
+  private async rowsIn(tx: AreaTx, runId: string, read: (tx: AreaTx) => Promise<RunEventRow[]>): Promise<FoundRows | null> {
+    const run = await getRun(tx, runId)
+    if (!run) return null
+    const scope = { areaId: tx.area, runId, caseId: run.caseId }
+    return { scope, rows: await read(tx), caseKey: await readCaseKey(this.options.keys, tx, scope) }
   }
 
   private open(found: { scope: Omit<RunScope, 'releaseDigest'>; caseKey: Uint8Array | null }, row: RunEventRow): Promise<KeptEvent> {

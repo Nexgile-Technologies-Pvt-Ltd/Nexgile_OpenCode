@@ -128,6 +128,7 @@ with your role (the current one checked); then **Settings**, **Start a personal 
 organisation**, **Account** and **Sign out**. Choosing one opens its Home and makes it your current one.
 
 The short address of an organisation, `/o/<URL name>`, opens its Home.
+A link with a URL name that the organisation had before leads to the same page under the name of today, for a year.
 The address of an organisation you are not a member of shows "Page not found", the same as an address that does not
 exist.
 

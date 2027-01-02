@@ -1,14 +1,28 @@
 import type { ApprovalRequest, UnfinishedText } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
 
-/** Something in a text of the input that nobody has finished: "Dear [Customer Name]", "you find the label attached" with nothing attached. */
+/**
+ * Something in a text of the input that nobody has finished: "Dear [Customer Name]", "you find the label attached" with nothing attached, a telephone number that nobody has named,
+ * "Herr Kim" where the case says "gender: female", "3 × 49.90 EUR, that is 139.70 EUR", the account of another customer, "as my colleague promised you", "31.20 EUR" out of the field "purchase_price".
+ */
 export const Unfinished = z.object({
   /** The way to the field in `input`: `["lines", "1", "note"]`. */
   path: z.array(z.string()),
-  /** A gap that nobody has filled in; an attachment that the text speaks of and that is not there; or words of the model for whoever works with it, and not for whoever gets the text. */
-  kind: z.enum(['gap', 'attachment', 'to_us']) satisfies z.ZodType<UnfinishedText['kind']>,
+  /** A gap that nobody has filled in; an attachment that the text speaks of and that is not there; words of the model for whoever works with it, and not for whoever gets the text; a telephone number, an account, an address or a link that stands in nothing that the agent has read; somebody addressed as Mr or Ms where nothing that it has read says so; a sum, a share or a total that is worked out wrongly; a text in another language than the one of whoever gets it, and `written` is how it begins; or a day of the week on which that day is not; something that belongs to somebody who does not get the text; or a sentence that says that we have promised something, where only somebody who wants it says so; or something that is for colleagues, in a text for somebody outside. */
+  kind: z.enum(['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues']) satisfies z.ZodType<UnfinishedText['kind']>,
   /** As it stands in the text. A long sentence is cut. */
   written: z.string(),
+  /** For `salutation`: what the agent has read that says the other, such as "gender: female". Null: nothing says anything, and no person is asked because of it alone. For `of_another`: whose it is. For `for_colleagues`: the field in which the agent has read it, or what stood beside it. Null: it was read with the access of a person, and is for nobody else. */
+  read: z.string().nullable(),
+  /** For `sum` what comes out, as the text writes its numbers: `149.70`, `149,70`, `25 %`. For `weekday` the number of the right one, from `1` for Monday to `7`. Null: nobody can say it, or there is nothing to work out. */
+  is: z.string().nullable(),
+  /** Of `language`, the one of the text by its short name: `de`. Of `letters`, one that is written with these letters. */
+  language: z.string().optional(),
+  /** Of `language`: those in which the text belongs, because whoever gets it writes so, or because the package says so. */
+  theirs: z.array(z.string()).optional(),
+  /** Of `for_colleagues`: `read` is the name of a field, such as `purchase_price`. Otherwise it is what stood beside it, such as "do not tell customers". */
+  inField: z.boolean().optional(),
 })
 
-export const unfinishedView = ({ unfinished = [] }: Pick<ApprovalRequest, 'unfinished'>): z.input<typeof Unfinished>[] => unfinished.map(({ path, ...one }) => ({ ...one, path: path.split('/').slice(1) }))
+export const unfinishedView = ({ unfinished = [] }: Pick<ApprovalRequest, 'unfinished'>): z.input<typeof Unfinished>[] =>
+  unfinished.map(({ path, read = null, is = null, ...one }) => ({ ...one, read, is, path: path.split('/').slice(1) }))

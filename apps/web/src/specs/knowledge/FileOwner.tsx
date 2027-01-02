@@ -34,7 +34,7 @@ export function FileOwner({ file, client, orgId, busy, onSet }: FileOwnerProps) 
   const by = ownerSaidWords(owner, t('specs.knowledge.someone'))
   return (
     <div className={rowLine(open || hasOwner(owner) || !!error)} data-knowledge-file-owner={owner.by ?? 'none'}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center gap-2">
         <p ref={said} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none">
           <span className="min-w-0 wrap-anywhere" dir="auto" data-knowledge-owner="">{t(words.key, words.values)}</span>
           {by && <span className="min-w-0 break-words text-foreground/70" data-knowledge-owner-by="">{t(by.key, by.values)}</span>}

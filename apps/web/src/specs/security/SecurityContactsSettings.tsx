@@ -12,6 +12,7 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { saveList } from '../../settings/merge-settings'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useChangedSettings } from '../hooks/use-changed-settings'
@@ -33,6 +34,7 @@ export interface ContactsViewProps {
 
 export function ContactsView({ alone = false, contacts, people, busy, problem, said, onAdd, onRemove }: ContactsViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const mayChange = contacts.mayChange && !alone
   const unnamed = t('specs.members.unnamed')
   const named = contacts.source === 'named'
@@ -67,7 +69,7 @@ export function ContactsView({ alone = false, contacts, people, busy, problem, s
         )}
         {mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-leaving="">{t(named ? 'specs.security.contacts.leaving' : 'specs.security.contacts.ownersLeave')}</p>}
         {mayChange && full && <p className="text-label-sm text-foreground/70">{t('specs.security.contacts.full', { max: SECURITY_FINDING_LIMITS.contacts })}</p>}
-        {!contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-read-only="">{t('specs.security.contacts.ownersChange')}</p>}
+        {!contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-read-only="">{who('specs.security.contacts.ownersChange')}</p>}
         <SpecsProblemNotice problem={problem} />
         <p className="sr-only" role="status" data-security-contacts-said="">{said}</p>
       </section>

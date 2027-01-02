@@ -67,6 +67,8 @@ describe('not the same', () => {
     const began = performance.now()
     expect(whatDiffers(many, '').missing).toHaveLength(8)
     expect(whatDiffers('1'.repeat(20_000), '2.'.repeat(10_000)).missing).toHaveLength(1)
+    // some of these took most of a second when a pattern looked at the rest of the text from every place again
+    for (const one of ['1', '1.', '1/', 'A/', '1 ', '123 ', '1-', '-', '1,', '(1', 'a@', '[', '1万', '01.02.']) whatDiffers(one.repeat(20_000 / one.length), '')
     expect(performance.now() - began).toBeLessThan(1000)
   })
 })

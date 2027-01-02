@@ -93,6 +93,29 @@ actions:
       request: { method: GET, path: /tickets/35000035/conversations, query: { per_page: "100", page: "1" } }
       answer: []
       output: []
+  read-files:
+    - input: { ticket: "35000038" }
+      kept:
+        "order.pdf": { type: "application/pdf", text: "the order" }
+        "picture.png": { type: "image/png", text: "the picture" }
+      request: { method: "GET", path: "/tickets/35000038" }
+      answer: { id: 35000038, subject: "I cannot pay", description: "<p>This comes up when I pay:</p><p><img src=\"https://attachment.freshdesk.com/inline/attachment?token=made-up-token\" width=\"600\" height=\"400\"></p>", description_text: "This comes up when I pay:", attachments: [{ id: 35000099, content_type: "application/pdf", size: 9, name: "order.pdf", attachment_url: "https://acme.attachments-euc9.freshdesk.com/data/helpdesk/attachments/production/35000099/original/order.pdf?Expires=1806487200&Signature=made-up", created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:00:01Z" }], created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:00:01Z" }
+      output: { files: [{ message: "first", name: "order.pdf", type: "application/pdf", size: 9, isInText: false, at: "2027-03-30T10:00:01Z", file: "order.pdf" }, { message: "first", name: "picture", type: "image/png", size: 11, isInText: true, at: "2027-03-30T10:00:01Z", file: "picture.png" }] }
+      then:
+        - request: { method: "GET", path: "/tickets/35000038/conversations", query: { per_page: "100", page: "1" } }
+          answer: [{ id: 35000041, body: "Any news?", body_text: "Any news?", incoming: true, private: false, user_id: 35000034, created_at: "2027-03-30T11:00:00Z", updated_at: "2027-03-30T11:00:00Z", attachments: [] }]
+        - request: { method: "GET", path: "/data/helpdesk/attachments/production/35000099/original/order.pdf", query: { Expires: "1806487200", Signature: "made-up" } }
+          headers: { content-type: "application/pdf" }
+          answer: "the order"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+        - request: { method: "GET", path: "/inline/attachment", query: { token: "made-up-token" } }
+          status: 302
+          headers: { location: "https://acme.attachments-euc9.freshdesk.com/data/helpdesk/attachments/production/35000098/original/image.png?Expires=1806487200&Signature=made-up" }
+          takes: [302, 403, 404, 410]
+        - request: { method: "GET", path: "/data/helpdesk/attachments/production/35000098/original/image.png", query: { Expires: "1806487200", Signature: "made-up" } }
+          headers: { content-type: "image/png" }
+          answer: "the picture"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
   change-ticket:
     - input: { ticket: "35000035", status: solved, priority: low, tags: [hot, done], more: { cf_contract: Gold } }
       before:
@@ -286,3 +309,5 @@ tasks:
   - { language: de, text: "ein neues Ticket für einen Kunden anlegen", finds: make-ticket }
   - { language: en, text: what has this customer asked before, finds: find-tickets-of-customer }
   - { language: de, text: vorbereitete Antworten finden, finds: find-prepared-answers }
+  - { language: en, text: "look at the screenshot that the customer has sent", finds: read-files }
+  - { language: de, text: "die Anhänge eines Tickets herunterladen", finds: read-files }

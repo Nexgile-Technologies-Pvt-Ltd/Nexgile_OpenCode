@@ -19,6 +19,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
 import { NotRead, useChoices } from '../components/choices'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_CONTROL, SPECS_FIELD } from '../components/SpecsScreen'
@@ -149,6 +150,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
   onOpen(open: Open): void
 }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const full = templates.length >= APPROVAL_TEMPLATE_LIMITS.perOrg
   const current = templates.find((x) => x.id === chosen)
@@ -171,7 +173,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
         {current ? <PolicySummary policy={current.policy} phases={SPEC_PHASES} /> : <p className="text-label-sm text-muted-foreground">{t('specs.approvals.templates.standardNote')}</p>}
         <p id={`${id}-default-hint`} className="text-label-sm text-muted-foreground">
           {t('specs.approvals.templates.defaultHint')}
-          {!canChoose && ` ${t('specs.approvals.templates.defaultReadOnly')}`}
+          {!canChoose && ` ${who('specs.approvals.templates.defaultReadOnly')}`}
         </p>
         <div role="status" data-press-result="" className="text-label-sm empty:hidden">{saved && t('specs.approvals.templates.chosen')}</div>
         <SpecsProblemNotice problem={problem} />

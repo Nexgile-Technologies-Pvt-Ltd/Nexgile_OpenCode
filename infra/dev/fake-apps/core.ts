@@ -174,14 +174,15 @@ export function onlyFields(input: Input, ...fields: string[]): void {
   const unknown = Object.keys(input).filter(key => !fields.includes(key))
   if (unknown.length > 0) throw new BadCommand(`unknown field ${unknown.map(key => JSON.stringify(key.slice(0, 40))).join(', ')}: the fields are ${fields.join(', ')}`)
 }
-export interface FileIn { name: string; type: string; bytes: Uint8Array }
-/** `files`: `[{ "name": "a.txt", "text": "…" }]` or `{ "name", "base64", "type"? }`. */
+/** `cid`: it belongs to the text of a mail, whose page names it as `cid:<this>`. */
+export interface FileIn { name: string; type: string; bytes: Uint8Array; cid?: string }
+/** `files`: `[{ "name": "a.txt", "text": "…" }]` or `{ "name", "base64", "type"?, "cid"? }`. */
 export function filesIn(input: Input): FileIn[] {
   const value = input.files ?? []
   if (!Array.isArray(value)) throw new BadCommand('files is a list of { name, text } or { name, base64, type? }')
   return value.map((file: unknown) => {
     if (!isRecord(file) || typeof file.name !== 'string' || file.name === '' || (typeof file.text !== 'string') === (typeof file.base64 !== 'string')) throw new BadCommand('a file is { name, text } or { name, base64, type? }')
-    return { name: file.name, type: typeof file.type === 'string' ? file.type : typeOf(file.name), bytes: typeof file.text === 'string' ? Buffer.from(file.text) : Buffer.from(file.base64 as string, 'base64') }
+    return { name: file.name, type: typeof file.type === 'string' ? file.type : typeOf(file.name), bytes: typeof file.text === 'string' ? Buffer.from(file.text) : Buffer.from(file.base64 as string, 'base64'), ...(typeof file.cid === 'string' ? { cid: file.cid } : {}) }
   })
 }
 const TYPES: Record<string, string> = {

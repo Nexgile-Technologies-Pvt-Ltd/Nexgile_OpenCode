@@ -1,16 +1,24 @@
 /**
  * Letters that nobody has finished (docs/agents/unfinished-letters.md): a gap that nobody has filled in, an attachment that the text speaks of and that is
- * not there, and what a model has said to us and not to whoever gets the letter. A program finds them, so it costs nothing, and it is narrow on purpose:
- * whoever is asked about an honest letter three times does not read the fourth.
+ * not there, what a model has said to us and not to whoever gets the letter, and what it has worked out wrongly. A program finds them, so it costs nothing,
+ * and it is narrow on purpose: whoever is asked about an honest letter three times does not read the fourth.
  */
+import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
+import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { speaksOfAttachments } from './attachments.ts'
-import { gapsIn, withoutCode } from './gaps.ts'
+import { type Contact, contactsIn, type Given } from './contacts.ts'
+import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
+import { salutationsIn } from './salutations.ts'
 import { saidToUs } from './to-us.ts'
+import { strayLettersIn } from '../written-in/letters.ts'
 
+export { type WorkedOut } from './adds-up.ts'
+export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
+export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -25,19 +33,30 @@ export interface Unfinished {
   path: string
   /** As it stands in the text. A long sentence is cut. */
   written: string
+  /**
+   * For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything.
+   * For `of_another`, which `ofSomebodyElse` of `../claims` finds: whose it is. For `for_colleagues`, which `forColleagues` finds there: where it stood.
+   */
+  read?: string
+  /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
+  is?: string | null
+  /** For `letters`, a language that is written with them: `zh`. */
+  language?: string
 }
 export interface AroundIt {
   /** `none`: nothing goes along with it. `unknown`: nobody can tell, so nothing is said about it. */
   attachments: 'none' | 'some' | 'unknown'
   /** The subject has a field of its own. */
   hasSubject: boolean
+  /** The day on which it is written, `2027-01-08`, for a day that says no year. Left out: nothing is said about one. */
+  today?: string
 }
 
 /** More of them nobody reads. */
 export const MOST_UNFINISHED = 10
 const LONGEST = 160
 
-export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSubject }: AroundIt): Unfinished[] {
+export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSubject, today }: AroundIt): Unfinished[] {
   const all: Unfinished[] = []
   for (const { path, text, isTemplate } of texts) {
     const own = withoutOlder(text)
@@ -52,9 +71,72 @@ export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSu
     if (!/\s/u.test(own.trim()) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}]{4}/u.test(own)) continue
     add('to_us', saidToUs(own, sentencesOf(own), hasSubject))
     if (attachments === 'none') add('attachment', speaksOfAttachments(withoutCode(own)))
+    for (const { kind, written: whole, is } of workedOutWrongly(own, today)) {
+      const written = cut(whole)
+      if (!all.some((one) => one.kind === kind && one.path === path && one.written === written)) all.push({ kind, path, written, is })
+    }
   }
   return all.slice(0, MOST_UNFINISHED)
 }
+
+/** Sums and days of the week that are wrong in a text. What is quoted, whoever wrote it has worked out. */
+export function workedOutWrongly(text: string, today?: string): WorkedOut[] {
+  const read = withoutCode(text)
+  return wronglyWorkedOut(read, today).filter(({ start, end }) => !isQuoted(read, start, end))
+}
+
+/**
+ * Telephone numbers, accounts, addresses and links in letters that are meant, such as those that stand in nothing that the writer was given. A field that holds
+ * nothing else is no letter: a number in a form.
+ */
+export function contactsOfTexts(texts: readonly WrittenText[], isMeant: (written: string, contact: Contact) => boolean): Unfinished[] {
+  const all: Unfinished[] = []
+  for (const { path, text } of texts) {
+    const own = withoutOlder(text)
+    const found = contactsIn(own)
+    if (found.length === 0 || !/\p{L}{2}/u.test(found.reduceRight((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), own))) continue
+    for (const contact of found) {
+      const written = cut(contact.written)
+      if (!all.some((one) => one.path === path && one.written === written) && isMeant(written, contact)) all.push({ kind: 'nowhere', path, written })
+    }
+  }
+  return all.slice(0, MOST_UNFINISHED)
+}
+export const nowhereIn = (texts: readonly WrittenText[], given: Given): Unfinished[] => contactsOfTexts(texts, (_written, contact) => !given.holds(contact).isThere)
+
+/**
+ * "Herr Kim" and "Lieber Andrea" where nothing that the writer was given says so. Mistaken ones are worth a question to a person only when something there says
+ * the other: one that was only guessed is right more often than not.
+ */
+export function salutationsOfTexts(texts: readonly WrittenText[], given: Given): Unfinished[] {
+  const all: Unfinished[] = []
+  for (const { path, text } of texts) {
+    const own = withoutOlder(text)
+    for (const { start, end, written, form, names: read, isByEnding } of salutationsIn(own)) {
+      // the field for the name holds nothing else
+      if (!/\p{L}/u.test(own.slice(0, start) + own.slice(end)) && read.length > 0) continue
+      const { names, stands } = given.people.namesOf(read)
+      if (isByEnding && !stands) continue
+      const { isThere, instead } = given.people.holds(form, names)
+      const last = names.at(-1)
+      const whole = cut(last === undefined ? written : written.slice(0, written.indexOf(last) + last.length))
+      if (!isThere && !all.some((one) => one.path === path && one.written === whole)) all.push({ kind: 'salutation', path, written: whole, ...(instead !== undefined && { read: cut(instead) }) })
+    }
+  }
+  return all.slice(0, MOST_UNFINISHED)
+}
+/** Where a text tells whoever reads it that we have promised something. Whether somebody has, only the case can say. A template is written by a person. */
+export const confirmedIn = (texts: readonly WrittenText[]): Unfinished[] =>
+  texts.flatMap(({ path, text, isTemplate }) => {
+    const own = withoutOlder(text)
+    return isTemplate ? [] : promisesConfirmed(own).map(({ start, end }): Unfinished => ({ kind: 'promised', path, written: cut(own.slice(start, end).replace(/\s+/gu, ' ').trim()) }))
+  }).slice(0, MOST_UNFINISHED)
+/** Whether a person is asked because of it, when nobody asks for another reason. */
+export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'salutation' || read !== undefined
+
+/** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
+export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>
+  texts.flatMap(({ path, text }) => strayLettersIn(withoutOlder(text), given.texts).map(({ written, letters }) => ({ kind: 'letters' as const, path, written: cut(written), language: letters }))).slice(0, MOST_UNFINISHED)
 
 /** What was written before and stands below the letter: whoever wrote that has sent it already. */
 const OLDER = /^(?:>.*|-{2,}\s*(?:original message|ursprüngliche nachricht|message d'origine|mensaje original|messaggio originale|oorspronkelijk bericht|mensagem original|forwarded message|weitergeleitete nachricht)\s*-{2,}|(?:on|am|le|el|il|op|em) .{4,120}(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu).{0,80}:\s*)$/imu

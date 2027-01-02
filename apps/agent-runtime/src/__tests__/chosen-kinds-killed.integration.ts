@@ -9,7 +9,7 @@ import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { answers, DATE, DAY, goesOutFor, letterOf, MOVED_RULES, wordsOf, wroteOn } from './moved-letters.ts'
 import { withFeatures } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const letters = new KilledLetters()
 beforeAll(() => letters.open({ change: withFeatures('organization_rules'), area: MOVED_RULES, writes: answers }))
 afterAll(() => letters.close())

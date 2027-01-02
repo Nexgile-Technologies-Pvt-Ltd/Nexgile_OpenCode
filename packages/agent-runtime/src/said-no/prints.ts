@@ -15,6 +15,8 @@ export function sealMark(sealer: Pick<Sealer, 'seal'>, areaId: string, number: n
   const { bytes, keyId } = sealer.seal(written, aboutWritten(areaId, number, mark))
   return { ciphertext: bytes, keyId }
 }
+export const openMark = (sealer: Pick<Sealer, 'open'>, areaId: string, number: number, { mark, kind, ciphertext, keyId }: Encrypted & { mark: number; kind: MarkKind }): WrittenMark =>
+  ({ kind, is: sealer.open({ bytes: ciphertext, keyId }, aboutWritten(areaId, number, mark)) })
 /** With the first key of the settings, and the prints of that key. */
 export function sealMarkAnew(sealer: Sealer, areaId: string, { number, mark, kind, ciphertext, keyId }: Encrypted & { number: number; mark: number; kind: MarkKind }): { written: Encrypted; prints: string[] } {
   const is = sealer.open({ bytes: ciphertext, keyId }, aboutWritten(areaId, number, mark))

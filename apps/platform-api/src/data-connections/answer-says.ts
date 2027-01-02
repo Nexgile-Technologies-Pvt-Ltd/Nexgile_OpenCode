@@ -70,7 +70,8 @@ export const checkInWords = ({ check, checkedNumber, unit, outsideMap }: Pick<Da
 const SOURCES_SAID = 6
 export function restsSaid(card: Pick<DataAnswerCard, 'from' | 'missing' | 'notCounted' | 'says'>, timeZone: string): { beside: string | null; below: string | null; from: string | null } {
   const { beside, below, from } = restsInWords(card, 'en', (key, values) => String(emailTranslator()(key, values)))
-  const inLines = (all: readonly string[]): string | null => (all.length === 0 ? null : [...all.slice(0, SOURCES_SAID).map((one) => said(one, 600)), ...(all.length > SOURCES_SAID ? [`And ${all.length - SOURCES_SAID} more in the app.`] : [])].join('\n'))
+  // several of them are a list: on a phone each fills two or three lines, and nobody sees where the next one begins
+  const inLines = (all: readonly string[]): string | null => (all.length === 0 ? null : [...all.slice(0, SOURCES_SAID).map((one) => `${all.length > 1 ? '- ' : ''}${said(one, 600)}`), ...(all.length > SOURCES_SAID ? [`And ${all.length - SOURCES_SAID} more in the app.`] : [])].join('\n'))
   const listed = from.slice(0, SOURCES_SAID).map(({ source, at, says }) => `- **${said(source, 100)}**, ${plain(timeIn(at, timeZone))}: ${said(says)}`)
   return { beside: inLines(beside), below: inLines(below), from: listed.length === 0 ? null : ['Where it comes from:', ...listed, ...(from.length > SOURCES_SAID ? [`And ${from.length - SOURCES_SAID} more in the app.`] : [])].join('\n') }
 }

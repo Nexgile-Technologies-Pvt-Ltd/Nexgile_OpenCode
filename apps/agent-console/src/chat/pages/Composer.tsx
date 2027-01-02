@@ -199,7 +199,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
       {own.length > 0 && (
         <ul aria-label={t('chat.files')} className="max-h-60 space-y-2 overflow-y-auto">
           {own.map((file) => (
-            <FileRow key={file.key} file={file} limits={limits} isOff={isSending} onRemove={() => remove(file.key)} onGoOn={() => desk?.files.goOn(file.key)} />
+            <FileRow key={file.key} file={file} limits={limits} isOff={isSending} onRemove={() => remove(file.key)} onGoOn={() => desk?.files.goOn(file.key)} area={area} onOpened={(now) => desk?.files.opened(file.key, now)} />
           ))}
         </ul>
       )}

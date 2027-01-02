@@ -11,7 +11,8 @@ export function firstLine(markdown: string, max: number): string {
   const lines = markdown.replace(/^```.*$/gm, '').split('\n')
   // what somebody quotes is what the other one said, so their own words come first
   const own = [...lines.filter((l) => !/^\s*>/.test(l)), ...lines]
-  const line = own.map((l) => l.replace(LINE_START, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l)) ?? ''
+  // what is cut off below needs no look for its marks, and a comment has lines of 50,000 signs
+  const line = (own.map((l) => l.replace(LINE_START, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l)) ?? '').slice(0, max + 2_000)
   const plain = line
     .replace(MENTION, '@$1')
     .replace(LINK, '$1')

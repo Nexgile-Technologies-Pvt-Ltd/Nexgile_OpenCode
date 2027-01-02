@@ -121,18 +121,15 @@ describe('workspace and refresh', () => {
 })
 
 describe('heartbeat', () => {
-  test('a full heartbeat parses; the body is strict and bounded', () => {
+  test('a full heartbeat parses; the body is bounded', () => {
     expect(RunnerHeartbeat.safeParse(heartbeat).success).toBe(true)
     for (const [label, bad] of [
-      ['extra workspaceId', { ...heartbeat, workspaceId: WS }],
-      ['extra orgId', { ...heartbeat, orgId: ORG }],
       ['unknown state', { ...heartbeat, state: 'sleeping' }],
       ['negative clients', { ...heartbeat, activeClients: -1 }],
       ['fractional sessions', { ...heartbeat, busySessions: 1.5 }],
       ['21 busy reasons', { ...heartbeat, busyReasons: Array.from({ length: 21 }, () => 'turn') }],
       ['long busy reason', { ...heartbeat, busyReasons: ['x'.repeat(41)] }],
       ['501 watched PRs', { ...heartbeat, watchedPullRequests: Array.from({ length: 501 }, (_, i) => ({ repo: 'a/b', number: i })) }],
-      ['extra field in a watch', { ...heartbeat, watchedPullRequests: [{ repo: 'a/b', number: 1, title: 'x' }] }],
       ['long trigger event', { ...heartbeat, githubTriggers: [{ repo: 'a/b', event: 'x'.repeat(61) }] }],
       ['not a time', { ...heartbeat, nextWakeAt: 'tomorrow' }],
       ['long version', { ...heartbeat, version: 'x'.repeat(65) }],
@@ -140,6 +137,12 @@ describe('heartbeat', () => {
     ] as const) {
       expect([label, RunnerHeartbeat.safeParse(bad).success]).toEqual([label, false])
     }
+  })
+
+  test('a field of a later release is left out and refuses nothing: during a deploy, and after one is taken back, a runner is newer than the platform', () => {
+    const watched = { ...heartbeat, watchedPullRequests: [{ repo: 'a/b', number: 1 }], githubTriggers: [{ repo: 'a/b', event: 'push' }] }
+    const later = { ...watched, watchedPullRequests: [{ repo: 'a/b', number: 1, title: 'x' }], githubTriggers: [{ repo: 'a/b', event: 'push', branch: 'x' }], workspaceId: WS, orgId: ORG, moodOfTheRunner: 'good' }
+    expect(RunnerHeartbeat.parse(later)).toEqual(RunnerHeartbeat.parse(watched))
   })
 
   test('the answer: desiredState and the versions; disabledFeatures and aiSettingsVersion are optional', () => {
@@ -163,7 +166,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-9's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's three, MCH-13's and CTL-8's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-9's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's three, MCH-13's and CTL-8's, LST-3's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.webEditor.settings': 'POST /internal/v1/runner/editor-settings',
@@ -171,6 +174,7 @@ describe('the routes', () => {
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
       'runner.people': 'GET /internal/v1/runner/people',
+      'runner.peopleOf': 'POST /internal/v1/runner/people',
       'runner.identityTokens': 'POST /internal/v1/runner/identity-tokens',
       'runner.personalSecrets': 'POST /internal/v1/runner/personal-secrets',
       'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',

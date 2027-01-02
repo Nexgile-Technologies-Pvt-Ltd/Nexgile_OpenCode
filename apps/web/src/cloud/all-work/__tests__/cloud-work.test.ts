@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
 import type { Membership } from '../../../shell/session'
-import { refusalOf, WebWork, type WorkClient } from '../cloud-work'
+import { answerWords, refusalOf, WebWork, type WorkClient } from '../cloud-work'
 import { allWorkPath, hostAllWork } from '../waiting'
 
 const HERE = '01a2273d-97a2-7000-9e62-918f72541c91'
@@ -76,6 +76,17 @@ test('a tab in the background asks for the number only, and for the list when so
 test('a line that broke is no refusal', () => {
   expect(refusalOf(new TypeError('Failed to fetch'))).toBeNull()
   expect(refusalOf(refused(409, 'conflict', { reason: 'workspace_outdated' }))).toEqual({ status: 409, code: 'conflict', reason: 'workspace_outdated' })
+})
+
+test('only a missing right is said to be about the roles of the person', () => {
+  const words = (status: number, code: ConstructorParameters<typeof PlatformApiError>[0]['code'], details?: Record<string, unknown>) => answerWords(new PlatformApiError({ status, code, message: 'no', details, retryAfterSeconds: 20, routeId: 'allWork.answer' }))
+  expect(words(403, 'forbidden')).toEqual({ key: 'allWork.refused.right' })
+  expect(words(403, 'feature_disabled')).toEqual({ key: 'web.flags.disabled' })
+  expect(words(403, 'workspace_suspended')).toEqual({ key: 'cloud.errors.workspaceSuspended' })
+  expect(words(402, 'quota_exceeded', { limitKey: 'runner.seconds.monthly' })).toMatchObject({ key: 'cloud.agents.quota.runnerTime' })
+  expect(words(429, 'rate_limited')).toMatchObject({ key: 'web.common.rateLimited', values: { seconds: 20 } })
+  expect([words(404, 'not_found'), words(409, 'conflict', { reason: 'workspace_outdated' }), words(500, 'internal')].map(({ key }) => key)).toEqual(['allWork.refused.gone', 'allWork.refused.outdated', 'allWork.refused.failed'])
+  expect(answerWords(new TypeError('Failed to fetch'))).toEqual({ key: 'allWork.refused.offline' })
 })
 
 test('the way there, and to the next one that waits', () => {

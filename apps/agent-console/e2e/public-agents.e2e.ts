@@ -27,11 +27,11 @@ async function visitor(page: Page): Promise<Page> {
 }
 
 /** Whoever asks the same again had no answer that helped. The agent says the same words again, so they must not end like a question of its own. */
-async function askTwice(talk: Talk, text: string): Promise<void> {
+async function askTwice(talk: Talk, text: string, answered = text): Promise<void> {
   for (const times of [1, 2]) {
     await write(talk, text)
     await expect(talk.locator('.turns .answer')).toHaveCount(times)
-    await expect(answer(talk)).toHaveText(`You said: ${text}`)
+    await expect(answer(talk)).toHaveText(`You said: ${answered}`)
   }
 }
 
@@ -96,7 +96,9 @@ test('how it goes stands there while people talk: talks, cost, who was refused, 
   await guest.goto(`${bench.shop}/lamps?names=bulbs`)
   await opener(guest, 'All about bulbs').click()
   const talk = inWindow(guest, 'All about bulbs')
-  await askTwice(talk, 'Tell me who repairs <b>old</b> lamps')
+  // what a model writes in HTML is read as it was meant (chat/markdown.ts), and what the visitor wrote stays as it is, here and in the list below
+  await askTwice(talk, 'Tell me who repairs <b>old</b> lamps', 'Tell me who repairs old lamps')
+  await expect(answer(talk).locator('strong')).toHaveText('old')
   await talk.getByRole('button', { name: 'Talk with a person' }).click()
   await talk.getByLabel('How can we reach you?').fill('nora@visitor.test')
   await talk.getByLabel('What is it about?').fill('An old lamp.')

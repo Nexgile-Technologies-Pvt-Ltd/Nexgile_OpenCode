@@ -20,6 +20,13 @@
  * - **Staged.** The copy is written to a sibling staging directory, rewritten,
  *   and then renamed into place, so a crash mid-copy never leaves a half-filled
  *   new directory that would stop the migration from retrying on the next launch.
+ *   What a crash did leave is taken away by the next try.
+ * - **One file is not all of them.** What cannot be read (another program has it
+ *   open, it belongs to somebody else) stays where it is and is named in the
+ *   result; everything else comes along. Only without `config.json`, which names
+ *   the workspaces, or without room on the disk does the whole copy fail. Then
+ *   nothing is there, and whoever asked for it must not start with an empty
+ *   folder: that one would count as used, and the old chats would never come.
  * - **Path rewriting.** Persisted files store paths such as
  *   `~/.nexgile/workspaces/<id>` (config.json `rootPath`, session headers,
  *   project and source configs). Those are rewritten to the new directory in
@@ -35,15 +42,23 @@
  * - **Only the default location.** When `NEXGILE_CONFIG_DIR` points somewhere
  *   else, the user has chosen a location explicitly and nothing is copied.
  *
+ * The desktop app and the program for the terminal both do it, whichever comes
+ * first: they share the folder (`apps/electron/src/main/legacy-config-migration.ts`,
+ * `apps/terminal/src/engine/earlier-folder.ts`).
+ *
  * This module must stay free of app-level imports: the Electron main process
  * runs it before any other module touches `CONFIG_DIR`.
  */
 
 import { execFileSync } from 'child_process';
 import {
+  chmodSync,
+  closeSync,
+  constants,
   cpSync,
   existsSync,
   lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -54,7 +69,7 @@ import {
 } from 'fs';
 import { saveFileSync } from '../utils/files.ts';
 import { homedir } from 'os';
-import { basename, extname, join, win32 } from 'path';
+import { basename, dirname, extname, join, relative, win32 } from 'path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { DEFAULT_CONFIG_DIR_NAME, PREVIOUS_CONFIG_DIR_NAME, resolveConfigDir } from './paths.ts';
 
@@ -106,6 +121,8 @@ export interface LegacyConfigMigrationResult {
   skippedLargeFiles?: string[];
   /** Copied git worktrees whose repository now points at the copy. */
   worktreesRepaired?: number;
+  /** What could not be read and stayed in the old directory, by its place there. */
+  leftBehind?: string[];
   /** Error message (status `failed`). The old directory is untouched in that case. */
   error?: string;
 }
@@ -115,6 +132,8 @@ export interface LegacyConfigMigrationOptions {
   home?: string;
   /** Override for tests: clock used for the marker file. */
   now?: () => Date;
+  /** Override for tests: throws for a file or folder that cannot be read. */
+  tryToRead?: (path: string, isFolder: boolean) => void;
 }
 
 /** A directory the app may have kept its state in, newest first. */
@@ -243,15 +262,70 @@ function rewriteTree(dir: string, legacyDir: string, targetDir: string, stats: R
   }
 }
 
-/** Copy filter: regular files, directories and symlinks only (no sockets, FIFOs or devices). */
-function isCopyable(source: string): boolean {
+function openOnce(path: string, isFolder: boolean): void {
+  if (isFolder) readdirSync(path);
+  else closeSync(openSync(path, 'r'));
+}
+
+/**
+ * Copy filter: regular files, directories and symlinks only (no sockets, FIFOs or devices), and of those
+ * only what can be read. `unreadable` gets the others.
+ */
+export function isCopyable(source: string, unreadable: string[], tryToRead = openOnce): boolean {
   try {
     const stat = lstatSync(source);
-    if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink()) return false;
     // The running server's lock belongs to the old directory's process.
-    return basename(source) !== '.server.lock';
-  } catch {
+    if (basename(source) === '.server.lock') return false;
+    if (stat.isSymbolicLink()) return true;
+    if (!stat.isDirectory() && !stat.isFile()) return false;
+    tryToRead(source, stat.isDirectory());
+    return true;
+  } catch (error) {
+    // ENOENT: gone since its folder was listed
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') unreadable.push(source);
     return false;
+  }
+}
+
+/** Removes a copy that is not wanted, also where its folders may not be written. */
+function removeCopy(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch {
+    // A folder that may not be written keeps what is in it
+  }
+  const open = (folder: string): void => {
+    chmodSync(folder, 0o700);
+    for (const entry of readdirSync(folder, { withFileTypes: true })) if (entry.isDirectory()) open(join(folder, entry.name));
+  };
+  try {
+    open(dir);
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // The next start tries it again
+  }
+}
+
+const STAGING = '.migrating-';
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Copies that were never finished, because the app was ended or the computer went off: each as large as everything that the person has. */
+function removeUnfinishedCopies(targetDir: string): void {
+  const start = `${basename(targetDir)}${STAGING}`;
+  for (const name of readdirSync(dirname(targetDir))) {
+    if (!name.startsWith(start)) continue;
+    const pid = Number(name.slice(start.length).split('-')[0]);
+    // The own number on an older copy is a number that came round again
+    if (pid > 0 && (pid === process.pid || !isRunning(pid))) removeCopy(join(dirname(targetDir), name));
   }
 }
 
@@ -314,54 +388,69 @@ function repairCopiedWorktrees(targetDir: string): number {
   return repaired;
 }
 
+type Choice = { source: MigrationSource; targetDir: string } | { skipped: LegacyConfigMigrationResult };
+
+/** The earlier directory to copy, or why there is nothing to do. */
+function chooseSource({ env = process.env, home = homedir() }: LegacyConfigMigrationOptions): Choice {
+  const sources = migrationSources(home);
+  const existing = sources.filter((source) => isDirectory(source.dir));
+  const defaultTarget = join(home, DEFAULT_CONFIG_DIR_NAME);
+  const targetDir = resolveConfigDir(env, home);
+  const skip = (reason: NonNullable<LegacyConfigMigrationResult['reason']>, from = (existing[0] ?? sources[sources.length - 1]!).dir): Choice =>
+    ({ skipped: { from, to: targetDir, status: 'skipped', reason } });
+
+  if (targetDir !== defaultTarget) return skip('config-dir-overridden');
+  if (existing.length === 0) return skip('no-legacy-dir');
+
+  if (existsSync(targetDir)) {
+    const targetReal = safeRealpath(targetDir);
+    const same = existing.find((source) => safeRealpath(source.dir) === targetReal);
+    if (same) return skip('same-directory', same.dir);
+  }
+  if (MIGRATION_MARKERS.some((marker) => existsSync(join(targetDir, marker)))) return skip('already-migrated');
+  // The app has already been used with the new directory: never overwrite it.
+  if (existsSync(join(targetDir, 'config.json'))) return skip('target-has-data');
+
+  const source = existing.find((candidate) => !candidate.onlyWithAppConfig || holdsAppConfig(candidate.dir));
+  return source ? { source, targetDir } : skip('not-app-data');
+}
+
+/** The earlier directory that {@link migrateLegacyConfigDir} would copy now, or null: for whoever wants to say so before it takes its time. */
+export function earlierConfigDir(options: LegacyConfigMigrationOptions = {}): string | null {
+  const choice = chooseSource(options);
+  return 'source' in choice ? choice.source.dir : null;
+}
+
 /**
  * Copy the newest earlier config directory (`~/.nexgile`, else
  * `~/.craft-agent`) to the default one once. Never throws: failures are
  * returned with status `failed` and leave the old directory untouched.
  */
 export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {}): LegacyConfigMigrationResult {
-  const env = options.env ?? process.env;
-  const home = options.home ?? homedir();
+  const choice = chooseSource(options);
+  if ('skipped' in choice) return choice.skipped;
+  const { source, targetDir } = choice;
   const now = options.now ?? (() => new Date());
-
-  const sources = migrationSources(home);
-  const existing = sources.filter((source) => isDirectory(source.dir));
-  const defaultTarget = join(home, DEFAULT_CONFIG_DIR_NAME);
-  const targetDir = resolveConfigDir(env, home);
-  const fallbackFrom = (existing[0] ?? sources[sources.length - 1]!).dir;
-
-  if (targetDir !== defaultTarget) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'config-dir-overridden' };
-  if (existing.length === 0) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'no-legacy-dir' };
-
-  if (existsSync(targetDir)) {
-    const targetReal = safeRealpath(targetDir);
-    const same = existing.find((source) => safeRealpath(source.dir) === targetReal);
-    if (same) return { from: same.dir, to: targetDir, status: 'skipped', reason: 'same-directory' };
-  }
-  if (MIGRATION_MARKERS.some((marker) => existsSync(join(targetDir, marker)))) {
-    return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'already-migrated' };
-  }
-  // The app has already been used with the new directory: never overwrite it.
-  if (existsSync(join(targetDir, 'config.json'))) {
-    return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'target-has-data' };
-  }
-
-  const source = existing.find((candidate) => !candidate.onlyWithAppConfig || holdsAppConfig(candidate.dir));
-  if (!source) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'not-app-data' };
 
   const legacyDir = source.dir;
   const legacyReal = safeRealpath(legacyDir);
   const base = { from: legacyDir, to: targetDir };
-  const staging = `${targetDir}.migrating-${process.pid}-${now().getTime()}`;
+  const staging = `${targetDir}${STAGING}${process.pid}-${now().getTime()}`;
   const stats: RewriteStats = { filesRewritten: 0, skippedLargeFiles: [] };
+  const unreadable: string[] = [];
 
   try {
+    removeUnfinishedCopies(targetDir);
     cpSync(legacyReal, staging, {
       recursive: true,
       preserveTimestamps: true,
       verbatimSymlinks: true,
-      filter: isCopyable,
+      // Where the disk can share blocks (APFS, Btrfs, ReFS) the copy takes neither time nor room
+      mode: constants.COPYFILE_FICLONE,
+      filter: (path) => isCopyable(path, unreadable, options.tryToRead),
     });
+    const leftBehind = unreadable.map((path) => relative(legacyReal, path));
+    if (leftBehind.includes('config.json') || leftBehind.includes('')) throw new Error(`${join(legacyDir, 'config.json')} cannot be read`);
 
     rewriteTree(staging, legacyDir, targetDir, stats);
     if (legacyReal !== legacyDir) rewriteTree(staging, legacyReal, targetDir, stats);
@@ -370,49 +459,33 @@ export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {
       renameSync(staging, targetDir);
     } else {
       // Something created the new directory before us (e.g. an empty logs
-      // folder). Merge without overwriting anything already there.
+      // folder). Merge without overwriting anything already there. `config.json`
+      // comes last: with it the directory counts as used, and nothing is copied again.
+      const config = join(staging, 'config.json');
       cpSync(staging, targetDir, {
         recursive: true,
         force: false,
         errorOnExist: false,
         preserveTimestamps: true,
         verbatimSymlinks: true,
+        filter: (path) => path !== config,
       });
-      rmSync(staging, { recursive: true, force: true });
+      if (existsSync(config)) renameSync(config, join(targetDir, 'config.json'));
+      removeCopy(staging);
     }
 
     const worktreesRepaired = repairCopiedWorktrees(targetDir);
+    const counts = { filesRewritten: stats.filesRewritten, skippedLargeFiles: stats.skippedLargeFiles, worktreesRepaired, leftBehind };
 
     writeFileSync(
       join(targetDir, source.marker),
-      JSON.stringify(
-        {
-          from: legacyDir,
-          to: targetDir,
-          migratedAt: now().toISOString(),
-          filesRewritten: stats.filesRewritten,
-          skippedLargeFiles: stats.skippedLargeFiles,
-          worktreesRepaired,
-        },
-        null,
-        2,
-      ) + '\n',
+      JSON.stringify({ ...base, migratedAt: now().toISOString(), ...counts }, null, 2) + '\n',
       'utf-8',
     );
 
-    return {
-      ...base,
-      status: 'migrated',
-      filesRewritten: stats.filesRewritten,
-      skippedLargeFiles: stats.skippedLargeFiles,
-      worktreesRepaired,
-    };
+    return { ...base, status: 'migrated', ...counts };
   } catch (error) {
-    try {
-      rmSync(staging, { recursive: true, force: true });
-    } catch {
-      // ignore cleanup failure
-    }
+    removeCopy(staging);
     return { ...base, status: 'failed', error: error instanceof Error ? error.message : String(error) };
   }
 }

@@ -342,7 +342,7 @@ connection of the provider, while [budgets in money](budgets.md) are on. What a 
 one of the list, except that of a cache, which follows the price of input as it does on the list.
 
 **A small context window.** The agent's instructions and all its tools take about 48,000 tokens in a Code chat. Below a window of
-about 95,000 tokens the model gets only the tools to read, search, edit, run commands, plan and ask, and finds the others by name when
+about 107,000 to 119,000 tokens, depending on the kind of chat, the model gets only the tools to read, search, edit, run commands, plan and ask, and finds the others by name when
 it needs one, so a model with 32,000 tokens can work too. It summarizes a long chat earlier. With less room than its instructions take,
 the chat says "The model has no room left to answer".
 

@@ -40,6 +40,7 @@ beforeAll(async () => {
       switch (pathname) {
         case '/v1/messages': return stream(WHOLE, (controller) => controller.close())
         case '/v1/stuck': return stream(WHOLE.slice(0, 2), () => {})
+        case '/v1/open': return stream(WHOLE, () => {})
         case '/v1/broken': return stream(WHOLE.slice(0, 2), (controller) => controller.error(new Error('gone')))
         case '/v1/zip': return new Response(Bun.gzipSync(new TextEncoder().encode(JSON.stringify({ usage: { prompt_tokens: 7, completion_tokens: 3 } }))), { headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } })
         case '/v1/busy': return Response.json({ usage: { prompt_tokens: 7, completion_tokens: 3 } }, { status: 529 })
@@ -57,7 +58,7 @@ afterAll(async () => {
 })
 beforeEach(() => {
   asked = []; done = []; seen.length = 0
-  next = async () => ({ state: 'go', inputTokens: 40, done: (used) => done.push(used) })
+  next = async () => ({ state: 'go', sent: { input: 40, cacheRead: 0, cacheWrite: 0 }, done: (used) => done.push(used) })
 })
 
 const grant = (credential: GrantCredential = { kind: 'key', load: async () => 'real-key' }) => proxy.grant({ sessionId: 'chat-1', connectionSlug: 'org-models', targets: new Map([[host, { origin: `http://${host}`, paths: ['/v1'] }]]), credential })
@@ -71,6 +72,20 @@ describe('a request that is counted', () => {
     expect(await answer.text()).toBe(WHOLE.join(''))
     expect({ ...asked[0], body: Buffer.from(asked[0]!.body!).toString() }).toEqual({ sessionId: 'chat-1', connectionSlug: 'org-models', method: 'POST', path: '/v1/messages', body: '{"model":"m"}', encoding: 'identity' })
     expect(done).toEqual([{ input: 25, output: 90, cacheRead: 1_000, cacheWrite: 0 }])
+  })
+
+  it('is counted when its last words arrive, and not when the connection closes: an engine reports its use in that moment (#2305)', async () => {
+    const stop = new AbortController()
+    const reader = (await send('/v1/open', { signal: stop.signal })).body!.getReader()
+    let text = ''
+    while (!text.includes('message_stop')) {
+      text += new TextDecoder().decode((await reader.read()).value)
+      if (!text.includes('message_stop')) expect(done).toEqual([])
+    }
+    expect(done).toEqual([{ input: 25, output: 90, cacheRead: 1_000, cacheWrite: 0 }])
+    stop.abort()
+    await reader.read().catch(() => {})
+    expect(done).toHaveLength(1)
   })
 
   it('also where the provider packs its answer', async () => {

@@ -48,7 +48,7 @@ export function messageRuleHandlers(deps: AppDeps, call: MessageServiceCall = {}
       async handle(ctx) {
         noStore(ctx)
         const { tx } = orgScope(ctx)
-        return { items: await listRules(tx, new Date(deps.now())), forAll: await readForAll(tx), sets: ruleSetsOn(tx.orgId) ? await setsByName(tx) : [], notHeld: await notHeld(tx), limit: L.rules }
+        return { items: await listRules(tx, new Date(deps.now())), forAll: await readForAll(tx), sets: ruleSetsOn(tx.orgId) ? await setsByName(tx) : [], notHeld: await notHeld(tx, new Date(deps.now())), limit: L.rules }
       },
     },
     'messageRules.create': {

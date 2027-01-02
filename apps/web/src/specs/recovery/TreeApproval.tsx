@@ -23,6 +23,7 @@ import { useUnsentText } from '../../studio/unsent'
 import { useWithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { LeaveDialog } from '../components/LeaveDialog'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openSheet, useSheet } from '../components/sheet-address'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
@@ -119,6 +120,7 @@ interface Said {
 
 function Asked({ org, project, client, params, tree, features, store, run, userId, isSaving, stuck, problem, onApproved, onReadRun, onDiscard }: TreeProps & Pick<TreeApprovalProps, 'run' | 'userId' | 'onApproved' | 'onReadRun' | 'onDiscard'> & { isSaving: boolean; stuck: Stuck | null; problem: ReturnType<typeof treeProblem> | null }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const may = (action: RecoveryTree['allowed'][number]) => tree.allowed.includes(action)
   const mayApprove = tree.allowed.includes('approve') || (may('change') && features.length > 0)
@@ -176,7 +178,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
     if (waiting.length === 0) return t(features.some((f) => f.approvedAt !== null) ? 'specs.recovery.tree.not.allApproved' : 'specs.recovery.tree.not.allLeftOut')
     if (picked !== null && pages === 0) return t('specs.recovery.tree.not.noneChosen')
     if (tree.ask?.state === 'working') return t('specs.recovery.tree.refused.asked')
-    if (!isFree && !setsBudget && tree.budgetUsd === null) return tree.approvers.length > 0 ? t('specs.recovery.tree.not.noBudget', { count: tree.approvers.length, people: formatList(tree.approvers, { type: 'disjunction' }) }) : t('specs.recovery.now.waitsForBudget')
+    if (!isFree && !setsBudget && tree.budgetUsd === null) return tree.approvers.length > 0 ? t('specs.recovery.tree.not.noBudget', { count: tree.approvers.length, people: formatList(tree.approvers, { type: 'disjunction' }) }) : who('specs.recovery.now.waitsForBudget')
     if (stuck?.is === 'unsent') return t('specs.recovery.tree.not.unsent')
     return null
   })()
@@ -224,7 +226,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
     if (hasAnswer) answer.current?.scrollIntoView({ block: 'nearest' })
   }, [hasAnswer])
 
-  const readers = tree.approvers.length > 0 ? t('specs.recovery.tree.readers', { count: tree.approvers.length, people: formatList(tree.approvers, { type: 'disjunction' }) }) : t('specs.recovery.tree.reader')
+  const readers = tree.approvers.length > 0 ? who('specs.recovery.tree.readers', { count: tree.approvers.length, people: formatList(tree.approvers, { type: 'disjunction' }) }) : who('specs.recovery.tree.reader')
   const within = plan.within
   const enough = budgetEnough(tree.spentUsd, plan.estimate)
   const canPart = may('approve') && waiting.length > 1 && !hasPages

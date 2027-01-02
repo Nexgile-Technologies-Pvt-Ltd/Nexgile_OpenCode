@@ -13,7 +13,7 @@ const ALL: readonly (readonly [string, string, string, string])[] = [
   ['one approval', inboxLink(AT, 'finance', ID), 'approver', 'inbox'],
   ['a knowledge base', baseLink(AT, 'finance', 'handbook'), 'operator', 'knowledge-bases'],
   ['the sources of a knowledge base', `${baseLink(AT, 'finance', 'handbook')}/sources`, 'operator', 'knowledge-bases'],
-  ...Object.entries(LINKS).map(([about, link]) => [about, link(AT, 'finance', about === 'harm' ? `run:${ID}` : ID), 'operator', { stop: 'agents', map: 'sources', page: 'pages', harm: 'runs', round: 'quality', case_set: 'quality' }[about]!] as const),
+  ...Object.entries(LINKS).map(([about, link]) => [about, link(AT, 'finance', about === 'harm' ? `run:${ID}` : ID), 'operator', { stop: 'agents', map: 'sources', page: 'pages', harm: 'runs', round: 'quality', case_set: 'quality', start_list: 'starts' }[about]!] as const),
   ['a text that did not get in', LINKS.harm!(AT, 'finance', `file:${ID}`), 'operator', ''],
 ]
 

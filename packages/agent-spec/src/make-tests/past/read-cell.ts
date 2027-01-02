@@ -201,6 +201,8 @@ function plainMoment(text: string, writing: Writing): string | null {
 export function guessWriting(cells: Iterable<Json | undefined>): Writing & { isSure: { decimal: boolean; days: boolean } } {
   const votes = { comma: 0, dot: 0, dmy: 0, mdy: 0, ymd: 0 }
   const short: ShortDay[] = []
+  /** 03/04/2026: the year stands behind, and nobody knows which one is the month. */
+  let either = 0
   for (const cell of cells) {
     if (typeof cell !== 'string') continue
     const text = asSeen(cell).replace(DIRECTION, '').trim()
@@ -211,6 +213,9 @@ export function guessWriting(cells: Iterable<Json | undefined>): Writing & { isS
       else if (third.length < 3) short.push(day as unknown as ShortDay)
       else if (Number(first) > 12 && Number(first) <= 31) votes.dmy++
       else if (Number(second) > 12 && Number(second) <= 31) votes.mdy++
+      // 01.02.2027: with points between them the day comes first, in every country that writes them so
+      else if (/^\d+\./.test(text)) votes.dmy++
+      else either++
       continue
     }
     const { amount } = withoutCurrency(text)
@@ -221,7 +226,7 @@ export function guessWriting(cells: Iterable<Json | undefined>): Writing & { isS
   const days = (['dmy', 'mdy', 'ymd'] as const).reduce((best, one) => (votes[one] > votes[best] ? one : best), 'ymd')
   return {
     decimal: votes.comma > votes.dot ? ',' : '.',
-    days: votes[days] > 0 ? days : votes.comma > votes.dot ? 'dmy' : 'ymd',
+    days: votes[days] > 0 ? days : either > 0 || votes.comma > votes.dot ? 'dmy' : 'ymd',
     isSure: { decimal: votes.comma > 0 !== votes.dot > 0, days: [votes.dmy, votes.mdy, votes.ymd].filter((count) => count > 0).length === 1 && isYearKnown },
   }
 }

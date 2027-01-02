@@ -43,7 +43,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', age_counts: 'ageCounts', age_day: 'ageDay', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', call_finds: 'finds', change: 'change', clock: 'answerClock', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
+  access: 'access', again_open: 'cameOpen', again_over: 'cameOver', age_counts: 'ageCounts', age_day: 'ageDay', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', call_finds: 'finds', change: 'change', clock: 'answerClock', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
   git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', reading: 'reading', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', but_state: 'end', when_none: 'whenNone', then: 'failure', as: 'written', when_missed: 'missed', written: 'writtenDay', kept_in: 'keptIn', tax: 'tax', call_as: 'sentFile',
   lists_as: 'lists', lists_input: 'lists', lists_tools: 'lists', lists_knowledge: 'lists', lists_answer: 'lists',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
@@ -71,6 +71,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
   if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
+  if (parent === 'languages' || path.at(-2) === 'only' && path.at(-3) === 'languages') return formatLanguageName(String(value))
   // an entry of a list of words: the list has the name
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? (parent === 'hide' ? wordOf(t, `studio.unit.contentKind.${value}`) : null) ?? String(value)
   if (name === 'level' || (path[0] === 'content_rules' && (name === 'severity' || path[2] === 'of'))) return contentWord(t, path, value) ?? String(value)

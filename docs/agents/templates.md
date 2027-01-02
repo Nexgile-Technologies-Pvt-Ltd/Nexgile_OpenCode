@@ -129,15 +129,15 @@ checks the proposal, and code books.
 
 ## What each of them costs beside one agent
 
-Measured on 28 December 2026 with the cases of each template, in the real program, for one case on average:
+Measured on 2 January 2027 with the cases of each template, in the real program, for one case on average:
 
 | Template | Calls of a model | One agent alone | Tokens that the models read | One agent alone | Who needs less in the example |
 | --- | --- | --- | --- | --- | --- |
-| [`fixed-flow`](#fixed-flow) | 1 | 3.2 | 700 | 8,200 | The template |
-| [`supervisor`](#supervisor-with-helpers) | 8 | 4 | 6,700 | 6,200 | **One agent** |
-| [`side-by-side`](#side-by-side-with-a-check) | 1.9 | 6.1 | 1,300 | 17,900 | The template |
-| [`maker-reviewer`](#maker-and-reviewer) | 1.5 | 3 | 1,200 | 11,000 | The template |
-| [`handover`](#handover) | 4 | 4.8 | 4,600 | 19,000 | The template |
+| [`fixed-flow`](#fixed-flow) | 1 | 3.2 | 900 | 8,600 | The template |
+| [`supervisor`](#supervisor-with-helpers) | 8 | 4 | 7,700 | 6,700 | **One agent** |
+| [`side-by-side`](#side-by-side-with-a-check) | 1.9 | 6.1 | 1,500 | 18,800 | The template |
+| [`maker-reviewer`](#maker-and-reviewer) | 1.5 | 3 | 1,400 | 11,400 | The template |
+| [`handover`](#handover) | 4 | 4.8 | 5,100 | 19,600 | The template |
 
 - **What saves is the code and not the number of agents.** In four of the five, code does the steps, and a model is asked only where somebody has to
   read. One agent alone is asked again after every step, and reads everything once more each time.

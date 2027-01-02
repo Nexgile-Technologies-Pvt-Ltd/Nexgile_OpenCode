@@ -5,13 +5,14 @@
  */
 import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useContext, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_USES_LIMITS, IMPACT_LIMITS, type ImpactName, type ImpactReport, type ImpactStart } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FileLink } from '../code-uses/UsesResult'
 import { oneLine, whatWord } from '../code-uses/model'
+import { OnlyRead } from '../components/only-read'
 import { emptied } from '../hooks/emptied'
 import { FIELD, Labelled } from '../urgent/parts'
 import { withChoice, withName } from './model'
@@ -137,11 +138,12 @@ export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
  */
 export function HowToStart({ mayEdit, isLooked = true }: { mayEdit: boolean; isLooked?: boolean }) {
   const { t } = useTranslation()
+  const onlyRead = useContext(OnlyRead)
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-1 text-label-sm" data-impact-how-to-start="">
       <p>{t(isLooked ? 'specs.impact.starts.none' : 'specs.impact.starts.before')}</p>
       <ul className="ms-4 list-disc">
-        <li>{t(mayEdit ? 'specs.impact.starts.how.name' : 'specs.impact.starts.how.nameByEditor')}</li>
+        {(mayEdit || !onlyRead) && <li>{t(mayEdit ? 'specs.impact.starts.how.name' : 'specs.impact.starts.how.nameByEditor')}</li>}
         <li>{t('specs.impact.starts.how.files')}</li>
         <li>{t('specs.impact.starts.how.rules')}</li>
       </ul>

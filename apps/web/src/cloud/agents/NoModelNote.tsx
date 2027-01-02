@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Info } from 'lucide-react'
 import { Notice } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
@@ -53,6 +54,8 @@ export function useModelRead(orgId: string, isFirstChat: boolean, isForNobody = 
   return !isFirstChat ? null : read?.orgId === orgId ? read.missing : undefined
 }
 
+export const MODEL_CONNECT_ACTION = 'ms-auto inline-flex min-h-8 max-w-full items-center justify-center rounded-md border border-accent/30 bg-background px-3 py-1 text-center text-label-sm font-semibold text-accent no-underline hover:border-accent hover:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60 pointer-coarse:min-h-11'
+
 /** `onConnect`: the page connects one itself, so nobody leaves it for the settings. */
 export function NoModelNote({ orgSlug, helper, mayConnect, onConnect, isBusy = false, children }: Omit<MissingModel, 'isFirst'> & {
   orgSlug: string
@@ -65,13 +68,19 @@ export function NoModelNote({ orgSlug, helper, mayConnect, onConnect, isBusy = f
   return (
     <div data-no-model="">
       <Notice tone="info">
-        {t('cloud.start.noModel.title')}{' '}
-        {children && <>{children} </>}
-        {mayConnect && onConnect
-          ? <button type="button" disabled={isBusy} onClick={event => onConnect(event.currentTarget)} className="min-h-6 rounded-sm font-medium underline underline-offset-2 pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
-          : mayConnect
-          ? <ShellLink href={settingsPath(orgSlug, 'ai', '#connect')} className="font-medium underline underline-offset-2">{t('cloud.start.noModel.connect')}</ShellLink>
-          : helper && <span title={nameProps(helper).title}>{t('cloud.start.noModel.ask', { name: nameProps(helper).children })}</span>}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-2 leading-5">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+            <p className="min-w-0">
+              {t('cloud.start.noModel.title')}
+              {children && <> {children}</>}
+              {!mayConnect && helper && <> <span title={nameProps(helper).title}>{t('cloud.start.noModel.ask', { name: nameProps(helper).children })}</span></>}
+            </p>
+          </div>
+          {mayConnect && (onConnect
+            ? <button type="button" disabled={isBusy} onClick={event => onConnect(event.currentTarget)} className={MODEL_CONNECT_ACTION} data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
+            : <ShellLink href={settingsPath(orgSlug, 'ai', '#connect')} className={MODEL_CONNECT_ACTION}>{t('cloud.start.noModel.connect')}</ShellLink>)}
+        </div>
       </Notice>
     </div>
   )

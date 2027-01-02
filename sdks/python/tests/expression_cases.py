@@ -615,6 +615,31 @@ WRITTEN: list[tuple[str, Expr | Operand]] = [
     ('write_as(${input.amount}, "2027-0000")', write_as(input.amount, "2027-0000")),
     ('write_as("4711", ${input.amount})', write_as("4711", input.amount)),  # type: ignore[arg-type]
     ('write_as(4711, "K-0000")', write_as(4711, "K-0000")),
+    ('share_out(${input.orderLines}, 100, "share")', share_out(input.orderLines, 100, "share")),
+    ('share_out(${input.orderLines}, ${input.price}, "freight", "weight")', share_out(input.orderLines, input.price, "freight", "weight")),
+    ('share_out(${input.orderLines}, 7, "pallets", "quantity", 0)', share_out(input.orderLines, 7, "pallets", "quantity", 0)),
+    ('share_out(${input.orderLines}, -0.05, "credit")', share_out(input.orderLines, -D("0.05"), "credit")),
+    ('share_out(${input.orderLines}, ${input.yen}, "freight", "quantity")', share_out(input.orderLines, input.yen, "freight", "quantity")),
+    (
+        'sum(share_out(${input.orderLines}, ${input.price}, "freight", "weight"), "freight") == ${input.price}',
+        sum_of(share_out(input.orderLines, input.price, "freight", "weight"), "freight") == input.price,
+    ),
+    ('share_out(${input.orderLines}, 0.005, "share")', share_out(input.orderLines, D("0.005"), "share")),
+    ('share_out(${input.orderLines}, 0.005, "share", 3)', share_out(input.orderLines, D("0.005"), "share", digits=3)),
+    ('share_out(${input.noLines}, 100, "share")', share_out(input.noLines, 100, "share")),
+    ('share_out(${input.priceList}, 100, "share", "price")', share_out(input.priceList, 100, "share", "price")),
+    ('share_out(${input.orderLines}, 100, "weight")', share_out(input.orderLines, 100, "weight")),
+    ('share_out(${input.orderLines}, 100, "share", "part")', share_out(input.orderLines, 100, "share", "part")),
+    ('share_out(${input.tags}, 100, "share")', share_out(input.tags, 100, "share")),
+    ("in_parts(${input.price}, 3)", in_parts(input.price, 3)),
+    ("in_parts(100, 3)", in_parts(100, 3)),
+    ("in_parts(100, 3, 0)", in_parts(100, 3, 0)),
+    ("in_parts(-0.05, 3)", in_parts(-D("0.05"), 3)),
+    ("in_parts(100, 0)", in_parts(100, 0)),
+    ("in_parts(100, 3, 7)", in_parts(100, 3, 7)),  # type: ignore[arg-type]
+    ("in_parts(${input.yen}, 7)", in_parts(input.yen, 7)),
+    ("in_parts(${input.quantity}, 2, 0)", in_parts(input.quantity, 2, 0)),
+    ("sum(in_parts(${input.total}, 7)) == ${input.total}", sum_of(in_parts(input.total, 7)) == input.total),
 ]
 
 OTHERWISE: list[tuple[str, Expr]] = [

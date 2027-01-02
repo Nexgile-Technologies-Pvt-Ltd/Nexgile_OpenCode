@@ -36,7 +36,8 @@ import type {
   PageThumbnailInfo,
 } from '@nexgile/core';
 import { readProjectText } from '../agent/core/project-files.ts';
-import { atomicWriteFileSync, readJsonFileSync, stripBom } from '../utils/files.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
+import { atomicWriteFileSync, readOwnJson, stripBom } from '../utils/files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
 import { validatePageConfig, assertValidPageSlug, isValidPageSlug } from './validation.ts';
@@ -175,7 +176,9 @@ export function loadPageConfig(
   if (!existsSync(configPath)) return null;
 
   try {
-    return readJsonFileSync<PageConfig>(configPath);
+    const config = readOwnJson<PageConfig>(configPath);
+    if (typeof config.id !== 'string' || typeof config.name !== 'string') { noteBrokenFile(configPath); return null; }
+    return config;
   } catch (error) {
     debug('[loadPageConfig] Failed to read page config:', pageSlug, error);
     return null;

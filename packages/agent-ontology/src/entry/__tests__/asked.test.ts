@@ -83,6 +83,31 @@ describe('a table is read again, after people have said what agents may see of i
     expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { type: 'string', format: 'date' } }))).content).note).toEqual({ type: 'string', format: 'date', agents_may: ['show', 'group'], also: ['billed on'] })
   })
 
+  test('which way round an exchange rate is stays as a person has said it, whatever the rows look like now', async () => {
+    const rate = { type: 'string', format: 'decimal', rate: { from: 'EUR', to: 'region' }, agents_may: ['show'] }
+    const before = await decided((fields) => ({ ...fields, region: { ...fields.region, agents_may: ['show', 'group'] }, note: { ...rate, also: ['fx'] } }))
+    for (const found of [{ type: 'string', format: 'decimal', agents_may: ['show', 'add_up'], currency: 'EUR' }, { type: 'string', format: 'decimal', rate: { from: 'region', to: 'EUR' }, agents_may: ['show'] }]) {
+      expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { title: 'Note', ...found }, late: LATE }))).content).note).toEqual({ title: 'Note', ...rate, also: ['fx'] })
+    }
+    // a column of texts is none
+    expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { type: 'string' }, late: LATE }))).content).note).toEqual({ type: 'string' })
+    // and the field with the currency has another name now
+    const other = taken(await merge(before, orders({ id: FIELDS.id!, ordered_at: FIELDS.ordered_at!, note: { type: 'string', format: 'decimal', agents_may: ['show'] }, coin: { ...FIELDS.region, column: 'region' } })))
+    expect(fieldsOf(other.content).note).toMatchObject({ rate: { from: 'EUR', to: 'coin' } })
+  })
+
+  test('and a rate that the map has without that word stays as it is until a person says it, and the question stays with it', async () => {
+    const plain = { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] }
+    const before = await decided((fields) => ({ ...fields, region: { ...fields.region, agents_may: ['show', 'group'] }, note: plain }))
+    const asks: OpenPoint[] = [{ kind: 'guess', code: 'rate', field: 'fields', risk: 'middle', text: 'Are 1,000 USD worth 860 EUR?' }, { kind: 'question', code: 'rate', field: 'fields', risk: 'middle', text: 'Which way round?' }]
+    const point = async (note: Record<string, unknown>) => {
+      const found = orders({ ...FIELDS, note, late: LATE })
+      const next = await merge(before, { ...found, open: [...OPEN, ...asks] })
+      return { note: fieldsOf(taken(next).content).note, kinds: (only(next).proposals![0]!.open ?? []).filter(({ code }) => code === 'rate').map(({ kind }) => kind) }
+    }
+    expect(await point({ type: 'string', format: 'decimal', rate: { from: 'region', to: 'EUR' }, agents_may: ['show'] })).toEqual({ note: plain, kinds: ['question'] })
+  })
+
   test('a column that somebody has marked as about a person stays so, without its values', async () => {
     const before = await decided((fields) => ({ ...fields, region: { type: 'string', personal: true, agents_may: ['show'] } }))
     const { content } = taken(await merge(before, orders({ ...FIELDS, region: { ...FIELDS.region!, value_words: [{ word: 'up', values: ['north'] }] }, late: LATE })))

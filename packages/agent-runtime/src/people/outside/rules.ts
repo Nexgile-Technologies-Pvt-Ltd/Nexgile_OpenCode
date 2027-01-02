@@ -41,7 +41,7 @@ export class OutsideRules {
   }
 
   /** Who is asked there now cannot answer any more: the next email, the next code and the next answer look at it. */
-  async forbidDomain(areaId: string, { domain, reason, actor }: { domain: string } & By): Promise<RuleResult> {
+  async forbidDomain(areaId: string, { domain, reason, actor }: { domain: string; reason: string; actor: AreaActor }): Promise<RuleResult> {
     return await this.change(areaId, async (tx) => {
       if (!(await deleteOutsideDomain(tx, domain))) return 'same'
       await addAreaEvent(tx, this.deps.clock, { type: 'outside.domain_forbidden', v: 1, actor, details: { domain, reason } })

@@ -198,6 +198,15 @@ describe('what ServiceNow says about its tables', () => {
     expect(await app.objects(signal)).toEqual([['incident', 'Incident'], ['kb_knowledge', 'Knowledge'], ['sc_request', 'Request'], ['sys_user', 'User'], ['sys_user_group', 'Group'], ['sysapproval_approver', 'Approval'], ['task', 'Task'], ['u_customer', 'Customer']].map(([name, about]) => ({ schema: 'servicenow', name: name!, about: about! })))
   })
 
+  test('an exchange rate keeps all digits that its field has, and what a question works out with it is not rounded before', async () => {
+    const fields = { u_plain: { type: 'decimal' }, u_rate: { type: 'decimal', attributes: 'edge_encryption_enabled=true, scale=9' }, u_long: { type: 'decimal', attributes: 'scale=40' }, u_strange: { type: 'decimal', attributes: 'scale=,no_scale=9' } }
+    const { app } = serviceNowWorld(business, { own_tables: { u_bill: { label: 'Bill', fields, records: [{ u_plain: '5643120.25', u_rate: '0.006134969' }, { u_plain: '-0.123456', u_rate: '-163.5' }] } } })
+    const known = (await app.object({ schema: null, name: 'u_bill' }, signal))!.fields
+    expect(Object.fromEntries(known.flatMap(({ name, digits }) => (digits ? [[name, digits]] : [])))).toEqual({ u_plain: [24, 6], u_rate: [27, 9], u_long: [33, 15], u_strange: [24, 6] })
+    expect((await ask(of(app), 'select u_rate, u_plain * u_rate as euros from u_bill order by u_rate desc')).rows).toEqual([['0.006134969', '34620.367797022250000'], ['-163.500000000', '20.185056000000000']])
+    for (const [where, count] of [['u_rate = 0.006134969', 1], ['u_rate < 0.006135', 2], ['u_rate > 0.006134968', 1]] as const) expect([where, (await ask(of(app), `select count(*) from u_bill where ${where}`)).rows]).toEqual([where, [[String(count)]]])
+  })
+
   test('durations, amounts, secrets, lists and times of a day', async () => {
     const fields = { u_took: { type: 'glide_duration' }, u_cost: { type: 'currency' }, u_secret: { type: 'password2' }, u_watchers: { type: 'glide_list' }, u_opens: { type: 'glide_time' }, u_share: { type: 'float' }, u_kind: { choices: { a: 'Large', b: 'Small, or none' } } }
     const w = serviceNowWorld(business, { own_tables: { u_thing: { label: 'Thing', fields, records: [

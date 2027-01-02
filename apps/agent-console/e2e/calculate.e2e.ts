@@ -155,8 +155,8 @@ test('in a conversation the chart and the table stand below the answer, and the 
   const source = page.getByRole('complementary', { name: 'Source 1 Calculated by code of the agent' })
   await expect(source.getByRole('group', { name: 'What it printed' })).toHaveText('8570.00')
   await looksRight(page)
-  // the window was small in between, and it is still open
-  await source.getByRole('button', { name: 'Close' }).click()
+  // the window was small in between: it lies over the page since then, and is still open
+  await page.getByRole('dialog', { name: 'Source 1 Calculated by code of the agent' }).getByRole('button', { name: 'Close' }).click()
   // after a reload everything is there again
   await page.reload()
   await drawn(chart)

@@ -14,7 +14,7 @@ import { Main } from '../WorkFrame.tsx'
 
 type Start = Answer<'starts.list'>['starts'][number]
 
-const WORDS: StartWords = { title: 'work.forms.of', go: 'work.forms.send', real: 'work.forms.real', started: 'work.forms.sent', there: 'work.forms.there', toThere: 'work.forms.toCase', toList: 'work.forms.all', person: 'work.forms.person' }
+const WORDS: StartWords = { title: 'work.forms.of', go: 'work.forms.send', real: 'work.forms.real', started: 'work.forms.sent', there: 'work.forms.there', thereNew: 'work.forms.there.new', toThere: 'work.forms.toCase', toList: 'work.forms.all', person: 'work.forms.person' }
 
 export function Forms({ area, look, rest: [id, ...more] }: WorkPageProps) {
   return <Main>{more.length > 0 ? <NoSuchPage /> : id === undefined ? <AllForms area={area} look={look} /> : <StartByHand key={id} area={area} id={id} words={WORDS} />}</Main>

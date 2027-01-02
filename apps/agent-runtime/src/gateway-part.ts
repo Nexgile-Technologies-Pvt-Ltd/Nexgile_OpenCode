@@ -10,7 +10,7 @@ import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { ContentChecks, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { StoredCameAlong } from '@nexgile/agent-runtime/files'
-import { attemptEvents, Gateway, StoredAnswers, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, UnfinishedTexts, type GatewayParts } from '@nexgile/agent-runtime/gateway'
+import { attemptEvents, DaysThatMove, ChangesBack, Gateway, StoredAnswers, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, UnfinishedTexts, ValuesOfPapers, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import { FileLinks, type PostgresApprovals, StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
@@ -54,10 +54,19 @@ interface Base {
   stops: Stops
   observations: Observations
   saidAmounts: GatewayParts['saidAmounts']
+  recipients: GatewayParts['recipients']
+  /** Says whether an action may make a telephone ring at this hour. */
+  nightRest: NonNullable<GatewayParts['nightRest']>
+  theirLanguage: GatewayParts['theirLanguage']
   /** Finds the days and numbers that an agent took one way out of a text where they can be read two ways. */
   taken: NonNullable<GatewayParts['taken']>
   several: NonNullable<GatewayParts['several']>
+  ofOthers: NonNullable<GatewayParts['ofOthers']>
+  forColleagues: NonNullable<GatewayParts['forColleagues']>
+  promised: NonNullable<GatewayParts['promised']>
+  confirmed: NonNullable<GatewayParts['confirmed']>
   saidNo: GatewayParts['saidNo']
+  messagesToOne: GatewayParts['messagesToOne']
   connectors: GatewayParts['connectors']
   trySystems: GatewayParts['trySystems']
   aroundCalls?: GatewayParts['aroundCalls']
@@ -65,6 +74,10 @@ interface Base {
   addressNow?: () => string
   personAccess: GatewayParts['personAccess']
   questions: Pick<Questions, 'ask'>
+  ownData: NonNullable<GatewayParts['ownData']>
+  promises: NonNullable<GatewayParts['promises']>
+  dangers: NonNullable<GatewayParts['dangers']>
+  wanted: NonNullable<GatewayParts['wanted']>
   repairs: NonNullable<GatewayParts['repairs']>
   operators: GatewayParts['operators']
   whyNotApp?: GatewayParts['whyNotApp']
@@ -74,21 +87,23 @@ interface Base {
   files: FileDesk
   /** Knows who has proven what, of the people without an account. */
   visitors: NonNullable<GatewayParts['visitors']>
+  /** It replays recorded runs, and nothing else. */
+  isReplay: boolean
   log: Log
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, taken, several, saidNo, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, repairs, operators, whyNotApp, whyNotTo, classes, documents, files, visitors, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, recipients, theirLanguage, nightRest, taken, several, ofOthers, forColleagues, promised, confirmed, saidNo, messagesToOne, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, ownData, promises, dangers, wanted, repairs, operators, whyNotApp, whyNotTo, classes, documents, files, visitors, isReplay, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
-  const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
+  const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests), isReplay })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const caseFiles = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files, reader: createDocumentReader({ office: files.office }) })
-  const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems })
+  const caseFiles = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files, locked: { openWithOwn: (area, file) => files.locked.openWithOwn(area, file), ask: (scope, file) => files.passwordQuestions.ask(scope, file), open: (...given) => files.locked.open(...given) }, reader: createDocumentReader({ office: files.office }) })
+  const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems, toOutside: files.rulesForOutside })
   const fileLinks = new FileLinks({ store, clock, whyNotTo, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
   const answers = new StoredAnswers({ store, clock, log })
-  const gateway = new Gateway({ answers, visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases, clock })), facts, stops, observations, saidAmounts, taken, unfinished: new UnfinishedTexts(store), several, saidNo, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ answers, visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases, clock })), facts, stops, observations, ownData, promises, dangers, wanted, saidAmounts, recipients, nightRest, taken, unfinished: new UnfinishedTexts(store), moving: new DaysThatMove({ store, keys: settings.encryptionKeys }), papers: new ValuesOfPapers({ files: caseFiles, observations, store }), theirLanguage, changesBack: new ChangesBack({ store, keys: settings.encryptionKeys }), several, ofOthers, forColleagues, promised, confirmed, saidNo, messagesToOne, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, answers, ledger, store, log, time }, closing) }
 }
 

@@ -1,9 +1,8 @@
 import { existsSync } from 'fs';
-import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { ensureConfigDir } from './storage.ts';
 import { CONFIG_DIR } from './paths.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { readOwnJson, saveFileSync } from '../utils/files.ts';
 import { i18n } from '../i18n/instance.ts';
 import { LANGUAGES, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '../i18n/languages.ts';
 import { followedOf } from '../memory/left-out.ts';
@@ -83,11 +82,11 @@ export function loadPreferences(): UserPreferences {
     if (!existsSync(PREFERENCES_FILE)) {
       return {};
     }
-    const raw = readJsonFileSync<UserPreferences & { language?: unknown }>(PREFERENCES_FILE);
+    const raw = readOwnJson<UserPreferences & { language?: unknown }>(PREFERENCES_FILE);
     // Scrub legacy free-text `language` field on read so it never leaks
     // back into a write. Old values were free-text ("Hungarian", "English") —
     // not language codes — so we drop them rather than migrate.
-    if (raw && typeof raw === 'object' && 'language' in raw) {
+    if ('language' in raw) {
       delete (raw as { language?: unknown }).language;
     }
     return raw;
@@ -253,7 +252,7 @@ export function resolveTitleLanguageName(): string | undefined {
  *
  * `includeAccountMemory: false` (memory off, or a project that does not use account
  * memory) leaves out everything learned about the user — name, timezone, location and
- * notes — and keeps only the response language, which is an app setting.
+ * notes — and keeps only the language of the app, which is a setting.
  */
 export function formatPreferencesForPrompt(options?: { includeAccountMemory?: boolean }): string {
   const loaded = loadPreferences();
@@ -295,7 +294,8 @@ export function formatPreferencesForPrompt(options?: { includeAccountMemory?: bo
   }
 
   // UI language is app state, not necessarily an explicitly saved user note.
-  lines.push(`- Preferred response language (from app UI): ${sanitizePromptLine(langName, tags)}`);
+  // An agent answers in the language that somebody writes in, whatever the pages say (docs/translations.md).
+  lines.push(`- Language of the app: ${sanitizePromptLine(langName, tags)}. Answer in the language in which the user writes to you, also when it is another one. Use the app's only where their words do not tell.`);
 
   if (prefs.notes) {
     lines.push('', '### Notes about this user', sanitizePromptBody(followedOf('account', prefs.notes), tags));

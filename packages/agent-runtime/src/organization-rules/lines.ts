@@ -1,5 +1,5 @@
 /** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
-import { type AskedQuestion, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
+import { type AskedQuestion, looserMessages, FILE_EXTRAS, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AreaChecks } from '../company-checks/index.ts'
 import { type ContentPolicy, type HarmPolicy, type KindForPeople, NOTHING_ASKED } from '../content-checks/index.ts'
 import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
@@ -7,7 +7,7 @@ import type { HeldRules } from './held.ts'
 
 export interface RulesLines {
   /**
-   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `hiddenAs.date`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
+   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `hiddenAs.date`, `sources`, `messagesToOne`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
    * `judged.own.1`: which one of the list that holds, and `classes.protected`, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
@@ -28,10 +28,13 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   const says = (path: string, rule: string, neutral: string, held: string): void => void (rule !== neutral && rule === held && from.push(path))
   for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) says(`places.${place}.${kind}`, content.places[place][kind], NOTHING_ASKED.places[place][kind], holds.places[place][kind])
   for (const mark of ORDER_MARKS) says(`marks.${mark}`, content.marks[mark], NOTHING_ASKED.marks[mark], holds.marks[mark])
+  for (const what of FILE_EXTRAS) says(`filesToOutside.${what}`, content.filesToOutside[what], NOTHING_ASKED.filesToOutside[what], holds.filesToOutside[what])
   from.push(...content.notKept.filter((kind) => !own.notKept.includes(kind)).map((kind) => `notKept.${kind}`))
   for (const kind of ['date', 'link'] as const) if (CONTENT_PLACES.some((place) => !['let_through', 'note'].includes(content.places[place][kind])) && content.hiddenAs[kind] === holds.hiddenAs[kind]) from.push(`hiddenAs.${kind}`)
   if (content.sources && holds.sources && looserSources(content.sources, holds.sources).length === 0 && looserSources(holds.sources, content.sources).length === 0) from.push('sources')
   if (content.whatWasDone && holds.whatWasDone && content.whatWasDone.below === holds.whatWasDone.below) from.push('whatWasDone')
+  if (content.everyQuestion && holds.everyQuestion && content.everyQuestion.below === holds.everyQuestion.below) from.push('everyQuestion')
+  if (content.messagesToOne && looserMessages(holds.messagesToOne, content.messagesToOne).length === 0) from.push('messagesToOne')
   for (const list of ['own', 'topics'] as const) {
     const asks: readonly unknown[] = content[list]
     // one that the area has in a stricter form is not in what holds any more

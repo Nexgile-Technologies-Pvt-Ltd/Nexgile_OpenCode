@@ -555,11 +555,11 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         <div className="flex items-center gap-2.5 px-3 py-2.5">
           {thread ? <ThreadStateIcon thread={thread} /> : <CircleDashed className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
           {thread ? (
-            <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
+            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
               {thread.title}
             </button>
           ) : (
-            <span className="min-w-0 truncate font-medium">{entry.title}</span>
+            <span dir="auto" className="min-w-0 truncate font-medium">{entry.title}</span>
           )}
           {thread?.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
           {thread?.mode && thread.mode !== 'code' && (
@@ -844,6 +844,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
       <div id={bodyId} className="mt-1.5 space-y-2">
         <div
           ref={summaryRef}
+          dir="auto"
           className={cn('whitespace-pre-wrap break-words', !open && 'line-clamp-3')}
           data-testid="thread-report-summary"
         >
@@ -864,7 +865,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
         ))}
         {open && did && (
           <ReportSection label={t('threads.report.did')} testId="thread-report-did">
-            <div className="whitespace-pre-wrap break-words"><TextWithCode text={did} /></div>
+            <div dir="auto" className="whitespace-pre-wrap break-words"><TextWithCode text={did} /></div>
           </ReportSection>
         )}
         {open && assumed.length > 0 && (
@@ -914,7 +915,7 @@ function ReportSection({ label, testId, children }: { label: string; testId: str
 
 function ReportList({ items }: { items: string[] }) {
   return (
-    <ul className="list-disc space-y-0.5 pl-5 marker:text-tertiary">
+    <ul dir="auto" className="list-disc space-y-0.5 ps-5 marker:text-tertiary">
       {items.map((item, index) => <li key={index} className="break-words">{item}</li>)}
     </ul>
   )

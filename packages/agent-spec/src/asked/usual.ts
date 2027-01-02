@@ -3,7 +3,6 @@
  * forgets it. So it is said of the table before a question is written (tell.ts), and of an answer that leaves it out (check.ts).
  */
 import { openColumns, type Askable, type AskableTable } from './askable.ts'
-import type { CheckedChoice } from './check.ts'
 import { inOwnWords } from './in-titles.ts'
 import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
 import { placeOf } from './things.ts'
@@ -175,24 +174,14 @@ export const LOOKED_IN_MORE = 'Looked for among all rows'
 export function sayUnusual(askable: Askable, tables: ReadonlyArray<{ id: string; name: string }>, question: string, begin: typeof COUNTED_MORE | typeof LOOKED_IN_MORE = COUNTED_MORE, /** Tables of the query around EXISTS. What is said of them belongs there, and not inside. */ around: readonly string[] = []): string[] {
   const said = columnsNamed(question.replaceAll('"', ' '))
   const told = new Set<string>()
+  const isOfATime = /(?<![\p{L}\p{N}_])during\s*\(|'\d{4}-\d\d/iu.test(question)
   return tables.flatMap(({ id, name }) => {
     const whole = (condition: string): string => condition.replace(NAME, (word) => (word.startsWith("'") || word.includes('.') || NO_COLUMN.has(word.toLowerCase()) ? word : `${name}.${word}`))
-    const open = usualOf(askable, id).filter((one) => !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
+    // what runs today is no habit of a question about last year: "turnover of 2026 with customers who rented a crane" came without everybody who had brought theirs back
+    const open = usualOf(askable, id).filter((one) => !(isOfATime && one.includes('today()')) && !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
     for (const one of open) told.add(whole(one))
     if (open.length === 0) return []
     const where = open.join(' and ')
     return [`${begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${where}` : `${begin} of ${name}: most numbers of the company take only those with ${where}`}, and this question says nothing about that.${inOwnWords({ id, name }, where, askable)}`]
   })
-}
-
-/**
- * The tables in which rows are looked for. "Tickets that name no customer, or one that we do not have" looks for the one customer by the number of it, and a customer that left us is one that we have:
- * nothing is said of these.
- */
-export function lookedIn(askable: Askable, chosen: readonly CheckedChoice[]): string[] {
-  const isByKey = ({ isNot, tables: [own, ...more], where }: CheckedChoice): boolean => {
-    const key = askable.tables.find(({ id }) => id === own!.id)?.key ?? []
-    return isNot && where === null && more.length === 0 && own!.on?.only === null && key.length > 0 && key.every((field) => own!.on!.pairs.some(([mine]) => mine === `${own!.as}.${field}`))
-  }
-  return [...new Set(chosen.filter((one) => !isByKey(one)).flatMap(({ tables }) => tables.map(({ id }) => id)))]
 }

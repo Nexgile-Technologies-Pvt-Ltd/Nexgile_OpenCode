@@ -33,6 +33,7 @@ export const order = object('order', {
     vat: decimal({ currency: 'EUR' }),
     freight: decimal({ currency: 'EUR' }),
     paid: decimal({ currencyField: 'currency' }),
+    rate: decimal(),
     currency: 'text',
     weight: decimal(),
     quantity: integer(),
@@ -54,12 +55,13 @@ export const order = object('order', {
     placed: date({ nullable: true }),
     promised: date({ nullable: true }),
   },
-  columns: { orderId: 'ORDER_NO', freight: 'FRACHT_CT', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
+  columns: { orderId: 'ORDER_NO', freight: 'FRACHT_CT', rate: 'KURS', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
   tax: { price: 'included', other: 'excluded', vat: 'alone' },
   keptIn: { freight: 'hundredths', paid: 'minor_units' },
+  rate: { rate: { from: 'currency', to: 'EUR' } },
   unit: { weight: 'kg', pallets: 'pallets' },
   unitField: { quantity: 'uom', loaded: 'uom' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
@@ -84,6 +86,18 @@ export const orderBuyer = link('order-buyer', {
   when: { field: 'type' as never, equals: 1 },
   ...OF_2028,
   source: { kind: 'database', ref: 'shop.orders', place: 'orders.buyer', foundBy: { method: 'match', share: 98 } },
+  approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
+})
+
+export const orderInOrder = link('order-in-order', {
+  title: 'The order that an order is part of',
+  description: 'A large order is made of smaller ones.',
+  from: { object: order, fields: ['orderId', 'line'] },
+  to: { object: order, fields: ['orderId', 'line'] },
+  many: 'from',
+  inside: true,
+  ...OF_2028,
+  source: { kind: 'database', ref: 'shop.orders', place: 'orders.parent', foundBy: { method: 'match', share: 98 } },
   approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
 })
 
@@ -268,9 +282,9 @@ export const byFunction = action('by-function', {
   effect: 'final',
   key: ({ run }) => [run.caseId],
   keySentAs: 'none',
-  check: { read: oneOrder, expect: 'true' },
+  check: { read: oneOrder, expect: 'true', changedSince: { then: 'do_it', reason: 'Others change it all day.' } },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
-  approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' } },
+  approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' }, asBefore: { to: 'anywhere', reason: 'It may go anywhere.' } },
   ...TESTED,
 })
 
@@ -284,11 +298,12 @@ export const byTool = action('by-tool', {
   undo: null,
   key: ['${run.caseId}'],
   keySentAs: { header: 'X-Request-Id' },
-  check: { read: oneOrder, expect: 'true' },
+  check: { read: oneOrder, expect: 'true', changedSince: { then: 'ask' } },
   limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
   approval: {
     when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
     inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+    asBefore: { to: ({ input }) => [input.amount], for: ({ run }) => [run.caseId], within: '30d', first: 'fine', name: 'places' },
     neverBy: ({ run }) => ['mia@shop.test', `${run.caseId}@shop.test`],
   },
   ...TESTED,
@@ -325,7 +340,7 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   alwaysRead: [howWeWrite, ourProducts],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, whatWasDone: true, least: '0.85', below: 'try_again', model: 'small' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, languages: { only: ['en', 'de', 'uk'], others: 'en' }, sources: { everySentence: true, whatWasDone: true, everyQuestion: true, least: '0.85', below: 'try_again', model: 'small' },
   workbench: BENCH,
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }, { template: page, name: `Page ${input.orderId}`, with: { orderId: input.orderId, photo: input.photo }, html: { scripts: true, picturesFrom: ['pictures.example.test'] } }],
     data: ({ input }) => [
@@ -385,7 +400,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   {
     description: 'Every kind of step, with every field.',
     timeZone: 'Europe/Berlin',
-    case: { key: ({ input }) => input.orderId, keep: '7d', class: 'official-sensitive' },
+    case: { key: ({ input }) => input.orderId, keep: '7d', again: { open: 'wait', over: 'begin', ignore: ['orderId'] }, class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 50 } },
@@ -401,7 +416,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     safeAgain: 'from_failed_step',
   },
   (w) => {
-    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, everyQuestion: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
     const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
     const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
     const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })
@@ -571,5 +586,5 @@ export default agentPackage({
     pages: { kind: 'web', sites: ['shop.example.test', '*.shop.example.test'], access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, orderInOrder, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

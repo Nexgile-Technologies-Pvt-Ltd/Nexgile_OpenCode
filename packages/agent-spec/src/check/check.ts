@@ -5,7 +5,7 @@ import { checkExpressions, type PackageExprProblem } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import { filePath, PACKAGE_PARTS, partOfPath, type Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
-import { BranchWords, checkApprovals, checkOwnMatters, checkParts } from './approvals.ts'
+import { BranchWords, checkApprovals, checkOwnMatters, checkParts, checkPlaces } from './approvals.ts'
 import { checkBelowZero } from './below-zero.ts'
 import { checkApps } from './apps.ts'
 import { checkBasesAsOne } from './bases-as-one.ts'
@@ -40,6 +40,7 @@ import { checkAlwaysRead } from './always-read.ts'
 import { checkToolCalls } from './tool-calls.ts'
 import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
+import { checkLanguages } from './languages.ts'
 import { checkLists } from './lists.ts'
 import { WrittenFiles } from './written-files.ts'
 import { checkLookBack } from './look-back.ts'
@@ -197,6 +198,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkScripts(known, add)
   checkCalculations(known, add)
   checkAnswerSources(known, add)
+  checkLanguages(known, add)
   checkLists(known, add)
   checkAlwaysRead(known, add)
   checkToolCalls(known, add)
@@ -212,6 +214,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkParts(known, add, writes)
   checkBelowZero(known, add)
   checkOwnMatters(known, add)
+  checkPlaces(known, add)
   branchWords.report(add)
   firstFound.check()
   checkRights(known, cedar, add)

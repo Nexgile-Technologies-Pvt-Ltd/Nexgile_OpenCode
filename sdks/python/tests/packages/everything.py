@@ -42,6 +42,7 @@ from nexgile_adk import (
     memory,
     model,
     money,
+    only_in,
     person,
     planning,
     policy,
@@ -104,6 +105,7 @@ order = business_object(
         "vat": data.field(data.decimal("EUR"), tax="alone"),
         "freight": data.field(data.decimal("EUR"), column="FRACHT_CT", kept_in="hundredths"),
         "paid": data.field(data.decimal(currency_field="currency"), kept_in="minor_units"),
+        "rate": data.field(data.decimal(), column="KURS", rate=("currency", "EUR")),
         "currency": data.text(),
         "weight": data.field(data.decimal(), unit="kg"),
         "quantity": data.field(data.integer(), unit_field="uom"),
@@ -158,6 +160,21 @@ order_buyer = link(
     when=("type", 1),
     state="approved",
     source=source("database", "shop.orders", place="orders.buyer", found_by=found_by("match", share=98)),
+    owner=LEAD,
+    valid_from=OF_2028,
+    approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
+)
+
+order_in_order = link(
+    "order-in-order",
+    title="The order that an order is part of",
+    description="A large order is made of smaller ones.",
+    from_=(order, ["orderId", "line"]),
+    to=(order, ["orderId", "line"]),
+    many="from",
+    inside=True,
+    state="approved",
+    source=source("database", "shop.orders", place="orders.parent", found_by=found_by("match", share=98)),
     owner=LEAD,
     valid_from=OF_2028,
     approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
@@ -314,10 +331,11 @@ open_order = action(
 AMOUNT = {"amount": data.decimal()}
 by_tool = action(
     "by-tool", title="By a tool", object=order, connection=tools, call=call.tool("close_order", DIGEST), input=AMOUNT, effect="final",
-    key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True), limit=limit.count(1, per="case", for_="workflow"),
+    key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True, changed_since="ask"), limit=limit.count(1, per="case", for_="workflow"),
     approval=approval.needed(
         when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
         in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
+        as_before=approval.known_place(to=lambda c: [c.input.amount], whose=lambda c: [c.run.case_id], within="30d", first="fine", name="places"),
         never_by=lambda c: ["mia@shop.test", f"{c.run.case_id}@shop.test"],
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
@@ -345,10 +363,10 @@ by_function = action(
         title="Order", description="Which one.", nullable=False,
     ),
     effect="final",
-    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
+    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true", changed_since="do_it", because="Others change it all day."),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"),
     approval=approval.needed(
-        when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself.")
+        when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself."), as_before=approval.anywhere("It may go anywhere.")
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
@@ -397,7 +415,8 @@ helper = agent(
         disk_mb=256,
         ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
     ),
-    sources=every_sentence(what_was_done=True, least="0.85", below="try_again", model=small),
+    languages=only_in("en", "de", "uk", others="en"),
+    sources=every_sentence(what_was_done=True, every_question=True, least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],
         templates=[
@@ -489,6 +508,9 @@ count_again = script(
     time_zone="Europe/Berlin",
     case_key=lambda c: c.input.orderId,
     case_keep="7d",
+    again_open="wait",
+    again_over="begin",
+    again_ignore=["orderId"],
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
@@ -515,7 +537,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         description="First.",
         after=[],
         when=True,
-        sources=every_sentence(what_was_done=True, least="1", below="say_so", model=small),
+        sources=every_sentence(what_was_done=True, every_question=True, least="1", below="say_so", model=small),
         retry=retry(2, "1s", errors="any_error"),
         timeout="1m",
         on_failure="continue",
@@ -770,7 +792,7 @@ package = agent_package(
     ),
     keep_files="90d",
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, order_in_order, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

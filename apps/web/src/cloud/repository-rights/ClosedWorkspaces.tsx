@@ -9,7 +9,7 @@ import { GIT_ACCOUNTS_PATH, helpsToLink, outcomeOf, useMyRights } from './my-rig
 export function ClosedWorkspaces({ orgId, onOpened }: { orgId: string; onOpened(): void }) {
   const { t } = useTranslation()
   const { rights, isLooking, look } = useMyRights(orgId)
-  const [said, setSaid] = useState<string | null>(null)
+  const [said, setSaid] = useState<ReturnType<typeof outcomeOf> | null>(null)
   if (!rights || rights.workspaces.length === 0) return null
   const again = async () => {
     setSaid(null)
@@ -25,7 +25,7 @@ export function ClosedWorkspaces({ orgId, onOpened }: { orgId: string; onOpened(
         <h2 id="group-closed" className="text-label-lg font-semibold">{t('cloud.rights.group')}</h2>
         <SecondaryButton className="min-h-9 pointer-coarse:min-h-11" onClick={() => void again()} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</SecondaryButton>
       </div>
-      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said && t(said)}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said && t(said.key, said.values)}</p>
       <ul role="list" className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-raised">
         {rights.workspaces.map(({ id, name, closed: { why, host } }) => (
           <li key={id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" data-closed-workspace={id} data-closed-why={why}>

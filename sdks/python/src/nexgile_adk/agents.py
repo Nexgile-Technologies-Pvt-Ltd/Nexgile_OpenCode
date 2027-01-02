@@ -157,6 +157,7 @@ class AnswerSources:
 def every_sentence(
     *,
     what_was_done: Literal[True] | None = None,
+    every_question: Literal[True] | None = None,
     least: Amount | None = None,
     below: Literal["person", "say_so", "try_again"] | None = None,
     model: Model | str | None = None,
@@ -167,22 +168,72 @@ def every_sentence(
     a source, "0.8" when nothing is written; "Kind regards" does not count. ``below`` says what becomes of an answer under it: a ``person``
     decides and can take sentences out, ``say_so`` lets it go on and says which they are, and with ``try_again`` the agent answers once more
     before a person decides. ``model`` compares the meaning; without it, the model of the agent does. With ``what_was_done=True``, what the
-    answer says that was done has to be true as well, as in ``what_was_done``.
+    answer says that was done has to be true as well, as in ``what_was_done``, and with ``every_question=True`` nothing that was asked may be
+    left out, as in ``every_question``.
     """
     used = Used()
-    value = written(every_sentence=True, what_was_done=what_was_done, least=maybe_amount(least), below=below, model=used.id(model))
+    value = written(
+        every_sentence=True,
+        what_was_done=what_was_done,
+        every_question=every_question,
+        least=maybe_amount(least),
+        below=below,
+        model=used.id(model),
+    )
     return AnswerSources(value, tuple(used.parts))
 
 
-def what_was_done(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
+def what_was_done(
+    *,
+    every_question: Literal[True] | None = None,
+    below: Literal["person", "say_so", "try_again"] | None = None,
+    model: Model | str | None = None,
+) -> AnswerSources:
     """What an answer says that was done is true: ``sources=what_was_done(below="try_again", model=small)``. So is what the agent writes into an action, such as a mail.
 
     "I have refunded you EUR 200" and "A colleague will call you tomorrow" are held against what was really done: the actions of this answer, those
     before it in the case or the conversation, and the steps of the workflow behind it. No other sentence needs a source. ``below`` says what becomes of
-    an answer with such a sentence that is not true, and ``model`` who finds it, as in ``every_sentence``.
+    an answer with such a sentence that is not true, and ``model`` who finds it, as in ``every_sentence``. With ``every_question=True``, nothing that was
+    asked may be left out either, as in ``every_question``.
     """
     used = Used()
-    return AnswerSources(written(every_sentence=False, what_was_done=True, below=below, model=used.id(model)), tuple(used.parts))
+    return AnswerSources(
+        written(every_sentence=False, what_was_done=True, every_question=every_question, below=below, model=used.id(model)),
+        tuple(used.parts),
+    )
+
+
+def every_question(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
+    """Everything that the letter or the message asks for is in the answer: ``sources=every_question(below="try_again", model=small)``.
+
+    "Where is my parcel? And please send the invoice to my new address" asks for two things. An answer deals with one when it gives it, when it says that
+    it is not possible, or when it says that somebody comes back to it. What the agent writes with an action to whoever asked, such as a mail, is looked at
+    too. No sentence needs a source. ``below`` says what becomes of an answer that leaves something out, and ``model`` who finds it, as in
+    ``every_sentence``.
+    """
+    used = Used()
+    return AnswerSources(written(every_sentence=False, every_question=True, below=below, model=used.id(model)), tuple(used.parts))
+
+
+#: The languages that a program can tell from the words or the letters of a text, by their short names.
+WrittenLanguage: TypeAlias = Literal[
+    "am", "ar", "bg", "bn", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "ga", "gu", "he", "hi", "hr", "hu", "hy", "id", "is", "it", "ja", "ka",
+    "km", "kn", "ko", "lo", "lt", "lv", "ml", "my", "nl", "no", "pa", "pl", "pt", "ro", "ru", "si", "sk", "sl", "sr", "sv", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh"
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class WrittenLanguages:
+    value: Mapping[str, Json]
+
+
+def only_in(*languages: WrittenLanguage, others: WrittenLanguage | None = None) -> WrittenLanguages:
+    """In which languages an agent writes to people: ``languages=only_in("en", "de", others="en")``.
+
+    Whoever writes in one of them gets the answer in it, and everybody else in ``others``. Without ``others``, the first one counts for them.
+    Languages have their short names: ``"en"`` is English, ``"de"`` German.
+    """
+    return WrittenLanguages(written(only=list(languages), others=others))
 
 
 ListForm: TypeAlias = Literal["json", "table", "itself"]
@@ -425,6 +476,7 @@ def agent(
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
+    languages: WrittenLanguages | Sequence[WrittenLanguage] | None = None,
     lists: ShortLists | ListForm | None = None,
     sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
@@ -460,6 +512,8 @@ def agent(
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
+    With ``languages``, it writes to people in these and in no other: ``["en", "de"]``, or ``only_in("en", "de", others="en")``. Without it, everybody is
+    answered in the language in which they write.
     With ``lists``, long lists stand in what the model reads with the names of their fields once: ``"itself"``, or ``short_lists(tools="itself")``.
     ``skills`` are read by the model when it needs them. The whole text of those in ``always_read`` stands in the instructions at every call, in this
     order, before everything else that the agent is told.
@@ -479,6 +533,7 @@ def agent(
         calculate=None if calculate is None else calculate.value, workbench=None if workbench is None else workbench.value,
         write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output),
+        languages=None if languages is None else (languages if isinstance(languages, WrittenLanguages) else only_in(*languages)).value,
         lists=None if lists is None else (short_lists(lists) if isinstance(lists, str) else lists).value, sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,

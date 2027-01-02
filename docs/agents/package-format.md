@@ -375,9 +375,13 @@ timeout: 5m
 | `lists.tools` |  | `json`, `table`, `itself` | Only for what its tools and helpers answer. Without it, "as" holds. |
 | `lists.knowledge` |  | `json`, `table`, `itself` | Only for the objects and rules of the package that it is told about. Without it, "as" holds. |
 | `lists.answer` |  | `json`, `table`, `itself` | Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose. |
+| `languages` |  | fields | In which languages the agent writes to people, where it is not every one: { only: [en, de], others: en }. Without it, everybody is answered in the language in which they write. A program looks at each answer and at each letter. |
+| `languages.only` | yes | list: `am`, `ar`, `bg`, `bn`, `ca`, `cs`, `cy`, `da`, `de`, `el`, `en`, `es`, `et`, `fa`, `fi`, `fr`, `ga`, `gu`, `he`, `hi`, `hr`, `hu`, `hy`, `id`, `is`, `it`, `ja`, `ka`, `km`, `kn`, `ko`, `lo`, `lt`, `lv`, `ml`, `my`, `nl`, `no`, `pa`, `pl`, `pt`, `ro`, `ru`, `si`, `sk`, `sl`, `sr`, `sv`, `ta`, `te`, `th`, `tr`, `uk`, `ur`, `vi`, `zh` | The languages in which the agent writes to people, by their short names: [en, de]. Whoever writes in one of them gets the answer in it. |
+| `languages.others` |  | `am`, `ar`, `bg`, `bn`, `ca`, `cs`, `cy`, `da`, `de`, `el`, `en`, `es`, `et`, `fa`, `fi`, `fr`, `ga`, `gu`, `he`, `hi`, `hr`, `hu`, `hy`, `id`, `is`, `it`, `ja`, `ka`, `km`, `kn`, `ko`, `lo`, `lt`, `lv`, `ml`, `my`, `nl`, `no`, `pa`, `pl`, `pt`, `ro`, `ru`, `si`, `sk`, `sl`, `sr`, `sv`, `ta`, `te`, `th`, `tr`, `uk`, `ur`, `vi`, `zh` | For whoever writes in another language: "en". It is one of "only". Without it, the first one there. |
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.what_was_done` |  | `true`, `false` | Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: "I have refunded you EUR 200", "A colleague will call you tomorrow". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever "least" says, or "below" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with "every_sentence" and without it. |
+| `sources.every_question` |  | `true`, `false` | Whether everything that the letter or the message asks for is in the answer: each question and each wish of whoever wrote it, such as "Please send the invoice to my new address". The answer can also say that it is not possible, or that somebody comes back to it. What the agent writes to them with an action, such as a mail, is looked at in the same way before the action is done. Nothing may be left out, whatever "least" says. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
 | `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
@@ -510,6 +514,8 @@ Each of them may have `title`, `description` and `nullable`.
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
 - A number of an object that its source keeps in cents, in thousands or in millions says so with `kept_in: hundredths`, `kept_in: thousands` and so on. It is `type: string` with `format: decimal`, also where the source has whole numbers, and every
   question and every number of the company has it in full ([Cents and thousands](questions.md#cents-and-thousands)). A Runtime from before refuses a package with this field, and names it.
+- A field that holds the exchange rate of its row says so with `rate: { from: currency, to: EUR }`: one unit of the currency that the field `currency` names is worth so many euros. Each side is a field of the same object or a currency, and an amount
+  with this rate is then an amount in the other currency ([The rate of each row](questions.md#the-rate-of-each-row)). A Runtime from before refuses a package with this field, and names it.
 - An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
   never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 - A number of an object that is no money says with `unit: kg` in what it is counted, or with `unit_field: uom` which field names the unit of each row. Two units are then never added up or compared
@@ -673,6 +679,10 @@ decides_about:
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
 | `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `case.again` |  | fields | What becomes of something else that comes for the same case, such as a second letter about the same invoice. Exactly the same once more is never something else. |
+| `case.again.open` |  | `tell`, `wait`, `nothing` | While the run is open. "tell": it stands with the run, and whoever has to say yes reads it first. "wait": the same, and the run waits before its next step until an operator has looked. "nothing": as if it had not come. "tell" when nothing is written. |
+| `case.again.over` |  | `tell`, `begin`, `nothing` | When the run is over. "tell": it stands with the run, and the page Problems says that nobody has read it. "begin": a new run of the case begins with it. "nothing": as if it had not come. "tell" when nothing is written. |
+| `case.again.ignore` |  | list: text | Fields of the input that are nothing new alone, such as the time at which something was sent or the number of an email. |
 | `case.class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` or text | The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
@@ -705,7 +715,9 @@ decides_about:
 
 **The case.** Two starts with the same `case.key` are one case: the second one starts nothing and gets the run that is
 there. So two letters about one invoice do not start two refunds. This holds for the time in `case.keep`; after it, the
-same key starts a new run.
+same key starts a new run. When the second one says something else, it is not lost: it stands with that run, and whoever has to
+say yes reads it first. `case.again` says whether the run waits until somebody has looked, and whether a new run begins when it
+is over ([A second letter about the same case](came-again.md)).
 
 **The order.** Steps are done one after the other, as they stand in the list. `after: [a, b]` waits for these two steps
 instead, and `after: []` begins at once. `when` is an expression: when it is false, the step is skipped, and its output is
@@ -861,6 +873,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.what_was_done` |  | `true`, `false` | Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: "I have refunded you EUR 200", "A colleague will call you tomorrow". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever "least" says, or "below" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with "every_sentence" and without it. |
+| `sources.every_question` |  | `true`, `false` | Whether everything that the letter or the message asks for is in the answer: each question and each wish of whoever wrote it, such as "Please send the invoice to my new address". The answer can also say that it is not possible, or that somebody comes back to it. What the agent writes to them with an action, such as a mail, is looked at in the same way before the action is done. Nothing may be left out, whatever "least" says. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
 | `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
@@ -896,7 +909,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -933,7 +946,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
 | `outside.yes.field` | yes | text | A field of the form with choices. |
 | `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
@@ -1559,12 +1572,16 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `inside` |  | `true` | Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one, a department in a department, a cost centre, an account, a place. Then a question can take a group with everything below it, and the main group of each row. |
 | `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
 | `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
 | `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
+
+Rows can lie in other rows of their own table: a product group in a larger one, a department in a department. Such a link has the same object on both sides, `many: from` and `inside: true`. A question then takes one of them with everything
+below it, and adds up by the main ones ([Groups that lie in groups](questions.md#groups-that-lie-in-groups)). A Runtime from before refuses a package with this field, and names it.
 
 A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
 `key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
@@ -2116,7 +2133,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
 | `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
 | `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |
@@ -2126,6 +2143,14 @@ reason: The rule decides, and the amount is below 500 euros.
 | `in_parts.within` | yes | text | What went out without a yes in this time is added up, such as "30d". |
 | `in_parts.same` | yes | list: text | What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked. |
 | `in_parts.name` |  | text | Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. |
+| `as_before` |  | fields | A person is also asked when it goes somewhere else than before, such as to another bank account of the same supplier, however small it is. Together with "when: always", whoever is asked reads that it is another one. |
+| `as_before.to` | yes | `anywhere` | Nobody looks whether it goes where it went before. |
+| `as_before.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `as_before.to` | yes | list: text | Where it goes: ["${input.iban}"]. When it is empty, a person is asked. |
+| `as_before.for` | yes | list: text | For whom it goes there: ["${input.supplierId}"]. A place is known for these values alone, over all cases. When one of them is missing, a person is asked. |
+| `as_before.within` | yes | text | A place is known when something went there in this time, such as "366d". |
+| `as_before.first` |  | `ask`, `fine` | What happens when nothing went out for these values before: "ask" asks a person, and "fine" does not. "ask" when nothing is written. |
+| `as_before.name` |  | text | Actions of this package that have the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
@@ -2162,7 +2187,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
 | `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
@@ -2183,6 +2208,9 @@ the system shows now, and compares.
 | `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
 | `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
 | `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
+| `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
+| `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
+| `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
 
 <!-- end -->
 

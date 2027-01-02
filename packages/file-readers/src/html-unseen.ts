@@ -2,8 +2,8 @@
  * The words of a web page that nobody who reads it sees (SRC-16, `unseen.ts`), as far as the page's own elements say how
  * they look (`style`, `color`, `bgcolor`): in the colour of what is behind them, under two points, transparent.
  *
- * A style sheet is not read. Where one may colour what is behind some words, it is not known, and the same goes for
- * Confluence's panels and its coloured cells. Parts with `display: none` and the like are taken out before (`html.ts`).
+ * The style sheet of an email is followed (`html-looks.ts`), and that of a website is not. Where one may colour what is behind some words, it is not
+ * known, and the same goes for Confluence's panels and its coloured cells. Parts with `display: none` and the like are taken out before (`html.ts`).
  */
 import { childrenOf, hasClass, hasWords, inlineStyle, isElement, isText, remove, textNode, type HtmlElement } from './html-dom.ts'
 import { asUnseen, BLACK, hexColour, isSameColour, SMALLEST_POINTS, WHITE, type Colour } from './unseen.ts'
@@ -60,7 +60,7 @@ export function markUnseen(page: HtmlElement, hasStyleSheet: boolean): void {
     const visibility = inlineStyle(el, 'visibility')
     if (/^(hidden|collapse)\b/.test(visibility)) look.isHidden = true
     else if (/^visible\b/.test(visibility)) look.isHidden = false
-    if (/^0*\.?0*%?(\s|$|!)/.test(inlineStyle(el, 'opacity') || '1')) look.colour = 'transparent'
+    if (/^0*(?:\.0[0-5]?\d*|\.?)(?:0*)%?(\s|$|!)/.test(inlineStyle(el, 'opacity') || '1')) look.colour = 'transparent'
     return look
   }
 
@@ -75,5 +75,5 @@ export function markUnseen(page: HtmlElement, hasStyleSheet: boolean): void {
       }
     }
   }
-  mark(page, lookOf(page, { colour: BLACK, behind: hasStyleSheet ? null : WHITE, points: 12, isHidden: false }))
+  mark(page, lookOf(page, lookOf(page.ownerDocument.documentElement, { colour: BLACK, behind: hasStyleSheet ? null : WHITE, points: 12, isHidden: false })))
 }

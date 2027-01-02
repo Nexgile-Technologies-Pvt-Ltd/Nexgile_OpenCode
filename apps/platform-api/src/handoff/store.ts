@@ -13,6 +13,7 @@ import { runVideoSettingsOf } from './films/settings.ts'
 import type { RunModels } from '../modules/ai-settings/model-words.ts'
 import { replacedIn } from './models.ts'
 import { shownSteps } from './steps-shown.ts'
+import { isArchived, isReadOnly } from '../specs/authz.ts'
 
 /** A step of a round (CWK-2), as `work_item_run_steps` has it. Times are Postgres's JSON of a timestamp. */
 export interface StepRow {
@@ -238,6 +239,12 @@ export async function activeRunsOfProject(tx: OrgTx, projectId: string): Promise
     select id from work_item_runs where org_id = ${tx.orgId} and project_id = ${projectId} and status in ('queued', 'starting', 'running', 'needs_you')
     order by created_at, id`
   return rows.map((r) => r.id)
+}
+
+/** Why no run may work in the project, and none writes anything into it: it is archived, or its system was switched off (RPL-9). */
+export async function closedToRuns(tx: OrgTx, projectId: string): Promise<'project_archived' | 'project_read_only' | null> {
+  if (await isArchived(tx, projectId)) return 'project_archived'
+  return (await isReadOnly(tx, projectId)) ? 'project_read_only' : null
 }
 
 /** The item's runs, newest first. */

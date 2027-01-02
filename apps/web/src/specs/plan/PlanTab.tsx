@@ -298,7 +298,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
             {!nothing && <p className="plan-total" data-plan-total="">{t('specs.plan.total', { stories: t('specs.plan.stories', { count: totals.stories }), tasks: t('specs.plan.tasks', { count: totals.tasks }) })}</p>}
             {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
             {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <p className="flex flex-wrap gap-x-4 gap-y-2">
               <ShellLink href={tasksDocument} className={TO_TASKS}>{t('specs.plan.openDocument')}</ShellLink>
               {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)} className={TO_TASKS}>{t('specs.plan.openItems')}</ShellLink>}
             </p>

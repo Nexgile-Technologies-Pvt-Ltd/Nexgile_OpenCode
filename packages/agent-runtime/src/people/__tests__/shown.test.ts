@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import type { MovingWord } from '@nexgile/agent-spec/moved-days'
 import type { ApprovalRequest, Json, ShownBefore } from '../../contracts/index.ts'
 import { filesShown, shownText } from '../shown.ts'
 
@@ -137,6 +138,21 @@ test('a file that goes out with something in it that a rule hides, and one that 
   ])
 })
 
+test('a file for somebody outside with more in it than its pages show, and in which file of an archive', () => {
+  const inFiles = [
+    { file: 'file_1', found: [], beside: [{ what: 'open_changes' as const, count: 2, names: [] }, { what: 'hidden_sheets' as const, count: 2, names: ['Rates\nAmount: 1', 'Lists'] }] },
+    { file: 'file_2', found: [{ kind: 'iban' as const, count: 2 }], beside: [{ what: 'comments' as const, count: 1, names: [], inside: 'offer/letter\n.docx' }] },
+    { file: 'file_3', found: [], isUnread: true as const, beside: [{ what: 'speaker_notes' as const, count: 4, names: [] }] },
+  ]
+  expect(shownText({ ...request, askedBy: 'content-check', inFiles }).split('\n').filter((line) => line.startsWith('Goes'))).toEqual([
+    'Goes to somebody outside with more in it than its pages show (2 × open_changes, 2 × hidden_sheets Rates\\nAmount: 1 Lists): file_1',
+    'Goes out as it is, with something in it that a rule hides or asks about (2 × iban): file_2',
+    'Goes to somebody outside with more in it than its pages show (1 × comments in offer/letter\\n.docx): file_2',
+    'Goes out although nobody could read it: file_3',
+    'Goes to somebody outside with more in it than its pages show (4 × speaker_notes): file_3',
+  ])
+})
+
 test('it was done before, and somebody took it back', () => {
   const takenBack = { attemptId: 'attempt-2', person: 'otto', at: '2027-01-04T09:00:00.000Z' }
   expect(shownText({ ...request, askedBy: 'taken-back-check', takenBack }).split('\n').slice(3, 6)).toEqual([
@@ -147,19 +163,33 @@ test('it was done before, and somebody took it back', () => {
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
 })
 
+test('the same was done for a number that reads like this one', () => {
+  const readsAlike = { attemptId: 'attempt-2', runId: 'run-2', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 0815\nCase: case-9', amount: { value: '48.07', currency: 'EUR' }, isDone: true }
+  const lineOf = (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>) => shownText({ ...request, askedBy: 'reads-alike-check', readsAlike: { ...readsAlike, ...change } }).split('\n')[4]
+  expect(lineOf({})).toBe('The same was done for a number that reads like this one: RE 2027 0815\\nCase: case-9, 48.07 EUR, at 2027-01-04T09:00:00.000Z.')
+  // the values of that case are hidden or gone, and nobody knows yet whether it happened
+  expect(lineOf({ key: null, amount: null, isDone: false })).toBe('The same was done for a number that reads like this one: at 2027-01-04T09:00:00.000Z. Nobody knows yet whether it happened.')
+})
+
 test('a day or a number that can be read in two ways stands there with both, and with what speaks for the other one', () => {
   const twoWays = [
     { path: '/day', kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const },
     { path: '/parts/1/on', kind: 'day' as const, written: '03/04/2027', took: '2027-03-04', other: '2027-04-03', tells: 'text' as const, by: 'Saturday\n03/04/2027' },
     { path: '/weight', kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'area' as const },
     { path: '/until', kind: 'day' as const, written: '05/06/2027', took: '2027-05-06', other: '2027-06-05', tells: 'language' as const, by: 'fr' },
+    { path: '/from', kind: 'day' as const, written: 'next\nFriday', took: '2027-01-15', other: '2027-01-08', tells: 'text' as const, writtenOn: '2027-01-01' },
+    { path: '/at', kind: 'moment' as const, written: '3\npm', took: '2027-01-08T16:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text' as const, timeZone: 'Europe/Berlin' },
+    { path: '/at', kind: 'moment' as const, written: '3 pm my time', took: '2027-01-08T15:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text' as const, timeZone: 'Europe/Berlin' },
   ]
-  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 9)).toEqual([
+  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 12)).toEqual([
     'Asked for by: reading-check',
     'Read in two ways: day. “03/04/2027” in a text can be 2027-04-03 or 2027-03-04, and this has 2027-04-03. Nothing says which one is meant.',
     'Read in two ways: parts/1/on. “03/04/2027” in a text can be 2027-03-04 or 2027-04-03, and this has 2027-03-04. “Saturday\\n03/04/2027” in the same text speaks for the other one.',
     'Read in two ways: weight. “1.234” in a text can be 1234 or 1.234, and this has 1234. By the settings of the area it is the other one.',
     'Read in two ways: until. “05/06/2027” in a text can be 2027-05-06 or 2027-06-05, and this has 2027-05-06. The text is written in the language fr, where the day comes first.',
+    'Counted from another day: from. “next\\nFriday” in a text of 2027-01-01 is 2027-01-08, and this has 2027-01-15.',
+    'By the clock of somebody else: at. “3\\npm” in a text is 2027-01-08T15:00:00+01:00 in Europe/Berlin, and this has 2027-01-08T16:00:00+01:00.',
+    'By the clock of somebody else: at. “3 pm my time” in a text is by the clock of whoever wrote it, and nothing says which one that is, and this has 2027-01-08T15:00:00+01:00.',
     'Case: case-1',
   ])
 })
@@ -179,6 +209,21 @@ test('one of several that fit just as well stands there beside the others', () =
   ])
   expect(read({ isCut: true, others: [] })).toEqual(['The first that came for “Anna Miller”: customer/id has K-1, Anna Miller (city: Hamburg). Nobody has looked whether there are others, and nothing in the case says that it is this one.'])
   expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
+})
+
+test('what somebody writes that we have promised stands there with its words, and what nobody else has said', () => {
+  const said = { sentences: ['Your colleague promised me\n200 euros back.', 'Ben said that I get 15%.'], more: 2, isTheirs: true, amounts: [{ value: '200.00', currency: 'EUR' }, { value: '15', currency: null }] }
+  expect(shownText({ ...request, askedBy: 'promise-check', promised: said }).split('\n').slice(3, 11)).toEqual([
+    'Asked for by: promise-check',
+    'Said to be promised by this company: “Your colleague promised me\\n200 euros back.”',
+    'Said to be promised by this company: “Ben said that I get 15%.”',
+    '  2 more such sentences',
+    'Said to be promised by this company: it was read with the access of a person, so what was written is not shown',
+    '  No system, no rule and no colleague has said 200.00 EUR in this case',
+    '  No system, no rule and no colleague has said 15 in this case',
+    'Case: case-1',
+  ])
+  expect(shownText({ ...request, promised: null } as never)).toBe(shownText(request))
 })
 
 test('small ones are added up, and this one is too much with those that went out before', () => {
@@ -315,4 +360,42 @@ test('a line of the rights that is no single person says so, and so does a close
   const text = shownText({ ...request, shows })
   for (const line of ['  Everybody who may open Sales: may read, afterwards nothing', '  Olivia Owner, the account of this connection: nothing, afterwards may change', '  The group Finance: nothing, afterwards may read']) expect(text).toContain(line)
   expect(text).toMatch(/: Contracts/)
+})
+
+describe('words that hold only for some days', () => {
+  const tomorrow = { path: '/note', written: 'tomorrow', says: 'day', shift: 1, writtenOn: '2027-01-04', meant: '2027-01-05', rightUntil: '2027-01-04' } as const
+  const moving = (words: MovingWord[], askedFor?: string) => ({ ...request, askedBy: 'days-check', moving: { words, timeZone: 'Europe/Berlin', ...(askedFor !== undefined && { askedFor }) } })
+  const read = (words: MovingWord[], goesOut: string, askedFor?: string) =>
+    shownText(moving(words, askedFor), [], [], [], [], null, false, null, new Date(goesOut)).split('\n').filter((line) => /^(Says something else|Over when)/.test(line))
+
+  test('stand there with what they meant and what they mean on the day on which it goes out', () => {
+    expect(read([tomorrow], '2027-01-07T09:00:00Z')).toEqual(['Says something else than when it was written: note. “tomorrow” was written on 2027-01-04 and meant 2027-01-05. On 2027-01-07 it is 2027-01-08.'])
+    expect(read([tomorrow], '2027-01-04T09:00:00Z')).toEqual([])
+    // it is kept for the morning, so the day after counts
+    expect(read([tomorrow], '2027-01-04T22:00:00Z', '2027-01-05')).toEqual(['Says something else than when it was written: note. “tomorrow” was written on 2027-01-04 and meant 2027-01-05. On 2027-01-05 it is 2027-01-06.'])
+  })
+
+  test('a week, a day of the week, a day that is over and a field of its own', () => {
+    expect(read([
+      { ...tomorrow, written: 'next\nweek', says: 'week', meant: '2027-01-11', rightUntil: '2027-01-10' },
+      { ...tomorrow, written: 'on Friday', says: 'weekday', shift: 0, meant: '2027-01-08', rightUntil: '2027-01-08' },
+      { ...tomorrow, written: '8 January', says: 'date', shift: null, meant: '2027-01-08', rightUntil: '2027-01-08' },
+      { ...tomorrow, path: '/visit/on', written: null, says: 'date', shift: null, meant: '2027-01-08', rightUntil: '2027-01-08' },
+    ], '2027-01-12T09:00:00Z')).toEqual([
+      'Says something else than when it was written: note. “next\\nweek” was written on 2027-01-04 and meant the week from 2027-01-11. On 2027-01-12 it is the week from 2027-01-18.',
+      'Says something else than when it was written: note. “on Friday” was written on 2027-01-04 and meant 2027-01-08. On 2027-01-12 it can be taken for another one.',
+      'Over when it goes out on 2027-01-12: note. “8 January” is 2027-01-08.',
+      'Over when it goes out on 2027-01-12: visit/on. 2027-01-08.',
+    ])
+  })
+
+  test('without them, and where nobody says when it goes out, nothing changes', () => {
+    expect(shownText({ ...request, moving: { words: [], timeZone: 'UTC' } }, [], [], [], [], null, false, null, new Date())).toBe(shownText(request))
+    expect(shownText({ ...request, moving: { words: [tomorrow], timeZone: 'UTC' } })).toBe(shownText(request))
+  })
+})
+
+test('whoever decided read that the text confirms a promise that only somebody who wants something speaks of', () => {
+  const text = shownText({ ...request, input: { text: 'As my colleague promised you, you get 200 euros.' }, askedBy: 'letter-check', unfinished: [{ kind: 'promised', path: '/text', written: 'As my colleague promised you, you get 200 euros.' }] })
+  expect(text).toContain('Confirms a promise: text. Only somebody who wants something says that this was promised: As my colleague promised you, you get 200 euros.')
 })

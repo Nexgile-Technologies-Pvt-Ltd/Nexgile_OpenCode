@@ -1,13 +1,16 @@
 /**
  * Organisation slugs (PLT-04 step 5). Every slug in use is a row of `org_slugs`, whose primary key makes it unique
  * across organisations whatever row-level security shows. A rename keeps the old slug for the organisation for
- * `SLUG_RESERVATION_DAYS` (`released_at`); after that anyone may take it, and the daily `org_slugs.cleanup` job
- * deletes the reservation. A reserved word (`RESERVED_SLUGS`) is refused by the request schema.
+ * `SLUG_RESERVATION_DAYS` (`released_at`); after that anyone may take it. As long as nobody did, links with it lead its
+ * members and guests to the new one (`formerSlugs` of `/me`), for `SLUG_LEADS_ON_DAYS`: then the daily
+ * `org_slugs.cleanup` job deletes it. A reserved word (`RESERVED_SLUGS`) is refused by the request schema.
  */
 import { RESERVED_SLUGS } from '@nexgile/platform-client'
 
 export const SLUG_RESERVATION_DAYS = 30
 export const SLUG_RESERVATION_MS = SLUG_RESERVATION_DAYS * 86_400_000
+export const SLUG_LEADS_ON_DAYS = 365
+export const SLUG_LEADS_ON_MS = SLUG_LEADS_ON_DAYS * 86_400_000
 
 export function isReservedSlug(slug: string): boolean {
   return (RESERVED_SLUGS as readonly string[]).includes(slug)

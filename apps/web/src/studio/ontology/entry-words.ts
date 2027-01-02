@@ -72,12 +72,13 @@ const tableLines: Lines = (value, say) => itemsOf(fieldsOf(value).rows).map((row
   return typeof note === 'string' ? `${words} ${note}` : words
 })
 const checkLines: Lines = (value, say) => {
-  const { read, with: given, expect, late, times } = fieldsOf(value)
+  const { read, with: given, expect, late, times, changed_since } = fieldsOf(value)
   return [
     say.t('studio.map.say.check', { read: v.plain(read, say), expect: v.condition(expect, say) }),
     ...(given === undefined ? [] : [say.t('studio.map.say.checkWith', { fields: v.any(given, say) })]),
     ...(late === undefined ? [] : [say.t('studio.map.say.late', { time: v.duration(late, say) })]),
     ...(times === undefined ? [] : [say.t('studio.map.say.checkTimes', { value: v.any(times, say) })]),
+    ...(changed_since === undefined ? [] : [v.changedSince(changed_since, say)]),
   ]
 }
 const callLines: Lines = (value, say) => [v.callKind(value, say), ...Object.entries(fieldsOf(value)).map(([name, part]) => `${name}: ${typeof part === 'string' ? part : JSON.stringify(part)}`)]
@@ -119,6 +120,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   business_year: one(v.businessYear),
   thing: one(v.plain),
   when: one(v.linkWhen),
+  inside: (value, say) => [value === true ? say.t('studio.map.say.inside') : v.any(value, say)],
   missing: (value, say) => [missingWords(value, say.t)],
   key: (value, say) => [v.keyParts(value, say)],
   fields: dataLines,
@@ -178,7 +180,7 @@ const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
   number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'tax', 'rates', 'day', 'looks_back', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
-  link: ['description', 'from', 'to', 'many', 'when', 'missing'],
+  link: ['description', 'from', 'to', 'many', 'when', 'inside', 'missing'],
   thing: ['description', 'in', 'leading', 'leads'],
   word: ['description', 'business_year', 'also', 'avoid', 'language', 'stands_for'],
   match: ['description', 'from', 'to', 'compare', 'sure', 'look'],

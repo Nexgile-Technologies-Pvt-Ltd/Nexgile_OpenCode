@@ -275,7 +275,7 @@ export function standsInLines(question: CheckedQuestion, tableAt: (id: string) =
   const all = question.columns.map((): StandsInLines | undefined => undefined)
   if (question.across) return all
   const keyAt = ({ from }: CheckedColumn): CheckedKey | null => ('key' in from ? question.keys[from.key]! : null)
-  const ofKey = (key: CheckedKey): string[] => (key.kind === 'number' ? columnsIn(key.expr) : key.kind === 'choice' ? key.cases.flatMap(({ when }) => columnsIn(when)) : 'field' in key ? [key.field] : [])
+  const ofKey = (key: CheckedKey): string[] => (key.kind === 'number' ? columnsIn(key.expr) : key.kind === 'choice' ? key.cases.flatMap(({ when }) => columnsIn(when)) : key.kind === 'level' ? key.fields : 'field' in key ? [key.field] : [])
   for (const used of question.tables.flatMap((one) => usedOf(one, tableAt))) {
     const { table, standing, paths, amounts } = used
     const isOfTime = (key: CheckedKey): boolean => ofKey(key).some((path) => paths.includes(path))

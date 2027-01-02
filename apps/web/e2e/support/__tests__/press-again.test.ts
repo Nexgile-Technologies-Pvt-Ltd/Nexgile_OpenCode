@@ -1,7 +1,7 @@
 /** The switch that presses each button once more (press-again.ts). What it does in a page: the log of a run with it. */
 import { describe, expect, test } from 'bun:test'
 import type { Browser } from '@playwright/test'
-import { ASKS, ASKS_ANYWHERE, pressAgain, pressAgainIn, withPressAgain } from '../press-again.ts'
+import { ASKS, ASKS_ANYWHERE, pressAgain, pressAgainIn, pressAgainWith, withPressAgain } from '../press-again.ts'
 
 /** A browser whose contexts only note the scripts they got, and can write to the console. */
 const made = () => {
@@ -29,6 +29,13 @@ describe('every press once more', () => {
     for (const wrong of ['cowork', 'All']) expect(() => pressAgainIn(wrong)).toThrow(`NEXGILE_E2E_PRESS_AGAIN_IN is "${wrong}": "studio" or "all"`)
   })
 
+  test('with what it refuses: the service is broken, or what was named', () => {
+    expect([pressAgainWith(undefined), pressAgainWith(''), pressAgainWith('gone'), pressAgainWith('off,forbidden')]).toEqual([['broken'], ['broken'], ['gone'], ['off', 'forbidden']])
+    for (const [all, wrong] of [['deleted', 'deleted'], ['gone,', ''], ['gone, off', ' off'], ['toString', 'toString']] as const) {
+      expect(() => pressAgainWith(all)).toThrow(`NEXGILE_E2E_PRESS_AGAIN_WITH has "${wrong}": some of broken, forbidden, gone, off, busy, with a comma between them`)
+    }
+  })
+
   test('what only asks something is left alone, and nothing else', () => {
     const asks = (path: string) => ASKS.some((one) => new RegExp(one).test(`/api/v1/orgs/a/studio${path}`))
     expect(['/projects/b/promotions/look', '/content-rules/try'].map(asks)).toEqual([true, true])
@@ -39,8 +46,8 @@ describe('every press once more', () => {
     const log = `${process.env.TMPDIR ?? '/tmp'}/press-again-${process.pid}-${Date.now()}.jsonl`
     const { browser, scripts, says } = made()
     await withPressAgain(browser, 'lost', log, 'studio').newContext()
-    await withPressAgain(made().browser, 'refused', log, 'all').newContext()
-    expect(scripts).toEqual([{ how: 'lost', mark: '[press-again] ', asks: ASKS, where: 'studio' }])
+    await withPressAgain(made().browser, 'refused', log, 'all', ['busy', 'gone']).newContext()
+    expect(scripts).toEqual([{ how: 'lost', mark: '[press-again] ', asks: ASKS, where: 'studio', refusals: [{ name: 'broken', status: 500, code: 'internal' }] }])
     expect(ASKS.filter((one) => !ASKS_ANYWHERE.includes(one))).toEqual([])
     expect(ASKS_ANYWHERE.length).toBeGreaterThan(ASKS.length)
     for (const text of ['something of the page', '[press-again] {"second":"same key"}']) for (const hear of says) hear({ text: () => text })

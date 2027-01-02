@@ -39,8 +39,8 @@ export function linesOfCount(most: number): number[] {
   return lines.every(Number.isInteger) ? lines : [0, 5, 10]
 }
 
-/** What one button of the filter asks for. Two of them have two fields. */
-const PAIRS = { tokens: ['moreTokensThan', 'fewerTokensThan'], score: ['scoreFrom', 'scoreTo'] } as const satisfies Record<string, readonly Field[]>
+/** What one button of the filter asks for. Some of them have several fields. */
+const PAIRS = { tokens: ['moreTokensThan', 'fewerTokensThan'], score: ['scoreFrom', 'scoreTo'], document: ['document', 'documentVersion', 'documentBy'] } as const satisfies Record<string, readonly Field[]>
 type OfPair = (typeof PAIRS)[keyof typeof PAIRS][number]
 export type Part = Exclude<Field, 'last' | 'from' | 'to' | 'search' | 'not' | OfPair> | keyof typeof PAIRS
 const isPair = (part: string): part is keyof typeof PAIRS => Object.hasOwn(PAIRS, part)
@@ -73,6 +73,13 @@ function askedWords(texts: Texts, part: Part, filter: Filter, choices: Choices |
     const [from, to] = [filter.scoreFrom, filter.scoreTo].map((score) => (score === undefined ? null : numberIn(language, Number(score), 3)))
     return from === null ? t('runs.find.score.to', { to: to! }) : to === null ? t('runs.find.score.from', { from: from! }) : from === to ? from! : t('runs.find.score.between', { from: from!, to: to! })
   }
+  if (part === 'document') {
+    const names = valuesOf(filter, part).map(documentWords)
+    const versions = valuesOf(filter, 'documentVersion').map(visible)
+    const ones = isNot(filter, part) ? t('runs.find.allBut', { list: listWords(texts, names, 'and') }) : listWords(texts, names, 'or')
+    const inVersions = versions.length === 0 ? ones : t('runs.find.document.inVersion', { documents: ones, versions: listWords(texts, versions, 'or') })
+    return filter.documentBy === undefined ? inVersions : t('runs.find.document.touched', { documents: inVersions })
+  }
   if (part === 'moreThinkingThan') return over(numberIn(language, Number(filter[part])))
   if (part === 'firstWordOverMs') return over(lengthIn(language, Number(filter[part])))
   if (part === 'has') {
@@ -96,7 +103,7 @@ export function partWords(texts: Texts, part: Part, filter: Filter, choices: Cho
 }
 
 /** One value of a field in words. */
-export function valueWords(texts: Texts, field: Exclude<Part, keyof typeof PAIRS>, value: string, { package: name }: Filter, choices: Choices | undefined): string {
+export function valueWords(texts: Texts, field: Exclude<Part, 'tokens' | 'score'>, value: string, { package: name }: Filter, choices: Choices | undefined): string {
   const { t, language } = texts
   /** Of something with its package in front of it. */
   const titleIn = (list: 'workflows' | 'agents' | 'tools'): string => {
@@ -133,6 +140,7 @@ export function valueWords(texts: Texts, field: Exclude<Part, keyof typeof PAIRS
     case 'moreThinkingThan': case 'firstWordOverMs': return value
     case 'conversation': case 'case': return shortId(value)
     case 'tag': return visible(value)
+    case 'document': return documentWords(value)
   }
 }
 
@@ -143,6 +151,9 @@ function partsOfChoice(value: string): { name: string; key: string } {
   const [name = '', key = ''] = value.slice(value.indexOf('/') + 1).split(':')
   return { name, key }
 }
+
+/** `refund-rules/prices` of the number that a base gives a document, and any other number as it is. */
+export const documentWords = (number: string): string => visible(number.replace(/^knowledge\//, ''))
 
 /** Of a long id its beginning, by which people tell two apart. */
 export const shortId = (id: string): string => visible(id.length > 20 ? `${id.slice(0, 13)}…` : id)
@@ -173,7 +184,7 @@ export function errorWords({ t }: Texts, code: string): string {
 }
 
 /** With their names, because their words alone do not say what they are about. */
-const NAMED: ReadonlySet<Part> = new Set(['tokens', 'score', 'moreThinkingThan', 'firstWordOverMs', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case'])
+const NAMED: ReadonlySet<Part> = new Set(['tokens', 'score', 'moreThinkingThan', 'firstWordOverMs', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case', 'document'])
 const PARTS = [...new Set(FIELDS.flatMap((field): Part[] => {
   if (field === 'last' || field === 'from' || field === 'to' || field === 'search' || field === 'not') return []
   return [(Object.keys(PAIRS) as Array<keyof typeof PAIRS>).find((pair) => (PAIRS[pair] as readonly Field[]).includes(field)) ?? (field as Part)]

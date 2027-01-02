@@ -37,6 +37,20 @@ export interface PiLargeResultGateResponse {
   excerpt: LargeResultExcerpt | null;
 }
 
+/** Subprocess → main: the chat is about to be shortened in the middle of a run. What holds for the work, and is told only once? */
+export interface PiAfterSummaryRequest {
+  type: 'after_summary_request';
+  requestId: string;
+  maxChars: number;
+}
+
+/** Main → subprocess: the words that go into the chat behind the summary, or `null` for none. */
+export interface PiAfterSummaryResponse {
+  type: 'after_summary_response';
+  requestId: string;
+  text: string | null;
+}
+
 /**
  * Main → subprocess, on an allowed `pre_tool_use_response` for a search / list
  * tool (grep, find, ls): drop result lines that point at paths excluded by the

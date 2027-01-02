@@ -24,6 +24,8 @@ export interface FakeAnthropicOptions {
   toolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
   /** A tool call to make once a tool result came back (the result is still recorded), e.g. after a search loaded the tool. */
   nextToolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
+  /** What the model says where it calls no tool, once it has thought about it; without an answer it does as without this. */
+  say?: (body: any) => Promise<string | undefined> | string | undefined
 }
 
 export async function startFakeAnthropicServer(command: string, options: FakeAnthropicOptions = {}): Promise<FakeAnthropicServer> {
@@ -34,7 +36,7 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
   const server: Server = createServer((req, res) => {
     let raw = ''
     req.on('data', chunk => { raw += chunk })
-    req.on('end', () => {
+    req.on('end', async () => {
       const body = raw ? JSON.parse(raw) : {}
       const path = (req.url ?? '').split('?')[0] ?? ''
       if (path.endsWith('/count_tokens')) {
@@ -55,6 +57,7 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
       const offersBash = Array.isArray(body.tools) && body.tools.some((t: any) => t?.name === 'Bash')
       let block: any
       const picked = toolResult ? options.nextToolUse?.(body) : options.toolUse?.(body)
+      const said = picked ? undefined : await options.say?.(body)
       if (toolResult) {
         const text = typeof toolResult.content === 'string'
           ? toolResult.content
@@ -62,9 +65,11 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
         results.push(text)
         block = picked
           ? { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: picked.name, input: picked.input }
-          : { type: 'text', text: `Tool result: ${text}` }
+          : { type: 'text', text: said ?? `Tool result: ${text}` }
       } else if (picked) {
         block = { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: picked.name, input: picked.input }
+      } else if (said !== undefined) {
+        block = { type: 'text', text: said }
       } else if (offersBash) {
         block = { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: 'Bash', input: { command, description: 'Sandbox probe' } }
       } else {

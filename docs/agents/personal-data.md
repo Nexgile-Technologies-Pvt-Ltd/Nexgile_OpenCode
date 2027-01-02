@@ -119,7 +119,8 @@ All days of a case move by the same number of weeks, 3 to 104, back in time. The
 
 - **The model counts right.** Seven days stay seven days, a Sunday stays a Sunday, and what came first still comes first. The same day has the same number in all its spellings: `[date 1.2 kfzqt 2025-04-20]`.
 - **What the model works out comes back true.** It writes "14 days later" as `[date 0 kfzqt 11 May 2025]`, and the Runtime puts the true day in its place, in the form that the model used. Where a model forgets the sign and writes
-  the day alone, it is understood too, as long as it lies near the days that the model has read. A tool that takes a date gets `2026-05-24`.
+  the day alone, it is understood too, as long as it lies near the days that the model has read. A day of history that it knows itself stays what it is, also
+  when it has to write its answer again. A tool that takes a date gets `2026-05-24`.
 - **People and systems read the true days**: in an approval, in a letter, in the call of a tool. The record keeps the sign, with the day that the model has read.
 - **An answer is shown when it is whole**, and not word by word: only then every day in it is known.
 

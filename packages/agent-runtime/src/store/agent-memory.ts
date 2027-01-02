@@ -344,7 +344,7 @@ async function noteGone(tx: AreaTx, memories: readonly string[], why: 'over' | '
 }
 
 /** With these the Runtime itself ended a read, so an agent has heard nothing of the system. */
-const ENDED_BY_US = ['approval_refused', 'key_reused', 'needs_proof', 'no_login', 'no_person', 'no_person_access', 'not_approved', 'not_named', 'over_limit', 'sign_in_needed', 'stopped', 'unavailable']
+const ENDED_BY_US = ['approval_refused', 'key_reused', 'needs_proof', 'no_login', 'no_person', 'no_person_access', 'not_approved', 'not_at_this_hour', 'not_named', 'over_limit', 'sign_in_needed', 'stopped', 'unavailable']
 
 /**
  * Whether what a run knows can come from the own access of a person: with one of `reads`, which use such an access. Of its own reads those in

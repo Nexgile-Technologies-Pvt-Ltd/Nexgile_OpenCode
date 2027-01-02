@@ -25,7 +25,7 @@ import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/s
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
-import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, OWN_TOOLS_WINDOW_SHARE, shouldDeferMcpTools, SMALL_WINDOW_TOOLS, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools, shouldDeferOwnTools, SMALL_WINDOW_TOOLS, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { getModelContextWindow } from '../../config/models.ts'
 import { connectionModelContextWindow } from '../../config/provider-options.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
@@ -550,7 +550,7 @@ export function piMcpToolDefs(
   const deferOthers = defers(all.filter(def => isDeferrable(def.name) && !isKept(def.name)));
   const sessionNames = new Set(sessionDefs.map(def => def.name));
   const isOwn = (name: string) => sessionNames.has(name) && !isCanonicalBrowserToolName(name) && !SMALL_WINDOW_TOOLS.has(name.replace(/^mcp__session__/, ''));
-  const deferOwn = shouldDeferMcpTools('auto', estimateToolDefinitionTokens(all.filter(def => isOwn(def.name))), contextWindow, OWN_TOOLS_WINDOW_SHARE);
+  const deferOwn = shouldDeferOwnTools(all.filter(def => isOwn(def.name)), contextWindow);
   const isDeferred = (name: string) => isOwn(name) ? deferOwn : isDeferrable(name) && (isKept(name) ? deferKept : deferOthers);
   return all.map(def => (isDeferred(def.name) ? { ...def, deferred: true } : def));
 }

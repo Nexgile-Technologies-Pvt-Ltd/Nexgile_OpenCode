@@ -79,9 +79,9 @@ interface SidebarPaneProps {
 
 /** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
 const NAV_ROW_CLASS =
-  "group flex h-[2.125rem] w-full items-center gap-2 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
+  "sidebar-entry group flex h-[2.125rem] w-full items-center gap-2 rounded-lg px-3 text-[0.875rem] text-secondary select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
-  "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
+  "data-[state=open]:bg-fill-hover data-[active=true]:bg-accent-tint data-[active=true]:font-semibold data-[active=true]:text-accent [&_svg]:size-4 [&_svg]:shrink-0"
 
 /**
  * The keys of an entry, shown under the pointer and with the focus. The name comes first: where the two do not fit beside each

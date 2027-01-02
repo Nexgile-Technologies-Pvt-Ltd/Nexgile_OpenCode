@@ -9,6 +9,7 @@ import type { Approval } from '../words.ts'
 import { Changes } from './Changes.tsx'
 import type { FilesBehindProps } from './FilesBehind.tsx'
 import { NowOfAll, type useNowOf } from './Now.tsx'
+import { PageOfPaper } from './PageOfPaper.tsx'
 import { Section } from './parts.tsx'
 import { AllSeen, WhyAsked } from './Reasons.tsx'
 
@@ -28,6 +29,7 @@ export function MoreToKnow({ place, view, there, times }: MoreToKnowProps) {
       <WhyAsked view={view} />
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
+          <PageOfPaper view={view} />
           <OpenPage<FilesBehindProps> page={FILES_BEHIND} area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}

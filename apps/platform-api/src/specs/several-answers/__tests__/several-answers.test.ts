@@ -152,6 +152,7 @@ describe('the links of what they say', () => {
     const own = [{ key: 'S3', name: 'Cost of storage', marker: '[doc:3]', isWord: true as const }, ...sources]
     expect(linked('Keep the files in S3 (S3 is cheap) [S3].', own)).toBe('Keep the files in S3 (S3 is cheap) [doc:3].')
     expect(linked('In S3, says S1.', own)).toBe('In S3, says [doc:1].')
+    expect(linked('S1은 그렇다. 根据S1处理。', own)).toBe('[doc:1]은 그렇다. 根据[doc:1]处理。')
     expect(named('Files in S3', own)).toBe('Files in S3')
   })
 

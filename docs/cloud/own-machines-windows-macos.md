@@ -4,8 +4,9 @@
 (MCH-11, [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)). It is a part of [machines of your own](own-machines.md), behind the same switch `cloud.own_machines`, and
 everything there holds here too, except what this page says. It is off by default.
 
-> **State.** The tests for computers with Windows and macOS (`.github/workflows/machine-systems.yml`) are written and wait for such computers; until they ran, only the parts that Linux can run were tried, with a made-up
-> Nexgile, made-up projects and a made-up Xcode. Nobody has used it on a computer of a company yet. The steps for that stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+> **State, 2 January 2027.** GitHub's rented Windows Server and macOS 26 run the tests for computers with these systems (`.github/workflows/machine-systems.yml`): pairing, a thread that builds, tests and opens its pull request, a program
+> that is killed at random moments, and removing it. The iPhone in the panel was tried with a made-up Xcode. Nobody has used it on a computer of a company yet, with Windows 11, in a domain or behind a VPN. The steps for that stand
+> [on #2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294#issuecomment-8303859854).
 
 1. [Read this first: there is no container](#read-this-first-there-is-no-container)
 2. [What the machine needs](#what-the-machine-needs)
@@ -173,7 +174,7 @@ The app shows each of these in grey, with the reason.
 | The editor in the browser, and SSH into the workspace | Each person would need a sandbox of their own. Use the files, the changes and the terminal of the workspace. |
 | A copy of the workspace for each thread | Threads of Cowork work in the one workspace. The platform gives them a working tree of Git each, as where copies are switched off. |
 | Commits and pull requests in a person's own name, a person's own secrets, and sign-ins at cloud accounts | Nothing would keep the keys of one person from the programs of another. Commits stand in the name of the app. |
-| A name of a person from `logname` on a Mac | It answers with `nx` and nine letters, one name for each workspace. By it the program of the machine finds everything that a workspace started, and ends it when the workspace stops. `whoami` and `id` answer as usual. |
+| Programs that go on after their workspace stopped, on a Mac | What stands in the folder of the workspace, or was started with its environment, ends at once. A program of macOS itself that an agent started in another folder (`cd / && nohup sleep 3000 &`) ends when the last workspace of the Mac stops, and nobody has to do anything for it. Then everything of the account `nexgile` ends, unless somebody is signed in as it. |
 | Limits of processors, memory and disk for one workspace | See [above](#read-this-first-there-is-no-container). |
 | Snapshots of a workspace that runs, on Windows | A file that a program holds open cannot be copied. A snapshot is made when the workspace stops. |
 

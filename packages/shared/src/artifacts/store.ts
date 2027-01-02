@@ -57,6 +57,7 @@ import {
   type ArtifactFieldProblem,
 } from './validation.ts';
 import { ARTIFACT_BUILT_DIRECTORY, builtPageFileName, pageContentOf } from './page-types.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
 import { createLogger } from '../utils/debug.ts';
 
 const log = createLogger('artifacts');
@@ -349,9 +350,11 @@ export async function readArtifactConfig(workspaceRootPath: string, id: string):
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new ArtifactStoreError('not_found', `There is no artifact "${id}".`);
     }
+    if (error instanceof SyntaxError) noteBrokenFile(paths.config);
     throw new ArtifactStoreError('unreadable', `The record of artifact "${id}" cannot be read.`);
   }
   if (!isConfig(value, id)) {
+    noteBrokenFile(paths.config);
     throw new ArtifactStoreError('unreadable', `The record of artifact "${id}" is not a valid record.`);
   }
   return value;
@@ -379,12 +382,15 @@ export async function listArtifactConfigs(workspaceRootPath: string): Promise<Ar
 }
 
 async function readVersionMeta(workspaceRootPath: string, id: string, n: number): Promise<ArtifactVersion | null> {
+  const { meta } = artifactPaths(workspaceRootPath, id).version(n);
   try {
-    const value = (await readJson(artifactPaths(workspaceRootPath, id).version(n).meta)) as ArtifactVersion;
-    return value && value.n === n ? value : null;
-  } catch {
-    return null;
+    const value = (await readJson(meta)) as ArtifactVersion | null;
+    if (value?.n === n) return value;
+    noteBrokenFile(meta);
+  } catch (error) {
+    if (error instanceof SyntaxError) noteBrokenFile(meta);
   }
+  return null;
 }
 
 /** The versions of artifact `id` that are still kept, oldest first. Pruned versions are not listed. */

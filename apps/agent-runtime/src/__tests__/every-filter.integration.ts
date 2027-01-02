@@ -14,12 +14,12 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
   'runs.workbench_acts': 'one step of one run: `run-workbenches.integration.ts`',
   'person_requests.finds': 'its rows are encrypted one by one: `person-requests.integration.ts`',
   'knowledge_bases.compare': 'two versions, and no filter',
-  'knowledge_bases.whole_file': 'the documents from one name to another, in an archive: `saved-base.integration.ts`',
   'knowledge_records.names': 'needs a source with records: `knowledge-records.integration.ts`',
   'knowledge_facts.whole_things': 'a place in the picture: `knowledge-facts.integration.ts`',
   'conversations.events': 'a stream or a list of the same',
   'stops.cases': 'one of two lists, or ticked ones of it: `stop-for-days.integration.ts`',
   'events.follow': 'a stream: `follow.integration.ts`',
+  'start_lists.lines': 'most of its states are those of the runs of one list: `start-lists.integration.ts`',
   'visitors.messages': 'the site on which the window stands',
   'visitors.follow': 'the same',
 }

@@ -51,7 +51,7 @@ const COUNT: Tool = {
       unit: textOrNull('What is counted, as one or two words in the language of the question: "customers", "Kunden", "%", "days", or the code of a currency such as "EUR". Without a number.'),
       period: textOrNull('The time that the number is about, in the language of the question, for example "November 2026". null: it is about now, or a label says it.'),
       checked_how: textOrNull('How check_sql counts, in a few words without numbers.'),
-      whole_question: textOrNull('Only when the question goes on from an earlier one: what is asked now, as a whole question in the same language.'),
+      whole_question: textOrNull('Only when the question goes on from an earlier one: what is asked now, as a whole question in the same language, and without what had its answer already.'),
       notes: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes that you went by, as they stand in square brackets.' },
     },
     required: ['source', 'leaves_out', 'sql', 'check_sql', 'row'],
@@ -74,7 +74,7 @@ const COUNT_WITH_MAP: Tool = {
       unit: textOrNull('What is counted, as one or two words in the language of the question, when the map says no unit. Without a number.'),
       period: textOrNull('The time that the number is about, in the language of the question, for example "November 2026". null: it is about now, or each row says it.'),
       checked_how: textOrNull('How check_query counts, in a few words without numbers.'),
-      whole_question: textOrNull('Only when the question goes on from an earlier one: what is asked now, as a whole question in the same language.'),
+      whole_question: textOrNull('Only when the question goes on from an earlier one: what is asked now, as a whole question in the same language, and without what had its answer already.'),
       notes: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes that you went by, as they stand in square brackets.' },
     },
     required: ['query', 'row'],
@@ -163,7 +163,7 @@ const about = (hasMap: boolean): string => [
   `HOW YOU WORK
 1. Read the notes first. People of the organisation wrote them: they say which table is the right one and what a word means. Go by every one that is about your tables or your words, and name those that you used. A note about one table can hold for others: when it says that the rows of some customers count nowhere, they are left out of everything that belongs to them, and you join that table for it, also when the question does not name it.
 2. Write the statement with the columns that stand in your instructions. Most questions need nothing else: call count at once. Use the other tools only when you really lack something, and several of them in one step.
-3. Look out for what makes numbers wrong: rows of tests, deleted or cancelled ones; a join that brings a row back several times (count the key once) or that loses rows without a word (a table of rates often has no line for the own currency: use a left join); NULL in a comparison, a NOT IN and an average; a value that stands for nothing in a field that had to be filled in, such as 'n/a', '-', 9999-12-31, 1900-01-01 or 0 stars; amounts in several currencies or in cents; a day that is not over yet.
+3. Look out for what makes numbers wrong: rows of tests, deleted or cancelled ones; a join that brings a row back several times (count the key once) or that loses rows without a word (a table of rates often has no line for the own currency: use a left join); NULL in a comparison, a NOT IN and an average; a value that stands for nothing in a field that had to be filled in, such as 'n/a', '-', 9999-12-31, 1900-01-01 or 0 stars; a line such as 'Total' or 'All regions' among the lines that it adds up; one value that people wrote in several ways, such as 'Berlin', 'BERLIN' and 'berlin '; amounts in several currencies or in cents; a day that is not over yet.
 4. Each condition comes from the question or from a note. Write a country, a state or a kind as the source writes it: when you have not seen how, look at its different values first. When the person names a time, the statement has its days. When the time moves ("last week", "the last 30 days"), count it from the date of today in the statement, in whole days, weeks or months that are over. "This week", "this month" and "this year" are the ones of today, as far as they have come: when they have only just begun there may be little or nothing yet, and you still count them, and never the ones before. A week begins on Monday. Days are those of the person's time zone unless a note says otherwise; give both statements the same ones.
 5. For "by month", "by country" or "which ... the most", give one row for each with a label column, and none for the total: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100. Never round: the app does it.
 6. check_sql counts the same in a way that could go wrong differently. The same statement in other words proves nothing, and neither do two with the same join. When the two differ there is no number, and you are told: find the mistake in one of them and call count again.

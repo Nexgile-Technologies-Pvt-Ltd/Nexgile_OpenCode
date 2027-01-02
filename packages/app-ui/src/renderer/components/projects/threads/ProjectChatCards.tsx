@@ -130,8 +130,8 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
           return (
             <li key={thread.key} className="flex items-start gap-2 px-2.5 py-2" data-suggestion-key={thread.key} data-started={started ? 'true' : undefined}>
               <div className="min-w-0 flex-1">
-                <div className="font-medium">{thread.title}</div>
-                <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
+                <div dir="auto" className="font-medium">{thread.title}</div>
+                <div dir="auto" className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                 <BudgetLine thread={thread} />
                 {!started && !status.dismissed && (
                   <PlannedWorksOn thread={thread} value={worksOn[thread.key] ?? thread.worksOn} onChange={next => setWorksOn(all => ({ ...all, [thread.key]: next }))} disabled={busy} />
@@ -217,7 +217,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   return (
     <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card" entryId={card.id}>
       {stack && <StackHeading title={name} />}
-      {card.summary && <div className="whitespace-pre-wrap break-words"><TextWithCode text={card.summary} /></div>}
+      {card.summary && <div dir="auto" className="whitespace-pre-wrap break-words"><TextWithCode text={card.summary} /></div>}
       <StackSource card={card} />
       {planEdited(decisions) && !draft && <div className="text-label-sm text-tertiary" data-testid="plan-edited">{t('threads.cards.plan.edited')}</div>}
       <ol className="space-y-2" aria-label={name}>
@@ -263,7 +263,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="break-words font-medium">{thread.title}</div>
+                  <div dir="auto" className="break-words font-medium">{thread.title}</div>
                   {thread.files && (
                     <div className="flex flex-wrap gap-x-1.5 text-label-sm text-tertiary" data-testid="stack-part-files" title={thread.files.join('\n')}>
                       <span>{t('threads.stack.files', { count: filesNamed(thread.files) })}</span>
@@ -271,7 +271,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                       <StackSizeText size={thread.size} />
                     </div>
                   )}
-                  <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
+                  <div dir="auto" className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                   <BudgetLine thread={thread} />
                   {!stack && <PlannedWorksOn thread={thread} value={thread.worksOn} />}
                   {waits.length > 0 && (
@@ -330,8 +330,8 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
   const thread = card.threadId ? threads.get(card.threadId) : undefined
   return (
     <CardFrame kind="decision-card" icon={<HelpCircle className="size-3.5" aria-hidden="true" />} title={t('threads.cards.decision.title')} testId="decision-card">
-      <div className="font-medium">{card.question}</div>
-      {card.context && <div className="whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={card.context} /></div>}
+      <div dir="auto" className="font-medium">{card.question}</div>
+      {card.context && <div dir="auto" className="whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={card.context} /></div>}
       {card.threadId && <div className="text-label-sm text-tertiary">{t('threads.cards.decision.forThread', { title: thread?.title ?? card.threadId })}</div>}
       <div className="grid gap-1.5" role="group" aria-label={card.question}>
         {card.options.map((option, index) => {
@@ -352,11 +352,11 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
               data-option-index={index}
             >
               <span className="flex items-center gap-2 font-medium">
-                {option.label}
+                <span dir="auto">{option.label}</span>
                 {index === card.recommended && <Info_Badge color="default">{t('threads.cards.decision.recommended')}</Info_Badge>}
                 {isChosen && <Check className="size-3.5 text-accent" aria-hidden="true" />}
               </span>
-              {option.consequence && <span className="text-label-sm text-secondary">{option.consequence}</span>}
+              {option.consequence && <span dir="auto" className="text-label-sm text-secondary">{option.consequence}</span>}
             </button>
           )
         })}

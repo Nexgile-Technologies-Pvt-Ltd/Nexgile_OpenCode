@@ -379,6 +379,14 @@ describe('actions and reads', () => {
     expect(messages).toEqual(['A text or a list of texts is needed here, and this is an object.', 'An item of this list is an object, and it has to be a text.'])
   })
 
+  test('where it goes is one value, and for whom it goes there can be several', () => {
+    const { approval, input } = book
+    const fields = { iban: { type: 'string' }, payee: { type: 'object', properties: { iban: { type: 'string' }, orders: { type: 'array', items: { type: 'string' } } } }, guests: { type: 'array', items: { type: 'string' } }, days: { type: 'integer' } }
+    const place = (to: string[], whose: string[]) => placesOfAction(ActionSchema.parse({ ...book, input: { ...input, properties: { ...input.properties, ...fields } }, approval: { ...approval, as_before: { to, for: whose, within: '30d' } } }), known)
+    expect(errors(place(['${input.iban}', '${input.payee.iban}', '${input.days}'], ['${input.invoiceId}', '${input.payee.orders}']))).toEqual([])
+    expect(errors(place(['${input.guests}', '${input.payee}', '${input.nobody}'], ['${input.someone}', '${output.id}']))).toEqual(['wrong_type at approval.as_before.to.0', 'wrong_type at approval.as_before.to.1', 'unknown_field at approval.as_before.to.2', 'unknown_field at approval.as_before.for.0', expect.stringContaining('at approval.as_before.for.1')])
+  })
+
   test('the check compares with what its read gives', () => {
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', expect: '${output.state} == "booked"' } }), known))).toEqual(['unknown_field at check.expect'])
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', with: { invoice: 'a' }, expect: 'true' } }), known))).toEqual(['missing at check.with', 'unknown_field at check.with.invoice'])

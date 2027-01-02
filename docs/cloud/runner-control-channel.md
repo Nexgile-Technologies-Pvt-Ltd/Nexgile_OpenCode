@@ -47,9 +47,8 @@ sequenceDiagram
   session token of the instance may refresh (a runner that lost a refresh answer refreshes again with the old token
   within its 60 s); a second refresh never extends the old token.
 - **Binding.** Every token belongs to one runner instance, and through it to one workspace and organisation. The
-  request never names them: a query string, header or body field that does is ignored or refused by the strict
-  schemas. PLT-07's stop, delete and crash handling revoke every token of the instance (`stopInstance`), so a token
-  of instance I1 answers 401 `instance_stopped` once the workspace runs as I2.
+  request never names them: a query string, header or body field that does is ignored or refused. PLT-07's stop,
+  delete and crash handling revoke every token of the instance (`stopInstance`), so a token of instance I1 answers 401 `instance_stopped` once the workspace runs as I2.
 - **Storage.** Only SHA-256 hashes are stored (`runner_credentials.token_hash`). A token arrives before its
   organisation is known, so its hash is looked up with the system task `runner.auth`
   ([database.md](database.md#cross-organisation-access)); everything else runs in `Db.withOrg` of the organisation
@@ -75,6 +74,10 @@ with `WWW-Authenticate: Bearer error="invalid_token"` and `Cache-Control: no-sto
 | `token_revoked` | A session token replaced by a refresh more than 60 s ago |
 | `token_expired` | A bootstrap token older than 10 minutes, a session token older than 24 hours |
 
+A runner that hears nothing but `token_invalid`, `token_expired`, `token_revoked` or `instance_stopped` from its heartbeats
+for 10 minutes ends by itself with exit code 75, as at every stop, and the platform starts another one on the same disk if
+the workspace should run. Any other answer, or none, starts the count again.
+
 Each refusal logs `runner_auth_refused` (route, reason, instance and workspace id when known; never the token) and
 counts `runner_credentials_refused_total{reason}`. On `register` it also writes the audit row
 `runner.register_refused` (organisation and instance when the token was found, otherwise organisation null and an
@@ -84,9 +87,12 @@ anonymous actor) and counts `runner_register_total{outcome=<reason>}`. RUN-01's 
 ## Routes
 
 All runner routes are `auth: 'runner'`, `scope: 'none'`, on the internal listener only, with `POST` bodies strict and
-at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Limits are counted per runner instance. Answers that carry a token, a key or
-a secret are `Cache-Control: no-store`, and none of them is cached by platform-api (beyond PLT-05's in-memory cache of
-installation tokens).
+at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Only the heartbeat and [events](#events) take a field that this release does not know, and leave
+it out: while one release follows another, and after one was taken back, a runner speaks with a platform that is older
+than itself, and a runner whose heartbeats are refused counts as lost. Where the release before refuses a field, the
+runner sends the same beat again without it. Limits are counted per runner instance. Answers that carry a token, a key
+or a secret are `Cache-Control: no-store`, and none of them is cached by platform-api (beyond PLT-05's in-memory cache
+of installation tokens).
 
 | Route | Credential | Limit | Audit |
 |---|---|---|---|
@@ -96,6 +102,7 @@ installation tokens).
 | `POST /internal/v1/runner/heartbeat` | session | 6 per minute | none (state, not a setting) |
 | `POST /internal/v1/runner/git-credentials` | session | 60 per hour | `git.token.issued` (purpose `runner`, the instance), by PLT-05's token service |
 | `GET /internal/v1/runner/people` | session | 120 per minute | none (reads only): who may do what in the workspace now, asked right before a merge ([roles.md](roles.md#what-the-agent-may-do-for-somebody)) |
+| `POST /internal/v1/runner/people` | session | 120 per minute | none (reads only): the same where the organisation has no roles of its own. The runner names up to 100 people for whom it did something (`doneFor`) and hears who of them left (`left`). A heartbeat asks it too, after an answer that had `left` |
 | `POST /internal/v1/runner/tunnels` | session | 60 per minute | none (reads only): whether those who came with SSH may still be there, asked every 30 seconds while only what they left running is ([ssh.md](ssh.md#who-gets-in)) |
 | `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
 | `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
@@ -360,8 +367,12 @@ and such a field is `invalid_data`). Each event is judged on its own:
 |---|---|
 | `unknown_type` | `type` is not in `RUNNER_EVENT_TYPES` (a runner newer than the platform) |
 | `too_large` | `data` is over 8 KiB as JSON (`RUNNER_EVENT_DATA_MAX_BYTES`) |
-| `invalid_data` | the envelope or `data` does not match its schema (every `data` schema is strict: an unknown field, such as message or tool content, is refused), or a sink failed |
+| `invalid_data` | the envelope or `data` does not match its schema, the event names an organisation or a workspace, or a sink failed |
 
+- A field that this release does not know, in the envelope or in `data`, is left out before anything stores or reads the event
+  (`knownOfRunnerEvent`, log `runner_event_later_fields` with the names of the fields alone). A runner never sends a rejected
+  event again, and one that is newer than the platform would lose each change of its threads otherwise. The schemas stay
+  strict, so a field that nobody declared, such as message or tool content, is never kept.
 - `id` (a UUID) is the event's idempotency key in its workspace: sending it again is accepted and stores nothing new;
   the same id in another workspace is another event. Accepted events are stored in `runner_events` (`{ sessionId,
   threadId, title, data }` as `payload`, kept 30 days) and handed to the sinks of their type, each event in its own

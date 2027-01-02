@@ -59,7 +59,7 @@ export function orgPluginHandlers(deps: AppDeps): { [K in keyof Routes]: Handler
       audit: null,
       handle(ctx) {
         noStore(ctx)
-        return rulesOf(orgScope(ctx).tx)
+        return rulesOf(orgScope(ctx).tx, deps.now())
       },
     },
     'orgPlugins.setRules': {

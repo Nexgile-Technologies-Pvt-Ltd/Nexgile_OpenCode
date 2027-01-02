@@ -781,6 +781,18 @@ export class McpClientPool {
   }
 
   /**
+   * Ends the programs on this computer that run for the sources, when nobody came back to the chat for hours. `sync()` starts them again before its
+   * next message. What is far away stays connected, and so does what the editor or a skill brought: `sync()` would not bring it back. Returns their names.
+   */
+  async restPrograms(): Promise<string[]> {
+    const slugs = [...this.activeConfigs].filter(([slug, { type }]) => type === 'stdio' && this.wantedServers.has(slug) && !this.broughtServers.has(slug) && !this.ownServers.has(slug)).map(([slug]) => slug);
+    // one that still starts beside the messages is not wanted either
+    for (const [slug, { type }] of this.wantedServers) if (type === 'stdio') this.wantedServers.delete(slug);
+    await Promise.all(slugs.map(slug => this.disconnect(slug)));
+    return slugs;
+  }
+
+  /**
    * Disconnect all sources and clear all state.
    */
   async disconnectAll(): Promise<void> {

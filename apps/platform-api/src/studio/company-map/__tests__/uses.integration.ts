@@ -56,6 +56,21 @@ describe('who uses an entry', () => {
     expect(await seen('number/turnover')).toEqual(['Sales desk'])
   })
 
+  test('somebody else is responsible in the map, or others see the rows there: that is for each project to say, so none of them is behind', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    await m.decide('number/turnover', { decision: 'give', owner: `person:${m.admin.userId}`, revision: (await m.entry('number/turnover')).revision } as never, m.owner)
+    const { questions } = (await m.entry('object/invoice', m.owner)).content as { questions: object }
+    await t.change('object/invoice', { questions: { ...questions, rows: [{ who: 'role:finance', all: true }] } })
+    expect((await m.entry('number/turnover')).content.owner).toBe(`person:${m.admin.userId}`)
+    const { map, copyOf, copies } = await t.ofProject(id, m.owner)
+    expect([copyOf, copies.map(({ state }) => state)]).toEqual([map, ['same', 'same']])
+    for (const name of ['number/turnover', 'object/invoice']) expect([name, await t.uses(name, m.owner)]).toMatchObject([name, [{ id, isBehind: false, version: map }]])
+    // the formula is for everybody
+    await t.change('number/turnover', { formula: 'sum(amount) * 2' })
+    expect([await seen('number/turnover'), await seen('object/invoice')]).toEqual([['Sales desk behind'], ['Sales desk']])
+  })
+
   test('the page of the map names the projects that somebody may open, with what is newer there, and counts no others', async () => {
     const [one, two] = [await t.project(), await t.project(undefined, m.editor, 'Key customers')]
     for (const id of [one, two]) await t.take(id, ['number/turnover'])
@@ -100,6 +115,27 @@ describe('who uses an entry', () => {
     expect(await m.w.t.admin`select 1 from company_map_uses where org_id = ${m.c.orgA.id} and part = 'studio'`).toHaveLength(0)
   })
 
+  test('a branch and its project that took two later texts of the map are joined: nobody is asked about the moment of a copy, only about words', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    const { id: branch } = await t.ok(m.editor, 'POST', base(`${id}/branches`), { name: 'map' }, 201)
+    const join = async () => t.call(m.editor, 'POST', base(`${branch}/promotions`), { into: id, way: 'direct', version: await t.version(branch), target: await t.version(id), message: 'The newest text' })
+    await t.change('number/turnover', { title: 'Our turnover' })
+    await t.take(id, [])
+    await t.change('number/turnover', { also: ['sales', 'income'] })
+    await t.take(branch, [])
+    expect((await join()).status).toBe(201)
+    expect([await t.states(id), await t.file(id, 'number/turnover')]).toMatchObject([['number/turnover same', 'object/invoice same'], { title: 'Our turnover', also: ['sales', 'income'] }])
+
+    // the same place of both is for a person
+    await t.change('number/turnover', { description: 'Without tax.' })
+    await t.take(id, [])
+    await t.change('number/turnover', { description: 'With tax.' })
+    await t.take(branch, [])
+    const { status, body } = await join()
+    expect([status, body.error.details.conflicts.map(({ path }: { path: string[] }) => path)]).toEqual([409, [['description']]])
+  })
+
   test('whoever made the project hears when a copy of it is behind, and not when it is as new as the map', async () => {
     const env = tellEnv(m.w.deps)
     const told = async () => {
@@ -115,6 +151,12 @@ describe('who uses an entry', () => {
     await t.take(two, [], {}, m.owner)
     expect(await told()).toEqual([[m.owner.userId, 'Turnover', ['Sales desk']]])
     expect(await told()).toEqual([])
+    // who sees which rows is for the project to say, so there is nothing to take and nothing to hear. Another key of the table is for everybody
+    const { questions } = (await m.entry('object/invoice', m.owner)).content as { questions: object }
+    await t.change('object/invoice', { questions: { ...questions, rows: [{ who: 'role:finance', all: true }] } })
+    expect(await told()).toEqual([])
+    await t.change('object/invoice', { key: ['number', 'day'] })
+    expect(await told()).toEqual([[m.owner.userId, 'Object invoice', ['Key customers', 'Sales desk']]])
   })
 })
 
@@ -131,6 +173,22 @@ describe('what becomes of a copy', () => {
     expect((await t.effect(id, ['link/belongs-to'])).refused).toMatchObject([{ id: 'belongs-to', why: 'gone' }])
     expect((await t.effect(id, [])).entries).toEqual([])
     expect(await t.file(id, 'link/belongs-to')).toMatchObject({ id: 'belongs-to' })
+  })
+
+  test('one that somebody threw out of the project, and that came back with the same words as the copy of a later version, is as new as the map', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    await t.edit(id, 'number/turnover', ['title: Turnover', 'title: Our turnover'])
+    await t.give(id, ['number/turnover'])
+    const { revision, proposals } = await m.entry('number/turnover')
+    await m.decide('number/turnover', { decision: 'take', revision, proposal: proposals[0]!.digest }, m.owner)
+    await m.approve('number/turnover')
+    expect(await t.states(id)).toEqual(['number/turnover newer changed', 'object/invoice same'])
+    await t.save(id, [], ['ontology/numbers/turnover.yaml'])
+    expect(await t.states(id)).toEqual(['object/invoice same'])
+    await t.take(id, ['number/turnover'])
+    expect(await t.states(id)).toEqual(['number/turnover same', 'object/invoice same'])
+    expect([(await t.effect(id, [])).entries, await seen('number/turnover')]).toEqual([[], ['Sales desk']])
   })
 
   test('an entry of the project with the same id and another meaning is never written over by itself', async () => {

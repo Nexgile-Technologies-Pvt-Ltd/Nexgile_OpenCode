@@ -12,6 +12,8 @@ export interface MimePart {
   line: string
   name: string | null
   isInline: boolean
+  /** Its `Content-ID`, by which a page names it (RFC 2392). */
+  id: string | null
   bytes: Uint8Array
   parts: MimePart[]
 }
@@ -31,7 +33,7 @@ export function partsOf(bytes: Uint8Array): MimePart {
     const line = head.get('content-type') ?? 'text/plain'
     const type = line.split(';')[0]!.trim().toLowerCase()
     const place = head.get('content-disposition') ?? ''
-    const part = { type, line, name: named(place, 'filename') ?? named(line, 'name'), isInline: /^\s*inline/i.test(place) }
+    const part = { type, line, name: named(place, 'filename') ?? named(line, 'name'), isInline: /^\s*inline/i.test(place), id: head.get('content-id') ?? null }
     const border = named(line, 'boundary')
     if (type.startsWith('multipart/') && border !== null && depth < MOST_DEEP) return { ...part, bytes: new Uint8Array(), parts: between(body, border).flatMap((one) => (left > 0 ? [read(one, depth + 1)] : [])) }
     return { ...part, bytes: decoded(body, (head.get('content-transfer-encoding') ?? '').trim().toLowerCase()), parts: [] }

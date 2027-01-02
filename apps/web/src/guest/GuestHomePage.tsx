@@ -17,6 +17,7 @@ import { platform } from '../shell/platform'
 import { shownState } from '../specs/change-requests/model'
 import { ChangeStateBadge } from '../specs/change-requests/parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
+import { SwitchedOffBadge } from '../specs/components/SwitchedOff'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { CheckEvidenceDialog } from '../specs/connections/CheckEvidenceDialog'
 import { projectPath } from '../specs/paths'
@@ -95,6 +96,7 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
       {toDecide.length > 0 && <ChangeList id="guest-changes" title={t('web.guest.home.changes')} items={toDecide} org={org} />}
       {parts.waiting.length > 0 && <DocumentList id="guest-waiting" title={t('web.guest.home.waiting')} items={parts.waiting} org={org} />}
       {parts.others.length > 0 && <GuestTree id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
+      {parts.resting.length > 0 && <GuestTree id="guest-documents-resting" title={t('web.guest.home.documentsRest')} items={parts.resting} org={org} />}
       {resting.questions.length > 0 && <QuestionList id="guest-questions-resting" title={t('web.guest.home.questionsRest')} items={resting.questions} org={org} />}
       {resting.changes.length > 0 && <ChangeList id="guest-changes-resting" title={t('web.guest.home.changesRest')} items={resting.changes} org={org} />}
       {decided.length > 0 && <ChangeList id="guest-decided" title={t('web.guest.home.decided')} items={decided} org={org} />}
@@ -138,6 +140,7 @@ export function ProjectList({ items, org }: { items: readonly GuestOrgProject[];
                 <span {...nameProps(item.name, 200)} />
               </ShellLink>
               <span className="font-mono text-label-sm text-foreground/70">{item.key}</span>
+              {item.switchedOffOn && <SwitchedOffBadge switchedOff={{ on: item.switchedOffOn }} />}
             </p>
             <p className="text-label-sm text-foreground/70">{t(GUEST_ROLE_KEYS[item.role])} · {t('web.guest.list.until', { date: lastDay(item.endsOn, i18n.language || 'en') })}</p>
           </li>

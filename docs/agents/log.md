@@ -140,6 +140,10 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `object_store_is_full` | warn | At the start its disk is full. The program started, and everything can be read | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `object_store_is_another` | error | The object store is not the one of this database. Everything that needs it waits | Bring back the right one: often a disk that is not mounted ([restore.md](restore.md#the-object-store-is-another-one)) |
 | `installation_not_compared` | warn | The database and the object store could not be compared, because one of them was away | Nothing |
+| `changes_read_after_restore` | warn | After a restore: how many things that people had taken away since the copy the Runtime takes away again (`again`), how many an operator has to look at (`look`), and how many notes nobody can open (`unreadable`). Without these the line is info | [restore.md](restore.md#what-else-is-older-now) |
+| `changes_not_read`, `changes_not_noted` | warn | What people changed could not be read after a restore, or not be written down beside the database. It is tried again every ten seconds | Look at the object store |
+| `done_again_after_restore` | info | One of these things is taken away again: `type` as in the record of the area | |
+| `not_done_again` | warn | It did not work this time, and is tried again after half a minute | The line says why |
 | `database_came_back` | error | The database is an older one than before, such as after a restore. Actions wait in all areas | [restore.md](restore.md#bring-it-back) |
 | `actions_wait_after_restore` | warn | At the start an area still waits after a restore | An operator looks at it and opens it in the Console ([restore.md](restore.md)) |
 | `done_since_not_read` | warn | What was done after the backup could not be read for the page | Open the page again. Goes it on, then look at the place of the copies of the record |
@@ -202,6 +206,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
+| `case_looked_at` | info | Somebody has read [what came for a case](came-again.md) after its run had begun: `run`, `by`, and `up_to`, the number of the last thing | Nothing |
 | `run_settled` | info | Somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in a run that ended in the middle | Nothing |
 | `run_not_settled` | warn | This could not be written down for a run: `error` is its kind | Say it again |
 | `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
@@ -220,7 +225,10 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `connector_failed` | warn | A call to a system ended with a mistake in our connector | The run shows it as an action without a clear end: [runbook](../runbooks/agent-action-unknown.md). Tell us |
 | `action_answer_does_not_fit` | warn | The answer of a system is not as the tool describes it: `problem` says where. The action was done, and the agent gets no answer | Correct `output` of the tool in the package |
+| `answered_not_known` | warn | Before an answer went out to a customer, the system could not say whether a colleague has answered already (`code`) | Nothing for one: the answer goes its way, and whoever has to say yes reads that it is not known. When it goes on, look at the connection |
 | `action_answer_not_checked` | warn | The answer of a system came, and could not be looked at before the agent reads it | Look at `problem`. The action was done, the agent gets no answer, and nobody does it again |
+| `place_not_read` | warn | Where the last action of a kind went could not be read, so whoever is asked about [another place](approvals.md#another-bank-account-than-before) does not see the one of before beside it. They are asked all the same | Look at `problem`. When it goes on, the database is the cause |
+| `night_rest_not_asked_again` | warn | The rule [when nothing makes a telephone ring](night-rest.md) was changed, and the actions that wait for the morning could not be asked at once whether they may go out now | Nothing. They look at the clock again by themselves when their time has come. Whoever cannot wait uses “Send it now” on the page of the run |
 | `action_result_not_written` | warn | An action was done, and its end could not be written down. It is looked up later | Nothing. When it stays open: [runbook](../runbooks/agent-action-unknown.md) |
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |
 | `an_action_ended_otherwise` | warn | The system says something else about so many actions than the record had | Look at them on the page **Actions** |
@@ -288,6 +296,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
+| `people.not_in_time` | warn | A yes or a no that waited in case [somebody takes it back](approvals.md#i-have-pressed-the-wrong-one) could not be counted to the second | Nothing. The next round counts it |
 | `people.roles_failed` | warn | A role that somebody had for a time, and that has ended, could not be taken out of the list yet | Nothing. The next round does it |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
@@ -341,6 +350,9 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `task_line_ended` | warn | The line over which another agent follows its task ended | Nothing. It comes again ([asked-by-others.md](asked-by-others.md)) |
 | `public_agents_not_looked_at`, `visitors_not_deleted` | warn | The look at agents for everybody did not work, or old visitors are still there | Nothing |
 | `decision_without_package` | warn | The page of an answer for a program shows less, because its release was not read | Nothing |
+| `start_list_waits` | warn | The next line of a [list of starts](start-lists.md) could not begin: `area`, `list`. It is tried again in a moment | Nothing. When it comes again and again, `code` says why |
+| `start_lists_wait` | warn | The lists of an `area` could not be looked at | Nothing |
+| `start_list_unreadable` | warn | The lines of a list cannot be read, because the `encryptionKeys` of the settings have no key for them. The list waits | Put the key back into the settings ([change-secrets.md](change-secrets.md)). Without it, somebody stops the list and begins another one with the table |
 
 ## Files and documents
 
@@ -349,6 +361,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `virus_scanner_away` | warn | The program that looks for viruses does not answer: `why` | Repair it. Files wait until then ([files.md](files.md#look-for-viruses)) |
 | `file_look_failed` | error | The look at a new file ended with a mistake | Bring the file again. Tell us if it stays |
 | `file_class_not_read` | warn | The label in a file could not be read, so it counts as a file that nobody can read, which has the highest class | Nothing. Somebody can set its class by hand ([classes-of-information.md](classes-of-information.md)) |
+| `file_password_unreadable` | warn | A password with which files open could not be read: `secret` says which, `why` what is missing. Files that need it stay closed, and somebody is asked for it where the area says so | Put it right where the secret lies, on its page under **Secrets** ([locked-files.md](locked-files.md)) |
 | `given_file_lost` | error | A file that somebody opened is gone from the object store | [restore.md](restore.md#when-something-is-missing) |
 | `files_not_deleted_yet`, `files_cleaning_failed` | error | Old files are still there | Nothing |
 | `office_away` | warn | The service that opens old Office files is away: `why` | Look at it. Whoever reads such a file waits |

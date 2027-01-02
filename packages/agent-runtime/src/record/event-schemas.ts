@@ -10,12 +10,12 @@
 
 import { WAY_ONLY } from '@nexgile/agent-ontology/questions'
 import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
-import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
+import { FILE_EXTRA_RULES, FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, NOT_ASKED_BEFORE, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
-import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
+import { BESIDE_PAGES, CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
 /** Fields of an older version that hold personal data and that it did not mark. The record keeps them as they are, and shows them like the marked ones. */
@@ -48,6 +48,7 @@ const count = z.int().min(0)
 const v1 = z.literal(1)
 const v2 = z.literal(2)
 const v3 = z.literal(3)
+const v4 = z.literal(4)
 
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
@@ -190,8 +191,29 @@ const sentencesCheckedWithDeeds = sentencesChecked.extend({
   deeds: z.strictObject({ said: count, held: count }).nullable(),
   output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum(DEED_STATES).optional() })) })),
 })
+const withStates = checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })
 
 const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
+/** From version 2 on: the reasons, the sentences and the words of `checks` go with the personal data of the case. */
+const contentChecked = z.strictObject({
+  type: z.literal('content.checked'),
+  v: v2,
+  step: name.nullable(),
+  requestKey: name.nullable(),
+  place: z.enum(CONTENT_PLACES),
+  verdict: z.enum(['pass', 'ask', 'refuse']),
+  found: z.array(z.strictObject({ kind: z.enum([...CONTENT_SHAPES, 'own']), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places, ...howBad })).max(100),
+  harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
+  // a reason can name somebody, and the sentence is theirs
+  checks: z.array(z.strictObject({
+    check: name, says: z.enum(CHECK_SAYS), reason: personal(words.nullable()), isAway: z.literal(true).optional(), isForGood: z.literal(true).optional(),
+    judged: z.strictObject({ question: name.nullable(), rule: words, sets: z.array(name).max(50), severity: z.enum(SEVERITIES), path: z.string().max(2_000), sentence: personal(words), words: personal(words.nullable()), asks: name.optional() }).optional(),
+  })).max(100).optional(),
+  judging: z.strictObject({ asked: count, calls: count, costUsd: decimal, tookMs: milliseconds, without: name.nullable() }).optional(),
+  marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional(), ...howBad })).max(1_000),
+  gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
+  raisesApproval: z.boolean(),
+})
 const databaseAsked = z.strictObject({
   type: z.literal('database.asked'),
   v: v1,
@@ -400,6 +422,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.page_read': { 1: z.strictObject({ type: z.literal('file.page_read'), v: v1, file: name, page: count, reader: name, model: name.nullable(), pieces: count, unsure: count, why: name.nullable(), costUsd: decimal }) },
   'file.reading_asked': { 1: z.strictObject({ type: z.literal('file.reading_asked'), v: v1, file: name, level: name.nullable(), page: count.nullable(), pages: count }) },
   'file.piece_corrected': { 1: z.strictObject({ type: z.literal('file.piece_corrected'), v: v1, file: name, page: count, piece: count, kind: name, was: personal(jsonObject), now: personal(jsonObject.nullable()) }) },
+  'file.unlocked': { 1: z.strictObject({ type: z.literal('file.unlocked'), v: v1, file: name, name: personal(words), how: z.enum(['own', 'typed', 'read']), named: name.nullable(), step: name.nullable(), isPartly: z.boolean() }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'lists.sent': {
     1: z.strictObject({
@@ -599,7 +622,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     3: sentencesCheckedWithDeeds.extend({
       v: v3,
       action: z.strictObject({ id: name, requestKey: name }),
-      output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })),
+      output: personal(withStates),
+    }),
+    // it was held against what was asked
+    4: sentencesChecked.extend({
+      v: v4,
+      asks: z.strictObject({ asked: count, answered: count }).nullable(),
+      deeds: z.strictObject({ said: count, held: count }).nullable().optional(),
+      action: z.strictObject({ id: name, requestKey: name }).optional(),
+      output: personal(withStates.extend({ asked: z.array(z.strictObject({ quote: words, says: words, is: z.enum(['answered', 'put_off', 'left_out']), by: z.array(count) })) })),
     }),
   },
   'fit.checked': {
@@ -821,6 +852,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       words: personal(words),
     }),
   },
+  'action.put_off': {
+    1: z.strictObject({ type: z.literal('action.put_off'), v: v1, requestKey: name, until: time, because: z.enum(['early', 'late', 'day', 'holiday']), clock: name, clocks: z.array(name) }),
+  },
+  'action.let_out': {
+    1: z.strictObject({ type: z.literal('action.let_out'), v: v1, requestKey: name, person: name, reason: personal(words) }),
+  },
   'approval.asked': {
     1: z.strictObject({
       type: z.literal('approval.asked'),
@@ -909,6 +946,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       saw: personal(z.string()),
       channel: name.nullable(),
       goesAt: time.nullable(),
+    }),
+  },
+  'approval.taken_back': {
+    1: z.strictObject({
+      type: z.literal('approval.taken_back'),
+      v: v1,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      said: z.enum(['yes', 'no']),
+      channel: name.nullable(),
     }),
   },
   'approval.decided': {
@@ -1092,25 +1140,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
       raisesApproval: z.boolean(),
     }),
-    2: z.strictObject({
-      type: z.literal('content.checked'),
-      v: v2,
-      step: name.nullable(),
-      requestKey: name.nullable(),
-      place: z.enum(CONTENT_PLACES),
-      verdict: z.enum(['pass', 'ask', 'refuse']),
-      found: z.array(z.strictObject({ kind: z.enum([...CONTENT_SHAPES, 'own']), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places, ...howBad })).max(100),
-      harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
-      // a reason can name somebody, and the sentence is theirs
-      checks: z.array(z.strictObject({
-        check: name, says: z.enum(CHECK_SAYS), reason: personal(words.nullable()), isAway: z.literal(true).optional(), isForGood: z.literal(true).optional(),
-        judged: z.strictObject({ question: name.nullable(), rule: words, sets: z.array(name).max(50), severity: z.enum(SEVERITIES), path: z.string().max(2_000), sentence: personal(words), words: personal(words.nullable()), asks: name.optional() }).optional(),
-      })).max(100).optional(),
-      judging: z.strictObject({ asked: count, calls: count, costUsd: decimal, tookMs: milliseconds, without: name.nullable() }).optional(),
-      marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional(), ...howBad })).max(1_000),
-      gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
-      raisesApproval: z.boolean(),
-    }),
+    2: contentChecked,
+    3: contentChecked.extend({ v: v3, beside: z.array(z.strictObject({ what: z.enum(BESIDE_PAGES), rule: z.enum(FILE_EXTRA_RULES), count, paths: places })).min(1).max(BESIDE_PAGES.length) }),
   },
   'conversation.heard': {
     1: z.strictObject({
@@ -1124,6 +1155,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
+  'case.came_again': {
+    1: z.strictObject({
+      type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
+    }),
+  },
+  'case.looked_at': { 1: z.strictObject({ type: z.literal('case.looked_at'), v: v1, person: name, upTo: count }) },
   'case.given_out': {
     1: caseGivenOut,
     2: caseGivenOut.extend({ v: v2, note: personal(z.string().max(MOST_GIVEN_OUT)) }),
@@ -1297,7 +1334,7 @@ export function newerEvent({ type, v, ...fields }: JsonObject, personal: JsonObj
 export const asWritten = (event: RunEvent | NewerEvent): JsonObject =>
   event.type === 'newer' ? joined({ ...event.wrote, ...event.fields }, event.personal ?? {}) : (event as unknown as JsonObject)
 
-const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }]
+const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }, { texts: [], sentences: [], passages: [], sources: [], asked: [] }]
 
 /** Each of these fields that the event has room for, with its emptiest value. One that may be missing is left out. */
 function emptied(clear: JsonObject, which: 'personal' | 'unmarked'): JsonObject {

@@ -12,7 +12,8 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, w
 import { basename, extname, join } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
-import { atomicWriteFileSync, readJsonFileSync, getMimeType } from '../utils/files.ts';
+import { atomicWriteFileSync, readOwnJson, getMimeType } from '../utils/files.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
 import { requireFolderName } from '../utils/folder-name.ts';
@@ -113,7 +114,9 @@ export function loadProjectConfig(
   if (!existsSync(configPath)) return null;
 
   try {
-    const config = readJsonFileSync<ProjectConfig>(configPath);
+    const config = readOwnJson<ProjectConfig>(configPath);
+    // Everything else about a project asks for it by these two
+    if (typeof config.id !== 'string' || typeof config.name !== 'string' || typeof config.slug !== 'string') { noteBrokenFile(configPath); return null; }
 
     // Expand portable paths on read so consumers always see absolute paths.
     if (config.workingDirectory) {

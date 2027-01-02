@@ -37,7 +37,7 @@ export async function addHistory(owner: SQL, { area, release, runs, waiting }: {
       select ${area}, state || '-' || id, id, state, 'book-refund', 'key ' || id, digest, state, 1, at, at, at from old cross join (values ('failed'), ('done')) as ends (state)`
     await sql`insert into limit_reservations (area_id, attempt_id, counter_id, amount, state, reserved_at, ended_at) select ${area}, 'done-' || id, 'counter ' || id, 1, 'spent', at, at from old`
     await sql`insert into questions (area_id, id, run_id, request_key, request, role, state, created_at, ends_at, next_at, ended_at)
-      select ${area}, 'question-' || id, id, 'ask', '{}', 'finance-lead', case when waits then 'open' else 'answered' end, at, later, case when waits then later end, ended from old`
+      select ${area}, 'question-' || id, id, 'ask-' || id, '{}', 'finance-lead', case when waits then 'open' else 'answered' end, at, later, case when waits then later end, ended from old`
     await sql`insert into approvals (area_id, id, run_id, request_key, digest, request, role, state, used_by, created_at, ends_at, ended_at) select ${area}, 'approval-' || id, id, 'pay', digest, '{}', 'finance-lead', 'used', 'done-' || id, at, at, at from old`
     await sql`insert into decisions (area_id, id, approval_id, person_id, answer, seen_digest, at) select ${area}, 'decision-' || id, 'approval-' || id, 'lea', 'yes', digest, at from old`
     await sql`insert into notices (area_id, id, person_id, about, about_id, kind, created_at, ended_at, result)

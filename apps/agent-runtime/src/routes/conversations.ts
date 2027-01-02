@@ -205,6 +205,8 @@ const Part = z.discriminatedUnion('kind', [
     state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']),
     /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
     goesAt: Time.nullable(),
+    /** Everybody who has to has decided, and whoever did can take it back until then (`approvals.take_back`). It is `open` until then, and waits for nobody. */
+    countsAt: Time.nullable(),
     peopleNeeded: z.int(),
     decisions: z.array(z.object({ person: z.string(), isMine: z.boolean(), answer: z.enum(['yes', 'no']), at: Time })),
     you: z.object({ may: z.boolean(), why: z.enum([...WHY_NOT, 'own', 'wanted', 'said_yes']).nullable(), sees: Sees.nullable() }).nullable(),

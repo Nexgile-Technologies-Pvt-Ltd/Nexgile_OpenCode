@@ -72,7 +72,7 @@ describe('what the model gets', () => {
     // nothing of the value is kept, also not the words around what the rule hides, and not when the model says them once more
     expect(JSON.stringify(checked.request)).not.toContain('Write to')
     const said = says(`It says: "${/Write to .* today/.exec(read.messages[0]!.text)![0]}".`)
-    expect(await cleanAnswer(signs.content, SCOPE, said, new AbortController().signal, undefined, checked.open)).toMatchObject({ message: { text: `It says: "${mail}".` } })
+    expect(await cleanAnswer(signs.content, SCOPE, said, { messages: [] }, new AbortController().signal, undefined, checked.open)).toMatchObject({ message: { text: `It says: "${mail}".` } })
   })
 
   test('what only a server of the company hides is not kept either, and it is asked once', async () => {
@@ -150,10 +150,10 @@ describe('an answer', () => {
     const { content, pay, name } = await opened()
     const answer = says(`${NAME} gets ${PAY}.`, calls(['book-refund', { number: 'R-1', amount: PAY, copies: 2 }, 'call-1']))
     const thinking = { ...answer, message: { ...(answer as Extract<typeof answer, { kind: 'answer' }>).message, vendor: { thinking: `${NAME} has a pay of ${PAY}`, signature: 'signed' } } } as typeof answer
-    const cleaned = await cleanAnswer(content, SCOPE, thinking, new AbortController().signal, undefined, { signs: [pay, name], inPart: [] })
+    const cleaned = await cleanAnswer(content, SCOPE, thinking, { messages: [] }, new AbortController().signal, undefined, { signs: [pay, name], inPart: [] })
     expect(cleaned).toMatchObject({ message: { text: `${name} gets ${pay}.`, vendor: null, toolCalls: [{ input: { number: 'R-1', amount: pay, copies: 2 } }] } })
     // of a call that could read nothing of it, nobody looks for it
-    expect(await cleanAnswer(content, SCOPE, thinking, new AbortController().signal)).toEqual(thinking)
+    expect(await cleanAnswer(content, SCOPE, thinking, { messages: [] }, new AbortController().signal)).toEqual(thinking)
   })
 
   test('a sign may stand where a number, or yes or no, has to, and not where a list or an object has to', () => {

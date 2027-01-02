@@ -1,7 +1,7 @@
 /** A PostgreSQL that is not kept in UTF-8: a query is written in the signs that it has. Against real ones: `in-alphabet.integration.ts` in agent-runtime. */
 import { describe, expect, test } from 'bun:test'
 import { SIGN_LISTS } from '../key-sql.ts'
-import { alphabetOf, signsOf } from '../alphabet.ts'
+import { alphabetOf, lostInOracle, signsOf } from '../alphabet.ts'
 
 /** A value that is compared, beside the query. */
 const beside = (encoding: string, value: string): string => alphabetOf(encoding)!('select 1 from t where name = $1', [value]).values[0]!
@@ -82,5 +82,33 @@ describe('another sign stands only where a query asks whether a row has the valu
     const began = performance.now()
     expect(latin(`select no from t where name in (${keys})`, []).text).toBe(`select no from t where name in (${keys.replaceAll('Ł', GONE)})`)
     expect(performance.now() - began).toBeLessThan(1000)
+  })
+})
+
+describe('an Oracle that is not kept in Unicode', () => {
+  /** What one in Latin-1 makes of the signs, as a real one does. */
+  const latin = () => {
+    const asked: string[] = []
+    const own = signsOf('LATIN1')!
+    return { asked, lost: lostInOracle(async (signs) => { asked.push(signs); return signs.replace(/[^\0-\u007f]/gu, (sign) => (own.has(sign) ? sign : '¿')) }) }
+  }
+  test('a text with a letter that it would lose is one of them, whatever else stands in it', async () => {
+    const { lost } = latin()
+    const values = ['Łódź', 'Köln', '10 €', 'plain', '', '王伟 GmbH', '👩‍🔬', '¿', 17, null]
+    const isLost = await lost(values)
+    expect(values.filter(isLost)).toEqual(['Łódź', '10 €', '王伟 GmbH', '👩‍🔬'])
+  })
+  test('each sign is asked for once, and a text from the keyboard never', async () => {
+    const { asked, lost } = latin()
+    await lost(['plain', "it's | [1]", 4711])
+    await lost(['Köln', 'Köln', 'Łódź', 'a|ö'])
+    await lost(['Ödön', 'Łuków', 'Köln'])
+    expect(asked).toEqual(['ö|Ł|ó|ź', 'Ö'])
+  })
+  test('many signs go in several questions, each of them no longer than a text may be', async () => {
+    const { asked, lost } = latin()
+    const text = Array.from({ length: 2_000 }, (_, at) => String.fromCodePoint(0x1f300 + at)).join('')
+    expect((await lost([text, 'ü']))(text)).toBe(true)
+    expect([asked.length, asked.every((signs) => Buffer.byteLength(signs) <= 4_000), new Set(asked.join('|').split('|')).size]).toEqual([3, true, 2_001])
   })
 })

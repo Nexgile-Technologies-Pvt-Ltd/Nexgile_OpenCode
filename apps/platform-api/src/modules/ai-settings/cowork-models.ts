@@ -22,6 +22,7 @@ import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { sortPiModelsByPreference } from '@nexgile/shared/config/llm-connections'
 import { enteredTokenPrices, type EnteredPrices } from '@nexgile/shared/config/model-prices'
+import { costNow, mostOfCall } from '@nexgile/shared/config/list-prices'
 import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
 import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
 import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
@@ -52,7 +53,8 @@ export interface ChatAddress {
   baseUrl: string | null
 }
 
-export type ChatModel = Model<Api>
+/** `atListPrice`: its price is the provider's own, which can be another at night and in a part of the world. */
+export type ChatModel = Model<Api> & { atListPrice?: boolean }
 
 const bare = (id: string): string => (id.startsWith('pi/') ? id.slice(3) : id)
 
@@ -104,8 +106,11 @@ export function pricedModel(models: readonly ChatModel[], name: string, entered:
   // The price of a relative says nothing about a newer model
   const list = models.some(model => model.id === bare(name)) ? asked.cost : undefined
   const own = enteredTokenPrices(entered, list)
-  return { asked: { ...asked, cost: own ?? list ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, priced: Boolean(own ?? list) }
+  return { asked: { ...asked, cost: own ?? list ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, atListPrice: !own && Boolean(list) }, priced: Boolean(own ?? list) }
 }
+
+/** What holds for a question that goes out now. What is held for it before is counted with the dear hours, which is the most that it can cost. */
+const atPriceNow = (model: ChatModel): ChatModel => (model.atListPrice ? { ...model, cost: costNow(model.provider, model.id, model.cost, { place: new URL(model.baseUrl).host }) } : model)
 
 export const CHARS_PER_TOKEN = 3.5
 const TOKENS_AROUND = 1_500
@@ -116,8 +121,8 @@ export const costOfQuestion = (model: ChatModel, question: ChatQuestion): { most
 const charsOf = ({ turns, message }: ChatQuestion): number => message.length + turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
 
 export function costOfChars(model: ChatModel, chars: number): { most: number; certain: number } {
-  const certain = ((chars / CHARS_PER_TOKEN + TOKENS_AROUND) * Math.max(model.cost.input, model.cost.cacheWrite)) / 1e6
-  return { certain, most: certain + (Math.min(MOST_TOKENS, model.maxTokens) * model.cost.output) / 1e6 }
+  const read = chars / CHARS_PER_TOKEN + TOKENS_AROUND
+  return { certain: mostOfCall(model.cost, read, 0), most: mostOfCall(model.cost, read, Math.min(MOST_TOKENS, model.maxTokens)) }
 }
 
 /** The names to offer when the connection lists none: those that a workspace offers too, in its order. */
@@ -287,7 +292,8 @@ export interface Asked {
  *
  * `chars`: how much the model reads, for a provider that is cut off before it counted. `isLast`: the model may not use its tools any more.
  */
-export async function askOnce(model: ChatModel, talk: ReturnType<typeof talkOf>, chars: number, opts: AskOptions & { isLast?: boolean }): Promise<Asked> {
+export async function askOnce(asked: ChatModel, talk: ReturnType<typeof talkOf>, chars: number, opts: AskOptions & { isLast?: boolean }): Promise<Asked> {
+  const model = atPriceNow(asked)
   const [least] = getSupportedThinkingLevels(model)
   const ended = new AbortController()
   let status: number | null = null

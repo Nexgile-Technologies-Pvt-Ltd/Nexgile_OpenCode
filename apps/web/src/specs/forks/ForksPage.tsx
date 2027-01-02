@@ -17,6 +17,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { once, usePress, useRead, useWhileAtWork } from '../compare-systems/parts'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -48,13 +49,14 @@ export interface ForksViewProps {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ForksView({ data, isUnpriced = false, place, busy, onEdit, onStart, onCompare, onStop, onOpen }: ForksViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { base, forks, mayManage, mayCompare } = data
   if (!base) {
     const few = data.repositories.length < 2
     return (
       <ProjectEmpty icon={GitFork} data-forks-none="">
         <h2 className="text-label-lg font-semibold">{t('specs.forks.none')}</h2>
-        <p className="max-w-xl text-label-sm text-foreground/70">{t(!mayManage ? 'specs.forks.noneReader' : few ? 'specs.forks.noneFew' : 'specs.forks.noneHow')}</p>
+        <p className="max-w-xl text-label-sm text-foreground/70">{who(!mayManage ? 'specs.forks.noneReader' : few ? 'specs.forks.noneFew' : 'specs.forks.noneHow')}</p>
         {mayManage && (few ? <ShellLink href={projectSettingsPath(place.orgSlug, place.projectKey, 'repositories')} className="text-label-sm underline underline-offset-2 hover:text-accent" data-forks-repositories="">{t('specs.forks.toRepositories')}</ShellLink> : <PrimaryButton disabled={busy} onClick={onEdit} data-forks-edit="">{t('specs.forks.choose')}</PrimaryButton>)}
       </ProjectEmpty>
     )

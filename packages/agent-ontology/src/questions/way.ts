@@ -26,7 +26,7 @@ export type WayStep =
   | { is: 'times'; field: FieldOfMap; spans: Array<[from: string, to: string]> }
   /** Conditions that need more words than a comparison. */
   | { is: 'conditions'; count: number }
-  /** One line for each value of a field, or of a part of a day. Without `by` it is one line about all rows. */
+  /** One line for each value of a field, or of a part of a day: `month`. `level_1`: of the main group in which a row lies. Without `by` it is one line about all rows. */
   | { is: 'lines'; by: Array<{ field: FieldOfMap; part?: string } | { is: 'choice' | 'number' }> }
   /** `column`: the place of the column in the answer. */
   | { is: 'order'; column: number; isDescending: boolean }
@@ -62,7 +62,7 @@ const HOW = { '==': 'is', '!=': 'is_not', '<': 'less', '<=': 'at_most', '>': 'mo
 export function wayOf(question: CheckedQuestion, values: readonly string[], most = Infinity): WayStep[] {
   const ids = new Map(question.tables.map(({ as, id }) => [as, id]))
   const fieldOf = (path: string): FieldOfMap => { const at = path.indexOf('.'); return [ids.get(path.slice(0, at)) ?? '', path.slice(at + 1)] }
-  const steps: WayStep[] = question.tables.map(({ id, on, isOptional }) => ({ is: on === null ? 'rows' as const : isOptional ? 'perhaps_beside' as const : 'beside' as const, table: id }))
+  const steps: WayStep[] = question.tables.filter(({ isAbove }) => isAbove !== true).map(({ id, on, isOptional }) => ({ is: on === null ? 'rows' as const : isOptional ? 'perhaps_beside' as const : 'beside' as const, table: id }))
   let others = 0
   for (const expr of withSpans(question.where ? partsOf(question.where, 'and') : [])) {
     const step = onlyOf(expr, fieldOf, values)
@@ -81,7 +81,7 @@ export function wayOf(question: CheckedQuestion, values: readonly string[], most
 
 function keyOf(key: CheckedKey, fieldOf: (path: string) => FieldOfMap): Extract<WayStep, { is: 'lines' }>['by'][number] {
   if (key.kind === 'field') return { field: fieldOf(key.field) }
-  return key.kind === 'part' ? { field: fieldOf(key.field), part: key.part } : { is: key.kind }
+  return key.kind === 'part' ? { field: fieldOf(key.field), part: key.part } : key.kind === 'level' ? { field: fieldOf(key.fields[0]!), part: `level_${key.level}` } : { is: key.kind }
 }
 
 /** `column >= first and column <= last` of a day, or one day. Null: it is something else. */

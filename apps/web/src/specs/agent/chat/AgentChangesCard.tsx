@@ -15,6 +15,7 @@ import type { AgentChatChangedDocument, AgentChatChanges } from '@nexgile/platfo
 import { Circle, CircleCheck, CircleMinus, MessageSquare, type LucideIcon } from 'lucide-react'
 import { useSession } from '../../../shell/session'
 import { MoreMenu, type PageBarGroup } from '../../components/PageBar'
+import { useWhoCan } from '../../components/only-read'
 import { ShellLink } from '../../components/parts'
 import { changedDocumentName } from '../../suggestions/dock-model'
 import { useEverywhere } from '../../suggestions/everywhere'
@@ -150,6 +151,7 @@ export interface AgentChangesCardViewProps {
 
 export function AgentChangesCardView({ lines, chatId, isTruncated, whoDecides, menu, outcome, outcomeRef, undo, isUndoing, onUndo, onFollow }: AgentChangesCardViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const total = lines.reduce((n, line) => n + line.adds + line.takes, 0)
   const isWriting = lines.some((line) => line.state === 'writing')
@@ -168,7 +170,7 @@ export function AgentChangesCardView({ lines, chatId, isTruncated, whoDecides, m
           {lines.map((line) => <DocumentLine key={line.documentId} line={line} whoDecides={whoDecides} onFollow={onFollow} />)}
         </ul>
       )}
-      {whoDecides && total > 0 && <p className="text-foreground/70" data-changed-who-decides="">{t('specs.agent.chat.changes.cannotDecide')}</p>}
+      {whoDecides && total > 0 && <p className="text-foreground/70" data-changed-who-decides="">{who('specs.agent.chat.changes.cannotDecide')}</p>}
       <div ref={outcomeRef} tabIndex={-1} aria-live="polite" className={`flex flex-col gap-0.5 rounded-sm ${PRESSED}`} data-changed-outcome="">
         {outcome.map((words, i) => <p key={i} className={i === 0 ? 'font-medium' : 'text-foreground/80'}>{words}</p>)}
         {undo !== null && (

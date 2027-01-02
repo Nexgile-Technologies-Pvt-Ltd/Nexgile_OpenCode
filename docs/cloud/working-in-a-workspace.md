@@ -270,6 +270,20 @@ send `/its-name` with your message. That agent then answers every message of the
 its name, and the **×** on it goes back to the default one. **Default for new chats** on the same page gives each new chat
 an agent from the start.
 
+## Rules, commands and agents from another AI tool
+
+Whoever worked with Claude Code, Codex, Cursor, Gemini CLI, OpenCode or GitHub Copilot before types nothing in again. Open the settings of the workspace (the wheel at the
+bottom left) and choose **Bring your setup**.
+
+- **What the repository has is found at once**, such as `.cursor/rules` or `.claude/commands`. The table says what each thing becomes here. What works here already, such as a
+  command in `.claude/commands`, is listed apart and needs nothing.
+- **What is in the home folder of your own computer** comes with **Choose a folder**: pick the folder of the tool. Your keys are taken out before anything is sent.
+- **Take over what is ticked** writes it into the folder `.nexgile` of the repository. Commit it, and everybody who has the repository has it. What runs something arrives
+  switched off until you have read it.
+
+Only the owner of the workspace takes something over; everybody else sees the table. The page **Bring your setup** in the app's own help says all of it, also for the desktop app
+and the terminal.
+
 ## Several tabs and several people
 
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the

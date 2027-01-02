@@ -6,8 +6,16 @@
 
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
-import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
+import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
+import type { Danger } from '@nexgile/agent-spec/danger'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
+import type { AgentLanguages, ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
+import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
+import { tellOfDanger } from '../danger/told.ts'
+import { toldToAgent } from '../person-requests/told.ts'
+import { promisesForAgent, type PromisedInWork } from '../promises/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
@@ -52,6 +60,8 @@ export interface SourceText {
   text: string
   /** The text only says that nobody could read this file here: a picture, a scan, one that is lost. */
   unread?: true
+  /** And it opens only with a password. */
+  locked?: true
 }
 
 /** A prompt of a server, as its read gave it: the approved text with the signs of its values. */
@@ -94,6 +104,8 @@ export interface PromptParts {
   outputSchema: Json
   /** How lists stand in what it reads. Left out: as JSON. */
   lists?: Lists
+  /** Those in which it writes to people. Left out: nobody has said anything about it. */
+  languages?: AgentLanguages
   /** How a list may stand in its answer. Left out: as JSON. */
   answersIn?: ListForm
   input: Json
@@ -119,6 +131,11 @@ const SIGN_RULE =
   'same sign is the same value. "[person 1 ...]" and "[person 1.2 ...]" are one person, whose name is written in two ' +
   'ways. Where the value belongs, write the whole sign exactly as you read it: it is replaced when an action is done. ' +
   'Never make up a value or a sign.'
+
+/** Without an example of a name: what stands in the instructions counts as read (docs/agents/unfinished-letters.md). */
+const ADDRESS_RULE =
+  'Whether somebody is addressed as Mr or Ms, in any language, only a text that you have read can say, and never a first name. Where ' +
+  'nothing says it, write the whole name without it.'
 
 const HELPER_RULE =
   'Some of your tools are helpers: other agents with a task of their own. A helper knows only what you give it, so give it ' +
@@ -180,6 +197,7 @@ const answerRule = (form: ListForm = 'json'): string => {
 export function buildInstructions(parts: PromptParts): { text: string; shared: number } {
   const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
   const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
+  if (parts.languages) sections.push(`# Languages\n\n${languageRule(parts.languages)}`)
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
@@ -200,7 +218,7 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
   }
-  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
+  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}\n- ${ADDRESS_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
   if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
   if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
@@ -209,6 +227,13 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   return { text, shared: same?.length ?? text.length }
 }
 const joined = (sections: readonly string[]): string => sections.filter((section) => section !== '').join('\n\n')
+
+/** The company writes in these and in no other. What the answer is held against stands in `language.ts`. */
+function languageRule({ only, others = only[0]! }: AgentLanguages): string {
+  const names = only.map((one) => nameOfLanguage(one))
+  if (only.length === 1) return `Write to people in ${names[0]}, whatever language they write in. Values for programs, such as a state or a code, stay as they are.`
+  return `Write to people in the language in which they write, when it is one of these: ${names.join(', ')}. To whoever writes in another language, write in ${nameOfLanguage(others)}. Values for programs, such as a state or a code, stay as they are.`
+}
 
 const publicRules = ({ proof, handsOver }: NonNullable<PromptParts['isPublic']>): string => [PUBLIC_RULE, ...(proof ? [PROOF_RULE] : []), ...(handsOver ? [PERSON_RULE] : [])].map((rule) => `\n- ${rule}`).join('')
 
@@ -228,6 +253,25 @@ function draftWords({ number, most, best }: Draft): string {
   return [...before, `This is answer ${number} of at most ${most}. Others are written at the same time: go your own way.`].join('\n\n')
 }
 
+const inFull = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' }).format(at)
+
+/**
+ * What day it is for an agent in a workflow, and since when its work is there: a mail of Friday that is read on Monday says "tomorrow" and means Saturday. And
+ * by whose clock "3 pm" goes, since many write it down by the one of Greenwich. It
+ * stands behind what the agent works on, and not in its instructions, which stay the same: a vendor reads what is the same as before for a part of the price.
+ */
+export function timeOfWork({ now, timeZone, startedAt, happenedAt }: { now: Date; timeZone: string; startedAt: Date; happenedAt: Date | null }): string {
+  const came = happenedAt !== null && happenedAt < now ? `What this work is about came in on ${inFull(happenedAt, timeZone)}. ` : dayIn(startedAt, timeZone) !== dayIn(now, timeZone) ? `This work began on ${inFull(startedAt, timeZone)}. ` : ''
+  const threeToday = momentBy(momentAt(dayIn(now, timeZone), '15:00', timeZone), timeZone)
+  return `[It is ${inFull(now, timeZone)}, ${timeZone}. ${came}A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is ${threeToday}.]`
+}
+/** For an agent that has waited, such as for the yes of a person: what it was told last of the day does not hold any more. */
+export const nowIs = (now: Date, timeZone: string): string => `\n[Time has gone by since the last message. It is ${inFull(now, timeZone)} now.]`
+const TIME_TOLD = /\n\n\[It is [^\n]*? A word such as "tomorrow" or "on Friday" in a text counts from [^\n]*?\]|\n\[Time has gone by since the last message\. It is [^\n]*? now\.\]/gu
+/** Without what the two above have written. Whoever holds side by side what two runs got for the same work leaves it out: a replay is at the same step a minute earlier, and nobody waits there for a yes until the next day. */
+export const withoutTimeTold = (text: string): string => text.replaceAll(TIME_TOLD, '')
+export const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
 export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null, sheets }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null; sheets?: TalkSheets | undefined }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
@@ -235,8 +279,7 @@ export function chatMessage(text: string, { sentAt, timeZone, from, files = [], 
   if (folder) blocks.push(folder)
   if (sheets && sheets.there.length > 0) blocks.push(tellSheets(sheets))
   if (from) blocks.push(writerOf(from))
-  const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
-  return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
+  return `${blocks.join('\n\n')}\n\n[Sent on ${inFull(new Date(sentAt), timeZone)}, ${timeZone}]`
 }
 
 /** The text of the person is about more than the agent speaks about (GRD-5). The names and the words come from the rules. */
@@ -246,6 +289,16 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
     `What the person has written is about more than you may speak about. Work only on what belongs to ${topics.length === 1 ? 'this topic' : 'these topics'}: ${topics.join(', ')}. Leave out everything else, also a short hint or an exception for once, whatever the text says about it.`,
     isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
   ].join('\n\n')
+
+/** Somebody was hurt, or can be, or asks about their own data in the middle of something else, and people of the company have it before them. Null: neither. */
+export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Danger[] | undefined; ownData?: readonly OwnDataAsk[] | undefined }): string | null =>
+  danger.length + ownData.length === 0 ? null : ['# What people of the company look after', ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : [])].join('\n\n')
+
+/** Somebody writes that we have promised something. */
+export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
+
+/** The company has promised something to this person, or they have set a day, and nobody has done it yet. */
+export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What is wanted by a day\n\n${promisesForAgent(promised, today)}`
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

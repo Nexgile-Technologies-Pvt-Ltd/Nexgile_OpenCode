@@ -146,9 +146,10 @@ export class Cards {
 
     const asked = this.askedOf(areaId, card, language)
     const hasLooked = card.hasLooked || button.answer === 'yes'
-    const now = await asks.look(asked, { looksAgain: hasLooked })
+    const isBack = button.answer === 'back'
+    const now = await asks.look(asked, { looksAgain: hasLooked && !isBack })
     if (now.kind === 'none') return end('card_not_asked', [goneOf(now, language)], card)
-    if (now.kind === 'over') return end('card_late', now.isOwn ? [] : say_('card_was_first', { said: now.said }), card)
+    if (now.kind === 'over') return end('card_late', isBack ? say_('card_too_late', { said: now.said }) : now.isOwn ? [] : say_('card_was_first', { said: now.said }), card)
     // they have said it already, and the card is on its way to say so
     if (!now.answers.some(({ answer }) => answer === button.answer)) return end('card_no_answer', [], card)
     if (Object.keys(fields).some((name) => !now.card.fields.some((field) => field.name === name))) return this.byHand(areaId, at, 'fields')
@@ -158,12 +159,13 @@ export class Cards {
       // somebody has changed the card in this moment: what was pressed is looked at once more
       if (!isMine) await store.inArea(areaId, (tx) => delayChannelEvent(tx, at.row.id, this.deps.clock.now()), 'cards.again')
     }
-    if (button.version !== card.version || !this.isOne(card.mark, this.partsOf(areaId, card, now).about)) return replace('card_changed', say(language, 'card_look_again'), fields)
-    const answered = await asks.answer(asked, { answer: button.answer, fields, saw: now.saw })
+    // whoever takes their word back has to have seen nothing new for that, and has only some seconds
+    if (!isBack && (button.version !== card.version || !this.isOne(card.mark, this.partsOf(areaId, card, now).about))) return replace('card_changed', say(language, 'card_look_again'), fields)
+    const answered = await asks.answer(asked, { answer: button.answer, fields, saw: now.saw, ...(now.came !== undefined && { came: now.came }) })
     if (answered.kind === 'refused') return replace('card_refused', answered.problem, answered.keeps ? fields : {})
     if (answered.kind === 'taken') return end('card_answered', [], card)
     const after = await asks.look(asked, { looksAgain: false })
-    return end('card_late', after.kind === 'over' ? (after.isOwn ? [] : say_('card_was_first', { said: after.said })) : say_('card_over'), card)
+    return end('card_late', after.kind === 'over' ? (isBack ? say_('card_too_late', { said: after.said }) : after.isOwn ? [] : say_('card_was_first', { said: after.said })) : say_('card_over'), card)
   }
 
   /** Nobody can press such a button in the chat program. Somebody has made it, or has changed one. */
@@ -207,7 +209,7 @@ export class Cards {
   }
 
   private read(areaId: string, choice: string): Button | null {
-    const [, id, version, answer, sign] = /^card:([\w-]{1,60}):(\d{1,9}):(yes|no|answer):([0-9a-f]{64})$/.exec(choice) ?? []
+    const [, id, version, answer, sign] = /^card:([\w-]{1,60}):(\d{1,9}):(yes|no|answer|back):([0-9a-f]{64})$/.exec(choice) ?? []
     if (sign === undefined) return null
     const button = { id: id!, version: Number(version), answer: answer as AskAnswer }
     return this.digests(JSON.stringify([areaId, 'button', button.id, button.version, button.answer])).some(({ digest }) => isEqual(digest, sign)) ? button : null

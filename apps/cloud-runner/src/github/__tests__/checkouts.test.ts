@@ -277,6 +277,180 @@ describe('Checkouts', () => {
     expect(lines.some(l => l.includes('"action":"fetch"'))).toBe(true)
   }, 60_000)
 
+  describe('a repository that got another name or place on its server (#2305)', () => {
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+    const rename = (from: string, to: string) => fake.state.renameRepository(fake.state.repo(from)!, to)
+    const names = () => fake.state.fixtures.repositories.filter(r => r.id === 4001 || r.id === 4002).map(r => r.fullName)
+    /** As the platform lists it: the same row, the new name, the folder that it had. */
+    const now = (root: string, fullName: string, over: Partial<RunnerRepository> = {}) => repo(fullName, root, { id: 'r-acme-dev/hello-world', mountPath: join(root, 'acme-dev', 'hello-world'), ...over })
+    afterEach(() => {
+      const [shop, specs] = names()
+      if (specs !== 'acme-dev/specs-demo') rename(specs!, 'acme-dev/specs-demo')
+      if (shop !== 'acme-dev/hello-world') rename(shop!, 'acme-dev/hello-world')
+    })
+
+    test('its checkout stays with the unfinished work in it, and fetches and pushes under the new name', async () => {
+      const root = freshRoot('renamed')
+      const { checkouts } = make(root)
+      checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+      await checkouts.sync()
+      const path = join(root, 'acme-dev', 'hello-world')
+      const worktree = join(root, 'worktree-of-a-thread')
+      git(path, 'worktree', 'add', '-q', '-b', 'nexgile/late', worktree)
+      writeFileSync(join(worktree, 'late.txt'), 'unfinished\n')
+      git(path, 'remote', 'add', 'mirror', 'https://mirror.example.test/acme-dev/hello-world.git')
+      git(path, 'config', 'branch.review.remote', `${fake.webUrl}/Acme-Dev/hello-world`)
+
+      rename('acme-dev/hello-world', 'acme-dev/webshop')
+      checkouts.setRepositories([now(root, 'acme-dev/webshop')], '2')
+      // Nobody is told to wait: the folder is there as before
+      expect(checkouts.status().repositories).toEqual([{ nameWithOwner: 'acme-dev/webshop', path, state: 'ready', lastFetchedAt: expect.any(String) }])
+      expect(checkouts.renamed()).toEqual([])
+      await checkouts.sync()
+      expect(checkouts.status().repositories).toEqual([{ nameWithOwner: 'acme-dev/webshop', path, state: 'ready', lastFetchedAt: expect.any(String) }])
+      const address = `${fake.webUrl}/acme-dev/webshop.git`
+      expect([git(worktree, 'remote', 'get-url', 'origin'), git(path, 'config', 'branch.review.remote')]).toEqual([address, address])
+      expect(git(path, 'remote', 'get-url', 'mirror')).toBe('https://mirror.example.test/acme-dev/hello-world.git')
+      expect(readFileSync(join(worktree, 'late.txt'), 'utf8')).toBe('unfinished\n')
+      expect(lines.filter(l => l.includes('"action":"fetch"') && l.includes('acme-dev/webshop')).map(l => JSON.parse(l.slice(l.indexOf('{'))).result)).toEqual(['ok'])
+      expect(readdirSync(join(root, 'acme-dev'))).toEqual(['hello-world'])
+
+      const [one, ...more] = checkouts.renamed()
+      expect([one!.was, one!.host, one!.repo.fullName, more.length]).toEqual(['acme-dev/hello-world', host.host, 'acme-dev/webshop', 0])
+      // A runner that ends before all of it followed asks for it again
+      const second = make(root).checkouts
+      second.setRepositories([now(root, 'acme-dev/webshop')], '2')
+      await second.sync()
+      expect(second.renamed().map(r => r.was)).toEqual(['acme-dev/hello-world'])
+      second.followed(second.renamed()[0]!)
+      expect(second.renamed()).toEqual([])
+      const third = make(root).checkouts
+      third.setRepositories([now(root, 'acme-dev/webshop')], '2')
+      await third.sync()
+      expect(third.renamed()).toEqual([])
+    }, 60_000)
+
+    test('moved to another account while the workspace was stopped, by a runner that kept no ids; the old name belongs to a new repository', async () => {
+      const root = freshRoot('moved')
+      const stateFile = join(dir, 'moved-state.json')
+      const first = make(root, { stateFile }).checkouts
+      first.setRepositories([repo('acme-dev/hello-world', root)], '1')
+      await first.sync()
+      const kept = JSON.parse(readFileSync(stateFile, 'utf8')) as { repositories: Array<Record<string, unknown>> }
+      for (const r of kept.repositories) delete r.id
+      writeFileSync(stateFile, JSON.stringify(kept))
+
+      const before = access
+      const both = fake.state.createInstallationToken(1001, ['hello-world', 'specs-demo']).token
+      access = { ...access, token: both, installations: [{ token: both, repositories: ['acme-dev/webshop', 'acme-dev/hello-world'] }] }
+      rename('acme-dev/hello-world', 'acme-dev/webshop')
+      rename('acme-dev/specs-demo', 'acme-dev/hello-world')
+      const { checkouts } = make(root, { stateFile })
+      const old = repo('acme-dev/hello-world', root, { id: 'r-new', mountPath: join(root, '127.0.0.1', 'acme-dev', 'hello-world') })
+      checkouts.setRepositories([now(root, 'acme-dev/webshop'), old], '2')
+      await checkouts.sync()
+      access = before
+      const path = join(root, 'acme-dev', 'hello-world')
+      expect(checkouts.connected().map(c => [c.nameWithOwner, c.path])).toEqual([['acme-dev/webshop', path], ['acme-dev/hello-world', old.mountPath]])
+      expect(git(path, 'remote', 'get-url', 'origin')).toBe(`${fake.webUrl}/acme-dev/webshop.git`)
+      expect(git(old.mountPath, 'remote', 'get-url', 'origin')).toBe(old.cloneUrl)
+      expect(checkouts.renamed().map(r => [r.was, r.repo.id])).toEqual([['acme-dev/hello-world', 'r-acme-dev/hello-world']])
+    }, 60_000)
+
+    test.each([
+      ['gitlab', 'group/sub/shop', 'https://gitlab.example.test/group/sub/shop.git', 'group/webshop', 'https://gitlab.example.test/group/webshop.git'],
+      ['bitbucket', 'SHOP/shop', 'https://bitbucket.example.test/scm/shop/shop.git', 'WEB/webshop', 'https://bitbucket.example.test/scm/web/webshop.git'],
+      ['azure_devops', 'contoso/Order shop/shop', 'https://dev.azure.com/contoso/Order%20shop/_git/shop', 'contoso/Order shop/web shop', 'https://dev.azure.com/contoso/Order%20shop/_git/web%20shop'],
+    ] as const)('on %s: the checkout asks at the new address, also while the host does not answer', async (provider, was, from, name, to) => {
+      const root = freshRoot(`renamed-${provider}`)
+      const path = join(root, was)
+      const { checkouts } = make(root)
+      const listed = (fullName: string, cloneUrl: string) => repo(fullName, root, { id: 'r-1', provider, cloneUrl, mountPath: path })
+      mkdirSync(path, { recursive: true })
+      git(path, 'init', '-q')
+      git(path, 'remote', 'add', 'origin', from)
+      checkouts.setRepositories([listed(was, from)], '1')
+      await checkouts.sync()
+      checkouts.setRepositories([listed(name, to)], '2')
+      await checkouts.sync()
+      expect(git(path, 'remote', 'get-url', 'origin')).toBe(to)
+      expect(checkouts.status().repositories).toMatchObject([{ nameWithOwner: name, path, state: 'ready', error: { code: 'platform_unavailable' } }])
+      expect(checkouts.renamed().map(r => [r.was, r.host, r.repo.fullName])).toEqual([[was, new URL(to).host, name]])
+    }, 30_000)
+
+    test('an address that somebody gave origin themselves stays', async () => {
+      const root = freshRoot('own-address')
+      const { checkouts } = make(root)
+      checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+      await checkouts.sync()
+      const path = join(root, 'acme-dev', 'hello-world')
+      git(path, 'remote', 'set-url', 'origin', 'https://mirror.example.test/acme-dev/hello-world.git')
+      checkouts.setRepositories([now(root, 'acme-dev/webshop')], '2')
+      await checkouts.sync()
+      expect(git(path, 'remote', 'get-url', 'origin')).toBe('https://mirror.example.test/acme-dev/hello-world.git')
+    }, 60_000)
+
+    describe('another default branch', () => {
+      const bare = () => fake.state.gitDir('acme-dev/hello-world')
+      const headOf = (path: string) => git(path, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')
+      afterEach(() => {
+        for (const name of git(bare(), 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n')) if (name === 'trunk') git(bare(), 'branch', '-m', 'trunk', 'main')
+        git(bare(), 'symbolic-ref', 'HEAD', 'refs/heads/main')
+      })
+
+      test('with another name, the earlier one gone: new threads start from it, the folder goes on with what is in it, and the threads are to hear of it', async () => {
+        const root = freshRoot('default-renamed')
+        const { checkouts } = make(root)
+        checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+        await checkouts.sync()
+        const path = join(root, 'acme-dev', 'hello-world')
+        writeFileSync(join(path, 'notes.txt'), 'not committed\n')
+        expect(headOf(path)).toBe('origin/main')
+        git(bare(), 'branch', '-m', 'main', 'trunk')
+        // Somebody fetches before the platform heard of it: nothing is decided yet
+        await checkouts.sync()
+        expect(checkouts.renamedBranches()).toEqual([])
+        checkouts.setRepositories([repo('acme-dev/hello-world', root, { defaultBranch: 'trunk' })], '2')
+        await checkouts.sync()
+        expect([headOf(path), git(path, 'symbolic-ref', '--short', 'HEAD'), git(path, 'rev-parse', '--abbrev-ref', 'trunk@{upstream}')]).toEqual(['origin/trunk', 'trunk', 'origin/trunk'])
+        expect(readFileSync(join(path, 'notes.txt'), 'utf8')).toBe('not committed\n')
+        expect(git(path, 'branch', '--list', 'main')).toBe('')
+        // also by the next runner, when this one ends before the threads heard of it
+        const second = make(root).checkouts
+        second.setRepositories([repo('acme-dev/hello-world', root, { defaultBranch: 'trunk' })], '2')
+        expect(second.renamedBranches()).toEqual([{ checkout: path, was: 'main', now: 'trunk' }])
+        second.followedBranch(second.renamedBranches()[0]!)
+        await second.sync()
+        expect([second.renamedBranches(), make(root).checkouts.renamedBranches()]).toEqual([[], []])
+      }, 60_000)
+
+      test('another one while the earlier stays: new threads start from it, and nothing else changes', async () => {
+        const root = freshRoot('default-other')
+        const { checkouts } = make(root)
+        checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+        await checkouts.sync()
+        const path = join(root, 'acme-dev', 'hello-world')
+        git(bare(), 'branch', 'trunk', 'main')
+        try {
+          checkouts.setRepositories([repo('acme-dev/hello-world', root, { defaultBranch: 'trunk' })], '2')
+          await checkouts.sync()
+          expect([headOf(path), git(path, 'symbolic-ref', '--short', 'HEAD'), checkouts.renamedBranches()]).toEqual(['origin/trunk', 'main', []])
+        } finally {
+          git(bare(), 'branch', '-D', 'trunk')
+        }
+      }, 60_000)
+    })
+
+    test('two repositories that change their names with each other keep each their own folder', async () => {
+      const root = freshRoot('swapped')
+      const { checkouts } = make(root)
+      const at = (fullName: string, was: string) => repo(fullName, root, { id: `r-${was}`, mountPath: join(root, was) })
+      checkouts.setRepositories([at('acme-dev/one', 'acme-dev/one'), at('acme-dev/two', 'acme-dev/two')], '1')
+      checkouts.setRepositories([at('acme-dev/two', 'acme-dev/one'), at('acme-dev/one', 'acme-dev/two')], '2')
+      expect(checkouts.status().repositories.map(r => [r.nameWithOwner, r.path])).toEqual([['acme-dev/two', join(root, 'acme-dev/one')], ['acme-dev/one', join(root, 'acme-dev/two')]])
+    })
+  })
+
   test('a clone over the timeout is clone_timeout, leaves nothing, and the next sync clones it', async () => {
     let hold = true
     const proxy = Bun.serve({
@@ -448,6 +622,27 @@ describe('checkouts that a build made', () => {
     expect(git(b.path, 'symbolic-ref', '--short', 'HEAD')).toBe('trunk')
     expect(git(b.path, 'rev-parse', 'HEAD')).toBe(newest)
     expect(git(b.path, 'branch', '--format=%(refname:short)')).toBe('trunk')
+  }, 60_000)
+
+  test('a repository that has another name since the build: its folder stays, and it asks at the new address', async () => {
+    const root = freshRoot('built-other-name')
+    const path = join(root, 'acme-dev', 'earlier')
+    mkdirSync(path, { recursive: true })
+    git(path, 'clone', '-q', fake.state.gitDir('acme-dev/hello-world'), '.')
+    git(path, 'remote', 'set-url', 'origin', `${fake.webUrl}/acme-dev/earlier.git`)
+    git(path, 'remote', 'set-head', 'origin', 'main')
+    mkdirSync(join(path, 'node_modules'))
+    const commit = git(path, 'rev-parse', 'HEAD')
+    const newest = push('since the build', { 'SINCE.md': 'x' })
+    const { checkouts } = make(root, { prepared: { newDisk: true, commitOf: p => (p === path ? commit : null), done: () => {}, nameOf: (id, p) => (p === path && id === 'r-9' ? 'acme-dev/earlier' : null) } })
+    checkouts.setRepositories([repo('acme-dev/hello-world', root, { id: 'r-9', mountPath: path })], '1')
+    expect((await checkouts.sync()).repositories[0]).toMatchObject({ nameWithOwner: 'acme-dev/hello-world', path, state: 'ready' })
+    expect(git(path, 'remote', 'get-url', 'origin')).toBe(repo('acme-dev/hello-world', root).cloneUrl)
+    expect([git(path, 'rev-parse', 'HEAD'), existsSync(join(path, 'node_modules'))]).toEqual([newest, true])
+    // and after the next start, when the build is only what the disk began as
+    const again = make(root, { prepared: { newDisk: false, commitOf: () => null, done: () => {}, nameOf: () => 'acme-dev/earlier' } }).checkouts
+    again.setRepositories([repo('acme-dev/hello-world', root, { id: 'r-9', mountPath: path })], '1')
+    expect((await again.sync()).repositories[0]).toMatchObject({ path, state: 'ready' })
   }, 60_000)
 
   test('a first fetch that fails: a later one moves them, unless somebody began to work', async () => {

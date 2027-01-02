@@ -3,6 +3,7 @@
  * question, which is the same inside of it and outside.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
+import { withRates } from '../meanings/index.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
@@ -10,6 +11,7 @@ import { AS_THEY_STAND, type AskedExpr, type AskedJoin } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { both, compare, not, type PeriodUsed, Rows } from './rows.ts'
 import { type JoinedBy, partnerOf, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
+import { leadsToOne } from './ways.ts'
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 const spotOf = ({ from, to }: Spot): Spot => ({ from, to })
@@ -26,7 +28,9 @@ export function joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable 
   }
   const by = scope.link(own, parts === null ? null : pairs, join)
   scope.joins.set(own, by)
-  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(scope.askable, own, by, others.map((one) => rows.condition(one)), join) }
+  // some say of the highest group that it lies in itself, and then it would have a level below itself
+  const isOther = join.isAbove ? [not(both(by.pairs.map(([mine]) => { const at = (used: UsedTable) => refTo({ used, name: mine, field: used.table.fields[mine]!, path: `${used.as}.${mine}` }, join); return compare('==', at(own), at(by.other), join) }))!)] : []
+  return { as: own.as, id: own.table.id, isOptional: join.isLeft, ...(join.isAbove && { isAbove: true as const }), on: onOf(scope.askable, own, by, [...others.map((one) => withRates(rows.condition(one), scope.ratesAt)), ...isOther], join) }
 }
 function onOf(askable: Askable, own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
   const when = by.link.when === null ? [] : [whenOf(by.link.from.table === own.table.id ? own : by.other, by.link.when, spot)]
@@ -60,7 +64,23 @@ export class Choices {
   /**
    * The two have to be equal along a link of the map, as in a JOIN, and everything else inside is about its own tables. `c.id IN (SELECT t.customer FROM ticket t WHERE t.state = 'open')` says the same.
    */
-  chosen({ of, query, isNot, from, to }: Choice): CheckedChoice {
+  chosen(choice: Choice): CheckedChoice {
+    try {
+      return this.inside(choice)
+    } catch (error) {
+      const easier = error instanceof QueryError && ['unknown_table', 'unknown_link', 'not_allowed', 'wrong_arguments'].includes(error.code) ? this.withoutIt(choice) : null
+      throw easier === null ? error : new QueryError((error as QueryError).code, `${(error as QueryError).message} ${easier}`, (error as QueryError).from, (error as QueryError).to)
+    }
+  }
+  /** "Only companies" of the bills: a small model looked for the customer of each bill with EXISTS, and lost every round over the tables between (#2481). Null: what is looked for can have several rows. */
+  private withoutIt({ query, isNot }: Choice): string | null {
+    const [table, ...more] = this.outside.askable.tables.filter(({ name }) => wordOf(name) === wordOf(query.from?.name ?? ''))
+    const home = table && more.length === 0 && !isNot && query.joins.length === 0 ? this.outside.named.find((one) => leadsToOne(one.table.id, table.id, this.outside.askable)) : undefined
+    if (table === undefined || home === undefined || this.outside.isCalled(table.name)) return null
+    const field = (query.where === null ? [] : partsOfAnd(query.where)).flatMap((part) => (part.kind === 'compare' && part.right.kind === 'text' ? namesIn(part) : [])).find(({ name }) => Object.hasOwn(table.fields, name))?.name
+    return `It is easier without EXISTS, because a row of ${home.called} belongs to one ${table.name} at most: leave EXISTS out, and put the condition into WHERE of the query itself, ${field === undefined ? `with ${table.name}. in front of its column` : `such as ${table.name}.${field} = '…'`}. The tables between are brought along.`
+  }
+  private inside({ of, query, isNot, from, to }: Choice): CheckedChoice {
     const spot = { from, to }
     const inner = new Scope(this.outside.askable, this.outside.used.length + this.used().length)
     this.scopes.push(inner)
@@ -97,6 +117,7 @@ export class Choices {
       if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.${alike(part)}`, outside)
       conditions.push(rows.condition(part))
     }
+    inner.allInFull()
     if (of !== null) {
       const [item, ...more] = query.items
       if (more.length > 0 || item!.expr.kind !== 'name') return fail('wrong_arguments', 'Behind IN stands SELECT with one column: customer IN (SELECT customer FROM ticket WHERE …).', item!)
@@ -110,7 +131,7 @@ export class Choices {
     for (const word of rows.words) this.words.add(word)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
-    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
+    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions.map((one) => withRates(one, inner.ratesAt))) }
   }
 }
 
@@ -129,6 +150,9 @@ function namesIn(expr: unknown): NamedColumn[] {
 /** The same tables with another one as the first. All of them are brought together by JOIN, so it does not matter which one begins: what stands behind ON is a condition of all of them. */
 function rooted(tables: readonly CheckedTable[], root: string, conditions: Expr[]): CheckedTable[] {
   if (tables[0]!.as === root) return [...tables]
+  // what stands above a group takes no row out, and stays behind it
+  const above = tables.filter(({ isAbove }) => isAbove)
+  if (above.length > 0) return [...rooted(tables.filter(({ isAbove }) => !isAbove), root, conditions), ...above]
   const made: CheckedTable[] = [{ ...tables.find(({ as }) => as === root)!, on: null }]
   const isIn = (as: string): boolean => made.some((one) => one.as === as)
   const open = tables.filter(({ on }) => on !== null)

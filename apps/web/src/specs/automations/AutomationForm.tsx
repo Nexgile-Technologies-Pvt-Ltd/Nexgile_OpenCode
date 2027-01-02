@@ -40,7 +40,7 @@ import { workOfQuestion } from '@nexgile/spec-model/question-work'
 import { numberField, readAmount, twoWays } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { WithoutPrice } from '../agent/without-price'
-import { useOnlyReadWords } from '../components/only-read'
+import { useOnlyReadWords, useWhoCan } from '../components/only-read'
 import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -526,6 +526,7 @@ const workOfDraft = (d: AutomationDraft): ModelWork =>
 
 export function AutomationForm(p: AutomationFormProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const uid = useId()
   const onlyRead = useOnlyReadWords()
   const d = p.draft
@@ -647,7 +648,7 @@ export function AutomationForm(p: AutomationFormProps) {
       </Section>
 
       <Section title={t('specs.automations.editor.then')}>
-        <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? t('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
+        <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? who('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
           {(['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const).map((type) => (
             <option key={type} value={type} disabled={type === 'webhook' && !p.canSetRisky && d.actionType !== 'webhook'}>
               {t(ACTION_TYPE_KEYS[type])}
@@ -831,7 +832,7 @@ export function AutomationForm(p: AutomationFormProps) {
         )}
       </Section>
 
-      <Section title={t('specs.automations.editor.limits')} hint={t('specs.automations.editor.riskyHint')}>
+      <Section title={t('specs.automations.editor.limits')} hint={who('specs.automations.editor.riskyHint')}>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField id={`${uid}-cost`} label={t('specs.automations.editor.maxCost')} {...numberField(d.maxCostUsdPerRun, (maxCostUsdPerRun) => set({ maxCostUsdPerRun }), { most: AUTOMATION_LIMITS.maxCostUsdPerRun })} disabled={off} error={problem('maxCostUsdPerRun') ?? undefined} data-automation-field="maxCostUsdPerRun" />
           <TextField id={`${uid}-runs`} label={t('specs.automations.editor.maxRuns')} {...numberField(d.maxRunsPerDay, (maxRunsPerDay) => set({ maxRunsPerDay }), { isWhole: true, least: 1, most: AUTOMATION_LIMITS.maxRunsPerDay })} disabled={off} error={problem('maxRunsPerDay') ?? undefined} data-automation-field="maxRunsPerDay" />

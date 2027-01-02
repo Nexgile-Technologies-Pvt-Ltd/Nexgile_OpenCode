@@ -50,6 +50,8 @@ export interface RunIndex {
   nameOfFile(id: string): string | undefined
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
+  /** Whether an approval ended with this yes or no: what comes next in the record tells it. Before that, and after one that was taken back, it stands for itself. */
+  isEnding(event: RunEvent): boolean
   /** The chat programs in which people said yes or no to this approval, each once. */
   channelsOf(approvalId: string): readonly string[]
   /** The request with which a question was asked, and its title. Undefined: the event is not among these. */
@@ -100,6 +102,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const outside = new Map<string, { step: string | undefined } | { requestKey: string | undefined }>()
   /** Where people said yes or no to an approval, when it was not in the Console. */
   const channels = new Map<string, Set<string>>()
+  /** By the approval, what each person has said last and not taken back. */
+  const standing = new Map<string, Map<string, RunEvent>>()
+  const ending = new Set<RunEvent>()
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
@@ -221,13 +226,19 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         if (event.type === 'action.unknown') unknown.add(event.requestKey)
         if (event.type === 'action.done') receipts.set(event.receipt, event.requestKey)
         break
-      case 'approval.decided':
+      case 'approval.decided': {
         answered.add(event.approvalId)
+        for (const said of standing.get(event.approvalId)?.values() ?? []) ending.add(said)
+        break
+      }
+      case 'approval.taken_back':
+        standing.get(event.approvalId)?.delete(event.person)
         break
       case 'question.asked':
         questions.set(event.questionId, { step: event.step, title: event.title })
         break
       case 'approval.said':
+        standing.set(event.approvalId, new Map(standing.get(event.approvalId)).set(event.person, event))
         if (event.v !== 1 && event.channel !== null) channels.set(event.approvalId, new Set(channels.get(event.approvalId)).add(event.channel))
         break
       case 'approval.asked':
@@ -267,6 +278,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     action: (requestKey) => actions.get(requestKey),
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
+    isEnding: (event) => ending.has(event),
     pressOf: (requestKey) => pressOf(requestKey)?.on,
     isPackage: (requestKey) => pressOf(requestKey)?.isPackage === true,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),

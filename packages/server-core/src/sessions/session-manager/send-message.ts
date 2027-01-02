@@ -25,6 +25,7 @@ import { toolMetadataStore, getLastApiError } from '@nexgile/shared/interceptor'
 import { type FileAttachment, type SendMessageOptions, generateMessageId } from '@nexgile/shared/protocol'
 import type { Message, StoredAttachment } from '@nexgile/core/types'
 import { perf } from '@nexgile/shared/utils'
+import { someoneWaits } from '@nexgile/shared/utils/give-way'
 import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
 import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
@@ -81,6 +82,7 @@ import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { beginTurnCloud, turnCloudNote } from './cloud-sign-in'
 import { beginTurnSecrets, turnSecretsNote } from './own-secrets'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { printedAnswerNote } from './printed-answer'
 import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
@@ -162,8 +164,19 @@ export async function sendMessage(
   onAck?: (messageId: string, outcome: MessageAdmission) => void,
   rpcContext?: { callerClientId?: string },
 ): Promise<void> {
-  await this.sendInSlot(this.reserveAdmission(sessionId), endAdmission =>
-    this.sendAdmittedMessage(endAdmission, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext))
+  const slot = this.reserveAdmission(sessionId)
+  const managed = this.sessions.get(sessionId)
+  // Until the model has the message, the index of the code rests: both would share one processor in a cloud workspace
+  const heard = someoneWaits()
+  // One that joins a turn under way changes nothing for the message before it
+  if (managed && !(managed.modelAwaited && managed.isProcessing)) managed.modelAwaited = heard
+  try {
+    await this.sendInSlot(slot, endAdmission =>
+      this.sendAdmittedMessage(endAdmission, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext))
+  } finally {
+    heard()
+    if (managed?.modelAwaited === heard) managed.modelAwaited = undefined
+  }
 }
 
 /**
@@ -1038,6 +1051,8 @@ export async function sendAdmittedMessage(
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
     const specsNote = isCompactCommand ? null : await this.takeCoworkSpecsNote(managed, _isAuthRetry)
     if (specsNote) turnContext.push(specsNote)
+    const printedNote = isCompactCommand ? null : printedAnswerNote(managed)
+    if (printedNote) turnContext.push(printedNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
     const cloudNote = isCompactCommand ? null : turnCloudNote(managed)
@@ -1062,6 +1077,7 @@ export async function sendAdmittedMessage(
       : undefined
     // From here on a stop keeps the message from nobody
     const heard = (said: boolean) => {
+      managed.modelAwaited?.()
       if (managed.processingGeneration === myGeneration && noteHeard(managed, said)) this.persistSession(managed)
     }
     const chatOptions: ChatOptions = {
@@ -1070,6 +1086,7 @@ export async function sendAdmittedMessage(
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
       ...(onPromptAccepted ? { onPromptAccepted } : {}),
       ...(isCompactCommand ? {} : { onPromptHeard: () => heard(true) }),
+      ...(options?.goesOnWithOwnTurn ? { goesOnWithOwnTurn: true } : {}),
     }
 
     if (commandShellPlan && agent.expandCommandShell) {

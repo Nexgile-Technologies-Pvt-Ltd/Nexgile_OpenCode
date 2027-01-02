@@ -1,13 +1,18 @@
 /**
  * The decision: yes, no with a reason, a question first, or the stand-in. It stands at the end of the page and says once more what happens and
- * that it cannot be taken back, so that whoever listens to the page has heard both before a button. A yes can say when it goes out: until then the
+ * whether it can be taken back, so that whoever listens to the page has heard both before a button. A yes can say when it goes out: until then the
  * same place says so, with the ways to stop it and to name another time.
  */
+import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import type { Answer } from '../../api/client.ts'
+import type { Answer, CallInput } from '../../api/client.ts'
+import type { MeanwhileProps } from '../../came/pages/Meanwhile.tsx'
+import { useMeanwhile } from '../../came/use-meanwhile.ts'
+import { MEANWHILE } from '../../came/opens.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
+import { HELD_BAR } from '../../shell/held-bar.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
@@ -15,14 +20,17 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { roleName } from '../../ui/role-name.ts'
+import { lengthIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
 import { otherReadings } from '../other-reading.ts'
+import { hold } from '../hold.ts'
 import { otherRecords } from '../other-record.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
 import { SAY_NO } from '../say-no.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
+import { standing } from '../standing.ts'
 import { type Approval, refusedText } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
@@ -31,6 +39,7 @@ import { Sentences, useNeeded } from './Sentences.tsx'
 import { HowReal } from './HowReal.tsx'
 import { Section, type InboxPlace } from './parts.tsx'
 import { SendingNotice } from './SendingNotice.tsx'
+import { UntilItCounts } from './UntilItCounts.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
@@ -38,10 +47,11 @@ import { WhenField } from './WhenField.tsx'
 const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
+type Body = CallInput<'approvals.decide'>['body']
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
 /** What was sent last. `before`: the questions that were there. By this the page finds it again when the answer gets lost. */
 interface Sent {
-  what: 'answer' | 'question' | 'hand'
+  what: 'answer' | 'question' | 'hand' | 'back'
   before: readonly string[]
   answer: 'yes' | 'no'
   goesAt: string | null
@@ -67,13 +77,14 @@ export interface DecideCard {
 export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { client } = useConsole()
+  const { client, held } = useConsole()
   const { state, send } = useSend(refresh)
   const [since] = useState(() => performance.now())
+  const meanwhile = useMeanwhile(view)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** What the Runtime said to the last answer, when nothing was taken. */
   const [said, setSaid] = useState<string | null>(null)
-  const [isAsked, setAsked] = useState(false)
+  const [good, setGood] = useState<TextKey | null>(null)
   const [sent, setSent] = useState<Sent>({ what: 'answer', before: [], answer: 'yes', goesAt: null })
   const [when, setWhen] = useState<When>(AT_ONCE)
   const [wrongTime, setWrongTime] = useState<TextKey | null>(null)
@@ -85,12 +96,15 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     answer: isSaid(view, sent),
     question: view.questions.some((one) => one.askedBy === place.me.name && !sent.before.includes(one.id)),
     hand: view.handedOverBy === place.me.name,
+    back: !view.you.mayTakeBack,
   }[sent.what]
   const hasArrived = state.kind === 'unsure' && isHeard(at, state.since) && isThere
   useEffect(() => {
     if (hasArrived) setPanel(null)
   }, [hasArrived])
   const isHeld = state.kind !== 'idle' || said !== null
+  // it has to be there within the seconds that it is about
+  useEffect(() => void HELD_BAR.load().catch(() => undefined), [])
   const isOver = state.kind === 'unsure' && isHeard(at, state.since) && view.state !== 'open'
   useEffect(() => card?.holds(isHeld), [isHeld])
   useEffect(() => {
@@ -103,11 +117,12 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     if (!isOff) {
       setSent({ what, before: view.questions.map(({ id }) => id), ...words })
       setSaid(null)
-      setAsked(false)
+      setGood(null)
     }
     return send(ask, async (answer) => {
       setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? refusedText(texts, answer.problem) : null)
       if (answer.outcome === 'taken') {
+        held.over([view.id])
         setPanel(null)
         await taken(answer)
       }
@@ -115,32 +130,43 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     })
   }
 
+  /** Says yes or no. As long as it does not count, the bar over every page says so, with the way back, and here stands the next one. */
+  const say = (body: Body, words: (approval: Approval) => string, done: () => void, goesAt: string | null = null): void =>
+    void tell(
+      'answer',
+      () => client('approvals.decide', { params, body: { ...body, mayTakeBack: true } }),
+      ({ approval }) => {
+        done()
+        if (approval.countsAt === null) return place.goOn(words(approval), [view.id])
+        hold(held, { area: place.area.id, approvals: [view.id], deed, said: words(approval), countsAt: approval.countsAt, now: () => client('approvals.decide', { params, body: { ...body, sameAgain: true } }) })
+        return place.goOn('', [view.id])
+      },
+      { answer: body.answer, goesAt },
+    )
+
   /** `isMove`: they have said yes for a later time, and name another one. */
   const yes = (isMove: boolean): void => {
     const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
     const after = performance.now() - since
-    void tell(
-      'answer',
-      () => client('approvals.decide', { params, body: { answer: 'yes', ...((isMove || goesAt !== null) && { goesAt }) } }),
-      ({ approval }) => {
-        if (!isMove) pace.yes(after)
-        if (approval.goesAt !== null) return place.goOn(t('inbox.done.later', { deed, at: times.moment(approval.goesAt) }), [view.id])
-        return place.goOn(t(approval.state === 'open' ? 'inbox.done.firstYes' : 'inbox.done.yes', { deed }), [view.id])
-      },
-      { answer: 'yes', goesAt },
+    say(
+      { answer: 'yes', ...meanwhile.body, ...((isMove || goesAt !== null) && { goesAt }) },
+      (approval) => (approval.goesAt !== null ? t('inbox.done.later', { deed, at: times.moment(approval.goesAt) }) : t(approval.state === 'open' && approval.countsAt === null ? 'inbox.done.firstYes' : 'inbox.done.yes', { deed })),
+      () => (isMove ? undefined : pace.yes(after)),
+      goesAt,
     )
   }
-  const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => (pace.other(), place.goOn(t('inbox.done.no', { deed }), [view.id])))
-  const otherText = (reason: string, wanted: Record<string, unknown>): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => (pace.other(), place.goOn(t('inbox.agent.done', { deed }), [view.id])))
-  const askBack = (question: string): void => void tell('question', () => client('approvals.ask_back', { params, body: { question } }), () => setAsked(true))
+  const no = (reason: string, wanted: Record<string, unknown> | null): void => say({ answer: 'no', reason, wanted }, () => t('inbox.done.no', { deed }), pace.other)
+  const otherText = (reason: string, wanted: Record<string, unknown>): void => say({ answer: 'no', reason, wanted }, () => t('inbox.agent.done', { deed }), pace.other)
+  const takeBack = (): void => void tell('back', () => client('approvals.take_back', { params }), () => setGood('inbox.back.done'))
+  const askBack = (question: string): void => void tell('question', () => client('approvals.ask_back', { params, body: { question } }), () => setGood('inbox.done.asked'))
   const handedOver = t('inbox.done.hand', { deed, role: roleName(texts, view.standIn ?? '') })
   const handOver = (): void => void tell('hand', () => client('approvals.hand_over', { params }), () => place.goOn(handedOver, [view.id]))
 
   const notices = (
     <>
-      <Said className="empty:hidden">{isAsked && <Notice kind="good">{t('inbox.done.asked')}</Notice>}</Said>
+      <Said className="empty:hidden">{good && <Notice kind="good">{t(good)}</Notice>}</Said>
       <div role="alert" className="empty:hidden">
         {said && <Notice kind="bad">{said}</Notice>}
       </div>
@@ -151,7 +177,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
           at={at}
           sent={sent.what === 'answer' ? 'answer' : 'other'}
           became={isThere ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
-          arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver }[sent.what]}
+          arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver, back: t('inbox.back.done') }[sent.what]}
         />
       )}
     </>
@@ -170,7 +196,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
           setWhen(next)
           setWrongTime(null)
         }}
-        latest={view.latest}
+        view={{ ...view, latest: view.latest }}
         times={times}
         wrong={wrongTime}
         isMoved={isMoved}
@@ -178,30 +204,58 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     )
   // it stays when this one is decided with the others, because it says what became of each
   const together = view.together !== null && <OpenPage<TogetherProps> page={TOGETHER} place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
-  if (view.state !== 'open')
-    return (
+  const back = you.mayTakeBack && (
+    <Button disabled={isOff} onClick={takeBack}>
+      {t('inbox.back')}
+    </Button>
+  )
+  /** What stands instead of the decision. The others like this one stay in their place, with what became of each. */
+  const instead = (what: ReactNode): ReactNode => (
+    <>
       <>
+        {what}
         {notices}
-        {together}
       </>
+      {together}
+    </>
+  )
+  if (view.state !== 'open')
+    return instead(
+      // the yes has come to the run, and the action has not gone out
+      back && (
+        <Section title={t('inbox.back.title')}>
+          <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
+            <p className="text-label">{t('inbox.back.given')}</p>
+            {back}
+          </div>
+        </Section>
+      ),
     )
   const panelOf = (children: ReactNode): ReactNode => (
     <div id={ids.panel} className="border-t border-subtle pt-3">
       {children}
     </div>
   )
+  if (view.countsAt !== null)
+    return instead(
+      <UntilItCounts view={view} deed={card ? null : deed} at={view.countsAt}>
+        {back}
+      </UntilItCounts>,
+    )
   if (view.goesAt !== null)
     return (
       <Section title={t('inbox.when.title')}>
         <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
           <p className="font-medium break-words">{deed}</p>
           <p className="text-label">{t(you.mayStop ? 'inbox.when.mayStop' : 'inbox.when.others')}</p>
-          {you.mayStop && (
+          {(you.mayStop || back) && (
             <div className="flex flex-wrap gap-3">
-              {opener('no', 'inbox.when.stop')}
+              {you.mayStop && opener('no', 'inbox.when.stop')}
               {you.mayMove && opener('when', 'inbox.when.change')}
+              {back}
             </div>
           )}
+          {back && <p className="text-label text-secondary">{t('inbox.back.later')}</p>}
           {you.mayStop && panel === 'no' && panelOf(<OpenPage<SayNoProps> page={SAY_NO} view={view} isOff={isOff} onSend={no} />)}
           {you.mayMove &&
             panel === 'when' &&
@@ -225,29 +279,33 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       </Section>
     )
   const canHand = you.mayHandOver && view.standIn !== null
-  const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
+  const yeses = standing(view.decisions).filter(({ answer }) => answer === 'yes').length
   const all = (
     <>
       <div id={ids.about} className="space-y-1">
         {!card && <p className="font-medium break-words">{deed}</p>}
         <Undo effect={view.effect} />
-        {you.may && <p className="text-label">{t(when.how === 'now' ? 'inbox.decide.forGood' : 'inbox.when.canStop')}</p>}
+        {you.may && <p className="text-label">{when.how !== 'now' ? t('inbox.when.canStop') : view.takeBackSeconds > 0 ? t('inbox.decide.canTakeBack', { time: lengthIn(language, view.takeBackSeconds * 1000) }) : t('inbox.decide.forGood')}</p>}
         {you.may && <HowReal system={view.realSystem} />}
       </div>
       {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
       {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
       {view.passedOn && view.state === 'open' && view.standIn !== null && <p className="text-label break-words">{t('inbox.decide.passedOn', { role: roleName(texts, view.standIn) })}</p>}
       {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
+      {back && <p className="text-label">{t('inbox.back.first')}</p>}
       {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
       {you.may && whenField(false)}
+      {you.may && meanwhile.isNewer && <OpenPage<MeanwhileProps> page={MEANWHILE} isOff={isOff} onRead={meanwhile.read} />}
       <div className="flex flex-wrap gap-3">
-        {you.may && (
+        {you.may && !meanwhile.isNewer && (
           <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={() => yes(false)} className="max-w-full text-left break-words">
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
-        {you.may && otherReadings(view, language).map(({ written, value, wanted }) => (
-          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.reason', { written, value }), wanted)}>{t('inbox.decide.other', { value })}</Button>
+        {you.may && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
+            {along.length === 0 ? t('inbox.decide.other', { value: visible(value) }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
+          </Button>
         ))}
         {you.may && otherRecords(view).map(({ key, name, took, wanted }) => (
           <Button key={`${took} ${key}`} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.record', { value: key, took }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(name) })}</Button>
@@ -256,6 +314,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}
         {you.mayAskBack && opener('ask')}
         {canHand && opener('hand')}
+        {back}
       </div>
       {panel && panelOf(
         <>

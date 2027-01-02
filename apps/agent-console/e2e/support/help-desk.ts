@@ -314,7 +314,9 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await company.tell('guide', { path: GUIDE, content: lockedWithin(10) })
     await readNow()
     const { page } = adam
-    await main(page).getByRole('link', { name: 'What is different' }).first().click()
+    // SharePoint may have told of it before Adam pressed: then another reading has brought it, and the one of Adam found nothing new
+    await main(page).getByRole('region', { name: 'What came in' }).getByRole('link', { name: /^What is different in version/ }).first().click()
+    await main(page).getByRole('link', { name: TITLE }).click()
     await expect(main(page).locator('del')).toContainText('15')
     await expect(main(page).locator('ins')).toContainText('10')
   })

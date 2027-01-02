@@ -52,6 +52,7 @@ import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
 import { forChat } from '../../rule-sets/in-force.ts'
 import { getSecretCommandEnv } from '../extra-env.ts'
+import { afterSummaryCharacters } from '../core/after-summary.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -77,10 +78,12 @@ import { agentsOfRepository, instructionsForSubAgents } from './own-files.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
+import { saidByHooks } from './said-by-hooks.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
 import { throughAgentView } from '../../sandbox/agent-view.ts'
 import { setByTheClaudeProgram } from '../../sandbox/own-system.ts'
-import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
+import { keyVariablesOf } from './connection-secrets.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withoutConnectionKey, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -92,6 +95,7 @@ export async function* chatTurn(
   // options declared further down shadow the `options` parameter.
   const _isRetry = options?.isRetry ?? false;
   const thinkingOverride = options?.thinkingOverride;
+  const goesOnWithOwnTurn = options?.goesOnWithOwnTurn;
   // A handoff deferred in an earlier turn must never interrupt this one.
   if (this.toolHandoff?.timer) clearTimeout(this.toolHandoff.timer);
   this.toolHandoff = null;
@@ -172,7 +176,10 @@ export async function* chatTurn(
     // - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
     // - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
-    const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
+    // - The program's own timers: they end with the program, which nobody sees and which the app ends where a chat is idle.
+    //   A command in the background that sleeps shows in the chat, keeps the program, and wakes the agent.
+    // - PushNotification: it reaches a person only through the vendor's own app
+    const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification'];
     // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
     // query (the PreToolUse mode check refuses a call the model makes anyway).
     const sessionMode = this.getMode();
@@ -538,7 +545,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withoutConnectionKey.call(this, withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -639,7 +646,7 @@ export async function* chatTurn(
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
-            const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
+            const rights = beforeToolChecks(preToolUseInput.sessionId, preToolUseInput.toolName, preToolUseInput.input);
             if (rights) await rights;
             let baseResult = asJudged(runPreToolUseChecks(preToolUseInput), toolInput === givenInput ? null : toolInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
@@ -833,7 +840,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          }))))))],
+          })))))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -863,7 +870,7 @@ export async function* chatTurn(
             async (input) => this.agentPostToolUseHook(input),
             // The profile's rate limit (PRV-04): the next request waits for its slot
             async () => this.waitForRequestSlot(),
-          ]),
+          ], () => keyVariablesOf(this.connectionEnv)),
         }],
         PostToolUseFailure: [{
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
@@ -871,7 +878,7 @@ export async function* chatTurn(
             async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
-          ]),
+          ], () => keyVariablesOf(this.connectionEnv)),
         }],
         // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
         // further request goes out. The steps of a sub-agent are not counted
@@ -879,6 +886,17 @@ export async function* chatTurn(
           hooks: [async (input) => (input as { agent_id?: string }).agent_id || !endDelegatedTurnsWhenSpent(this.config.session?.id)
             ? { continue: true }
             : { continue: false, stopReason: 'The limit of steps is reached.' }],
+        }],
+        // The program shortened the chat, also in the middle of a turn: what the agent was told once goes behind its summary
+        SessionStart: [{
+          matcher: 'compact',
+          hooks: saidByHooks(async input => {
+            // A sub-agent's own chat was shortened: it has not heard of any of this
+            if ('agent_id' in input && input.agent_id) return null;
+            const text = await this.contextAfterSummary(afterSummaryCharacters(Math.min(this.usageTracker.getContextWindow() ?? 200_000, this.config.autoCompactWindow ?? Infinity)));
+            this.isSaidAgain = text !== null;
+            return text;
+          }),
         }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{
@@ -1085,7 +1103,7 @@ This is a branched conversation. All prior messages in this conversation are par
       persistentTurn = this.activeTurnState;
     } else if (this.keepBackgroundTasksAlive && !isSlashCommand) {
       const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
-      turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
+      turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions, goesOnWithOwnTurn);
       persistentTurn = this.activeTurnState;
     } else if (isSlashCommand) {
       // Send slash commands directly to SDK without context wrapping.
@@ -1239,6 +1257,8 @@ This is a branched conversation. All prior messages in this conversation are par
           // Reset prerequisite state on compaction (LLM loses guide content)
           if (event.type === 'info' && event.message === 'Compacted Conversation') {
             this.resetPrerequisiteState();
+            if (this.isSaidAgain) event.isSaidAgain = true;
+            this.isSaidAgain = false;
           }
 
           // Intercept large/binary/media-rich tool results for the session's copy: save assets

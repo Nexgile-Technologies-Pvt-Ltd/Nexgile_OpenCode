@@ -6,12 +6,15 @@
  * have all of them. A role that changes therefore holds for work that is going on within one period of the heartbeat (30 seconds). A merge cannot be taken
  * back, so the platform is asked once more right before it, and while it does not answer nothing is merged.
  *
- * - Without a list in the answer nothing is asked: the organisation has no roles of its own, or the platform is older than they are.
- * - Somebody who is not on the list has left the workspace or the organisation: nothing more is done for them.
+ * - Somebody who is not on the list has left the workspace or the organisation: nothing more is done for them. Or they came after it was written: the platform
+ *   is asked again as soon as they open the workspace (`cameIn`), and before a source is used for them (`isNew`).
+ * - Without a list everybody who works here has every right: the organisation has no roles of its own. Who of those for whom something is done left all the same
+ *   is asked by their ids (`doneFor`, `left`), with each heartbeat and right before a merge. Until the platform says it, as also while it is away or
+ *   older than this question, the work goes on.
  * - Work that nobody known asked for (a schedule, an event) has the rights of whoever the workspace belongs to.
  * - When the platform has not answered for `STALE_MS`, or not yet, nobody knows what holds, and nothing that needs a right is done.
  */
-import { RunnerPeopleResponse, type RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
+import { RUNNER_DONE_FOR_MAX, RunnerDoneFor, RunnerPeopleResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import type { PersonAct } from '@nexgile/shared/agent/person-rights'
 import type { CloudRight } from '@nexgile/shared/protocol/cloud-rights'
 import { logEvent } from './log.ts'
@@ -33,11 +36,19 @@ const NO_RIGHT: Readonly<Record<PersonAct, string>> = {
 }
 
 type People = NonNullable<RunnerHeartbeatResponse['people']>
+type Answer = Pick<RunnerHeartbeatResponse, 'people' | 'left'>
 
 export interface WorkspacePeople {
-  onHeartbeat(answer: Pick<RunnerHeartbeatResponse, 'people'>): void
-  /** Asks the platform now, right before a merge; without an answer `refusal` says so. Several that ask at once share one question that began after them. */
-  askNow(): Promise<void>
+  /** `sent`: the heartbeat that this answers. */
+  onHeartbeat(answer: Answer, sent?: Pick<RunnerHeartbeat, 'doneFor'>): void
+  /** What the next heartbeat asks: whom something was done for. Undefined: this platform does not know the question, or says who may do what. */
+  doneFor(): string[] | undefined
+  /** Asks the platform now, right before a merge for these people; without an answer `refusal` says so. Several that ask at once share one question that began after them. */
+  askNow(people?: readonly string[]): Promise<void>
+  /** Whether the list does not name one of these. They can have come after it was written, so the platform is asked before anything is refused to them. */
+  isNew(people: readonly string[]): boolean
+  /** Somebody opened the workspace: the platform let them in, so a list that does not name them is from before they came. */
+  cameIn(person: string): void
   /** Why this is not done for these people (none: for whoever the workspace belongs to), or undefined. */
   refusal(people: readonly string[], act: PersonAct): string | undefined
   /** False before the first answer of the platform, and when the last one is too old. */
@@ -48,9 +59,9 @@ export interface WorkspacePeople {
   owner(): string | undefined
 }
 
-/** Asks the platform for the list of this moment. One from before that answer has no such address: what the heartbeat said holds then. */
-export const peopleAsker = (api: PlatformApi, token: () => string) => (): Promise<RunnerPeopleResponse | null> =>
-  api.call({ method: 'GET', route: 'people', token: token(), schema: RunnerPeopleResponse }).catch((error: unknown) => {
+/** Asks the platform for the list of this moment, or who of these people left. One from before that answer has no such address: what the heartbeat said holds then. */
+export const peopleAsker = (api: PlatformApi, token: () => string) => (doneFor?: readonly string[]): Promise<RunnerPeopleResponse | null> =>
+  api.call({ ...(doneFor ? { method: 'POST' as const, body: { doneFor } } : { method: 'GET' as const }), route: 'people', token: token(), schema: RunnerPeopleResponse }).catch((error: unknown) => {
     if (error instanceof PlatformApiError && error.status === 404) return null
     throw error
   })
@@ -58,8 +69,8 @@ export const peopleAsker = (api: PlatformApi, token: () => string) => (): Promis
 export interface WorkspacePeopleOptions {
   /** False in `dev` mode, where no heartbeat ever answers and one person works. */
   hasPlatform: boolean
-  /** The same list at this moment; null: this platform has no such answer. Left out: nobody is asked. */
-  ask?: () => Promise<Pick<RunnerHeartbeatResponse, 'people'> | null>
+  /** The same list at this moment, or who of these left; null: this platform has no such answer. Left out: nobody is asked. */
+  ask?: (doneFor?: readonly string[]) => Promise<Answer | null>
   now?: () => number
   staleMs?: number
 }
@@ -72,9 +83,27 @@ export function createWorkspacePeople({ hasPlatform, ask, now = Date.now, staleM
   let isInDoubt = false
   let asking: Promise<void> | null = null
   let next: Promise<void> | null = null
+  /** For whom something was done, as many as the platform is asked about; those of last are at the end. */
+  const askers = new Set<string>()
+  const left = new Set<string>()
+  /** The platform knows the question: a heartbeat with a field that it does not know is refused. */
+  let canAskWhoLeft = false
+  const remember = (people: readonly string[]) => {
+    for (const id of people) {
+      if (!RunnerDoneFor.element.safeParse(id).success) continue
+      askers.delete(id)
+      askers.add(id)
+      if (askers.size > RUNNER_DONE_FOR_MAX) askers.delete(askers.values().next().value!)
+    }
+  }
+  const doneFor = () => (canAskWhoLeft && !known ? [...askers] : undefined)
   const isKnown = () => !hasPlatform || (heardAt !== null && (known === null || now() - heardAt <= staleMs))
-  const hear = ({ people }: Pick<RunnerHeartbeatResponse, 'people'>) => {
+  const hear = ({ people, left: gone }: Answer, asked: readonly string[] = []) => {
     heardAt = now()
+    canAskWhoLeft = gone !== undefined
+    // somebody about whom it was not asked is as before
+    for (const id of asked) left.delete(id)
+    for (const id of gone ?? []) left.add(id)
     isInDoubt = false
     known = people ? new Map(people.map((person) => [person.id, person])) : null
     const next = JSON.stringify(people ?? null)
@@ -84,33 +113,43 @@ export function createWorkspacePeople({ hasPlatform, ask, now = Date.now, staleM
   }
   const askOnce = async (): Promise<void> => {
     try {
-      const answer = await ask!()
-      if (answer) hear(answer)
+      const about = doneFor()
+      const answer = await ask!(about)
+      if (answer) hear(answer, about)
     } catch {
       isInDoubt = true
     }
   }
+  const isNew = (people: readonly string[]) => known !== null && people.some((id) => !known!.has(id))
+  const askNow = (people: readonly string[] = []): Promise<void> => {
+    if (!hasPlatform || !ask) return Promise.resolve()
+    remember(people)
+    return next ??= (async () => {
+      await asking
+      next = null
+      asking = askOnce().finally(() => { asking = null })
+      await asking
+    })()
+  }
   return {
     known: () => isKnown() && !isInDoubt,
-    onHeartbeat: hear,
-    askNow() {
-      if (!hasPlatform || !ask) return Promise.resolve()
-      return next ??= (async () => {
-        await asking
-        next = null
-        asking = askOnce().finally(() => { asking = null })
-        await asking
-      })()
+    onHeartbeat: (answer, sent) => hear(answer, sent?.doneFor),
+    doneFor,
+    askNow,
+    isNew,
+    cameIn(person) {
+      if (isNew([person])) void askNow([person])
     },
     refusal(people, act) {
+      remember(people)
       if (!isKnown()) return NOT_KNOWN
-      if (!known) return undefined
+      if (!known) return people.some((id) => left.has(id)) ? GONE : undefined
       if (isInDoubt && act === 'merge') return NOT_KNOWN
       const asked = people.length > 0 ? people : [...known.values()].filter((person) => person.isOwner).map((person) => person.id)
       if (asked.length === 0) return GONE
       for (const id of asked) {
         const person = known.get(id)
-        if (!person) return GONE
+        if (!person) return isInDoubt ? NOT_KNOWN : GONE
         if (person.rights && !person.rights.includes(RIGHT[act])) return NO_RIGHT[act]
       }
       return undefined

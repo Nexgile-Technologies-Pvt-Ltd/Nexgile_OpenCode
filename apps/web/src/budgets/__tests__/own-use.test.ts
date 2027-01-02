@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import type { OwnBudgets } from '@nexgile/platform-client'
 import { OwnBudgetsReader, SIGN_REFRESH_MS, signOf } from '../own-use'
+import { partWords } from '../OwnUse'
 
 type Own = OwnBudgets['budgets'][number]
 const DAY_END = '2099-01-02T00:00:00.000Z'
@@ -93,5 +94,15 @@ describe('asking the platform', () => {
     // none is on its way: asked at once, and only once
     void reader.readAfter('a')
     expect(answers).toHaveLength(3)
+  })
+})
+
+describe('what stands below the cost of a chat', () => {
+  const words = (usedUsd: number, cost?: number, isKnown = true) => partWords({ usedUsd, todayUsd: usedUsd / 2, monthUsd: usedUsd, seconds: 1, works: ['chat'], isKnown }, cost, 'en', (key) => key)
+  test('a part of it, nothing of it, or nothing at all where nobody knows', () => {
+    expect([words(2, 4), words(2, 2), words(2), words(0, 4), words(0, 0, false)]).toEqual(['web.budgets.part.some', 'web.budgets.part.some', 'web.budgets.part.some', 'web.budgets.part.none', null])
+  })
+  test('never more "of this" than it is: names, suggestions and stopped answers are in the budget alone (#2305)', () => {
+    expect([words(0.47, 0.42), words(0.425, 0.42), words(0.424, 0.42)]).toEqual(['web.budgets.part.more', 'web.budgets.part.more', 'web.budgets.part.some'])
   })
 })

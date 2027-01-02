@@ -351,6 +351,16 @@ describe('the limits', () => {
     expect((await x.ask(made.id, 'select 1 as one')).state).toBe('ok')
   }, 30_000)
 
+  test('of three at once: many short ones of one person do not wait half a second for each other', async () => {
+    const made = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] }, limits: sales.limits })
+    await askWith({}, made.id, 'select 0 as n')
+    const from = performance.now()
+    const all = await Promise.all(Array.from({ length: 30 }, (_, n) => askWith({}, made.id, `select ${n} as n`, { waitsForPlaceMs: 30_000 })))
+    expect(all.map(({ question, answer }) => [question.state, answer?.rows[0]?.[0]])).toEqual(all.map((_, n) => ['ok', String(n)]))
+    // three at a time are ten rounds: with 400 ms between two of them it took 3.5 s, however short they are
+    expect(performance.now() - from).toBeLessThan(2_500)
+  }, 40_000)
+
   test('of three at once: whoever waits gets the place of one whose program was killed half a minute after it was last heard of', async () => {
     const made = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] }, limits: sales.limits })
     for (const one of [1, 2, 3]) await x.ask(made.id, `select ${one} as one`)

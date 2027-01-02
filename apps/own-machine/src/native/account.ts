@@ -98,6 +98,9 @@ export class SameAccount implements Account {
 const FIRST_UID = 560
 const LAST_UID = 599
 
+/** Whether somebody sits at this Mac as the account, or left it signed in. */
+export const isSignedInOnMac = async (uid: number, run_: Run = run): Promise<boolean> => (await run_(['/bin/launchctl', 'print', `gui/${uid}`])).code === 0
+
 export class MacAccount implements Account {
   readonly name = ACCOUNT.macos
   private ids: { uid: number; gid: number } | null = null
@@ -166,7 +169,7 @@ export class MacAccount implements Account {
   }
 
   async isSignedIn(): Promise<boolean> {
-    return this.ids !== null && (await this.run_(['/bin/launchctl', 'print', `gui/${this.ids.uid}`])).code === 0
+    return this.ids !== null && isSignedInOnMac(this.ids.uid, this.run_)
   }
 
   async remove(): Promise<null> {

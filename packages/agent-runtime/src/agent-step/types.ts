@@ -2,8 +2,11 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
-import type { DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { Danger } from '@nexgile/agent-spec/danger'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
+import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -19,13 +22,17 @@ import type {
   ModelClient, ModelRequest,
   ModelFailure,
   ModelMessage,
+  OutOfPapers,
+  PagesOfPaper,
+  PapersLeft,
   Questions,
   RunRecord,
   RunScope,
   SeenBy,
   SentenceShare,
   Stops,
-  ToolRef,
+  ToolRef, UnfinishedText, UnreadAddress,
+  Time,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { TopicsByMeaning } from './fitting-step.ts'
@@ -34,6 +41,7 @@ import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule } from './own-tools.ts'
@@ -221,6 +229,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     outputSchema: JsonObject
     /** How lists stand in what its model reads and writes (STP-4). Left out: as JSON. */
     lists?: Lists
+    /** Those in which it writes to people. Left out: in every one. */
+    languages?: AgentLanguages
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
@@ -242,6 +252,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   /** Entries that the agent's file names and that are not in use on this day. */
   withheld: readonly WithheldEntry[]
   time: RunTime
+  /** When that happened which began the work, as in `RunStart`. Left out: nobody knows it. */
+  happenedAt?: Time
   input: Json
   /** Not there: it works on `input`, in a workflow. */
   chat?: ChatMessage
@@ -276,6 +288,12 @@ export interface AgentStepRequest extends AskedAsHelper {
   allowed?: readonly ContentAllowed[]
   /** What the text of the person has to be before the agent works on it (GRD-5). Left out: anything. A helper has none, because an agent has written to it. */
   fit?: FitRules
+  /** What somebody asks about their own data in what the agent works on, and people of the company have it before them (`../person-requests/asks.ts`). Left out: nothing. */
+  ownData?: readonly OwnDataAsk[]
+  /** What was promised before in the matter that the agent works on, and nothing was done since (`../promises`). Left out: nothing. */
+  promised?: PromisedInWork
+  /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */
+  danger?: readonly Danger[]
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
@@ -298,6 +316,11 @@ export interface AgentStepRequest extends AskedAsHelper {
   own?: readonly OwnTool[]
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
+  /**
+   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them, or hold what is for
+   * colleagues. `observationIds`: what the agent has read. Left out: no step sends it.
+   */
+  sentLater?(answer: Json, observationIds: readonly string[]): Promise<UnfinishedText[]>
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */
   ends?: StepEnds
   /** What it has read besides its documents, in place of its input. For a helper: what the agent that asks it has read, because that one wrote the input. */
@@ -364,6 +387,36 @@ export interface StepEnds {
   during<T>(call: () => Promise<T>): Promise<T>
 }
 
+/** Finds the papers of a scan in which the values of an action or of an answer stand (#2215). */
+export interface PapersOfValues {
+  /**
+   * `piles`: files of the case in which several papers lie one behind the other. `value`: with its true values. Null: none of them stands in one of these files.
+   *
+   * - Repeat: the same, as long as nobody has corrected a word that was read from a picture.
+   * - Restart: it is looked up again.
+   * - Cancel: it ends by itself, after the files are read.
+   */
+  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<FoundPapers | null>
+  /** Of this file, with which papers nothing was done in this case, apart from those that were found now. Null: nobody can say. Repeat, restart and cancel: the same. */
+  left(scope: RunScope, found: Pick<FoundPapers, 'file' | 'all' | 'parts'>): Promise<PapersLeft | null>
+}
+export interface FoundPapers extends OutOfPapers {
+  /** Each paper of the file, in their order. Empty: there are more than anybody reads, or several files in an archive have some. */
+  all: PagesOfPaper[]
+}
+
+/** Finds the sentences of an answer that say that we have promised something, where only somebody else says so (#2215). */
+export interface ConfirmedPromises {
+  /**
+   * `observationIds`: what the agent has read.
+   *
+   * - Repeat: the same, as long as nobody of ours has said more about it.
+   * - Restart: it is looked up again.
+   * - Cancel: it ends by itself, after what was said in the case is read.
+   */
+  unfounded(scope: RunScope, texts: readonly WrittenText[], observationIds: readonly string[]): Promise<Unfinished[]>
+}
+
 export interface AgentStepServices {
   ctx: DurableContext
   models: ModelClient
@@ -387,6 +440,10 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** Out of which papers of a scan the values of its answer are. Left out: nobody looks. */
+  papers?: PapersOfValues
+  /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
+  confirmed?: ConfirmedPromises
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
   /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */
@@ -462,6 +519,12 @@ export type AgentStepResult = {
   deeds: readonly Deed[]
   /** The actions that its helpers and theirs have done, by the names of their tools. */
   helpersDid: readonly string[]
+  /** Telephone numbers, accounts, addresses and links in its answer that stand in nothing that it was given (docs/agents/unfinished-letters.md). */
+  nowhere: readonly string[]
+  /** "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. Left out: there is none. */
+  salutations?: readonly { written: string; read?: string }[]
+  /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
+  unread?: readonly UnreadAddress[]
 } & (
   /** `sentences`: whether they have a source, when that was looked at. */
   | { kind: 'done'; output: Json; sentences?: LookedAt }

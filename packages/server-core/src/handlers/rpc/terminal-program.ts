@@ -30,7 +30,7 @@ const EditorServers = z.array(z.union([
   z.strictObject({ name: ServerName, command: ServerWords.min(1), args: z.array(ServerWords).max(1_000), env: z.record(z.string().max(1_000), z.string().max(262_144)) }),
   z.strictObject({ name: ServerName, url: z.url({ protocol: /^https?$/ }).max(8_192), headers: z.record(z.string().max(1_000), ServerWords) }),
 ])).max(100)
-const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional(), editor: Editor.optional(), editorServers: EditorServers.optional() })
+const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional(), answerReader: z.enum(['person', 'program']).optional(), editor: Editor.optional(), editorServers: EditorServers.optional() })
 
 /** By client: how to stop the chats that work only as long as it is there (`-p`, whose reader is gone when its program was ended). */
 const runsOfClients = new Map<string, Map<string, () => void>>()
@@ -67,12 +67,15 @@ function editorText(server: RpcServer, clientId: string, sessionId: string, isWr
 export function registerTerminalProgramHandlers(server: RpcServer, deps: HandlerDeps): void {
   server.handle(RPC_CHANNELS.terminalProgram.SHELL, async (ctx, sessionId: unknown, env: unknown, options: unknown): Promise<boolean> => {
     const id = SessionId.parse(sessionId)
-    const { endsWithClient, maxSteps, editor, editorServers } = ShellOptions.parse(options ?? {})
+    const { endsWithClient, maxSteps, answerReader, editor, editorServers } = ShellOptions.parse(options ?? {})
     if (!deps.sessionManager.setSessionShellEnv(id, ShellEnv.parse(env))) return false
     deps.sessionManager.setStepLimit(id, maxSteps ?? null)
+    deps.sessionManager.setAnswerReader(id, answerReader ?? null)
     if (endsWithClient) {
       const runs = runsOfClients.get(ctx.clientId) ?? new Map<string, () => void>()
       runsOfClients.set(ctx.clientId, runs.set(id, () => {
+        // The chat is kept, and may go on in a window
+        if (answerReader) deps.sessionManager.setAnswerReader(id, null)
         deps.sessionManager.cancelProcessing(id).catch((error: unknown) => {
           deps.platform.logger.warn(`[terminal] Could not stop ${id} after its program ended: ${error instanceof Error ? error.message : String(error)}`)
         })

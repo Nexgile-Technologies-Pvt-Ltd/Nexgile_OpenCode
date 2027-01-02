@@ -21,6 +21,7 @@ import { useMoveQuestion } from '../areas/PartReaders'
 import { FOUND_MORE } from '../components/FoundMore'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InFrame } from '../editor/DocumentFrame'
 import { askForPlace } from '../editor/place-asked'
@@ -174,6 +175,7 @@ interface TreeProps extends DocumentTreeProps {
 
 function Tree({ title, half, state, client, orgId, orgSlug, project, actions, path, view, onView, filter, filterId, isFilterOpen, isStanding, size, onFilter, onCloseFilter, mayCreate, onDialog, onRetry }: TreeProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { tree, items } = state
   const { folders } = tree.tree
   const place = useMemo(() => ({ orgSlug, projectKey: project.key }), [orgSlug, project.key])
@@ -248,7 +250,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const moveFeature = async (plan: MovePlan) => {
     const moving = features.find((f) => f.id === plan.featureId)
     if (!moving) return
-    if (!plan.ok) return say(refusalText(t, plan.reason, moving.title) ?? '', true)
+    if (!plan.ok) return say(refusalText(who, plan.reason, moving.title) ?? '', true)
     if (ask && !(await ask(moving, plan.body))) return say(t('specs.areas.move.stayed', { title: moving.title }), true)
     say(movedText(t, applyMove(features, plan.featureId, plan.body), plan.featureId))
     if (plan.body.parentId !== null) openUp(`feature:${plan.body.parentId}`)
@@ -279,7 +281,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       if (target.node.kind !== 'feature') return null
       const zone = target === over ? dropZoneAt(share, 1) : 'inside'
       const plan = dropMove(features, id, target.node.feature.id, zone)
-      return { zone, refused: plan.ok ? null : (refusalText(t, plan.reason, dragged.node.title) ?? ''), run: () => void moveFeature(plan) }
+      return { zone, refused: plan.ok ? null : (refusalText(who, plan.reason, dragged.node.title) ?? ''), run: () => void moveFeature(plan) }
     }
     if (!isMovable(target) || (!target.folder && !target.item)) return null
     const entries = [entryOf(dragged)]

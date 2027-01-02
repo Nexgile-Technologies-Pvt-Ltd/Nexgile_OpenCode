@@ -69,7 +69,7 @@ function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: Studio
     case 'known_answers':
       return (
         <>
-          <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-wrong={need.left}>
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5" data-need-wrong={need.left}>
             {need.wrong.slice(0, WRONG).map(({ id, title, note }) => <li key={id} dir="auto" className="min-w-0 wrap-anywhere"><ShellLink href={studioProjectPath(orgSlug, projectId, 'map', { view: 'questions', entry: `number/${id}` })} className={LINK}>{written(title)}</ShellLink> <span className="text-secondary">{written(note)}</span></li>)}
           </ul>
           {link(studioProjectPath(orgSlug, projectId, 'map', { view: 'questions' }), t('studio.releases.need.known.link'), 'known_answers')}

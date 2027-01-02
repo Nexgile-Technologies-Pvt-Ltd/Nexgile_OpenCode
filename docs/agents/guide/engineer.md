@@ -94,6 +94,36 @@ curl -X POST "$NEXGILE_RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
 
 This key has the role **Builder**: it starts cases and does not see the values of others. The package says which input is the key of the case, so the same letter twice is one case. Events with a signature and the clock start cases too: [Starts](../starts.md).
 
+## Another bank account than before
+
+A letter says that the supplier has a new bank. A small payment to it goes out without a question, unless the action says what has to stay as it was:
+
+```yaml
+as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }
+```
+
+This line stands in `approval`, beside `when`. Then a person [is asked about each other account](../approvals.md#another-bank-account-than-before), however small the amount is.
+
+## What others change by hand
+
+An agent closes a ticket, and a colleague opens it again. An agent sets a credit limit, and finance lowers it. The next run does not simply change that back: the agent hears it, and about a value or money a person [is asked](../changed-by-hand.md). The same goes for [two of your agents](../changed-by-hand.md#two-agents-that-do-not-agree) that set one field to different values: let only one of them set it. You write nothing for it. What counts is the `expect` of the check, so let it ask for the value that the action sets, and not only whether the record is there:
+
+```yaml
+check: { read: get-customer, with: { customerId: "${input.customerId}" }, expect: "decimal(${output.credit_limit}) == decimal(${input.limit})" }
+```
+
+Where others change the same field all day, such as the stock of an article, write why nobody has to be asked: `changed_since: { then: do_it, reason: "The stock changes all day." }`.
+
+## The same invoice under another number
+
+An invoice comes by email, and a week later on paper. When the number on both is the same, it is paid once. When an agent reads it with another sign in it, a person [is asked](../gateway.md#a-number-that-reads-like-one-that-was-done). You write nothing for both.
+
+Nobody notices it by the number when the second one has none in common with the first, such as a reminder that names only the order. Then look for the invoice by what does not change:
+
+1. Give the map a read that finds the invoices of this supplier with this amount and this day, such as `find-invoices` with `supplierId`, `amount` and `day`.
+2. Let the workflow read it before it pays, and decide with a rule: one result with another number goes to a person, with both numbers in the question.
+3. Make the supplier a part of the key of the action, as in `key: ["${input.supplierId}", "${input.invoiceId}"]`. Two suppliers can have an invoice 4711. With `${run.caseId}` in the key, the same invoice in another case is other work. That is right only when the number of the invoice is the key of the case.
+
 ## When a system does not answer
 
 You write nothing for it. The gateway gives every action a number, asks the system again whether it knows this number, and never sends an action twice on its own. For that, the action in the map has to say how to look it up (`check`). Without it, a person looks. What happens step by step: [The gateway](../gateway.md).

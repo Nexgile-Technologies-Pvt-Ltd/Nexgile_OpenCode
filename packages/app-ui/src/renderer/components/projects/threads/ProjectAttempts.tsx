@@ -137,7 +137,7 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
             <ul className="space-y-1" data-testid="attempts-threads">
               {started.map(thread => (
                 <li key={thread.id} className="flex items-center gap-2" data-thread-id={thread.id}>
-                  <button type="button" className="min-w-0 truncate text-left hover:underline" onClick={() => onOpen(thread.id)}>{thread.title}</button>
+                  <button type="button" dir="auto" className="min-w-0 truncate text-left hover:underline" onClick={() => onOpen(thread.id)}>{thread.title}</button>
                   <StateBadge thread={thread} />
                   {thread.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
                 </li>
@@ -248,7 +248,7 @@ function AddThreadMenu({ shown, threads, onAdd }: { shown: readonly string[]; th
       <StyledDropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
         {candidates.map(thread => (
           <StyledDropdownMenuItem key={thread.id} onClick={() => onAdd(thread.id)} data-testid="side-by-side-add-thread" data-thread-id={thread.id}>
-            <span className="flex-1 truncate">{thread.title}</span>
+            <span dir="auto" className="flex-1 truncate">{thread.title}</span>
           </StyledDropdownMenuItem>
         ))}
       </StyledDropdownMenuContent>
@@ -291,7 +291,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
       <header className="space-y-1">
         <div className="flex items-center gap-2">
           <h3 id={titleId} className="min-w-0 flex-1 truncate font-medium">
-            <button type="button" className="max-w-full truncate text-left hover:underline" title={thread.title} onClick={() => onOpen(thread.id)}>{thread.title}</button>
+            <button type="button" dir="auto" className="max-w-full truncate text-left hover:underline" title={thread.title} onClick={() => onOpen(thread.id)}>{thread.title}</button>
           </h3>
           <StateBadge thread={thread} />
           {onRemove && (
@@ -318,7 +318,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
         {report ? (
           <div data-testid="side-by-side-result" data-outcome={report.outcome}>
             <Info_Badge color={report.outcome === 'finished' ? 'success' : report.outcome === 'failed' ? 'destructive' : 'warning'} dot>{t(THREAD_STATE_LABEL_KEYS[report.outcome])}</Info_Badge>
-            {report.summary && <p className="mt-1 whitespace-pre-wrap break-words"><TextWithCode text={builtIn(report.summary)} /></p>}
+            {report.summary && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words"><TextWithCode text={builtIn(report.summary)} /></p>}
           </div>
         ) : (
           <p className="text-label-sm text-tertiary">{t(threadState(thread) === 'working' ? 'threads.sideBySide.working' : 'threads.sideBySide.noResult')}</p>

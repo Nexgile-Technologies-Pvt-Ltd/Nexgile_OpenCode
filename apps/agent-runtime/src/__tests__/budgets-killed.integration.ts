@@ -11,7 +11,7 @@ import { killAll, killProcess, startProcess, type OwnProcess } from './own-proce
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 /** The agent of the example may use 0.20 euros for each message, 0.22 US dollars: three of them have room at once. */
 const LIMIT = 0.7

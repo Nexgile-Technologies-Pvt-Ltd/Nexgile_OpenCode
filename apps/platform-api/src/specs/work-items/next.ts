@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_NEXT_PHASES_MAX, WORK_ITEM_STATUS_NAMES, workItemKey, type WorkItemNext, type WorkItemNextAnswer, type WorkItemStatus } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { isReadOnly } from '../authz.ts'
 import { openRequestsOf } from '../project-requests/links.ts'
 import { keyOfRequest } from '../project-requests/store.ts'
 import { nextAmong, phasesOfNow, type NextPhase, type NextRow, type NextVerdict } from './next-rule.ts'
@@ -136,8 +137,12 @@ async function shown(tx: OrgTx, me: string, { verdict, phases }: Found): Promise
   }
 }
 
+/** Nothing is next where no work can begin: in a project whose system was switched off (RPL-9). */
+const NONE_NEXT: WorkItemNext = { item: null, way: null }
+
 /** The next one of a project, and of each phase that work goes on in. */
 export async function readNext(tx: OrgTx, asked: Omit<NextAsked, 'phaseId'>): Promise<WorkItemNextAnswer> {
+  if (await isReadOnly(tx, asked.projectId)) return { next: NONE_NEXT, phases: [] }
   const ask = await asking(tx, asked)
   const next = await shown(tx, asked.me, await ask.find())
   const phases: WorkItemNextAnswer['phases'] = []
@@ -147,6 +152,7 @@ export async function readNext(tx: OrgTx, asked: Omit<NextAsked, 'phaseId'>): Pr
 
 /** The next one, of one phase or of where work goes on. */
 export async function readNextOf(tx: OrgTx, asked: NextAsked): Promise<WorkItemNext> {
+  if (await isReadOnly(tx, asked.projectId)) return NONE_NEXT
   return shown(tx, asked.me, await (await asking(tx, asked)).find(asked.phaseId))
 }
 

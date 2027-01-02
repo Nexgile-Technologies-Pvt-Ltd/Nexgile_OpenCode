@@ -26,7 +26,7 @@ function CodeLines({ places }: { places: OldSpecTodaySide['places'] }) {
   const { t } = useTranslation()
   if (places.length === 0) return null
   return (
-    <ul role="list" className="flex min-w-0 flex-col gap-0.5" aria-label={t('specs.oldSpecs.difference.lines')} data-old-difference-lines={places.length}>
+    <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('specs.oldSpecs.difference.lines')} data-old-difference-lines={places.length}>
       {places.map((c) => {
         const place = `${c.path}, ${c.to > c.from ? t('specs.sources.code.lines', { from: c.from, to: c.to }) : t('specs.sources.code.line', { line: c.from })}`
         const host = c.url === null ? null : codeHost(c.url)

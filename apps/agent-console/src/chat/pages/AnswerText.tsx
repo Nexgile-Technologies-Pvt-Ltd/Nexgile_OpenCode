@@ -7,7 +7,7 @@ import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type Block, blocksOf, headsOf, type Inline, type Item, soFar, TAGS, wayOf, wordsOf } from '@nexgile/agent-spec/answer-text'
 import { markSentences, withWords } from '../../sentences/marks.ts'
 import { noSourceKey, wordsBehind } from '../../sentences/words.ts'
-import { heldOf, isUnsourced, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
+import { heldOf, isUnsourced, leftOutOf, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
 import { type AnswerMessage, type Part, partsOf, textOf } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
 import type { ShowSource } from './use-source.ts'
@@ -119,8 +119,13 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
 /** The text as it is read out: without the signs of its sources, and of its format. */
 export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
 
-/** The text, with words behind each sentence that has no source. */
-export const inWords = ({ t }: Texts, answer: AnswerMessage): string => withWords(textOf(answer), heldOf(answer)?.sentences.filter(isUnsourced) ?? [], (one) => t(wordsBehind(one)))
+/** The text, with words behind each sentence that has no source, and below it what was asked and is not in it. */
+export function inWords({ t }: Texts, answer: AnswerMessage): string {
+  const held = heldOf(answer)
+  const text = withWords(textOf(answer), held?.sentences.filter(isUnsourced) ?? [], (one) => t(wordsBehind(one)))
+  const leftOut = leftOutOf(held)
+  return leftOut.length === 0 ? text : `${text}\n\n${t('sentences.asked.words', { what: leftOut.join('; ') })}`
+}
 
 /** The answer as somebody takes it along: with its sources below it, and in words which sentences have none. */
 export function takenAlong(texts: Texts, answer: AnswerMessage): string {

@@ -5,14 +5,14 @@ import type { CheckFinding, ContentAllowed, ContentAnswer, ContentPlace, RunEven
 export type ContentNote = Omit<ContentAnswer, 'value'>
 
 /** Whether there is something to write down. */
-export function saysSomething({ verdict, found, harms = [], checks = [], marks, gaps, judging }: Omit<ContentNote, 'raisesApproval'>): boolean {
+export function saysSomething({ verdict, found, harms = [], checks = [], beside = [], marks, gaps, judging }: Omit<ContentNote, 'raisesApproval'>): boolean {
   // that a model has looked and found nothing is something to say too, with what it cost
-  return (judging?.calls ?? 0) > 0 || verdict !== 'pass' || found.length + harms.length + checks.length + marks.length + gaps.length > 0
+  return (judging?.calls ?? 0) > 0 || verdict !== 'pass' || found.length + harms.length + checks.length + beside.length + marks.length + gaps.length > 0
 }
 
 /** What the record keeps of a note. */
-export const keptNote = ({ verdict, found, harms, checks, marks, gaps, raisesApproval, judging }: ContentNote): ContentNote => ({
-  verdict, found, ...(harms && { harms }), ...(checks && { checks }), ...(judging && { judging }), marks, gaps, raisesApproval,
+export const keptNote = ({ verdict, found, harms, checks, beside, marks, gaps, raisesApproval, judging }: ContentNote): ContentNote => ({
+  verdict, found, ...(harms && { harms }), ...(checks && { checks }), ...(judging && { judging }), ...(beside && { beside }), marks, gaps, raisesApproval,
 })
 
 /** What a person lets through with their yes to one of these: a server, or one rule in words and no other. */
@@ -34,6 +34,12 @@ export const ofAnswer = <Note extends ContentNote>(note: Note): Note => (asksPer
 export function noteEvent(step: string | null, place: Exclude<ContentPlace, 'to_model'>, note: ContentNote): { eventKey: string; event: RunEvent } {
   return {
     eventKey: `content.checked:${step ?? ''}${place === 'to_system' ? ':to_system' : ''}`,
-    event: { type: 'content.checked', v: 2, step, requestKey: null, place, ...keptNote(note) },
+    event: checkedEvent({ step, requestKey: null, place }, note),
   }
+}
+
+/** Version 3 only where there is something that it alone can say: a version of the Runtime from before goes on with every other case. */
+export function checkedEvent(at: { step: string | null; requestKey: string | null; place: ContentPlace }, note: ContentNote): RunEvent {
+  const { beside = [], ...what } = keptNote(note)
+  return beside.length > 0 ? { type: 'content.checked', v: 3, ...at, ...what, beside } : { type: 'content.checked', v: 2, ...at, ...what }
 }

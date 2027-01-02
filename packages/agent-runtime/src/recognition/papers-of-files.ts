@@ -26,12 +26,13 @@ export class PapersOfFiles {
    * None: nobody can see a page of it. How many pages a file has that is a paper itself is said only for a PDF with other papers on it: for the rest,
    * `PageShower.count` does. `bytes`: is asked for a PDF, an archive or an email that nobody has opened yet. Null: they are lost.
    */
-  async of(areaId: string, file: Named & Pick<FileRow, 'id'>, bytes: () => Promise<GivenBytes | null>, signal?: AbortSignal): Promise<readonly Paper[]> {
+  async of(areaId: string, file: Named & Pick<FileRow, 'id'> & Partial<Pick<FileRow, 'unlocked'>>, bytes: () => Promise<GivenBytes | null>, signal?: AbortSignal): Promise<readonly Paper[]> {
     const form = formOfFile(file)
     const self: Paper[] = form === null ? [] : [{ name: '', inside: null, form, first: 1, count: Infinity, scans: [] }]
     const type = form === 'pdf' ? TYPES.pdf : containerOf(file)
     if (type === null) return self
-    const key = `${areaId}/${file.id}`
+    // one that was opened with a password since has other papers in it
+    const key = `${areaId}/${file.id}/${file.unlocked?.digest ?? ''}`
     const before = this.known.get(key)
     if (before) return before
     const content = await bytes()

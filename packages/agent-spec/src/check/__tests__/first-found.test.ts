@@ -108,6 +108,10 @@ test('a read that gives one record and was asked with a name', () => {
   // everything there is told apart by it, or it is one page of many
   expect(gives(swap(READ, 'limit: "1"', 'limit: "20"'))).toEqual([])
   expect(gives(swap(COMPLAINT, 'with: { name: "${input.customerId}" }', 'with: { email: "${input.customerId}" }'))).toEqual([])
+  // a title that stands in the answer is no name that was asked for: a ticket was read by its number
+  const byNumber = swap(COMPLAINT, 'with: { name: "${input.customerId}" }', 'with: { limit: 20 }')
+  expect(gives(byNumber, swap(READ, 'name: "${input.name}"', 'number: "${input.name}", fields: title'))).toEqual([])
+  expect(gives(byNumber, swap(READ, 'name: "${input.name}"', 'number: "${input.name}", by: title'))).toEqual(at('call.query.limit', READ))
 })
 
 describe('is quiet', () => {

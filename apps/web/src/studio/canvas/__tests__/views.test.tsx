@@ -112,6 +112,10 @@ test('a step with an agent says how many sentences of its answer need a source, 
   expect(said('{ every_sentence: false, what_was_done: true, below: say_so }')).toContain('Sentences of its answer what it says was done has to be true. When nothing shows it, the answer goes on and says which sentences nothing shows')
   expect(said('{ every_sentence: false, what_was_done: true, model: small }')).toContain('what it says was done has to be true, which the model “small” finds. When nothing shows it, a person decides')
   expect(said('{ every_sentence: true, what_was_done: true }')).toContain('at least 80% of them need a source. With fewer, a person decides before the answer goes on. What it says was done has to be true too')
+  expect(said('{ every_sentence: false, every_question: true, below: say_so }')).toContain('everything that was asked has to be in the answer. When something is missing, the answer goes on and says what is missing')
+  expect(said('{ every_sentence: false, every_question: true, model: small }')).toContain('everything that was asked has to be in the answer, which the model “small” looks for. When something is missing, a person decides before the answer goes on')
+  expect(said('{ every_sentence: false, what_was_done: true, every_question: true, below: try_again }')).toContain('When nothing shows it, the agent hears it and answers once more. Everything that was asked has to be in the answer too')
+  expect(said('{ every_sentence: true, what_was_done: true, every_question: true }')).toContain('What it says was done has to be true too. Everything that was asked has to be in the answer too')
   expect(said('{ every_sentence: true }', '{ every_sentence: false }')).toContain('Sentences of its answer no, this is switched off')
 })
 

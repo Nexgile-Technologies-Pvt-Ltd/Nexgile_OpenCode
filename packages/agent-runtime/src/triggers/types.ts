@@ -11,7 +11,10 @@ import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { SeenAnswers } from '../gateway/parts.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
-import type { RuntimeKeys } from '../record/index.ts'
+import type { LetterDangers } from '../danger/reports.ts'
+import type { LetterAsks } from '../person-requests/asks.ts'
+import type { WantedDays } from '../promises/wanted.ts'
+import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
 import type { StoppedForNow } from '../stops/for-new.ts'
 import type { AreaTx, FileGiver, ReadyTrigger, Store, TriggerKind, WholeRoom } from '../store/index.ts'
@@ -95,12 +98,24 @@ export interface StartForm {
   examples: Array<{ id: string; title: string; input: Record<string, unknown> }>
 }
 
+/** What a start with one input would come to (`Starts.lookAt`). */
+export interface LookedAt {
+  /** What does not fit the workflow: `customer.country`, or an empty place when its case cannot be named for another reason. */
+  problems: Array<{ field: string; code: FieldCode }>
+  /** Of its case. Two inputs with the same one are one case. Null: it has problems. */
+  key: string | null
+  /** The case has its run already. */
+  isThere: boolean
+}
+
 export type StartResult =
   /** `isNew: false`: the case has this run already, and nothing was started. */
   | {
       kind: 'started'
       runId: string
       isNew: boolean
+      /** Something else came for a case that has its run already: as which one it stands there now, 1 for the first. */
+      cameAs?: number
       /** The run is written down and waits for a budget of the area. */
       waitsFor?: BudgetStopTold
       /** Of a start with an access key that has a budget: what is left of it now. */
@@ -219,9 +234,17 @@ export interface StartsOptions {
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
   }
   content: Pick<ContentChecks, 'check' | 'knownIn'>
+  /** Where something stands that comes for a case which has its run already (`came-again.ts`). */
+  record: Pick<StoredRunRecord, 'appendIn' | 'readIn'>
   hidesInName: HidesInName
   /** Whom to tell and what to say when an input can hurt people. Left out: what holds until an area writes something else. */
   harm?: HarmDesk
+  /** Reads what a run begins with for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
+  ownData?: Pick<LetterAsks, 'find' | 'write'>
+  /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
+  dangers?: Pick<LetterDangers, 'find' | 'write'>
+  /** And for the day by which its writer wants something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'write'>
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>

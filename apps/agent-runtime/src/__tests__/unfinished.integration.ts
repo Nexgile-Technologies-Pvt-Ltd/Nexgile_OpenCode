@@ -78,3 +78,62 @@ test('the sentence that is shown has the name, where the model has read a sign',
   const { body } = await hana.ask('GET', `/approvals/${await openOf(took)}`)
   expect(body).toMatchObject({ trueValues: ['name'], unfinished: [{ kind: 'attachment', written: 'Dear Magdalena Hollerbach, the label for Magdalena Hollerbach is attached.' }] })
 })
+
+test('a number that the agent has read nowhere: in a letter a person reads it first, and one that the person has written is right', async () => {
+  const [made, right] = ['Dear Cleo, your lamp is on its way. Call us at 0800 765 4321.', 'Dear Cleo, your lamp is on its way. Call us at 0800 123 4567.']
+  writes = [made, made]
+  const took = await emma.begin('Please tell the customer of INV-3 that the third lamp is on its way.')
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere', path: ['text'], written: '0800 765 4321' }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'That is not our number.' })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([])
+
+  writes = [right]
+  const again = await emma.begin('Please tell the customer of INV-3 that it is on its way, with our number +49 800 1234567.')
+  await emma.answer(again)
+  expect(world.letters).toEqual([right])
+})
+
+test('a number that it makes up in a conversation, the person never gets', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Your lamp comes on Monday.' : { pieces: ['Your lamp comes on ', 'Monday. Call 0800 ', '765 ', '4321 ', 'when it is late.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('When does my lamp come?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Your lamp comes on Monday.' }])
+  expect(asked[1]).toContain('Nothing that you have read says “0800 765 4321”.')
+})
+
+test('an answer in another language than the one of the person, the person never gets', async () => {
+  const script = world.script
+  const asked: string[] = []
+  const german = ['Ihre Lampe ist ', 'seit Montag unterwegs ', 'und kommt morgen ', 'bei Ihnen an. ', 'Wenn sie nicht da ist, melden Sie sich bitte noch einmal bei uns.']
+  const polish = 'Pani lampa jest w drodze od poniedziałku i dotrze jutro. Jeśli jej nie będzie, proszę napisać do nas jeszcze raz.'
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? polish : { pieces: german, everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('Dzień dobry, kiedy przyjdzie moja lampa? Zamówiłam ją już dwa tygodnie temu.'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: polish }])
+  expect(asked[1]).toContain('Your answer is in German, and the person writes in Polish.')
+})
+
+test('"Mr" where nothing says it: the agent writes the whole name, and where the case says "Frau" a person is asked', async () => {
+  // the model gets a sign in the place of each name
+  const sign = ({ asked }: Heard): string => /\[person 1 \w{5}\]/u.exec(asked.join('\n'))![0]
+  writes = [(heard) => `Dear Mr ${sign(heard)}, the lamp comes on Friday.`, (heard) => `Dear ${sign(heard)}, the lamp comes on Friday.`]
+  await emma.answer(await emma.begin('Please tell Magdalena Hollerbach of INV-3 that the lamp comes on Friday.'))
+  expect(world.letters).toEqual(['Dear Magdalena Hollerbach, the lamp comes on Friday.'])
+
+  const wrong = (heard: Heard): string => `Guten Tag Herr ${sign(heard)}, die Lampe kommt am Montag.`
+  writes = [wrong, wrong]
+  const id = await openOf(await emma.begin('Please tell the customer of INV-3, Frau Magdalena Hollerbach, that the lamp comes on Monday.'))
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'salutation', path: ['text'], written: 'Herr Magdalena Hollerbach', read: 'Frau Magdalena Hollerbach' }] })
+})

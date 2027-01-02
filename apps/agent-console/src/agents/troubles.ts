@@ -8,6 +8,7 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'a2a.agent_gone',
+  'action.in_turns',
   'agent.silent',
   'alert.agent_gone',
   'alert.not_sent',
@@ -17,6 +18,7 @@ export const TROUBLES = [
   'budget.agent_gone',
   'budget.near',
   'budget.used_up',
+  'case.came_too_often',
   'channel.agent_gone',
   'channel.button_changed',
   'channel.certificate_ends',
@@ -37,9 +39,13 @@ export const TROUBLES = [
   'connection.share_used_up',
   'content.harm',
   'content.rule',
+  'danger.may_have_come',
   'event.refused',
   'event_address.certificate_ends',
   'event_address.workflow_gone',
+  'facts.graph_away',
+  'facts.graph_changed',
+  'facts.graph_left',
   'files.not_deleted',
   'files.office_away',
   'files.scanner_away',
@@ -48,6 +54,8 @@ export const TROUBLES = [
   'identity.ends_soon',
   'identity.shared_account',
   'identity.sponsor_gone',
+  'index.own_away',
+  'index.own_left',
   'key.ends_soon',
   'mail.not_reached',
   'mail.not_sent',
@@ -88,6 +96,7 @@ export const TROUBLES = [
   'release.taken_back',
   'release.tests',
   'report.not_sent',
+  'request.may_have_come',
   'rules.not_held',
   'rules.not_taken',
   'schedule.no_connection',
@@ -95,11 +104,6 @@ export const TROUBLES = [
   'schedule.workflow_gone',
   'search.left_out',
   'search.model_away',
-  'facts.graph_away',
-  'facts.graph_changed',
-  'facts.graph_left',
-  'index.own_away',
-  'index.own_left',
   'search.no_index',
   'search.no_model',
   'search.no_pgvector',
@@ -143,7 +147,7 @@ interface Repair {
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair | null {
   const [group] = code.split('.')
-  if ((code === 'record.wrong' || code === 'content.harm' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if ((code === 'record.wrong' || code === 'content.harm' || code === 'case.came_too_often' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (code === 'content.rule' && about.what && about.rule) return { parts: ['runs'], query: new URLSearchParams({ rule: `${about.what}/${about.rule}` }).toString(), text: 'problems.to.runs' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   // the amount of a day that an administrator gave an agent for people without an account is no budget of a file: it is changed where the agent is opened
@@ -168,6 +172,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (code === 'files.space') return { parts: ['files'], text: 'problems.to.files', feature: 'files' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
+  if (group === 'danger') return { parts: ['danger'], text: 'problems.to.danger', feature: 'organization_rules' }
+  if (group === 'request') return { parts: ['requests'], text: 'problems.to.requests', feature: 'organization_rules' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }

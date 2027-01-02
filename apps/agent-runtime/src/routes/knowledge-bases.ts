@@ -638,6 +638,26 @@ export const knowledgeBaseRoutes = [
     },
   }),
   route({
+    id: 'knowledge_bases.document_reads',
+    method: 'GET',
+    path: `${ONE}/document/reads`,
+    who,
+    feature,
+    summary: 'In which versions runs have read this document, how many each, and when: for the day on which something in it was wrong. Which runs these are says `runs.list` with `document`, to whoever may see them. For whoever changes documents of the base.',
+    params: BasePath,
+    query: z.object({ name: DocumentName }),
+    answer: z.object({
+      /** What the filter of the runs takes as `document`. */
+      document: z.string(),
+      /** The one that was read last first. Empty: no run has read it, of those whose record is still there. Tries and tests do not count. */
+      versions: z.array(z.object({ version: z.string(), runs: z.int(), /** Of them, not over yet. */ open: z.int(), first: z.iso.datetime(), last: z.iso.datetime() })),
+    }),
+    async handle(ctx) {
+      const { document, versions } = await asked(ctx.runtime.bases.readsOf(...at(ctx), ctx.query.name))
+      return { document, versions: versions.map(({ first, last, ...one }) => ({ ...one, first: first.toISOString(), last: last.toISOString() })) }
+    },
+  }),
+  route({
     id: 'knowledge_bases.set_readers',
     method: 'PUT',
     path: `${ONE}/document/readers`,
@@ -1070,8 +1090,8 @@ export const knowledgeBaseRoutes = [
   }),
 ]
 
-async function afterBytes({ runtime, area, pieces }: Pick<RouteContext, 'runtime' | 'area' | 'pieces'>, asker: Asker, id: string, from: number) {
+async function afterBytes({ runtime, area, caller, pieces }: Pick<RouteContext, 'runtime' | 'area' | 'caller' | 'pieces'>, asker: Asker, id: string, from: number) {
   const result = await runtime.files.receive({ areaId: area, id, by: giverOf(asker), from, bytes: pieces })
   if (result.kind === 'refused') throw refusedFile(result)
-  return viewOfFile(runtime, area, { kind: 'start', file: result.file })
+  return viewOfFile(runtime, area, caller, { kind: 'start', file: result.file })
 }

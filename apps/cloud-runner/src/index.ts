@@ -578,7 +578,7 @@ const [
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
-  { startHeartbeat },
+  { REFUSED_FOR_GOOD_MS, startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
   { setGitIsBoxed },
@@ -743,7 +743,8 @@ setPersonRights({
   behind: askersOf,
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
-  askNow: () => people.askNow(),
+  askNow: asked => people.askNow(asked),
+  isNew: asked => people.isNew(asked),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
@@ -817,9 +818,9 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
 // MCH-11: a company's Windows or Mac has no sandbox in which each session would see only its own: commits there stand in the app's name
 const personGit = platformApi && session && github && !building && !cfg.system
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: async (id, who) => {
-      await people.askNow()
       const isPerson = who !== 'idle' && who.kind === 'person'
       const asked = isPerson ? [who.id] : askersOf(id)
+      await people.askNow(asked)
       // a shell in which several people typed is no session: nobody knows whose command it is
       const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
       if (refusal) noteRefusedWork(refusedMerge(id, asked))
@@ -2010,6 +2011,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // `window:switchWorkspace` (`sessions:export` reads the request's workspace). Set before the client's first request.
     if (info.principal?.kind === 'platform' && info.workspaceId === null && engineWorkspaceId) rpcServer?.updateClientWorkspace?.(info.clientId, engineWorkspaceId)
     activity.clientConnected(info.clientId, info.principal)
+    if (info.principal?.kind === 'person') people.cameIn(info.principal.sub)
   },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
@@ -2628,6 +2630,20 @@ taskStarts?.start()
 // CTL-7: what waited for a sign-in when the last runner stopped goes on, also the threads of the projects
 const loadedChats = async () => { await chats?.waitForSessionsLoaded() }
 if (personSources) void loadedChats().then(() => personSources.start())
+// LST (#2305): what is kept by the name of a repository follows one that got another name or place, after the sync that says so
+if (github) {
+  const g = github
+  const { followRenames } = await import('./github/renamed-repositories.ts')
+  void loadedChats().then(() => {
+    g.onSynced(() => void followRenames(g.checkouts, {
+      threads: renamed => threadsBackground.followRenamedRepository(renamed),
+      chats: renamed => chats?.renameBoundPrs(renamed),
+      index: codeIndex && (fullName => codeIndex!.removeFiles(fullName)),
+      branch: renamed => threadsBackground.followRenamedDefaultBranch(renamed),
+      ...(cfg.devGh.host ? { githubPages: `https://${cfg.devGh.host}` } : {}),
+    }))
+  })
+}
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
@@ -2650,10 +2666,14 @@ if (platformApi && session) {
     credentialKeyId: () => credentials.fileKeyId(),
     diskFull: () => disk.isFull(),
     report: () => reporter.report(),
-    onAnswer: async answer => {
+    doneFor: () => people.doneFor(),
+    refusedForGoodMs: REFUSED_FOR_GOOD_MS * cfg.timeScale,
+    // With 75 the platform starts another runner at once, if the workspace should run
+    onRefused: reason => void shutdown.trigger(`the platform refuses this runner: ${reason}`, EXIT_TEMPFAIL),
+    onAnswer: async (answer, sent) => {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
-      people.onHeartbeat(answer)
+      people.onHeartbeat(answer, sent)
       // LST-6: a review, a comment or a check came in for the PR of a thread
       if (answer.changedPullRequests) void threadsBackground.readChangedPullRequests(answer.changedPullRequests).catch(error => logEvent('runner.heartbeat', { result: 'pull_requests_not_read', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
       void rules?.onHeartbeat(answer.rulesVersion)

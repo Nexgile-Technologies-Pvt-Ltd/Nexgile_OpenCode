@@ -3,7 +3,7 @@
  * account. The link alone shows nothing of the case: they ask for a code, which comes by email, and it opens the page in this browser.
  */
 import { serverNow } from '@nexgile/ui/server-clock'
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
@@ -24,6 +24,7 @@ import { linkIn, type AnswerLink, type AskedPage, type Door, type Standing } fro
 import { AskForCode } from './AskForCode.tsx'
 import { Decline } from './Decline.tsx'
 import { Foot, Head, inColours, LookOfPage, useLook } from './Look.tsx'
+import { TakeBack, type TakeBackProps } from './TakeBack.tsx'
 import { YesOrNo } from './YesOrNo.tsx'
 
 /** Somebody else can answer meanwhile, and the time can end. */
@@ -110,11 +111,27 @@ function Until({ until, zone }: { until: string | null; zone: string }) {
 }
 
 function Opened({ params, link, wants, door, at, look }: PartProps) {
-  const { client, address } = useConsole()
+  const { client, address, voice } = useConsole()
   const isClosed = !door.isOpen
   const known = useAnswer('outside_page.get', { params }, { every: isClosed ? 60 * EVERY_MS : EVERY_MS / 4 })
   const times = useTimesOf(door.area.timeZone)
   const { t } = useTexts()
+  /** They have taken their answer back, and stand before the same question again. */
+  const [isBack, setBack] = useState(false)
+  const standing = known.data?.standing
+  const before = useRef(standing)
+  // also when the answer to that got lost, and the page finds it so
+  useLayoutEffect(() => {
+    if (standing !== undefined && standing !== before.current) {
+      const isSo = before.current === 'answered' && standing === 'open'
+      if (isSo) {
+        address.hasMoved = true
+        voice.say(t('answer.back.done'))
+      }
+      setBack(isSo)
+      before.current = standing
+    }
+  }, [standing])
   const isOver = known.error?.code === 'not_signed_in'
   useEffect(() => {
     if (isOver && !isClosed) void look()
@@ -133,7 +150,8 @@ function Opened({ params, link, wants, door, at, look }: PartProps) {
   }
   const page = known.data
   if (!page) return isClosed ? <Closed params={params} link={link} door={door} at={at} look={opened} /> : <Alone of={door.area.name}>{known.error && !isOver ? <ErrorNotice error={known.error} /> : <Starting />}</Alone>
-  if (page.standing === 'answered' && page.answered) return <Answered page={page} times={times} />
+  if (page.standing === 'answered' && page.answered)
+    return <Answered page={page} times={times} at={known.at} refresh={refresh} takeBack={() => whileOpen(client('outside_page.take_back', { params }))} />
   if (page.standing !== 'open') return <Ending standing={page.standing} area={page.area.name} />
   return (
     <Alone of={page.area.name} main={whole}>
@@ -178,7 +196,15 @@ function Opened({ params, link, wants, door, at, look }: PartProps) {
               {page.mayDecline && <Decline words={page.words.no} isOpen={wants === 'no'} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(reason) => whileOpen(client('outside_page.answer', { params, body: { answer: 'no', reason } }))} />}
             </>
           ) : (
-            <YesOrNo begins={wants} words={page.words} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason } }))} />
+            <>
+            {page.cameAgain && (
+              <Notice title={t('answer.came')}>
+                <p className="break-words">{t('answer.came.more', { at: times.moment(page.cameAgain.at), from: visible(page.from) })}</p>
+              </Notice>
+            )}
+            {isBack && <Notice kind="good">{t('answer.back.done')}</Notice>}
+            <YesOrNo begins={wants} words={page.words} takeBackSeconds={page.takeBackSeconds} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason, ...(answer === 'yes' && page.cameAgain && { cameAgain: page.cameAgain.came }) } }))} />
+            </>
           )}
           <div className="border-t border-subtle pt-3 text-label text-secondary">
             <p className="break-words">{`${visible(page.from)} · ${visible(page.area.name)}`}</p>
@@ -231,7 +257,7 @@ function Files({ params, files }: Pick<PartProps, 'params'> & Pick<AskedPage, 'f
   )
 }
 
-function Answered({ page: { answered, area }, times }: { page: AskedPage; times: Times }) {
+function Answered({ page: { answered, area, takeBack: may }, times, ...more }: { page: AskedPage; times: Times } & Omit<TakeBackProps, 'may'>) {
   const { t } = useTexts()
   const { at, answer, reason } = answered!
   return (
@@ -246,6 +272,7 @@ function Answered({ page: { answered, area }, times }: { page: AskedPage; times:
           </Notice>
           <p>{t('answer.thanks.more')}</p>
         </Said>
+        <TakeBack may={may} {...more} />
       </Page>
     </Alone>
   )

@@ -332,9 +332,9 @@ export async function listMemorySources(tx: AreaTx): Promise<string[]> {
 // ── whoever does not want it ─────────────────────────────────────────────────
 
 /** Since when this person wants nothing more remembered about them. Null: they have not said so. */
-export async function getObjection(tx: AreaTx, person: string): Promise<{ at: Date; values: Array<{ field: string; subject: string }> } | null> {
-  const rows = all(await sqlOf(tx)<{ field: string; subject: string; at: Date }>`select field, subject, at from memory_objections where area_id = ${tx.area} and person_id = ${person} order by at, field, subject`)
-  return rows.length === 0 ? null : { at: rows[0]!.at, values: rows.map(({ field, subject }) => ({ field, subject })) }
+export async function getObjection(tx: AreaTx, person: string): Promise<{ at: Date; values: MemoryAbout[] } | null> {
+  const rows = all(await sqlOf(tx)<MemoryAbout & { at: Date }>`select field, subject, any_case as "anyCase", at from memory_objections where area_id = ${tx.area} and person_id = ${person} order by at, field, subject`)
+  return rows.length === 0 ? null : { at: rows[0]!.at, values: rows.map(({ field, subject, anyCase }) => ({ field, subject, anyCase })) }
 }
 
 /** Notes by what this person is found, and gives how many of these are new. What was noted before stays: whoever gets another address has objected under the old one too. */

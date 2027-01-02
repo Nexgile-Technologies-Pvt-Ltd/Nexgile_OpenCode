@@ -261,4 +261,20 @@ describe('preferences.uiLanguage', () => {
       }
     });
   });
+
+  it('tells an agent that the words of a person come before the language of the app', () => {
+    const { configDir, prefsFile } = setupDir();
+    try {
+      writeRawPrefs(prefsFile, { name: 'Alice' });
+      const r = runScript(configDir, `
+        import { formatPreferencesForPrompt } from '${PREFS_MODULE}';
+        console.log(formatPreferencesForPrompt());
+      `);
+      expect(r.exitCode).toBe(0);
+      const line = r.stdout.split('\n').find(one => one.includes('Language of the app'));
+      expect(line).toBe("- Language of the app: English. Answer in the language in which the user writes to you, also when it is another one. Use the app's only where their words do not tell.");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
 });

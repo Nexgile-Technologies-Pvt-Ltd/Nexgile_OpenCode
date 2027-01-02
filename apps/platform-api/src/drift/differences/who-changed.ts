@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { locateCode } from '@nexgile/spec-model/differences'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import type { GitHostClient, RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { codeRepositories } from '../../specs/rule-evidence/check.ts'
 import { Files, keptIn, placeNow } from './code-now.ts'
@@ -102,7 +102,7 @@ export async function readWhoChanged(env: DifferencesEnv, orgId: string, input: 
   const { repo, places, isMore } = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const repo = (await findLiveProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)
+      const repo = (await findOpenProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)
       return { repo, ...(repo && !repo.silent ? await toLookUp(tx, projectId, repositoryId) : { places: [], isMore: false }) }
     },
     { name: 'drift.differences.who_changed_due' },

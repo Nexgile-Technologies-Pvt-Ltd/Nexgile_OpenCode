@@ -18,7 +18,8 @@ test('the address holds the whole filter, and the same address is the same filte
   const all: Filter = {
     last: '30d', package: 'bookings', workflow: 'pay', agent: 'refund-booker', tool: 'get-invoice', search: 'Ärger & Söhne 🧾 #1', state: 'failed,overdue', release: 'r1', who: 'p1', startedBy: 'person',
     model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', choice: 'supplier:south', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts,stops', has: 'wait,-file',
-    moreTokensThan: '4000', fewerTokensThan: '90000', moreThinkingThan: '10', firstWordOverMs: '2000', scoreFrom: '1.5', scoreTo: '5', mark: 'bad', severity: 'high,critical', rule: 'own/Discounts, large ones\nvalue/iban', channel: 'teams,-', language: 'de,-', conversation: 'talk-1', case: 'case-1,case-2', not: 'agent,tag',
+    moreTokensThan: '4000', fewerTokensThan: '90000', moreThinkingThan: '10', firstWordOverMs: '2000', scoreFrom: '1.5', scoreTo: '5', mark: 'bad', severity: 'high,critical', rule: 'own/Discounts, large ones\nvalue/iban', channel: 'teams,-', language: 'de,-', conversation: 'talk-1', case: 'case-1,case-2',
+    document: 'knowledge/price-lists/Lamps, 2027\nhttps://intranet.example/prices', documentVersion: '3,4', documentBy: 'touched', not: 'agent,tag',
   }
   expect(FIELDS.filter((field) => all[field] === undefined)).toEqual(['from', 'to'])
   expect(read(addressOf(all, { isList: true, view: 'v1', before: 'x' }))).toEqual(all)
@@ -30,9 +31,18 @@ test('the address holds the whole filter, and the same address is the same filte
   expect(addressOf({ last: '7d' })).toBe('')
   expect(addressOf({ last: '7d' }, { isList: true })).toBe('?show=list')
   expect(addressOf({})).toBe('?time=all')
-  for (const has of ['sources', 'sources_refused', 'sources,-sources_unmatched', 'answers_untrue', 'answers_unsourced,-answers_untrue']) expect(read(addressOf({ has }))).toEqual({ has })
+  for (const has of ['sources', 'sources_refused', 'sources,-sources_unmatched', 'answers_untrue', 'answers_unsourced,-answers_untrue', 'answers_incomplete']) expect(read(addressOf({ has }))).toEqual({ has })
   // an address that somebody has kept since long keeps its words
   expect(addressOf({ state: 'done', endedWithinHours: '24' })).toBe('?state=done&ended=24')
+})
+
+test('the versions of a document, and what rests on it, say nothing without the document', () => {
+  const filter: Filter = { last: '7d', document: 'knowledge/price-lists/prices', documentVersion: '3', documentBy: 'touched', not: 'document' }
+  expect(withFields(filter, { document: undefined })).toEqual({ last: '7d' })
+  expect(withValues(filter, 'document', [], false)).toEqual({ last: '7d' })
+  expect(read('?documentVersion=3&documentBy=touched&state=done')).toEqual({ state: 'done' })
+  // the run itself has read it: that is what the filter says without a word
+  expect(read('?document=knowledge/a/b&documentBy=read')).toEqual({ document: 'knowledge/a/b' })
 })
 
 test('what nobody can choose counts as nothing, and days go before a time until now', () => {

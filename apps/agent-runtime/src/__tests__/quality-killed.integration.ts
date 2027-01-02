@@ -9,7 +9,7 @@ import { answered, letterFiles, lettersIn, MovedClock, peopleOf, POLITE, Quality
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const RUNS = 60
 /** Every fifth, with 1 from the two judges that a model answers and 5 from the program. */

@@ -151,7 +151,7 @@ function Flag({ flag, featurePath }: { flag: FeatureFlag; featurePath(name: stri
       ) : (
         <div className="min-w-0" data-config-flag-rules={flag.rulesTotal}>
           <p className="text-foreground/70">{t('specs.configTables.flags.rules', { count: flag.rulesTotal, rules: formatNumber(flag.rulesTotal) })}</p>
-          <ul className="flex min-w-0 list-disc flex-col gap-1 pl-5">
+          <ul className="flex min-w-0 list-disc flex-col gap-1.5 pl-5">
             {flag.rules.map((rule, at) => (
               <li key={`${rule.document.id}/${at}`} className="wrap-anywhere" data-config-rule={rule.ref ?? ''} data-config-rule-live={rule.live}>
                 {!rule.live && <strong className="font-medium">{t('specs.configTables.flags.notLive')} </strong>}

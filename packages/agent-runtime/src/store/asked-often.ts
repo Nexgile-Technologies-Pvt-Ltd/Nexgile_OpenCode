@@ -2,7 +2,8 @@
  * What people are asked to approve, and how often they say no (docs/agents/approvals.md, "A rule that asks too often"): somebody who is asked 400 times and
  * says yes 400 times does not read the next one either. Counted for each rule, and never for a person: nobody reads here who decides, or how fast.
  */
-import { all, type AreaTx, sqlOf } from './internal.ts'
+import { isLastWord } from './inbox-for.ts'
+import { all, type AreaTx, partOf, sqlOf } from './internal.ts'
 
 /** Up to this amount, so many were decided, and to so many of them somebody said no. */
 export interface AmountStep {
@@ -62,7 +63,7 @@ export async function askedOften(tx: AreaTx, { from, to }: { from: Date; to: Dat
       rules as (
         select package, workflow, rule, (array_agg(release_id order by created_at desc))[1] as release_id, count(*)::int as asked, count(*) filter (where is_yes)::int as yes, count(*) filter (where is_no)::int as no,
           count(*) filter (where state = 'over')::int as nobody, count(*) filter (where state = 'withdrawn')::int as withdrawn, count(*) filter (where state = 'open')::int as waiting,
-          count(*) filter (where is_no and (select true from decisions d where d.area_id = ${tx.area} and d.approval_id = real.id and d.wanted is not null limit 1))::int as wanted
+          count(*) filter (where is_no and (select true from decisions d where d.area_id = ${tx.area} and d.approval_id = real.id and d.wanted is not null and ${isLastWord(partOf(tx))} limit 1))::int as wanted
         from real group by package, workflow, rule)
     select r.package, r.workflow, r.rule, rel.digest as release, r.asked, r.yes, r.no, r.wanted, r.nobody, r.withdrawn, r.waiting, (select count(*) from newest)::int as counted,
       coalesce((select jsonb_agg(jsonb_build_object('currency', a.currency, 'steps', a.steps) order by a.of_all desc, a.currency)

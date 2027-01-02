@@ -126,6 +126,15 @@ describe('build', () => {
     expect([...built([bookRefund, bookRefund, getInvoice, [getInvoice]]).files.keys()]).toHaveLength(5)
   })
 
+  test('what happens when somebody has changed it since is written down, and a wrong one says what to write', () => {
+    const since = (id: string, changedSince: unknown) => action(id, { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text' }, key: ['${input.id}'], keySentAs: 'none', effect: 'final', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true', changedSince: changedSince as never }, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY })
+    expect(text_(built([since('sets', { then: 'do_it', reason: 'The stock changes all day.' })]), 'ontology/actions/sets.yaml')).toContain('changed_since: { then: do_it, reason: The stock changes all day. }')
+    expect(text_(built([since('asks', { then: 'ask' })]), 'ontology/actions/asks.yaml')).toContain('changed_since: { then: ask }')
+    expect(messages([since('word', 'ask')])).toEqual([`The action "word": "check.changedSince" says what happens when it would change back what a person has changed: { then: 'ask' }, or { then: 'do_it', reason: 'The stock changes all day.' }.`])
+    expect(messages([since('other', { then: 'ask', role: 'x' })])).toEqual([expect.stringContaining('"check.changedSince" has no field "role". Its fields are: then, reason.')])
+    expect(messages([since('none', {})])).toEqual([expect.stringContaining('"then"')])
+  })
+
   test('two files that name each other work with a function, and say what to write without one', () => {
     const entries: { open?: ActionEntry; close?: ActionEntry } = {}
     const base = { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text' }, key: ['${input.id}'], keySentAs: 'none', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true' }, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY } as const
@@ -521,6 +530,20 @@ describe('an action', () => {
     expect(messages([action('a', { ...base, approval: { when: 'never', reason: 'x', by: role('a') } as never })])).toEqual(['The action "a": An approval that is never needed has no field "by". Its fields are: when, reason.'])
     expect(messages([action('a', { ...base, approval: 'never' as never })])[0]).toContain("Without an approval write { when: 'never', reason: '…' }.")
     expect(problems([action('a', { ...base, approval: { when: 'always', by: role('a'), deadline: '48h', standIn: role('a') } })])).toMatchObject([{ path: ['approval', 'stand_in'], message: 'The stand-in has to be another role than the one in "by".' }])
+  })
+  test('an approval that asks about another place than before', () => {
+    const people = { by: role('a'), deadline: '1h', standIn: role('b') } as const
+    const asBefore = { to: ({ input }: { input: { count: unknown } }) => [input.count], for: ({ input }: { input: { invoiceId: unknown } }) => [input.invoiceId], within: '366d' }
+    expect(actionOf({ approval: { when: ({ input }: { input: { amount: { above(v: string): unknown } } }) => input.amount.above('500'), ...people, asBefore } }).approval).toEqual({
+      when: '${input.amount} > 500', by: 'role:a', deadline: '1h', stand_in: 'role:b', as_before: { to: ['${input.count}'], for: ['${input.invoiceId}'], within: '366d' },
+    })
+    expect(actionOf({ approval: { when: 'always', ...people, asBefore: { to: 'anywhere', reason: 'It is a fair.' } } }).approval).toMatchObject({ as_before: { to: 'anywhere', reason: 'It is a fair.' } })
+    const wrong = (place: unknown) => messages([action('a', { ...base, approval: { when: 'always', ...people, asBefore: place } as never })])
+    expect(wrong(true)[0]).toContain("When it may go anywhere, write { to: 'anywhere', reason: '…' }.")
+    expect(wrong({ to: 'anywhere', within: '30d' })).toEqual(['The action "a": "approval.asBefore" that lets it go anywhere has no field "within". Its fields are: to, reason.'])
+    expect(wrong({ to: asBefore.to, within: '30d' })).toEqual(['The action "a": "for" is missing. Every one of them has to be said, also when the answer is "none".'])
+    expect(wrong({ ...asBefore, whose: 'x' })[0]).toStartWith('The action "a": "approval.asBefore" has no field "whose".')
+    expect(wrong({ ...asBefore, to: 'x' })).toEqual(['The action "a": "approval.asBefore.to" is a list of what says where it goes: ({ input }) => [input.iban].'])
   })
   test('the key, how it is sent, the check with its input, and what it depends on', () => {
     const typed = action('a', {

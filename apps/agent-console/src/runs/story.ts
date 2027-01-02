@@ -121,8 +121,8 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     case 'workbench.did':
       return event.end === 'refused' || event.end === 'asks' || event.end === 'gone' || event.act === 'hand_out' || event.act === 'ask_for_package'
     case 'approval.said':
-      // the word that ends an approval is told by `approval.decided`, which comes next. After a yes for a later time that is much later
-      return event.moreNeeded > 0 || (event.v === 3 && event.goesAt !== null)
+      // the word that ends an approval is told by `approval.decided`, which comes next. After a yes for a later time that is much later, and nothing ends with one that was taken back
+      return event.moreNeeded > 0 || (event.v === 3 && event.goesAt !== null) || !index.isEnding(event)
     default:
       return true
   }

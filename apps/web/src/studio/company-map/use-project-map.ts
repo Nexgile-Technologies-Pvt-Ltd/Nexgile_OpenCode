@@ -59,7 +59,7 @@ export function useTake(client: StudioClient, params: { orgId: string; projectId
   const take: TakeStep['take'] = (effect, said, isNewer) => void run('take', async () => {
     const named = effect.entries.filter(({ chosen }) => chosen)
     const body: StudioMapTake = {
-      entries: effect.entries.map(({ kind, id, at }) => ({ kind, id, at })), base: effect.projectVersion, ...saidBody(said),
+      entries: effect.entries.map(({ kind, id, at, inPart }) => ({ kind, id, at, ...(inPart && { inPart }) })), base: effect.projectVersion, ...saidBody(said),
       message: startOf(messageWords(t, effect.map, named.map(({ title }) => title), isNewer), STUDIO_PROJECT_LIMITS.message),
     }
     try {

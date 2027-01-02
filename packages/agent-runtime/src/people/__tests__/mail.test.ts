@@ -37,6 +37,11 @@ describe('the words', () => {
     expect(text).toContain('Until Wednesday, 6 January 2027 at 04:00 GMT-5')
   })
 
+  test('a day that somebody has set stands in front of our own', () => {
+    const { text } = mailText({ area, lines: [line({ wantedBy: '2027-01-12' })], hasMore: false, inbox })
+    expect(text).toStartWith('An approval waits for you.\nSomebody waits for it, and has set a day: Tuesday, 12 January 2027\nUntil Wednesday, 6 January 2027 at 10:00 CET\n')
+  })
+
   test('a stop that somebody forgot has no end of its own', () => {
     const stop = line({ about: 'stop', kind: 'still_stopped', until: null, link: stopsLink('https://agents.example.com/', 'finance') })
     const { subject, text } = mailText({ area, lines: [stop], hasMore: false, inbox })

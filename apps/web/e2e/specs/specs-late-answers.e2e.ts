@@ -5,6 +5,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
+import { pressIn } from '../support/toasts.ts'
 import { holds, steady } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -192,7 +193,7 @@ test('whoever goes on to another page before the answer comes stays there, and h
     await deleteCase(true)
     const said = page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: en('web.common.leftBehind.refused', { action: en('specs.tests.page.delete') }) })
     await expect(said).toHaveCount(1)
-    await said.getByRole('button', { name: en('web.common.leftBehind.open') }).click()
+    await pressIn(said, en('web.common.leftBehind.open'))
     await expect(page).toHaveURL(new RegExp(`${home}/tests/cases/1$`))
     await expect(said).toHaveCount(0)
   })

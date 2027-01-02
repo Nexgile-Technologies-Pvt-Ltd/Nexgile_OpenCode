@@ -60,6 +60,9 @@ const queue = (more: number): Deed => async (at) => {
   }
 }
 
+/** The letters of `danger_reported`. */
+const HURT = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0003', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0004'] as const
+
 const REFUNDS = { package: 'refunds', agent: 'clerk' }
 const MONTH: Record<AlertKind, Month> = {
   runs_failed: {
@@ -224,6 +227,38 @@ const MONTH: Record<AlertKind, Month> = {
     ],
     told: [[{ connection: 'main', model: 'large', version: 'large-2' }, '8 14:00', '9 14:00'], [{ connection: 'main', model: 'large', version: 'large-3' }, '20 09:00', '21 09:00'], [{ connection: 'main', model: 'large', version: 'large-4' }, '20 11:00', '21 11:00']],
   },
+  request_due: {
+    when: { days: 7 },
+    does: [
+      // the month runs from the day on which the letter came, so nobody waits with this until the day comes near
+      ['4 10:00', (at) => w.mayHaveAsked(ASKS[0], '2026-12-01', at)], ['4 12:00', (at) => w.mayHaveAsked(ASKS[1], '2026-12-03', at)], ['4 15:00', (at) => w.askedNothing(ASKS[0], at)], ['4 16:00', (at) => w.askedNothing(ASKS[1], at)],
+      // seven days before it in the time of the area, and it stays when the day is over
+      ['1 00:01', async (at) => void (requests.slow = await w.requested('2026-12-18', at))], ['21 09:00', (at) => w.answered(requests.slow!, at)],
+      ['2 00:01', async (at) => void (requests.soon = await w.requested('2026-12-29', at))], ['20 09:00', (at) => w.answered(requests.soon!, at)],
+      ['3 00:01', async (at) => void (await w.requested('2027-01-20', at))],
+    ],
+    told: [[{ what: 'may_have_come' }, '4 10:00', '4 16:00'], [{ what: 'noted', request: '1' }, '10 23:00', '21 09:00']],
+  },
+  promise_due: {
+    when: { days: 1 },
+    does: [
+      // two of one day are one message: it is over when the last one is kept
+      ['7 10:00', (at) => w.promised(PROMISES[0], '2026-12-10', at)], ['7 11:00', (at) => w.promised(PROMISES[1], '2026-12-10', at)], ['9 12:00', (at) => w.keptPromise(PROMISES[0], at)], ['11 08:00', (at) => w.keptPromise(PROMISES[1], at)],
+      // what a letter wants by the same day is a message of its own, and no longer one as soon as something was done for it
+      ['7 13:00', (at) => w.setDay(PROMISES[4], '2026-12-10', at)], ['9 15:00', (at) => w.keptPromise(PROMISES[4], at)],
+      // somebody has it before its day comes near
+      ['7 12:00', (at) => w.promised(PROMISES[2], '2026-12-16', at)], ['8 12:00', (at) => w.keptPromise(PROMISES[2], at)],
+      // nobody ever does it: after two weeks it stands on its page alone
+      ['12 09:00', (at) => w.promised(PROMISES[3], '2026-12-13', at)],
+    ],
+    told: [[{ due: '2026-12-10' }, '8 23:00', '11 08:00'], [{ due: '2026-12-10', of: 'them' }, '8 23:00', '9 15:00'], [{ due: '2026-12-13' }, '12 09:00', '27 23:00']],
+  },
+  danger_reported: {
+    when: {},
+    // each letter by itself, until somebody looks after it
+    does: [['6 10:00', (at) => w.mayBeHurt(HURT[0], at)], ['6 11:00', (at) => w.mayBeHurt(HURT[1], at)], ['6 12:00', (at) => w.looksAfter(HURT[0], at)]],
+    told: [[{ report: HURT[0] }, '6 10:00', '6 12:00'], [{ report: HURT[1] }, '6 11:00', null]],
+  },
   tries_over: {
     when: {},
     does: [
@@ -252,6 +287,11 @@ const MONTH: Record<AlertKind, Month> = {
   },
 }
 let late = ''
+
+/** The requests of `request_due`, by their numbers. */
+const requests: { slow?: number; soon?: number } = {}
+const PROMISES = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0011', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0012', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0013', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0014', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0015'] as const
+const ASKS = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0001', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0002'] as const
 
 test('each kind comes when it should, and not when it should not', async () => {
   for (const kind of ALERT_KINDS) {

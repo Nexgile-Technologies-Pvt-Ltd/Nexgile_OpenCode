@@ -6,7 +6,7 @@
  *   alert. An organisation restored before the job is done keeps what the hooks have not ended yet;
  * - `invitations.cleanup`, daily: deletes invitations accepted, revoked or expired more than 30 days ago, and a link for the first owner (CTL-10)
  *   that nobody used in time;
- * - `org_slugs.cleanup`, daily: deletes slug reservations whose 30 days have ended.
+ * - `org_slugs.cleanup`, daily: deletes the slugs that an organisation gave up a year ago.
  */
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'

@@ -14,7 +14,7 @@ export type CameBy = (typeof CAME_BY)[number]
 export const PROVEN_HOW = ['signed_in', 'known_contact', 'paper', 'in_person', 'agent_paper'] as const
 export type ProvenHow = (typeof PROVEN_HOW)[number]
 /** The places in which the program looks and deletes by itself. */
-export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels', 'messages'] as const
+export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels', 'messages', 'starts'] as const
 export type FindPlace = (typeof FIND_PLACES)[number]
 export const FIND_STATES = ['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const
 export type FindState = (typeof FIND_STATES)[number]
@@ -118,6 +118,12 @@ export async function countPersonRequests(tx: AreaTx, today: string): Promise<{ 
   return one(await sqlOf(tx)<{ open: number; late: number; over: number }>`
     select (count(*) filter (where state <> 'over'))::int as open, (count(*) filter (where state = 'open' and due_on < ${today}::text::date))::int as late, (count(*) filter (where state = 'over'))::int as over
     from person_requests where area_id = ${tx.area}`)!
+}
+
+/** What wants an answer until this day, or should have had one: the oldest first. */
+export async function listRequestsDue(tx: AreaTx, until: string): Promise<Array<Pick<PersonRequestRow, 'number' | 'what' | 'dueOn'>>> {
+  return all(await sqlOf(tx)<Pick<PersonRequestRow, 'number' | 'what' | 'dueOn'>>`
+    select number, what, to_char(due_on, 'YYYY-MM-DD') as "dueOn" from person_requests where area_id = ${tx.area} and state = 'open' and due_on <= ${until}::text::date order by due_on, number limit 100`)
 }
 
 /** The next request is mostly of the same laws. */

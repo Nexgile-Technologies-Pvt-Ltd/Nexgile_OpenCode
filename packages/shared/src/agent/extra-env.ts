@@ -71,6 +71,12 @@ export function withoutVariables(command: string, names: readonly string[]): str
   return plain.length > 0 ? `unset -v ${plain.join(' ')}; ${command}` : command
 }
 
+/** The same command as it was before. */
+export function commandWithVariables(command: string, names: readonly string[]): string {
+  const begins = withoutVariables('', names)
+  return command.startsWith(begins) ? command.slice(begins.length) : command
+}
+
 function read(from: ExtraCommandEnvProvider | null): Record<string, string> {
   if (!from) return {}
   try {

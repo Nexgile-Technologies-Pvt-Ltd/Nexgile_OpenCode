@@ -29,6 +29,20 @@ export const MOST_KEPT_KEYS = 100
 export const DEFAULT_KEEP_HOURS = 24
 export const MOST_KEEP_HOURS = MOST_OLD_DAYS * 24
 
+/** What a secret can be for that no connection gets: a key for steps that encrypt and sign, or a password with which files open (docs/agents/locked-files.md). */
+export const SECRET_PURPOSES = [...KEY_PURPOSES, 'files'] as const
+export type SecretPurpose = (typeof SECRET_PURPOSES)[number]
+const isForKey = (one: SecretPurpose): one is KeyPurpose => one !== 'files'
+/** Those of a key. Empty: it is none. */
+export const keyPurposesOf = (purposes: readonly SecretPurpose[] | undefined): KeyPurpose[] => (purposes ?? []).filter(isForKey)
+export const opensFiles = ({ purposes }: { purposes?: readonly SecretPurpose[] | undefined }): boolean => purposes?.includes('files') === true
+export const SECRET_PURPOSES_RULES = [
+  [(all: readonly SecretPurpose[]) => new Set(all).size === all.length, 'names a purpose twice'],
+  [(all: readonly SecretPurpose[]) => all.length === 1 || !all.includes('files'), 'is a password of files or a key, and not both'],
+] as const
+/** Longer is no password that somebody types in. */
+export const LONGEST_PASSWORD = 500
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const words = (most: number) => z.string().trim().min(1).max(most)
 /** Of what does not even look like one, the pattern says it. */
@@ -44,8 +58,8 @@ export const secretSetting = z.strictObject({
   about: words(1000).describe('What it is for, in one sentence.').optional(),
   owner: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not a role: small letters, digits and "-", at most 64').describe('The role that looks after it.').optional(),
   place: placeOfNamed.describe('Where it lies. "stored": the Runtime keeps it encrypted.').default('stored'),
-  purposes: z.array(z.enum(KEY_PURPOSES)).min(1).refine((all) => new Set(all).size === all.length, 'names a purpose twice')
-    .describe('It is a key for steps that encrypt and sign, and for nothing else: "lock" to encrypt and decrypt, "sign" to sign and to check signatures. No connection gets it, so it never leaves the Runtime.').optional(),
+  purposes: z.array(z.enum(SECRET_PURPOSES)).min(1).refine(...SECRET_PURPOSES_RULES[0]).refine(...SECRET_PURPOSES_RULES[1])
+    .describe('It is there for this and for nothing else. "lock": a key for steps that encrypt and decrypt. "sign": a key for steps that sign and check signatures. "files", always alone: a password with which files open. No connection gets it, so it never leaves the Runtime.').optional(),
   renewBy: renewDay.describe('The day by which it should be renewed.').optional(),
 })
 export type SecretSetting = z.output<typeof secretSetting>
@@ -200,7 +214,7 @@ export class NamedSecrets {
    * Puts a new value beside the one that holds. Nobody uses it before `take`. Where no value is yet, it holds at once. `replaces`: the id of the one
    * that waits already, when somebody has seen it.
    */
-  async putNext(areaId: string, name: string, place: PlaceOfNamed, text: string, { keepHours = DEFAULT_KEEP_HOURS, replaces = null, purposes }: { keepHours?: number; replaces?: string | null; purposes?: readonly KeyPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'waits'; id: string } | { kind: 'holds' } | NamedRefused> {
+  async putNext(areaId: string, name: string, place: PlaceOfNamed, text: string, { keepHours = DEFAULT_KEEP_HOURS, replaces = null, purposes }: { keepHours?: number; replaces?: string | null; purposes?: readonly SecretPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'waits'; id: string } | { kind: 'holds' } | NamedRefused> {
     if (!isWritable(place)) return refuse('only_read', 'It lies in a variable or a file of the machine, which the Runtime only reads. Whoever runs the Runtime renews it there.')
     const usable = usableAsNamed(text)
     if ('kind' in usable) return usable
@@ -259,7 +273,7 @@ export class NamedSecrets {
    * secret at this moment, so that one that came after the test counts as missing. `anyway`: some places have not taken it, and the person says why it is
    * taken all the same.
    */
-  async take(areaId: string, name: string, place: PlaceOfNamed, { id, anyway = null, usedNow, purposes }: { id: string; anyway?: string | null; usedNow(tx: AreaTx): Promise<string[]>; /** One that locks opens what it has locked for good. */ purposes?: readonly KeyPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'renewed'; oldUntil: Date | null } | NamedRefused> {
+  async take(areaId: string, name: string, place: PlaceOfNamed, { id, anyway = null, usedNow, purposes }: { id: string; anyway?: string | null; usedNow(tx: AreaTx): Promise<string[]>; /** One that locks opens what it has locked for good. */ purposes?: readonly SecretPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'renewed'; oldUntil: Date | null } | NamedRefused> {
     const { store, clock, keys } = this.deps
     const staysForGood = purposes?.includes('lock') === true
     /** The new one with what was said of it, or why it cannot be taken. */
@@ -483,9 +497,11 @@ export const OF_THE_SETTINGS = 'settings'
 export const forgetNamedSecret = (tx: AreaTx, name: string): Promise<void> => deleteNamedSecret(tx, name)
 
 const CAN_ONLY = { lock: 'This key can only sign, and the secret is there to encrypt. Take one with 32 random bytes, or one of RSA or OpenPGP.', sign: 'This key can only encrypt, and the secret is there to sign.' } as const
-/** Whether a value is a key that can do this. Null: it is, or nobody has said that it is a key. */
-export async function fitsPurposes(value: string, purposes: readonly KeyPurpose[] | undefined): Promise<NamedRefused | null> {
-  if (purposes === undefined) return null
+/** Whether a value can be used for this. Null: it can, or nobody has said what it is for. */
+export async function fitsPurposes(value: string, all: readonly SecretPurpose[] | undefined): Promise<NamedRefused | null> {
+  if (all === undefined) return null
+  const purposes = keyPurposesOf(all)
+  if (purposes.length === 0) return value.length > LONGEST_PASSWORD ? refuse('not_usable', `The password of a file has at most ${LONGEST_PASSWORD} letters.`) : null
   try {
     const { can, kind } = await aboutKey(value)
     const missing = purposes.find((one) => !can.includes(one))

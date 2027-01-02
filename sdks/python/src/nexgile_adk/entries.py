@@ -245,6 +245,7 @@ def link(
     to: Side,
     many: Literal["from", "to", "both", "none"],
     when: tuple[str, str | bool | int] | None = None,
+    inside: bool = False,
     missing: MissingPartners | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
@@ -259,6 +260,10 @@ def link(
     ``from_`` is the side that holds the reference. ``many`` says which side can have several for one of the other. ``when`` is for a column
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
 
+    ``inside=True`` is for two sides that are the same object, whose rows lie in each other, as a product group lies in a larger one:
+    ``link("group-in-group", from_=(group, ["parentId"]), to=(group, ["groupId"]), many="from", inside=True, ...)``. Then a question can take a group with everything
+    below it, and the main group of each row. A Runtime from before refuses a package with it.
+
     A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
     the fields become the common key of the thing. ``missing=things.missing(beside=5)`` says what an answer does when rows of one side have no partner on
     the other one, where the two lie in different sources.
@@ -271,6 +276,7 @@ def link(
             **sides,
             many=many,
             when=None if when is None else {"field": when[0], "equals": when[1]},
+            inside=True if inside else None,
             missing=None if missing is None else missing.value,
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
@@ -615,18 +621,27 @@ def check(
     with_: Mapping[str, Value] | Callable[[Given], Mapping[str, Value]] | None = None,
     times: Condition[Found] | None = None,
     late: Duration | None = None,
+    changed_since: Literal["ask", "do_it"] | None = None,
+    because: str | None = None,
 ) -> Check:
     """How the program sees afterwards that an action has happened: ``check(get_refund, lambda c: c.output.status == "booked")``.
 
     ``with_`` is the input of the read, from the input of the action. Without it, fields of the same name are taken. ``times`` says how often
     the read shows it: ``lambda c: length(c.output.items)``. Above 1 the system did it more than once, and the operators hear of it. ``late``
     says how long the system may need until the read shows the change.
+
+    ``changed_since`` says what happens when somebody has changed in the other system what this action left there before, and it would change
+    that back: ``"ask"`` asks a person, and ``"do_it"`` does it without a word, for the reason in ``because``. Without it a person is asked
+    about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again.
     """
+    if changed_since is None and because is not None:
+        raise WrongPackage('"because" is the reason of "changed_since", and that is not said here. Write changed_since="do_it" too.')
     used = Used()
     return Check(
         written(
             read=used.id(read), with_=None if with_ is None else value_with(with_, Given()), expect=expression_text(expect, Found()),
             times=maybe_expression(times, Found()), late=maybe_duration(late),
+            changed_since=None if changed_since is None else written(then=changed_since, reason=because),
         ),
         tuple(used.parts),
     )  # fmt: skip

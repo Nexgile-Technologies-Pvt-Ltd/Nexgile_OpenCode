@@ -5,33 +5,36 @@ import type { ActionRequest, RunScope, SeenThrough, Time } from '../contracts/in
 import { baseOfAccount, groupOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes, talkersOf } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, basesOfGroup, beginningOf, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, basesOfGroup, beginningOf, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listPiles, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import { reasonOfTool } from '../watch/words.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 export class StoredFacts implements GatewayFacts {
   constructor(
     private readonly store: Store,
-    private readonly settings: { /** An area for trying things out, as the settings say it. */ isForTests(areaId: string): boolean } = { isForTests: () => false },
+    private readonly settings: { /** An area for trying things out, as the settings say it. */ isForTests(areaId: string): boolean; /** It replays recorded runs, and nothing else. */ isReplay?: boolean } = { isForTests: () => false },
   ) {}
 
   run(areaId: string, runId: string): Promise<RunFacts | null> {
     return this.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const [area, release, startedBy, isMarked, afterRestore, first, around] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId), run.parentRunId === null ? [] : listRunsAround(tx, runId)])
+      const [area, release, starters, isMarked, afterRestore, first, around, piles] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startedOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId), run.parentRunId === null ? [] : listRunsAround(tx, runId), listPiles(tx, runId)])
       if (!area || !release) return null
       return {
         workflowId: run.workflow,
         startedAt: beganAt(run),
         ...(run.repeats && { origin: { runId: run.repeats.origin.runId, startedAt: first ? beganAt(first) : run.repeats.origin.at.toISOString() } }),
         timeZone: area.timeZone,
-        startedBy,
+        startedBy: starters.people,
+        isWanted: starters.isByPerson,
         release: { digest: release.digest },
         isTry: run.isTry,
+        ...(this.settings.isReplay && { replays: release.digest }),
         isTalk: [run, ...around].some(({ workflow }) => chatAgentOf(workflow) !== null),
         isCall: release.isCall,
         isMarked,
+        piles,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
         passOn: run.passOn,
         connections: run.connections,
@@ -142,15 +145,22 @@ const idOf = (entry: string): string => entry.slice(entry.indexOf('/') + 1)
  * The people at the beginning: a run that another run started was started by whoever started that one, a run that repeats another one also by
  * whoever started that, and what an access key started by whoever made the key.
  */
-export async function startersOf(tx: AreaTx, runId: string): Promise<string[]> {
+export const startersOf = async (tx: AreaTx, runId: string): Promise<string[]> => (await startedOf(tx, runId)).people
+
+/** `isByPerson`: somebody has started it, and not a schedule, an event or a program. */
+async function startedOf(tx: AreaTx, runId: string): Promise<{ people: string[]; isByPerson: boolean }> {
   const people = new Set<string>()
+  let isByPerson = false
   for (const { runId: at, kind, id } of await listStarters(tx, runId)) {
-    if (kind === 'person') people.add(id)
+    if (kind === 'person') {
+      people.add(id)
+      isByPerson = true
+    }
     if (kind !== 'api' && kind !== 'event') continue
     const maker = await makerOfStart(tx, at)
     if (maker !== null) people.add(maker)
     // an outside agent has no start: its keys were made by somebody, and it may have asked with more than one
     else for (const person of await makersOfDoorRun(tx, at)) people.add(person)
   }
-  return [...people]
+  return { people: [...people], isByPerson }
 }

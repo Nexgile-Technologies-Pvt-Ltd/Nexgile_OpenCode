@@ -110,6 +110,7 @@ interface RequestRow {
   state: string | null
   expires_at: Date
   decided_at: Date | null
+  decision: 'allow' | 'deny' | null
   client_name: string
   client_kind: OAuthClientKind
   client_uri: string | null
@@ -135,7 +136,7 @@ export interface ConsentRequest {
 /** The request with its client, locked: opening it may claim it, and a decision is made once. */
 async function lockRequest(tx: Tx, requestId: string): Promise<RequestRow | undefined> {
   const [row] = await tx.named('oauth.request.find')<RequestRow>`
-    select r.id, r.client_id, r.user_id, r.redirect_uri, r.scopes, r.resources, r.state, r.expires_at, r.decided_at,
+    select r.id, r.client_id, r.user_id, r.redirect_uri, r.scopes, r.resources, r.state, r.expires_at, r.decided_at, r.decision,
       c.client_name, c.kind as client_kind, c.client_uri, c.redirect_uris, c.disabled_at as client_disabled_at
     from oauth_requests r join oauth_clients c on c.id = r.client_id
     where r.id = ${requestId}
@@ -210,6 +211,24 @@ export type DecisionResult =
   | { kind: 'device_off' }
   | { kind: 'redirect'; redirectTo: string; clientId: string; grantId: string | null }
 
+/** Where the browser goes after a sign-in with a code (CLI-1): the page says how it ended, and no code is in its address. */
+export const devicePageAfter = (decision: 'allow' | 'deny'): string => `${OAUTH_WEB_PATHS.device}?done=${decision === 'allow' ? 'allowed' : 'refused'}`
+
+/**
+ * What `userId` has said about a sign-in with a code, until it expires: whoever presses the same button again, because the answer to the first press got
+ * lost, hears what they decided. Null for a request of an app that gets a code of its own: that one is given once.
+ */
+export async function deviceDecision(db: Db, userId: string, requestId: string, now: Date): Promise<'allow' | 'deny' | null> {
+  return db.withUser(
+    userId,
+    async (tx) => {
+      const row = await lockRequest(tx, requestId)
+      return row && row.redirect_uri === DEVICE_REDIRECT && row.user_id === userId && row.expires_at > now ? row.decision : null
+    },
+    { name: 'oauth.request.decision' },
+  )
+}
+
 /**
  * The person's Allow or Cancel. Allow makes or extends their grant for the client (the union of what they allowed),
  * revokes their least recently used grant beyond 50, and issues a code (60 seconds) for the scopes allowed this time;
@@ -249,7 +268,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
         )
         return {
           kind: 'redirect',
-          redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=refused` : withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
+          redirectTo: isDevice ? devicePageAfter('deny') : withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
           clientId: row.client_id,
           grantId: null,
         }
@@ -267,7 +286,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
         insert into oauth_codes (code_hash, request_id, grant_id, scopes, created_at, expires_at)
         values (${hashCredential(code)}, ${requestId}, ${grantId}, ${textArray(allowed)}::text[], ${input.now}, ${expiresAt})`
       // of a sign-in with a code nobody hears this one: the row says what was allowed, and the program that waits asks for it with its own (device.ts)
-      return { kind: 'redirect', redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=allowed` : withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
+      return { kind: 'redirect', redirectTo: isDevice ? devicePageAfter('allow') : withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
     },
     { name: 'oauth.request.decide' },
   )

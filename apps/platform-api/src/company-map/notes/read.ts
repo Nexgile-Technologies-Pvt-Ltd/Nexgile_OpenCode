@@ -8,14 +8,14 @@
  * nobody may ask, is not read at all.
  */
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
-import { readSayings, tableOfRule, type Became, type KnownEntry, type Saying, type SayingsRun } from '@nexgile/agent-ontology/sayings'
+import { readSayings, tableOfRule, textOfEntry, wordsOfEntry, type Became, type KnownEntry, type Saying, type SayingsRun } from '@nexgile/agent-ontology/sayings'
 import type { Db, OrgTx } from '@nexgile/db'
 import { COMPANY_MAP_LIMITS, COMPANY_NOTE_LIMITS, type CompanyMapKey } from '@nexgile/platform-client'
-import type { Viewer } from '../access.ts'
+import { EVERYTHING, type Viewer } from '../access.ts'
 import { putFinds, type CompanyFind } from '../drafts.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import type { Doer, MapEnv } from '../service.ts'
-import { asEntry, countEntries, countsNow, keyOfRow, lockMap, readEntries, type MapRow } from '../store.ts'
+import { asEntry, countEntries, countsNow, keyOfRow, lockMap, readEntries, readTexts, type MapRow } from '../store.ts'
 import { dueSayings, keepRead, membersAmong, type DueRow, type NewRow, takenPlaces } from './store.ts'
 import { termsUse } from './term-uses.ts'
 
@@ -71,6 +71,22 @@ interface Look {
   known: (KnownEntry & { key: CompanyMapKey; digest: string })[]
   tables: MapRow[]
 }
+/**
+ * What these entries say for everybody: while a change waits beside what counts, the text that counts. A contradiction with that one is there until somebody decides or approves, whatever a draft
+ * says. By the words of both it is found.
+ */
+async function saysNow(tx: OrgTx, rows: readonly MapRow[]): Promise<Look['known']> {
+  const changing = rows.filter(({ entry }) => entry.inUse !== undefined).map(keyOfRow)
+  const counting = new Map((await readTexts(tx, EVERYTHING, { keys: changing, state: 'approved' })).map((text) => [nameOf({ kind: text.kind, id: text.content.id }), text]))
+  return rows.map((row) => {
+    const [key, { kind, content }] = [keyOfRow(row), asEntry(row.entry)]
+    const text = counting.get(nameOf(key))
+    if (!text) return { kind, key, content, digest: row.digest }
+    const also = [...new Set([...wordsOfEntry(text.content), ...wordsOfEntry(content)])].filter((word) => word !== text.content.title)
+    return { kind, key, content: also.length === 0 ? text.content : { ...text.content, also }, digest: text.digest }
+  })
+}
+
 async function look(tx: OrgTx, at: Date): Promise<Look> {
   const nothing: Look = { due: [], sayings: [], places: [], known: [], tables: [] }
   const room = COMPANY_MAP_LIMITS.entries - (await countEntries(tx))
@@ -90,7 +106,7 @@ async function look(tx: OrgTx, at: Date): Promise<Look> {
   const own = new Set(here.filter((row) => !countsNow(row) && due.some(({ entryId, kind }, index) => entryId === row.entry.content.id && kind === row.entry.kind && isMadeOf(row, places[index]!))))
   // a thing is one of them: what somebody wrote about "Customer" is about the thing Customer, and a word of its own beside it would be a second meaning. Or somebody said that a term means it (USE-5)
   const known = here.filter((row) => !own.has(row) && (row.entry.kind === 'word' || row.entry.kind === 'number' || row.entry.kind === 'thing' || (row.entry.kind === 'rule' && tableOfRule(row.entry.content) !== null)))
-  return { due, sayings, places, known: known.map((row) => ({ kind: asEntry(row.entry).kind, content: row.entry.content, key: keyOfRow(row), digest: row.digest })), tables: here.filter(({ entry }) => entry.kind === 'object') }
+  return { due, sayings, places, known: await saysNow(tx, known), tables: here.filter(({ entry }) => entry.kind === 'object') }
 }
 
 /** What somebody decided that the note is right, and the entry was approved with its words: they are one now, and nobody has to compare them. */
@@ -105,7 +121,7 @@ async function write(env: NotesEnv, tx: OrgTx, { due, sayings, places, known }: 
   await lockMap(tx)
   const still = new Map((await dueSayings(tx, { at, limit: due.length, among: due.map(({ id }) => id) })).map((row) => [row.id, row]))
   const named = known.filter((_, index) => became.some((one) => one.is === 'joins' && 'entry' in one.to && one.to.entry === index))
-  const now = new Map((await readEntries(tx, named.map(({ key }) => key))).filter(({ removed }) => !removed).map((row) => [nameOf(keyOfRow(row)), row.digest]))
+  const now = new Map((await saysNow(tx, (await readEntries(tx, named.map(({ key }) => key))).filter(({ removed }) => !removed))).map(({ key, digest }) => [nameOf(key), digest]))
   const isSame = (index: number): boolean => { const [one, before] = [still.get(due[index]!.id), due[index]!]; return one !== undefined && one.saidVersion === before.saidVersion && one.version === before.version }
 
   // each person once, so that nobody approves words of their own
@@ -119,6 +135,10 @@ async function write(env: NotesEnv, tx: OrgTx, { due, sayings, places, known }: 
   }
   const made = await readEntries(tx, [...placed.values()].flatMap((name) => (name === null ? [] : [keyOfName(name)])))
   const digests = new Map([...now, ...made.map((row) => [nameOf(keyOfRow(row)), row.digest] as const)])
+
+  const textOf = new Map(made.map((row) => [nameOf(keyOfRow(row)), textOfEntry(row.entry.content)]))
+  /** The entry of another sentence that was read now says that sentence. Where somebody had written something else into its draft, that stays, and it is another text than the one that was compared. */
+  const saysSentence = (to: number, name: string): boolean => { const other = became[to]!; return other.is === 'entry' && textOf.get(name) === textOfEntry(other.find.content) }
 
   const rows: NewRow[] = []
   for (const [index, one] of became.entries()) {
@@ -137,7 +157,7 @@ async function write(env: NotesEnv, tx: OrgTx, { due, sayings, places, known }: 
     const key: CompanyMapKey | null = 'entry' in to ? known[to.entry]!.key : placed.get(to.saying) ? keyOfName(placed.get(to.saying)!) : null
     const digest = key && digests.get(nameOf(key))
     // what it was compared with is not there any more, or says something else now: the next time
-    if (!key || !digest || ('entry' in to && digest !== known[to.entry]!.digest)) continue
+    if (!key || !digest || ('entry' in to ? digest !== known[to.entry]!.digest : !saysSentence(to.saying, nameOf(key)))) continue
     rows.push({ ...base, became: one.says === 'same' ? 'entry' : 'differs', reason: null, key, by: one.says === 'differs' ? (one.by?.slice(0, COMPANY_NOTE_LIMITS.queryChars) ?? null) : null, entryDigest: digest, byModel: one.says === 'unsure' ? null : model })
   }
   await keep(tx, rows, at)

@@ -9,14 +9,17 @@ export type DaySplit = (typeof DAY_SPLITS)[number] | (typeof DAY_CYCLES)[number]
 /** The first and the last day, year-month-day. */
 export interface DaySpan { from: string; to: string }
 
+/** Of groups that lie in groups: not the one of the row, but the main one in which it lies (1), or the one right below that (2). `key`: the field by which the one below names it. */
+export interface LevelOf { level: number; key: string }
+
 export interface WantedOf {
   /** `by`: the field holds a day, and one group is a month of it, or another span. */
-  splits: readonly (Split & { by?: DaySplit })[]
+  splits: readonly (Split & { by?: DaySplit; level?: LevelOf })[]
   /** By the own day of each sum: claims by the day of the letter, and orders by the day of the order. */
   day: DaySplit | null
   /** By the own day too, and in one of these spans. Null: whenever it was. */
   days: readonly DaySpan[] | null
-  /** What holds for every sum, with the ways of each of them, by its name. In the expression a column is `[object, field]`. */
+  /** What holds for every sum, with the ways of each of them, by its name. In the expression a column is `[object, field]`, and `[object, field, '2']` of the group two levels above that one. */
   where: { expr: Expr; ways: ReadonlyMap<string, ReadonlyMap<string, readonly Step[]>> } | null
   /** Only rows to which rows of other tables belong, or none: the turnover with customers who have an open complaint. Each of them has to hold. */
   chosen?: readonly ChosenRows[]

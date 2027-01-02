@@ -2,6 +2,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import type { EngineApi } from '../../src/engine/connection'
+import { useKeyOfEnv } from '../../src/engine/models'
 import { bash, edit, endWorlds, reply, World } from './world'
 
 setDefaultTimeout(90_000)
@@ -165,6 +167,38 @@ describe('-p', () => {
     expect(world.chatFiles()).toHaveLength(1)
     expect(await world.run(['-p', 'A secret', '--no-save'])).toMatchObject({ code: 0, out: 'Nobody will know.\n' })
     expect(world.chatFiles()).toHaveLength(1)
+  })
+
+  it('keeps the key of the model and every other secret of its shell out of the output, the lines of JSON and the chat', async () => {
+    const world = await World.make({ script: [bash('printenv | sort; echo "signs: ${#GITHUB_TOKEN} ${#DEEPSEEK_API_KEY}"'), bash('echo $GITHUB_TOKEN > kept.txt; echo $GITHUB_TOKEN | base64'), reply('Done.')] })
+    const key = 'sk-4f0c81aa97e24b6d8c3e55b1' // gitleaks:allow: a made-up value, not a secret (OPS-05)
+    const token = 'zq4Kx81mPwV7tL0cRn53' // gitleaks:allow: a made-up value, not a secret (OPS-05)
+    // As a run does that finds no model and takes the key
+    const nothing = { listLlmConnectionsWithStatus: async () => [], saveLlmConnection: async () => {}, setupLlmConnection: async () => ({ success: true }), setDefaultLlmConnection: async () => {} } as unknown as EngineApi
+    expect(await useKeyOfEnv(nothing, world.configDir, { DEEPSEEK_API_KEY: key })).toMatchObject({ key })
+    const done = await world.run(['-p', 'What is set here?', '--json', '--mode', 'bypass'], { env: { DEEPSEEK_API_KEY: key, GITHUB_TOKEN: token, SHOP_NAME: 'The little shop' } })
+    expect(done.code).toBe(0)
+    const [first, second] = lines(done.out).filter((line) => line.type === 'tool_end').map((line) => String(line.output))
+    expect(first).toContain('GITHUB_TOKEN=[secret GITHUB_TOKEN]')
+    expect(first).toContain('SHOP_NAME=The little shop')
+    expect(first).toContain(`signs: ${token.length} 0`)
+    expect(first).not.toContain('DEEPSEEK')
+    expect(second).toContain('[secret GITHUB_TOKEN]')
+    // The command itself had it
+    expect(world.read('kept.txt')).toBe(`${token}\n`)
+    const everything = [done.out, done.err, ...world.asked, ...[...new Bun.Glob('**/*').scanSync({ cwd: world.configDir, absolute: true, dot: true })].map((name) => readFileSync(name, 'latin1'))].join('\n')
+    for (const secret of [key, token, Buffer.from(token).toString('base64').slice(0, 24)]) expect(everything.includes(secret)).toBe(false)
+  })
+
+  it('tells the agent who reads its last message, and only while the program is there', async () => {
+    const world = await World.make({ script: [reply('- Vouchers'), reply('- Vouchers'), reply('Hello again.')] })
+    expect((await world.run(['-p', 'Write the notes'])).out).toBe('- Vouchers\n')
+    expect(world.asked[0]).toContain('It goes into a file or to another program')
+    expect((await world.run(['-p', 'Write the notes', '--json'])).code).toBe(0)
+    expect(world.asked[1]).toContain('It goes into a file or to another program')
+    const screen = world.terminal(['-p', 'Write the notes', '-c'])
+    await screen.see('Hello again.')
+    expect(world.asked[2]).toContain('printed in a terminal as it is')
   })
 
   it('has a number of its own for a wrong call', async () => {

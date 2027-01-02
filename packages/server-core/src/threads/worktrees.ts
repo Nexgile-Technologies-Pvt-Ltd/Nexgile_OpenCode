@@ -31,8 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -49,6 +48,7 @@ import {
   THREAD_SETUP_TIMEOUT_MS,
   outputTail,
   threadBranch,
+  type ThreadBranchNames,
   threadIdKey,
   threadLockOwner,
   threadLockReason,
@@ -56,13 +56,16 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { someoneWaits } from '@nexgile/shared/utils/give-way'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
-import { PLAIN_NAMES } from '../services/git'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
+import { git, gitText } from './run-git'
+import { stateTreeOf } from './state-tree'
 
-const GIT_TIMEOUT_MS = 30_000
+export { git, gitFromFile, gitText, gitToFile, type GitRun } from './run-git'
+
 export const FETCH_TIMEOUT_MS = 60_000
 /** A worktree checked out or removed. */
 export const ADD_TIMEOUT_MS = 5 * 60_000
@@ -110,79 +113,6 @@ function secretCheckLines(names: readonly string[]): string[] {
     '  fi',
     'done; fi',
   ]
-}
-
-export interface GitRun {
-  ok: boolean
-  code: number | null
-  stdout: string
-  stderr: string
-}
-
-export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
-  return new Promise((done) => {
-    const child = execFile(
-      programOnPath('git'),
-      [...PLAIN_NAMES, '-C', dir, ...args],
-      {
-        timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-        windowsHide: true,
-        env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0' },
-      },
-      (error, stdout, stderr) => {
-        const code = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
-          ? (error as unknown as { code: number }).code
-          : error ? null : 0
-        done({ ok: !error, code, stdout: String(stdout), stderr: String(stderr).trim() || (error ? error.message : '') })
-      },
-    )
-    if (options.input === undefined) return
-    // A git that ended before it read everything says why itself
-    child.stdin?.on('error', () => undefined)
-    child.stdin?.end(options.input)
-  })
-}
-
-/**
- * Runs git with its output going to `file` as it comes: byte for byte (a patch holds whatever the source files hold) and
- * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
- */
-export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
-  return gitWithFile(dir, args, openSync(file, 'w', 0o600), 'out', options)
-}
-
-/** Runs git with `file` as what it reads from its standard input, for the same reason: in its sandbox there is no such path. */
-export function gitFromFile(dir: string, args: string[], file: string, options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<Omit<GitRun, 'stdout'>> {
-  return gitWithFile(dir, args, openSync(file, 'r'), 'in', options)
-}
-
-function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number; env?: Record<string, string> }): Promise<Omit<GitRun, 'stdout'>> {
-  return new Promise((done) => {
-    const child = spawn(programOnPath('git'), ['-C', dir, ...args], {
-      stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
-      timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
-      windowsHide: true,
-      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0' },
-    })
-    let stderr = ''
-    let ended = false
-    const finish = (code: number | null, problem = '') => {
-      if (ended) return
-      ended = true
-      closeSync(fd)
-      done({ ok: code === 0, code, stderr: stderr.trim() || problem })
-    }
-    child.stderr?.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64 * 1024) stderr += text })
-    child.on('error', error => finish(null, error.message))
-    child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
-  })
-}
-
-export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string>; input?: string }): Promise<string> {
-  const run = await git(dir, args, options)
-  if (!run.ok) throw new Error(gitReason(run.stderr) || `git ${args[0]} failed`)
-  return run.stdout.trim()
 }
 
 /** A path as two of them compare: resolved through links where it exists, case-folded on Windows. */
@@ -359,9 +289,9 @@ export class ThreadWorktrees {
    * A repository without a commit has no branch to start from: the branch its thread makes there after the first commit,
    * and the one that first commit goes on (`baseBranch`, or the branch the repository is on, as its clone has it).
    */
-  async firstBranch(repoRoot: string, request: { projectId: string; title: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
+  async firstBranch(repoRoot: string, request: ThreadBranchNames & { projectId: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
     const on = (await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim() || 'main'
-    return { branch: await this.freeBranch(repoRoot, request.projectId, request.title), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
+    return { branch: await this.freeBranch(repoRoot, request.projectId, request), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
   }
 
   /**
@@ -392,14 +322,14 @@ export class ThreadWorktrees {
     return entries.filter(entry => !!threadLockOwner(entry.locked))
   }
 
-  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
-  private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
-    for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
+  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken, and its own one after `-99`. */
+  private async freeBranch(repoRoot: string, projectId: string, names: ThreadBranchNames): Promise<string> {
+    for (let n = 1; n <= MAX_BRANCH_ORDINAL + 1; n++) {
+      const branch = threadBranch(projectId, names, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
-    throw new Error(`Every branch name for "${title}" is taken`)
+    throw new Error(`Every branch name for "${names.title}" is taken`)
   }
 
   /**
@@ -410,7 +340,7 @@ export class ThreadWorktrees {
    * folder's uncommitted files are put into the worktree afterwards. `startAt`: the branch starts at this commit
    * instead of at the tip of its base, and the worktree holds the files of `tree`, not committed (CLI-2).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
+  async prepare(request: ThreadBranchNames & { projectId: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
@@ -424,7 +354,7 @@ export class ThreadWorktrees {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`])
       if (!found.ok) throw new Error(`The branch ${name} of a thread it waits for is not in ${repoRoot}`)
     }
-    const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
+    const branch = await this.freeBranch(repoRoot, request.projectId, request)
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
     const startPoint = request.startAt?.commit ?? request.on?.commit ?? (after.length === 1 ? `refs/heads/${after[0]}` : base)
@@ -432,12 +362,15 @@ export class ThreadWorktrees {
       const commit = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${startPoint}^{commit}`])
       writeFileSync(this.noteOf(worktree), JSON.stringify({ branch, commit: commit.stdout.trim() } satisfies MakingNote))
     }
+    const made = someoneWaits()
     try {
       return await this.make({ repoRoot, worktree, branch, base, after, startPoint }, request)
     } catch (error) {
       // What it began it took away again. A folder that stays keeps its note, for the next start of the thread.
       if (!existsSync(worktree)) this.isKnown(worktree)
       throw error
+    } finally {
+      made()
     }
   }
 
@@ -647,25 +580,28 @@ export class ThreadWorktrees {
    * In the cloud runner a command launcher is set (RUN-16): the command then runs as it says (in
    * bubblewrap and `limit-run`, the worktree writable, with the environment it builds), and a launcher
    * that refuses fails the setup with its reason. The desktop sets none.
+   *
+   * `signal`: whoever stops the thread ends the command too, which then has failed.
    */
-  async runSetup(command: string, cwd: string, setupEnv: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+  async runSetup(command: string, cwd: string, setupEnv: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS, signal?: AbortSignal): Promise<ThreadSetup> {
     const { env, mask } = commandSecrets(setupEnv)
-    const setup = await this.launchSetup(command, cwd, env, timeoutMs)
+    const setup = await this.launchSetup(command, cwd, env, timeoutMs, signal)
     return mask && setup.output ? { ...setup, output: mask(setup.output) } : setup
   }
 
-  private launchSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): Promise<ThreadSetup> {
+  private launchSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<ThreadSetup> {
     const launcher = getCommandLauncher()
-    if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs)
+    if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs, signal)
     const full: Record<string, string> = {}
     for (const [key, value] of Object.entries({ ...process.env, ...env })) if (typeof value === 'string') full[key] = value
     return launcher({ command, shell: true, cwd, env: full, purpose: 'setup', writable: [cwd] }).then(
-      plan => this.spawnSetup(command, cwd, env, timeoutMs, plan),
+      plan => this.spawnSetup(command, cwd, env, timeoutMs, signal, plan),
       (error: unknown) => ({ state: 'failed' as const, output: error instanceof Error ? error.message : String(error), at: new Date().toISOString() }),
     )
   }
 
-  private spawnSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, plan?: LaunchPlan): Promise<ThreadSetup> {
+  private spawnSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, signal?: AbortSignal, plan?: LaunchPlan): Promise<ThreadSetup> {
+    if (signal?.aborted) return Promise.resolve({ state: 'failed', at: new Date().toISOString() })
     return new Promise((done) => {
       let output = ''
       let timedOut = false
@@ -674,6 +610,7 @@ export class ThreadWorktrees {
         if (finished) return
         finished = true
         clearTimeout(timer)
+        signal?.removeEventListener('abort', stop)
         done({ state, output: outputTail(output), at: new Date().toISOString() })
       }
       let child: ReturnType<typeof spawn>
@@ -692,20 +629,29 @@ export class ThreadWorktrees {
       }
       child.stdout?.setEncoding('utf8').on('data', add)
       child.stderr?.setEncoding('utf8').on('data', add)
-      const kill = () => {
+      const kill = (how: 'SIGTERM' | 'SIGKILL' = 'SIGTERM') => {
         try {
-          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
+          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, how)
           // On Windows killing cmd.exe leaves what it started running: end the whole tree
           else if (process.platform === 'win32' && child.pid) {
             execFile(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
           } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }
+      const end = (state: ThreadSetup['state']) => {
+        kill()
+        setTimeout(() => {
+          if (finished) return
+          kill('SIGKILL')
+          finish(state)
+        }, SETUP_KILL_GRACE_MS).unref?.()
+      }
       const timer = setTimeout(() => {
         timedOut = true
-        kill()
-        setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
+        end('timed_out')
       }, timeoutMs)
+      const stop = () => end('failed')
+      signal?.addEventListener('abort', stop, { once: true })
       child.on('error', (error) => {
         add(`${childStartFailure(error, cwd)}\n`)
         finish('failed')
@@ -811,25 +757,16 @@ export class ThreadWorktrees {
    * Undefined when nothing differs from HEAD.
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
-    mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
-    const env = { GIT_INDEX_FILE: indexFile }
-    try {
-      await gitText(worktree, ['read-tree', 'HEAD'], { env })
-      await gitText(worktree, [...this.noHooks(), 'add', '-A', '--', '.'], { env, timeoutMs: ADD_TIMEOUT_MS })
-      const tree = await gitText(worktree, ['write-tree'], { env })
-      const headTree = await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])
-      if (tree === headTree) return undefined
-      const commit = await gitText(worktree, [
-        '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
-        'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree, saved before removal`,
-      ])
-      const ref = threadSnapshotRef(threadId)
-      await gitText(worktree, ['update-ref', '-m', "nexgile: a thread's worktree was removed", ref, commit])
-      return ref
-    } finally {
-      rmSync(indexFile, { force: true })
-    }
+    const tree = await stateTreeOf(worktree, { scratch: this.base, name: `snapshot-${threadIdKey(threadId)}`, noHooks: this.noHooks(), timeoutMs: ADD_TIMEOUT_MS })
+    const headTree = await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])
+    if (tree === headTree) return undefined
+    const commit = await gitText(worktree, [
+      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+      'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree, saved before removal`,
+    ])
+    const ref = threadSnapshotRef(threadId)
+    await gitText(worktree, ['update-ref', '-m', "nexgile: a thread's worktree was removed", ref, commit])
+    return ref
   }
 
   /**

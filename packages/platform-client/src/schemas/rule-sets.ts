@@ -24,7 +24,7 @@ import { COWORK_THREAD_DOORS } from './cowork-threads.ts'
 import { MODEL_WORDS } from './model-words.ts'
 import { ORG_PLUGIN_NAME } from './org-plugins.ts'
 import { PREVIEW_REACHES } from './previews.ts'
-import { RESOURCE_CLASS_NAMES } from './workspaces.ts'
+import { OlderWorkspaces, RESOURCE_CLASS_NAMES } from './workspaces.ts'
 
 export const RULE_SET_LIMITS = {
   /** Sets of an organisation. */
@@ -161,6 +161,8 @@ export const RuleSetList = z.strictObject({
   items: z.array(RuleSet).max(RULE_SET_LIMITS.sets),
   organization: OrganizationRules,
   limit: z.number().int().min(1),
+  /** Workspaces in which an older version runs, which does not hold them all; none without a set. Absent from a platform of before. */
+  older: OlderWorkspaces.optional(),
 })
 export type RuleSetList = z.infer<typeof RuleSetList>
 

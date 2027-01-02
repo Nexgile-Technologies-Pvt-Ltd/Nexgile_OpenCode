@@ -23,6 +23,13 @@ describe('a line comes from the organisation', () => {
     expect(from).toEqual([])
   })
 
+  test('a file for somebody outside: each thing in it by itself, unless the area asks for more or the organisation only notes it', () => {
+    const rules: OrganizationRules = { content: { filesToOutside: { open_changes: 'refuse', comments: 'approval', hidden: 'note' } } }
+    const from = (filesToOutside: object) => lines(rules, { filesToOutside }).from
+    expect(from({ open_changes: 'note', comments: 'note', hidden: 'note' })).toEqual(['filesToOutside.open_changes', 'filesToOutside.comments'])
+    expect(from({ comments: 'refuse' })).toEqual(['filesToOutside.open_changes'])
+  })
+
   test('sources of answers, unless the area asks for more', () => {
     const rules: OrganizationRules = { content: { sources: { least: '0.9', below: 'try_again' } } }
     const from = (sources?: unknown) => lines(rules, { sources }).from
@@ -35,6 +42,15 @@ describe('a line comes from the organisation', () => {
     const from = (whatWasDone?: unknown) => lines({ content: { whatWasDone: { below: 'try_again' } } }, { whatWasDone }).from
     expect([undefined, { below: 'say_so' }, { below: 'try_again' }, {}].map(from)).toEqual([['whatWasDone'], ['whatWasDone'], ['whatWasDone'], []])
     expect(lines({ content: { sources: {} } }, { whatWasDone: {} }).from).toEqual(['sources'])
+    // as many messages to one person as the organisation says, unless the area is stricter in something
+    const messages = (messagesToOne?: unknown) => lines({ content: { messagesToOne: { most: 3, except: ['acme.com'] } } }, { messagesToOne }).from
+    expect([undefined, { most: 9, except: ['acme.com', 'x.example'] }, { most: 2, except: ['acme.com'] }, { over: 'refuse', except: ['acme.com'] }, {}].map(messages)).toEqual([['messagesToOne'], ['messagesToOne'], [], [], []])
+  })
+
+  test('what was asked and is not in an answer, unless the area asks for more', () => {
+    const from = (everyQuestion?: unknown) => lines({ content: { everyQuestion: { below: 'try_again' } } }, { everyQuestion }).from
+    expect([undefined, { below: 'say_so' }, { below: 'try_again' }, {}].map(from)).toEqual([['everyQuestion'], ['everyQuestion'], ['everyQuestion'], []])
+    expect(lines({ content: { whatWasDone: {} } }, { everyQuestion: {} }).from).toEqual(['whatWasDone'])
   })
 
   test('what is left to read of a hidden date or link, unless the area leaves less of it, or hides none (GRD-7)', () => {

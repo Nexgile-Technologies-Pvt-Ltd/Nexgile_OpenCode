@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { atPriceNow, countAtPriceNow } from './billed-price.ts';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
 import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool, isWrittenByCommand, mayReplace, mayReplaceByCommand } from './tools/text-files.ts';
@@ -138,9 +139,10 @@ import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import { dropSteers, WaitingSteers } from './steer-queue.ts';
 import { pieceOnly, type ForwardedMessageUpdate } from './message-update.ts';
-import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiAfterSummaryRequest, PiAfterSummaryResponse, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
+import { AFTER_SUMMARY_MESSAGE, createAfterSummary, SAID_AGAIN_RULE } from './after-summary.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
@@ -256,6 +258,7 @@ type InboundMessage =
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
   | { type: 'post_tool_use_response'; requestId: string; context?: string }
   | PiLargeResultGateResponse
+  | PiAfterSummaryResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
   | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean; deadlineMs?: number }
@@ -327,8 +330,11 @@ interface OutboundWriteInEditorReq { type: 'write_in_editor_request'; requestId:
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
-/** What one side request used (a title, call_llm, a summary), also when it failed or was stopped: no turn's usage holds it. */
-interface OutboundSideUsage { type: 'side_usage'; model: string; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number }
+/**
+ * What one side request used (a title, call_llm), also when it failed or was stopped: no turn's usage holds it. `isOfTurn`: the summary that takes the place of the
+ * older part of this chat. The turn that goes on with it pays for it.
+ */
+interface OutboundSideUsage { type: 'side_usage'; model: string; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number; isOfTurn?: true }
 /** A piece of a streamed queryLlm answer (sent when the llm_query asked for `stream`) */
 interface OutboundLlmQueryDelta { type: 'llm_query_delta'; id: string; delta: string }
 interface OutboundLlmQueryResult {
@@ -389,6 +395,7 @@ type OutboundMessage =
   | OutboundSessionIdUpdate
   | OutboundAddressRefused
   | PiLargeResultGateRequest
+  | PiAfterSummaryRequest
   | OutboundError;
 
 // ============================================================
@@ -493,6 +500,16 @@ function debugLog(message: string): void {
 // main process for the parts the agent's intent needs before summarizing.
 const largeResultGate = createLargeResultGateClient(send);
 setLargeResultFilter(largeResultGate.filter);
+
+/** The tokens after which a chat on this model is shortened, at the latest. */
+const roomOf = (model: { contextWindow: number }): number => Math.min(model.contextWindow, initConfig?.autoCompactWindow ?? Infinity);
+
+// What the host told the agent once, said again behind a summary in the middle of a run
+const afterSummary = createAfterSummary({
+  send,
+  windowOf: () => (piSession?.model ? roomOf(piSession.model) : 0),
+  append: text => { piSession?.sessionManager.appendCustomMessageEntry(AFTER_SUMMARY_MESSAGE, text, false); },
+});
 
 // ============================================================
 // Pi Session Management
@@ -627,8 +644,11 @@ async function createAuthenticatedRuntime(): Promise<{
         modelsStore: new InMemoryModelsStore(),
       });
       hideBlockedProviders(modelRuntime, credentials);
+      countAtPriceNow(modelRuntime, () => initConfig?.providerOptions?.bedrock?.serviceTier);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
-      keepSummariesShort(modelRuntime, model => Math.min(model.contextWindow, initConfig?.autoCompactWindow ?? Infinity), debugLog);
+      keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null), (model, { input, output, cacheRead, cacheWrite, cost }) => {
+        if (input + output + cacheRead + cacheWrite > 0) send({ type: 'side_usage', model, tokens: { input, output, cacheRead, cacheWrite }, costUsd: cost.total, isOfTurn: true });
+      });
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a
@@ -737,7 +757,8 @@ async function createMainSession(): Promise<AgentSession> {
   // What a search at the model's provider used is in no turn's usage: it is told like the other requests beside the turns
   const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig, use => {
     const provider = initConfig && connectionPiProvider(initConfig);
-    const prices = provider ? modelRegistry.find(provider, use.model)?.cost : undefined;
+    const model = provider ? modelRegistry.find(provider, use.model) : undefined;
+    const prices = model && atPriceNow(model, undefined).cost;
     send({ type: 'side_usage', model: use.model, tokens: use.tokens, costUsd: searchCostUsd(use, prices) });
   }));
   const webFetchTool = createWebFetchTool(() =>
@@ -917,6 +938,7 @@ async function createMainSession(): Promise<AgentSession> {
     extraExtensions: [
       createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait().then(() => chatStepGate.wait())),
       createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
+      afterSummary.extension,
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createSizedToolSearchExtension()] : []),
     ],
   });
@@ -1383,7 +1405,7 @@ async function queryLlm(
   }
 
   // Usage of the last attempt (a model fallback starts a new one)
-  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'cached' | 'costUsd'> = {};
   const runQueryWithModel = async (modelId: string): Promise<string> => {
     usage = {};
     lifecycle.throwIfCancelled();
@@ -1490,6 +1512,7 @@ async function queryLlm(
           usage = {
             inputTokens: (usage.inputTokens ?? 0) + (msgUsage.input ?? 0),
             outputTokens: (usage.outputTokens ?? 0) + (msgUsage.output ?? 0),
+            ...(tokens.cacheRead + tokens.cacheWrite > 0 ? { cached: { read: tokens.cacheRead, write: tokens.cacheWrite } } : {}),
             costUsd: (usage.costUsd ?? 0) + (msgUsage.cost?.total ?? 0),
           };
         }
@@ -1729,7 +1752,11 @@ function handleSessionEvent(event: AgentSessionEvent): void {
   // These boundaries already have committed SDK history; keep metadata inline
   // so agent_end cannot close the host queue before occupancy reaches it.
   if (piSession && (event.type === 'turn_end' || event.type === 'agent_end' || event.type === 'compaction_end')) {
-    forwardedEvent = { ...forwardedEvent, ...readContextUsage(piSession) };
+    forwardedEvent = {
+      ...forwardedEvent,
+      ...readContextUsage(piSession),
+      ...(event.type === 'compaction_end' && afterSummary.takeSaid() ? { isSaidAgain: true } : {}),
+    };
   }
 
   // Forward all events to main process
@@ -2424,6 +2451,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'large_result_gate_response':
       largeResultGate.handleResponse(msg.requestId, msg.excerpt);
+      break;
+
+    case 'after_summary_response':
+      afterSummary.handleResponse(msg.requestId, msg.text);
       break;
 
     case 'abort':

@@ -181,6 +181,19 @@ export class SourceManager {
     this.featuresShownSlugs.clear();
   }
 
+  /** The sources as a chat is told of them that has not heard of any. What this one has heard stays as it is. */
+  formatSourceStateAnew(options?: { activeOnly?: boolean }): string {
+    const { knownSlugs, featuresShownSlugs } = this;
+    this.knownSlugs = new Set();
+    this.featuresShownSlugs = new Set();
+    try {
+      return this.formatSourceState(options);
+    } finally {
+      this.knownSlugs = knownSlugs;
+      this.featuresShownSlugs = featuresShownSlugs;
+    }
+  }
+
   // ============================================================
   // Source State Formatting
   // ============================================================

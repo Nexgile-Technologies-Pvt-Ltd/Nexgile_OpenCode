@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
 import { appendLinesSync } from '../utils/append-lines.ts'
+import { noteBrokenFile } from '../utils/broken-files.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { getProjectPath } from '../projects/storage.ts'
 import {
@@ -95,6 +96,7 @@ function readFromDisk(file: string): ThreadsIndex {
   try {
     raw = JSON.parse(readFileSync(file, 'utf-8'))
   } catch (error) {
+    if (error instanceof SyntaxError) noteBrokenFile(file)
     throw new ThreadsRecordError(file, 'not_json', error instanceof Error ? error.message : undefined)
   }
   const version = (raw as { version?: unknown } | null)?.version
@@ -102,7 +104,10 @@ function readFromDisk(file: string): ThreadsIndex {
     throw new ThreadsRecordError(file, 'newer_version', `version ${version}`)
   }
   const parsed = threadsIndexSchema.safeParse(raw)
-  if (!parsed.success) throw new ThreadsRecordError(file, 'invalid', parsed.error.issues[0]?.message)
+  if (!parsed.success) {
+    noteBrokenFile(file)
+    throw new ThreadsRecordError(file, 'invalid', parsed.error.issues[0]?.message)
+  }
   return parsed.data
 }
 

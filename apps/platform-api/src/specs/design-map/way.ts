@@ -14,9 +14,9 @@ import { nameKey, type SystemMap } from './build.ts'
 import { shortened } from './facts.ts'
 
 const TEXT_CHARS = 200_000
-const LINK = /\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
+const LINK = /(?<!\\)\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]{1,2000})>?(?:\s+"[^"]*")?\)/g
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/
-const ITEM = /^( {0,3})(\d{1,3})[.)]\s+(.*)$/
+const ITEM = /^( {0,3})(\d{1,3})[.)]\s+(.*)$/s
 const ARROW = /(?:<<)?--?(?:>>?|[x)])/
 /** `Web->>Ordering: Place the order`, with any arrow of a sequence diagram: who sends, who gets, and the words. */
 function messageOf(line: string): [from: string, to: string, words: string] | null {

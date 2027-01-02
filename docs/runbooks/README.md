@@ -97,7 +97,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [privacy-requests.md](privacy-requests.md) | OPS-07 | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket | 2026-12-02 |
 | [quota-stops.md](quota-stops.md) | PLT-11 | `QuotaStopsHigh` (PLT-11) | page | 2026-12-10 |
 | [region-failover.md](region-failover.md) | OPS-06 | started by people: bringing an environment back in its backup region after a region loss (OPS-06) | SEV1 | 2026-12-10 |
-| [restore-database.md](restore-database.md) | OPS-06 | started by people: rows deleted or changed by mistake, a corrupted database; point in time or a dump into a new database (OPS-06) | by the case | 2026-12-10 |
+| [restore-database.md](restore-database.md) | OPS-06 | started by people: rows deleted or changed by mistake, a corrupted database; point in time or a dump into a new database (OPS-06) | by the case | 2027-01-02 |
 | [restore-object.md](restore-object.md) | OPS-06 | started by people: an object in `objects` deleted or overwritten by mistake, back to its previous version (OPS-06) | by the case | 2026-12-10 |
 | [restore-secrets.md](restore-secrets.md) | OPS-06 | started by people: a platform secret lost, overwritten or leaked, a key scheduled for deletion (OPS-06) | by the case | 2026-12-10 |
 | [restore-workspace.md](restore-workspace.md) | OPS-06 | started by people: a workspace volume lost or corrupted, restored from its snapshot (OPS-06) | by the case | 2026-12-10 |

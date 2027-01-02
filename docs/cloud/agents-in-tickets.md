@@ -61,6 +61,9 @@ A ticket that has no work item in Specs keeps its status.
 
 A comment that names other people, and not the agent, is for them: the agent leaves it alone.
 
+**When the project that follows the tickets is archived, or [its system is switched off](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/specs/close-old-system.md)**, its agents stop within seconds and say so
+in their tickets, once. After that nothing that somebody says there reaches an agent. Once the project can be changed again, mention the agent and it goes on.
+
 ## In Linear
 
 **Delegate an issue to the agent**, or mention it in a comment. Whoever the issue is assigned to stays that: in Linear a person is

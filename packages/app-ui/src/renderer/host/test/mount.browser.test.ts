@@ -393,6 +393,53 @@ describe.skipIf(launchProblem !== null)('the app shell in a browser, on the test
     expect(await page.getByText('The slow one').count()).toBe(0)
   }, PAGE_TIMEOUT_MS * 2)
 
+  test('a link to a workstream, a scheduled task or a thread that is not there any more says so, and one to a thread of a moment ago opens it (#2305)', async () => {
+    type Answers = Record<string, unknown[]>
+    /** Opens an address of an email: each channel answers its values one after the other, and then always the last one. */
+    const openLink = async (query: string, answers: Answers) => {
+      const page = await browser!.newPage({ viewport: { width: 1280, height: 800 } })
+      visits.push({ page, pageErrors: [], consoleErrors: [], requests: [] })
+      await page.addInitScript((answers: Answers) => {
+        type Host = { rpc: { answer(channel: string, value: unknown): void } }
+        let host: Host
+        Object.defineProperty(window, '__nexgileTestHost', {
+          configurable: true,
+          get: () => host,
+          set: (made: Host) => {
+            host = made
+            for (const [channel, values] of Object.entries(answers)) host.rpc.answer(channel, () => structuredClone(values.length > 1 ? values.shift() : values[0]))
+          },
+        })
+      }, answers)
+      await page.goto(`${origin}/${query}`)
+      return page
+    }
+    const { projects, threads } = RPC_CHANNELS
+    const failed = (page: Page) => page.getByText('Error loading content').count()
+
+    const workstream = await openLink('?route=projects%2Fproject%2Fshop', { [projects.GET_ONE]: [null] })
+    await shown(workstream, 'This workstream is no longer here. It may have been deleted.')
+    expect(await failed(workstream)).toBe(0)
+
+    await shown(await openLink('?route=automations%2Fautomation%2F0b1f9a', {}), 'This automation is no longer here. It may have been deleted.')
+
+    const shop = { config: { id: 'shop', slug: 'shop', name: 'Shop', createdAt: 0, updatedAt: 0 }, folderPath: '/w/shop', assetsPath: '/w/shop/assets', workspaceRootPath: '/w', workspaceId: 'test-workspace' }
+    const thread = { id: 'thr_new', title: 'Prices with taxes', task: 'Show the prices with taxes', state: 'running', running: true, isolation: 'worktree', createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-01T08:00:00.000Z', artifacts: [], waitsFor: [], doneWhen: [] }
+    const state = (...of: unknown[]) => ({ projectId: 'shop', projectSlug: 'shop', chat: [], threads: of, folderTrusted: true, folder: '/w/shop' })
+    const before = { [projects.GET_ONE]: [shop], [projects.RUN_STATUS]: [[]] }
+    const address = '?route=projects%2Fproject%2Fshop&thread='
+    const searchOf = (page: Page) => page.evaluate(() => decodeURIComponent(window.location.search))
+
+    const gone = await openLink(`${address}thr_old`, { ...before, [threads.GET_PROJECT]: [state(thread)] })
+    await shown(gone, 'The thread of this link is no longer in this workstream.')
+    expect(await searchOf(gone)).not.toContain('thread=')
+
+    const started = await openLink(`${address}thr_new`, { ...before, [threads.GET_PROJECT]: [state(), state(thread)] })
+    await shown(started, 'Prices with taxes')
+    expect(await started.getByText('The thread of this link is no longer in this workstream.').count()).toBe(0)
+    expect(await searchOf(started)).not.toContain('thread=')
+  }, PAGE_TIMEOUT_MS * 3)
+
   test('a list shows what fits what is chosen and typed now, also when the answer for what was there before comes last (#2490)', async () => {
     const { page } = await open()
     const flow = (slug: string, title: string) => ({ enabled: true, recipes: [], workflows: [{ slug, title, goal: '', valid: true, errors: [], params: [], runs: [] }] })

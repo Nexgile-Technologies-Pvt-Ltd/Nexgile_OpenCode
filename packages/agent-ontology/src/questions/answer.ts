@@ -2,12 +2,13 @@
  * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
-import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD, placesOfLevel } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin } from '@nexgile/agent-spec/meanings'
+import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
+import { DIGITS_OF_PART, isChangedAmount } from './read.ts'
 
 export type AnswerValue = string | number | boolean | null
 export interface AnswerTable {
@@ -28,6 +29,7 @@ export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | nu
 type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
 type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
 const ZERO: Exact = { over: 0n, under: 1n }
+const ONE: Exact = { over: 1n, under: 1n }
 const isBlank = (value: string | null): boolean => value === null || value.trim() === ''
 const small = (value: string): string => value.toUpperCase().toLowerCase()
 const order = (a: Exact, b: Exact): number => { const { over } = minus(a, b); return over === 0n ? 0 : over < 0n ? -1 : 1 }
@@ -76,6 +78,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       }
       case 'call': {
         if (expr.name === 'today') return { is: 'day', value: asker.today }
+        if (expr.name === RATE_IN_ROW) return { is: 'number', value: rateInRow(expr.args, line) }
         if (expr.name === 'days_between') {
           const [from, to] = expr.args.map((arg) => side(arg, line).value as string | null)
           return { is: 'number', value: from && to ? exactOf(String(parseDay(to)! - parseDay(from)!)) : null }
@@ -95,6 +98,14 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     }
   }
   const numberOf = (expr: Expr, line: Line): Exact | null => side(expr, line).value as Exact | null
+  /** The exchange rate that counts for an amount of this row, as `write.ts` has it. */
+  const rateInRow = ([rate, ...sides]: readonly Expr[], line: Line): Exact | null => {
+    const [value, [from, to]] = [numberOf(rate!, line), sides.map((one) => String(side(one, line).value ?? '').trim().toUpperCase())]
+    const isNone = value === null || value.over === 0n
+    if (from !== '' && from === to) return ONE
+    if (isNone) return from === '' || to === '' ? ONE : null
+    return value.over < 0n ? by(ONE, { ...value, over: -value.over }) : value
+  }
 
   const compared = (op: string, a: Side, b: Side, isAddress: boolean): boolean => {
     if (op === '!=') return !compared('==', a, b, isAddress)
@@ -213,6 +224,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       return { text: at < 0 ? key.otherwise : key.cases[at]!.then, rank: exactOf(String(at < 0 ? key.cases.length : at)) }
     }
     if (key.kind === 'number') { const number = numberOf(key.expr, line); return { text: number && shown(number, column, true), rank: number } }
+    if (key.kind === 'level') { const { above, own } = placesOfLevel(key); return keyOf({ kind: 'field', field: above.find(({ when }) => holds(when, line))?.field ?? own }, column, line) }
     const [as, name] = place(key.field)
     const value = line[as]?.[name] ?? null
     if (value === null || (!isPart && typeof value === 'string' && isBlank(value))) return { text: null, rank: null }
@@ -226,7 +238,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
   const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {
     if (column?.kind === 'day') return writeDay(parseDay('1900-01-01')! + Number(number.over / number.under))
     if (column && column.digits !== null) return writtenWith(number, column.digits)
-    return isDivided ? written(number, /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, isPart ? ALL_DIGITS : 10)
+    return isDivided ? written(number, isPart ? DIGITS_OF_PART : /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, isPart ? ALL_DIGITS : 10)
   }
   /** What a formula comes to over these rows, and whether something was divided in it. */
   const worked = (expr: Expr, group: readonly Line[]): Exact | null => {
@@ -280,7 +292,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
   return sorted.slice(0, question.limit + 1).map(({ group }) => question.columns.map((column) => {
     if ('key' in column.from) return group.keys[column.from.key]!.text
     const number = worked(column.from.formula, group.lines)
-    return number && shown(number, column, isDivision(column.from.formula))
+    return number && shown(number, column, column.isChanged === true || isDivision(column.from.formula) || isChangedAmount(column.from.formula, (path) => { const [as, name] = place(path); return keptOf(tables(ids.get(as)!).fields[name] as ObjectField) !== null }))
   }))
 }
 

@@ -56,7 +56,10 @@ export function pdfFile(pages: readonly PdfPage[], { password, info }: { passwor
   objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`
   let trailer = '/Root 1 0 R'
   if (password !== undefined) {
-    objects.push(encryption(password))
+    const { key, object } = encryption(password)
+    // what stands in a stream is written with a key of its own, which has the number of the object in it
+    objects.forEach((one, i) => (objects[i] = one.replace(/(?<=stream\n)[\s\S]*(?=\nendstream$)/, (plain) => rc4(md5(key, Buffer.from([i + 1, (i + 1) >> 8, 0, 0, 0])).subarray(0, 10), Buffer.from(plain, 'latin1')).toString('latin1'))))
+    objects.push(object)
     trailer += ` /Encrypt ${objects.length} 0 R /ID [<${FILE_ID}> <${FILE_ID}>]`
   }
   if (info !== undefined) {
@@ -119,13 +122,13 @@ const FILE_ID = '00112233445566778899aabbccddeeff'
 const PADDING = Buffer.from('28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a', 'hex')
 
 /** The first way that PDF knew (ISO 32000-1, 7.6.3, revision 2). */
-function encryption(password: string): string {
-  const md5 = (...parts: Buffer[]) => createHash('md5').update(Buffer.concat(parts)).digest()
+const md5 = (...parts: Buffer[]): Buffer => createHash('md5').update(Buffer.concat(parts)).digest()
+function encryption(password: string): { key: Buffer; object: string } {
   const padded = Buffer.concat([Buffer.from(password, 'latin1'), PADDING]).subarray(0, 32)
   const rights = Buffer.from([0xfc, 0xff, 0xff, 0xff])
   const owner = rc4(md5(padded).subarray(0, 5), padded)
   const key = md5(padded, owner, rights, Buffer.from(FILE_ID, 'hex')).subarray(0, 5)
-  return `<< /Filter /Standard /V 1 /R 2 /Length 40 /P -4 /O <${owner.toString('hex')}> /U <${rc4(key, PADDING).toString('hex')}> >>`
+  return { key, object: `<< /Filter /Standard /V 1 /R 2 /Length 40 /P -4 /O <${owner.toString('hex')}> /U <${rc4(key, PADDING).toString('hex')}> >>` }
 }
 
 function rc4(key: Buffer, data: Buffer): Buffer {

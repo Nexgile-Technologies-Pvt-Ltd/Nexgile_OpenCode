@@ -7,7 +7,7 @@ The switch is `cloud.findings`, off by default ([kill-switches.md](../runbooks/k
 
 ## Ask
 
-Open **Security** in Cowork, then **Are we affected?**. Write a package with its versions, or the number of a weakness, and press **Look**.
+Open **Cowork**, **Overviews**, **Security**, then **Are we affected?**. Write a package with its versions, or the number of a weakness, and press **Look**.
 
 | You write | It means |
 | --- | --- |

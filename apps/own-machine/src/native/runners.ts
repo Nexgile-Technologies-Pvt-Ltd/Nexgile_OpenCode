@@ -21,7 +21,7 @@ import type { CompanyProxy, Settings } from '../settings.ts'
 import type { RunnerCertificates } from '../tls.ts'
 import { ofTheSystem, type Account, type Command } from './account.ts'
 import type { Disks } from './disks.ts'
-import { endedIn, keeperState, prepareKeeper, startFileIn, stopKeeper, type StartFile } from './keeper.ts'
+import { endedIn, keeperState, prepareKeeper, startFileIn, stopKeeper, worksBeside, type StartFile } from './keeper.ts'
 import { isId } from './names.ts'
 import type { RunnerPackage } from './packages.ts'
 import { foldersIn, type NativeSystem } from './system.ts'
@@ -195,7 +195,7 @@ export class NativeRunners implements RunnerProvider {
     if (!others) {
       this.o.doors.close(what.workspaceId)
       // the keeper was killed, and there may never be another one of this workspace that ends what it left behind
-      if (hasKeeperBegun(folder) && !endedIn(folder)) await endStrays(foldersIn(this.o.folder).disk(what.workspaceId), what.workspaceId, this.o.account.facts())
+      if (hasKeeperBegun(folder) && !endedIn(folder)) await endStrays(foldersIn(this.o.folder).disk(what.workspaceId), this.o.account.facts(), async () => !(await worksBeside(folder)))
     }
     await removeFolder(folder, 5_000)
   }

@@ -9,7 +9,7 @@
  *   What is `inert` is behind something that fills its place, such as the text under the panel of a narrow page.
  * - A control is pressed in its middle where it stands in the middle of what scrolls, or else at the upper end of it.
  * - What a person opened and closes again lies over the page on purpose (`ON_TOP`, and the agent where it has no room beside the page). A message
- *   may lie over the words of the map, but over no button.
+ *   under the bar may lie over the words of the page, but over no button.
  */
 import type { Page } from '@playwright/test'
 
@@ -37,7 +37,7 @@ export const liesOver = (page: Page, inside = 'body'): Promise<string[]> =>
     const isOverThePage = (one: Element | null | undefined) => one?.matches(onTop) || (one?.matches('[data-agent-drawer]') && /absolute|fixed/.test(getComputedStyle(one).position))
     /** The bar or the window that one belongs to, which stays in its place. */
     const placeOf = (one: Element): Element => {
-      for (let up: Element | null = one; up; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position) || up.matches('[role="dialog"], .map-said') || isOverThePage(up)) return up
+      for (let up: Element | null = one; up; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position) || up.matches('[role="dialog"], .frame-said') || isOverThePage(up)) return up
       return document.body
     }
     const seenOf = (line: DOMRect, one: Element): Box | null => {

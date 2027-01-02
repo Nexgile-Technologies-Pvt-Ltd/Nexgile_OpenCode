@@ -13,6 +13,7 @@
  */
 import { headingOf, plainText, specLines } from './grammar/spec/lines.ts';
 import { hasPlaceholder } from './placeholders.ts';
+import { linksAsWords, replaceBetween } from './text-ends.ts';
 
 /** For each case that somebody looked at: how many requirements have an answer to it or do not need it, ask about it, and miss it. */
 export type CaseCounts = Readonly<Record<string, readonly [settled: number, asked: number, missing: number]>>;
@@ -99,6 +100,8 @@ export function treeDepths(features: ReadonlyArray<{ id: string; parentId: strin
 }
 
 const SENTENCE_CHARS = 200;
+/** So much of the first paragraph is read for its first sentence: a document has lines of half a million signs. */
+const PARAGRAPH_CHARS = 10_000;
 /** What begins no sentence about the page: lists, tables, quotes, pictures, tags, rules, numbered lines, and a line of guidance (`_…_`, `<…>`). */
 const NO_PROSE = /^(?:[-*+]\s|[|>]|!\[|<|\d+[.)]\s|_[^_].*[^_]_$|(?:-{3,}|\*{3,}|_{3,})$|\*\*[^*]+\*\*:?$)/;
 
@@ -109,14 +112,19 @@ const NO_PROSE = /^(?:[-*+]\s|[|>]|!\[|<|\d+[.)]\s|_[^_].*[^_]_$|(?:-{3,}|\*{3,}
  */
 export function openingSentence(markdown: string, until: number = Infinity): string | null {
   const block: string[] = [];
-  for (const line of specLines(markdown.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, (matter) => matter.replace(/[^\r\n]/g, '')).replace(/<!--[\s\S]*?-->/g, (note) => note.replace(/[^\r\n]/g, '')))) {
+  // their lines stay, empty: `until` counts them
+  const emptied = (part: string) => part.replace(/[^\r\n]/g, '');
+  const shown = replaceBetween(markdown.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, emptied), [['<!--', '-->']], emptied);
+  for (const line of specLines(shown)) {
     if (line.number >= until) break;
     const text = line.text.trim();
     const isProse = text !== '' && !line.fenced && !headingOf(line) && !NO_PROSE.test(text) && !hasPlaceholder(text);
     if (isProse) block.push(text);
     else if (block.length > 0) break;
   }
-  const words = plainText(block.join(' ').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'));
+  const paragraph = block.join(' ').slice(0, PARAGRAPH_CHARS).replace(/!\[[^[\]]*\]\([^)]*(?:\)|$)/g, '');
+  // what is longer than a sentence may be is cut below, however long it is
+  const words = plainText(linksAsWords(paragraph, 'no')).slice(0, SENTENCE_CHARS * 5);
   let first = '';
   // "z. B." and "a. m." end no sentence
   for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(words)) {

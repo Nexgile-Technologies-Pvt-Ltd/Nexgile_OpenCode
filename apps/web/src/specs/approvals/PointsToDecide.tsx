@@ -36,7 +36,7 @@ export function PointsToDecide({ kind = 'contradiction', points, at, blocks }: {
         {blocks && points.count > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
       </p>
       {points.items.length > 0 && (
-        <ul aria-label={words} className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto ps-3">
+        <ul aria-label={words} className="flex max-h-48 min-w-0 flex-col gap-1.5 overflow-y-auto ps-3">
           {points.items.map((point) => (
             <li key={point.number} className="min-w-0">
               <a href={openPointPath(at.orgSlug, at.projectKey, point.number)} target="_blank" rel="noopener" title={point.title} className={`${LINK} line-clamp-2 wrap-anywhere`} data-approve-point={point.number}>

@@ -9,6 +9,7 @@ import { BUDGETS_FLAG } from '../budgets/model'
 import { useSpacesWith } from '../shell/flags'
 import { navigateShell, useShellSearch } from '../shell/router'
 import { useSession, type Membership } from '../shell/session'
+import { bySlug } from '../shell/slug-of-today'
 import { spaceName } from '../shell/spaces'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { askedOf, usagePath, type Asked } from './usage/model'
@@ -25,7 +26,7 @@ export default function UsageTab() {
   const { ids, isKnown } = useSpacesWith(BUDGETS_FLAG, all.map(m => m.orgId))
   if (!session) return null
   const spaces = all.filter(m => ids.includes(m.orgId))
-  const space = spaces.find(m => m.slug === asked.space) ?? spaces.find(m => m.orgId === session.currentOrgId) ?? spaces[0]
+  const space = bySlug(spaces, asked.space) ?? spaces.find(m => m.orgId === session.currentOrgId) ?? spaces[0]
   if (!space) return isKnown ? null : <SettingsLoading />
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-account-usage="">

@@ -707,4 +707,5 @@ it('does not grow without end', () => {
   expect(starts.length).toBeLessThanOrEqual(49 * 6 + 1)
   expect(places.length).toBeLessThanOrEqual(500)
   expect(readFileSync(join(w.root, 'automations-usage.json'), 'utf-8').length).toBeLessThan(80_000)
-})
+  // 2,400 files, each of which waits for the disk
+}, 60_000)

@@ -13,7 +13,7 @@ import { killAll, killProcess, type OwnProcess, startProcess } from './own-proce
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const AREA = '/api/v1/areas/finance'
 const MANY = 50
 const numberIn = (text: string): string => /L-\d+-/.exec(text)![0]

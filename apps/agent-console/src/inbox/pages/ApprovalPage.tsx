@@ -5,6 +5,7 @@
 import { moneyIn } from '@nexgile/agent-spec/values'
 import { useEffect, useState } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -15,6 +16,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { AddedUp } from './AddedUp.tsx'
+import { Elsewhere } from './Elsewhere.tsx'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
@@ -25,6 +27,7 @@ import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
 import { titleOfFiles } from '../file-words.ts'
 import { toolName } from '../tool-name.ts'
+import { standing } from '../standing.ts'
 import { type Approval, limitWords } from '../words.ts'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
@@ -39,6 +42,7 @@ import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
+import { PageOfPaper } from './PageOfPaper.tsx'
 import { AllSeen, WhyAsked } from './Reasons.tsx'
 import type { ReadInProps } from './ReadIn.tsx'
 import { Undo } from './Undo.tsx'
@@ -103,9 +107,11 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
 function Standing({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
   const texts = useTexts()
   const { t } = texts
-  const people = [...new Set(view.decisions.filter(({ answer }) => answer === (view.state === 'refused' ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
+  // the no of one counts, whatever others have said
+  const isNo = view.countsAt !== null && standing(view.decisions).some(({ answer }) => answer === 'no')
+  const people = [...new Set(standing(view.decisions).filter(({ answer }) => answer === (view.state === 'refused' || isNo ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
   // people said yes, and a rule or a limit refused the action all the same: whoever said yes comes here from an email
-  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state === 'open' && view.goesAt !== null ? 'later' : view.state
+  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state !== 'open' ? view.state : view.countsAt !== null ? (isNo ? 'countsNo' : 'countsYes') : view.goesAt !== null ? 'later' : 'open'
   return (
     <Said isAside>
       {stand !== 'open' && (
@@ -139,7 +145,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
-      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} onShown={onFar} />}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} mayLetOut={maySee({ needs: 'runs.let_out' }, place.area.roles)} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)
@@ -152,7 +158,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       })}
       <div className="text-label">
         <CaseLine area={place.area} run={view.run} />
-        {view.state === 'open' && view.goesAt === null && (
+        {view.state === 'open' && view.goesAt === null && view.countsAt === null && (
           <p>
             <Until until={view.until} times={times} now={now} clock={view.clock} />
           </p>
@@ -160,6 +166,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       </div>
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       <AddedUp view={view} times={times} />
+      <Elsewhere view={view} times={times} />
       <WhoNot view={view} />
       {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
     </div>
@@ -190,6 +197,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
+          <PageOfPaper view={view} />
           <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}

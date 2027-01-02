@@ -17,14 +17,14 @@ const withOurDigits = (text: string): string =>
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"'()[\]{}“”„«»]+|[^\s<>"'()[\]{}“”„«»,;:@]{1,64}@[^\s<>"'()[\]{}“”„«»,;:@]{1,250}\.\p{L}{2,}/giu
 /** What the area hides from a model: `[person 1 kfzqt]`. */
 const SIGN = /\[[^[\]\n]{1,80}\]/g
-const CODE = /(?<![\p{L}\p{N}])(?=[A-Z\d/-]*\d)(?=[A-Z\d/-]*[A-Z])[A-Z\d][A-Z\d/-]{3,}(?![\p{L}\p{N}])/gu
+const CODE = /(?<![\p{L}\p{N}])(?=[A-Z\d/-]{0,100}\d)(?=[A-Z\d/-]{0,100}[A-Z])[A-Z\d][A-Z\d/-]{3,}(?![\p{L}\p{N}])/gu
 const GROUPED = String.raw`\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+(?![\d])(?:[.,٫]\d+)?`
 const NUMBER = new RegExp(String.raw`${GROUPED}|\d+(?:[.,'’٬٫]\d+)*`, 'g')
 /** A day in numbers: `03/04/2027`, `2027-04-03` and `03.04.2027`. */
 const DAY = /(?<![\d.,/-])(?:\d{1,2}([/.-])\d{1,2}\1(?:\d{4}|\d{2})|\d{4}([/.-])\d{1,2}\2\d{1,2})(?![\d/-]|[.,]\d)/g
 const partsOfDay = (written: string): string[] => written.split(/[/.-]/).map((digits) => digits.replace(/^0+(?=\d)/, ''))
 /** A number of ten thousands, as it is written in Chinese and Japanese. Who reads another language gets it with its zeros. */
-const TEN_THOUSANDS = /(\d+(?:[.,]\d+)?)(萬|万|億|亿)/g
+const TEN_THOUSANDS = /(?<!\d)(\d+(?:[.,]\d+)?)(萬|万|億|亿)/g
 
 /** `1.500,00`, `1,500.00` and `1 500` are the same number. `03.04.2027` is a day: three numbers. */
 function numbersIn(written: string): string[] {

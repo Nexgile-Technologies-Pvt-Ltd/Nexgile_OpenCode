@@ -11,7 +11,7 @@
  * are put in order, and then it looks only until the answer has its lines; or those with the same link are put together, and it looks once for all of them. Together they are
  * one row with the numbers of all, or, where the answer needs each of them, a list that is taken apart again behind the look.
  */
-import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom } from '@nexgile/agent-spec/asked'
+import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom, placesOfLevel } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import type { TableDescription } from '../from-sql/describe.ts'
@@ -366,6 +366,7 @@ class Lines {
       case 'field': return this.rows.shown(key.field)
       case 'part': return this.rows.part(key.field, key.part)
       case 'number': return this.rows.number(key.expr)
+      case 'level': { const { above, own } = placesOfLevel(key); return above.length === 0 ? this.rows.shown(own) : { $switch: { branches: above.map(({ when, field }) => ({ case: this.rows.condition(when), then: this.rows.shown(field) })), default: this.rows.shown(own) } } }
       // only the number of the group: its name is a text that the model wrote
       default: return { $switch: { branches: key.cases.map(({ when }, index) => ({ case: this.rows.condition(when), then: { $literal: index } })), default: { $literal: key.cases.length } } }
     }
@@ -510,7 +511,7 @@ const isDivided = (expr: Expr): boolean => hasSign(expr, '/')
 /** Two numbers of 18 digits have a product of 36. Nothing else that a question does with one row makes so many out of few. */
 const isProduct = (expr: Expr): boolean => hasSign(expr, '*') && !isDivided(expr)
 /** The fields out of which a key is made. */
-const fieldsOf = (key: CheckedKey): string[] => (key.kind === 'field' || key.kind === 'part' ? [key.field] : key.kind === 'number' ? columnsIn(key.expr) : key.cases.flatMap(({ when }) => columnsIn(when)))
+const fieldsOf = (key: CheckedKey): string[] => (key.kind === 'field' || key.kind === 'part' ? [key.field] : key.kind === 'number' ? columnsIn(key.expr) : key.kind === 'level' ? [...key.fields, ...key.keys] : key.cases.flatMap(({ when }) => columnsIn(when)))
 const MATH = { '+': '$add', '-': '$subtract', '*': '$multiply' } as const
 const SIGNS = { '==': '$eq', '<': '$lt', '<=': '$lte', '>': '$gt', '>=': '$gte' } as const
 

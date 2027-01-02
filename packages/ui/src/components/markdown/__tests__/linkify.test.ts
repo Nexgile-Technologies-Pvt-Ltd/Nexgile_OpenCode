@@ -361,3 +361,41 @@ describe('HTML in a message', () => {
     expect(preprocessLinks('in <src/main.ts>')).toBe('in <[src/main.ts](src/main.ts)>')
   })
 })
+
+describe('names in the letters of any language', () => {
+  const found = (text: string) => detectLinks(text).map(link => `${link.type} ${link.text}`)
+
+  it.each([
+    // a real model wrote this to somebody who writes German: the name was no link
+    ['die neue Seite site/商品案内.html listet alle Produkte', ['file site/商品案内.html']],
+    ['docs/übersicht.md und Größe.xlsx.', ['file docs/übersicht.md', 'file Größe.xlsx']],
+    ['отчёт.xlsx и src/main.ts:12', ['file отчёт.xlsx', 'file src/main.ts:12']],
+    ['الملف تقرير.docx، ثم docs/دليل.md.', ['file تقرير.docx', 'file docs/دليل.md']],
+    ['파일 보고서.pdf를 엽니다', ['file 보고서.pdf']],
+    ['C:\\Users\\jörg\\bericht.docx ist da', ['file C:\\Users\\jörg\\bericht.docx']],
+    // no space between the words: the sentence around a name is no part of it
+    ['次にsite/商品案内.htmlを開いて、prices.jsonの値段を見る', ['file site/商品案内.html', 'file prices.json']],
+    ['site/商品案内.htmlを開いて次にindex.htmlを見る', ['file site/商品案内.html', 'file index.html']],
+    ['src/components/のButton.tsx', ['file Button.tsx']],
+    ['打开index.html，再看', ['file index.html']],
+    ['「商品案内.html」と（資料/商品.csv）を作りました', ['file 商品案内.html', 'file 資料/商品.csv']],
+    // nothing tells where these begin
+    ['次に商品案内.htmlを開く', []],
+    ['次に資料/商品.csvを開く', []],
+    // .md is a country too, and a name is no address
+    ['ü.md と 見て案内.md', ['file ü.md']],
+    ['Node.jsを使う', []],
+    ['münchen.de', ['url münchen.de']],
+    ['http://例え.jp/ファイル.html', ['url http://例え.jp/ファイル.html']],
+  ] as Array<[string, string[]]>)('%s', (text, names) => { expect(found(text)).toEqual(names) })
+
+  it('takes a link to such a file for a file', () => {
+    expect(['site/商品案内.html', '商品案内.md', 'docs/übersicht.md', 'https://example.test/ä.md', 'mailto:ä@example.md'].map(isFilePathTarget)).toEqual([true, true, true, false, false])
+  })
+
+  it('reads a long text without a space or a file in a moment', () => {
+    const began = performance.now()
+    for (const part of ['a.', 'a/', 'ſ', '商a/', '商a.', '「商.', '商~/a', 'كلمة', '商品/', '商.md']) expect(found(part.repeat(4_000) + '!').length).toBeLessThan(4_001)
+    expect(performance.now() - began).toBeLessThan(3_000)
+  })
+})

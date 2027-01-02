@@ -1,5 +1,6 @@
 /** A no of the gateway. The checks throw it, and `act` makes a result of it: nobody outside of this folder sees an exception. */
-import { CannotLookYet, type JsonObject, NotNow, type PauseWithEnd, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+import { CannotLookYet, type JsonObject, NotNow, type OthersWords, type PauseWithEnd, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+import type { HeldForMorning } from '../night-rest/index.ts'
 
 export class Refused extends Error {
   override readonly name = 'Refused'
@@ -15,8 +16,8 @@ export class Refused extends Error {
     readonly changed?: string[],
     /** What whoever has said yes reads in place of `message`, when that names something that they may not see. */
     readonly toApprovers?: string,
-    /** `message` quotes the person who has said no. */
-    readonly quotesPerson = false,
+    /** `message` begins with words of somebody else: of the person who has said no, or of what stands in the system. */
+    readonly quotes: OthersWords | null = null,
   ) {
     super(message)
   }
@@ -72,6 +73,19 @@ export class SystemSilent extends Refused {
 
 /** The system takes no more calls for now, so nobody can see what became of one that has left. The run waits and asks again: this proves nothing. */
 export class SystemBusy extends NotNow {}
+
+/** It would make a telephone ring at night, and may go out at `held.until`. */
+export class NotAtThisHour extends Refused {
+  constructor(
+    message: string,
+    readonly held: HeldForMorning,
+  ) {
+    super('not_at_this_hour', message, { until: held.until.toISOString(), because: held.because, clock: held.zone })
+  }
+}
+
+/** Whoever said yes has taken it back before the call left. That is no refusal: people are asked anew. */
+export class AskedAnew extends Refused {}
 
 /** Something that a check needs is away: that passes, and the same request can have an answer then. */
 /** Somebody has paused it, and said until when. */

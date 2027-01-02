@@ -137,7 +137,11 @@ test('how a file writes numbers and days is proposed, and it says when no value 
   expect(guessWriting(['1.234,56', '7,00', '31.12.2026', 'text'])).toEqual({ decimal: ',', days: 'dmy', isSure: { decimal: true, days: true } })
   expect(guessWriting(['1,234.56', '12/31/2026'])).toEqual({ decimal: '.', days: 'mdy', isSure: { decimal: true, days: true } })
   expect(guessWriting(['1.234,56\u200b', '31.\u00a012.\u00a02026\ufeff'])).toEqual({ decimal: ',', days: 'dmy', isSure: { decimal: true, days: true } })
-  expect(guessWriting(['1.234', '03/04/2026'])).toEqual({ decimal: '.', days: 'ymd', isSure: { decimal: false, days: false } })
+  // the year stands behind, so it is not proposed that it stands in front
+  expect(guessWriting(['1.234', '03/04/2026'])).toEqual({ decimal: '.', days: 'dmy', isSure: { decimal: false, days: false } })
+  // nobody writes the month first and points behind it
+  expect(guessWriting(['01.02.2027', '3. 4. 2027'])).toEqual({ decimal: '.', days: 'dmy', isSure: { decimal: false, days: true } })
+  expect(guessWriting(['01.02.2027', '12/31/2026']).isSure.days).toBe(false)
   expect(guessWriting(['7,50', '7.50']).isSure.decimal).toBe(false)
   expect(guessWriting([12, null, undefined, '2026-01-02'])).toMatchObject({ days: 'ymd', isSure: { days: true } })
   expect(guessWriting(['(7,50)', '(7,50 €)'])).toMatchObject({ decimal: ',', isSure: { decimal: true } })

@@ -270,6 +270,7 @@ describe("the agent's progress", () => {
     expect(agentRunSentence(agentRun({ status: 'stopped', errorCode: 'stopped', stoppedBy: null }), keyOf, former).key).toBe('specs.tests.agent.status.stopped')
     const ends: Array<[TestAgentRun['errorCode'], string]> = [
       ['feature_disabled', 'featureDisabled'],
+      ['project_read_only', 'projectReadOnly'],
       ['run_not_in_progress', 'runEnded'],
       ['run_cost_limit', 'costLimit'],
       ['agent_not_ready', 'notReady'],

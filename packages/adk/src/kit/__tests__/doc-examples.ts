@@ -80,6 +80,15 @@ export const invoiceOfCustomer = link('invoice-of-customer', {
 })
 // @end
 
+const productGroup = object('product-group', { key: ['groupId'], fields: { groupId: 'text', title: 'text', parentId: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
+
+// @example map.ts link
+export const groupInGroup = link('group-in-group', {
+  from: { object: productGroup, fields: ['parentId'] }, to: { object: productGroup, fields: ['groupId'] }, many: 'from', inside: true,
+  state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+})
+// @end
+
 // @example map.ts object
 export const order = object('order', {
   table: 'sales.orders', key: ['id'],
@@ -764,7 +773,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, crm: { kind: 'sql', access: 'itself' }, erp: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, oneCustomer, callersAndAccounts, customerWord, invoiceOfCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
+  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, oneCustomer, callersAndAccounts, customerWord, invoiceOfCustomer, groupInGroup, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
 })
 
 /** Writes the package into a folder. */

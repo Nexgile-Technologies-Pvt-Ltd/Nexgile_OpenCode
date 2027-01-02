@@ -176,7 +176,7 @@ export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRules
             {wantsSentences ? t('specs.expertInterviews.understood.intro') : t('specs.expertInterviews.intro', { name, date: formatDate(from.at, { locale: i18n.language || 'en' }) })}
           </p>
           {!wantsSentences && <ProgressBar done={answered.length} of={total} label={t('specs.expertInterviews.progress')} text={done} />}
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
             <span className="font-medium">{wantsSentences ? t('specs.expertInterviews.understood.left', { count: statements.length }) : done}</span>
             {questions.length > 0 && statements.length > 0 && !again && (
               <button type="button" className={SPECS_LINK} onClick={() => {

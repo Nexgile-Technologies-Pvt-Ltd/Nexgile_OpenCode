@@ -74,6 +74,7 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before'],
+        waitsForHour: null,
         waitsForPause: null,
       },
       {
@@ -84,8 +85,12 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before', 'seen-R-1'],
+        hearsPapers: true,
         waitsUntil: null,
+        waitsForHour: null,
         waitsForPause: null,
+        // "tomorrow" in it is counted from here
+        written: { at: '2027-01-04T09:00:00.000Z' },
       },
     ])
   })
@@ -95,7 +100,7 @@ describe('a step that works', () => {
     const said = { from: '14:30', mail: 'mia@münchen.example' }
     const gateway = invoice()
     const request = stepRequest()
-    const agent = { ...request.agent, tools: [{ ...readInvoice, input: jsonSchemaOf(data) }], outputSchema: jsonSchemaOf(data), output: data }
+    const agent = { ...request.agent, instructions: 'The invoices of mia@münchen.example.', tools: [{ ...readInvoice, input: jsonSchemaOf(data) }], outputSchema: jsonSchemaOf(data), output: data }
     const { result } = await runOnce(new PlayedModel([says('', calls(['get-invoice', said])), says(JSON.stringify(said))]), gateway, { ...request, agent })
     expect(result).toMatchObject({ kind: 'done', output: said, use: { modelCalls: 2 } })
     expect(gateway.requests.map(({ input }) => input)).toEqual([said])
@@ -1453,5 +1458,78 @@ describe('the time of the run', () => {
     const result = await runAgentStep(inOneHour, services(model, gateway))
     expect(result).toMatchObject({ kind: 'failed', code: 'action_unknown', attemptId: 'attempt-7' })
     expect(JSON.stringify(result.messages)).not.toContain('Nothing happened')
+  })
+})
+
+describe('what day it is', () => {
+  // 4 January 2027 is a Monday, and the clock of these tests stands at 10:00 in Berlin
+  const FRIDAY = '2027-01-01T15:40:00.000Z'
+  const COUNTS = 'A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is 2027-01-04T15:00:00+01:00.]'
+  const firstOf = async (change: Partial<AgentStepRequest>): Promise<string> => {
+    const model = new PlayedModel([says(GOOD)])
+    expect((await runAgentStep({ ...stepRequest(), ...change }, services(model))).kind).toBe('done')
+    return model.requests[0]!.messages[0]!.text.split('\n\n').at(-1)!
+  }
+
+  test('stands behind what the agent works on, with when that came in', async () => {
+    const { time } = stepRequest()
+    expect(await firstOf({ happenedAt: FRIDAY })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. What this work is about came in on Friday, 1 January 2027 at 16:40. ${COUNTS}`)
+    // it waited for a place, or for the yes of a person in a step before
+    expect(await firstOf({ time: { ...time, startedAt: '2027-01-02T08:00:00.000Z' } })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. This work began on Saturday, 2 January 2027 at 09:00. ${COUNTS}`)
+    expect(await firstOf({ time: { ...time, startedAt: '2027-01-04T08:00:00.000Z' } })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. ${COUNTS}`)
+    // the clock over there is wrong
+    expect(await firstOf({ time: { ...time, startedAt: '2027-01-04T08:00:00.000Z' }, happenedAt: '2027-02-01T08:00:00.000Z' })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. ${COUNTS}`)
+  })
+
+  test('says the clock of the workflow, which is another one in summer', async () => {
+    const request = stepRequest()
+    const ctx = new TestContext(nothingKept())
+    await ctx.sleepUntil(new Date('2027-07-05T08:00:00.000Z'))
+    const model = new PlayedModel([says(GOOD)])
+    await runAgentStep(request, services(model, undefined, { ctx }))
+    expect(model.requests[0]!.messages[0]!.text).toContain('It is Monday, 5 July 2027 at 10:00, Europe/Berlin.')
+    expect(model.requests[0]!.messages[0]!.text).toContain('so today it is 2027-07-05T15:00:00+02:00.]')
+  })
+
+  test('is not in the instructions, which stay the same from day to day', async () => {
+    const model = new PlayedModel([says(GOOD)])
+    await runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, services(model))
+    expect(model.requests[0]!.instructions).not.toMatch(/January|Monday/)
+  })
+
+  test('is said once more when days go by in the middle of the work, and not when it was only hours', async () => {
+    const ctx = new TestContext(nothingKept())
+    const waits = [3, 72, 1]
+    const gateway = new PlayedGateway({ 'get-invoice': () => {
+      void ctx.sleepUntil(new Date(ctx.now().getTime() + waits.shift()! * 3_600_000))
+      return { kind: 'done', output: { total: '12.50' }, receipt: 'o-1' }
+    } })
+    const model = new PlayedModel([...['A', 'B', 'C'].map((number) => says('', calls(['get-invoice', { number }]))), says(GOOD)])
+    expect((await runAgentStep(stepRequest(), services(model, gateway, { ctx }))).kind).toBe('done')
+    const told = model.requests.at(-1)!.messages.filter(({ role }) => role === 'tool').map(({ text }) => /\n\[Time has gone by.*\]$/.exec(text)?.[0] ?? null)
+    expect(told).toEqual([null, '\n[Time has gone by since the last message. It is Thursday, 7 January 2027 at 13:00 now.]', null])
+  })
+
+  test('is the same when another process goes on with the step', async () => {
+    const kept = nothingKept()
+    const model = new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+    const gateway = new PlayedGateway({ 'get-invoice': () => ({ kind: 'done', output: { total: '12.50' }, receipt: 'o-1' }) })
+    await expect(runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, services(model, gateway, { ctx: new TestContext(kept, { after: 2, result: 'kept' }) }))).rejects.toBeInstanceOf(ProcessStopped)
+    expect((await runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, services(model, gateway, { ctx: new TestContext(kept) }))).kind).toBe('done')
+    expect(new Set(model.requests.map(({ messages }) => messages[0]!.text.split('\n\n').at(-1))).size).toBe(1)
+  })
+
+  test('is told nowhere where the rules of the area stop a day on its way to a model, also not later', async () => {
+    const ctx = new TestContext(nothingKept())
+    const gateway = new PlayedGateway({ 'get-invoice': () => {
+      void ctx.sleepUntil(new Date(ctx.now().getTime() + 72 * 3_600_000))
+      return { kind: 'done', output: { total: '12.50' }, receipt: 'o-1' }
+    } })
+    const model = new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+    const parts = services(model, gateway, { ctx })
+    parts.content = { ...parts.content, tellsDay: async ({ areaId }) => areaId !== 'finance' }
+    expect((await runAgentStep({ ...stepRequest(), happenedAt: FRIDAY }, parts)).kind).toBe('done')
+    expect(model.requests).toHaveLength(2)
+    expect(JSON.stringify(model.requests)).not.toMatch(/It is (?:Mon|Thurs)day/)
   })
 })

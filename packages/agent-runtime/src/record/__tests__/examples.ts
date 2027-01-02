@@ -37,6 +37,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'main', model: 'eu-model example-vision-2', pieces: 7, unsure: 1, why: null, costUsd: '0.003' },
   { type: 'file.reading_asked', v: 1, file: 'file-1', level: 'everything', page: null, pages: 12 },
   { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: 'handwriting', was: { kind: 'handwriting', text: '2 pieces nissing' }, now: { kind: 'handwriting', text: '2 pieces missing' } },
+  { type: 'file.unlocked', v: 1, file: 'file-1', name: 'Statement of Ada Example.pdf', how: 'own', named: 'bank-statements', step: null, isPartly: false },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
   {
     type: 'lists.sent', v: 1, step: 'check-order', lists: [{ place: 'tools', source: 'read list-invoices', setting: 'itself', rows: 214, form: 'table', tokens: 6410, asJson: 14980 }], of: 2, tokens: 6502, asJson: 15072, savedUsd: '0.021', order: ['id', 'day', 'status', 'total'],
@@ -111,6 +112,20 @@ export const EXAMPLES: readonly RunEvent[] = [
       ],
       passages: [{ source: 0, place: '', quote: 'to: Ada Example', mark: '4t8d2' }],
       sources: [{ kind: 'action', title: 'Send a mail', tool: 'action:send-mail', receipt: null, state: 'with_it' }],
+    },
+  },
+  {
+    type: 'sentences.checked', v: 4, step: 'answer', answer: 1, claims: 0, held: 0, percent: 100, least: '1', below: 'person', became: 'asks', person: null, without: null, asks: { asked: 3, answered: 2 },
+    deeds: { said: 0, held: 0 }, action: { id: 'send-mail', requestKey: 'answer/tool-2' },
+    output: {
+      texts: [{ field: 'body', text: 'The parcel of Ada Example comes on Friday. A colleague will write to Ada Example about the lamp.' }],
+      sentences: [{ field: 'body', start: 0, end: 42, is: 'nothing', missing: [], by: [] }, { field: 'body', start: 43, end: 95, is: 'nothing', missing: [], by: [] }],
+      passages: [],
+      sources: [],
+      asked: [
+        { quote: 'I am Ada Example, where is my parcel?', says: 'where the parcel of Ada Example is', is: 'answered', by: [0] }, { quote: 'My name is Ada Example, and the lamp is broken.', says: 'what Ada Example does with the lamp', is: 'put_off', by: [1] },
+        { quote: 'Please send the invoice to Ada Example in Graz.', says: 'send the invoice to Ada Example', is: 'left_out', by: [] },
+      ],
     },
   },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
@@ -240,6 +255,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.unknown', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },
   { type: 'action.unknown', v: 2, requestKey: 'pay/4', attemptId: 'attempt-4', problem: said, allowedBy: ['small-refund', 'approval-4'] },
   { type: 'action.looked_for', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', person: 'person-2', where: 'the list of payments', words: 'Two payments of this size, both to Ada Example.' },
+  { type: 'action.put_off', v: 1, requestKey: 'remind/4', until: '2027-01-05T16:00:00.000Z', because: 'early', clock: 'America/Los_Angeles', clocks: ['America/New_York', 'America/Los_Angeles'] },
+  { type: 'action.let_out', v: 1, requestKey: 'remind/4', person: 'person-4', reason: 'Ada Example waits at the door.' },
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 2 },
@@ -247,6 +264,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711' },
   { type: 'approval.said', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: 'teams' },
   { type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: null, goesAt: '2027-01-20T09:00:00.000Z' },
+  { type: 'approval.taken_back', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', said: 'yes', channel: null },
   {
     type: 'approval.decided',
     v: 1,
@@ -313,6 +331,11 @@ export const EXAMPLES: readonly RunEvent[] = [
     marks: [], gaps: [], raisesApproval: true,
   },
   {
+    type: 'content.checked', v: 3, step: null, requestKey: 'send-offer', place: 'to_system', verdict: 'ask', found: [],
+    beside: [{ what: 'open_changes', rule: 'approval', count: 3, paths: ['/offer'] }, { what: 'hidden_sheets', rule: 'note', count: 1, paths: ['/prices'] }],
+    marks: [], gaps: [], raisesApproval: false,
+  },
+  {
     type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select sum(t0."net_amount") from "sales"."orders" as t0 where t0."customer" = $1', values: ['Ada Example'],
     tables: ['order', 'customer'], links: ['order-of'], numbers: ['turnover'], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: 500_000_000 },
   },
@@ -356,6 +379,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'case.classed', v: 1, class: 'protected', before: 'official', because: 'file', source: 'file-1' },
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
   { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
+  {
+    type: 'case.came_again', v: 1, number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { customer: 'Ada Example', order: 4711, note: 'Ada Example has changed her mind.' }, changed: ['note'], waits: false,
+  },
+  { type: 'case.looked_at', v: 1, person: 'person-4', upTo: 1 },
   {
     type: 'text.translated', v: 1, approvalId: 'approval-1', questionId: null, person: 'person-4', language: 'en', model: 'house/large', costUsd: '0.0021', leftOut: 0,
     texts: [{ text: 'Ada Example bekommt 300 EUR zurück.', from: 'de', pieces: [{ text: 'Ada Example bekommt 300 EUR zurück.', said: 'Ada Example gets 300 EUR back.' }], differs: { missing: [], added: [], isShort: false } }],

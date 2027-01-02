@@ -142,7 +142,7 @@ function said(id: string, normal: number, { answer }: Awaited<ReturnType<typeof 
 }
 
 // what is about one person by name first: the others fill the area with what they would find (see `every-route-away`)
-const isAboutPerson = ({ id }: Route): boolean => id.startsWith('person_requests.')
+const isAboutPerson = ({ id }: Route): boolean => /^(?:danger_reports|person_(?:asks|requests))\./.test(id)
 const inOrder = [...ROUTES.filter(isAboutPerson), ...ROUTES.filter((route) => !isAboutPerson(route))]
 const PARTS = 5
 /** Their answers say by themselves how the object store is. */

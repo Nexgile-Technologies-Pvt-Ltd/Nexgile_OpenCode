@@ -45,6 +45,11 @@ describe('the old mail stands below', () => {
     for (const text of [`${NOW}\n\n${head}\n\n${OLD}`, `${NOW}\n\n${'_'.repeat(32)}\n${head}\n\n${OLD}`, `${NOW}\n\n-----Original Message-----\n${head}\n\n${OLD}`, `${NOW}\n\n${blockOf(words, '*')}\n\n${OLD}`, `${NOW}\n\n${head.replaceAll('\n', '\n\n')}\n\n${OLD}`]) expect(splitMail(text, 'AW: Order')).toEqual(both(head))
   })
 
+  test('a first line that ends with a colon is what somebody has written, and no line of the head', () => {
+    const head = 'From: Anna <anna@acme.test>\nSent: Sunday, January 3, 2027 10:12 AM\nTo: Ben\nSubject: Order'
+    expect(splitMail(`7, please.\n\n${head}\nLike this one:\n5 pieces`, 'Re: Order').older).toEqual([expect.objectContaining({ head, text: 'Like this one:\n5 pieces' })])
+    expect(splitMail(`7, please.\n\n${head}\nImportance: High\n5 pieces`, 'Re: Order').older).toEqual([expect.objectContaining({ head: `${head}\nImportance: High`, text: '5 pieces' })])
+  })
   test('the lines of this head in another order, and with many people in it', () => {
     const head = 'Gesendet: Sonntag, 3. Januar 2027 um 10:12 Uhr\nVon: "Anna Meier" <anna@acme.test>\nAn: Ben <ben@shop.test>; Carla\n<carla@shop.test>; Dan\n<dan@shop.test>\nCc: Eva\nBetreff: Order\nWichtigkeit: Hoch'
     expect(splitMail(`${NOW}\n\n${head}\n\n${OLD}`)).toEqual(both(head))
@@ -118,6 +123,11 @@ describe('what is no older mail stays where it is', () => {
     ['nothing', ''],
   ])('%s', (_, text) => expect(splitMail(text, 'Order')).toEqual({ text, older: [], passesOn: false }))
 
+  test('one line that begins with a number, below who wrote it, is the old mail', () => {
+    const head = 'On Sun, 3 Jan 2027 at 10:12, Ben <ben@shop.test> wrote:'
+    for (const between of ['\n', '\n\n']) expect(splitMail(`7, please.\n\n${head}${between}> 5 pieces?`)).toMatchObject({ text: '7, please.', older: [{ head, text: '5 pieces?' }] })
+    expect(splitMail('We need\n\n> 5 pieces\n\nby Monday.')).toMatchObject({ text: 'We need\n\n> 5 pieces\n\nby Monday.', older: [] })
+  })
   test('a question before a quote is the question of the sender', () => expect(splitMail(`Is this still right?\n\n${quoted('5 pieces')}\n\nI think it is 7.`).text).toBe('Is this still right?\n\n> 5 pieces\n\nI think it is 7.'))
 })
 

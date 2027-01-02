@@ -46,6 +46,9 @@ function unquote(value: string): string {
   return value
 }
 
+/** A value with a space stands in quotes, as in the example: some tests and people read the file with a shell (`set -a; . infra/.env.local`). */
+const asInAShell = (value: string): string => (/\s/.test(value) ? `"${value}"` : value)
+
 /** 32 random bytes, base64: the value of a generated development secret. */
 export function generateSecret(): string {
   return randomBytes(32).toString('base64')
@@ -102,7 +105,7 @@ export function syncEnvLocal(examplePath: string, localPath: string, secret: () 
     text += `\n# Added by cloud:dev from a newer infra/.env.example (${new Date().toISOString().slice(0, 10)}).\n`
     for (const entry of missing) {
       for (const comment of entry.comments) if (comment.trim() !== GENERATED_MARK) text += `# ${comment}\n`
-      text += `${entry.key}=${entry.generated && entry.value === '' ? secret() : entry.value}\n`
+      text += `${entry.key}=${entry.generated && entry.value === '' ? secret() : asInAShell(entry.value)}\n`
     }
   }
   if (missing.length > 0 || filled.length > 0) {

@@ -4,7 +4,7 @@
  *
  * The part that leads says which ones there are. The others add their fields to it by the common key, and nothing else.
  */
-import { differByTax, differByUnit, rightsOf } from '../meanings/index.ts'
+import { differByTax, differByUnit, rateOf, rightsOf } from '../meanings/index.ts'
 import { type CommonKey, keyOfPart, type PairedPart } from '../meanings/across/matched.ts'
 import type { KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
@@ -128,6 +128,13 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   // the orders of the CRM hang on its account, by a number that no other source knows
   for (const part of parts) for (const field of linked(part.table.id)) if (mayJoin(part.table, [field])) nameIn(part, field)
   for (const [name, field] of Object.entries(fields)) {
+    if (field.type === 'string' && field.rate !== undefined) {
+      const rate = rateOf(field, parts.find((one) => one.name === from[name]!.part)!.table.fields)!
+      // the sides of a rate are fields of its own row
+      const [one, other] = [rate.from, rate.to].map(({ currency, holder }) => currency ?? nameOf(from, from[name]!.part, holder!))
+      if (one === undefined || other === undefined) { delete fields[name]; delete from[name]; delete open[name]; delete shared[name] } else fields[name] = { ...field, rate: { from: one, to: other } }
+      continue
+    }
     const part = field.type === 'string' && field.currency_field !== undefined ? 'currency_field' as const : 'unit_field' as const
     const holder = (field as Partial<Record<typeof part, string>>)[part]
     if (holder === undefined) continue

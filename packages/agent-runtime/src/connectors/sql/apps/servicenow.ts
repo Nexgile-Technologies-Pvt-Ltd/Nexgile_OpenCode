@@ -151,7 +151,7 @@ export class ServiceNow implements App {
   private async saidOf(all: readonly string[], signal: AbortSignal): Promise<{ fields: Row[]; choices: Row[] }> {
     const names = all.join(',')
     const [fields, choices] = await Promise.all([
-      this.whole('sys_dictionary', `nameIN${names}^elementISNOTEMPTY`, ['name', 'element', 'column_label', 'internal_type', 'reference', 'max_length', 'active'], signal),
+      this.whole('sys_dictionary', `nameIN${names}^elementISNOTEMPTY`, ['name', 'element', 'column_label', 'internal_type', 'reference', 'max_length', 'attributes', 'active'], signal),
       this.whole('sys_choice', `nameIN${names}^inactive=false^language=en`, ['name', 'element', 'value', 'label', 'sequence', 'inactive', 'language'], signal)
         // the words that people see help, and a question can be asked without them
         .catch((error: unknown) => { if (error instanceof SaidNo && error.code !== 'no_login') return [] as Row[]; throw error }),
@@ -375,6 +375,11 @@ function choicesOf(rows: readonly Row[], chain: readonly string[], element: stri
   return []
 }
 
+/** A program can have written an amount with more digits than the two that people see, and `scale=9` says of an exchange rate that it has nine. */
+function digitsOf(attributes: string | null): readonly [number, number] {
+  const behind = Math.min(15, Math.max(6, Number(/(?:^|,)\s*scale\s*=\s*(\d{1,2})\s*(?:,|$)/.exec(attributes ?? '')?.[1] ?? 0)))
+  return [18 + behind, behind]
+}
 function fieldOf(name: string, glide: string, row: Row, choices: readonly Choice[]): SnField {
   const type = TYPES[glide] ?? 'text'
   const [label, reference, length] = [textIn(row.column_label), textIn(row.reference), textIn(row.max_length)]
@@ -391,7 +396,7 @@ function fieldOf(name: string, glide: string, row: Row, choices: readonly Choice
   const not = new Set<'filter' | 'sort' | 'group' | 'sum'>(AMOUNTS.has(glide) || DURATIONS.has(glide) || type === 'clock' || type === 'local' || type === 'double' ? ['filter', 'sort'] : [])
   return {
     name, glide, type, said: type === 'text' && !isNumber && length !== null && /^\d{1,9}$/.test(length) ? `${glide}(${length})` : leads ? `${glide}(${reference})` : glide, about: about === '' ? null : startOf(about, 1_000),
-    ...(type === 'decimal' && { digits: [24, 6] as const }),
+    ...(type === 'decimal' && { digits: digitsOf(textIn(row.attributes)) }),
     ...(isNumber && { keepsCase: true }),
     ...(choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ value }) => value) }),
     ...(leads && { to: [{ table: reference, field: 'sys_id' }] }),

@@ -406,9 +406,9 @@ export default function McpServersSettingsPage() {
   const tooMany = !!view && isOverMcpToolsThreshold(toolCount, view.toolSettings)
 
   const configButton = (icon: React.ReactNode, label: string, onClick: () => void, testId: string) => (
-    <Button variant="secondary" className="h-10 justify-start gap-2" onClick={onClick} data-testid={testId}>
+    <Button variant="secondary" className="h-auto min-h-10 justify-start gap-2 py-1 text-start whitespace-normal" onClick={onClick} data-testid={testId}>
       {icon}
-      <span className="truncate">{label}</span>
+      <span className="min-w-0">{label}</span>
     </Button>
   )
 

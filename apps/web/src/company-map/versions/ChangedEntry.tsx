@@ -83,7 +83,7 @@ function Inside({ change, from, to, isNow, client, orgId, calls, isFirst, mayAsk
       {kind === 'number' && mayAsk && change.altersNumbers && became !== 'gone' && (
         <Values key={`${from} ${to}`} client={client} orgId={orgId} id={id} {...values} second={isNow ? 'now' : 'after'} isWanted={wants || (isFirst && rested)} isSoon={isFirst} onWant={() => setWants(true)} />
       )}
-      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 text-label-sm">
         {became !== 'gone' && <ShellLink href={hrefOf(key)} className={`${LINK} ${THUMB}`} data-changed-open="">{t('companyMap.versions.open')}</ShellLink>}
         {onBack && <button type="button" onClick={onBack} className={`${LINK} ${THUMB} rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent`} data-back-one="">{t('companyMap.versions.backOne')}</button>}
       </p>

@@ -30,12 +30,14 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { allMembers } from '../every-page'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useProjectSpecs } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
+import { useProjectEvents, useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { usePastVersionTable } from '../past-versions/TableDialog'
 import { specsProblem } from '../specs-errors'
 import { EverythingDone } from './EverythingDone'
 import { historyGroups, KIND_KEYS } from './history-model'
+import { NewAbove, NewAboveSaid } from './NewAbove'
 import { KindBadge, useVersionTimes, useVersionTitle, VersionBy, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
 import {
@@ -44,6 +46,7 @@ import {
   AREA_KEYS,
   filtersOfSearch,
   type HistoryShows,
+  newerThan,
   notesToName,
   NO_FILTERS,
   PROJECT_DOC_QUERIES,
@@ -93,6 +96,8 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const done = useMemo(() => activityFiltersOfSearch(search), [search])
   const [page, setPage] = useState<Page>({ status: 'loading' })
   const [round, setRound] = useState(0)
+  /** How often the list began anew. */
+  const firstPages = useRef(0)
 
   useEffect(() => {
     let live = true
@@ -119,6 +124,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   useEffect(() => {
     if (shows !== 'versions') return
     let live = true
+    firstPages.current++
     setPage({ status: 'loading' })
     client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE) }).then(
       (answer) => live && setPage({ status: 'ready', items: answer.items, nextCursor: answer.nextCursor, loadingMore: false }),
@@ -129,17 +135,45 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }, [client, org.orgId, project.id, filters, round, shows])
 
+  // versions that somebody saved meanwhile: how many, and they come with a press. What is narrowed differently by now is asked again
+  const [newest, setNewest] = useState<{ of: TimelineFilters; page: { items: DocumentVersionSummary[]; nextCursor: string | null } } | null>(null)
+  const fresh = shows === 'versions' && page.status === 'ready' && newest?.of === filters ? newerThan(newest.page, page.items) : null
+  const order = useAnswerOrder()
+  const top = useRef<HTMLHeadingElement>(null)
+  useProjectEvents(org.orgId, project.id, () => {
+    if (shows !== 'versions' || page.status !== 'ready') return
+    const counts = order.ask()
+    client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE) }).then(
+      (answer) => {
+        if (!counts()) return
+        setNewest({ of: filters, page: answer })
+        // nothing stands there that somebody could be reading
+        setPage((now) => (now.status === 'ready' && now.items.length === 0 ? { status: 'ready', ...answer, loadingMore: false } : now))
+      },
+      // without an answer the lines stay as they are, and the next thing that happens asks again
+      () => undefined,
+    )
+  })
+  const showNewest = () => {
+    if (!fresh || !newest) return
+    setPage((now) => (now.status !== 'ready' ? now : fresh.isAll ? { ...now, items: [...fresh.entries, ...now.items] } : { status: 'ready', ...newest.page, loadingMore: false }))
+    // a document that was made meanwhile has a name as well
+    setNamesRound((n) => n + 1)
+    top.current?.focus()
+  }
+
   async function loadMore() {
     if (page.status !== 'ready' || !page.nextCursor || page.loadingMore) return
-    const before = { ...page, loadingMore: true }
-    setPage(before)
-    // the answer belongs to these entries: with another filter since, others stand there
-    const put = (next: Page) => setPage((now) => (now === before ? next : now))
+    const { nextCursor } = page
+    const mine = firstPages.current
+    setPage({ ...page, loadingMore: true })
+    // the answer belongs under these entries: with another filter since, others stand there. New ones above them change nothing
+    const put = (next: (now: Extract<Page, { status: 'ready' }>) => Page) => setPage((now) => (mine === firstPages.current && now.status === 'ready' && now.loadingMore && now.nextCursor === nextCursor ? next(now) : now))
     try {
-      const answer = await client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE, before.nextCursor!) })
-      put({ status: 'ready', items: [...before.items, ...answer.items], nextCursor: answer.nextCursor, loadingMore: false })
+      const answer = await client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE, nextCursor) })
+      put((now) => ({ status: 'ready', items: [...now.items, ...answer.items], nextCursor: answer.nextCursor, loadingMore: false }))
     } catch (error) {
-      put({ status: 'error', error })
+      put(() => ({ status: 'error', error }))
     }
   }
 
@@ -302,12 +336,16 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
             <SecondaryButton onClick={namesAgain}>{t('specs.project.retry')}</SecondaryButton>
           </div>
         )}
-        {groups.map((group) => (
+        {shows === 'versions' && <NewAboveSaid count={fresh?.entries.length ?? 0} />}
+        {groups.map((group, nth) => (
           <section key={group.day} className={SPECS_PANEL} aria-labelledby={`${id}-${group.day}`} data-history-day={group.day}>
-            <h3 id={`${id}-${group.day}`} className="flex items-center gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-3 text-label-sm font-semibold sm:px-5">
-              <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-accent" />
-              <time dateTime={group.day}>{day(group.day)}</time>
-            </h3>
+            <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-3 text-label-sm sm:px-5">
+              <h3 id={`${id}-${group.day}`} ref={nth === 0 ? top : undefined} tabIndex={nth === 0 ? -1 : undefined} className="flex min-w-0 items-center gap-2 rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                <time dateTime={group.day}>{day(group.day)}</time>
+              </h3>
+              {nth === 0 && <NewAbove count={fresh?.entries.length ?? 0} isAll={fresh?.isAll ?? true} onShow={showNewest} />}
+            </div>
             <ul className="divide-y divide-border sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto]">
               {group.rows.map(({ version }) => {
                 const doc = documents.get(version.documentId)

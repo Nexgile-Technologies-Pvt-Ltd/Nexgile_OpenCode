@@ -298,6 +298,14 @@ export function isBackgroundSubtask(sessionId: string): boolean {
   return record?.background === true && record.status === 'running'
 }
 
+/**
+ * Whether a session is a sub-task in which only the agent that gave it has written so far. What the app asks a model for a person's eyes alone (an emoji
+ * on their message, a guess of what they type next) has nobody to read it there. It counts again once a person writes into the sub-task.
+ */
+export function isOnlyDelegated(managed: ManagedSession): boolean {
+  return childRecords.has(managed.id) && managed.messages.filter((m) => m.role === 'user' && !m.hidden && !m.sender).length <= 1
+}
+
 /** Why a background member was stopped, when its lead's stop request went unanswered (G-36). */
 const stopReasons = new Map<string, string>()
 

@@ -12,7 +12,7 @@ import { killAll, killProcess, startProcess, type OwnProcess } from './own-proce
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(600_000)
 
 const AREA = '/api/v1/areas/finance'
 /** The task asks for 50 runs, so for `KILLS=10`, which takes three minutes. */

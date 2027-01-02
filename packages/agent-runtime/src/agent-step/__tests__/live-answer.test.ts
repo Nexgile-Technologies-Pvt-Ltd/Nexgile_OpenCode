@@ -1,5 +1,6 @@
 /** What a person reads of an answer while the model writes it (CHT-2): through the same rules as the whole one, and soon. */
 import { describe, expect, test } from 'bun:test'
+import { contactBeginsAt, contactsIn } from '@nexgile/agent-spec/unfinished'
 import { type ContentPolicy, createContentChecks, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../../content-checks/index.ts'
 import type { ContentChecks, ModelAnswer } from '../../contracts/index.ts'
 import { type AnswerReader, LiveAnswer } from '../live-answer.ts'
@@ -8,7 +9,7 @@ import { Sources } from '../sources.ts'
 const HIDES = parseContentPolicy({ own: [{ name: 'Code names', words: ['Project Falcon'] }] })
 const contentOf = (policy: ContentPolicy, more: Partial<Parameters<typeof createContentChecks>[0]> = {}) => createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, ...more })
 
-function setUp(content: ContentChecks = contentOf(HIDES), { before = '' } = {}) {
+function setUp(content: ContentChecks = contentOf(HIDES), { before = '', holdsAt }: { before?: string; holdsAt?: ConstructorParameters<typeof LiveAnswer>[0]['holdsAt'] } = {}) {
   const shown: string[] = []
   const heard: Array<() => void> = []
   const problems: unknown[] = []
@@ -21,7 +22,7 @@ function setUp(content: ContentChecks = contentOf(HIDES), { before = '' } = {}) 
       return Promise.resolve()
     },
   }
-  const answer = new LiveAnswer({ reader, content, scope: { areaId: 'finance', caseId: 'chat-1', runId: 'run-1' }, sources: new Sources([]), before, onProblem: (error) => void problems.push(error) })
+  const answer = new LiveAnswer({ reader, content, scope: { areaId: 'finance', caseId: 'chat-1', runId: 'run-1' }, sources: new Sources([]), before, onProblem: (error) => void problems.push(error), ...(holdsAt && { holdsAt }) })
   return { answer, shown, heard, problems, stop }
 }
 const write = async (answer: LiveAnswer, pieces: string[], everyMs = 0) => {
@@ -40,6 +41,19 @@ describe('an answer that is read while it is written', () => {
     expect(shown.length).toBeGreaterThan(3)
     expect(shown.filter((text) => !whole.startsWith(text))).toEqual([])
     expect(answer.hasShown()).toBe(true)
+  })
+
+  test('stops before a telephone number that the agent has made up, and shows no half of one that is right', async () => {
+    const holdsAt = (text: string) => {
+      const first = contactsIn(text).find(({ written }) => written !== '0800 123 4567')
+      const at = first?.start ?? contactBeginsAt(text)
+      return at === null ? null : { at, isForGood: first !== undefined }
+    }
+    const { answer, shown } = setUp(undefined, { holdsAt })
+    await write(answer, 'It is late. Call 0800 123 4567 before ten. Or call 0800 765 4321 then, and say who you are.'.match(/.{1,3}/gs)!, 15)
+    await answer.ends()
+    expect(shown.at(-1)).toBe('It is late. Call 0800 123 4567 before ten. Or call')
+    expect(shown.filter((text) => /\d/u.test(text) && !text.includes('0800 123 4567'))).toEqual([])
   })
 
   test('begins with what the agent said before it used its tools, and shows it no second time', async () => {

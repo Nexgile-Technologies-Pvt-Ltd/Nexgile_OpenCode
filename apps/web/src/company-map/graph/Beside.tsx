@@ -92,7 +92,7 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
           {(at.entry.fields?.length ?? 0) > 0 && <Fields key={key} fields={at.entry.fields!} />}
           {self && self.parts.length > 0 && (
             <Part title={t('companyMap.graph.beside.parts')}>
-              <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-entry-parts={self.parts.length}>
+              <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-entry-parts={self.parts.length}>
                 {self.parts.map((part) => <li key={graphKey(part)} className="min-w-0 wrap-anywhere"><ShellLink dir="auto" href={hrefOf(graphKey(part))} className={LINK} data-goes-to={graphKey(part)}>{nameOf(part)}</ShellLink>{part.sources.length > 0 && <span className="text-secondary">, {part.sources.map((source) => sourceWord(source, names)).join(', ')}</span>}</li>)}
               </ul>
             </Part>

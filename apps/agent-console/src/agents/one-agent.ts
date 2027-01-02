@@ -41,6 +41,7 @@ export function toolSentences(texts: Texts, { kind, title, connection, also, cha
     const who = t('agents.tool.approval.who', { count: approval.people, role: roleName(texts, approval.by) })
     said.push(approval.when === 'always' ? t('agents.tool.approval.always', { who }) : t('agents.tool.approval.when', { who }))
     if (approval.inParts) said.push(partsSentence(texts, approval.inParts))
+    if (approval.asBefore) said.push(...placeSentences(texts, approval.asBefore))
     if (approval.neverBy.length > 0) said.push(t('agents.tool.approval.never', { who: listOf(texts.language, approval.neverBy.map((one) => neverWords(texts, one))) }))
   }
   if (change.noLimit !== null) said.push(t('agents.tool.noLimit', { reason: visible(change.noLimit) }))
@@ -53,9 +54,16 @@ function neverWords(texts: Texts, template: string): string {
   return field === undefined ? visible(template) : texts.t('agents.tool.approval.field', { field: inQuotes(texts, [visible(field)]) })
 }
 
+const fieldName = (template: string): string => /^\$\{input\.([^}]+)\}$/.exec(template)?.[1] ?? template
+
+function placeSentences({ t, language }: Texts, { to, for: whose, withinMs, asksFirst }: NonNullable<NonNullable<NonNullable<Tool['change']>['approval']>['asBefore']>): string[] {
+  const list = (all: readonly string[]): string => listOf(language, all.map((one) => visible(fieldName(one))))
+  return [t('agents.tool.approval.place', { to: list(to), same: list(whose), time: lengthIn(language, withinMs) }), ...(asksFirst ? [] : [t('agents.tool.approval.place.first')])]
+}
+
 function partsSentence({ t, language }: Texts, { over, currency, withinMs, same }: NonNullable<NonNullable<NonNullable<Tool['change']>['approval']>['inParts']>): string {
   const size = currency === null ? new Intl.NumberFormat(tagOf(language), { maximumFractionDigits: 6 }).format(over as `${number}`) : moneyIn(language, { value: over, currency })
-  return t('agents.tool.approval.parts', { over: size, time: lengthIn(language, withinMs), same: listOf(language, same.map((one) => /^\$\{input\.([^}]+)\}$/.exec(one)?.[1] ?? one)) })
+  return t('agents.tool.approval.parts', { over: size, time: lengthIn(language, withinMs), same: listOf(language, same.map(fieldName)) })
 }
 
 /** The action is held back for a person only then: the condition as the package has it. */

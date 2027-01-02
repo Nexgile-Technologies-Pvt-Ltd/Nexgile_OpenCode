@@ -216,8 +216,8 @@ list and `GET …/work-items/next` ([the rule](work-items.md#the-next-one)). `ph
 `item` has `key`, `title`, `url`, `phase`, `priority`, `isMine` and `buildUrl`: the item's page with the question whether Cowork builds it,
 which shows what that may cost; nothing starts before the person presses Start there. When no item can start, `item` is null and `way` is
 the item that holds the others up, with `heldBy`: `free` (it can start, in another phase), `review`, `criteria` (nothing says when it is
-done), `circle`, `blocked`, `person`, `running`, `started` or `elsewhere` (it waits for another project). Both null: nothing is left. It
-changes nothing. Today is the day in UTC. Errors: `not_found` (the project, or a phase of this name: the answer names those there are),
+done), `circle`, `blocked`, `person`, `running`, `started` or `elsewhere` (it waits for another project). Both null: nothing is left, or the
+project can only be read because its system was switched off; `why` says which. It changes nothing. Today is the day in UTC. Errors: `not_found` (the project, or a phase of this name: the answer names those there are),
 `ambiguous_item`.
 
 ### `get_work_item`

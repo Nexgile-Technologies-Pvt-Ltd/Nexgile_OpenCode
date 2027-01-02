@@ -560,6 +560,8 @@ the end of a run, `GET …/work-items/next` and the agents' tools `get_next_work
 4. The most urgent; then the earlier phase; then the first in the list.
 5. When there is none: the item that holds the others up and is freed soonest, such as one that waits for a review.
 
+In a project whose [system was switched off](close-old-system.md) nothing is next, because nothing can begin there.
+
 Asking changes nothing. The button opens the question of [Run in cloud](run-in-cloud.md), with what the run may cost; a run begins when a
 person presses Start there. An agent that builds the item itself takes it with `start_next_work_item`: it is assigned and In progress, so
 two agents that ask at the same moment get two different items.

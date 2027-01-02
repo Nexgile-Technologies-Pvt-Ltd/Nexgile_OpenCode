@@ -36,7 +36,7 @@ export const COMPANY_NOTE_REASONS = ['nothing', 'about_table', 'private', 'hidde
 export type CompanyNoteReason = (typeof COMPANY_NOTE_REASONS)[number]
 
 const Text = z.string().max(L.textChars)
-/** The entry as the person sees it now. */
+/** The entry as the person sees it now. Its title and its text are those that count, also while a change waits beside them (`state` is the one of the change then). */
 export const CompanyNoteEntry = z.strictObject({ ...CompanyMapKey.shape, title: z.string().max(400), /** What it says. Null: only its formula does. */ text: Text.nullable(), state: z.enum(COMPANY_MAP_STATES), counts: z.boolean() })
 export type CompanyNoteEntry = z.infer<typeof CompanyNoteEntry>
 

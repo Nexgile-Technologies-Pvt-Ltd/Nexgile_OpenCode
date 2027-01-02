@@ -234,7 +234,7 @@ function Group({ group: { id: part, kind, title, entries }, run, org }: { group:
           ? <ShellLink href={ofGroup(first, true)} className={`${SECONDARY_BUTTON_CLASS} min-h-8 text-label-sm pointer-coarse:min-h-11`} data-group-decide="">{t(mayDecide ? 'companyMap.agent.group.decide' : 'companyMap.agent.group.look', { count: open.length, number: formatNumber(open.length) })}<span className="sr-only">: {name}</span></ShellLink>
           : <span className="inline-flex items-center gap-1 text-label-sm text-success"><Check aria-hidden="true" className="size-4" />{t('companyMap.agent.group.done')}</span>}
       </div>
-      <ul role="list" className="flex min-w-0 flex-col gap-1">
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {shown.map((entry) => {
           const Icon = KIND_ICON[entry.kind] ?? Circle
           return (

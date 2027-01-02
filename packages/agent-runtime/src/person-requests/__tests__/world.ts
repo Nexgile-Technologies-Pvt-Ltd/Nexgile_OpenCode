@@ -9,7 +9,8 @@ import type { Asker } from '../../knowledge-bases/index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, DAY, EDDIE, KEYS, OLGA, RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { finished } from '../../record/__tests__/db.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { addEventArrival, addEventMessage, addMemoryProposal, getRun, holdMemory, listAreaEvents, putTrigger, sha256 } from '../../store/index.ts'
+import { newListKey, sealLine } from '../../start-lists/sealed.ts'
+import { addEventArrival, addEventMessage, addMemoryProposal, addStartList, getRun, holdMemory, listAreaEvents, putTrigger, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
 import type { KeptValue } from '@nexgile/agent-spec/schema'
 import { documentKey, type NewRequest, RequestDesk, type RequestDeskOptions, RequestWork, type RequestWorkOptions, type ShownRequest, todayIn } from '../index.ts'
@@ -52,6 +53,8 @@ export interface RequestsWorld {
   addChannelPerson(id: string, name: string): Promise<void>
   /** What another system has sent to the address `shop`, as the program keeps it. `began`: the run that came of it. */
   addMessage(id: string, kept: Pick<KeptMessage, 'body' | 'text'> & Partial<KeptMessage>, began?: RunScope): Promise<void>
+  /** A list of starts that petra has begun, with these lines. None of them has its run. */
+  addList(id: string, name: string, lines: readonly JsonObject[]): Promise<void>
   events(): Promise<Array<{ type: string; actor: string; details: Record<string, unknown> }>>
   drop(): Promise<void>
 }
@@ -133,9 +136,16 @@ export async function requestsWorld(): Promise<RequestsWorld> {
       await addEventMessage(tx, 'shop', { id, at, size: 9, ...sealMessage(KEYS, AREA, id, { headers: {}, type: 'application/json', ...kept }) })
       await addEventArrival(tx, 'shop', {
         id: `arrival-${id}`, at, messageId: id, part: 1, event: 'order.returned', eventId: `what the shop calls ${id}`, outcome: began ? 'started' : 'refused', why: began ? null : 'mapping', place: null, field: null,
-        status: began ? 202 : 422, times: 1, secret: 1, runId: began?.runId ?? null, againOf: null, by: null, isExample: false,
+        status: began ? 202 : 422, times: 1, secret: 1, runId: began?.runId ?? null, cameAs: null, againOf: null, by: null, isExample: false,
       })
     }),
+    addList: async (id, name, inputs) => {
+      const { key, sealed } = newListKey(KEYS, AREA, id)
+      await store.inArea(AREA, (tx) => addStartList(tx, {
+        id, name, start: 'refunds.refund.by_hand', package: 'refunds', workflow: 'refund', madeBy: 'petra', madeAt: w.clock.now(), inTheirName: false, class: null, connections: null, columns: [], first: null, key: sealed,
+        lines: inputs.map((input, n) => ({ line: n + 2, input: sealLine(key, AREA, id, n + 2, input), fields: [] })),
+      }))
+    },
     events: async () => (await store.inArea(AREA, (tx) => listAreaEvents(tx, { limit: 1000 }))).toReversed().map(({ type, actor, details }) => ({ type, actor: 'id' in actor ? actor.id : actor.kind, details: details as Record<string, unknown> })),
     drop: () => w.drop(),
   }

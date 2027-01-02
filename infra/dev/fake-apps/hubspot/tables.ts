@@ -9,7 +9,7 @@ export const DEV_HUBSPOT = {
   /** The property with which Nexgile finds what it made. An administrator makes it once. */
   mark: 'nexgile_attempt',
   scopes: [
-    'oauth', ...['contacts', 'companies', 'deals', 'tickets'].flatMap(kind => [`crm.objects.${kind}.read`, `crm.objects.${kind}.write`]), 'crm.objects.owners.read', 'conversations.read', 'conversations.write',
+    'oauth', ...['contacts', 'companies', 'deals', 'tickets'].flatMap(kind => [`crm.objects.${kind}.read`, `crm.objects.${kind}.write`]), 'crm.objects.owners.read', 'conversations.read', 'conversations.write', 'files.ui_hidden.read',
     ...['products', 'line_items', 'quotes'].flatMap(kind => [`crm.objects.${kind}.read`, `crm.objects.${kind}.write`]), 'tax_rates.read', 'marketing-email', 'crm.lists.read', 'crm.lists.write', 'sales-email-read', 'forms',
     'crm.schemas.contacts.write', 'crm.schemas.companies.write', 'crm.schemas.deals.write', 'crm.schemas.tickets.write',
     'marketing.campaigns.read', 'marketing.campaigns.write', 'marketing.campaigns.revenue.read', 'communication_preferences.statuses.batch.read', 'crm.objects.custom.read', 'crm.objects.custom.write', 'crm.schemas.custom.read', 'crm.objects.feedback_submission.read',

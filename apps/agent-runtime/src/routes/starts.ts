@@ -78,6 +78,8 @@ const Started = z.object({
   runId: Id,
   /** False: the case had this run already, and nothing was started. */
   isNew: z.boolean(),
+  /** The case had this run already, and what you sent says something else than that run has: it stands with the run now, as this one of the things that came later, and people there read it (docs/agents/came-again.md). Left out: it is the same once more, or the package says that nobody has to know. */
+  cameAs: z.int().optional(),
   /** The run is written down, and begins by itself when this budget of the area has something free. */
   waitsFor: BudgetStop.optional(),
   /** Of a request with a `webhook`: whether this run calls that address. False: the case had its run already, and another start began it. Follow the run by its events. */
@@ -93,7 +95,7 @@ const Webhook = z.strictObject({
 })
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
-function openFor(caller: Caller, area: string): readonly string[] | null {
+export function openFor(caller: Caller, area: string): readonly string[] | null {
   const roles = rolesOf(caller, area)
   if (isProgramKey(caller) || MAY_START.some((role) => roles.has(role))) return null
   if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -118,9 +120,11 @@ const TakenEvent = z.object({
   runId: Id.nullable(),
   /** False: the event was here before, or its case had this run already. */
   isNew: z.boolean(),
+  /** Its case had a run already, and it says something else than that run has: it stands with the run now, as this one of the things that came later. */
+  cameAs: z.int().optional(),
   waitsFor: BudgetStop.optional(),
   /** Of a message with several events: what became of each, in their order. */
-  events: z.array(z.object({ runId: Id.nullable(), isNew: z.boolean() })).optional(),
+  events: z.array(z.object({ runId: Id.nullable(), isNew: z.boolean(), cameAs: z.int().optional() })).optional(),
 })
 const eventLater = (): HttpError => new HttpError('unavailable', 'The event cannot be checked at the moment. Send it again.', { headers: { 'retry-after': '30' } })
 const BY_STATUS: Record<number, HttpErrorCode> = { 400: 'bad_request', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 415: 'wrong_type', 422: 'unprocessable', 429: 'too_many', 503: 'unavailable' }
@@ -163,7 +167,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
   }
   if (form === 'slack') return new Response(null, { status })
   if (form === 'salesforce') return new Response(ACK, { status, headers: { 'content-type': 'text/xml; charset=utf-8' } })
-  const said = events.map(({ runId, outcome, waitsFor }) => ({ runId, isNew: outcome === 'started', ...(waitsFor && { waitsFor }) }))
+  const said = events.map(({ runId, outcome, waitsFor, cameAs }) => ({ runId, isNew: outcome === 'started', ...(cameAs !== undefined && { cameAs }), ...(waitsFor && { waitsFor }) }))
   return Response.json(TakenEvent.parse({ ...said[0], ...(said.length > 1 && { events: said }) }), { status })
 }
 
@@ -208,9 +212,9 @@ export async function beginRun({ runtime, request, caller, area, params }: Start
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }), ...(tryAgain && { tryAgain }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-  const { runId, isNew, waitsFor, own } = result
+  const { runId, isNew, cameAs, waitsFor, own } = result
   const isSeen = !runtime.classes.isOn(area) || (await runtime.store.inArea(area, (tx) => getRun(tx, runId), 'starts.seen')) !== null
-  return { runId, isNew, waitsFor, ...(!isSeen && { isSeen }), ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }), ...(own && { own }) }
+  return { runId, isNew, ...(cameAs !== undefined && { cameAs }), waitsFor, ...(!isSeen && { isSeen }), ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }), ...(own && { own }) }
 }
 
 /** The address that a start names, looked at before anything begins. */

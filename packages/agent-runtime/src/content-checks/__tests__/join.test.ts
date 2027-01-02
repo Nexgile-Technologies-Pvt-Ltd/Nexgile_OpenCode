@@ -1,7 +1,7 @@
 /** The rules of the settings file and those that were written on top of them (BAS-2, #1981): whatever is added, nothing gets through that did not before. */
 import { describe, expect, test } from 'bun:test'
 import * as inStudio from '@nexgile/agent-spec/content'
-import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
+import { FILE_EXTRA_RULES, FILE_EXTRAS, FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
 import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, NOTHING_ASKED, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
 import { movesDays } from '../policy.ts'
@@ -30,6 +30,8 @@ describe('joined', () => {
     const both = joinPolicies(file, own)
     expect(both.marks[ORDER_MARKS[0]!]).toBe('approval')
     expect(both.outsideCheckFails).toBe('refuse')
+    // what nobody has said is the usual, and that is a person: with something looser from one of them it stays so
+    expect(joinPolicies(policy({ filesToOutside: { comments: 'refuse', hidden: 'note' } }), policy({ filesToOutside: { comments: 'note', hidden: 'note' } })).filesToOutside).toEqual({ open_changes: 'approval', comments: 'refuse', hidden: 'note', speaker_notes: 'approval' })
     // two with one name: each finds what it finds
     expect(both.own.map(({ name, words }) => [name, words])).toEqual([['Project', ['Bluebird']], ['Project (2)', ['Redwood']]])
     expect(both.topics.map(({ name }) => name)).toEqual(['Law', 'Health'])
@@ -87,6 +89,7 @@ describe('joined', () => {
         own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
         topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
         outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+        filesToOutside: { [pick(FILE_EXTRAS)]: pick(FILE_EXTRA_RULES) },
         notKept: Array.from({ length: next(3) }, () => pick(CONTENT_SHAPES)),
         onlyTopics: pick([undefined, [LAW, HEALTH], [LAW], [HEALTH]].map((topics) => topics && { topics, sure: pick(SURENESS), several: pick(SEVERAL_TOPICS), then: pick(FIT_RULES), away: pick(FIT_AWAY) })),
         sense: pick([undefined, {}, { least: '0.95' }, { least: '0.5', then: 'note' }, { then: 'refuse' }] as const),
@@ -121,6 +124,19 @@ test('sources of answers: what lets more go on is named, and what cannot be read
   expect(policy({ sources: null }).sources).toBeNull()
 })
 
+test('what was asked and is not in an answer: what lets more go on is named, and it is asked apart from the others', () => {
+  const [none, usual, loose, strict] = [undefined, {}, { below: 'say_so' }, { below: 'try_again' }].map((everyQuestion) => policy({ everyQuestion }))
+  expect([none, usual, loose, strict].map((one) => one!.everyQuestion)).toEqual([null, { below: 'person' }, { below: 'say_so' }, { below: 'try_again' }])
+  expect([DEFAULT_CONTENT_POLICY.everyQuestion, NOTHING_ASKED.everyQuestion, usual!.sources, usual!.whatWasDone, policy({ sources: {}, whatWasDone: {} }).everyQuestion]).toEqual([null, null, null, null, null])
+  expect(wordsOf(usual!, none!)).toEqual(['everyQuestion is missing, so nobody would look whether an answer leaves out something that was asked'])
+  expect(wordsOf(usual!, loose!)).toEqual(['everyQuestion.below is "say_so", and "person" asks for more'])
+  expect([wordsOf(none!, loose!), wordsOf(loose!, strict!)]).toEqual([[], []])
+  expect(joinPolicies(loose!, strict!).everyQuestion).toEqual({ below: 'try_again' })
+  expect(joinPolicies(policy({ whatWasDone: {} }), loose!)).toMatchObject({ sources: null, whatWasDone: { below: 'person' }, everyQuestion: { below: 'say_so' } })
+  // a row that an older or a newer program has written
+  expect([policy({ everyQuestion: { below: 'ask_twice' } }).everyQuestion, policy({ everyQuestion: null }).everyQuestion]).toEqual([{ below: 'person' }, null])
+})
+
 test('what an answer says was done: what lets more go on is named, and it is asked apart from the sources', () => {
   const [none, usual, loose, strict] = [undefined, {}, { below: 'say_so' }, { below: 'try_again' }].map((whatWasDone) => policy({ whatWasDone }))
   expect([none, usual, loose, strict].map((one) => one!.whatWasDone)).toEqual([null, { below: 'person' }, { below: 'say_so' }, { below: 'try_again' }])
@@ -132,6 +148,17 @@ test('what an answer says was done: what lets more go on is named, and it is ask
   expect(joinPolicies(none!, loose!)).toMatchObject({ sources: null, whatWasDone: { below: 'say_so' } })
   // a row that an older or a newer program has written
   expect([policy({ whatWasDone: { below: 'ask_twice' } }).whatWasDone, policy({ whatWasDone: null }).whatWasDone]).toEqual([{ below: 'person' }, null])
+})
+
+test('how many messages one person gets: fewer count, a looser word is told, and what cannot be read is the usual', () => {
+  const [none, usual, more, strict] = [undefined, {}, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse' }].map((messagesToOne) => policy({ messagesToOne }))
+  expect([none, usual, more, strict].map((one) => one!.messagesToOne)).toEqual([null, { most: 3, over: 'ask', except: [] }, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse', except: [] }])
+  expect([DEFAULT_CONTENT_POLICY.messagesToOne, NOTHING_ASKED.messagesToOne]).toEqual([null, null])
+  expect(wordsOf(usual!, none!)).toEqual(['messagesToOne is missing, so nobody would count any more what one person gets from agents'])
+  expect(wordsOf(strict!, more!)).toEqual(['messagesToOne.most is 5, and 2 lets less through', 'messagesToOne.over is "ask", and "refuse" lets less through', 'messagesToOne.except names somebody whose messages were counted before'])
+  expect([wordsOf(more!, strict!), wordsOf(none!, usual!)]).toEqual([[], []])
+  expect([joinPolicies(more!, strict!), joinPolicies(none!, more!)].map((one) => one.messagesToOne)).toEqual([{ most: 2, over: 'refuse', except: [] }, { most: 5, over: 'ask', except: ['acme.com'] }])
+  expect(policy({ messagesToOne: { most: 0, over: 'wait_a_day', except: ['acme', 7, 'acme.com'] } }).messagesToOne).toEqual({ most: 3, over: 'ask', except: ['acme.com'] })
 })
 
 test('the topics that agents speak about and texts without sense: what lets more through is named, and what cannot be read keeps the careful word', () => {
@@ -190,10 +217,10 @@ test('own words that let more through in one place alone are named, and so is an
 test('written as the settings file has it, and read again: the same', () => {
   for (const input of [
     undefined,
-    { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
+    { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' }, { filesToOutside: { open_changes: 'note', hidden: 'refuse' } },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
-    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { messagesToOne: {} }, { messagesToOne: { most: 7, over: 'refuse', except: ['acme.com', '+49 30 1234567'] } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

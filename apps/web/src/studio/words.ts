@@ -5,7 +5,7 @@
 import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
-import { limitsOf, type Action, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { limitsOf, type Action, type AsBefore, type ChangedSince, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
 import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
@@ -338,13 +338,27 @@ export function inPartsWords(t: TFunction, parts: InParts): string[] {
   ]
 }
 
+/** Whether a person is also asked when it goes somewhere else than before. */
+export function asBeforeWords(t: TFunction, place: AsBefore): string[] {
+  if (!('for' in place)) return [t('studio.words.approval.asBeforeNot', { reason: place.reason })]
+  const list = (templates: readonly string[]): string => formatList(templates.map((one) => templateWords(t, one, 'action')))
+  const say = { to: list(place.to), whose: list(place.for), time: durationWords(t, place.within) }
+  return [place.name === undefined ? t('studio.words.approval.asBefore', say) : t('studio.words.approval.asBeforeWith', { ...say, name: place.name }), ...(place.first === 'fine' ? [t('studio.words.approval.asBeforeFirst')] : [])]
+}
+
+/** What happens when somebody has changed in the other system what the action left there before. */
+export const changedSinceWords = (t: TFunction, { then, reason }: ChangedSince): string =>
+  [t(then === 'do_it' ? 'studio.words.changedSince.doIt' : 'studio.words.changedSince.ask'), ...(reason === undefined ? [] : [t('studio.words.changedSince.reason', { reason })])].join(' ')
+
 /** Who has to say yes to an action, and when. The first sentence says it all in short. */
 export function approvalWords(t: TFunction, approval: Action['approval']): string[] {
   if ('reason' in approval) return [t('studio.words.approval.none', { reason: approval.reason })]
   const { outside } = approval
   const isTwo = approval.people === 2
   const who = outside && !isTwo ? t('studio.words.approval.orOutside', { who: roleWords(approval.by) }) : roleWords(approval.by)
-  const when = conditionWords(t, approval.when, 'action')
+  // never by itself, and still when it goes somewhere else or small ones are a large one together
+  const isBelow = fixedCondition(approval.when) === false && [approval.in_parts, approval.as_before].some((one) => one && !('reason' in one))
+  const when = isBelow ? t('studio.words.approval.whenBelow') : conditionWords(t, approval.when, 'action')
   const sentences = [
     fixedCondition(approval.when) === true
       ? !isTwo ? t('studio.words.approval.always', { who }) : outside ? t('studio.words.approval.alwaysTwoOutside', { who }) : t('studio.words.approval.alwaysTwo', { who })
@@ -354,6 +368,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
   if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideRule(t, outside), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
   if (approval.in_parts) sentences.push(...inPartsWords(t, approval.in_parts))
+  if (approval.as_before) sentences.push(...asBeforeWords(t, approval.as_before))
   if (approval.never_by) sentences.push(t('studio.words.approval.never', { who: formatList(approval.never_by.map((one) => templateWords(t, one, 'action'))) }))
   if (approval.own) sentences.push(t(approval.own.only ? 'studio.words.approval.ownOnly' : 'studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))

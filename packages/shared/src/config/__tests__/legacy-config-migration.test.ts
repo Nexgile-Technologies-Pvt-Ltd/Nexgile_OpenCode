@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import { join, relative } from 'path';
 import {
   LEGACY_MIGRATION_MARKER_FILE,
   PREVIOUS_MIGRATION_MARKER_FILE,
+  earlierConfigDir,
   holdsAppConfig,
   migrateLegacyConfigDir,
   rewriteLegacyConfigPaths,
@@ -273,6 +275,70 @@ describe('migrateLegacyConfigDir', () => {
     symlinkSync(legacy, target);
     expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'skipped', reason: 'same-directory' });
     expect(statSync(target).isDirectory()).toBe(true);
+  });
+
+  /** Nobody can open what stands in `closed`, as with a file of somebody else or one that another program holds. */
+  const closedTo = (...closed: string[]) => (path: string) => {
+    if (closed.some((place) => path === join(legacy, place))) throw Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: 'EACCES' });
+  };
+
+  it('copies all the rest when something cannot be read, and names it', () => {
+    seedLegacy();
+    const closed = [join('workspaces', 'w1', 'sources'), join('workspaces', 'w1', 'notes.txt')];
+
+    const result = migrateLegacyConfigDir({ env, home, tryToRead: closedTo(...closed) });
+
+    expect(result.status).toBe('migrated');
+    expect(result.leftBehind?.sort()).toEqual([...closed].sort());
+    for (const place of closed) expect(existsSync(join(target, place))).toBe(false);
+    expect(existsSync(join(target, 'workspaces', 'w1', 'sessions', '260101-a', 'session.jsonl'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(target, LEGACY_MIGRATION_MARKER_FILE), 'utf-8')).leftBehind).toEqual(result.leftBehind);
+  });
+
+  // Root opens every file
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('copies all the rest when the rights say no, and writes into folders that may not be written', () => {
+    seedLegacy();
+    const folder = join(legacy, 'workspaces', 'w1');
+    write(join(folder, 'kept', 'note.json'), '{"at":"~/.craft-agent/workspaces/w1"}');
+    write(join(folder, 'listed', 'a.txt'), 'a');
+    chmodSync(join(folder, 'kept'), 0o500);
+    chmodSync(join(folder, 'notes.txt'), 0o000);
+    chmodSync(join(folder, 'sources'), 0o000);
+    chmodSync(join(folder, 'listed'), 0o600);
+    try {
+      const result = migrateLegacyConfigDir({ env, home });
+      expect(result.leftBehind?.sort()).toEqual(['listed/a.txt', 'notes.txt', 'sources'].map((place) => join('workspaces', 'w1', place)));
+      expect(readFileSync(join(target, 'workspaces', 'w1', 'kept', 'note.json'), 'utf-8')).toBe('{"at":"~/.nexgile-opencode/workspaces/w1"}');
+    } finally {
+      for (const root of [legacy, target]) for (const name of ['kept', 'sources', 'listed']) if (existsSync(join(root, 'workspaces', 'w1', name))) chmodSync(join(root, 'workspaces', 'w1', name), 0o700);
+    }
+  });
+
+  it('fails as a whole without the list of the workspaces, and leaves nothing that would count as used', () => {
+    seedLegacy();
+    const result = migrateLegacyConfigDir({ env, home, tryToRead: closedTo('config.json') });
+    expect(result).toMatchObject({ status: 'failed', from: legacy, error: expect.stringContaining('config.json') });
+    expect(readdirSync(home)).toEqual(['.craft-agent']);
+    expect(migrateLegacyConfigDir({ env, home }).status).toBe('migrated');
+  });
+
+  it('takes away what a copy left that was cut off, and nothing of a program that runs', () => {
+    seedLegacy();
+    const ended = Bun.spawnSync([process.execPath, '-e', '']).pid;
+    for (const name of [`.nexgile-opencode.migrating-${ended}-1`, `.nexgile-opencode.migrating-${process.pid}-1`, `.nexgile-opencode.migrating-${process.ppid}-1`, '.nexgile-opencode.migrating-mine', '.nexgile-opencode-1']) {
+      write(join(home, name, 'workspaces', 'a.txt'), 'a');
+    }
+    expect(migrateLegacyConfigDir({ env, home }).status).toBe('migrated');
+    expect(readdirSync(home).sort()).toEqual(['.craft-agent', '.nexgile-opencode', '.nexgile-opencode-1', '.nexgile-opencode.migrating-mine', `.nexgile-opencode.migrating-${process.ppid}-1`].sort());
+  });
+
+  it('says beforehand which directory it would copy', () => {
+    expect(earlierConfigDir({ env, home })).toBeNull();
+    seedLegacy();
+    expect(earlierConfigDir({ env, home })).toBe(legacy);
+    expect(earlierConfigDir({ env: { NEXGILE_CONFIG_DIR: join(home, 'custom') }, home })).toBeNull();
+    migrateLegacyConfigDir({ env, home });
+    expect(earlierConfigDir({ env, home })).toBeNull();
   });
 });
 

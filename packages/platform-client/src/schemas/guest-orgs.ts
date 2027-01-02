@@ -11,7 +11,7 @@ import { Id } from './common.ts'
 export const GUEST_PROJECT_ROLES = ['editor', 'commenter', 'viewer'] as const
 export type GuestProjectRole = (typeof GUEST_PROJECT_ROLES)[number]
 
-export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200), /** SGN-10: the projects they have a role on, by name. */ projects: z.array(z.strictObject({ id: Id, key: z.string().max(20), name: z.string().max(200), role: z.enum(GUEST_PROJECT_ROLES), endsOn: z.iso.date() })).max(100).optional() })).max(100) })
+export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200), /** As `formerSlugs` of a membership. */ formerSlugs: z.array(z.string().max(100)).max(20).optional(), /** SGN-10: the projects they have a role on, by name. */ projects: z.array(z.strictObject({ id: Id, key: z.string().max(20), name: z.string().max(200), role: z.enum(GUEST_PROJECT_ROLES), endsOn: z.iso.date(), /** RPL-9: the day on which its system was switched off; absent for every other project. */ switchedOffOn: z.iso.date().optional() })).max(100).optional() })).max(100) })
 export type GuestOrgs = z.infer<typeof GuestOrgs>
 
 /** Among `GUEST_ROUTES` too. */

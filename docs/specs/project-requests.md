@@ -79,8 +79,8 @@ Of the asking project, who sent the request and who works on the item hear; when
 Owners and Admins. Notices come in the app and by email ([notifications](../cloud/notifications.md)). They name the
 request, the dates and the other project, never what is needed or why it was refused.
 
-A project that is archived gets no new requests. What was open with it stays open, with a warning on the other side, and
-can be withdrawn. Deleting the project that asked deletes its requests; deleting the one that was asked keeps them, with
+A project that is archived, or whose [system was switched off](close-old-system.md), gets no new requests and no notices. What
+was open with it stays open, with a warning on the other side, and can be withdrawn. Deleting the project that asked deletes its requests; deleting the one that was asked keeps them, with
 its name.
 
 ## Settings
@@ -106,8 +106,8 @@ Turning it off stops new requests. Those that were sent are still answered.
 
 ## When it does not work
 
-- **I can't find the project.** It takes no requests, or it is archived. Ask one of its Owners to turn them on in its
-  settings.
+- **I can't find the project.** It takes no requests, it is archived, or it can only be read. Ask one of its Owners to turn
+  them on in its settings.
 - **Accept is refused with two names of projects.** Your work item waits for theirs already, through one request or
   several. Take one of them away, or deliver the request with another work item.
 - **The other project never answered.** After five working days you are told. The request's page has its state; withdraw it

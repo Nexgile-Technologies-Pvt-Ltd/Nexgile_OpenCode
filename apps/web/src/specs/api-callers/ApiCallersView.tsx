@@ -7,6 +7,7 @@
  * them out. Nothing is asked of the code before somebody asks for it.
  */
 import { useKeptLines, useKeptMost, useKeptOpen } from '../../shell/kept-place'
+import { useWhoCan } from '../components/only-read'
 import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState } from 'react'
@@ -172,6 +173,7 @@ export function Callers({ callers, asking, problem, said, onLook, onOpen }: Call
 /** When somebody last had the code looked at, what was read, and what could not be. */
 function CodeLook({ callers, asking, onLook }: Pick<CallersProps, 'callers' | 'asking' | 'onLook'>) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { look, looking, failedAt, mayEdit, hidden } = callers
   const busy = asking || looking !== null
   const someone = t('specs.approvals.someone')
@@ -188,7 +190,7 @@ function CodeLook({ callers, asking, onLook }: Pick<CallersProps, 'callers' | 'a
       {failedAt && !looking && <Notice><span data-api-callers-failed="">{t(look ? 'specs.apiCallers.code.failedKept' : 'specs.apiCallers.code.failed')}</span></Notice>}
       {look === null ? (
         <>
-          {!looking && <p className="max-w-3xl text-label-sm">{t(mayEdit ? 'specs.apiCallers.code.never' : 'specs.apiCallers.code.neverReader')}</p>}
+          {!looking && <p className="max-w-3xl text-label-sm">{who(mayEdit ? 'specs.apiCallers.code.never' : 'specs.apiCallers.code.neverReader')}</p>}
           {mayEdit && <PrimaryButton className="self-start" onClick={() => onLook(false)} disabled={busy} aria-disabled={busy} data-api-callers-look="first">{t('specs.apiCallers.code.first')}</PrimaryButton>}
         </>
       ) : (
@@ -431,7 +433,7 @@ function OutsideCaller({ caller, onContact }: { caller: ApiOutsideCaller; onCont
 function ByHand({ caller, isInLog, mayEdit, onOpen }: { caller: ApiCallerByHand; isInLog: boolean; mayEdit: boolean; onOpen: CallersProps['onOpen'] }) {
   const { t } = useTranslation()
   return (
-    <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-api-caller={caller.name}>
+    <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 py-2 text-label-sm" data-api-caller={caller.name}>
       <CallerFacts caller={caller} isInLog={isInLog} />
       {mayEdit && (
         <div className="flex gap-3">

@@ -154,6 +154,20 @@ describe('an answer', () => {
     const fields = { who: { text: '{who}', nothing: '0' } }
     expect([{ who: 0 }, { who: 7 }, { who: '0' }, { who: null }, {}].map((one) => entryFrom(one as Json, { fields }, ['who']))).toEqual([{ who: null }, { who: '7' }, { who: null }, {}, {}])
   })
+  test('a text says where a picture stands that somebody has put into it, and nothing of any other', () => {
+    const fields = { page: { plain: 'page', pictures: ['/inline/attachment?', '.cdn.test/'] }, text: { written: 'text', pictures: ['/attachments/token/'] } }
+    const read = (entry: Record<string, Json>) => entryFrom(entry, { fields }, ['page', 'text'])
+    expect(read({
+      page: '<p>See</p><img src="https://a.cdn.test/1/M%C3%A4rz.png?signature=x"><p>and</p><img src="https://x.test/inline/attachment?token=abc"><p>and</p><img src="https://a.cdn.test/2/m%C3%A4rz.png"><p>and</p><img src="https://a.cdn.test/1/M%C3%A4rz.png?signature=x"><img src="https://tracker.test/1.png"><img src="https://a.cdn.test/logo.png" width="80" height="20">',
+      text: 'See\n![](https://acme.test/attachments/token/abc/?name=image.png)\nand ![a b](https://acme.test/attachments/token/abd/?name=image.png) and ![](https://x.test/1.png) <b>\n![](https://acme.test/attachments/token/x/?name=%E0%A4%A) ![no end](',
+    })).toEqual({
+      page: 'See\n[image: März.png]\nand\n[image: picture]\nand\n[image: märz (2).png]\nand\n[image: März.png]',
+      text: 'See\n[image: image.png]\nand [image: image (2).png] and ![](https://x.test/1.png) <b>\n[image: picture] ![no end](',
+    })
+    expect(read({ page: null, text: null })).toEqual({ page: null, text: null })
+    expect(read({})).toEqual({})
+  })
+
   test('HTML comes as the text that a person sees, and what is no text stays as it is', () => {
     const fields = { body: { plain: 'body' } }
     expect([{ body: '<p>1 &lt; 2 &amp;amp; 3<br>\nyes</p>' }, { body: null }, { body: 7 }, {}].map((one) => entryFrom(one as Json, { fields }, ['body']))).toEqual([{ body: '1 < 2 &amp; 3\nyes' }, { body: null }, { body: 7 }, {}])
@@ -254,7 +268,7 @@ describe('the text of HTML', () => {
     ['<div>a<div>b</div></div>c', 'a\nb\nc'],
     ['<h2>List</h2>\n<ul>\n<li>Coffee</li>\n<li>Tea</li>\n</ul>', 'List\n- Coffee\n- Tea'],
     ['one<br><br>two', 'one\n\ntwo'],
-    ['<table><tr><td>a</td><td>b</td></tr></table>', 'a b'],
+    ['<table><tr><td>a</td><td>b</td></tr></table>', 'a | b'],
     ['no tag\nin &lt;it&gt; &#8364;&#x20ac;', 'no tag\nin <it> €€'],
     ['a < b and c > d', 'a < b and c > d'],
     // decoded once: what a person wrote as "&lt;" stays that

@@ -10,6 +10,8 @@ export interface ReadPart {
   /** Letters and digits of the file's own text (`contentCharacters`). */
   characters: number
   holds?: Holds
+  /** Of the hidden sheets of a workbook, by their names, those with nothing that a person cannot see elsewhere: empty ones, and the choices of a list. */
+  seenAnyway?: string[]
   /** A page of a PDF that is a picture of text (DRD-5). */
   scanned?: boolean
   /** The text with what `markdown` leaves out, for whoever looks for personal data only (`Converted.whole`). */

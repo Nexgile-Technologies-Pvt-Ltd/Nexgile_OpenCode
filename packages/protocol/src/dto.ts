@@ -733,6 +733,11 @@ export interface SendMessageOptions {
    */
   hidden?: boolean
   /**
+   * With `hidden`: the turn shows the one that the agent's program began by itself, such as when a command in the background ended
+   * (server-core `own-turns.ts`). The message reaches the model only where the program began none.
+   */
+  goesOnWithOwnTurn?: boolean
+  /**
    * Who the message is from when it is not the person (stored as `Message.sender`): it still
    * drives a turn and reaches a running one as any text message does, but the chat shows it as a
    * notice. `github`: GitHub's news about a thread's pull request (THR-16). `coordinator`, `thread`

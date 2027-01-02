@@ -24,6 +24,7 @@ import { useShellSearch } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { rightsIn } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { ImportButton } from './ImportButton'
@@ -123,13 +124,15 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   }, [client, onNotAllowed, orgId, project.id, show])
   const latest = useRef(refresh)
   latest.current = refresh
+  // the answer says what the reader may do here
+  const rights = rightsIn(project)
 
   useEffect(() => {
     void latest.current()
     return () => {
       turn.current += 1
     }
-  }, [client, orgId, project.id])
+  }, [client, orgId, project.id, rights])
   usePeriodicRefresh(() => void refresh(), list?.trackers.some(isWorking) ? TRACKERS_WORKING_MS : TRACKERS_REFRESH_MS)
 
   // the button that opened the dialog went with its card: the words about it take the focus

@@ -184,6 +184,10 @@ export default function GitAccountsTab() {
           key={org.id}
           org={org}
           onStart={() => { setReturned({ kind: 'none' }); setUnlinked(null) }}
+          onNotNeeded={() => {
+            setReturned({ kind: 'error', code: 'turned_off', commits: true })
+            refresh()
+          }}
           onUnlinked={() => void load()}
           onStale={refresh}
         />

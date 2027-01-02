@@ -679,6 +679,7 @@ describe('heartbeats', () => {
       repositoriesVersion: r.answer.workspace.repositoriesVersion,
       protectorKeyId: expect.any(String),
       aiSettingsVersion: 0,
+      left: [],
     })
     expect('disabledFeatures' in res.body).toBe(false)
     const [hb] = (await w.t.admin`select * from runner_heartbeats where runner_instance_id = ${r.instanceId}`) as Array<Record<string, any>>
@@ -698,6 +699,46 @@ describe('heartbeats', () => {
     // The protector key id answered is the workspace's current one, and a secret change moves secretsVersion.
     const keyId = res.body.protectorKeyId
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.protectorKeyId).toBe(keyId)
+  })
+
+  test('a runner names for whom it did something, and hears who of them does not work there any more (LST-3)', async () => {
+    const { owner, editor } = ctx.members.A
+    const r = await running()
+    const access = `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${editor.userId}`
+    const other = ctx.members.B.owner.userId
+    /** Who of these left, as the next heartbeat says it, and the answer right before a merge. */
+    const left = async (...doneFor: string[]) => {
+      w.clock.now += 61_000
+      const [beat, now] = [await rc('POST', 'heartbeat', r.session, heartbeatBody({ doneFor })), await rc('POST', 'people', r.session, { doneFor })]
+      expect([beat.status, now.status, now.body]).toEqual([200, 200, { left: beat.body.left }])
+      return (beat.body.left as string[]).sort()
+    }
+    const sorted = (...ids: string[]) => ids.sort()
+    // whoever has no place in the workspace, and somebody of another organisation, of whom nothing else is said
+    expect(await left(owner.userId, editor.userId, other)).toEqual(sorted(editor.userId, other))
+    await app.call(owner, 'PUT', access, { role: 'editor' })
+    expect(await left(editor.userId, owner.userId)).toEqual([])
+    await app.call(owner, 'PUT', access, { role: 'viewer' })
+    expect(await left(editor.userId)).toEqual([editor.userId])
+    // a chat that is shared with them to write is work there too, and one to read is not
+    const chat = Bun.randomUUIDv7()
+    await w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+      values (${chat}, ${A()}, ${r.id}, 'chat-1', 'A chat', '{"files":false,"until":null,"steps":[],"shown":[]}'::jsonb, ${owner.userId}, now(), now())`
+    await w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (gen_random_uuid(), ${A()}, ${chat}, ${editor.userId}, 'read', ${owner.userId}, now())`
+    expect(await left(editor.userId)).toEqual([editor.userId])
+    await w.t.admin`update shared_chat_people set can = 'write' where shared_chat_id = ${chat}`
+    expect(await left(editor.userId)).toEqual([])
+    await w.t.admin`delete from shared_chats where id = ${chat}`
+    await app.call(owner, 'PUT', access, { role: 'editor' })
+    expect(await left(editor.userId)).toEqual([])
+    await app.call(owner, 'DELETE', access)
+    expect(await left(editor.userId, editor.userId)).toEqual([editor.userId])
+    // nobody is named to a runner that asks about nobody
+    expect((await rc('GET', 'people', r.session)).body).toEqual({ left: [] })
+    for (const doneFor of [['mia'], Array.from({ length: 101 }, () => crypto.randomUUID()), undefined]) {
+      const res = await rc('POST', 'people', r.session, { doneFor })
+      expect([res.status, res.body.error?.code]).toEqual([400, 'validation_failed'])
+    }
   })
 
   test('Docker (MCH-5): with the switch on, the register answer and every heartbeat say what the organisation set, and nothing without it', async () => {
@@ -890,11 +931,20 @@ describe('heartbeats', () => {
     expect('disabledFeatures' in (await rc('POST', 'heartbeat', a.session, heartbeatBody())).body).toBe(false)
   })
 
-  test('a heartbeat that is not a RunnerHeartbeat is 400 validation_failed, including extra workspace or organisation fields', async () => {
+  test('a heartbeat with more in it than this release knows is taken, and another workspace or organisation that it names is not read', async () => {
+    const [r, other] = [await running(), await running()]
+    const res = await rc('POST', 'heartbeat', r.session, { ...heartbeatBody({ state: 'busy', busy: true }), workspaceId: other.id, runnerInstanceId: other.instanceId, orgId: B(), ofALaterRelease: [1] })
+    expect(res.status).toBe(200)
+    const kept = async (instance: string) => [...(await w.t.admin`select workspace_id, org_id from runner_heartbeats where runner_instance_id = ${instance}`)]
+    expect(await kept(r.instanceId)).toEqual([{ workspace_id: r.id, org_id: A() }])
+    expect(await kept(other.instanceId)).toEqual([])
+  })
+
+  test('a heartbeat that is not a RunnerHeartbeat is 400 validation_failed', async () => {
     const r = await running()
     for (const body of [
-      { ...heartbeatBody(), workspaceId: crypto.randomUUID() },
-      { ...heartbeatBody(), orgId: B() },
+      { ...heartbeatBody(), busy: 'yes' },
+      { ...heartbeatBody(), version: 'x'.repeat(65) },
       { ...heartbeatBody(), activeClients: -1 },
       { ...heartbeatBody(), busyReasons: Array.from({ length: 21 }, () => 'x') },
       { ...heartbeatBody(), state: 'sleeping' },
@@ -937,6 +987,7 @@ describe('limits and listeners', () => {
       'runner.heartbeat': { key: 'runner', limit: 6, windowSeconds: 60 },
       'runner.gitCredentials': { key: 'runner', limit: 60, windowSeconds: 3600 },
       'runner.people': { key: 'runner', limit: 120, windowSeconds: 60 },
+      'runner.peopleOf': { key: 'runner', limit: 120, windowSeconds: 60 },
       'runner.protectorKey': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.secrets': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.events': { key: 'runner', limit: 120, windowSeconds: 60 },

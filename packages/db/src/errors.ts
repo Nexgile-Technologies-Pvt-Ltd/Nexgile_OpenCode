@@ -120,6 +120,16 @@ export function sqlState(err: unknown): string | undefined {
   return (state === '08P01' && POOLER_WORDS.find(([words]) => words.test(String(e.message)))?.[1]) || state
 }
 
+/** A name as PostgreSQL's words have it, in the quotation marks of the server's language. */
+const QUOTED = /["«»„“”「][\s]*[^\s"«»„“”「」]+[\s]*["«»“”」]/g
+
+/**
+ * True when a change names a row that is not there: somebody deleted it between the look at it and this statement. PostgreSQL has the same code for the other side,
+ * a row that cannot go because others still name it, and tells them apart only in words, which are in the language of the server: there the table and the
+ * constraint are named, here the table of the others as well.
+ */
+export const isRowGone = (err: unknown): boolean => sqlState(err) === '23503' && String((err as { message?: unknown }).message).match(QUOTED)?.length === 2
+
 /**
  * True when not the disk of the server is full but its shared memory (`/dev/shm`), for which PostgreSQL has the same code. A container of Docker
  * has 64 MB there, and the helpers of one large question can need more. The name of the piece of memory is the same in every language.

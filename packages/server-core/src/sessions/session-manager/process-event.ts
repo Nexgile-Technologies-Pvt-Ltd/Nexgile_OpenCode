@@ -26,6 +26,7 @@ import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
 import { onlyGivenEvent } from './data-words'
 import { stepEnded } from './moves'
+import { forgetWhatWasTold } from './standing-context'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
 import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
@@ -36,6 +37,7 @@ import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
 import { savePiTurnAnchor, isClaudeMessageUuid, saveClaudeTurnAnchor } from './turn-anchors'
 import { resolveToolDisplayMeta } from './tool-display-meta'
 import type { ManagedSession } from './managed-session'
+import { goOnWithOwnTurn } from './own-turns'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
@@ -550,10 +552,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           statusType: 'compaction_complete',
         }
         managed.messages.push(compactionMessage)
-        // The compaction may have dropped what the agent was told of the specs (CWK-1): the next turn says it again
-        managed.specsNote = undefined
-        // … and the first page of the wiki (WIS-3)
-        managed.isWikiTold = undefined
+        // The compaction may have dropped what the agent was told once: the next turn says it again
+        forgetWhatWasTold(managed)
 
         if (isManualCompactionComplete) {
           if (managed.pendingPlanExecution) managed.pendingPlanExecution.awaitingCompaction = false
@@ -906,6 +906,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         // presented result) renders as a normal assistant turn.
         // It rides in as a user message, so say plainly that nobody typed it: agents took
         // these for the user speaking, mid-task (found 2026-10-11).
+        // The Claude program answers its own notice by itself: that answer is shown, and nothing asked once more
+        if (managed.agent?.setOwnTurnSink) {
+          goOnWithOwnTurn.call(this, managed, nudge)
+          break
+        }
         const framed = labelSystemNotice(nudge)
         void this.sendMessage(sessionId, framed, [], [], { hidden: true }).catch((err) => {
           sessionLog.error(`[bg-lifecycle] failed to surface completed task ${event.taskId}:`, err)

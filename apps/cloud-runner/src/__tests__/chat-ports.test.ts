@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createPortRouter, listPorts } from '@nexgile/server-core/dev-servers/port-router'
 import { detectSandboxBackend, normalizeSandboxSettings, SessionSandbox, type SessionSandboxOptions } from '@nexgile/shared/sandbox'
@@ -23,8 +24,8 @@ const before = process.env[CHATS_PORTS_ENV]
 const ends: Array<() => void | Promise<void>> = []
 
 beforeAll(() => {
-  // Not under /tmp: a sandbox has a folder of its own in its place
-  root = mkdtempSync('/var/tmp/nx-chat-ports-')
+  // Not under /tmp: a sandbox has a folder of its own in its place. Elsewhere than on Linux nothing below runs
+  root = mkdtempSync(isLinux ? '/var/tmp/nx-chat-ports-' : join(tmpdir(), 'nx-chat-ports-'))
 })
 beforeEach(() => {
   folder = join(root, 'chats')

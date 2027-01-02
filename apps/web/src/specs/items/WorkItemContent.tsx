@@ -23,6 +23,7 @@ import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'luci
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useWhoCan } from '../components/only-read'
 import { unlessGone } from '../specs-errors'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -128,6 +129,7 @@ export function withRow(item: WorkItemDetail, row: WorkItemListItem | null | und
 /** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
 export function WorkItemContent({ org, project, itemKey, client, lookups, memory, first = null, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const copyLink = useCopyLinkEntry()
   const { session } = useSession()
   const [state, setState] = useState<ItemState>(first ? { status: 'ready', item: first, error: null } : { status: 'loading', item: null, error: null })
@@ -570,7 +572,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       entries: [
         buttonState?.kind === 'view' && { id: 'view-run', label: t('specs.cloudRun.button.view'), icon: Cloud, data: { 'data-run-in-cloud': 'view' }, onSelect: viewRun },
         mayRun && buttonState.quiet && { id: 'run-again', label: t('specs.cloudRun.button.again'), icon: Cloud, data: { 'data-run-in-cloud': 'again' }, onSelect: startRun },
-        buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: t(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
+        buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: who(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
         agentChatOn && { id: 'chat', label: t('specs.workItems.page.startAgentChat'), icon: Bot, data: { 'data-item-start-chat': '' }, onSelect: (from) => startAgentChat({ from }) },
         !project.guest && { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
         copyLink(workItemPath(org.slug, project.key, item.key)),

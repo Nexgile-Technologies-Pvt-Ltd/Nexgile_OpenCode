@@ -12,6 +12,7 @@ import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useUnsentText } from '../../studio/unsent'
 import { ChangedWords, wordings } from '../components/ChangedWords'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PieceButton, usePiecePresses, type PieceAction } from '../components/piece-actions'
 import { SheetLink } from '../components/SideSheet'
@@ -82,6 +83,7 @@ export interface ActsProps {
 /** The buttons of a proposal that waits, or what became of it. After a press the focus is on what became of it. */
 export function ProposalActs({ proposal: p, canDecide, at, now, proposals, withTry = true }: ActsProps) {
   const { t, locale } = useSay()
+  const who = useWhoCan()
   const id = useId()
   const presses = usePiecePresses()
   const [isRejecting, setIsRejecting] = useState(false)
@@ -105,7 +107,7 @@ export function ProposalActs({ proposal: p, canDecide, at, now, proposals, withT
   const title = titleOf(p, t)
   const when = (iso: string | null) => (iso ? (relativeTime(iso, now, locale) ?? formatDate(iso, { locale })) : '')
   const act = (label: string, onPress: () => unknown): PieceAction => ({ label, says: t('specs.automations.learned.says', { action: label, title }), onPress })
-  const hinder = p.state === 'waits' ? hinderWords(p, t) : null
+  const hinder = p.state === 'waits' ? hinderWords(p, who) : null
   const link = subjectLink(p, at)
   const helped = p.state === 'accepted' ? helpedWords(p.helped, locale, t) : null
   const isTried = withTry && canTry(p, canDecide)

@@ -11,6 +11,20 @@ const COUNTS = {
   least: z.string(),
   /** So many sentences say that something was done, or that somebody will do it, and so many of these are true. Null: nobody could look. Left out: nobody had to. */
   deeds: z.object({ said: z.int(), held: z.int() }).nullable().optional(),
+  /** So many things were asked for, and so many of them the answer deals with. Null: nobody could look. Left out: nobody had to. */
+  asks: z.object({ asked: z.int(), answered: z.int() }).nullable().optional(),
+}
+const Asked = {
+  /** What is asked, in the words of a model. */
+  says: z.string(),
+  /**
+   * - `answered`: the answer gives it, or says that it is not possible
+   * - `put_off`: the answer says that somebody comes back to it
+   * - `left_out`: the answer says nothing about it
+   */
+  is: z.enum(['answered', 'put_off', 'left_out']),
+  /** The sentences of the answer that deal with it, by their places in `sentences`, from 0 on. */
+  by: z.array(z.int()),
 }
 /** Of a text of the answer. */
 const Sentence = z.object({
@@ -80,6 +94,8 @@ export const HeldPart = z.object({
   became: z.enum(['enough', 'said', 'let_go', 'taken_out']),
   without: Without,
   sentences: z.array(Sentence),
+  /** What was asked for. `quote`: the sentence in which it is asked. Left out: nobody has looked at that. */
+  asked: z.array(z.object({ quote: z.string(), ...Asked })).optional(),
   /** `quote`: only what the person has said themselves. All other passages stand in their sources. */
   passages: z.array(z.object({ ...PASSAGE, quote: z.string().nullable() })),
   sources: z.array(HeldSource),
@@ -96,6 +112,8 @@ export const Checked = z.object({
   /** The texts of the answer, with the places of the sentences in them. */
   texts: z.array(z.object({ field: z.string(), text: z.string() })),
   sentences: z.array(Sentence),
+  /** What was asked for. `quote`: the sentence in which it is asked. Null, as for a passage: somebody else has said it in their conversation. Left out: nobody has looked at that. */
+  asked: z.array(z.object({ quote: z.string().nullable(), ...Asked })).optional(),
   /** `quote`: null for the words that somebody else has said in their conversation. */
   passages: z.array(z.object({ ...PASSAGE, quote: z.string().nullable() })),
   sources: z.array(HeldSource),

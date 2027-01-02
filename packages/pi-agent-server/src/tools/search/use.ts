@@ -2,6 +2,8 @@
  * What a search of the web at a model's provider used. It is a request of its own beside the turn (CTL-1): no turn's usage holds it, and the provider charges
  * for its tokens and for each search.
  */
+import { costOfCall, type ListCost } from '../../../../shared/src/config/list-prices.ts';
+
 export interface SearchUse {
   /** As the provider calls it. */
   model: string;
@@ -53,9 +55,7 @@ export function googleUse(answer: unknown, model: string): SearchUse | null {
 }
 
 /** What it cost, in dollars, with the list's prices for a million tokens; without one only the searches are known. */
-export function searchCostUsd(use: SearchUse, prices: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined): number {
+export function searchCostUsd(use: SearchUse, prices: ListCost | undefined): number {
   if (use.costUsd !== undefined) return use.costUsd;
-  const { tokens } = use;
-  const ofTokens = prices ? (tokens.input * prices.input + tokens.output * prices.output + tokens.cacheRead * prices.cacheRead + tokens.cacheWrite * prices.cacheWrite) / 1_000_000 : 0;
-  return ofTokens + use.searchUsd;
+  return (prices ? costOfCall(prices, use.tokens) : 0) + use.searchUsd;
 }

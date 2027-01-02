@@ -7,6 +7,7 @@ With `sources` the Runtime holds every sentence of an answer against what the ag
 - [Switch it on](#switch-it-on)
 - [For all agents](#for-all-agents)
 - [What was done](#what-was-done)
+- [What was asked](#what-was-asked)
 - [What is a source, and what is a sentence](#what-is-a-source-and-what-is-a-sentence)
 - [How a sentence is held against the sources](#how-a-sentence-is-held-against-the-sources)
 - [When too few have a source](#when-too-few-have-a-source)
@@ -165,6 +166,82 @@ Looked at are the fields of the input in which words can stand: no choice, no da
 - **What a workflow does that has started this one.** An inner workflow does not know the steps behind it. Hold the answer in the outer one.
 - **Work that a system does by itself.** When a booking also sends a mail, its answer should say so: `mail: sent to the customer`. Or write it into the title or the description of the action.
 
+## What was asked
+
+"Where is my parcel? And please send the invoice to my new address." The agent answers: "Your parcel comes on Friday." Every word of it is true. The invoice still goes to the old address, and the customer finds out a month later.
+
+With `every_question` the Runtime looks for each question and each wish in what somebody has written, and holds the answer against them:
+
+```yaml
+# agents/writer.yaml
+sources:
+  every_sentence: false   # only what was asked. With true the sentences are looked at too
+  every_question: true
+  below: try_again        # or person, or say_so
+```
+
+It works beside `every_sentence` and `what_was_done`, and without them. A step can say it for its own answer. In Studio it is the switch **Everything that was asked has to be in the answer**, below the two others, at the agent and at the step. Studio's assistant writes it for an agent that answers letters, mails or messages. In the kits:
+
+```ts
+agent('writer', { …, sources: { everySentence: false, everyQuestion: true, below: 'try_again' } })
+```
+
+```python
+agent("writer", …, sources=every_question(below="try_again"))
+```
+
+**For all agents** of an area or of the whole organization it is a rule of its own, `content.everyQuestion`, beside the two others:
+
+```yaml
+areas:
+  customer-service:
+    features: [answer_sources]
+    content:
+      everyQuestion: { below: person }   # everyQuestion: {} is the same
+```
+
+In Studio it is the card **What was asked** on the page with the [content rules](content-rules.md). A Runtime from before this rule leaves it out.
+
+### What counts as answered
+
+A model reads what was written and the answer, and nothing else. It names each thing that is asked, and the sentences of the answer that deal with it. A program takes the words of the question from the letter itself, and does not believe a yes that names no sentence.
+
+| In the answer | It counts as |
+| --- | --- |
+| what was asked, or that it was done or will be done | answered |
+| that it is not possible, not allowed or not known, or a question that the agent needs to do it | answered |
+| that somebody comes back to it, or that it was passed on | answered, and people see "Somebody comes back to it" |
+| nothing about it, or only "We take care of everything" and "Write to us when you have more questions" | missing |
+
+So nobody has to say yes to everything: an open no is an answer. With `what_was_done` beside it, "A colleague calls you about the invoice" also has to be true.
+
+**What was written** is in a conversation every message since the last answer, with their files. "Yes, please" is a wish too, because the model reads what the agent has offered before. In a workflow it is every text of the input of the step with more than one word, and the text of its files.
+
+**What is no question:** thanks, a greeting, what somebody tells, "How can that be?", "Please answer soon", and the old mail that hangs below a new one. When the answer is not for whoever asked, such as a note for a colleague, a summary or a choice, nothing is missing in it.
+
+### What follows when something is missing
+
+`below` says it. One missing thing is enough, and `least` counts nothing:
+
+- **`try_again`**: the agent hears what is missing, can read or do what it needs for it, and answers once more. When something is missing in the second answer too, a person decides.
+- **`person`**: whoever is asked sees what was asked, where it stands in the letter, and which of it is in the answer. They let the answer go, stop it, or choose "The agent writes it again, with what is missing". Then the agent writes once more, and the new answer is looked at again.
+- **`say_so`**: the answer goes on, and below it stands "This answer says nothing about:" with the list. In Teams, Slack and Telegram, in a downloaded conversation and for [programs that ask an agent](asked-by-others.md) it is there in words.
+
+In a conversation the list shows whoever asked their own words. Somebody else who decides about the answer reads only in short what is asked, as they do with the rest of the conversation.
+
+**Answers that went on all the same** are found on the page Runs: **+ Filter**, what a run has, "Answers that leave out something that was asked". Programs ask for the same with `GET /runs?has=answers_incomplete`.
+
+**In the text of an action** it is the same as with [what was done](#in-the-text-of-an-action): a mail to whoever asked is held against what they asked before it goes out. The first time nothing is sent, and the agent hears what is missing. In the record the action is refused with `not_complete`. A mail to somebody else, or a booking with a short reason, leaves nothing out.
+
+When the model does not answer, nobody knows whether something is missing, and what `below` says follows.
+
+**What it does not find:**
+
+- **Whether the answer is right.** "Your parcel comes on Friday" answers where the parcel is, also when it is lost. For that there are `every_sentence` and `what_was_done`.
+- **What was asked before the last answer.** What one answer has left out, and was let go, is not looked for in the next one. Whoever still wants it asks again.
+- **More than 40,000 characters** of what was written, and more than 50 things in one letter. Of several texts the longest ones are read first.
+- **Every question.** A model finds them, and a model can err. Nobody has measured yet how often: try it with letters of your own, and begin with `person`.
+
 ## What is a source, and what is a sentence
 
 **A source is everything that the agent had before it when it wrote the answer**, and nothing else:
@@ -215,7 +292,7 @@ An answer that a person has stopped, or that nobody has let go in time, ends the
 - **Whoever is asked** sees every sentence with its sources: the passage itself, from which document and page it is, and what the sources say instead where they say something else.
 - **An approval** shows the same for the answers that the action takes, so that whoever approves a letter sees what holds it.
 - **In a conversation** each sentence has the signs of its sources, and a sentence without one is marked. A sign opens the document at that passage, when the person may read it there. In Teams, Slack and Telegram, in a downloaded conversation and for [programs that ask an agent](asked-by-others.md) it is said in words: "(no source says this)".
-- **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, how many say that something was done and how many of these are true, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
+- **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, how many say that something was done and how many of these are true, how many things were asked and how many of them are in the answer, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
 
 What was read with a person's own access is shown to nobody else, here as everywhere. [Hidden names](personal-data.md) stay hidden: the model that compares gets the same signs as the agent, and only whoever decides reads the names.
 
@@ -234,7 +311,7 @@ The card **Does every sentence have a source?** then shows the text with the sou
 - **A connected Runtime compares the rest.** Choose a project and press **Ask it**: the area for tests asks its model for the role `judge`, or `main` when it has none, after [its own content checks](connect-studio.md#a-text-that-somebody-tries). It needs the part `answer_sources`. A Runtime from before this part leaves the sentences out, and the page says so.
 - **At most 200,000 characters** of what was read, and 1,000 sentences with a mark of their own. Nobody keeps anything of it.
 
-**With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources or with what was done, and what became of the answer. In a chat under **Try it** they stand below each answer.
+**With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources or with what was done, which of the things that were asked are in it, and what became of the answer. In a chat under **Try it** they stand below each answer.
 
 **With many cases:** [as a judge](#as-a-judge).
 
@@ -257,11 +334,11 @@ It needs no switch, and it asks the model for the role `judge`. An answer counts
 ## What it does not find
 
 - **A source that is wrong.** The check says whether a source says it, and not whether it is true. For a decision, let people [approve the documents](knowledge.md).
-- **What is left out.** An answer that says too little can have a source for every sentence. A [judge](judges.md) can look for that.
-- **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source.
+- **What is left out.** An answer that says too little can have a source for every sentence. [`every_question`](#what-was-asked) looks for what somebody has asked. For anything else, such as a warning that belongs into each letter, take a [judge](judges.md).
+- **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source. A sum that stands there with its numbers is [worked out again](unfinished-letters.md#what-does-not-add-up), and the agent hears when it is wrong.
 - **Words of an earlier agent.** What one step has written is the input of the next one, and so a source for it. Switch `sources` on in the step that writes first.
 - **Files.** The text in a file that an agent fills in with `write_files` is not looked at.
-- **What an agent writes into an action.** The words that an agent gives a tool, such as the text of a mail, are no answer. Let the agent answer with the text and a step of the workflow send it: then it is held before it goes.
+- **The sources of what an agent writes into an action.** The text of a mail that an agent sends with a tool is held against [what was done](#in-the-text-of-an-action) and [what was asked](#what-was-asked), and not against what the agent has read. Let the agent answer with the text and a step of the workflow send it: then every sentence of it is held before it goes.
 - **Every wrong sentence.** A program finds each number that no source says. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
 
 ## How well it finds them
@@ -290,5 +367,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sentences/
 ```
 
 `what_was_done` asks one short question of its own: the answer and the list, without what was read. A second one follows only for the sentences that nothing in the list carries.
+
+`every_question` asks one question too, at the same time: what was written and the answer, without what was read. So nobody waits longer for it. An agent that answers once more costs a second answer and a second look.
 
 It is in the budget of the agent, in its limits, in [the costs](usage.md) and in the record, like each call of a model. The calls do not count for `max_model_calls`, so an agent cannot run out of them because its sentences are checked.

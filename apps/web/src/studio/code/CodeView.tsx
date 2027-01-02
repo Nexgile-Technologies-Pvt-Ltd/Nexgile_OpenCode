@@ -364,7 +364,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
                 </div>
               )}
           <section aria-labelledby={`${id}-file`} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
-            <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-3 py-1.5 sm:px-4">
+            <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-background px-3 py-1.5 sm:px-4">
               <h2 id={`${id}-file`} tabIndex={-1} dir="ltr" className="min-w-0 flex-1 basis-48 font-mono text-label-sm font-medium outline-none wrap-anywhere">{path}</h2>
               {mark && <span className="text-label-sm text-secondary" data-file-mark={mark}>{t(`studio.code.mark.${mark}`)}</span>}
               {mark && mark !== 'new' && mayEdit && <button ref={backButton} type="button" onClick={takeBack} aria-describedby={mark === 'deleted' ? `${id}-deleted` : undefined} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}

@@ -156,12 +156,18 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** A match finds the partner of each row, so nothing else says it. */
 const BESIDE_NO_MATCH: readonly string[] = [...KEY_RULE_FIELDS, 'join', 'by_field', 'moved_to', 'first_by']
 
+/** What an amount says of itself, and the rate of a currency never does. */
+const COUNTED: readonly string[] = ['currency', 'currency_field', 'tax', 'unit', 'unit_field']
+
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
     const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
     if (value.format !== 'date') ofOthers.push('written')
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', 'kept_in', 'unit', 'unit_field', ...ofOthers]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', 'kept_in', 'rate', 'unit', 'unit_field', ...ofOthers]
+    // what a currency is worth is no amount and is counted in nothing
+    if (has(value, 'rate')) return [...COUNTED.filter((name) => !has(value, name)), ...ofOthers]
+    if (COUNTED.some((name) => has(value, name))) ofOthers.push('rate')
     // an amount of money is counted in its currency, and everything else in its unit
     const [one, other] = [['currency', 'currency_field'], ['unit', 'unit_field']].map((names) => names.filter((name) => has(value, name)))
     if (one!.length > 0) return [...['currency', 'currency_field'].filter((name) => !one!.includes(name)), 'unit', 'unit_field', ...ofOthers]
@@ -198,6 +204,11 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(has(value, 'half_after_days') ? ['counts'] : has(value, 'counts') ? ['half_after_days', 'never_below'] : ['never_below']),
       ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
     ]
+  }
+  // rows lie in each other where each of them leads to one other row of its own object, and always does
+  if (part === 'links' && path.length === 0) {
+    const [from, to] = [value.from, value.to].map((side) => (isFields(side) ? side.object : undefined))
+    return has(value, 'inside') ? ['when'] : from !== undefined && from === to && value.many === 'from' && !has(value, 'when') ? [] : ['inside']
   }
   // a side of a link and a number name an object or a thing
   if ((part === 'links' && path.length === 1 && (path[0] === 'from' || path[0] === 'to')) || (part === 'numbers' && path.length === 0)) return has(value, 'thing') ? ['object'] : has(value, 'object') ? ['thing'] : []

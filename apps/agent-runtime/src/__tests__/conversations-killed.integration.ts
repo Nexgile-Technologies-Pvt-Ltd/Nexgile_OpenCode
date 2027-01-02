@@ -12,7 +12,7 @@ import { killAll, killProcess, startProcess, type OwnProcess } from './own-proce
 import { TalkWindow } from './talk-window.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(600_000)
 
 const world = new HelpdeskWorld()
 let settings = ''

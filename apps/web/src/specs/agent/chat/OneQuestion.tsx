@@ -170,7 +170,7 @@ export function OneQuestion(props: OneQuestionProps) {
               {t('specs.agent.chat.course.decide')}
             </SecondaryButton>
           )}
-          <span className="ms-auto flex flex-wrap items-center gap-x-3">
+          <span className="ms-auto flex flex-wrap items-center gap-x-3 gap-y-2">
             {at > 0 && (
               <button type="button" className={QUIET} disabled={busy} onClick={() => show({ ...draft, at: at - 1 })} data-course-back="">
                 {t('specs.agent.chat.course.back')}

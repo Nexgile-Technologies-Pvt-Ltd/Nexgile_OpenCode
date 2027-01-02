@@ -479,6 +479,8 @@ export const RequirementSourceTwoWays = z.strictObject({
     values: z.tuple([TwoWaysText, TwoWaysText]),
     /** Which of `values` is meant, as a person said. */
     meant: TwoWaysText.optional(),
+    /** The other value of the same file that they said it of: one letter writes its days in one way, and its amounts. Absent when they said it of this one. */
+    like: TwoWaysText.optional(),
   })).min(1).max(L.twoWays),
   /** Who said it last. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),

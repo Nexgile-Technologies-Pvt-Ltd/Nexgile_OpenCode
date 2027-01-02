@@ -1067,6 +1067,11 @@ export interface AgentEventUsage {
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /**
+   * The part of `billedTokens` whose requests sent more than `inputTokensAbove`: some providers ask other prices for the
+   * whole of such a request, and a contract's prices follow them.
+   */
+  billedLong?: Array<{ inputTokensAbove: number; input: number; output: number; cacheRead: number; cacheWrite: number }>;
+  /**
    * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
    * turn. The next totals correct it.
    */
@@ -1094,8 +1099,9 @@ export type AgentEvent =
    * `hookLevel`: a message from hooks.json hooks (a broken hook's warning, a hook's refusal of
    * the message or of a condense): shown at that level and saved with the chat (hooks findings 13, 15).
    * `compactSummary`: on a "Compacted" line, the summary the condense produced (PostCompact hooks read it).
+   * `isSaidAgain`: what the agent is told only once stands behind that summary already (`contextAfterSummary`).
    */
-  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; goal?: 'info' | 'success' | 'warning'; hookLevel?: 'info' | 'warning'; compactSummary?: string }
+  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; isSaidAgain?: boolean; goal?: 'info' | 'success' | 'warning'; hookLevel?: 'info' | 'warning'; compactSummary?: string }
   | { type: 'text_delta'; text: string; turnId?: string; parentToolUseId?: string }
   | { type: 'text_complete'; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; sdkMessageId?: string }
   | { type: 'pi_turn_anchor'; sdkMessageId: string; sdkTurnAnchor: string }

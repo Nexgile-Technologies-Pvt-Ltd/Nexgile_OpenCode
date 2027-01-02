@@ -15,7 +15,7 @@ import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listDangerReports, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listPromisesDue, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -75,8 +75,12 @@ export const FOUND_WITHIN_MS = 36 * 60 * MINUTE
 export const TOLD_AT_HOUR = 8
 /** After quiet days, or when the Runtime was off, one message says what was found in up to so many days. */
 const MOST_DAYS_TOLD = 7
+/** More letters than this at one time are one alert anyway. */
+const MOST_DANGERS = 50
 /** That message names so many of them, and counts the others. */
 const MOST_NAMED = 5
+/** So long a promise whose day is over is told again. After that it stands on its page alone. */
+const PROMISES_LATE_DAYS = 14
 
 const nothing: Causes = { there: [], unknown: [] }
 const known = (there: Cause[]): Causes => ({ there, unknown: [] })
@@ -194,6 +198,24 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       return known((await listEndingThings(tx, new Date(now.getTime() + when.days * DAY))).flatMap(({ code, about, until }) => (
         // of what has a day that somebody wrote down people hear 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
         code !== RENEW_TROUBLE && about.days === undefined && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
+    case 'request_due': {
+      // the month runs from the day on which it came, so what nobody has looked at yet is told at once, whatever `days` says
+      const { open, oldest, oldestOn, since } = await countOpenAsks(tx)
+      const until = dayAfter(dayOf(now, timeZone), when.days)
+      return known([
+        ...(open === 0 ? [] : [{ about: { what: 'may_have_come' }, found: { asks: open, came: oldestOn ?? dayOf(oldest!, timeZone) }, since }]),
+        ...(await listRequestsDue(tx, until)).map(({ number, what, dueOn }): Cause => ({ about: { what: 'noted', request: String(number) }, found: { asked: what, due: dueOn }, since: null })),
+      ])
+    }
+    case 'promise_due': {
+      const today = dayOf(now, timeZone)
+      const days = await listPromisesDue(tx, { from: dayAfter(today, -PROMISES_LATE_DAYS), until: dayAfter(today, when.days), today })
+      // all of one day in one message: whoever gets it opens the page, and there is each of them
+      return known(days.map(({ dueOn, fromThem, count }): Cause => ({ about: { due: dueOn, ...(fromThem && { of: 'them' }) }, found: { promises: count }, since: null })))
+    }
+    case 'danger_reported':
+      // each letter by itself, and never a word of it
+      return known((await listDangerReports(tx, { state: 'open', limit: MOST_DANGERS })).map(({ id, kinds, cameAt, foundAt }) => ({ about: { report: id }, found: { says: kinds[0]!, came: dayOf(cameAt, timeZone) }, since: foundAt })))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])

@@ -10,6 +10,7 @@ import { HowLarge } from '../area-files/pages/HowLarge.tsx'
 import { HowLong } from '../area-files/pages/HowLong.tsx'
 import { KindsAndSizes } from '../area-files/pages/KindsAndSizes.tsx'
 import { LinkPlaces } from '../area-files/pages/LinkPlaces.tsx'
+import { Passwords } from '../area-files/pages/Passwords.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
 import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
@@ -39,6 +40,7 @@ export function Files({ area, me }: ConsolePageProps) {
       <NoSettingsHere area={area} />
       <HowLarge area={area} me={me} known={space} refresh={refresh} />
       <LinkPlaces area={area} me={me} known={space} refresh={refresh} />
+      <Passwords area={area} me={me} known={space} refresh={refresh} />
       <HowLong area={area} me={me} known={space} refresh={refresh} />
       <KindsAndSizes known={space} />
     </div>

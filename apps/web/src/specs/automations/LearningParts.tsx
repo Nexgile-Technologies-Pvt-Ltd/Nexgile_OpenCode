@@ -148,8 +148,8 @@ function ReadRow({ read, orgSlug, projectKey, now }: { read: LearningRead; orgSl
       )}
       {chats > 0 && (
         <details data-automation-read-chats={chats}>
-          <summary className="w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.automations.reads.chats', { count: chats })}</summary>
-          <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">
+          <summary className="min-h-6 w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.automations.reads.chats', { count: chats })}</summary>
+          <ul className="mt-1.5 flex list-disc flex-col gap-1.5 pl-5">
             {read.chats.map((c) => (
               <li key={c.shareId} className="min-w-0">
                 <ShellLink href={sharedChatPath(orgSlug, projectKey, c.itemKey, c.shareId)} className={SPECS_LINK_WRAP} data-automation-read-chat={c.shareId}>

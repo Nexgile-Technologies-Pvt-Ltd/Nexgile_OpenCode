@@ -4,8 +4,10 @@
  * them in PLT-15's shapes before PLT-15's routes exist; PLT-15 serves them from these schemas, and RUN-01's
  * fake platform (`apps/cloud-runner/src/__tests__/helpers/fake-platform.ts`) answers with them.
  *
- * Request bodies are strict (a runner never sends a field the platform does not know). Answers accept
- * extra fields, so the platform can add one without breaking runners already running.
+ * Request bodies are strict (a runner never sends a field the platform does not know), except the heartbeat:
+ * during a deploy, and after one is taken back, a runner speaks with a platform that is older than itself, and one
+ * whose heartbeats are refused counts as lost. Answers accept extra fields, so the platform can add one without
+ * breaking runners already running.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -171,8 +173,11 @@ export const WorkspaceSecretsResponse = z.object({
 })
 export type WorkspaceSecretsResponse = z.infer<typeof WorkspaceSecretsResponse>
 
-/** What a runner reports every `heartbeatSeconds` (PLT-15 step 2; RUN-08 fills the busy and idle fields). */
-export const RunnerHeartbeat = z.strictObject({
+/** People for whom something is done in a workspace, and how many of them a runner asks about. */
+export const RUNNER_DONE_FOR_MAX = 100
+export const RunnerDoneFor = z.array(z.uuid()).max(RUNNER_DONE_FOR_MAX)
+/** What a runner reports every `heartbeatSeconds` (PLT-15 step 2; RUN-08 fills the busy and idle fields). What this release does not know of it is left out. */
+export const RunnerHeartbeat = z.object({
   state: z.enum(['ready', 'busy', 'draining', 'stopping']),
   busy: z.boolean(),
   busyReasons: z.array(z.string().max(40)).max(20),
@@ -182,12 +187,14 @@ export const RunnerHeartbeat = z.strictObject({
   lastActivityAt: iso.nullable(),
   uptimeSeconds: z.number().int().min(0),
   nextWakeAt: iso.nullable(),
-  watchedPullRequests: z.array(z.strictObject({ repo: z.string().max(200), number: z.number().int() })).max(500),
-  githubTriggers: z.array(z.strictObject({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
+  watchedPullRequests: z.array(z.object({ repo: z.string().max(200), number: z.number().int() })).max(500),
+  githubTriggers: z.array(z.object({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
   diskFull: z.boolean(),
   /** The key id the runner's credential file is encrypted with (RUN-04); PLT-09 retires a key once no runner reports it. */
   credentialKeyId: z.string().max(64).nullable(),
   version: z.string().max(64),
+  /** Whom something here was done for lately, and the platform is asked who of them left. Only to a platform whose last answer had `left`. */
+  doneFor: RunnerDoneFor.optional(),
 })
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
@@ -228,13 +235,22 @@ export const RunnerHeartbeatResponse = z.object({
    * agent's own workspace, and platforms before them.
    */
   people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
+  /**
+   * Of the people of `doneFor`, those who do not work in the workspace any more, because they left it or the organisation: nothing that needs a right is done for
+   * them (LST-3). It stands here whenever `people` does not, also when it is empty, so that a runner knows that this platform can be asked.
+   */
+  left: RunnerDoneFor.optional(),
   /** LST-6: of `watchedPullRequests`, those to which something happened since the last answer, with the name of the repository in lower case: the runner reads them now. */
   changedPullRequests: z.array(z.object({ repo: z.string().max(200), number: z.number().int() })).max(500).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
-/** `GET /internal/v1/runner/people`: the same list at this moment, which the runner asks for before a merge that an agent does for somebody. */
-export const RunnerPeopleResponse = RunnerHeartbeatResponse.pick({ people: true })
+/**
+ * `GET /internal/v1/runner/people`: the same list at this moment, which the runner asks for before a merge that an agent does for somebody. `POST` names whom it
+ * is done for, and the answer says who of them left.
+ */
+export const RunnerPeopleRequest = z.strictObject({ doneFor: RunnerDoneFor })
+export const RunnerPeopleResponse = RunnerHeartbeatResponse.pick({ people: true, left: true })
 export type RunnerPeopleResponse = z.infer<typeof RunnerPeopleResponse>
 
 /**

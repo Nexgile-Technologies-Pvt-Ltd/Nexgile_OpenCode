@@ -270,15 +270,15 @@ actions:
     answer: { list: mails }
 
   read-mail:
-    version: "3"
+    version: "4"
     part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about:
-      en: "What the sender has written, apart from the old mails below it, and its files unless you say no: at most 20 at once. An encrypted mail gives no text."
-      de: "Was der Absender geschrieben hat, getrennt von alten E-Mails darunter, und, wenn du nichts anderes sagst, die Dateien: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
+      en: "What the sender has written, apart from old mails below it, and its files and pictures unless you say no: at most 20 at once. An encrypted mail gives no text."
+      de: "Was der Absender geschrieben hat, ohne alte E-Mails darunter, und, außer du willst sie nicht, Dateien und Bilder: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
     words:
-      en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
-      de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
+      en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail, screenshot in an email]
+      de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail, Bildschirmfoto in einer E-Mail]
     docs: https://learn.microsoft.com/en-us/graph/api/message-get
     changes: false
     right: *mail_read
@@ -287,8 +287,8 @@ actions:
       type: object
       properties:
         mail: &mail_number { type: string, title: Number of the mail, maxLength: 500 }
-        withFiles: { type: boolean, title: Bring its files too }
-        onlyFiles: { type: array, title: "Only the files with these names", items: { type: string, maxLength: 500 }, maxItems: 20 }
+        withFiles: { type: boolean, title: Bring its files and pictures too }
+        onlyFiles: { type: array, title: "Only the files and pictures with these names", items: { type: string, maxLength: 500 }, maxItems: 20 }
         mailbox: *mailbox
       required: [mail]
     output:
@@ -297,7 +297,7 @@ actions:
         <<: *mail_fields
         sender: &mail_sender { type: string, enum: [proven, not_proven, failed], title: "Whether it comes from this address. proven: the domain stands behind it. not_proven: anybody can have written it. failed: somebody else has", nullable: true }
         answersTo: &answers_to { type: array, title: "Other addresses to which an answer is wanted. Empty: the one in from", items: { type: string } }
-        text: &mail_said { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers" }
+        text: &mail_said { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers. [image: name] is a picture that stands there" }
         older: &mails_before
           type: array
           title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
@@ -305,7 +305,7 @@ actions:
         passesOn: &mail_passes_on { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
         files:
           type: array
-          title: Files
+          title: Files at it
           items:
             type: object
             properties:
@@ -315,8 +315,12 @@ actions:
               isLink: { type: boolean, title: Only a link to a file that lies elsewhere }
               file: { type: string, format: file, title: The file }
             required: [name]
-      required: [mail, conversation, from, subject, at, text, older, passesOn, files]
-    code: read-mail-in-parts
+        pictures:
+          type: array
+          title: "Pictures in its text, which says [image: name] where one stands. One that stands only in an older mail is named here and does not come with this one, unless you name it"
+          items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The picture } }, required: [name] }
+      required: [mail, conversation, from, subject, at, text, older, passesOn, files, pictures]
+    code: read-mail-and-pictures
 
   read-conversation:
     version: "3"
@@ -429,7 +433,7 @@ actions:
     version: "2"
     part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
-    about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
+    about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
     words:
       en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
       de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -438,6 +442,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    asks_first: &strangers [{ because: strangers, when: { see_each_other: [to, cc] } }]
     right: &mail_send [Mail.ReadWrite, Mail.Send]
     right_with: &mail_send_shared { mailbox: [Mail.ReadWrite.Shared, Mail.Send.Shared] }
     input:
@@ -461,8 +466,8 @@ actions:
     part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about:
-      en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
-      de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Die alte E-Mail steht nicht darunter. Sag, an wen, damit es jeder vorher sieht."
+      en: "It goes out at once, in the same conversation with the same subject, without the old mail below it. Everybody reads the addresses in to and cc, and nobody those in bcc."
+      de: "Sie geht sofort hinaus, in derselben Konversation mit demselben Betreff, ohne die alte E-Mail darunter. Jeder liest die Adressen in to und cc, und niemand die in bcc."
     words:
       en: [reply to an email, respond to a mail, write back, reply to all]
       de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -472,6 +477,7 @@ actions:
     no_way_back: sent
     repeat: key
     answered: { code: answered-since, shown_by: [read-conversation] }
+    asks_first: *strangers
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -589,6 +595,7 @@ actions:
     no_way_back: sent
     repeat: key
     answered: { code: answered-since, shown_by: [read-conversation] }
+    asks_first: *strangers
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -605,8 +612,8 @@ actions:
     added: 2026-12-30
     title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
     about:
-      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
-      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc."
+      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides. Jeder liest die Adressen in to und cc, und niemand die in bcc."
     words:
       en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
       de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
@@ -615,6 +622,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    asks_first: *strangers
     shows: mail-that-goes-on
     right: *mail_send
     right_with: *mail_send_shared
@@ -960,7 +968,7 @@ actions:
     version: "1"
     part: calendar
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
-    about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab." }
+    about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free. Every guest sees who else is invited.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab. Jeder Gast sieht, wer noch eingeladen ist." }
     words:
       en: [schedule a meeting, book an appointment, book a room, invite somebody, put something on the calendar, teams meeting, recurring meeting, arrange a meeting with a customer]
       de: [Besprechung ansetzen, Termin eintragen, Raum buchen, jemanden einladen, in den Kalender schreiben, Teams-Besprechung, Serientermin, Termin vereinbaren]
@@ -968,6 +976,7 @@ actions:
     changes: true
     undo: cancel-event
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [guests] } }]
     right: &events_write Calendars.ReadWrite
     right_with: &events_write_shared { mailbox: Calendars.ReadWrite.Shared }
     input:
@@ -1006,6 +1015,7 @@ actions:
     undo: null
     no_way_back: before
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [addGuests] } }]
     right: *events_write
     right_with: *events_write_shared
     record: "event/{event}"
@@ -5515,6 +5525,7 @@ actions:
     undo: null
     no_way_back: one_way
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [people] } }]
     right: [Chat.Create, Chat.ReadBasic, User.ReadBasic.All]
     input:
       type: object
@@ -5971,8 +5982,52 @@ starts:
       time: writtenAt
 
 older:
-  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it
+  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it, the third ones had no pictures of the text
   read-mail:
+    - version: "3"
+      part: mail
+      title: { en: Read a mail, de: Eine E-Mail lesen }
+      about:
+        en: "What the sender has written, apart from the old mails below it, and its files unless you say no: at most 20 at once. An encrypted mail gives no text."
+        de: "Was der Absender geschrieben hat, getrennt von alten E-Mails darunter, und, wenn du nichts anderes sagst, die Dateien: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
+      words:
+        en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
+        de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-get
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          mail: *mail_number
+          withFiles: { type: boolean, title: Bring its files too }
+          onlyFiles: { type: array, title: "Only the files with these names", items: { type: string, maxLength: 500 }, maxItems: 20 }
+          mailbox: *mailbox
+        required: [mail]
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          text: *mail_said
+          older: *mails_before
+          passesOn: *mail_passes_on
+          files:
+            type: array
+            title: Files
+            items:
+              type: object
+              properties:
+                name: { type: string, title: Name }
+                type: { type: string, title: Type, nullable: true }
+                size: { type: integer, title: Size in bytes }
+                isLink: { type: boolean, title: Only a link to a file that lies elsewhere }
+                file: { type: string, format: file, title: The file }
+              required: [name]
+        required: [mail, conversation, from, subject, at, text, older, passesOn, files]
+      code: read-mail-in-parts
     - version: "2"
       part: mail
       title: { en: Read a mail, de: Eine E-Mail lesen }
@@ -6140,7 +6195,7 @@ older:
     - version: "1"
       part: mail
       title: { en: Send a mail, de: Eine E-Mail senden }
-      about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
+      about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
       words:
         en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
         de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -6149,6 +6204,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6171,8 +6227,8 @@ older:
       part: mail
       title: { en: Answer a mail, de: Eine E-Mail beantworten }
       about:
-        en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
-        de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Die alte E-Mail steht nicht darunter. Sag, an wen, damit es jeder vorher sieht."
+        en: "It goes out at once, in the same conversation with the same subject, without the old mail below it. Everybody reads the addresses in to and cc, and nobody those in bcc."
+        de: "Sie geht sofort hinaus, in derselben Konversation mit demselben Betreff, ohne die alte E-Mail darunter. Jeder liest die Adressen in to und cc, und niemand die in bcc."
       words:
         en: [reply to an email, respond to a mail, write back, reply to all]
         de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -6181,6 +6237,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6207,6 +6264,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6222,8 +6280,8 @@ older:
       added: 2026-12-30
       title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
       about:
-        en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
-        de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+        en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc."
+        de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides. Jeder liest die Adressen in to und cc, und niemand die in bcc."
       words:
         en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
         de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
@@ -6232,6 +6290,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       shows: mail-that-goes-on
       right: *mail_send
       right_with: *mail_send_shared

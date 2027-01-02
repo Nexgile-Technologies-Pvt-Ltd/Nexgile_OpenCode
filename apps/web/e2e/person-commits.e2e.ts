@@ -181,6 +181,28 @@ test('an Owner chooses whose name it is, a person links an account and unlinks i
   await setFlag(FLAG, '--remove-deny-org', org.slug)
 })
 
+test('a page that stays open while our bot takes all commits back says that no account is needed, and nothing of an account that was unlinked', async ({ page, org, fakeGithub, consoleGuard }) => {
+  await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  await page.goto(gitPage(org))
+  await choice(page, 'bot_with_person').click()
+  await expect(section(page).getByText(names('savedBotWithPerson'), { exact: true })).toBeVisible()
+  await unlinkGithub(page)
+  const open = await page.context().newPage()
+  await open.goto(ACCOUNTS)
+  await expect(account(open, org)).toHaveAttribute('data-state', 'link')
+
+  await choice(page, 'bot').click()
+  await expect(section(page)).toHaveAttribute('data-commit-names', 'bot')
+  await expect(section(page).getByText(names('savedBot'), { exact: true })).toBeVisible()
+  consoleGuard.allow(/status of 404/)
+  await account(open, org).locator('[data-commit-link]').click()
+  await expect(open.locator('[data-git-link-return="turned_off"]')).toHaveText(en('web.account.gitAccounts.error.turnedOff'))
+  await expect(account(open, org)).toHaveCount(0)
+  await expect(open.getByText(en('web.account.gitAccounts.alreadyGone'))).toHaveCount(0)
+  await expectNoSeriousViolations(open)
+  await open.close()
+})
+
 const TITLE = 'Voucher makes the total 0.00'
 const CUE = 'Repair the voucher'
 const MORE = 'One more line, please'

@@ -61,7 +61,7 @@ import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import { WorkItemsPage } from '@/pages/work-items/WorkItemsPage'
 import { AllWorkPage } from '@/pages/AllWorkPage'
 import type { ExecutionEntry } from '../automations/types'
-import { automationsAtom } from '@/atoms/automations'
+import { automationsAtom, automationsReadAtom } from '@/atoms/automations'
 import { skillsAtom } from '@/atoms/skills'
 import { sourcesAtom } from '@/atoms/sources'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
@@ -130,6 +130,7 @@ export function MainContentPanel({
   const { clearMultiSelect } = useSessionSelection()
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
+  const automationsRead = useAtomValue(automationsReadAtom)
   const sources = useAtomValue(sourcesAtom)
   const skills = useAtomValue(skillsAtom)
 
@@ -448,6 +449,15 @@ export function MainContentPanel({
               onReplay={onReplayAutomation}
             />
             </React.Suspense>
+          </Panel>
+        )
+      }
+      // A link of an email opens one, which somebody may have deleted since. As long as the server has not said so, there is nothing to say
+      const read = automationsRead?.workspaceId === activeWorkspaceId ? automationsRead : null
+      if (!read || read.isTold) {
+        return wrapWithStoplight(
+          <Panel variant="grow" className={className}>
+            {read ? <DetailEmptyState message={t('automations.notHere')} /> : lazyFallback}
           </Panel>
         )
       }

@@ -68,11 +68,11 @@ describe('as people write it', () => {
 
 describe('what an answer says of its own work', () => {
   test('alone each of its sentences has to be true, and beside sources for every sentence both hold', () => {
-    expect(ruleOfAnswers(null, { below: 'say_so' })).toEqual({ least: '1', below: 'say_so', deeds: 'only' })
-    expect(ruleOfAnswers({ least: '0.9', below: 'say_so' }, { below: 'person' })).toEqual({ least: '0.9', below: 'person', deeds: 'too' })
-    expect(ruleOfAnswers({ least: '0.9', below: 'person' }, { below: 'say_so' })).toEqual({ least: '0.9', below: 'person', deeds: 'too' })
-    expect(ruleOfAnswers({ least: '0.9', below: 'person' }, null)).toEqual({ least: '0.9', below: 'person' })
-    expect(ruleOfAnswers(null, null)).toBeNull()
+    expect(ruleOfAnswers(null, { below: 'say_so' }, null)).toEqual({ least: '1', below: 'say_so', deeds: 'only' })
+    expect(ruleOfAnswers({ least: '0.9', below: 'say_so' }, { below: 'person' }, null)).toEqual({ least: '0.9', below: 'person', deeds: 'too' })
+    expect(ruleOfAnswers({ least: '0.9', below: 'person' }, { below: 'say_so' }, null)).toEqual({ least: '0.9', below: 'person', deeds: 'too' })
+    expect(ruleOfAnswers({ least: '0.9', below: 'person' }, null, null)).toEqual({ least: '0.9', below: 'person' })
+    expect(ruleOfAnswers(null, null, null)).toBeNull()
   })
 
   test('as the file of an agent says it', () => {
@@ -84,7 +84,7 @@ describe('what an answer says of its own work', () => {
   })
 
   test('an agent under a rule gets both, whoever asks for which', () => {
-    const [work, sources] = [ruleOfAnswers(null, { below: 'try_again' })!, sourcesRuleOf({ least: '0.7' })]
+    const [work, sources] = [ruleOfAnswers(null, { below: 'try_again' }, null)!, sourcesRuleOf({ least: '0.7' })]
     expect(underSourcesRule(work, sources)).toEqual({ least: '0.7', below: 'try_again', deeds: 'too' })
     expect(underSourcesRule(sources, work)).toEqual({ least: '0.7', below: 'person', deeds: 'too' })
     expect(underSourcesRule(work, work)).toEqual(work)
@@ -107,5 +107,35 @@ describe('what an answer says of its own work', () => {
     expect(OrganizationRulesSchema.safeParse({ content: { whatWasDone: { least: '0.5' } } }).success).toBeFalse()
     expect(changesOfRules({}, rules)).toEqual([{ part: 'what_was_done', before: null, after: 'say_so' }] as never)
     expect(addRules(rules, { content: { whatWasDone: {}, sources: {} } }).content).toEqual({ whatWasDone: { below: 'person' }, sources: {} })
+  })
+})
+
+describe('nothing that was asked is left out', () => {
+  const [sources, work, questions] = [{ least: '0.9', below: 'say_so' }, { below: 'try_again' }, { below: 'person' }] as const
+  test('alone, beside one of the others, and beside both', () => {
+    expect(ruleOfAnswers(null, null, questions)).toEqual({ least: '1', below: 'person', asks: 'only' })
+    expect(ruleOfAnswers(sources, null, questions)).toEqual({ least: '0.9', below: 'person', asks: 'too' })
+    expect(ruleOfAnswers(null, work, questions)).toEqual({ least: '1', below: 'person', deeds: 'only', asks: 'too' })
+    expect(ruleOfAnswers(sources, work, questions)).toEqual({ least: '0.9', below: 'person', deeds: 'too', asks: 'too' })
+  })
+
+  test('as the file of an agent says it', () => {
+    expect(rulesOfAnswer({ every_sentence: false, every_question: true, least: '0.5' })).toEqual({ least: '1', below: 'person', asks: 'only' })
+    expect(rulesOfAnswer({ every_sentence: true, what_was_done: true, every_question: true, below: 'try_again' })).toEqual({ least: '0.8', below: 'try_again', deeds: 'too', asks: 'too' })
+  })
+
+  test('in whatever order an agent and a rule ask for them, all of them hold', () => {
+    const all = [ruleOfAnswers({ least: '0.7', below: 'person' }, null, null)!, ruleOfAnswers(null, { below: 'person' }, null)!, ruleOfAnswers(null, null, { below: 'person' })!]
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] as const)
+      expect(underSourcesRule(all[a]!, joinSourcesRules(all[b]!, all[c]!))).toEqual({ least: '0.7', below: 'person', deeds: 'too', asks: 'too' })
+    expect(underSourcesRule(all[2]!, all[2]!)).toEqual(all[2]!)
+  })
+
+  test('it has a place of its own in the rules of an organisation', () => {
+    const rules = { content: { everyQuestion: { below: 'say_so' as const } } }
+    expect(OrganizationRulesSchema.safeParse(rules).success).toBeTrue()
+    expect(OrganizationRulesSchema.safeParse({ content: { everyQuestion: { least: '0.5' } } }).success).toBeFalse()
+    expect(changesOfRules({}, rules)).toEqual([{ part: 'every_question', before: null, after: 'say_so' }] as never)
+    expect(addRules(rules, { content: { everyQuestion: {}, whatWasDone: {} } }).content).toEqual({ everyQuestion: { below: 'person' }, whatWasDone: {} })
   })
 })

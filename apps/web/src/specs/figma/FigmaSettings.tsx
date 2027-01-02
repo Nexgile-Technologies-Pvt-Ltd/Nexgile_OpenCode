@@ -20,6 +20,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useNow } from '../../shell/use-now'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { rightsIn } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RESTS, TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
@@ -149,6 +150,8 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
   const locale = i18n.language || 'en'
   const { orgId } = org
   const params = { orgId, projectId: project.id }
+  // the answer says what the reader may do with the files
+  const rights = rightsIn(project)
   const [figma, setFigma] = useState<FigmaOfProject | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
@@ -189,7 +192,7 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
     return () => {
       turn.current += 1
     }
-  }, [client, orgId, project.id])
+  }, [client, orgId, project.id, rights])
   usePeriodicRefresh(() => void refresh(), figma?.enabled && figma.files.some((file) => isDue(file, now)) ? FIGMA_DUE_MS : FIGMA_REFRESH_MS)
 
   // a dialog closed with a result: the words about it take the focus

@@ -10,6 +10,7 @@
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItemNext } from '@nexgile/platform-client'
+import { isReadOnly } from '../../specs/authz.ts'
 import { readNextOf, takeNext, whyNext, whyNone, type NextAsked } from '../../specs/work-items/next.ts'
 import { projectPhases } from '../../specs/work-items/planning.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -46,11 +47,14 @@ const wayOut = (deps: McpToolDeps, org: McpOrganisation, project: Project, { way
 /** What to say when nothing can start, with the shortest way out. */
 const noneText = (project: Project, next: WorkItemNext, url: string | undefined): string => `No item of ${project.key} can start now. ${whyNone(next)}.${url ? `\n${url}` : ''}`
 
+const SWITCHED_OFF = 'The system of this project was switched off, so the project can only be read'
+
 export const getNextWorkItemTool = defineSpecsTool('get_next_work_item', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const { org, hit: project } = await findOne(deps, ctx, orgs, 'get_next_work_item', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
-  const next = await inOrg(deps, ctx, org, 'get_next_work_item', async (tx) => readNextOf(tx, await askedOf(deps, tx, ctx, project, input.phase)))
+  const { next, isOff } = await inOrg(deps, ctx, org, 'get_next_work_item', async (tx) => ({ next: await readNextOf(tx, await askedOf(deps, tx, ctx, project, input.phase)), isOff: await isReadOnly(tx, project.id) }))
+  if (isOff) return { result: { project: projectOut(project), item: null, why: SWITCHED_OFF, way: null }, text: `No item of ${project.key} can start. ${SWITCHED_OFF}.` }
   const way = wayOut(deps, org, project, next)
   if (!next.item) return { result: { project: projectOut(project), item: null, why: whyNone(next), way }, text: noneText(project, next, way?.url) }
   const item = { ...itemOut(deps, org, project, next.item), buildUrl: itemBuildUrl(deps, org.slug, project.key, next.item.key) }

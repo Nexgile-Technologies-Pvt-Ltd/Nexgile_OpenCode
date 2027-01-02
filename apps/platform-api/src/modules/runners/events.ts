@@ -4,7 +4,8 @@
  * Each event is checked on its own against the envelope and the schema of its type in `RUNNER_EVENT_TYPES`
  * (`@nexgile/platform-client/internal`, `runnerEventRejection`), so one bad event never drops the others: it is
  * answered in `rejected` with `unknown_type`, `too_large` (more than 8 KiB of `data`) or `invalid_data` (anything
- * else, an extra `orgId` or `workspaceId` field included, since the envelope is strict).
+ * else, an extra `orgId` or `workspaceId` field included). Other fields that this release does not know are left out first
+ * (`knownOfRunnerEvent`): a runner may be newer than the platform.
  *
  * A good event is stored in `runner_events` and handed to the sinks of its type (event-sinks.ts) in one
  * `Db.withOrg` transaction of the credential's organisation; its workspace and runner instance are the credential's.
@@ -12,7 +13,9 @@
  *   sink runs again), so a runner may resend a batch whose answer it lost.
  * - Its `userId` is kept only when that person has `workspace.connect` on the workspace (the owner, an editor or a
  *   viewer of an interactive workspace, still a member); otherwise the event is stored with `userId` null and
- *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else.
+ *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else. What was
+ *   refused to somebody who left (`work.refused`) tells its sink who it was (`left`), if an earlier event of the
+ *   workspace was theirs.
  * - The words of a chat are not kept with it (`withoutWords`): a sink puts them where they belong, with a retention of their own.
  * - A sink that throws rolls the event back: `rejected` with `invalid_data`, logged `runner_event_rejected` with
  *   `sink_failed`. The runner never sends a rejected event again, so what is no fault of the event does not count as one
@@ -25,14 +28,21 @@
  * Counted in `runner_events_total{type}` (stored) and `runner_events_rejected_total{type,reason}`; an unknown type
  * is counted as `unknown`, so a runner cannot add label values.
  */
-import { isDbUnavailable, sqlState, type Db } from '@nexgile/db'
-import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
+import { isDbUnavailable, sqlState, type Db, type OrgTx } from '@nexgile/db'
+import { isRunnerEventType, knownOfRunnerEvent, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import { placeFor } from './access.ts'
 import type { RunnerEventSinks } from './event-sinks.ts'
+
+/** Whether an event of the workspace was stored with this person: they had a place in it then. Events stay 30 days. */
+async function hasWorkedIn(tx: OrgTx, workspaceId: string, userId: string): Promise<boolean> {
+  const [row] = await tx.named('runners.event_of_person')<{ id: string }>`
+    select id from runner_events where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and user_id = ${userId}::uuid limit 1`
+  return row !== undefined
+}
 
 /** Rejections logged one by one per call; the rest are counted in one line. */
 export const REJECTIONS_LOGGED_PER_CALL = 20
@@ -136,12 +146,14 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
     }
 
     for (const raw of events) {
-      const reason = runnerEventRejection(raw)
+      const { event: known, leftOut } = knownOfRunnerEvent(raw)
+      const reason = runnerEventRejection(known)
       if (reason) {
         reject(raw, reason)
         continue
       }
-      const ev = RunnerEvent.parse(raw)
+      const ev = RunnerEvent.parse(known)
+      if (leftOut.length > 0) log.info('A runner event was taken without what this release does not know of it', { event: 'runner_event_later_fields', type: ev.type, fields: leftOut.slice(0, 5).map((name) => name.slice(0, 60)), runner_instance_id: p.runnerInstanceId })
       const receivedAt = new Date(o.now())
       const take = () =>
         o.db.withOrg(
@@ -149,7 +161,10 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
           async (tx) => {
             let userId = ev.userId ?? null
             let dropped = false
+            let left: string | null = null
             if (userId !== null && !(UUID.test(userId) && (await placeFor(tx, p.homeWorkspaceId, userId)))) {
+              // LST-3: what is refused for somebody because they left is refused for somebody without a place there
+              if (ev.type === 'work.refused' && UUID.test(userId) && (await hasWorkedIn(tx, p.homeWorkspaceId, userId))) left = userId
               userId = null
               dropped = true
             }
@@ -169,7 +184,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
             const event = { ...ev, userId }
             for (const sink of o.sinks.for(ev.type)) {
               try {
-                await sink(event, { orgId: p.orgId, workspaceId: p.homeWorkspaceId, runnerInstanceId: p.runnerInstanceId, tx })
+                await sink(event, { orgId: p.orgId, workspaceId: p.homeWorkspaceId, runnerInstanceId: p.runnerInstanceId, left, tx })
               } catch (err) {
                 throw new SinkFailed(err)
               }

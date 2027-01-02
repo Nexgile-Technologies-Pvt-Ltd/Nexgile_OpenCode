@@ -20,7 +20,7 @@ import { ROOM_JOB } from '../../../cowork/threads/store.ts'
 import { STOP_JOB, WORK_JOB } from '../../../cowork/threads/service.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { workItemsEnv } from '../../../specs/work-items/live.ts'
-import { A, add, app, c, capture, clear, cloud, closeWorld, connect, connections, drain, linear, openWorld, own, P, project, w, type Job } from '../../../trackers/__tests__/trackers-world.ts'
+import { A, add, app, c, capture, clear, closed, cloud, closeWorld, connect, connections, drain, linear, openWorld, own, P, project, w, type Job } from '../../../trackers/__tests__/trackers-world.ts'
 import { runJob, sending, started, writerIn, writerTokens } from '../../../trackers/send/__tests__/send-world.ts'
 import { bring, clearItems, hookByHand, item, minute, set, syncing } from '../../../trackers/sync/__tests__/sync-world.ts'
 import { savePeople } from '../../../trackers/sync/store.ts'
@@ -131,6 +131,21 @@ export async function shop(o: { of?: 'cloud' | 'own'; on?: Partial<UpdateTicketS
   jira.messages()
   jira.writes.length = 0
   return { jira, trackerId: tracker.id, address: tracker.address, agent, ...people, p }
+}
+
+/** Another connection of the same organisation follows the same project, in another project of Specs, with a webhook and an agent of its own. */
+export async function secondConnection(s: Shop): Promise<string> {
+  const other = closed
+  const twin = await add(await connect('cloud'), s.p.id, other)
+  await drain(twin.id)
+  await set(twin.id, { on: true })
+  await drain(twin.id)
+  await started(twin.id, { credential: { token: writerTokens.cloud } })
+  s.jira.webhook({ ...(await hookByHand(twin.id)), project: 'SHOP' })
+  await repository(T.repos.app.id, other)
+  const turned = await change(twin.id, { assigned: true, mentioned: true })
+  if (turned.status !== 200) throw new Error(`the second one answered ${turned.status} ${turned.text}`)
+  return twin.id
 }
 
 // ── the worker ───────────────────────────────────────────────────────────────

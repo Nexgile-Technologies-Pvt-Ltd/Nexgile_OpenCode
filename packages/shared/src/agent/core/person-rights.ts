@@ -31,8 +31,10 @@ export interface PersonRights {
   refusal(people: readonly string[], act: PersonAct): string | undefined;
   /** False while nobody knows what holds, such as while the platform does not answer: `refusal` then refuses, and asking again later makes sense. */
   known(): boolean;
-  /** Asks once more what holds now. What the host knows can be some seconds old, and a merge cannot be taken back. */
-  askNow?(): Promise<void>;
+  /** Asks once more what holds now for these people. What the host knows can be some seconds old, and a merge cannot be taken back. */
+  askNow?(people: readonly string[]): Promise<void>;
+  /** Whether the host has not heard of one of them yet: they came a moment ago, and are not refused before it asked. */
+  isNew?(people: readonly string[]): boolean;
   /** The branches that count as the main one, beside `main` and `master`. */
   mainBranches?(): readonly string[];
   /** PRQ-9: why an agent never approves a change here, whoever asks; undefined: nobody said so. */
@@ -57,12 +59,16 @@ export interface PersonCall {
   input?: Record<string, unknown>;
 }
 
-/** To wait for before `personToolRefusal`, and again after somebody was asked: a merge is decided by what holds at that moment. Undefined: nothing to wait for. */
-export const rightsOfNow = (call: PersonCall): Promise<void> | undefined => (host?.askNow && merges(call) ? host.askNow() : undefined);
+/**
+ * To wait for before `personToolRefusal`, and again after somebody was asked: a merge is decided by what holds at that moment, and so is a source for somebody
+ * of whom the host has not heard yet. Undefined: nothing to wait for.
+ */
+export const rightsOfNow = (sessionId: string, call: PersonCall): Promise<void> | undefined =>
+  host?.askNow && (merges(call) || (call.source !== undefined && host.isNew?.(host.behind(sessionId)))) ? host.askNow(host.behind(sessionId)) : undefined;
 
 /** For a merge that somebody asked for and that happens later, by itself. */
 export async function mayStillMerge(personId: string | undefined): Promise<'yes' | 'no' | 'later'> {
-  await host?.askNow?.();
+  await host?.askNow?.(personId ? [personId] : []);
   return stillMay(personId, 'merge');
 }
 

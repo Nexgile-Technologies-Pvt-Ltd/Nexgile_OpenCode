@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { FileLocked } from './locked.ts'
+import { FileLocked, hasRightsInPdf } from './locked.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { type ComesIn, linesOf, type PdfWords } from './pdf-lines.ts'
 import { namesAttached } from './pdf-attached.ts'
@@ -201,8 +201,6 @@ function beQuiet(): void {
   WorkerMessageHandler.setup({ on: (name, does) => (name === 'configure' ? does({ verbosity: 0 }) : undefined) })
 }
 
-/** The name Microsoft's rights management has in a file: as its lock, or in the page that stands for the locked file inside. */
-const RIGHTS_MANAGEMENT = '/MicrosoftIRMServices'
 
 /** What pdf.js says of a locked file: its answers 1 (a password is needed) and 2 (it is wrong), or a lock without a password. */
 function lockedOr(err: unknown): unknown {
@@ -213,7 +211,7 @@ function lockedOr(err: unknown): unknown {
 
 /** `FileLocked` for a file that this password, or none, does not open. */
 export async function openDocument(bytes: Uint8Array, password: string | null = null): Promise<PdfDocument> {
-  if (Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(RIGHTS_MANAGEMENT)) throw new FileLocked('rights_protected')
+  if (hasRightsInPdf(bytes)) throw new FileLocked('rights_protected')
   try {
     // it works on a copy that it makes itself
     return await pdfJs().getDocument({ data: bytes, nativeImageDecoderSupport: 'none', ...(password === null ? {} : { password }) }).promise

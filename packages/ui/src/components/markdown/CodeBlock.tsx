@@ -255,6 +255,8 @@ export function InlineCode({ children, className }: { children: React.ReactNode;
   return (
     <code className={cn(
       'inline-code rounded-xs bg-fill-hover px-1.25 py-px font-mono text-label wrap-anywhere',
+      // in a line from right to left `./till.py` keeps its beginning at its left
+      '[direction:ltr] [unicode-bidi:isolate]',
       className
     )}>
       {children}

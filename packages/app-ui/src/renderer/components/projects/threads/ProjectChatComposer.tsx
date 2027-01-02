@@ -394,6 +394,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       className="relative space-y-1.5"
       onSubmit={(event) => { event.preventDefault(); void send() }}
       data-testid="project-chat-composer"
+      data-print-hide=""
     >
       {commandsOpen && (
         <div ref={menuRef} className={cn(INLINE_MENU_SURFACE, 'absolute bottom-full left-0 z-dropdown mb-1 w-[26rem] max-w-full')} role="listbox" aria-label={t('threads.chat.commands')} data-testid="project-chat-commands">

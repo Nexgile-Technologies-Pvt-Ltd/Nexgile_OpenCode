@@ -1,12 +1,15 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
+import type { Danger } from '@nexgile/agent-spec/danger'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { ProtectedFiles, ProtectKeys } from '../protect/index.ts'
+import type { Promises } from '../promises/keeper.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
@@ -48,6 +51,8 @@ export interface RunStart {
   content: ContentNote | null
   /** When the case was taken. The deadline of the workflow counts from here, and `today()` is this day. */
   startedAt: Time
+  /** When that happened which began the work, such as the mail of a customer that was fetched days later (`NewStart.happenedAt`). Left out: nobody knows it. */
+  happenedAt?: Time
   /** Of a run that repeats another one: when it began itself. Its deadline counts from here, and `startedAt` is still the time of the first run. */
   begunAt?: Time
   /** The run that this one repeats (`../repeats`). Left out: it repeats none. */
@@ -402,6 +407,10 @@ export interface InterpreterServices {
   bases?: BaseDesk
   /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
   filesToSend?: FilesToSend
+  /** Out of which papers of a scan the values of an agent's answer are. Left out: nobody looks. */
+  papers?: PapersOfValues
+  /** Whether an agent's answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
+  confirmed?: ConfirmedPromises
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */
@@ -430,6 +439,12 @@ export interface InterpreterServices {
   chats?: ChatTurns
   /** What was done in a case or a conversation, for an answer that says so. Left out: only what the step itself and the workflow around it have done is known. */
   deeds?: DeedsDone
+  /** Knows what somebody asks about their own data in what a run works on (`../person-requests/asks.ts`). Left out: nobody looks for it. */
+  ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> }
+  /** Knows what was promised before in the case of a run, or to whoever writes in it (`../promises`). Left out: nobody looks for it. */
+  promises?: Pick<Promises, 'before'>
+  /** And what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody looks for it. */
+  dangers?: { inWork(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>, input?: Json): Promise<Danger[]> }
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

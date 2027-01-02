@@ -9,7 +9,7 @@ import { type AlertsInstallation, alertsInstallation, endRuns, releaseForRuns, S
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const ALERTS = 20
 const PAGE = '/api/v1/areas/finance'

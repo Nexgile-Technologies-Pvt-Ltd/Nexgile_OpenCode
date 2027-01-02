@@ -11,10 +11,10 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import type { WorkspaceStatusConfig, StatusConfig, StatusCategory } from './types.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
+import { readOwnJson, saveFileSync, wholeEntries } from '../utils/files.ts';
 import { DEFAULT_ICON_SVGS } from './default-icons.ts';
 import {
   validateIconValue,
@@ -146,10 +146,12 @@ export function loadStatusConfig(workspaceRootPath: string): WorkspaceStatusConf
   }
 
   try {
-    const config = readJsonFileSync<WorkspaceStatusConfig>(configPath);
+    const config = readOwnJson<WorkspaceStatusConfig>(configPath, ['statuses']);
+    config.statuses = wholeEntries<StatusConfig>(configPath, config.statuses ?? [], ['id', 'label']);
 
     // Validate required fixed statuses exist
     if (!validateStatusConfig(config)) {
+      noteBrokenFile(configPath);
       console.warn('[loadStatusConfig] Invalid config: missing required fixed statuses, returning defaults');
       return getDefaultStatusConfig();
     }
@@ -164,7 +166,7 @@ export function loadStatusConfig(workspaceRootPath: string): WorkspaceStatusConf
 
     return config;
   } catch (error) {
-    console.error('[loadStatusConfig] Failed to parse config:', error);
+    console.error('[loadStatusConfig]', error instanceof Error ? error.message : error);
     return getDefaultStatusConfig();
   }
 }

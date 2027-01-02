@@ -74,6 +74,7 @@ import { ConfigWatcherManager, type ConfigWatcherManagerCallbacks } from './core
 import { UsageTracker, type UsageUpdate } from './core/usage-tracker.ts';
 import { PrerequisiteManager, getBashReadPaths } from './core/prerequisite-manager.ts';
 import { SeenSettings } from './core/seen-settings.ts';
+import { AFTER_SUMMARY_INTRO } from './core/after-summary.ts';
 
 // Automation system for agent events
 import type { AutomationSystem } from '../automations/automation-system.ts';
@@ -305,6 +306,8 @@ export abstract class BaseAgent implements AgentBackend {
   // ============================================================
   /** Steering blocks already in the conversation (path → content hash); cleared on compaction. */
   private steeringShown = new Map<string, string>();
+  /** What `contextAfterSummary` told, until it is known whether it stands in the chat. */
+  private toldAfterSummary: { steering: Map<string, string>; skillList: string | null; fileSkills: Set<string> } | null = null;
   /** Files the agent read or edited in this session (absolute paths), most recent last. */
   private steeringTouchedFiles = new Set<string>();
 
@@ -379,6 +382,10 @@ export abstract class BaseAgent implements AgentBackend {
   // ============================================================
   protected _pendingSourceActivationRestart: { sourceSlug: string; userMessage: string } | null = null;
   protected _currentTurnUserMessage: string | null = null;
+
+  /** What goes to the model beside the message of this turn, and what of an earlier one it was not told yet, as that message was never sent. */
+  notesOfTurn: string | null = null;
+  unsaidNotes: string | null = null;
 
   setPendingSourceActivationRestart(pending: { sourceSlug: string; userMessage: string }): void {
     // First-writer-wins under parallel `mcp__session__source_test` calls. The
@@ -2311,7 +2318,13 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    // A turn that only showed what the program did by itself sent no message: the model hears with this one what went with it
+    const unsaid = isCompactCommand ? null : this.unsaidNotes;
+    if (!isCompactCommand) this.unsaidNotes = null;
+    const before = [unsaid, branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext];
+    const after = [hookContext, options?.turnContext];
+    const messageParts = [...before, directive, specContext, modelMessage, ...after, ignoreReminder].filter(Boolean);
+    this.notesOfTurn = [...before, specContext, ...after].filter(Boolean).join('\n\n') || null;
     // words in signs that no program shows, copied from a page or sent by another program: see unseen-words.ts
     const effectiveMessage = unseenNoted(messageParts.join('\n\n'));
 
@@ -2620,7 +2633,7 @@ ${formattedMessages}
    * whose description matches, the AGENTS.md files, and the steering listing.
    * Blocks already sent in this conversation are not repeated. Never throws.
    */
-  protected buildSteeringTurnContext(message: string, attachments?: FileAttachment[]): string | null {
+  protected buildSteeringTurnContext(message: string, attachments?: FileAttachment[], atMost?: number): string | null {
     if (this.isMiniAgent()) return null;
     // A /compact turn takes no context (text around it would become compaction instructions)
     if (/^\/compact(\s|$)/i.test(message.trim())) return null;
@@ -2643,6 +2656,7 @@ ${formattedMessages}
         message,
         involvedFiles,
         shown: this.steeringShown,
+        ...(atMost === undefined ? {} : { atMost }),
         claudeMd: this.givesClaudeMd(),
         // #[[file:]] / #[[folder:]] references never bring in files the agent ignore files exclude
         ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}),
@@ -2650,7 +2664,7 @@ ${formattedMessages}
       if (result.included.length > 0) {
         this.debug(`[steering] ${result.included.map(i => `${i.name}(${i.reason.kind}${i.sent ? '' : ', unchanged'})`).join(', ')}`);
       }
-      this.emitInstructionsLoaded(result.included.filter(i => i.sent), projectRoot);
+      this.emitInstructionsLoaded(result.included.filter(i => i.sent), projectRoot, atMost !== undefined);
       return result.text;
     } catch (error) {
       this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
@@ -2800,8 +2814,8 @@ ${formattedMessages}
    * hooks.json InstructionsLoaded (MSH-12): once for each instruction file that
    * newly reached the agent (a steering file, AGENTS.md). Observational.
    */
-  private emitInstructionsLoaded(sent: Array<{ path: string; reason: { kind: string; files?: string[] } }>, projectRoot: string): void {
-    const afterCompact = this.steeringResentAfterCompact;
+  private emitInstructionsLoaded(sent: Array<{ path: string; reason: { kind: string; files?: string[] } }>, projectRoot: string, isAfterSummary = false): void {
+    const afterCompact = isAfterSummary || this.steeringResentAfterCompact;
     this.steeringResentAfterCompact = false;
     if (sent.length === 0 || !this.hooksJson.hasHooks('InstructionsLoaded')) return;
     const root = resolvePath(projectRoot);
@@ -2973,11 +2987,67 @@ ${formattedMessages}
         this.steeringTouchedFiles.delete(oldest);
       }
     } else if (event.type === 'info' && event.compactionTrigger) {
-      // The summary may have dropped steering (and the skill list) sent earlier: send it again on the next message
-      this.steeringShown.clear();
-      this.skillListSent = null;
-      this.fileSkillsOffered.clear();
-      this.steeringResentAfterCompact = true;
+      // The summary may have dropped steering (and the skill list) sent earlier: send it again on the next message, unless
+      // it stands behind the summary already
+      const told = event.isSaidAgain ? this.toldAfterSummary : null;
+      this.steeringShown = told?.steering ?? new Map();
+      this.skillListSent = told?.skillList ?? null;
+      this.fileSkillsOffered = told?.fileSkills ?? new Set();
+      this.toldAfterSummary = null;
+      this.steeringResentAfterCompact = !told;
+    }
+  }
+
+  /**
+   * What holds for the work and is told only once: the folder's rules, the list of skills, the sources, the session's state
+   * and what the host has to add. For a chat that is shortened in the middle of a run: the next message, which would bring
+   * it, may be hours away. At most `room` characters; what does not fit comes with the next message, as before. Never throws.
+   */
+  async contextAfterSummary(room: number): Promise<string | null> {
+    const maxChars = room - AFTER_SUMMARY_INTRO.length - 200; // the signs around and between the parts
+    if (this.isMiniAgent() || isVerbatimSession(this.config.session?.id) || isPromptOnlySession(this.config.session?.id)) return null;
+    // After /compact the person writes next, and their message brings it all along
+    const message = this.getCurrentTurnUserMessage() ?? '';
+    if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    let fromHost: string | null = null;
+    try {
+      fromHost = (await this.config.getStandingContext?.(maxChars)) ?? null;
+    } catch (error) {
+      this.debug(`[after summary] The host's part failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    // The chat that goes on has heard of nothing yet
+    const { steeringShown, skillListSent, fileSkillsOffered } = this;
+    this.steeringShown = new Map();
+    this.skillListSent = null;
+    this.fileSkillsOffered = new Set();
+    try {
+      const parts = [fromHost];
+      const left = () => maxChars - parts.reduce((sum, part) => sum + (part?.length ?? 0), 0);
+      const takeIfItFits = (part: string | null): boolean => {
+        const fits = part !== null && part.length <= left();
+        if (fits) parts.push(part);
+        return fits;
+      };
+      parts.push(this.buildSteeringTurnContext(message, undefined, Math.max(0, left())));
+      if (!takeIfItFits(this.buildSkillListTurnContext(message))) {
+        this.skillListSent = null;
+        this.fileSkillsOffered = new Set();
+      }
+      takeIfItFits(this.sourceManager.formatSourceStateAnew({ activeOnly: true }) || null);
+      const ignoreChecker = this.getAgentIgnoreChecker();
+      takeIfItFits(ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null);
+      takeIfItFits(this.promptBuilder.sessionStateAgain());
+      const said = parts.filter(Boolean);
+      if (said.length === 0) return null;
+      this.toldAfterSummary = { steering: this.steeringShown, skillList: this.skillListSent, fileSkills: this.fileSkillsOffered };
+      return unseenNoted(`<after_summary>\n${AFTER_SUMMARY_INTRO}\n\n${said.join('\n\n')}\n</after_summary>`);
+    } catch (error) {
+      this.debug(`[after summary] ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    } finally {
+      this.steeringShown = steeringShown;
+      this.skillListSent = skillListSent;
+      this.fileSkillsOffered = fileSkillsOffered;
     }
   }
 

@@ -332,14 +332,14 @@ export function PanelStackContainer({
   // === COMPACT BRANCH ===
   // Single-panel layout with iOS-style slide between navigator and detail.
   // Both stay in the DOM; CompactPanelTransition transforms whichever should be
-  // off-screen. Sidebar is hidden by AppShell in compact mode (sidebarWidth = 0).
+  // off-screen, and nobody can swipe it into view. Sidebar is hidden by AppShell in compact mode (sidebarWidth = 0).
   if (isCompact) {
     const focusedEntry = visiblePanels[0]
     return (
       <div
         ref={scrollRef}
         data-mobile-menu-root="true"
-        className="flex-1 min-w-0 relative panel-scroll @container/shell"
+        className="flex-1 min-w-0 relative overflow-x-clip panel-scroll @container/shell"
         style={{
           paddingBlock: PANEL_STACK_VERTICAL_OVERFLOW,
           marginBlock: -PANEL_STACK_VERTICAL_OVERFLOW,

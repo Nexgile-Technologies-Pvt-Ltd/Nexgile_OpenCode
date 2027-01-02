@@ -1,0 +1,237 @@
+/**
+ * For browser tests of the web app: does a page that somebody just changed say the same as the page opened anew? With
+ * `NEXGILE_E2E_OPENED_ANEW=<log file>` a second tab opens the same address after each change that the server took, and the log says what
+ * stands on only one of the two (`apps/web/e2e/README.md`, "The page opened anew"). The tests stay as they are.
+ */
+import { appendFileSync } from 'node:fs'
+import type { Browser, BrowserContext, Page, Request } from '@playwright/test'
+import { CLOUD_CHANNELS } from '../../../../packages/protocol/src/cloud-availability.ts'
+
+/** One change, and the two pages after it. */
+export interface OpenedAnew {
+  /**
+   * `same`: both say the same. `differs`: `here` stands only on the page that was changed, `anew` only on the one that was opened after it. `moved`: the page
+   * went on by itself while it was looked at, which says nothing. `failed`: the second one did not open.
+   */
+  what: 'same' | 'differs' | 'moved' | 'failed'
+  test: string
+  after: string
+  page: string
+  here?: string[]
+  anew?: string[]
+  why?: string
+}
+
+/** What stays open for as long as the page does. */
+const STAYS_OPEN = /stream|\/events|\/live|\/talk\/|\/follow|\/work(\?|$)|waiting/
+/** What a page tells of itself, and what only the person's own view goes by. */
+const TELLS = /drafts?$|read-marks|seen|visited|\/errors|csp|\/current-org$|\/profile$|\/look$/
+/** The same change on the same page of a test run says nothing new after this. */
+const TIMES_EACH = 2
+
+const unnamed = (path: string): string => path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '*')
+
+/** The change that `method` and `path` are, or null where they only ask, or tell what no page shows. */
+export function changeOf(method: string, path: string): string | null {
+  return method === 'GET' || method === 'HEAD' || !path.startsWith('/api/') || TELLS.test(path) ? null : `${method} ${unnamed(path)}`
+}
+
+/** The change that a call on the line of a workspace is, by its text: what a Viewer may call only reads. */
+export function changeOnLine(frame: string): { id: string; change: string } | null {
+  if (!frame.startsWith('{') || !frame.includes('"request"')) return null
+  try {
+    const { id, type, channel } = JSON.parse(frame) as { id?: unknown; type?: unknown; channel?: unknown }
+    if (type !== 'request' || typeof id !== 'string' || typeof channel !== 'string') return null
+    const entry = Object.hasOwn(CLOUD_CHANNELS, channel) ? CLOUD_CHANNELS[channel] : undefined
+    return entry?.kind === 'invoke' && (entry.minRole === 'editor' || entry.minRole === 'owner') ? { id, change: channel } : null
+  } catch {
+    return null
+  }
+}
+
+/** Runs in the page: each block of text, and how each control stands. Without what lies over the page, and what is said once. */
+function linesOf(): string[] {
+  const AWAY = 'dialog, [role=dialog], [role=alertdialog], [role=status], [role=alert], [aria-live], [role=menu], [role=listbox], [role=tooltip], script, style, .sr-only'
+  const out: string[] = []
+  const isAway = (one: Element): boolean => {
+    const { display, position } = getComputedStyle(one)
+    return one.matches(AWAY) || (one instanceof HTMLElement && one.offsetParent === null && position !== 'fixed' && display !== 'contents')
+  }
+  const stateOf = (one: Element): string => {
+    if (one instanceof HTMLSelectElement) return `<${one.selectedOptions[0]?.textContent?.trim() ?? ''}>`
+    const isOn = one instanceof HTMLInputElement && ['checkbox', 'radio'].includes(one.type) ? one.checked : { true: true, false: false }[one.ariaChecked ?? one.ariaPressed ?? '']
+    return isOn === undefined ? '' : isOn ? '<on>' : '<off>'
+  }
+  const walk = (node: Element, line: string[]): void => {
+    for (const one of node.childNodes) {
+      if (one.nodeType === Node.TEXT_NODE) {
+        const text = one.textContent!.trim()
+        if (text) line.push(text)
+        continue
+      }
+      if (!(one instanceof Element) || one instanceof SVGElement || isAway(one)) continue
+      const state = stateOf(one)
+      if (state) line.push(`${one.getAttribute('aria-label') ?? ''}${state}`)
+      if (one instanceof HTMLSelectElement) continue
+      const { display } = getComputedStyle(one)
+      if (display.startsWith('inline') || display === 'contents') {
+        walk(one, line)
+        continue
+      }
+      const own: string[] = []
+      walk(one, own)
+      if (own.length > 0) out.push(own.join(' '))
+    }
+  }
+  const main = document.querySelector('main') ?? document.body
+  const rest: string[] = []
+  walk(main, rest)
+  if (rest.length > 0) out.push(rest.join(' '))
+  for (const one of document.querySelectorAll('nav a, nav button')) if (!main.contains(one) && one.textContent?.trim()) out.push(`nav: ${one.textContent.trim()}`)
+  return out
+}
+
+/** Without what time alone changes. */
+export function timeless(lines: readonly string[]): string[] {
+  return lines
+    .map((line) =>
+      line.replace(/\s+/g, ' ')
+        .replace(/(\d+|an?|one) (second|minute|moment)s? ago|just now|in \d+ (second|minute)s?|\d+ ?(s|ms|min)\b/g, '~')
+        .replace(/\b\d{1,2}:\d{2}(:\d{2})?( ?[AP]M)?\b/g, '~')
+        .trim())
+    .filter((line) => line !== '' && line !== '~')
+}
+
+/** The lines of `all` that `others` has not, each as often as it is missing there. */
+export function onlyIn(all: readonly string[], others: readonly string[]): string[] {
+  const left = [...others]
+  return all.filter((line) => {
+    const at = left.indexOf(line)
+    if (at >= 0) left.splice(at, 1)
+    return at < 0
+  })
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
+
+/** Every page of the browser is compared after each change. Without a log it is the browser as it was. */
+export function withOpenedAnew(browser: Browser, titleOf: () => string, log = process.env.NEXGILE_E2E_OPENED_ANEW): Browser {
+  if (!log) return browser
+  /** What a page has asked and nobody has answered yet. */
+  const open = new WeakMap<Page, Set<Request | string>>()
+  const comparing = new Map<Page, Promise<void>>()
+  const second = new WeakSet<Page>()
+  const times = new Map<string, number>()
+  let opening = 0
+  const write = (line: OpenedAnew): void => appendFileSync(log, `${JSON.stringify(line)}\n`)
+  const words = async (page: Page): Promise<string[]> => timeless(await page.evaluate(linesOf))
+
+  /** Until the page has asked nothing for `ms`, or for `most` at the longest. */
+  const quiet = async (page: Page, ms: number, most: number): Promise<void> => {
+    const end = Date.now() + most
+    for (let since = Date.now(); Date.now() < end && Date.now() - since < ms; await sleep(50)) {
+      if ([...(open.get(page) ?? [])].some((one) => typeof one === 'string' || !STAYS_OPEN.test(one.url()))) since = Date.now()
+    }
+  }
+
+  const compare = async (page: Page, after: string): Promise<void> => {
+    const url = page.url()
+    const of = { test: titleOf(), after, page: unnamed(url.replace(/^https?:\/\/[^/]+/, '')) }
+    try {
+      await sleep(1_400)
+      await quiet(page, 700, 6_000)
+      if (page.isClosed()) return
+      const [at, before] = [page.url(), await words(page)]
+      opening += 1
+      const other = await page.context().newPage().finally(() => { opening -= 1 })
+      try {
+        const size = page.viewportSize()
+        if (size) await other.setViewportSize(size)
+        await other.goto(at, { waitUntil: 'domcontentloaded', timeout: 15_000 })
+        await other.locator('main').first().waitFor({ timeout: 10_000 })
+        await quiet(other, 900, 8_000)
+        const anew = await words(other)
+        const now = await words(page)
+        if (page.url() !== at || now.join('\n') !== before.join('\n')) return write({ what: 'moved', ...of })
+        const [here, there] = [onlyIn(now, anew), onlyIn(anew, now)].map((lines) => lines.slice(0, 20).map((line) => line.slice(0, 200))) as [string[], string[]]
+        write(here.length + there.length === 0 ? { what: 'same', ...of } : { what: 'differs', ...of, page: unnamed(at.replace(/^https?:\/\/[^/]+/, '')), here, anew: there })
+      } finally {
+        await other.close()
+      }
+    } catch (error) {
+      if (!page.isClosed()) write({ what: 'failed', ...of, why: String(error).split('\n')[0]!.slice(0, 200) })
+    }
+  }
+  const changed = (page: Page, change: string): void => {
+    if (comparing.has(page) || page.isClosed()) return
+    const { pathname, searchParams } = new URL(page.url())
+    const key = [change, unnamed(pathname).replace(/^\/o\/[^/]+/, ''), ...[...searchParams.keys()].sort()].join(' ')
+    const before = times.get(key) ?? 0
+    if (before >= TIMES_EACH) return
+    times.set(key, before + 1)
+    comparing.set(page, compare(page, change).finally(() => comparing.delete(page)))
+  }
+
+  const watch = (page: Page): void => {
+    const asked = new Set<Request | string>()
+    open.set(page, asked)
+    page.on('request', (one) => void asked.add(one))
+    page.on('requestfinished', (one) => void asked.delete(one))
+    page.on('requestfailed', (one) => void asked.delete(one))
+    if (opening > 0) second.add(page)
+    page.on('response', (answer) => {
+      if (second.has(page) || !answer.ok()) return
+      const change = changeOf(answer.request().method(), new URL(answer.url()).pathname)
+      if (change) changed(page, change)
+    })
+    page.on('websocket', (line) => {
+      const calls = new Map<string, string>()
+      line.on('framesent', ({ payload }) => {
+        const call = typeof payload === 'string' ? changeOnLine(payload) : null
+        if (call) calls.set(call.id, call.change)
+      })
+      line.on('framereceived', ({ payload }) => {
+        if (calls.size === 0 || typeof payload !== 'string' || !payload.includes('"response"')) return
+        for (const [id, change] of calls) {
+          if (!payload.includes(`"${id}"`)) continue
+          calls.delete(id)
+          if (!second.has(page) && !/"error":\{/.test(payload)) changed(page, change)
+        }
+      })
+    })
+  }
+
+  /** What a test does behind the page waits too, or the second page would know more than the first. */
+  let isHeld = false
+  const holdTheTest = (page: Page): void => {
+    if (isHeld) return
+    isHeld = true
+    type Methods = Record<string, (...all: unknown[]) => unknown>
+    const hold = (of: object, names: readonly string[]): void => {
+      const methods = Object.getPrototypeOf(of) as Methods
+      for (const name of names) {
+        const old = methods[name]!
+        methods[name] = async function (this: object, ...all: unknown[]) {
+          if (!second.has(this as Page)) await Promise.all(comparing.values())
+          return old.apply(this, all)
+        }
+      }
+    }
+    hold(page.locator('body'), ['click', 'dblclick', 'press', 'pressSequentially', 'fill', 'check', 'uncheck', 'setChecked', 'selectOption', 'setInputFiles', 'tap', 'dragTo', 'hover', 'focus'])
+    hold(page.request, ['fetch', 'get', 'post', 'put', 'patch', 'delete'])
+    hold(page, ['goto', 'reload', 'goBack', 'goForward', 'close'])
+    hold(page.keyboard, ['press', 'type', 'down'])
+    hold(page.mouse, ['click', 'down', 'move'])
+  }
+
+  const { newContext } = browser
+  browser.newContext = async (options) => {
+    const context: BrowserContext = await newContext.call(browser, options)
+    context.on('page', (page) => {
+      watch(page)
+      holdTheTest(page)
+    })
+    return context
+  }
+  return browser
+}

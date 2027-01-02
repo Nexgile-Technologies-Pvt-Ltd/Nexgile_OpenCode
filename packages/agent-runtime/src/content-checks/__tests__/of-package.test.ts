@@ -252,6 +252,14 @@ describe('a text of its runs', () => {
     }
   })
 
+  test('a model does not hear what day it is where a day stops its work or waits for a person, and hears it in every other case', async () => {
+    const told = async (then: 'note' | 'hide' | 'ask' | 'refuse', place: (typeof CONTENT_PLACES)[number] = 'to_model') => {
+      const checks = checksWith({}, { data: [{ kinds: ['date'], places: [place], then }] })
+      return [await checks.tellsDay!({ ...at, release: 'strict' }), await checks.tellsDay!({ ...at, release: 'other' })]
+    }
+    expect(await Promise.all([told('note'), told('hide'), told('ask'), told('refuse'), told('refuse', 'to_system')])).toEqual([[true, true], [true, true], [false, true], [false, true], [true, true]])
+  })
+
   test('is written for a person only as far as its rules let it, while it is written and when it is whole', async () => {
     const checks = checksWith({}, { own: [{ name: 'Project', words: ['Falkenhorst'], places: ['to_system'], then: 'hide' }], data: [{ kinds: ['email'], places: ['to_system'], then: 'refuse' }] })
     expect([await checks.looksAtAnswers!({ ...at, release: 'strict' }), await checks.looksAtAnswers!({ ...at, release: 'other' })]).toEqual([true, false])

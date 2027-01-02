@@ -28,7 +28,7 @@ function asked({ formula = TURNOVER, where = 'bill.cancelled == "N" and grp != "
   const check = (query: string) => checkQuestion(query, all, { today: '2026-12-31', limit: 500 } as never)
   const found = check('SELECT product.class, turnover FROM product GROUP BY product.class')
   const message = found.ok ? 'ok' : found.problems[0]!.message
-  return { message, query: /Write (SELECT .*): that is "Turnover" by its lines\./.exec(message)?.[1] ?? null, check }
+  return { message, query: /Write (SELECT .*): that is "Turnover" by its lines\./.exec(message)?.[1]?.replace(' AS turnover FROM', ' FROM') ?? null, check }
 }
 const FROM = 'FROM line JOIN bill ON line.no = bill.no JOIN product ON line.product = product.id'
 const [FORMULA, RULES] = ["(-sum(line.amount_ct * bill.rate) FILTER (WHERE bill.kind = 'G') + sum(line.amount_ct * bill.rate) FILTER (WHERE bill.kind <> 'G')) / 100", "bill.cancelled = 'N' AND buyer.grp <> 'X' AND NOT is_missing(buyer.grp)"]
@@ -47,7 +47,7 @@ test('a rule of the customer, where the customer lies in two systems and the inv
 })
 test('a number without rules, without a day, or with other ones', () => {
   const plain = (more: Given) => asked({ isOfBill: true, formula: 'sum(net_ct)', where: '', day: '', ...more })
-  expect(plain({}).message).toEndWith(`Write SELECT product.class, sum(line.amount_ct) ${FROM} GROUP BY product.class: that is "Turnover" by its lines.`)
+  expect(plain({}).message).toEndWith(`Write SELECT product.class, sum(line.amount_ct) AS turnover ${FROM} GROUP BY product.class: that is "Turnover" by its lines.`)
   for (const [where, said] of [
     ['kind == "it\'s"', "bill.kind = 'it''s'"], ['is_paid == true', 'bill.is_paid = TRUE'], ['not is_paid', 'NOT bill.is_paid'], ['(kind == "A" or kind == "B") and cancelled == "N"', "(bill.kind = 'A' OR bill.kind = 'B') AND bill.cancelled = 'N'"], ['net_ct > 500', 'bill.net_ct > 500'],
     ['one_of(kind, "A", "B")', "bill.kind IN ('A', 'B')"], ['not one_of(kind, "A", "B")', "NOT bill.kind IN ('A', 'B')"], ['days_between(sent_on, today()) > 30', 'days_between(bill.sent_on, today()) > 30'],

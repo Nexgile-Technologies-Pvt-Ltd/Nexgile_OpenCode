@@ -48,6 +48,7 @@ export async function forgetRuns({ owner }: Pick<TestInstallation, 'owner'>, are
 /** The emails in the folder of the settings, whole. */
 export async function mailsOf({ folder }: TestInstallation): Promise<string[]> {
   const path = join(folder, 'mail')
-  const names = await readdir(path).catch(() => [])
+  // one that is being written has another name until it is whole
+  const names = (await readdir(path).catch(() => [])).filter((name) => !name.endsWith('.part'))
   return await Promise.all(names.toSorted().map(async (name) => (await readFile(join(path, name), 'utf8')).replaceAll('=\r\n', '')))
 }

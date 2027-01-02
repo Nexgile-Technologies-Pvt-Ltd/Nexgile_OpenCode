@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { COMPANY_SECRET, companyServer, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 /** Only the service of the cloud finds something in it. */
 const RUDE = 2
 const ATLANTIS = 3

@@ -79,6 +79,38 @@ export const InPartsSchema = z
 export type AddedUp = z.infer<typeof AddedUpSchema>
 export type InParts = z.infer<typeof InPartsSchema>
 
+/** So that somebody is asked when it goes to another bank account, address or mailbox than before, however small it is. */
+const AsBeforeOfSchema = z
+  .strictObject({
+    to: z.array(TemplateSchema).min(1).max(PACKAGE_LIMITS.fieldsOfPlace).describe('Where it goes: ["${input.iban}"]. When it is empty, a person is asked.'),
+    for: z
+      .array(TemplateSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.fieldsOfSame)
+      .describe('For whom it goes there: ["${input.supplierId}"]. A place is known for these values alone, over all cases. When one of them is missing, a person is asked.'),
+    within: DurationSchema.describe('A place is known when something went there in this time, such as "366d".'),
+    first: z.enum(['ask', 'fine'], { error: 'Write "ask" or "fine".' }).describe('What happens when nothing went out for these values before: "ask" asks a person, and "fine" does not. "ask" when nothing is written.').optional(),
+    name: IdSchema.describe('Actions of this package that have the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (durationMs(value.within)! < durationMs('1d')!) ctx.addIssue({ code: 'custom', message: 'This has to be a day or longer. In a shorter time no place is ever known.', path: ['within'] })
+    if (durationMs(value.within)! > PACKAGE_LIMITS.knownPlaceDays * durationMs('1d')!) ctx.addIssue({ code: 'custom', message: `This is at most ${PACKAGE_LIMITS.knownPlaceDays} days.`, path: ['within'] })
+    // "supplierId" in the place of "${input.supplierId}": all suppliers would be one, and the account of one of them known for each
+    for (const [name, example] of [['to', 'iban'], ['for', 'supplierId']] as const) {
+      if (value[name].length > 0 && !value[name].some((one) => one.includes('${'))) ctx.addIssue({ code: 'custom', message: `This is a fixed text, so it is the same each time and nothing is ever another one. Take a field of the input: "\${input.${example}}".`, path: [name, 0] })
+    }
+    const both = value.to.findIndex((one) => value.for.includes(one))
+    if (both !== -1) ctx.addIssue({ code: 'custom', message: 'This stands in "for" too. Then each place belongs to somebody else, and it is never another one than before.', path: ['to', both] })
+  })
+const AnyPlaceSchema = z.strictObject({ to: z.literal('anywhere').describe('Nobody looks whether it goes where it went before.'), reason: ReasonSchema })
+export const AsBeforeSchema = z
+  .union([AnyPlaceSchema, AsBeforeOfSchema], {
+    error: 'Say what has to stay as it was, and for whom: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }. When it may go anywhere, write { to: anywhere, reason: "why" }.',
+  })
+  .meta({ id: 'AsBefore' })
+export type KnownPlace = z.infer<typeof AsBeforeOfSchema>
+export type AsBefore = z.infer<typeof AsBeforeSchema>
+
 export const NeededApprovalSchema = z
   .strictObject({
     when: ExpressionSchema.refine((value) => value !== 'never', { error: 'For "never" write only { when: never, reason: "why" }.' }).describe('"always", or an expression: "decimal(${input.amount}) > 500".'),
@@ -90,6 +122,7 @@ export const NeededApprovalSchema = z
     clock: AnswerClockSchema.optional(),
     never_by: NeverBySchema.optional(),
     in_parts: InPartsSchema.describe('A person is also asked when several small ones are a large one together. With "when", each action is looked at alone.').optional(),
+    as_before: AsBeforeSchema.describe('A person is also asked when it goes somewhere else than before, such as to another bank account of the same supplier, however small it is. Together with "when: always", whoever is asked reads that it is another one.').optional(),
     own: z
       .strictObject({
         reason: ReasonSchema,
@@ -126,6 +159,20 @@ export type NeededApproval = z.infer<typeof NeededApprovalSchema>
 export type NoApproval = z.infer<typeof NoApprovalSchema>
 export type Approval = z.infer<typeof ApprovalSchema>
 
+/** When somebody has changed in the other system what an earlier one of these has left there, and this one would leave the same once more. */
+const ChangedSinceSchema = z
+  .strictObject({
+    then: z
+      .enum(['ask', 'do_it'], { error: 'Write "ask", so that a person is asked, or "do_it" when others change this all the time.' })
+      .describe('"ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again.'),
+    reason: ReasonSchema.describe('Why, for whoever releases the package. "do_it" needs one.').optional(),
+  })
+  .superRefine(({ then, reason }, ctx) => {
+    if (then === 'do_it' && reason === undefined) ctx.addIssue({ code: 'custom', message: 'Say why what a person has changed may be changed back without a word: reason: "The stock changes all day".', path: ['reason'] })
+  })
+  .meta({ id: 'ChangedSince' })
+export type ChangedSince = z.infer<typeof ChangedSinceSchema>
+
 export const CheckSchema = z
   .strictObject({
     read: IdSchema.describe('The read that looks at the result: the name of a file in ontology/reads/.'),
@@ -136,6 +183,7 @@ export const CheckSchema = z
     expect: ExpressionSchema.describe('What is true when the action has happened: "${output.status} == \'booked\'". "output" is what the read gave.'),
     times: ExpressionSchema.describe('How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too.').optional(),
     late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it.').optional(),
+    changed_since: ChangedSinceSchema.describe('What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there.').optional(),
   })
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>
@@ -214,6 +262,12 @@ export function limitsOf(action: Pick<Action, 'limit'>): (SumLimit | CountLimit)
 export function addedUpIn(approval: Approval): AddedUp | null {
   const parts = needsApproval(approval) ? approval.in_parts : undefined
   return parts === undefined || parts.over === 'none' ? null : (parts as AddedUp)
+}
+
+/** Where it has to go as before, or a person is asked. Null: it may go anywhere. */
+export function knownPlaceIn(approval: Approval): KnownPlace | null {
+  const place = needsApproval(approval) ? approval.as_before : undefined
+  return place === undefined || place.to === 'anywhere' ? null : (place as KnownPlace)
 }
 
 /** True when a person may have to approve this action. */

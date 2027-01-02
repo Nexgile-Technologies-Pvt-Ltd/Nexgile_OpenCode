@@ -273,7 +273,7 @@ export function FileVersions(p: Pick<FileRowProps, 'file' | 'versions' | 'orgId'
   const [discarding, setDiscarding] = useState<number | null>(null)
   if (p.versions === null) return <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
   return (
-    <ul className="flex flex-col gap-1 text-label-sm">
+    <ul className="flex flex-col gap-1.5 text-label-sm">
       {p.versions.map((v) => (
         <li key={v.version} className="flex flex-wrap items-center gap-2" data-knowledge-version={v.version}>
           <span className="font-medium tabular-nums">{t('specs.knowledge.versions.version', { version: v.version })}</span>

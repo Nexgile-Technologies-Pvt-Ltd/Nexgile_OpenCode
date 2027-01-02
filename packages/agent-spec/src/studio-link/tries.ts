@@ -332,6 +332,10 @@ export const TryStep = z.object({
     without: z.string().max(100).nullable(),
     /** So many sentences say that something was done, or that somebody will do it, and so many of these are true. Null: nobody could look. Left out: nobody had to. */
     deeds: z.object({ said: z.int().min(0), held: z.int().min(0) }).nullable().optional(),
+    /** So many things were asked for, and so many of them the answer deals with. Null: nobody could look. Left out: nobody had to. */
+    asks: z.object({ asked: z.int().min(0), answered: z.int().min(0) }).nullable().optional(),
+    /** Each of them: the words of whoever asked, what is meant, `answered`, `put_off` or `left_out`, and the sentences of the answer that deal with it. */
+    asked: list(z.object({ quote: Text, says: Name, is: z.string().max(40), by: z.array(Text).max(8) })).optional(),
     lines: list(z.object({
       field: Name, text: Text, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(Name).max(20), says: Text,
       /** It says that something was done (`did`), or that somebody is going to do it (`will`). */

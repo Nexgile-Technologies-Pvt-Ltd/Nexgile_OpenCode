@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { claimsOf } from '@nexgile/agent-spec/claims'
-import { unsourcedIn, withWords } from '../in-words.ts'
+import { leftOutIn, unsourcedIn, withWords } from '../in-words.ts'
 
 const WORDS = { said: '(none)', did: '(not done)', will: '(nobody will)' }
 
@@ -23,5 +23,13 @@ describe('the sentences without a source, in words', () => {
     const text = 'I have paid it. Ada will call you. It is blue.'
     const held = { sentences: claimsOf(text).map(({ start, end }, at) => ({ start, end, is: 'none' as const, ...(at < 2 && { deed: (['did', 'will'] as const)[at]! }) })) }
     expect(withWords(text, unsourcedIn(text, held), WORDS)).toBe('I have paid it. (not done) Ada will call you. (nobody will) It is blue. (none)')
+  })
+})
+
+describe('what was asked and is not in the answer', () => {
+  test('in the words of the model, in one line, and else in those of the letter', () => {
+    const one = (is: 'answered' | 'put_off' | 'left_out', says: string, quote: string | null = null) => ({ is, says, quote })
+    expect(leftOutIn({ asked: [one('left_out', 'send  the\ninvoice', 'Please send it.'), one('left_out', '', 'And the colour?'), one('left_out', '', null), one('answered', 'where it is'), one('put_off', 'the refund')] })).toEqual(['send the invoice', 'And the colour?'])
+    for (const nothing of [null, undefined, {}, { asked: [] }]) expect(leftOutIn(nothing)).toEqual([])
   })
 })

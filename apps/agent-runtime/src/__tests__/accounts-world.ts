@@ -21,18 +21,20 @@ export class AccountsWorld {
   instead: ((ask: Request) => Response | Promise<Response>) | null = null
   /** Every code and every token that went between Todoist and this program, for a test that looks where they stand afterwards. */
   readonly secrets = new Set<string>()
+  /** Where the program is right now. */
+  private behind = ''
+  private env: Record<string, string | undefined> = {}
 
   /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. `more` stands behind all settings, and `area` what else the area has. */
   static async open(connections: (settings: (signIn: string, more?: string) => string, apps: FakeApps) => string, env: Record<string, string> | ((apps: FakeApps) => Promise<Record<string, string>>) = {}, more = '', area = 'features: [connections]'): Promise<AccountsWorld> {
     const world = new AccountsWorld()
-    let behind = ''
     world.proxy = Bun.serve({
       port: 0,
       hostname: 'localhost',
       async fetch(request) {
         const { pathname, search } = new URL(request.url)
         if (pathname.endsWith('/oauth/access_token') && world.instead) return world.instead(request)
-        const to = pathname.startsWith('/todoist/') ? `${world.apps.url}${pathname.slice('/todoist'.length)}` : `${behind}${pathname}`
+        const to = pathname.startsWith('/todoist/') ? `${world.apps.url}${pathname.slice('/todoist'.length)}` : `${world.behind}${pathname}`
         const body = await request.arrayBuffer()
         const answer = await fetch(`${to}${search}`, { method: request.method, headers: request.headers, body: body.byteLength ? body : undefined, redirect: 'manual', decompress: false })
         if (pathname.endsWith('/oauth/access_token')) {
@@ -63,9 +65,20 @@ ${connections(settings, world.apps)}
 `,
         ),
     )
-    world.program = await world.t.start({ fetch: (url, init) => fetch(url, init), env: { ...world.t.env, TODOIST_CLIENT: DEV_TODOIST.clientSecret, ...(typeof env === 'function' ? await env(world.apps) : env) } })
-    behind = world.program.url
+    world.env = { ...world.t.env, TODOIST_CLIENT: DEV_TODOIST.clientSecret, ...(typeof env === 'function' ? await env(world.apps) : env) }
+    await world.begin()
     return world
+  }
+
+  private async begin(): Promise<void> {
+    this.program = await this.t.start({ fetch: (url, init) => fetch(url, init), env: this.env })
+    this.behind = this.program.url
+  }
+
+  /** The program stops and starts again, as with an update. Everybody stays signed in. */
+  async again(): Promise<void> {
+    await this.program.stop()
+    await this.begin()
   }
 
   async drop(): Promise<void> {

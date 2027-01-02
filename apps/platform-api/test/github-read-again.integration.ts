@@ -233,9 +233,13 @@ describe('a while without a word', () => {
     await ask()
     expect(await waiting()).toEqual([])
     await open()
-    await ask()
-    await ask()
-    expect(await waiting()).toEqual([{ id, seconds: 0 }])
+    // asked for twice and counted before the worker can take it
+    const asked = await db.withOrg(g.org.id, async (tx) => {
+      await catchUp(db, tx, projectId, at)
+      await catchUp(db, tx, projectId, at)
+      return tx.sql<{ id: string; seconds: number }>`select payload ->> 'repository_id' as id, extract(epoch from run_at - created_at)::int as seconds from jobs where kind = ${READ_AGAIN_JOB} and org_id = ${g.org.id} and status = 'queued'`
+    })
+    expect([...asked]).toEqual([{ id, seconds: 0 }])
     expect(await admin`select 1 from jobs where kind = ${BACKFILL_JOB} and payload->>'repositoryId' = ${id}`).toHaveLength(2)
     await g.until(20_000, async () => heard.length > 0, 'the job ran')
     await foundDone()

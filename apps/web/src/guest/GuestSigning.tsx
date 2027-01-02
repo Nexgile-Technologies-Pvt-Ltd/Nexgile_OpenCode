@@ -89,7 +89,7 @@ export function GuestSigning(props: GuestSigningProps) {
       {signing.contracts.length > 0 && (
         <div className="text-label-sm" data-guest-contracts={signing.contracts.length}>
           <p>{t('web.guest.signing.contracts', { count: signing.contracts.length })}</p>
-          <ul className="mt-1 flex flex-col gap-1">
+          <ul className="mt-1 flex flex-col gap-1.5">
             {signing.contracts.map(contract => (
               <li key={contract.documentId}>
                 <ShellLink href={guestDocumentPath(orgSlug, contract.documentId)} className="break-all font-mono underline underline-offset-2">{contract.name}</ShellLink>

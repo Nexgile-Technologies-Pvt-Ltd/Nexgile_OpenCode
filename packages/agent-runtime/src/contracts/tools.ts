@@ -205,9 +205,9 @@ export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e
 /**
  * Why a person says yes before a change, whatever the package says: everybody can see it, it goes to many people, something is gone for good, it
  * changes who may do what, it costs money, it starts something over there that does more than the action itself, such as a workflow, or a whole team works with what it changes.
- * `for_good`: nobody can bring it back, so neither the settings of a connection nor a package let anybody decide it alone.
+ * `strangers`: an agent would show people who do not know each other the addresses of one another. `for_good`: nobody can bring it back, so neither the settings of a connection nor a package let anybody decide it alone.
  */
-export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'for_good'] as const
+export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'strangers', 'for_good'] as const
 export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
@@ -704,6 +704,16 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   asksFirst?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): AskReason[]
+
+  /**
+   * With the reason `strangers`: the addresses that everybody reads who gets this, in small letters, and those that stand in the settings of the connection
+   * and so are of the company itself. Who of them know each other, this does not know. It only looks at the call, as `asksFirst`.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  seeEachOther?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): { addresses: string[]; ours: string[] }
 
   /**
    * What would come of a write, for the person who says yes to it (`ShownBefore`, as the output). It is asked again when the yes is there: when it is another one

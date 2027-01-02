@@ -100,7 +100,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { attachmentsOfComments } from './attachments.ts'
-import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
+import { allowedSpecsActions, documentAccess, findLiveDocumentProject, refuseReadOnly, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { askedOf, checksOf, type StoredCheck } from './comment-checks/store.ts'
@@ -689,6 +689,8 @@ export async function insertThread(
   const { anchor, mentions } = input
   const doc = await readDocument(tx, documentId)
   if (!doc) throw new ApiError('not_found')
+  // RPL-9: an answer with many findings may still be at it when the system is switched off
+  await refuseReadOnly(tx, doc.projectId)
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   const kind = input.kind ?? null
   const offer = input.offer ? await enforceOffer(tx, input.offer) : null

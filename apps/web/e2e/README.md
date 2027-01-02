@@ -129,7 +129,13 @@ there, so a page that blames somebody else is wrong.
 
 With `refused` a line says more. `says` is what the page told new since the press: nothing there is a fault. `isKept`: a switch or a choice still shows what
 was not saved. `gone`: the window closed although nothing was done. `lost`: what somebody had typed or chosen there and does not stand there any more.
+`beside`: what an earlier press said and what still stands there; "Saved" beside a refusal says two things at once.
 A second line with `stillSays`: the second press went well, and the page still says that it went wrong.
+
+`NEXGILE_E2E_PRESS_AGAIN_WITH=forbidden,gone,off,busy` refuses with what may change for a person while the page is open: the right was taken away (403), the
+thing was deleted (404), an administrator turned the part off (403 `feature_disabled`), or there were too many at once (429, for 20 seconds). `with` in the line
+says which one. Of several each button gets one, the same in every run: put them in another order for the others. `says` has to tell the person which of these
+it was; "Something went wrong" is a fault there.
 
 The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). A switch, a checkbox and a
 button that stays pressed are not pressed again either: they would be as they were before. The client asks by itself twice more where a request has a key or its
@@ -170,6 +176,9 @@ is delivered off on, and with all of them off. It reads the pages from the lists
 
 `full-pages.e2e.ts` opens the same pages in an organisation that is full: 40 people, 18 workspaces, 40 pieces of work, 67 findings, and names that are long, one word or in
 another script. `support/full-org.ts` fills it in about ten seconds and says what it could not put in. A new list belongs in there too.
+
+`inside-a-workspace.e2e.ts` does both inside an open workspace (the chat, the lists, its settings) and prints a long chat. It needs runner containers
+(`NEXGILE_DEV_RUNNERS=provider`) and takes three minutes. `NEXGILE_WALK_ONLY='chat,skills'` looks at some of its pages alone.
 
 ### Every page, when one question has no answer
 
@@ -259,6 +268,20 @@ from the lower edge of the window; a test brings the button to the middle). `soo
 `data-press-result` on the place of the result, in Studio `<SaidHere isResult>`: the page then brings it into the window by itself
 (`@nexgile/ui/answer-in-sight`).
 
+### The page opened anew
+
+```bash
+NEXGILE_E2E_OPENED_ANEW=/tmp/anew.jsonl bun run test:e2e:web -- cowork-searches.e2e.ts --project=chromium --timeout 240000
+```
+
+A page reads what it shows once, and after a change it has to say by itself what is different now: the count in the heading, the list beside, the button
+that is not needed any more. With this switch a second tab opens the same address after each change that the server took, over HTTP or on the line of a
+workspace, and a line of the log says what stands on only one of the two (`support/opened-anew.ts`): `here` on the page that was changed, `anew` on the
+one that was opened after it. What to look for is a line with something under `anew`: the person sees it only after a reload. Most of these lines come
+from the test itself: it has changed something behind the page, or answers in the place of the server (`page.route`), or the page keeps a filter or words that are
+not saved yet and does not promise more. `moved` says that the page went on by itself meanwhile, and that says nothing. The same change on the same kind of page
+is looked at twice in a run. Each look takes three to eight seconds, in which the test waits, so give the tests more time.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash
@@ -298,6 +321,18 @@ On Windows, on Linux and on a Mac with a mouse a scroll bar takes 10 to 15 pixel
 no test and no picture has one by itself. With this switch Chromium has them (`@nexgile/ui/scroll-bars`), and each page looks at itself once a second. What it
 finds twice in a row is a line of the file: `little` (a box has a bar that moves it by a few pixels, so there is nothing to scroll to), `strip` (a bar lies
 across a box of a line or two, such as a row of tabs) and `sideways` (the whole page scrolls sideways). It works for the tests of the Console too.
+
+### Too close together
+
+```bash
+NEXGILE_E2E_CLOSE_TARGETS=/tmp/close.jsonl bun run test:e2e:web -- specs/specs-knowledge-validity.e2e.ts --project=chromium
+```
+
+Whoever has an unsteady hand and aims at **Download** must not get **Remove** (WCAG 2.5.8). With this switch (`@nexgile/ui/close-targets`) each page looks at
+itself once a second, and two things to press of which one is smaller than 24 pixels and closer to the other than the rule allows are a line of the file, when
+they stand so twice in a row: `what`, `beside`, in which `place`, and how many pixels are `apart` from middle to middle. A link in a sentence is no finding.
+Rows that may wrap are also found in the code (`apps/web/src/__tests__/rows-of-links.test.ts`); columns, and what depends on the letters, only here. It works
+for the tests of the Console too.
 
 ### The letters of another computer
 
@@ -571,6 +606,10 @@ Without the key they skip. Each run makes its own organisation and repository on
 `cowork-databases-real.nightly.e2e.ts` runs the same way (two minutes and about 5 cents with DeepSeek): the model asks a made-up shop's
 database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
 the workspace's screen, repairs the wrong label it finds there and shows a film of it.
+
+`money-real.nightly.e2e.ts` runs the same way (eight minutes and a few cents with DeepSeek): a chat with tools, a helper agent, a summary, a second chat and a
+stopped answer, each held against what the provider says that it counted, and a budget of one dollar that ends at one dollar. Prices are entered a hundred times as
+high, so that one call too few or too many is seen. Change no file of the platform while it runs: a restart breaks connections, and the page then logs errors.
 
 `guides-alone.nightly.e2e.ts` runs the same way, without a runner (three minutes and about 12 cents with DeepSeek): the model has ten wishes of a person, the
 guides of `docs/cloud` and the page as a screen reader has it, and nothing else. A program looks afterwards whether what was wished for is there. Where a guide

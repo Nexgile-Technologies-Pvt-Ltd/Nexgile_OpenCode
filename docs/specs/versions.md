@@ -49,7 +49,7 @@ is named to nobody (AGT-2.4).
     What happens while you read moves none of the lines: **3 new** beside the first day says that there is more, and a press brings it.
   - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
-    document.
+    document. Versions that somebody saves while you read are counted beside the first day here as well.
 
   What narrows them is behind the button **Filters**, and the address keeps what was chosen, so a reload, a link and Back show the same list.
 - When someone restores a document, the others who have it open see "<name> restored the version of <time>".

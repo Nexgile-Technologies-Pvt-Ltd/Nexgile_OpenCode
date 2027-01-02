@@ -3,13 +3,17 @@
  * was found, and answers. Who asks lies encrypted, and is gone when the request is over.
  */
 import { REQUEST_ANSWERS, REQUEST_KINDS, REQUEST_LAWS, REQUEST_WHYS } from '@nexgile/agent-spec/content-rules'
-import { type About, BY_HAND, duesOf, heardBy, latestOf, MOST_TEXTS, needsProof, type RequestRefusal, RequestRefused, sendBy, type ShownFind, type ShownRequest, todayIn } from '@nexgile/agent-runtime/person-requests'
-import { CAME_BY, FIND_PLACES, FIND_STATES, PROVEN_HOW } from '@nexgile/agent-runtime/store'
+import { type About, BY_HAND, duesOf, heardBy, latestOf, MOST_TEXTS, needsProof, type RequestRefusal, RequestRefused, sendBy, type ShownAsk, type ShownFind, type ShownRequest, todayIn } from '@nexgile/agent-runtime/person-requests'
+import { ASK_STATES, CAME_BY, FIND_PLACES, FIND_STATES, PROVEN_HOW, talkersOfRuns } from '@nexgile/agent-runtime/store'
+import { notedAs, OWN_DATA_ASKS } from '@nexgile/agent-spec/own-data'
 import { z } from 'zod'
 import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
-import { Day, Id, Name, Search, Time } from '../http/fields.ts'
+import { cursorOf, Day, Id, Name, Search, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { WORDS, wordsForAll } from '../runs/others-data.ts'
+import type { Caller } from '../http/caller.ts'
+import type { Runtime } from '../runtime.ts'
 import { askerOf } from './knowledge-bases.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -100,16 +104,18 @@ const Find = z.object({
   id: z.string(),
   /** Null: it is a document that this person may not see. Somebody with the role `owner` has to decide about it. */
   what: z.object({
-    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message']),
+    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message', 'line']),
     /** What it is called: the key of a case, the title of a document, the name of a value. Null: a memory has none. */
     name: z.string().nullable(),
     package: z.string().nullable(),
     /** The workflow or the agent, or the knowledge base. */
     of: z.string().nullable(),
-    /** For the address of its page: the memory, the value, the knowledge base, or the address for events. */
+    /** For the address of its page: the memory, the value, the knowledge base, the address for events, or the list of starts. */
     id: z.string().nullable(),
     /** Of a message: its line in what arrived at the address. */
     arrival: z.string().nullable(),
+    /** Of a list of starts: its line. */
+    line: z.number().int().nullable(),
     /** Since when it is there, or when it was used last. */
     at: Time.nullable(),
     /** A run of the case is not over. */
@@ -128,7 +134,7 @@ const Find = z.object({
   changedAt: Time,
 })
 function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
-  const none = { name: null, package: null, of: null, id: null, arrival: null, at: null, isOpen: false, isAbout: false, where: [] }
+  const none = { name: null, package: null, of: null, id: null, arrival: null, line: null, at: null, isOpen: false, isAbout: false, where: [] }
   switch (about.in) {
     case 'case': return { ...none, kind: 'case', name: about.key, package: about.package, of: about.workflow, at: new Date(about.to), isOpen: about.openRuns > 0, where: about.where }
     case 'memory': return { ...none, kind: 'memory', package: about.package, of: about.agent, id: about.memory, at: new Date(about.at), isAbout: about.isSubject }
@@ -139,13 +145,14 @@ function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
     case 'question': return { ...none, kind: 'question', name: about.question, of: about.baseTitle, id: about.base }
     case 'channel': return { ...none, kind: 'channel', name: about.name, of: about.kind, at: new Date(about.at) }
     case 'message': return { ...none, kind: 'message', name: about.address, id: about.address, arrival: about.arrival, at: new Date(about.at) }
+    case 'line': return { ...none, kind: 'line', name: about.name, package: about.package, of: about.workflow, id: about.list, line: about.line, at: new Date(about.at) }
   }
 }
 const findOf = ({ about, by, changedAt, ...rest }: ShownFind, names: ReadonlyMap<string, string>) => ({ ...rest, what: about && whatOf(about), by: by === null ? null : { id: by, name: names.get(by) ?? null }, changedAt })
 
 const CODES: Readonly<Record<RequestRefusal, ConstructorParameters<typeof HttpError>[0]>> = {
   not_there: 'not_found', bad_day: 'bad_request', too_short: 'bad_request', needs_why: 'bad_request', not_yours: 'forbidden', changed: 'conflict', over: 'conflict', not_proven: 'conflict', no_proof_needed: 'conflict', not_looked: 'conflict', undecided: 'conflict',
-  not_gone: 'conflict', stays: 'conflict', by_hand: 'conflict', was_deleted: 'conflict', not_longer: 'conflict', not_for_this: 'conflict',
+  not_gone: 'conflict', stays: 'conflict', by_hand: 'conflict', was_deleted: 'conflict', not_longer: 'conflict', not_for_this: 'conflict', ask_over: 'conflict',
 }
 const FIELDS: Partial<Record<RequestRefusal, string>> = { bad_day: 'came', too_short: 'texts', needs_why: 'why' }
 /** Says why something was not done. */
@@ -159,6 +166,52 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   }
 }
 const NOT_THERE = 'There is no such request in this area.'
+
+const Ask = {
+  id: z.uuid(),
+  /** What somebody may have asked in the middle of a letter. */
+  asks: z.enum(OWN_DATA_ASKS),
+  /** As what it is noted: whoever wants no advertising wants their data not to be used for it. */
+  what: What,
+  /** The sentence. Null: this caller may not read what stands there (`words`), or the data of its case is deleted. */
+  sentence: z.string().nullable(),
+  /** Who has written it, where the letter says so and the area does not hide it. */
+  name: z.string().nullable(),
+  contact: z.string().nullable(),
+  words: z.enum(WORDS),
+  /** Whose conversation it is, or with whose own access it was read, when this caller may not read it: they can be asked. */
+  person: ChangedBy.nullable(),
+  came: Day,
+  /** The moment of it: the list is in this order. */
+  cameAt: Time,
+  by: z.enum(CAME_BY),
+  /** By when whoever wrote it needs an answer, by the laws of the newest request. Null: somebody has decided about it. */
+  due: Day.nullable(),
+  isLate: z.boolean(),
+  run: z.object({ id: z.string(), package: z.string(), workflow: z.string() }),
+  state: z.enum(ASK_STATES),
+  /** The number of the request. */
+  request: z.number().int().nullable(),
+  decidedBy: ChangedBy.nullable(),
+  decidedAt: Time.nullable(),
+}
+/** What somebody has said to an agent, or what was read with their own access, is for them alone: here stands only that there is something. */
+async function asksOf(runtime: Runtime, area: string, caller: Caller, asks: readonly ShownAsk[]) {
+  const runs = asks.map(({ runId }) => runId)
+  const [words, talkers] = [await wordsForAll(runtime, area, runs, caller), await runtime.store.inArea(area, (tx) => talkersOfRuns(tx, runs), 'person_asks.talkers')]
+  const whose = ({ runId, forPerson }: ShownAsk): string | null => (words.get(runId) === 'others_data' ? (talkers.get(runId) ?? forPerson) : null)
+  const names = await namesIn(runtime, area, asks.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
+  const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
+  return asks.map((one) => {
+    const { id, what, said, came, cameAt, by, due, isLate, runId, package: pkg, workflow, state, request, decidedBy, decidedAt } = one
+    const may = words.get(runId)!
+    const { sentence = null, name = null, contact = null } = (may === 'shown' && said) || {}
+    return { id, asks: what, what: notedAs(what), sentence, name, contact, words: may, person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, decidedBy: personOfId(decidedBy), decidedAt }
+  })
+}
+const ASKS = '/api/v1/areas/:area/person-asks'
+const askParams = z.object({ area: z.string(), ask: z.uuid() })
+const NO_ASK = 'There is no such sentence in this area.'
 const ALL = '/api/v1/areas/:area/person-requests'
 const ONE = `${ALL}/:request`
 const REFUSED = '`error.reason` says why it was refused, such as `changed`: somebody else was faster.'
@@ -218,10 +271,10 @@ export const personRequestRoutes = [
     feature: FEATURE,
     summary: 'Notes that a person has asked something about their data. The record gets the day, the kind and the laws, and no name. The same `key` twice is one request.',
     body: z.strictObject({
-      key: z.uuid(), what: What, laws: z.array(Law).max(REQUEST_LAWS.length), /** The day on which it came, in the time zone of the area. */ came: Day, by: z.enum(CAME_BY),
+      key: z.uuid(), /** The sentence in a letter that is noted with it, of `person_asks.list`. */ ask: z.uuid().optional(), what: What, laws: z.array(Law).max(REQUEST_LAWS.length), /** The day on which it came, in the time zone of the area. */ came: Day, by: z.enum(CAME_BY),
       name: Name, /** Where the answer goes. */ contact: Line.max(300).nullable(), /** What is looked for: a name, an address, the number of a customer. */ texts: Texts,
     }),
-    errors: ['bad_request'],
+    errors: ['bad_request', 'conflict'],
     status: 201,
     answer: z.object({ number: z.number().int() }),
     async handle({ runtime, area, caller, body: { name, contact, texts, ...rest } }) {
@@ -411,6 +464,60 @@ export const personRequestRoutes = [
       // from here on nobody can be told otherwise
       work.catch(told)
       return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${area}-${number}.jsonl"` } })
+    },
+  }),
+  route({
+    id: 'person_asks.list',
+    method: 'GET',
+    path: ASKS,
+    who: READERS,
+    feature: FEATURE,
+    summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time.',
+    query: z.object({ state: z.enum(ASK_STATES).default('open'), after: UuidCursor.optional() }),
+    answer: z.object({
+      asks: z.array(z.object(Ask)),
+      next: z.string().nullable(),
+      /** So many wait for a person. */
+      open: z.number().int(),
+      today: Day,
+    }),
+    async handle({ runtime, area, caller, query: { state, after } }) {
+      const { asks, open } = await runtime.personAsks.list(area, { state, after: after ?? null, limit: LIMIT })
+      const page = asks.slice(0, LIMIT)
+      const last = page.at(-1)
+      return { asks: await asksOf(runtime, area, caller, page), next: last && asks.length > LIMIT ? cursorOf(last.cameAt, last.id) : null, open, today: todayIn(zoneOf(runtime, area), runtime.clock.now()) }
+    },
+  }),
+  route({
+    id: 'person_asks.get',
+    method: 'GET',
+    path: `${ASKS}/:ask`,
+    who: READERS,
+    feature: FEATURE,
+    summary: 'One of these sentences.',
+    params: askParams,
+    answer: z.object(Ask),
+    async handle({ runtime, area, caller, params: { ask } }) {
+      const found = await runtime.personAsks.get(area, ask)
+      if (!found) throw new HttpError('not_found', NO_ASK)
+      return (await asksOf(runtime, area, caller, [found]))[0]!
+    },
+  }),
+  route({
+    id: 'person_asks.decide',
+    method: 'PUT',
+    path: `${ASKS}/:ask/state`,
+    who: CHANGERS,
+    feature: FEATURE,
+    summary: 'Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`.',
+    params: askParams,
+    body: z.strictObject({ state: z.enum(['none', 'open']) }),
+    errors: ['conflict'],
+    answer: null,
+    async handle({ runtime, area, caller, params: { ask }, body: { state } }) {
+      const what = await runtime.personAsks.decide(area, ask, state, personOf(caller))
+      if (what === 'not_there') throw new HttpError('not_found', NO_ASK)
+      if (what === 'noted') throw new HttpError('conflict', 'Somebody has noted it as a request already.', { reason: 'ask_over' })
     },
   }),
 ]

@@ -5,7 +5,7 @@
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { madeUpRing, type ProtectKeys } from '@nexgile/agent-runtime/protect'
-import { type AreaSecrets, type SecretSettings, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, opensFiles, type SecretSettings, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import type { KeyPurpose, ProtectWay } from '@nexgile/agent-spec/protect'
 import { type KeyRing, type ProtectKey, ProtectProblem, readProtectKey } from '@nexgile/protect'
 
@@ -19,8 +19,8 @@ const FOR: Readonly<Record<KeyPurpose, string>> = { lock: 'to encrypt', sign: 't
 const EFFECT = 'steps that encrypt, open or sign with it fail'
 const problem = (message: string): StepProblem => new StepProblem('no_key', message)
 
-/** Whether a secret of an area is a key: then only steps get it. */
-export const isKeyOf = (all: SecretSettings, name: string): boolean => Object.hasOwn(all, name) && all[name]!.purposes !== undefined
+/** Whether a secret of an area is a key: then only steps get it. `files`: it is a password with which files open, and no step gets it either. */
+export const isKeyOf = (all: SecretSettings, name: string): boolean | 'files' => Object.hasOwn(all, name) && (opensFiles(all[name]!) ? 'files' : all[name]!.purposes !== undefined)
 
 /** For tests: each key comes out of its name, whatever the area has. A test would else open what partners have sent, and sign for the company. */
 export const KEYS_OF_TESTS: ProtectKeys = { read: (_areaId, name, _purpose, way) => madeUpRing(name, way) }

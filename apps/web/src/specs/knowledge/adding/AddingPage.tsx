@@ -5,6 +5,7 @@ import { FolderUp, Plus, Square } from 'lucide-react'
 import { KNOWLEDGE_FILES_AT_ONCE } from '@nexgile/platform-client'
 import { EmptyWays } from '../../components/EmptyWays'
 import { PageBar } from '../../components/PageBar'
+import { useWhoCan } from '../../components/only-read'
 import { InFrame } from '../../editor/DocumentFrame'
 import { knowledgePath } from '../../paths'
 import type { KnowledgeAdds, KnowledgeWhere } from '../KnowledgeMiddle'
@@ -25,6 +26,7 @@ export function AddingPage({ where, line, now, isElsewhere, adds, canAdd, locale
   children: ReactNode
 }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { entries } = now
   const { isWorking, count, bytes } = addedOf(entries)
   const canStop = entries.some((e) => isUnsent(e.state))
@@ -48,7 +50,7 @@ export function AddingPage({ where, line, now, isElsewhere, adds, canAdd, locale
           <EmptyWays
             icon={FolderUp}
             heading={t('specs.knowledge.adding.empty.title')}
-            sentence={canAdd ? t('specs.knowledge.adding.empty.text', { max: KNOWLEDGE_FILES_AT_ONCE }) : t('specs.knowledge.adding.empty.reader')}
+            sentence={canAdd ? t('specs.knowledge.adding.empty.text', { max: KNOWLEDGE_FILES_AT_ONCE }) : who('specs.knowledge.adding.empty.reader')}
             main={canAdd ? { label: t('specs.knowledge.tree.add.files'), onPress: adds.onAddFiles } : { label: t('specs.knowledge.page.gone.back'), href: knowledgePath(where.orgSlug, where.projectKey) }}
             {...(canAdd && hasFolders ? { others: [{ label: t('specs.knowledge.adding.addFolder'), onPress: () => adds.onAddFolder?.() }] as const } : {})}
           />

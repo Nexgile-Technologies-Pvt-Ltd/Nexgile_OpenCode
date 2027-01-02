@@ -11,7 +11,7 @@ import type { SessionManager } from '../SessionManager'
 import { addTurnUsage } from '../turn-usage'
 import { noteTurn } from '../../look-back/recorder'
 import type { ManagedSession } from './managed-session'
-import { sessionModelPrices } from './model-settings'
+import { sessionCostFactor, sessionModelPrices } from './model-settings'
 import { recordProjectTurnUsage } from './project-usage'
 import { sessionLog } from './runtime'
 
@@ -21,7 +21,7 @@ const NOTHING_USED = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextT
 export function tokenUsageNow(managed: ManagedSession): ManagedSession['tokenUsage'] {
   if (!managed.openTurnUsage) return managed.tokenUsage
   const now = { ...(managed.tokenUsage ?? NOTHING_USED) }
-  addTurnUsage(now, managed.openTurnUsage, sessionModelPrices(managed))
+  addTurnUsage(now, managed.openTurnUsage, sessionModelPrices(managed), sessionCostFactor(managed))
   now.totalTokens = now.inputTokens + now.outputTokens
   return now
 }
@@ -40,7 +40,7 @@ export async function countTurnUsage(manager: SessionManager, managed: ManagedSe
   // outputTokens and costUsd are accumulated across all turns (total session usage)
   const before = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
   // The profile's custom prices (PRV-04), or the organisation's contract, set the turn's cost when there are some
-  addTurnUsage(managed.tokenUsage, usage, sessionModelPrices(managed))
+  addTurnUsage(managed.tokenUsage, usage, sessionModelPrices(managed), sessionCostFactor(managed))
   noteTurn(managed, managed.tokenUsage.costUsd - before.costUsd, toldUsd)
   // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
   if (managed.projectId) {

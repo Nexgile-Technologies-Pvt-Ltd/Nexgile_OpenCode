@@ -294,7 +294,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
           const rulesNow = by && body.keep ? await rulesFor(ctx, tx, null, { ...row, keptAsked: by.asked }) : rules
           const isKept = body.keep && rulesNow !== null
           // the map can say by now that the number comes out of other sources, and then the page is there for whoever may ask those
-          if (by) await wasAsked(tx, pageId, by, { isKept, at: now() })
+          if (by) await wasAsked(env, tx, row, by, { userId: person(ctx), isKept, at: now() })
           if (isKept) {
             mustChange(ctx, await pageRow(ctx, tx, pageId, { lock: true }))
             await pages.keepNumbers(tx, pageId, { kept: pages.keptOf(card), keptRules: rulesNow, asked: by?.asked ?? null, at: now() })

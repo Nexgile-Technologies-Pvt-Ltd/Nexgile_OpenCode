@@ -13,7 +13,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
 import { markOf } from '../content-checks/opened.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { KINDS_FOR_WORK, type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal, type OpenedMark } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, morningSignal, waitsUntilThen, type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal, type OpenedMark } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -36,12 +36,14 @@ import { readAgain } from './read-again.ts'
 import { personDecided, ruleDecidedBy, whyNotVariant } from './rule-decided.ts'
 import { classify, improve, rank } from './scores.ts'
 import { computer } from './computers.ts'
+import { sentLater } from './sent-later.ts'
 import { keepInKnowledge } from './keeping.ts'
 import { workbench } from './workbenches.ts'
 import { plan } from './plans.ts'
 import { protect } from './protecting.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
+import { fileIdsIn } from '../files/index.ts'
 import type { FileRow } from '../store/index.ts'
 import type { FileSource, FileWritten, NotWritten } from '../written-files/index.ts'
 import {
@@ -120,11 +122,13 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   const tooLong = isAction
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
+  // the clock of the run goes on while it waits for a person, and the words of the input do not
+  const written = isAction && 'value' in input ? run.written.of(input.value, new Date(frame.from)) : null
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
     const pauseAfter = (code?: string): number => busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`, code)
-    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { morning: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       // somebody has answered: a system can take a minute, and nobody waits for a person meanwhile
       if (round > 0) await journal.stepWorks(run.scope, name)
@@ -132,7 +136,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value), ...(written && { written }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -150,6 +154,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'refused':
           // Somebody said no, and an operator lets the step go again: people are asked once more
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
+          // it would make a telephone ring at night. The run waits for the morning, and that is no failed attempt
+          if (result.until !== undefined && waitsUntilThen(result.until, request.waitsForHour)) {
+            await journal.stepWaits(run.scope, name)
+            return { morning: result.until }
+          }
           // A check could not be made, such as a database that is away: that is no answer about this action. And a stop that came between our
           // question and the gateway's is found when we ask again
           if (result.changed) {
@@ -183,6 +192,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       busy++
       busyMs += pauseMs
       await run.ctx.sleepUntil(earlier(frame.deadline, later(run.ctx.now(), pauseMs)))
+      continue
+    }
+    if ('morning' in begun.value) {
+      // it is before the end of the run. Whoever changes the rule meanwhile wakes it
+      await run.ctx.waitFor(morningSignal(name.key), { until: new Date(begun.value.morning) })
       continue
     }
     if ('worker' in begun.value) {
@@ -421,7 +435,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
@@ -446,8 +460,9 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = await withDeeds(run, work, agentRequest(run, step, key, value, rests, asks), turn)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+    const asked: AgentStepRequest = { ...request, ...(!turn && sentLater(run, work, request)), asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
     const result = await runAgentStep(asked, { ctx, ...services })
+    run.hasWritten(result)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
@@ -470,7 +485,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
       // A person let this step go again: the agent begins anew, because its last answer would only fail again
-      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run)) }
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run, turn ? undefined : value)) }
       throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
     })
     if ('output' in kept) {
@@ -629,6 +644,7 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
   const checkedAt = (path: ResultPath) => run.checked.partOf('expression', step, ...path)!.checked
   const behind = behindResult(step)
   /** The results that hold something out of an opened text or a file, also those that use such a one. */
+  if (resultsOfFiles(step).length > 0 && (await waitsForPassword(run, work, values)) === 'overdue') return OVERDUE
   const fromOpened = new Set([...places.filter(path => opensText(checkedAt(path).expr)).map(([, name]) => name!), ...resultsOfFiles(step)].flatMap(name => [...behind(name)]))
   const done = await run.first(work, { value: null, rests }, async signal => {
     const files = new Map<string, OpenedMark>()
@@ -647,6 +663,25 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
     return run.writeDone(work, await signOpened(run.services.content, run.scope, outcome.value, openedByValues({ step, type: run.checked.outputType(step.id), places, checkedAt, values, files }), output), rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** A table can lie in a file that opens only with a password. Then the run waits for whoever types it in, before the step begins to calculate. */
+async function waitsForPassword(run: WorkflowRun, { name, frame }: Work<DataStep>, values: unknown): Promise<'overdue' | 'goes_on'> {
+  const { services: { files, journal }, ctx, scope } = run
+  const ids = files.askForPassword ? fileIdsIn(values) : []
+  if (ids.length === 0) return 'goes_on'
+  const asked = await run.durable(`${name.key}@password`, async () => {
+    const question = await files.askForPassword!(scope, ids)
+    if (question !== null) {
+      await journal.stepBegins(scope, { ...name, input: null })
+      await journal.stepWaits(scope, name)
+    }
+    return question
+  })
+  if (asked === null) return 'goes_on'
+  if ((await ctx.waitFor(questionSignal(asked), untilOf(frame.deadline))).kind === 'deadline') return 'overdue'
+  await run.durable(`${name.key}@opened`, async () => (await journal.stepWorks(scope, name), null))
+  return 'goes_on'
 }
 
 /** The rows of a file of this case. The record says that they were taken, and what they are is in what the step gives. */
@@ -955,7 +990,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
 function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), endedAt: new Map(), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {

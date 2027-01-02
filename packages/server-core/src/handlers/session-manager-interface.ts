@@ -309,6 +309,8 @@ export interface ISessionManager {
   takeSessionEditor(sessionId: string, editor: import('../sessions/session-manager/editor').ChatEditor): void
   /** CLI-1: how often the model may be asked in this chat from now on; null takes the limit away. */
   setStepLimit(sessionId: string, steps: number | null): boolean
+  /** `nexgile -p`: the last message of a turn is what that program prints; null: no longer. */
+  setAnswerReader(sessionId: string, reader: 'person' | 'program' | null): void
   /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
   isAboveTaskLimit?(sessionId: string, usd: number | null): boolean
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>

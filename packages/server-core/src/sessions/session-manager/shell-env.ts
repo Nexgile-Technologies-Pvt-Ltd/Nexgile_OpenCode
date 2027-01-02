@@ -4,10 +4,14 @@
  * A person who starts the program in a terminal expects the agent's commands to see what their own commands see there: the virtual
  * environment that they turned on, the profile of their cloud account, the PATH of the project. The engine may have been started by
  * another terminal or be the one of the desktop app, so the program brings its own along. It is kept in memory only, never in a file and
- * never in a log, and a chat has it from its next turn on.
+ * never in a log, and a chat has it from its next turn on. What of it is a secret is hidden in what the commands print (`secret-output.ts`).
  */
 import { CLAUDE_AUTH_ENV_KEYS, CLAUDE_BEDROCK_ROUTING_ENV_KEYS, CLAUDE_VERTEX_ENV_KEYS } from '@nexgile/shared/agent/connection-env-keys'
 import { withShippedTools } from '../../runtime/shipped-tools'
+import { secretsOf } from '@nexgile/shared/agent/secret-names'
+import { shellSecretsNamed } from '@nexgile/shared/agent/secret-output'
+import { withStartupManagedAuthEnv } from '@nexgile/shared/config'
+import { isSandboxForced } from '@nexgile/shared/sandbox'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -43,5 +47,13 @@ export async function beginTurnShell(this: SessionManager, managed: ManagedSessi
 /** What the commands of the agent that is made now get of it. */
 export function agentShellEnv(managed: ManagedSession): Record<string, string> {
   managed.agentShellEnv = managed.shellEnv
-  return withShippedTools(managed.shellEnv ?? {})
+  return shellSecretsNamed(withShippedTools(managed.shellEnv ?? {}))
+}
+
+/**
+ * The secrets in the environment that this app was started with. The agent's program gets all of it anyway; these are named here, so that they are hidden in
+ * what its commands print. Not in the cloud, where a command gets nothing of it and its secrets come with their names.
+ */
+export function appsSecrets(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return isSandboxForced() ? {} : shellSecretsNamed(secretsOf(withStartupManagedAuthEnv(env)))
 }

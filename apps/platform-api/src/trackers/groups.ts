@@ -13,6 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type TrackerGrouping, type TrackerNumbers } from '@nexgile/platform-client'
+import { WRITTEN_ON } from '@nexgile/spec-model/word-edges'
 import { isLinear, ticketAddress, ticketsBelow } from './client.ts'
 import type { LeftOut } from './items.ts'
 import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, type ResolvedMapping } from './mapping.ts'
@@ -296,8 +297,10 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
 /** What may be the key of a ticket in a text: `SHOP-12` of Jira and Linear, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
 const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\p{L}\p{N}_][\p{L}\p{N}_./-]{0,250})?[#&])\d{1,15}(?![\p{L}\p{N}_])/gu
 
-/** What in a text may be the key of a ticket, in capitals, each once. */
-export const ticketKeysIn = (text: string): string[] => [...new Set((text.match(TICKET_KEY) ?? []).map((key) => key.toUpperCase()))]
+const WRITTEN_ON_LETTERS = new RegExp(`[${WRITTEN_ON}]+`, 'gu')
+
+/** What in a text may be the key of a ticket, in capitals, each once. In `修复SHOP-12的问题` nothing stands between the key and the words, so it is read without these too. */
+export const ticketKeysIn = (text: string): string[] => [...new Set([text, text.replace(WRITTEN_ON_LETTERS, ' ')].flatMap((t) => t.match(TICKET_KEY) ?? []).map((key) => key.toUpperCase()))]
 
 /**
  * The copied tickets that these texts name, by the place of the text: the first of each, with its address. For work items of an

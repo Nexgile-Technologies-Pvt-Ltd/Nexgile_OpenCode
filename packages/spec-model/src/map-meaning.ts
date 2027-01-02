@@ -70,7 +70,7 @@ function saidOf(whole: string, from: number, to: number, isNumber: boolean): str
   if (whoever) said.push(whoever);
   if (said.length === 0 && isNumber) {
     // what stands right beside the name of a number: "gross turnover", "turnover with VAT". An amount there is its target, or the day that it is for
-    const left = /(?:[\p{L}-]+\s+){0,2}$/u.exec(before)?.[0] ?? '';
+    const left = /(?:[\p{L}-]+\s+){0,2}$/u.exec(before.slice(-200))?.[0] ?? '';
     const right = /^(?:(?!\s(?:and|or|und|oder|et|ou|shall|should|must|soll(?:en)?|muss|müssen|doit)\s)[^,;:.!?\p{N}]){0,60}/iu.exec(behind)?.[0] ?? '';
     said.push(`${left} ${right}`);
   }

@@ -437,7 +437,7 @@ export function TestBugView(props: TestBugViewProps) {
           {bug.reporter && bug.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-bug-source={bug.source}>{sourceWord(bug.source, bug.sourceRef)}</span>}
         </dd>
         <dt className={label}>{t('specs.tests.bugs.foundIn')}</dt>
-        <dd className="flex min-w-0 flex-col gap-1">
+        <dd className="flex min-w-0 flex-col gap-1.5">
           {!bug.run && !bug.case && <span className="text-foreground/70">{t('specs.tests.bugs.foundNowhere')}</span>}
           {bug.run && (
             <span className="flex flex-wrap items-center gap-2">

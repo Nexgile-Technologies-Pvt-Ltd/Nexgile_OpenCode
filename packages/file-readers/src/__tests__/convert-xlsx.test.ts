@@ -448,6 +448,37 @@ describe('formulas (DRD-6)', () => {
     )
   })
 
+  describe('a hidden sheet that hides nothing: whoever opens the file sees it all in its cells', () => {
+    const list = (formula: string, cells = 'A2:A9') => `<dataValidation type="list" sqref="${cells}"><formula1>${formula}</formula1></dataValidation>`
+    type Given = [name: string, rows: Value[][], rules: string[], more?: Partial<ExcelParts>, hidden?: Partial<SheetParts>]
+    const anyway = ([, rows, entryRules, more = {}, hidden = {}]: Given) =>
+      convertXlsx(excelFile({ sheets: [{ name: 'Order', rows: [['Port']], entryRules }, { name: "Port's list", state: 'hidden', rows, ...hidden }], ...more }), NO_LIMIT).seenAnyway
+    const PORTS = [['Ports'], ['Oslo'], ['Kiel']]
+
+    test.each<Given>([
+      ['the choices of a list, with their heading', PORTS, [list("'Port''s list'!$A$2:$A$3")]],
+      ['a whole column', PORTS, [list("'Port''s list'!$A:$A")]],
+      ['a name for them', PORTS, [list('Ports')], { names: { Ports: "'Port''s list'!$A$2:$A$3" } }],
+      ['two lists beside each other', [['Oslo', 'Ship'], ['Kiel', 'Train']], [list("'Port''s list'!$A$1:$A$2"), list("'Port''s list'!$B$1:$B$2", 'B2')]],
+      ['a list that hangs on the one before it', [['Oslo', 'Pier 1'], ['Kiel', 'Pier 2']], [list("'Port''s list'!$A$1:$A$2"), list('INDIRECT($A2)', 'B2')], { names: { Piers: "'Port''s list'!$B$1:$B$2" } }],
+      ['it is empty', [], []],
+    ])('%s', (...given) => expect(anyway(given as unknown as Given)).toEqual(["Port's list"]))
+
+    test.each<Given>([
+      ['a price beside the choices', [['Oslo', 12.5], ['Kiel', 11]], [list("'Port''s list'!$A$1:$A$2")]],
+      ['a remark on one of them', PORTS, [list("'Port''s list'!$A$2:$A$3")], {}, { notes: { A2: 'Never again' } }],
+      ['something else may be entered there, such as a whole number up to this cell', [[12]], [`<dataValidation type="whole" sqref="A2"><formula1>0</formula1><formula2>'Port''s list'!$A$1</formula2></dataValidation>`]],
+      ['nothing points to it', PORTS, []],
+      ['a name of it that no cell uses', PORTS, [list('"Oslo,Kiel"')], { names: { Ports: "'Port''s list'!$A$2:$A$3" } }],
+      ['a formula that shows nothing here', [[{ attributes: 't="str"', inside: '<f>IF(1&gt;2,"a","")</f><v></v>' }]], []],
+    ])('but not: %s', (...given) => expect(anyway(given as unknown as Given)).toBeUndefined())
+
+    test('the report names it all the same, and a list on a sheet that everybody sees is none of them', () => {
+      const read = convertXlsx(excelFile({ sheets: [{ name: 'Order', rows: [['Port']], entryRules: [list('Lists!$A$1:$A$2')] }, { name: 'Lists', rows: [['Oslo'], ['Kiel']] }, { name: 'Old', state: 'veryHidden', rows: [] }] }), NO_LIMIT)
+      expect([read.seenAnyway, read.notes]).toEqual([['Old'], [{ code: 'hidden_sheets', count: 1, places: ['Old'] }]])
+    })
+  })
+
   test('more formulas than a workbook may have: the first 2,000 are written, and the note names the sheets where some are missing', () => {
     const different = (from: number) => Array.from({ length: 1_500 }, (_, i): Value[] => [formula(`SUM(1,${from + i})`, 1)])
     const { markdown, notes } = convertXlsx(excelFile({ sheets: [{ name: 'One', rows: different(0) }, { name: 'Two', rows: different(5_000) }, { name: 'Three', rows: [['x', 1]] }] }), NO_LIMIT)

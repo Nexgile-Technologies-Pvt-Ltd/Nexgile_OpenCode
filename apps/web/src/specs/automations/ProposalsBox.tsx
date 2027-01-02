@@ -14,6 +14,7 @@ import { serverNow } from '../../server-clock'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useMoreAgain } from '../../shell/kept-place'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -45,6 +46,7 @@ export interface ProposalsBoxProps {
 
 export function ProposalsBox({ org, project, client, learns, onDecided, className = '' }: ProposalsBoxProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const sheet = useSheet()
   const proposals = useProposals(client, org.orgId, project.id, onDecided)
@@ -67,7 +69,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
           <h2 id={id} className="text-label-lg font-semibold">{t(items.length > 0 ? 'specs.automations.learned.heading' : 'specs.automations.learned.headingNone')}</h2>
           {waiting > 0 && <span className="inline-flex shrink-0 items-center rounded-md border border-transparent bg-kind-unclear-tint px-2 py-0.5 text-label-sm font-medium text-kind-unclear" data-proposals-count={waiting}>{t('specs.automations.learned.count', { count: waiting })}</span>}
         </div>
-        <p className="text-label-sm text-foreground/75">{t(list.status === 'ready' && !canDecide ? 'specs.automations.learned.aboutRead' : 'specs.automations.learned.about')}</p>
+        <p className="text-label-sm text-foreground/75">{who(list.status === 'ready' && !canDecide ? 'specs.automations.learned.aboutRead' : 'specs.automations.learned.about')}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.automations.learned.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={specsProblem(list.error)} onRetry={() => void proposals.reload()} />}
         {items.length > 0 && (

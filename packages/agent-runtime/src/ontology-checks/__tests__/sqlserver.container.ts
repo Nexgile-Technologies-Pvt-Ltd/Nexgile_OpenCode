@@ -12,6 +12,8 @@ import { placeOnSqlServer } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { storedReaderTests } from './stored-reader-tests.ts'
 import { partsTests } from './parts-tests.ts'
+import { insideTests } from './inside-tests.ts'
+import { rateTests } from './rate-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
 
 meaningTests('sqlserver', placeOnSqlServer)
@@ -26,4 +28,6 @@ storedReaderTests('sqlserver', placeOnSqlServer)
 partsTests('sqlserver', placeOnSqlServer)
 writtenDaysTests('sqlserver', placeOnSqlServer)
 keptInTests('sqlserver', placeOnSqlServer)
+rateTests('sqlserver', placeOnSqlServer)
+insideTests('sqlserver', placeOnSqlServer)
 hiddenTests('sqlserver', hiddenOnSqlServer, { hasMasks: true })

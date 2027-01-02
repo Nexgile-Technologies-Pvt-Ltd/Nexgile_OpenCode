@@ -203,10 +203,11 @@ export class SecretUses {
     return [...found]
   }
 
-  /** Whether a secret is a key for steps that encrypt and sign: no other place gets it. */
-  private isKey(areaId: string, newest: readonly SettingToLookAt[], secret: string): boolean {
+  /** Whether a secret is a key for steps that encrypt and sign, or a password of files: no other place gets it. */
+  private isKey(areaId: string, newest: readonly SettingToLookAt[], secret: string): boolean | 'files' {
     const own = newest.find(({ name }) => name === `secrets.${secret}`)?.value
-    return this.areas.get(areaId)?.secrets[secret]?.purposes !== undefined || group(own ?? undefined).purposes !== undefined
+    const purposes = (group(own ?? undefined).purposes as readonly string[] | undefined) ?? this.areas.get(areaId)?.secrets[secret]?.purposes
+    return purposes?.includes('files') ? 'files' : purposes !== undefined
   }
 
   /** The names of the secrets that the area has, in the transaction of a change. */
@@ -257,7 +258,7 @@ export class SecretUses {
           const missing = added.find(({ secret }) => !there.has(secret))
           if (missing) return [{ path: [], message: `The area has no secret "${missing.secret}".` }]
           const key = added.find(({ secret }) => this.isKey(areaId, newest, secret))
-          if (key) return [{ path: [], message: isAKey(key.secret) }]
+          if (key) return [{ path: [], message: isAKey(key.secret, this.isKey(areaId, newest, key.secret)) }]
           isForTwo = await this.needsTwo(tx, areaId, added, change.by, newest)
           return []
         },

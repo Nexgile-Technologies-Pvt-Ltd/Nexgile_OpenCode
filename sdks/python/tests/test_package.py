@@ -956,6 +956,15 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
 
 
+def test_a_check_says_what_happens_when_somebody_has_changed_it_since() -> None:
+    since = lambda **more: check(a_read(), "true", **more).value.get("changed_since")  # noqa: E731
+    assert since() is None
+    assert since(changed_since="ask") == {"then": "ask"}
+    assert since(changed_since="do_it", because="The stock changes all day.") == {"then": "do_it", "reason": "The stock changes all day."}
+    wrong = says(lambda: check(a_read(), "true", because="The stock changes all day."))
+    assert wrong == '"because" is the reason of "changed_since", and that is not said here. Write changed_since="do_it" too.'
+
+
 # --- Simulated users ----------------------------------------------------------------------------------------------------------------------
 
 
@@ -1429,3 +1438,15 @@ def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() ->
         assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
             f"{wrong!r} is no share. Write a number, such as never_below=0.3."
         )
+
+
+def test_an_approval_that_asks_about_another_place_than_before() -> None:
+    known = approval.known_place(to=lambda c: [c.input.iban], whose=["${input.supplierId}"], within="366d", first="ask")
+    assert known.value == {"to": ["${input.iban}"], "for": ["${input.supplierId}"], "within": "366d", "first": "ask"}
+    assert approval.anywhere("It is a fair.").value == {"to": "anywhere", "reason": "It is a fair."}
+    wrong = says(lambda: approval.known_place(to="iban", whose=["x"], within="366d"))
+    assert wrong == "What says where it goes is a list: to=lambda c: [c.input.iban]."
+    wrong = says(
+        lambda: approval.known_place(to=["x"], whose=lambda c: c.input.supplierId, within="366d")  # type: ignore[arg-type,return-value]
+    )
+    assert wrong.startswith("What says for whom it goes there is a list: whose=lambda c: [c.input.supplierId].")

@@ -5,6 +5,7 @@ This page says how an administrator connects each system for finance and orders 
 ## What holds for all of them
 
 - **An amount is a text and never a computer number**, with the places of its currency: `"1250.00"` in euros, `"1250"` in yen, `"1250.500"` in dinars. Nothing is rounded. An amount with more places than its currency has is refused before anything leaves.
+- **An amount that goes to several**, such as an invoice for three cost centres, is split by code: all parts together are exactly the amount, so the system takes the booking. [100 euros go to three, and no cent is missing](share-an-amount.md) says how, also for an agent.
 - **A number with zeros in front of it stays as it is.** The material `000000000000004711` and the material `4711` are two names, and a package gets the one that the system has.
 - **Nothing is posted twice.** Each action asks the system first whether it was done already, or sends the number of its attempt. When an answer gets lost, the Runtime looks for what was made and does not make it again.
 - **A refund is never more than what is left of the payment.** The Runtime reads the payment right before, and refuses more than is left, another currency and a payment whose money was never taken. When two refunds of one payment go out at the same moment, the system refuses the one that is too much.

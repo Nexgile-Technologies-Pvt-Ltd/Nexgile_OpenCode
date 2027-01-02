@@ -13,8 +13,10 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { pathToRequest, pathToRequests } from '../asked.ts'
+import { type Ask, askIn, askName } from '../may-have-asked.ts'
 import { CAME_BY, type Kind, KINDS, type Law, LAWS, lawName, linesOf, type ListedRequest } from '../words.ts'
 import { DuesList } from './Dues.tsx'
+import { Over, Words } from './MayHaveAsked.tsx'
 import { mayNote } from './RequestList.tsx'
 
 /** `texts` null: nobody has written there yet, and the name and the address are looked for. */
@@ -28,22 +30,45 @@ const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text)
 
 export function NewRequest({ area }: { area: AreaOfMe }) {
   const { t } = useTexts()
+  const { address } = useConsole()
   usePlace()
+  const ask = askIn(address.query())
   const known = useAnswer('person_requests.list', { params: { area: area.id }, query: { state: 'open' } })
   return (
     <Page title={t('requests.new')} above={<Link to={pathToRequests(area.id)} className="mb-3 inline-block text-label underline underline-offset-2">{t('requests.toList')}</Link>}>
-      {mayNote(area) ? <KnownPart known={known}>{known.data && <Form area={area} laws={known.data.laws} today={known.data.today} />}</KnownPart> : <Notice>{t('requests.notYours')}</Notice>}
+      {mayNote(area) ? <KnownPart known={known}>{known.data && (ask === null ? <Form area={area} laws={known.data.laws} today={known.data.today} /> : <FromLetter key={ask} area={area} ask={ask} laws={known.data.laws} today={known.data.today} />)}</KnownPart> : <Notice>{t('requests.notYours')}</Notice>}
     </Page>
   )
 }
 
+/** What stands in the letter is in the form, and whoever notes it looks whether it is right. */
+function FromLetter({ area, ask, ...rest }: { area: AreaOfMe; ask: string; laws: readonly Law[]; today: string }) {
+  const { t, language } = useTexts()
+  const known = useAnswer('person_asks.get', { params: { area: area.id, ask } })
+  // when somebody else notes it meanwhile, or the answer to this person got lost, the request stands here in place of the form
+  const letter = known.data
+  return (
+    <KnownPart known={known} isSecond>
+      {letter && (
+        <>
+          <section aria-label={askName(t, letter)} className="mb-5 max-w-3xl rounded-lg border px-4 py-3">
+            <p className="text-label text-secondary">{t('requests.may.letter', { day: dayIn(language, letter.came) })}</p>
+            <Words ask={letter} />
+          </section>
+          {letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
+        </>
+      )}
+    </KnownPart>
+  )
+}
+
 /** `laws`: those of the newest request, because the next one is mostly of the same. */
-function Form({ area, laws: before, today }: { area: AreaOfMe; laws: readonly Law[]; today: string }) {
+function Form({ area, ask = null, laws: before, today }: { area: AreaOfMe; ask?: Ask | null; laws: readonly Law[]; today: string }) {
   const { t, language } = useTexts()
   const { client, address, voice } = useConsole()
   const form = useRef<HTMLFormElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const [draft, setDraft] = useState(EMPTY)
+  const [draft, setDraft] = useState<Draft>(() => (ask === null ? EMPTY : { ...EMPTY, name: ask.name ?? '', contact: ask.contact ?? '', what: ask.what, came: ask.came, by: ask.by }))
   const [first] = useState({ laws: before, today })
   const [wrong, setWrong] = useState<Partial<Record<Wrong, string>>>({})
   const { state, send } = useSend(async () => {})
@@ -79,7 +104,7 @@ function Form({ area, laws: before, today }: { area: AreaOfMe; laws: readonly La
     }
     if (Object.keys(problems).length > 0) return say(problems)
     setWrong({})
-    const body = { what: what!, laws: [...laws], came, by, name: name.trim(), contact: contact.trim() || null, texts: lines }
+    const body = { ...(ask !== null && { ask: ask.id }), what: what!, laws: [...laws], came, by, name: name.trim(), contact: contact.trim() || null, texts: lines }
     const text = JSON.stringify(body)
     if (sent.current?.text !== text) sent.current = { text, key: newUuid() }
     const { key } = sent.current
@@ -138,7 +163,7 @@ function Form({ area, laws: before, today }: { area: AreaOfMe; laws: readonly La
       {what !== null && isDay(came) && came <= first.today && <Days area={area} what={what} laws={laws} came={came} />}
       <Button type="submit" look="main" disabled={state.kind === 'sends'}>{t('requests.note')}</Button>
       {state.kind === 'unsure' && <div role="alert"><Notice kind="bad" title={t('requests.unsure.other')} /></div>}
-      {state.kind === 'error' && !isFieldNamed && <ErrorNotice error={state.error} />}
+      {state.kind === 'error' && !isFieldNamed && (state.error.reason === 'ask_over' ? <Over /> : <ErrorNotice error={state.error} />)}
       <p className="text-label text-secondary">{t('requests.note.more', { today: dayIn(language, first.today) })}</p>
     </form>
   )

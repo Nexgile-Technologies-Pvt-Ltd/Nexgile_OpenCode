@@ -124,7 +124,7 @@ function Quote({ quote: { quote, place, passage, entry }, file, org }: { quote: 
   return (
     <li className="rounded-lg border border-border bg-sunken p-3 text-label-sm" data-paper-quote={`${entry.kind}/${entry.id}`}>
       <blockquote dir="auto" className="wrap-anywhere">“{written(quote)}”</blockquote>
-      <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-secondary">
+      <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2 text-secondary">
         {href === null ? place !== null && <span>{where}</span> : <ShellLink href={href} className={`${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-open-place="">{where}</ShellLink>}
         <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />
         <span className="min-w-0 wrap-anywhere">{kindWord(t, entry.kind)} <ShellLink href={mapPath(org.slug, 'entries', String(new URLSearchParams({ entry: `${entry.kind}/${entry.id}` })))} className={`${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`}><bdi>{entryName(entry)}</bdi></ShellLink></span>

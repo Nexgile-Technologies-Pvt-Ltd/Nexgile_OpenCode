@@ -10,7 +10,7 @@
  * is written: every value of every case would be missing.
  */
 import type { Clock } from '../contracts/index.ts'
-import { type AdminTx, askForSentMemory, askForSentTalks, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, fillOwnIndexesAgain, holdInstallation, type InstallationRow, isFull, noteMarked, putInstallation, readInstallation, type RecoveryReason, type Store, writeFactGraphsAgain } from '../store/index.ts'
+import { type AdminTx, askForSentMemory, askForSentTalks, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, fillOwnIndexesAgain, holdInstallation, type InstallationRow, isFull, noteMarked, putInstallation, readChangesAgain, readInstallation, type RecoveryReason, type Store, writeFactGraphsAgain } from '../store/index.ts'
 import { type Mark, markKeyOf, readMark, whatMarkSays, writeMark } from './mark.ts'
 import { notOurs } from './own-objects.ts'
 
@@ -31,6 +31,8 @@ export interface Beat {
   /** Before this beat: when the database counted the last one. */
   lastBeatAt: Date
   waits: boolean
+  /** The life of the installation, which the notes of its changes are of. */
+  life: string
   /** The object that shows from now on that the object store is ours. Null: the next beat writes the first one. */
   mark: string | null
 }
@@ -86,7 +88,7 @@ export class Installation {
     if (began === null) await this.leaveMark(row).catch((err: unknown) => {
       if (!row.isMarked || !isFull(err)) throw err
     })
-    return { began, lastBeatAt, waits: row.waits, mark: began === null ? markKeyOf(row) : null }
+    return { began, lastBeatAt, waits: row.waits, life: row.life, mark: began === null ? markKeyOf(row) : null }
   }
 
   /** Somebody says that this database came back from a backup, where the Runtime cannot know it: the object store came back too. */
@@ -140,7 +142,9 @@ export class Installation {
     const known = [...new Set([row.life, ...(mark ? [mark.life, ...mark.known] : []), ...row.known])].slice(0, MOST_KNOWN)
     const next: InstallationRow = { ...row, life: crypto.randomUUID(), known, beatAt: at, isMarked: false, waits: true, other: watched(null, mark, at) }
     await putInstallation(tx, next)
-    const areas = await beginRecoveries(tx, { id: `recovery-${crypto.randomUUID()}`, why, at, backTo })
+    const recoveryId = `recovery-${crypto.randomUUID()}`
+    const areas = await beginRecoveries(tx, { id: recoveryId, why, at, backTo })
+    await readChangesAgain(tx, { life: row.life, recoveryId, at })
     await endAllSessions(tx, at)
     await endActionsOfWorkers(tx, at)
     await endChannelWork(tx, at)

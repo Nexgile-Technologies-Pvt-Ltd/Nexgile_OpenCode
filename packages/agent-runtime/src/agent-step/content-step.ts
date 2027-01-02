@@ -169,13 +169,14 @@ async function hiddenByServers(checks: ContentChecks, { areaId, caseId }: Pick<R
   return <T extends Json>(value: T) => inTexts(value, (text, isName) => (unknown.length > 0 && !isName ? NOT_KEPT : again.signed(text))) as T
 }
 
-/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. And with the days that it has worked out as signs. */
-export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, answer: Answer, signal: AbortSignal, about?: ContentAbout, opened?: Pick<OpenedForModel, 'signs' | 'inPart'>): Promise<Answer> {
+/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. And with the days that it has worked out as signs. `asked`: what it was sent. */
+export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, answer: Answer, asked: Pick<ModelRequest, 'messages'>, signal: AbortSignal, about?: ContentAbout, opened?: Pick<OpenedForModel, 'signs' | 'inPart'>): Promise<Answer> {
   if (answer.kind !== 'answer' || !(content.withoutNotKept || content.daysInSigns || opened)) return answer
   const { message } = answer
   const of = { areaId, caseId, ...(about && { about }) }
   const written = { text: message.text, inputs: message.toolCalls.map(({ input }) => input) }
-  const said = { ...((await content.daysInSigns?.({ ...of, value: written })) ?? written), vendor: message.vendor }
+  const before = asked.messages.flatMap(({ role, text }) => (role === 'assistant' && text !== '' ? [text] : []))
+  const said = { ...((await content.daysInSigns?.({ ...of, value: written, ...(before.length > 0 && { before }) })) ?? written), vendor: message.vendor }
   let cleaned = (await content.withoutNotKept?.({ ...of, value: said }, signal)) ?? said
   if (opened) {
     // a value that says something, that is: a model writes `EUR` and `21` by itself
@@ -285,6 +286,10 @@ export interface CheckedAnswer {
   output: Json
   why: string | null
 }
+/** Whether the agent hears what day it is (`ContentChecks.tellsDay`). */
+export const tellsDay = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
+  content.tellsDay === undefined || (await readOrStep(ctx, name, () => content.tellsDay!({ areaId, caseId, about })))
+
 /** Whether the rules look at the answers of models that no person reads at this moment. `name`: of the durable step that would look at this one. */
 export const looksAtAnswers = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
   content.looksAtAnswers !== undefined && (await readOrStep(ctx, `${name}/looks`, () => content.looksAtAnswers!({ areaId, caseId, about })))

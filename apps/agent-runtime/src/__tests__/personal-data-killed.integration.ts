@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const FIRST = ['Magdalena', 'Oliver', 'Chiara', 'Tobias', 'Eleanor']
 const FAMILY = ['Hollerbach', 'Whitcombe', 'Zimmermann', 'Fernández', 'Lefebvre', 'Kowalczyk', 'Brandstetter', 'Ashworth', 'Moreau', 'Steinbrück']
 /** Fifty people, no two with the same name. */

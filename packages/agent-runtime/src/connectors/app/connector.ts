@@ -8,7 +8,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, thingsDone, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
+import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, seeEachOther, thingsDone, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
 import { ANSWERED, type AnsweredParts, type AnsweredThere, type AppAnswered, type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
@@ -336,8 +336,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name, how.goesOn, into) }
       }
-      // where a file is not there, whoever keeps the files says it with a page for people
-      if (how.asFile !== undefined && isPage(headers)) {
+      // where a file is not there, whoever keeps the files says it with a page for people, and the stores of the large clouds with XML
+      if (how.asFile !== undefined && (isPage(headers) || (isStore && !isAnswer))) {
         await response.body?.cancel()
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: null }
@@ -888,6 +888,19 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** What the description says about the values of a change. Null: it asks nobody, or its input cannot be sent: the call itself tells that, and nobody says yes to it. */
+  const lookAt = <Of>({ operation, input, person }: Pick<ToolCall, 'operation' | 'input' | 'person'>, look: (action: ActionDescription, values: Readonly<Record<string, unknown>>) => Of): Of | null => {
+    const { success, data } = WriteOperationSchema.safeParse(operation)
+    const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+    if (!success || !action?.asks_first) return null
+    try {
+      return look(action, valuesOf(data, action, { input, person }, badOf('write')))
+    } catch (error) {
+      if (error instanceof CallFailure) return null
+      throw error
+    }
+  }
+
   return {
     kind: 'app',
     read: (call, signal) => run('read', call, signal),
@@ -897,18 +910,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     /** Those that the system gets by itself. */
     linksTo: (call) => filesOf(call, ({ fetches = [] }, field) => fetches.includes(String(field))),
 
-    asksFirst({ operation, input, person }) {
-      const { success, data } = WriteOperationSchema.safeParse(operation)
-      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
-      if (!success || !action?.asks_first) return []
-      try {
-        return asksFirstOf(action, valuesOf(data, action, { input, person }, badOf('write')))
-      } catch (error) {
-        // an input that cannot be sent is told by the call itself, and nobody says yes to it
-        if (error instanceof CallFailure) return []
-        throw error
-      }
-    },
+    asksFirst: (call) => lookAt(call, asksFirstOf) ?? [],
+    seeEachOther: (call) => ({ addresses: lookAt(call, seeEachOther) ?? [], ours: [] }),
 
     shows(call, signal) {
       const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
@@ -1214,12 +1217,12 @@ const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-
 /** An address as the system names it: a full one or a path, and never one at another host. */
 function linkIn({ settings: { hosts, made_up }, name }: System, { at = 'api' }: AppRequest, link: string, what = 'the next page of the list'): string {
   const { url, real } = hosts[at]!
-  // a store with many hosts: https://*.example.com
+  // a store with many hosts: https://*.example.com. Some systems also name the one without anything before it
   if (real.startsWith('https://*.')) {
     // the made-up copy names its own hosts, with the one of the system as the first part of the path
     const said = made_up !== undefined && link.startsWith(`${made_up}/`) ? `https://${link.slice(made_up.length + 1)}` : link
     const to = URL.canParse(said) ? new URL(said) : null
-    if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && to.hostname.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
+    if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && `.${to.hostname}`.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
     throw elsewhere(name, what)
   }
   const path = link.startsWith('/') && !link.startsWith('//') ? link : link.startsWith(`${real}/`) ? link.slice(real.length) : null

@@ -118,7 +118,7 @@ export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, bus
   const link = 'text-label-sm text-foreground/70 underline-offset-2 hover:text-accent hover:underline'
   return (
     <article className="flex min-w-0 flex-col gap-4" data-parity-item={item.id}>
-      <nav aria-label={t('specs.parity.detail.nav')} className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+      <nav aria-label={t('specs.parity.detail.nav')} className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
         <ShellLink href={backHref} className={link} data-parity-back="">{t('specs.parity.detail.back')}</ShellLink>
         {parent && <ShellLink href={parent.href} className={link} data-parity-parent="">{t('specs.parity.detail.parent', { name: parent.name })}</ShellLink>}
         {previous && <ShellLink href={previous.href} className={link} title={previous.name} data-parity-previous="">{t('specs.parity.detail.previous')}</ShellLink>}

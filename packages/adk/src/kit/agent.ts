@@ -1,6 +1,6 @@
 /** Agents, skills, policies and the head of the package in code. */
 import type { InformationClass } from '@nexgile/agent-spec/classes'
-import type { SheetKind } from '@nexgile/agent-spec/schema'
+import type { SheetKind, WrittenLanguage } from '@nexgile/agent-spec/schema'
 import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
@@ -13,7 +13,7 @@ import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'lists', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'languages', 'lists', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'bases', 'label', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -66,6 +66,8 @@ export interface AnswerSourcesSpec {
   everySentence: boolean
   /** What the answer says that was done, or that somebody will do, has to be true: "I have refunded you EUR 200", "A colleague will call you". It is held against the actions of this answer, those before it, and the steps behind it. So is the text of an action, such as a mail, before it goes out. */
   whatWasDone?: boolean
+  /** Everything that the letter or the message asks for is in the answer: each question and each wish, such as "Please send the invoice to my new address". The answer can also say that it is not possible. What the agent writes to them with an action, such as a mail, is looked at too. */
+  everyQuestion?: boolean
   /** The share of the sentences that need a source: `'0.8'` for 80 %, which holds when nothing is written. "Kind regards" does not count. */
   least?: string
   /** What becomes of an answer under it. `'person'`: a person decides, and can take sentences out. `'say_so'`: it goes on and says which they are. `'try_again'`: the agent answers once more, then a person decides. A person decides when nothing is written. */
@@ -75,8 +77,23 @@ export interface AnswerSourcesSpec {
 }
 export const sourcesOf = (sources: AnswerSourcesSpec, where: string): object => {
   if (!isGroup(sources)) throw new DescriptionError(`${where} says whether every sentence needs a source: { everySentence: true, least: '0.8', below: 'person' }.`)
-  only(sources, where, ['everySentence', 'whatWasDone', 'least', 'below', 'model'])
-  return said({ every_sentence: sources.everySentence, what_was_done: sources.whatWasDone, least: sources.least, below: sources.below, model: sources.model })
+  only(sources, where, ['everySentence', 'whatWasDone', 'everyQuestion', 'least', 'below', 'model'])
+  return said({ every_sentence: sources.everySentence, what_was_done: sources.whatWasDone, every_question: sources.everyQuestion, least: sources.least, below: sources.below, model: sources.model })
+}
+
+/** In which languages an agent writes to people, where it is not every one. */
+export interface LanguagesSpec {
+  /** By their short names: `['en', 'de']`. Whoever writes in one of them gets the answer in it. */
+  only: readonly WrittenLanguage[]
+  /** For whoever writes in another language. Without it, the first one of `only`. */
+  others?: WrittenLanguage
+}
+const isMany = (languages: readonly WrittenLanguage[] | LanguagesSpec): languages is readonly WrittenLanguage[] => Array.isArray(languages)
+export const languagesOf = (languages: readonly WrittenLanguage[] | LanguagesSpec): object => {
+  if (isMany(languages)) return { only: [...languages] }
+  if (!isGroup(languages)) throw new DescriptionError(`"languages" says in which languages the agent writes to people: ['en', 'de'], or { only: ['en', 'de'], others: 'en' }.`)
+  only(languages, '"languages"', ['only', 'others'])
+  return said({ only: languages.only && [...languages.only], others: languages.others })
 }
 
 /** `json`: as JSON, with the names of the fields at every entry. `table`: a short form with the names once. `itself`: the short form for lists of similar objects with more than ten entries, and only when it is shorter. */
@@ -184,6 +201,11 @@ interface AgentBase<I extends Shape, O extends Shape> {
   writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
+  /**
+   * In which languages it writes to people, where it is not every one: `['en', 'de']`, or `{ only: ['en', 'de'], others: 'en' }` for whoever writes in another
+   * one. Without it, everybody is answered in the language in which they write. A program looks at each answer and at each letter.
+   */
+  languages?: readonly WrittenLanguage[] | LanguagesSpec
   /** How long lists stand in what the model reads: `'itself'`, or for one place alone `{ tools: 'itself', answer: 'table' }`. Without it, everything is JSON. */
   lists?: ListForm | ListsSpec
   /** Whether every sentence of its answer needs a source: `{ everySentence: true, least: '0.8', below: 'person' }`. */
@@ -301,7 +323,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
-      ...said({ lists: spec.lists && listsOf(spec.lists), sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat, spec.chat.public && publicOf(spec.chat.public, compiler, named)), team }),
+      ...said({ languages: spec.languages && languagesOf(spec.languages), lists: spec.lists && listsOf(spec.lists), sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat, spec.chat.public && publicOf(spec.chat.public, compiler, named)), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       ...said({ open_to: spec.openTo, sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,

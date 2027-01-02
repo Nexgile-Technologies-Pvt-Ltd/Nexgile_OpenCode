@@ -823,6 +823,40 @@ test.describe('coming back', () => {
     await expect(sent).toHaveCount(3, { timeout: 60_000 })
   })
 
+  test('a message that is lost on its way while the page loads again is back in the box, also when the first question whether it arrived gets no answer', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    consoleGuard.allow(new RegExp(`${CONNECTION_LOST}|Request timeout: sessions:getMessages`))
+    const model = await scriptedModel(body => (askedBy(body) === 'chat' && hasTools(body) ? { content: `Heard: ${lastUserText(body).includes('ferry') ? 'the ferry' : 'the first one'}.` } : undefined))
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    const sent = page.getByTestId('user-message-time')
+    await expect(page).toHaveURL(/session/, { timeout: 30_000 })
+    await composer.click()
+    await page.keyboard.type('Does the tram run?')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Heard: the first one.')).toHaveCount(1, { timeout: 60_000 })
+
+    const words = 'And the ferry, in the evening?'
+    sockets.swallow(words)
+    await page.keyboard.type(words)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => sockets.swallowed).toBe(1)
+    // The workspace is busy: it says nothing about this chat to the page that comes, until that page has given up waiting for it
+    sockets.swallow('"channel":"sessions:getMessages"')
+    await page.reload()
+    await expect.poll(() => sockets.swallowed, { timeout: 60_000 }).toBeGreaterThan(1)
+    await expect(composer).toBeVisible()
+    sockets.swallow(null)
+    await expect(composer).toContainText(words, { timeout: 90_000 })
+    await expect(sent).toHaveCount(1)
+    await composer.press('Enter')
+    await expect(page.getByText('Heard: the ferry.')).toHaveCount(1, { timeout: 60_000 })
+    await expect(sent).toHaveCount(2)
+  })
+
   test('the connection breaks while the page opens, at each thing that it asks first: the chats, the model and what was typed are there once it is back', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     test.setTimeout(300_000)
     // What a read says that is asked again. A call that nobody catches ("uncaught") is not in it

@@ -11,6 +11,7 @@ import {
   type AnswerSources,
   type BusinessObject,
   type DataOfAgent,
+  type DataSchema,
   durationMs,
   filePath,
   type Helper,
@@ -20,6 +21,7 @@ import {
   withoutPerson,
   kindOfTemplate,
   modelLabelsOf,
+  needsApproval,
   type Memory,
   nameOfHelper,
   type ObjectField,
@@ -27,6 +29,7 @@ import {
   type GitAction,
   isGitCall,
   type KeptIn,
+  type Rate,
   PACKAGE_LIMITS,
   type PageRules,
   PICTURE_KIND,
@@ -42,6 +45,9 @@ import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprTy
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
+import type { Danger } from '@nexgile/agent-spec/danger'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
+import { sayRate } from '@nexgile/agent-spec/meanings'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
@@ -62,6 +68,7 @@ import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepData, StepTemplate } from './write-step.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
@@ -89,6 +96,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** As in `RunStart`. */
+  happenedAt?: Time
   /** The person for whom the run works, when a rule or a template of the package speaks of them. */
   person?: RunPerson
   /** `run.id` for a rule, when the run repeats another one. */
@@ -109,6 +118,12 @@ export interface AgentRequestInput {
   sourcesRule?: SentencesRule | null
   /** What the text of a person has to be. Not for helpers: an agent writes to them. */
   fitRules?: FitRules | null
+  /** `AgentStepRequest.ownData`. Not for helpers: they answer an agent. */
+  ownData?: readonly OwnDataAsk[]
+  /** `AgentStepRequest.promised`. Not for helpers. */
+  promised?: PromisedInWork
+  /** `AgentStepRequest.danger`. Not for helpers. */
+  danger?: readonly Danger[]
 }
 
 export interface AgentRequestOptions {
@@ -151,6 +166,9 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     forPerson: input.forPerson,
     ...(input.person && { person: input.person }),
     ...(input.fitRules && { fit: input.fitRules }),
+    ...(input.ownData && { ownData: input.ownData }),
+    ...(input.promised && { promised: input.promised }),
+    ...(input.danger && { danger: input.danger }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -164,6 +182,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     knowledge,
     withheld,
     time,
+    ...(input.happenedAt !== undefined && { happenedAt: input.happenedAt }),
     agent: {
       id: agentId,
       title: agent.title,
@@ -196,7 +215,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
@@ -205,6 +224,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
       ...(agent.lists && { lists: agent.lists }),
+      ...(agent.languages && { languages: agent.languages }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },
@@ -435,6 +455,16 @@ export function toolNames(refs: readonly string[]): Map<string, string> {
 /** Else it asks the person who they are, and that is what it cannot use. */
 const TELLS_PERSON = 'It is done for the person for whom you work. The system hears by itself who that is, so never ask for it.'
 
+/** Between the writing and the yes of a person "tomorrow" becomes another day. What is written like this is right whenever it goes out (docs/agents/days-that-move.md). */
+const WRITE_DATES = 'A person may have to say yes first, which can take days. In its text, write each day with its date, and not “tomorrow” or “next week”.'
+
+/** Whether an action takes sentences of the agent, and not only numbers and names: the name of a field says it, or that it can be long. */
+const SENTENCES = /text|body|message|note|comment|content|letter|nachricht|brief|notiz|kommentar/iu
+const takesSentences = (schema: DataSchema, name = ''): boolean =>
+  schema.type === 'object' ? Object.entries(schema.properties).some(([field, inside]) => takesSentences(inside, field))
+  : schema.type === 'array' ? takesSentences(schema.items, name)
+  : schema.type === 'string' && schema.format === undefined && schema.enum === undefined && (SENTENCES.test(name) || (schema.maxLength ?? 0) >= 200)
+
 function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, string>, day: string): { tools: StepTool[]; rules: StepRule[] } {
   const tools: StepTool[] = []
   const rules: StepRule[] = []
@@ -456,7 +486,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
     const git = kind === 'action' && isGitCall(entry.call) ? { does: entry.call.git as GitAction, connection: entry.connection } : null
-    tools.push({ ref: { kind, id }, name, title: entry.title, ...(git && { git }), ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, ...(git && { git }), ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined, kind === 'action' && needsApproval(pkg.actions[id]!.approval) && takesSentences(entry.input) ? WRITE_DATES : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }
@@ -518,12 +548,15 @@ export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]):
 
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
-  const shape = (field: ObjectField) => {
-    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, kept_in: kept, ...rest } = field as typeof field & { unit?: string; unit_field?: string; kept_in?: KeptIn }
+  const shape = (name: string, field: ObjectField) => {
+    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, kept_in: kept, rate: ________, ...rest } = field as typeof field & { unit?: string; unit_field?: string; kept_in?: KeptIn; rate?: Rate }
     // an agent reads what stands in the source, and only a question over the map has it in full
-    return jsonSchemaOf(kept === undefined ? rest : { ...rest, description: [rest.description, `Its source keeps it in ${kept === 'minor_units' ? 'the smallest coin of its currency' : kept.replaceAll('_', ' ')}, and a read gives it like that.`].filter(Boolean).join(' ') })
+    const inSource = kept && `Its source keeps it in ${kept === 'minor_units' ? 'the smallest coin of its currency' : kept.replaceAll('_', ' ')}, and a read gives it like that.`
+    const worth = sayRate(name, fields)
+    const more = [inSource, worth && `The exchange rate of this row: ${worth}. Where both are the same currency it is 1, also when 0 or nothing stands here.`].filter(Boolean)
+    return jsonSchemaOf(more.length === 0 ? rest : { ...rest, description: [rest.description, ...more].filter(Boolean).join(' ') })
   }
-  return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })
+  return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(name, field)])) })
 }
 
 function tellRule({ description, input, output, expressions, table, decided_by }: Rule): Json {

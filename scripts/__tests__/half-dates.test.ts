@@ -22,6 +22,7 @@ const ELSEWHERE: Record<string, string> = {
   'apps/agent-console/src/http-services/pages/Secret.tsx': 'asked in `use-edit.tsx`, and in the form of `EventSecret.tsx`',
   'apps/agent-console/src/inbox/pages/WhenField.tsx': NEEDED,
   'apps/agent-console/src/knowledge/pages/SourceFields.tsx': NEEDED,
+  'apps/agent-console/src/night-rest/pages/NightRest.tsx': NEEDED,
   'apps/agent-console/src/schedules/pages/LeaveOutFields.tsx': 'only a whole day is added',
   'apps/agent-console/src/schedules/pages/TriesFields.tsx': NEEDED,
   'apps/agent-console/src/schedules/pages/WhenFields.tsx': NEEDED,

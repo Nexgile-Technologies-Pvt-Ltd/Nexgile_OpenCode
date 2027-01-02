@@ -4,6 +4,7 @@ import type { Action, AgentPackage, Read } from '@nexgile/agent-spec/schema'
 import { type A2aConnector, type A2aConnectorOptions, createA2aConnector, type FollowTimes, StoredTalks, TaskFollower } from '../../connectors/a2a/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, RunScope } from '../../contracts/index.ts'
 import { Files, StoredCameAlong, USUAL_FILE_RULES } from '../../files/index.ts'
+import { deleteOldLeft } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredAsksBack } from '../index.ts'
 import { refundsPackage } from './package.ts'
@@ -92,6 +93,8 @@ export async function freightWorld(): Promise<FreightWorld> {
       await openConnections(store, 'finance', w.package)
       w.people.engine.told.length = 0
       clock.forward(8 * DAY_MS)
+      // the shipments are as they were at the beginning, so nobody has left anything there
+      await store.inArea('finance', (tx) => deleteOldLeft(tx, clock.now()))
       w.restart()
       return w.newRun(undefined, of)
     },

@@ -8,7 +8,7 @@ import type { RunScope } from '../../contracts/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  addAccessQuestion, type AreaTx, changePersonAccess, deleteAccessOfGone, getConnection, getPersonAccess, holdArea, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
+  addAccessQuestion, type AreaActor, type AreaTx, changePersonAccess, deleteAccessOfGone, getConnection, getPersonAccess, holdArea, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
 } from '../../store/index.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
 import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
@@ -113,7 +113,7 @@ export class PersonAccess {
   }
 
   /** From now on nothing leaves for this person. False: there was no access. What the service itself keeps, the person ends there. */
-  async takeBack(areaId: string, connection: string, personId: string): Promise<boolean> {
+  async takeBack(areaId: string, connection: string, personId: string, actor: AreaActor = { kind: 'person', id: personId }): Promise<boolean> {
     const { store, clock } = this.deps
     // a renewal that is on its way ends first, and nobody else of the area waits for it
     await store.inArea(areaId, (tx) => getPersonAccess(tx, connection, personId, { hold: true }), 'person_access.settled')
@@ -122,7 +122,7 @@ export class PersonAccess {
       await holdArea(tx)
       // it waits for a renewal that came in between, so that no new token comes after this
       if (!(await changePersonAccess(tx, connection, personId, { end: 'taken_back' }, clock.now()))) return false
-      await addAreaEvent(tx, clock, { type: 'access.taken_back', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
+      await addAreaEvent(tx, clock, { type: 'access.taken_back', v: 1, actor, details: { connection, ...(actor.kind === 'system' && { person: personId }) } })
       return true
     }, 'person_access.taken_back')
   }

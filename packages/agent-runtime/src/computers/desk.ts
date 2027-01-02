@@ -8,16 +8,18 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { askedAbout } from '@nexgile/agent-spec/own-questions'
+import { companyOf, partyOf } from '@nexgile/agent-spec/mail-addresses'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
-import { checkedFile, foundIn } from '../gateway/in-files.ts'
+import { besideRefused, checkedOnItsWay, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
 import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type RunsTime, type Stops, type WhyNotTo } from '../contracts/index.ts'
+import { placeOfName } from '../http/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { approvalDigest, mayDecide, type RecordInTx, whoOf, whyNotGiven } from '../people/index.ts'
@@ -28,7 +30,7 @@ import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type Runtime
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, noteRefusedSite, type ObjectStore, saveComputer, type Store,
+  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, noteRefusedSite, type ObjectStore, saveComputer, type Store, whoIsOurs,
   type ComputerState, stateOfComputer,
 } from '../store/index.ts'
 import type { BrowserPlace, PlaceName } from '../outside-places/index.ts'
@@ -392,8 +394,8 @@ export class StoredComputers {
     if (!('act' in ready)) return looks({ does: wanted, end: 'refused', why: 'refusal' in ready ? ready.refusal : BEGUN_ANEW, ...why })
     const used = await approvals.use({ areaId, approvalId, runId, requestKey: call.key, digest: asked.digest })
     if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-    if (used.kind === 'refused') {
-      const { says, wrote } = whyNotGiven(used.problem)
+    if (used.kind !== 'ok') {
+      const { says, wrote } = whyNotGiven(used.kind === 'again' ? { code: 'withdrawn', message: used.message } : used.problem)
       return looks({ does: wanted, end: 'refused', why: `${says} So it was not done.`, wrote, ...why })
     }
     const said = await computers.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)
@@ -423,6 +425,15 @@ export class StoredComputers {
     })
     if (word.kind === 'waits') await this.change({ ...scope, step }, async (_tx, now) => waits(now, clock.now()))
     return word
+  }
+
+  /** Whether somebody else reads what is given to this page: its machine is not of this network, and its name not under one of the company. */
+  private async isOfOthers(areaId: string, address: string): Promise<boolean> {
+    const host = hostOf(address)
+    if (host === null) return true
+    if (placeOfName(host) === 'inside') return false
+    const ours = await this.options.store.inArea(areaId, (tx) => whoIsOurs(tx, []), 'computers.ours')
+    return !ours.map(partyOf).includes(companyOf(host))
   }
 
   /** It is not done before a person has said yes to exactly this. */
@@ -494,13 +505,15 @@ export class StoredComputers {
       const file = (await filesToSend.of(scope, [number])).get(number)
       if (!file) return { refusal: (await filesToSend.elsewhere?.(scope, [number])) ?? `There is no file with the number ${startOf(number, 100)} in this case.`, notes: [] }
       if (isHiddenFromAgents(file)) return { refusal: NOT_FOR_AGENTS, notes: [] }
-      const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, about, signal)
+      const toOutside = (await this.isOfOthers(scope.areaId, seen.address)) ? ((await filesToSend.toOutside?.(scope)) ?? null) : null
+      const { answer: checked, beside } = await checkedOnItsWay({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope), toOutside }, about, signal)
+      if (checked.verdict === 'refuse' && beside.length > 0) return { refusal: besideRefused('file', beside), notes: [checked] }
       if (checked.verdict === 'refuse') return { refusal: 'This file holds something that the rules of the area do not let out.', notes: [checked] }
       const name = await this.revealed(where, on)
       if (name === null) return { refusal: notPutBack('a sign'), notes: [checked] }
       const pieces: Uint8Array[] = []
       for await (const piece of file.read(signal)) pieces.push(piece)
-      return { act: { do: 'attach', on: name, name: file.name, type: file.mediaType, bytes: Buffer.concat(pieces).toString('base64') }, shown: { on, with: number }, notes: [checked], ...(checked.verdict === 'ask' && { inFiles: foundIn(number, checked) }) }
+      return { act: { do: 'attach', on: name, name: file.name, type: file.mediaType, bytes: Buffer.concat(pieces).toString('base64') }, shown: { on, with: number }, notes: [checked], ...(checked.verdict === 'ask' && { inFiles: foundIn(number, checked, beside) }) }
     }
     const { act } = wanted
     if (act.do === 'look' || act.do === 'back' || act.do === 'tab') return { act, shown: { on: act.do === 'tab' ? String(act.tab) : null, with: null }, notes: [] }

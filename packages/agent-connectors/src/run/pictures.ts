@@ -7,6 +7,7 @@ const number = (bytes: Uint8Array, at: number): number => new DataView(bytes.buf
 const signs = (bytes: Uint8Array, from: number, to: number): string => String.fromCharCode(...bytes.subarray(from, to))
 const isJpg = (bytes: Uint8Array): boolean => bytes[0] === 0xff && bytes[1] === 0xd8
 const isPng = (bytes: Uint8Array): boolean => PNG.every((one, index) => bytes[index] === one)
+const isGif = (bytes: Uint8Array): boolean => signs(bytes, 0, 4) === 'GIF8'
 const isWebp = (bytes: Uint8Array): boolean => signs(bytes, 0, 4) === 'RIFF' && signs(bytes, 8, 12) === 'WEBP'
 /** Whatever its name says: its first bytes are those of a JPG, a PNG or a WebP picture. */
 export const isPicture = (bytes: Uint8Array): boolean => isJpg(bytes) || isPng(bytes) || isWebp(bytes)
@@ -27,5 +28,7 @@ function sizeOfWebp(bytes: Uint8Array): { width: number; height: number } | null
 export function sizeOfPicture(bytes: Uint8Array): { width: number; height: number } | null {
   // behind the eight bytes of its signature, the first part of a PNG is "IHDR" with the width and the height: https://www.w3.org/TR/png-3/#11IHDR
   if (bytes.length >= 24 && isPng(bytes)) return { width: number(bytes, 16), height: number(bytes, 20) }
+  // https://www.w3.org/Graphics/GIF/spec-gif89a.txt, 18
+  if (bytes.length >= 10 && isGif(bytes)) return { width: bytes[6]! | (bytes[7]! << 8), height: bytes[8]! | (bytes[9]! << 8) }
   return isJpg(bytes) ? sizeOfJpg(bytes) : isWebp(bytes) ? sizeOfWebp(bytes) : null
 }

@@ -329,7 +329,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
         <PrimaryButton type="submit" disabled={busy !== null} aria-busy={busy === 'checking' || busy === 'leaving' || undefined}>
           {busy === 'checking' || busy === 'leaving' ? t('web.signIn.code.checking') : t('web.signIn.code.submit')}
         </PrimaryButton>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {sentTo && (
             <button type="button" className={LINK} disabled={busy !== null} onClick={() => void ask(sentTo.email, true)}>
               {busy === 'resending' ? t('web.signIn.email.sending') : t('web.signIn.code.resend')}

@@ -111,11 +111,12 @@ describe('a team of three levels', () => {
     const money = (path: string, amount: string): Change => inFile(path, 'amount: "2.00"', `amount: "${amount}"`)
     const whyOf = ({ events }: Awaited<ReturnType<typeof play>>, step: string) => events('step.finished').find((one) => one.step === step)?.problem?.message
     // the first call of the chief has room, and those of its helpers have none beside each other
-    const chief = await play({ prices, pkg: withChief(money('agents/chief.yaml', '0.12')) })
-    expect(whyOf(chief, 'assess/chief/1/orders/1')).toStartWith('The agent "chief" with its helpers may cost 0.12 US dollars.')
+    const chief = await play({ prices, pkg: withChief(money('agents/chief.yaml', '0.124')) })
+    expect(whyOf(chief, 'assess/chief/1/orders/1')).toStartWith('The agent "chief" with its helpers may cost 0.124 US dollars.')
     expect(chief.result.result).toBe('done')
-    const lead = await play({ prices, pkg: withChief(money('agents/lead.yaml', '0.13')) })
-    expect(lead.events('step.finished').map(({ problem }) => problem?.message)).toContainEqual(expect.stringMatching(/^The agent "lead" with its helpers may cost 0\.13 US dollars\./))
+    // from 0.132 to 0.16 the chief begins and its helpers find nothing left, so a text that is a few words longer changes nothing here
+    const lead = await play({ prices, pkg: withChief(money('agents/lead.yaml', '0.14')) })
+    expect(lead.events('step.finished').map(({ problem }) => problem?.message)).toContainEqual(expect.stringMatching(/^The agent "lead" with its helpers may cost 0\.14 US dollars\./))
     expect(lead.result).toMatchObject({ result: 'failed', problem: { code: 'budget_reached' } })
     expect(lead.models.requests.length).toBeLessThan(free.models.requests.length)
   })

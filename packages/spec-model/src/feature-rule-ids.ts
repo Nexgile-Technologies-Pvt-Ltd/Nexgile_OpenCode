@@ -70,7 +70,7 @@ export function writeRuleIds(markdown: string, ids: ReadonlyMap<number, string>)
 /** A heading's words without the number of a requirement of a change (`Requirement 3: Refunds`): on the page of a feature the id takes its place. */
 export function withoutNumber(heading: string): string {
   const named = requirementHeadingOf(heading.trimEnd());
-  return named && named.title && !isStableRequirementId(named.id) ? `${named.title}${/\s*$/.exec(heading)![0]}` : heading;
+  return named && named.title && !isStableRequirementId(named.id) ? `${named.title}${heading.slice(heading.trimEnd().length)}` : heading;
 }
 
 /** An id of a rule or of a criterion in a text, and not a part of a longer name, a path or an address. */

@@ -82,6 +82,7 @@ export async function peopleWorld(options: { connections?: number; countsTrips?:
       if (record.isDown) throw new Error('the record cannot be written')
       return await stored.appendIn(tx, input)
     },
+    readIn: (tx, place) => stored.readIn(tx, place),
   }
   const warnings: PeopleWorld['warnings'] = []
   const deps: PeopleDeps = { store: t.store, record, engine, clock, content: letsAllThrough, log: { warn: (event, details) => void warnings.push({ event, details }) } }

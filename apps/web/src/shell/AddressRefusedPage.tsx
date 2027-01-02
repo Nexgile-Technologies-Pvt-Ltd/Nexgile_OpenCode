@@ -20,6 +20,7 @@ import { RefusedWords } from './RefusedWords'
 import { useShellPath } from './router'
 import { useKnownSession } from './session'
 import { ShellLink } from './ShellLink'
+import { bySlug } from './slug-of-today'
 import { spaceName } from './spaces'
 import { useShellTitle } from './titles'
 
@@ -36,8 +37,8 @@ export default function AddressRefusedPage({ slug, refusal }: { slug: string; re
   const [typed] = useState(() => wordsOfGone(path))
   const { session } = useKnownSession()
   const memberships = session?.memberships ?? []
-  const orgId = memberships.find((one) => one.slug === slug)?.orgId
-  const others = memberships.filter((one) => one.slug !== slug && !one.suspended)
+  const orgId = bySlug(memberships, slug)?.orgId
+  const others = memberships.filter((one) => one.orgId !== orgId && !one.suspended)
   const [sent, setSent] = useState<Sent>({ state: 'no' })
 
   const askedAt = useRef(serverNow())

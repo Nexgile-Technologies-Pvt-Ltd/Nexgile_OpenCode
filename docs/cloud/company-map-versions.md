@@ -78,7 +78,7 @@ On the page both values of the first changed number are asked for by themselves,
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 
-**A project of Studio is a copy of one version**: the last one in which everything counted that it has of the map. It is behind when the map has a newer text of one of its copies. Which project has which copy stands in the files of the project and is written down with each save, so it is right as well for a project that came from a repository or a file. A branch is no place of its own: its project is, once it has the change.
+**A project of Studio is a copy of one version**: the last one in which everything counted that it has of the map. It is behind when the map has a newer text of one of its copies. Who is responsible for an entry and who sees which rows is for each project to say, so a text that is different in nothing else does not put it behind. Which project has which copy stands in the files of the project and is written down with each save, so it is right as well for a project that came from a repository or a file. A branch is no place of its own: its project is, once it has the change.
 
 **Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is. To a token all places outside of the map are others, whoever it works for: the right to read the map does not open the names of projects, answers and documents.
 

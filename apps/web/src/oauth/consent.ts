@@ -96,6 +96,9 @@ export function consentProblem(error: unknown): ConsentProblem {
   return unexpected(error)
 }
 
+/** Nothing can be tried again with this request: the person begins in the app once more. */
+export const isOverWith = ({ kind }: ConsentProblem): boolean => kind === 'gone' || kind === 'notRequested'
+
 /** What can be wrong with a code that somebody typed (CLI-1). */
 export type DeviceProblem = Extract<ConsentProblem, { kind: 'rateLimited' | 'unexpected' }> | { kind: 'noCode' | 'unknown' | 'off' }
 
@@ -105,23 +108,21 @@ export function deviceProblem(error: unknown): DeviceProblem {
   return problem.kind === 'rateLimited' || problem.kind === 'unexpected' ? problem : { kind: 'unknown' }
 }
 
-/** What a problem says: one of `keys`, or that nobody answered (then there is no reference for support). */
+/** What a problem says: one of `keys`, or that nobody answered or expected it. The page keeps its buttons then, so it says to try again. */
 export function problemWords(keys: Readonly<Partial<Record<string, string>>>, problem: ConsentProblem | DeviceProblem): { key: string; values?: Record<string, string | number> } {
-  if (problem.kind === 'unexpected' && !problem.words.values) return problem.words
-  return { key: keys[problem.kind]!, values: 'seconds' in problem ? { seconds: problem.seconds } : 'words' in problem ? problem.words.values : undefined }
+  if (problem.kind === 'unexpected') return problem.words
+  return { key: keys[problem.kind]!, values: 'seconds' in problem ? { seconds: problem.seconds } : undefined }
 }
 
-export const DEVICE_PROBLEM_KEYS: Readonly<Record<DeviceProblem['kind'], string>> = {
+export const DEVICE_PROBLEM_KEYS: Readonly<Record<Exclude<DeviceProblem['kind'], 'unexpected'>, string>> = {
   noCode: 'web.oauth.device.noCode',
   unknown: 'web.oauth.device.unknown',
   off: 'web.oauth.device.off',
   rateLimited: 'web.oauth.consent.rateLimited',
-  unexpected: 'web.oauth.consent.unexpected',
 }
 
-export const CONSENT_PROBLEM_KEYS: Readonly<Record<ConsentProblem['kind'], string>> = {
+export const CONSENT_PROBLEM_KEYS: Readonly<Record<Exclude<ConsentProblem['kind'], 'unexpected'>, string>> = {
   gone: 'web.oauth.consent.gone',
   notRequested: 'web.oauth.errors.scopeNotRequested',
   rateLimited: 'web.oauth.consent.rateLimited',
-  unexpected: 'web.oauth.consent.unexpected',
 }

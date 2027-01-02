@@ -33,6 +33,7 @@ or the person who looks after Nexgile for you.
 - **On a pull request.** Write `/nexgile` and what you want in a comment, and the agent works on that branch.
 - **At a time, or when something happens.** A scheduled task has an address that any tool of yours can send a message to. An alarm can start an agent that only looks for the cause.
 - **From your terminal**, or from a program of yours.
+- **In a chat**, as always. Below a first message that leaves out something important stands one question about it. Nobody has to answer it, and **Do not show again** ends these hints for you.
 
 Each one starts with your rights and under the limits of your organisation. More: [Work that starts by itself](automations.md).
 

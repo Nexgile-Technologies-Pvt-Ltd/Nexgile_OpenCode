@@ -75,7 +75,7 @@ export function parseBugfixMd(markdown: string): BugfixDocument {
       doc.title ??= h1[1]!.trim();
       continue;
     }
-    const h = /^#{2}\s+(.+?)\s*$/.exec(line);
+    const h = /^##\s(.*)$/s.exec(line);
     if (h) {
       current = bugfixSectionOfHeading(h[1]!.trim());
       if (current) buf[current] ??= [];

@@ -8,6 +8,7 @@
  * Before that time, the personal data of one case can be deleted. Its events stay, and the chain holds.
  */
 
+import { MESSAGES_WITHIN_MS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import { forgetGoneFiles } from '../files/gone.ts'
@@ -17,6 +18,9 @@ import {
   type AreaEventRow,
   type AreaTx,
   deleteOldAmountsInParts,
+  deleteOldLeft,
+  deleteOldPlaces,
+  deleteOldMessagesToOne,
   deleteOldCaseKeys,
   deleteRunRecords,
   type DocumentOfCase,
@@ -46,6 +50,12 @@ import { jsonDigest } from './digest.ts'
 
 /** An attempt stays for good, and what it counts for only as long as a package can add it up (`PACKAGE_LIMITS.addedUpDays`), and a month more. */
 const AMOUNTS_KEPT_MS = (PACKAGE_LIMITS.addedUpDays + 31) * 86_400_000
+/** The same for where it went (`PACKAGE_LIMITS.knownPlaceDays`). */
+const PLACES_KEPT_MS = (PACKAGE_LIMITS.knownPlaceDays + 31) * 86_400_000
+/** What an action has left at a record: who changes back after more than a year what a person has changed hears nothing of it any more. */
+const LEFT_KEPT_MS = 397 * 86_400_000
+/** That somebody got a message counts for a day, and a clock can go back. */
+const MESSAGES_KEPT_MS = 2 * MESSAGES_WITHIN_MS
 
 const RECORDS_DELETED = 'records.deleted'
 /** The database reads this event too: `record_days` in 0032_record_guard.sql. */
@@ -134,6 +144,12 @@ export async function checkDeletion(store: Store, areaId: string, number: number
 const namesRuns = (event: AreaEventRow, runs: readonly RecordListRun[]): boolean =>
   event.type === RECORDS_DELETED && typeof event.details === 'object' && event.details.runs === runs.length && event.details.digest === digestOfRuns(runs)
 
+/** Why the program itself deletes something for good. After a restore from a backup it does that again by itself, unlike what a person has deleted. */
+export const ITS_TIME_IS_OVER = {
+  conversation: 'The time is over for which the agent keeps a conversation after its last message.',
+  try: 'A try of a draft is kept for 30 days.',
+} as const
+
 /** A run of the case is not over, so its personal data is still needed. */
 export class CaseIsOpen extends Error {
   override readonly name = 'CaseIsOpen'
@@ -173,7 +189,7 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
       // ends the transaction, and with it all of that
       if (standing.length > 0) throw new CaseHasDocuments(caseId, standing)
       await hideKeys(tx, keys, found.runs)
-      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor, details: { case: caseId, runs: found.runs.length, reason } })
+      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor, details: { case: caseId, runs: found.runs.length, ...(documents === 'erase' && { documents }), reason } })
       for (const { base, texts } of found.erased) await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor, details: { base, texts } })
       return found.runs
     },
@@ -210,6 +226,9 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
   await store.inArea(areaId, async (tx) => {
     await deleteOldCaseKeys(tx, now)
     await deleteOldAmountsInParts(tx, new Date(now.getTime() - AMOUNTS_KEPT_MS))
+    await deleteOldPlaces(tx, new Date(now.getTime() - PLACES_KEPT_MS))
+    await deleteOldLeft(tx, new Date(now.getTime() - LEFT_KEPT_MS))
+    await deleteOldMessagesToOne(tx, new Date(now.getTime() - MESSAGES_KEPT_MS))
   }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {

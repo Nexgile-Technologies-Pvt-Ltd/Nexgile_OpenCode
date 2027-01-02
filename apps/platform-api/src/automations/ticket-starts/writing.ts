@@ -23,6 +23,7 @@ import type { JobContext } from '../../jobs/registry.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { openConnection, openConnectionWith } from '../../knowledge/connections/service.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import { readItem } from '../../specs/work-items/records.ts'
 import { addLink, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { TrackerError } from '../../trackers/errors.ts'
@@ -289,6 +290,11 @@ export function watchTicketRuns(deps: TicketWatchDeps): () => void {
   })
 }
 
+const isOfOpenProject = async (tx: OrgTx, itemId: string): Promise<boolean> => {
+  const item = await readItem(tx, itemId)
+  return item !== null && (await findOpenProject(tx, item.projectId)) !== null
+}
+
 /** The status and the pull request of the ticket's work item, which its mapping sends: in progress while the agent works, in review with a pull request. A status that a person set stays. */
 async function followWithItem(tx: OrgTx, deps: TicketWatchDeps, run: AgentRun, before: ThreadRow, after: ThreadRow): Promise<void> {
   const { askedBy } = run
@@ -296,7 +302,8 @@ async function followWithItem(tx: OrgTx, deps: TicketWatchDeps, run: AgentRun, b
   // a new ticket can have an agent before it has its work item
   const isNew = run.itemId === null
   const itemId = run.itemId ?? (await itemOfTicket(tx, run.trackerId, run.ticketId))?.id
-  if (!itemId) return
+  // RPL-9: its project can only be read, and the agent ends in a moment (with-project.ts)
+  if (!itemId || !(await isOfOpenProject(tx, itemId))) return
   if (isNew) run = await saveRun(tx, run, { itemId }, new Date(deps.now()))
   const actor: WorkItemActor = { userId: askedBy, source: 'agent', sourceRef: `cowork-thread:${after.id}` }
   const quietly = async (what: string, work: () => Promise<unknown>) => {

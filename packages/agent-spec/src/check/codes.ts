@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'approvals' | 'sources' | 'lists' | 'chosen' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'approvals' | 'sources' | 'languages' | 'lists' | 'chosen' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -52,6 +52,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   chosen: { title: 'One record out of several', about: 'A search finds several records, and an action works with one of them. Where an agent chooses, the Runtime looks at it ([One of several](one-of-several.md)). Where a step takes the first one, this check says so.' },
   lists: { title: 'Lists in a short form', about: 'With `lists`, long lists stand in what a model reads with their names once ([Long lists in a short form](short-lists.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
+  languages: { title: 'The language in which an agent writes', about: 'Everybody is answered in the language in which they write, and a company that writes in certain ones says so in `languages` ([The guide](their-language.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
 
@@ -645,6 +646,11 @@ export const CODES = codes({
     says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',
     why: 'A question that needs both tables is refused, although the map shows that they belong together.',
   },
+  INSIDE_TWICE: {
+    group: 'questions', severity: 'warning',
+    says: 'Two links of one object both say with "inside" that its rows lie in each other.',
+    why: 'Nobody can tell which of the two a question means, so "Garden with everything below it" is refused, and so is the main group of a row.',
+  },
 
   TEST_ROWS: {
     group: 'questions', severity: 'error',
@@ -986,6 +992,16 @@ export const CODES = codes({
     says: 'An action is for somebody of the company, and nothing keeps this person from saying yes to it.',
     why: 'The head of finance hands in an expense report, and it waits for the head of finance. What another system sends was started by nobody, so only the data say whose it is.',
   },
+  APPROVAL_ANY_ACCOUNT: {
+    group: 'approvals', severity: 'warning',
+    says: 'Money goes to a bank account that stands in the input, and nobody is asked when it is another one than before.',
+    why: 'A letter that looks like one of the supplier says "we have a new bank". The next invoice is small, so nobody is asked, and the money is gone before the supplier sends a reminder.',
+  },
+  PLACES_DO_NOT_MEET: {
+    group: 'approvals', severity: 'error',
+    says: 'Two actions say that they know the places of each other, and they never can.',
+    why: 'They have the same name there, and one says the supplier and the other also the invoice. Each then knows only what it did itself, and nobody notices.',
+  },
   BRANCH_BY_A_WORD: {
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',
@@ -1012,6 +1028,12 @@ export const CODES = codes({
     group: 'sources', severity: 'warning',
     says: 'Every sentence of the answer of an agent needs a source, and its answer has no text in it.',
     why: 'A number, a yes or one of several words is no sentence. Nothing of this answer is held against what the agent has read, and a reader could think that it was.',
+  },
+
+  LANGUAGE_IN_INSTRUCTIONS: {
+    group: 'languages', severity: 'warning',
+    says: 'The instructions of an agent that writes to people name the language of its answers, and its file has no `languages`.',
+    why: 'A model forgets such a sentence when somebody writes in another language. With `languages`, a program looks at each answer and each letter before it goes out.',
   },
 
   TEXT_IN_BOTH_LISTS: {
@@ -1067,7 +1089,7 @@ export const CODES = codes({
   },
   GOES_ALONG: {
     group: 'written', severity: 'warning',
-    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge.',
+    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, the notes of a speaker, or a field of a mail merge.',
     why: 'The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.',
   },
   TAKEN_OUT_OF_PAGE: {

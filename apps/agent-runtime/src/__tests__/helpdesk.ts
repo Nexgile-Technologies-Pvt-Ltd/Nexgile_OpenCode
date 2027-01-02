@@ -64,6 +64,8 @@ export class HelpdeskWorld {
   /** The customers that a search finds by their name, and whose address was changed, for a test that has such tools. */
   customers: Array<{ id: string; name: string } & JsonObject> = []
   readonly moved: Array<{ customer: string; street: string }> = []
+  /** What stands on the card of a customer, which people change by hand too. */
+  readonly cards = new Map<string, JsonObject>()
   /** What was sold, by month and product, for the example "turnover". Amounts as the system writes them. */
   turnover: Array<{ month: string; product: string; amount: string }> = []
   /** It books what it is asked to, and nobody hears of it. */
@@ -112,6 +114,12 @@ export class HelpdeskWorld {
     if (kind === 'letters' && request.method === 'POST') return Response.json({ letterId: `L-${this.letters.push(((await request.json()) as { text: string }).text)}` })
     if (kind === 'customers') return Response.json({ customers: this.customers.filter(({ name }) => name === url.searchParams.get('name')).slice(0, Number(url.searchParams.get('limit') ?? 100)) })
     if (kind === 'addresses' && request.method === 'POST') return Response.json({ changeId: `A-${this.moved.push((await request.json()) as { customer: string; street: string })}` })
+    if (kind === 'cards' && request.method === 'POST') {
+      const { customer, ...fields } = (await request.json()) as { customer: string } & JsonObject
+      this.cards.set(customer, { ...this.cards.get(customer), ...fields })
+      return Response.json({})
+    }
+    if (kind === 'cards') return Response.json(this.cards.get(url.searchParams.get('customer') ?? '') ?? { limit: '0.00', contact: '' })
     if (kind === 'refunds' && this.isSilent) return Response.json({ error: 'away' }, { status: 503 })
     if (kind === 'refunds') return Response.json(this.refunds.some(({ invoiceId }) => invoiceId === url.searchParams.get('invoiceId')) ? { refundId: `R-${url.searchParams.get('invoiceId')}`, status: 'booked' } : { status: 'none' })
     return Response.json({ error: 'not_found' }, { status: 404 })
@@ -157,7 +165,7 @@ export class HelpdeskWorld {
 }
 
 /** An action with a text that goes to somebody outside. */
-const LETTER_ACTION = `id: write-to-customer
+export const LETTER_ACTION = `id: write-to-customer
 title: Write to the customer
 object: invoice
 connection: ledgerly

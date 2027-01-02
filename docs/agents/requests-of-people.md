@@ -13,7 +13,7 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 1. **Note the request.** What the person asks, their name, where the answer goes, how and when it came, and which laws hold for them. The page says at once by when they need an answer.
 2. **Say who asks.** Before somebody says how they know that it is this person, the program looks for nothing, gives nothing out and deletes nothing. Do not keep a copy of a passport for it. Whoever only says no, such as "do not sell my data",
    needs no proof: California forbids to ask for one.
-3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems. Each leads to its page.
+3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems, lines of a start list. Each leads to its page.
 4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here; of somebody who [has another name from today](another-name.md), look for the one before too.
 5. **Look yourself where the program cannot:** in the systems behind your connections, in Studio and in backups. The page lists them, and you say for each what you found.
 6. **Hold agents back** when the person asks that their data are used no more, or that no program decides about them alone: [the list of those who have said no](said-no.md) is asked before each action of an agent. What to write into it is filled in.
@@ -24,6 +24,27 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 Who saved it stands in the record.
 
 When nothing is open any more, the request is over. **Then the name, the address and the list of what was found are deleted.** What stays for three years: the number, what was asked, by which laws, the days, the answer and its reason.
+
+## What stands in the middle of a letter
+
+"Where is my parcel? … And please delete everything that you have about me." An agent answers the first question, and the month of the law runs from the day on which the letter came. So a program looks at every letter that reaches an agent: a message in a
+conversation, the mail or the form with which a run began, [a second letter about the same case](came-again.md), and each mail that an agent reads in a mailbox. It asks no model. What it finds stands on this page at once, under **Somebody may have asked this**, with the
+sentence, who wrote it, the day on which it came and the day by which the law wants an answer.
+
+- **Note the request** opens the form, filled in with what stands in the letter. Look at it, choose the laws and note it. Its days count from the day of the letter, and not from today.
+- **It is none** takes it away. Nobody is asked about this letter again, and you can take it back.
+
+**What it looks for:** somebody wants to know which data you have, wants a copy, wants something corrected or deleted, wants no advertising any more, wants their data not to be used or not to be sold, wants no decision by a program alone, or wants one explained. In English, German, French, Spanish,
+Italian, Dutch, Portuguese and Polish. It is narrow on purpose: "please delete item 3 from my order", "change my address" and a line at the end of a mail with which everybody can leave its list are none of these. So it can miss a sentence that says it in another way, or in another language.
+Whoever reads letters themselves still looks.
+
+- **One request is one.** The same letter in another case, the same mail read twice and a reminder behind it are no second one. When an older letter of the same person turns up later, the days count from that one.
+- **The agent hears it too.** Its instructions say that people of the company have this part of the letter now. So it tells the person that it has come and that somebody takes care of it, and not that something was deleted.
+- **Who reads the sentence:** whoever may see the values of the run. What somebody said in their own conversation with an agent, or what was read with their own access, stays theirs. The page then says only that there is something, and whom to ask.
+- **How you hear of it:** it stands on the page **Problems** (`request.may_have_come`), and the [alert](alerts.md) `request_due` tells it at once, and a request that was noted some days before its day.
+- **The same look finds a letter that says that somebody was hurt,** and that has [a page of its own](danger-in-a-letter.md).
+- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. The inside of attached files is not looked at either.
+- **It lies encrypted** with the key of its case, and goes when the data of the case go. That something was asked and on which day stays until somebody has decided, and 100 days longer. The record says what was decided, without the sentence.
 
 ## The days
 
@@ -51,6 +72,7 @@ When nothing is open any more, the request is over. **Then the name, the address
 | Knowledge bases | The text and the name of each [document](knowledge-bases.md), in every version, and test questions with what somebody has marked as their answer. Of a document that nobody could read, or that waits to be read, its name and what came with it | Takes the document out of every version, and out of an outside index |
 | Channels | [Accounts of people](channels.md) in Slack, Teams and others that wrote to an agent | Deletes what is known of the account. When they write again, they are new |
 | Messages from other systems | What came to the [addresses for events](event-addresses.md#what-arrived) in the last days, as it came: a case takes only some fields of it, and of some messages no case came | Deletes the message, and what the other system called it. The list of what arrived still says that something came, and what became of it |
+| Start lists | The lines of a [table for which runs begin](start-lists.md) that still wait for their run, and what a check of the area has said about one that was refused. A line whose run has begun is a case | Empties the line. Its run never begins. The list still says that there was a line with this number |
 
 - **Give every way of writing it.** Capitals, accents, spaces and dashes do not count, `ß` is `ss`. Another spelling is another text: `Mueller` beside `Müller`, `0170…` beside `+49 170…`. Up to 10 texts, each with at least 3 letters or digits.
 - **It looks once more after it has deleted**, and before "Done" can be said. A case that began meanwhile is found then.
@@ -61,7 +83,7 @@ When nothing is open any more, the request is over. **Then the name, the address
 - **[What they have said no to](said-no.md)** stays until somebody ends it. Else the next agent would write to them again. No page shows an address of it.
 - **The record** of the area cannot be changed. The page says how many of its events name the person, such as a sentence that somebody wrote as a reason. Tell the person that they stay, and why.
 
-**It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
+**It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs or to a start list, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
 is enough to know when they end, and that nobody plays one back before. After [a restore](restore.md) look at the requests again.
 
 People who work here have an account. The page says when one of them is called so. Accounts are ended where people sign in.
@@ -80,7 +102,7 @@ of what was found.** An administrator who has the word `proofs` in [`studio.keep
 
 ## For programs
 
-The routes begin with `/api/v1/areas/<area>/person-requests`, and stand in the [description of the API](runtime-openapi.json). An access key can read them with the role `auditor` or `operator`. Only a person can note a request, decide and answer: a program that deletes on its own is not meant.
+The routes begin with `/api/v1/areas/<area>/person-requests`, those for what stands in the middle of a letter with `/api/v1/areas/<area>/person-asks`, and stand in the [description of the API](runtime-openapi.json). An access key can read them with the role `auditor` or `operator`. Only a person can note a request, decide and answer: a program that deletes on its own is not meant.
 
 Each change carries the `version` of the request that the person had before them. When somebody else was faster, it is refused with the reason `changed`, and nothing is overwritten.
 
@@ -89,7 +111,8 @@ Each change carries the `version` of the request that the person had before them
 | Part | Where |
 | --- | --- |
 | The days, the steps, the work of the program | `packages/agent-runtime/src/person-requests`: `times.ts`, `desk.ts`, `work.ts`, `copy.ts` |
-| The tables | `person_requests`, `person_request_finds` ([database](database.md)), read and written in `src/store/person-requests.ts` |
+| What stands in the middle of a letter | the words in `packages/agent-spec/src/own-data`, the rest in `packages/agent-runtime/src/person-requests`: `letters.ts`, `asks.ts`, `told.ts` |
+| The tables | `person_requests`, `person_request_finds`, `person_asks` ([database](database.md)), read and written in `src/store/person-requests.ts` and `src/store/person-asks.ts` |
 | The routes | `apps/agent-runtime/src/routes/person-requests.ts` |
 | The page | `apps/agent-console/src/requests` |
 

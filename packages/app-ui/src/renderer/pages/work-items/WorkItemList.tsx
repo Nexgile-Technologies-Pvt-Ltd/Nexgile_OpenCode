@@ -107,7 +107,7 @@ export function WorkItemList({
         </Select>
       </div>
 
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] gap-2 px-2 text-label-sm font-medium uppercase tracking-wide text-tertiary" aria-hidden="true">
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] max-[16rem]:hidden gap-2 px-2 text-label-sm font-medium uppercase tracking-wide text-tertiary" aria-hidden="true">
         <span>{t('specs.workItems.desktop.key')}</span>
         <span>{t('specs.workItems.field.title')}</span>
         <span>{t('specs.workItems.field.status')}</span>
@@ -134,7 +134,7 @@ export function WorkItemList({
                     <button
                       type="button"
                       className={cn(
-                        'grid w-full grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] items-start gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus',
+                        'grid w-full grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] max-[16rem]:grid-cols-1 items-start gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus',
                         current && 'bg-fill-selected',
                       )}
                       aria-current={current ? 'true' : undefined}
@@ -143,7 +143,7 @@ export function WorkItemList({
                     >
                       <span className="truncate font-mono text-label-sm text-secondary">{item.key}</span>
                       <span className="min-w-0">
-                        <span className="block truncate text-label font-medium">{item.title}</span>
+                        <span className="block truncate text-label font-medium" title={item.title}>{item.title}</span>
                         {item.story && <span className="block truncate text-label-sm text-secondary">{t('specs.workItems.desktop.story', { title: item.story.title })}</span>}
                         <span className="block truncate text-label-sm text-tertiary">
                           {[

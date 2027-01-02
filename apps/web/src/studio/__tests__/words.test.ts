@@ -5,7 +5,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isReshape, reshapeFact } from '../reshape/words'
-import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, changedSinceWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -187,6 +187,12 @@ test('the functions that give data another shape', () => {
     ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, digits after the point: 2'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
     ['write_as(${input.text}, "K-0000000")', 'the number in “text” from the start, written like “K-0000000”'],
+    ['share_out(${input.lines}, ${input.freight}, "part")', '“lines” from the start, each with an equal part of “freight” from the start as “part”'],
+    ['share_out(${input.lines}, ${input.freight}, "part", "weight")', '“lines” from the start, each with its part of “freight” from the start by “weight” as “part”'],
+    ['share_out(${input.lines}, ${input.n}, "pallets", 0)', '“lines” from the start, each with an equal part of “n” from the start as “pallets”, digits after the point: 0'],
+    ['share_out(${input.lines}, ${input.n}, "pallets", "weight", 0)', '“lines” from the start, each with its part of “n” from the start by “weight” as “pallets”, digits after the point: 0'],
+    ['in_parts(${input.total}, 3)', '“total” from the start in 3 equal parts'],
+    ['in_parts(${input.total}, ${input.n}, 0)', '“total” from the start in “n” from the start equal parts, digits after the point: 0'],
   ]
   for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
   // Each of them is here, so that a new one is not forgotten
@@ -265,5 +271,19 @@ test('an approval', () => {
   expect(approvalWords(t, { ...needed, own: { reason: 'Their own ticket.', only: true } }).at(-1)).toBe('Whoever it is for says yes alone, and nobody else reads it before the deadline. The reason: Their own ticket.')
   expect(approvalWords(t, { ...needed, when: 'true' })[0]).toBe('finance-lead always has to say yes.')
   expect(approvalWords(t, { ...needed, never_by: ['${input.employee}', 'mia@acme.test'] }).at(-1)).toMatch(/^Not asked, because it is about them: .*employee.* and mia@acme\.test\.$/)
+  const as_before = { to: ['${input.iban}'], for: ['${input.supplierId}'], within: '366d' }
+  const place = (more: object) => approvalWords(t, { ...needed, as_before: { ...as_before, ...more } }).slice(2).map((text) => text.replaceAll('\u00a0', ' '))
+  expect(place({})).toEqual(['It is also asked when it goes somewhere else than before: “iban” is compared with what went out for the same “supplierId” within 366 days.'])
+  expect(place({ name: 'payments', first: 'fine' })).toEqual(['It is also asked when it goes somewhere else than before: “iban” is compared with what went out for the same “supplierId” within 366 days, also by the other actions called “payments”.', 'Nobody is asked about the first one.'])
+  expect(approvalWords(t, { ...needed, as_before: { to: 'anywhere', reason: 'The bank asks the owner.' } }).at(-1)).toBe('It may go anywhere, and nobody looks whether it went there before. The reason: The bank asks the owner.')
+  // somebody is asked about another place alone
+  expect(approvalWords(t, { ...needed, when: 'false', as_before })[0]).toBe('finance-lead has to say yes when one of the points below applies.')
+  expect(approvalWords(t, { ...needed, when: 'false' })[0]).toBe('finance-lead has to say yes when never.')
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
+})
+
+test('what happens when somebody has changed it since', () => {
+  const left = 'When somebody has changed in the business system what this action left there before'
+  expect(changedSinceWords(t, { then: 'ask' })).toBe(`${left}, and it would change that back, a person is asked first.`)
+  expect(changedSinceWords(t, { then: 'do_it', reason: 'The stock changes all day.' })).toBe(`${left}, it changes that back, and nobody hears of it. Why: The stock changes all day.`)
 })

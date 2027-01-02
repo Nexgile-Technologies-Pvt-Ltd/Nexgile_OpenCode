@@ -40,6 +40,24 @@ describe('the fields of what a list gives', () => {
     void (() => sums.pick('note'))
   })
 
+  test('the parts of an amount stand in a new field, and are whole numbers when nothing can be cut', () => {
+    const shared = input().lines.sharing('100.00', 'freight', { by: 'quantity' })
+    const freight: DecimalExpr = shared.pick('freight').largest()
+    expect(text(freight)).toBe('max(pick(share_out(${input.lines}, 100.00, "freight", "quantity"), "freight"))')
+    expect(text(shared.pick('part').joined(', '))).toBe('join(pick(share_out(${input.lines}, 100.00, "freight", "quantity"), "part"), ", ")')
+    const pallets: IntegerExpr = input().lines.sharing('7', 'pallets', { digits: 0 }).pick('pallets').largest()
+    expect(text(pallets)).toBe('max(pick(share_out(${input.lines}, 7, "pallets", 0), "pallets"))')
+    const [months, pieces]: [DecimalExpr, IntegerExpr] = [input().lines.sum('price').inParts(12).largest(), input().lines.sum('quantity').inParts(12, 0).largest()]
+    expect([text(months), text(pieces)]).toEqual(['max(in_parts(sum(${input.lines}, "price"), 12))', 'max(in_parts(sum(${input.lines}, "quantity"), 12, 0))'])
+    // @ts-expect-error a part is as large as a field says that the items have
+    void (() => input().lines.sharing('100.00', 'freight', { by: 'weight' }))
+    // @ts-expect-error nobody has seven digits after the point
+    void (() => input().lines.sum('price').inParts(12, 7))
+    const plain = input().lines as never as { sharing(...args: unknown[]): unknown }
+    expect(() => plain.sharing('100.00', 5)).toThrow(ExpressionError)
+    expect(() => plain.sharing('100.00', 'freight', { digits: 7 })).toThrow('.sharing() takes the digits after the point, from 0 to 6.')
+  })
+
   test('the rows of a table have the types of their columns', () => {
     const rows = input().table.asRows('part = Part number, price: decimal, day: date?, ok: boolean', { separator: ';' })
     const price: DecimalExpr = rows.pick('price').largest()

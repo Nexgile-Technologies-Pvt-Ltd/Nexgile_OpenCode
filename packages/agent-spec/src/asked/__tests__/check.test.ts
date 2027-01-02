@@ -247,6 +247,7 @@ describe('conditions', () => {
       ["region = 'DE'", '(t0.region == "DE")'], ["region != 'DE'", '(t0.region != "DE")'], ["region in ('DE', 'AT')", '((t0.region == "DE") or (t0.region == "AT"))'], ["region not in ('DE')", 'not (t0.region == "DE")'], ["'DE' = region", '(t0.region == "DE")'], ['100 < net_amount', '(t0.net_amount > 100)'],
       ['net_amount between 1 and 2.5', '((t0.net_amount >= 1) and (t0.net_amount <= 2.5))'], ['net_amount * 1.19 > 100', '((t0.net_amount * 1.19) > 100)'], ["net_amount > '100.50'", '(t0.net_amount > 100.50)'], ['shipped_day is null', 'is_missing(t0.shipped_day)'], ["region = ''", 'is_missing(t0.region)'],
       ['shipped_day <= promised_day', '(t0.shipped_day <= t0.promised_day)'], ['shipped_day - order_day > 3', '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(day, order_day, shipped_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(shipped_day, order_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'],
+      ["days_between(order_day, '2026-12-31') > 30", '(days_between(t0.order_day, 2026-12-31) > 30)'], ["days_between('2026-12-01', shipped_day) > 3", '(days_between(2026-12-01, t0.shipped_day) > 3)'],
       ['net_amount / nullif(net_amount, 0) = 1', '((t0.net_amount / t0.net_amount) == 1)'], ['1 = 1', 'true'], ["'a' = 'b'", 'false'], ['not (true and false)', 'not (true and false)'],
     ] as const) expect([text, where(text)]).toEqual([text, wanted])
   })
@@ -393,6 +394,10 @@ describe('the first and the last day of many rows, in HAVING', () => {
     for (const same of ["min(order_day) >= '2026-01-01' and min(order_day) <= '2026-12-31'", "during(min(order_day), '2026')"]) expect([same, having(first(same))]).toEqual([same, between])
     for (const good of ["'2026-01-01' <= min(order_day)", "max(order_day) < today() - 90", 'min(order_day) <> max(order_day)', "count(*) > 2 and not max(order_day) >= '2026-06-01'"]) expect([good, said(first(good))]).toEqual([good, []])
     expect(said("select region, min(order_day) as first from order group by region having first >= '2026-01-01'")).toEqual([])
+  })
+  test('a sum and a count of nothing are 0, and what has no value is nothing else', () => {
+    for (const of of ['sum(net_amount)', 'count(*)', "sum(net_amount) FILTER (WHERE state = 'open')"]) expect([of, having(first(`${of} is null`)), having(first(`${of} is not null`))]).toEqual([of, having(first(`${of} = 0`)), having(first(`not ${of} = 0`))])
+    for (const wrong of ['avg(net_amount) is null', 'max(order_day) is null', 'sum(net_amount) / count(*) is null', 'region is null']) expect([wrong, said(first(wrong))]).toEqual([wrong, [expect.stringContaining('HAVING needs a comparison')]])
   })
   test('and with nothing else', () => {
     for (const wrong of ['min(order_day) > 3', 'max(order_day) = count(*)']) expect([wrong, said(first(wrong))]).toEqual([wrong, ["not_allowed: A day is compared with a day here: HAVING min(order_day) >= '2026-01-01'."]])

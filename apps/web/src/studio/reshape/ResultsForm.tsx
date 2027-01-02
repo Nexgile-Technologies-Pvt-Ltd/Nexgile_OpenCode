@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, Combine, FileSpreadsheet, Pencil, Sigma, Trash2, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Combine, FileSpreadsheet, Pencil, PieChart, Sigma, Trash2, type LucideIcon } from 'lucide-react'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { resultsNow } from '@nexgile/agent-spec/forms'
@@ -27,11 +27,11 @@ import { isGroup, keepUnsent, unsentOf } from '../unsent'
 import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
 import { RecipeForm, type Draft } from './RecipeForm'
-import { NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written } from './recipes'
+import { madeBy, NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written } from './recipes'
 import { rowsOfExamples, useExamples } from './use-examples'
 import { useValues, type TriesOf } from './use-values'
 
-const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, days: CalendarDays, rows: FileSpreadsheet }
+const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, share: PieChart, days: CalendarDays, rows: FileSpreadsheet }
 /** One that this version of the page has kept. */
 const isDraft = (kept: unknown): kept is Draft =>
   isGroup(kept) && typeof kept.name === 'string' && isGroup(kept.recipe) && Object.hasOwn(NEW, String(kept.recipe.kind)) && Object.entries(NEW[kept.recipe.kind as RecipeKind]).every(([name, value]) => typeof (kept.recipe as Record<string, unknown>)[name] === typeof value)
@@ -146,7 +146,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
                 <p className="flex min-w-0 flex-wrap items-baseline gap-x-2"><strong id={`${id}-result-${nth}`} dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{name}</strong>{now?.type && now.type.kind !== 'unknown' && <span className="text-label-sm text-secondary">{typeWord(t, now.type)}</span>}</p>
                 <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{results[name] === '' ? t('studio.reshape.empty') : resultWords(results[name] as Json | undefined, saying)}</p>
                 {now && results[name] !== '' && now.errors.map(({ path: where, message }) => <p key={`${where.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-result-error="">{message}</p>)}
-                {draft?.was === name ? form : now && <Outcome name={name} now={now} />}
+                {draft?.was === name ? form : now && <Outcome name={name} now={now} first={madeBy(recipeOf(results[name]))} />}
                 {byHand === name && (
                   <div className="min-w-0 rounded-md border border-accent p-3" data-by-hand="">
                     <ThingForm editing={editing} file={file} path={[...step.path, 'results', name]} title={name} asksWay onOpen={onOpen} onNew={onNew} onRenamed={() => {}} />

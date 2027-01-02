@@ -32,6 +32,7 @@ import { NOTHING_HIDDEN, saidAfter, type SaidOfHidden, saidOfHidden, saysItAfter
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
+import { placeIsFree, placeOf, untilPlace } from './person-places.ts'
 import { REASONS } from './reasons.ts'
 import { asksForRoutines, ROUTINES } from './routines.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
@@ -283,6 +284,23 @@ export async function shutTables(tx: OrgTx, row: store.ConnectionRow, tables: re
   const who = await whoAsks(tx, row, asking)
   return new Set(tables.filter((table) => accessTo(row.rowRules, table, who).sees === 'none').map(({ schema, name }) => `${schema}.${name}`))
 }
+/**
+ * Which of these tables a program leaves alone when it wants to look there by itself, beside what somebody asked: at each of them the question would be refused, and stand in the record and in the audit log as
+ * if this person had asked for it.
+ */
+export async function notForThem(tx: OrgTx, row: store.ConnectionRow, tables: readonly store.TableRow[], asking: Pick<Asking, 'userId' | 'manages' | 'isForOthers' | 'readers' | 'workspaceId' | 'sessionId' | 'chatId'>, at: Date): Promise<Set<store.TableRow>> {
+  const shut = new Set(tables.filter(({ state }) => state === 'look_at_view' || state === 'lost_rule'))
+  if (row.rowRules.by === 'everyone') return shut
+  const who = await whoAsks(tx, row, asking)
+  const hasNoAccount = row.rowRules.by === 'own_account' && (who.own === null || who.own.isEnded)
+  for (const table of tables) {
+    const access = accessTo(row.rowRules, table, who)
+    if (access.sees === 'none' || (access.sees === 'own' && hasNoAccount)) shut.add(table)
+    // who reads the chat may see less of it than of what was asked
+    else if (!shut.has(table) && accessTo(row.rowRules, table, NOBODY).sees !== 'all' && await othersSeeLess(tx, { theirs: [{ table, access }], row }, asking, at)) shut.add(table)
+  }
+  return shut
+}
 
 /** What counts for the rows of whoever asks, as it is now. */
 async function whoAsks(tx: OrgTx, row: store.ConnectionRow, { userId, manages, isForOthers, rowsOf, readers }: Pick<Asking, 'userId' | 'manages' | 'isForOthers' | 'rowsOf' | 'readers'>): Promise<Who> {
@@ -303,9 +321,9 @@ async function whoAsks(tx: OrgTx, row: store.ConnectionRow, { userId, manages, i
 }
 
 /** Nobody else can read the answer, or each person gets the same rows: then nothing has to be looked up for it. */
-const isOfOne = ({ theirs }: Read, { workspaceId }: Pick<Asking, 'workspaceId'>): boolean => workspaceId === null || theirs.length === 0
+const isOfOne = ({ theirs }: Pick<Read, 'theirs'>, { workspaceId }: Pick<Asking, 'workspaceId'>): boolean => workspaceId === null || theirs.length === 0
 /** Whoever reads the chat reads the answer. Null: nobody else does, or each of them may see as much. */
-async function othersSeeLess(tx: OrgTx, read: Read, asking: Pick<Asking, 'workspaceId' | 'sessionId' | 'chatId' | 'userId'>, at: Date): Promise<NoAnswer | null> {
+async function othersSeeLess(tx: OrgTx, read: Pick<Read, 'theirs' | 'row'>, asking: Pick<Asking, 'workspaceId' | 'sessionId' | 'chatId' | 'userId'>, at: Date): Promise<NoAnswer | null> {
   const { theirs, row } = read
   const { workspaceId, sessionId, chatId, userId } = asking
   if (workspaceId === null || isOfOne(read, asking)) return null
@@ -640,12 +658,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
   const placeUntil = performance.now() + (asking.waitsForPlaceMs ?? 0)
   /** As it is at each look: one of a program that is gone counts for half a minute, and who waits must not wait for it longer than that. */
   const readNow = (tx: OrgTx) => store.readToday(tx, [row.id], userId, new Date(env.now()))
-  const ofThisPerson = async (reserve: () => Promise<Asked | 'full' | null>): Promise<Asked | null> => {
-    for (let other = await reserve(); ; other = await reserve()) {
-      if (other !== 'full') return other
-      await Bun.sleep(400)
-    }
-  }
+  const place = placeOf(row.id, userId)
+  const ofThisPerson = (reserve: () => Promise<Asked | 'full' | null>): Promise<Asked | null> => untilPlace(place, reserve)
   const tooMany = (bytes: number | null): NoAnswer => new NoAnswer('refused', 'too_many_at_once', `${PERSON_AT_ONCE} of your questions to this connection are still running. Wait for one of them.`, bytes)
   let turn: Turn | null = null
   try {
@@ -677,6 +691,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     clearInterval(seen)
     // whatever became of it, somebody else can have its place
     ;(turn as Turn | null)?.give(null)
+    placeIsFree(place)
   }
 
   /** Waits for its turn. Null: it has it. */

@@ -671,7 +671,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
         ) : (
           <div className="flex min-w-0 items-center gap-1.5">
             {thread.pinned && <Pin className="size-3 shrink-0 text-tertiary" role="img" aria-label={t('threads.overview.pinMark')} data-testid="overview-pin-mark" />}
-            <button type="button" className="min-w-0 truncate text-left font-medium text-foreground after:absolute after:inset-0 after:content-['']" onClick={onOpen} data-testid="overview-row-title">
+            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium text-foreground after:absolute after:inset-0 after:content-['']" onClick={onOpen} data-testid="overview-row-title">
               {thread.title}
             </button>
             {thread.unread && (
@@ -689,8 +689,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           )}
           {/* PRQ-10: which part of a stack it is, and what it waits for. */}
           <StackPlaceLine row={place} />
-          {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason"><TextWithCode text={reason} /></div>}
-          {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
+          {reason && <div dir="auto" className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason"><TextWithCode text={reason} /></div>}
+          {summary && <div dir="auto" className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
           <ThreadWorktreeLine thread={thread} />
           {/* MCH-2: the machine that it has for itself, and what it wants to remember */}

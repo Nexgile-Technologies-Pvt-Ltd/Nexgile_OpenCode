@@ -8,6 +8,7 @@
  * Here is checked what one file can show by itself. What needs a second file (does this agent exist?) is PKG-4.
  */
 export * from './actions.ts'
+export * from './agent-languages.ts'
 export * from './agents.ts'
 export * from './alike.ts'
 export * from './answer-sources.ts'

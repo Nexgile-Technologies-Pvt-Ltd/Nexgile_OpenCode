@@ -2,7 +2,7 @@ id: everything
 title: Everything
 description: Every kind of step, with every field.
 time_zone: Europe/Berlin
-case: { key: "${input.orderId}", keep: 7d, class: official-sensitive }
+case: { key: "${input.orderId}", keep: 7d, again: { open: wait, over: begin, ignore: [orderId] }, class: official-sensitive }
 triggers:
   - { id: by-hand, title: By hand, kind: manual, open_to: [role:shop-lead], case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
   - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", about: "${input.orderId}", limit: { at_once: 1, in_a_row: 50 } }
@@ -19,7 +19,7 @@ triggers:
     try_again: { times: 5, pause: 30m, longer: true, not_after: "06:00", errors: [system_away, time_up], tell_each: true }
 input: { type: object, properties: { orderId: { type: string } } }
 steps:
-  - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, sources: { every_sentence: true, what_was_done: true, least: "1", below: say_so, model: small }, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
+  - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, sources: { every_sentence: true, what_was_done: true, every_question: true, least: "1", below: say_so, model: small }, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
   - { id: look, title: Look, description: Then., after: [think], when: "true", kind: read, read: one-order, with: { orderId: a }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: continue }
   - { id: judge, title: Judge, description: Then., after: [look], when: "true", kind: rule, rule: may-close, with: { country: DE }, on_failure: continue }
   - id: close

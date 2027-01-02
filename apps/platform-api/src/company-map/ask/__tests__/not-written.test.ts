@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { noneFits, notWritten, restAsked } from '../not-written.ts'
+import { noneFits, notWritten, restAsked, takesThoseThatHave } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -45,6 +45,29 @@ describe('what the question says in digits, and the query does not', () => {
     ] as const) expect([question, said(question)]).toEqual([question, span])
     expect(said('Claims within two weeks', 'SELECT count(*) FROM claim WHERE days_between(sent_on, written_at) <= 14')).toBeNull()
     expect(said('Claims within 14 days', 'SELECT count(*) FROM claim WHERE days_between(sent_on, written_at) <= 14')).toBeNull()
+  })
+})
+
+describe('less than, more than and at least so many', () => {
+  test('in digits and in words, in front of what is counted and behind it', () => {
+    for (const [question, limit] of [
+      ['How many of our active customers gave us less than three stars on average?', 'less than three'], ['Customers with at least 4 orders', 'at least 4'], ['Who has more than ten claims?', 'more than ten'], ['Customers below 3.5 stars, and more than 2.5', 'more than 2.5'],
+      ['Wie viele Kunden gaben uns weniger als drei Sterne?', 'weniger als drei'], ['Kunden mit mindestens 4 Aufträgen', 'mindestens 4'], ['Clients avec au moins trois commandes', 'au moins trois'], ['Clients de moins de 3 étoiles', 'moins de 3'],
+      ['Clientes con menos de tres estrellas', 'menos de tres'], ['Clienti con almeno quattro ordini', 'almeno quattro'], ['Clientes com pelo menos 4 pedidos', 'pelo menos 4'], ['3回以上注文した顧客は何人ですか', '3回以上'], ['订购超过三次的客户有多少', '超过三'],
+      ['주문이 3개 이상인 고객은 몇 명입니까?', '3개 이상'],
+    ] as const) expect([question, said(question, "SELECT count(*) FROM customer WHERE during('2026')")]).toEqual([question, limit])
+    expect(notWritten('Customers with at least 4 orders', 'SELECT count(*) FROM customer', [], TODAY)?.is).toBe('limit')
+  })
+  test('"more than three" is "at least four" too, and the line of a number can say it', () => {
+    const question = 'Customers with more than three orders'
+    for (const limit of ['> 3', '>= 4', '>= 3.0']) expect([limit, said(question, `SELECT count(*) FROM (SELECT no FROM customer GROUP BY no HAVING orders ${limit})`)]).toEqual([limit, null])
+    expect(said(question, 'SELECT count(*) FROM (SELECT no FROM customer GROUP BY no HAVING orders > 8)')).toBe('more than three')
+    for (const line of ['- regulars: Regulars. Customers with more than three orders.', '- regulars: Regulars. It is count() of the rows with orders > 3.']) expect([line, said(question, 'SELECT regulars FROM customer', [line])]).toEqual([line, null])
+  })
+  test('one is any, and a share, a span of time and a word with noughts are read elsewhere', () => {
+    for (const question of ['Customers with at least one order', 'Kunden mit mehr als einem Auftrag', 'Customers with more than 1 order', 'The best three regions', 'Three of our customers', 'One more than that']) expect([question, said(question)]).toEqual([question, null])
+    for (const [question, is] of [['Regions with more than ten percent', 'limit'], ['In more than 10 % of the cases', 'share'], ['Claims after more than three days', 'span'], ['3日以上', 'span'], ['More than 2 million euros', 'number'], ['More than 1,500 euros', 'number']] as const) expect([question, notWritten(question, 'SELECT claims FROM claim', [], TODAY)?.is ?? null]).toEqual([question, is])
+    for (const limit of ['share > 10', 'share > 0.1', 'n > 1.1 * before']) expect([limit, said('Groups with more than ten percent', `SELECT product.group FROM order GROUP BY product.group HAVING ${limit}`)]).toEqual([limit, null])
   })
 })
 
@@ -101,7 +124,27 @@ test('no line that fits is an answer, where the statement chooses among its line
   const told = noneFits('SELECT region, turnover FROM customer GROUP BY region\nhaving turnover > 1000000', 'count them')
   expect(told).toStartWith(' No line passes HAVING')
   expect(told).toContain('of its number, count them, and say in unit')
-  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+  expect(noneFits("SELECT name FROM product_group g WHERE NOT\n EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)", 'count them')).toStartWith(' No line passes NOT EXISTS, and that can be the answer: there is none.')
+  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', "SELECT name FROM g WHERE EXISTS (SELECT 1 FROM p WHERE p.says = 'not exists')", '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+})
+
+describe('which ones did not, and the query shows those that did', () => {
+  const sold = "SELECT g.name, turnover FROM product_group g WHERE during('2026-12') GROUP BY g.name"
+  test('in every language', () => {
+    for (const question of [
+      'Which product groups did we not sell at all?', "Which customers haven't ordered?", 'Who never complained?', 'Which regions have no open orders?', 'Welche Produktgruppen haben wir gar nicht verkauft?', 'Welche Kunden haben keine Aufträge?', 'Wer hat nie bestellt?',
+      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
+      '注文がないのはどの顧客ですか？', '哪些客户没有下单？', '어떤 고객이 주문하지 않았나요?', 'किन ग्राहकों ने ऑर्डर नहीं दिया?', 'أي العملاء لم يطلبوا شيئا؟',
+    ]) expect([question, takesThoseThatHave(question, sold)]).toEqual([question, true])
+  })
+  test('and not when the query leaves out, or the question wants a number, or those that did', () => {
+    for (const [question, query] of [
+      ['Which product groups did we not sell?', 'SELECT name FROM product_group g WHERE NOT EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)'], ['Which product groups did we not sell?', 'SELECT name, turnover FROM product_group GROUP BY name HAVING turnover = 0'],
+      ['Which bills are not paid?', "SELECT no FROM bill WHERE state <> 'paid'"], ['Which bills are not paid?', 'SELECT no FROM bill WHERE paid_on IS NULL'], ['Which customers have no more than three orders?', 'SELECT name FROM customer GROUP BY name HAVING orders <= 3'],
+      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
+    ] as const) expect([question, query, takesThoseThatHave(question, query)]).toEqual([question, query, false])
+    expect(takesThoseThatHave('Which ones did not?', "SELECT name FROM t WHERE says = 'is not < here'")).toBe(true)
+  })
 })
 
 describe('a country and a month that the query leaves out', () => {
@@ -120,6 +163,11 @@ describe('a country and a month that the query leaves out', () => {
   test('a quarter too', () => {
     expect(is('umstaz 4. quartal nach regoin', 'SELECT region.name, turnover FROM order GROUP BY region.name')).toBe('month: 4. quartal')
     expect(is('And in the fourth quarter?', "SELECT margin FROM order WHERE during('2026-Q3')", '"2026-Q3" is 2026-07-01 to 2026-09-30.')).toBe('month: fourth quarter')
+    // the quarter of the first order stands inside `exists`, and the day before it beside that
+    const first = (when: string) => `SELECT count(*) FROM customer c WHERE EXISTS (SELECT 1 FROM order o WHERE o.customer_no = c.customer_no AND during(o.ordered_on, '${when}')) AND NOT EXISTS (SELECT 1 FROM order o WHERE o.customer_no = c.customer_no AND o.ordered_on < '2026-07-01')`
+    expect(is('How many customers placed their very first order in the fourth quarter of 2026?', first('2026-Q4'))).toBe(null)
+    expect(is('How many customers placed their very first order in the second half of 2026?', first('2026-H2'))).toBe(null)
+    expect(is('How many customers placed their very first order in the second quarter of 2026?', first('2026-Q4'))).toBe('month: second quarter')
     for (const [query, days] of [["SELECT margin FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'], ["SELECT date_trunc('quarter'), margin FROM order GROUP BY 1", '']] as const) expect(is('Umsatz im 4. Quartal', query, days)).toBeNull()
   })
   test('a half of a year, and no quarter or half of a business year: that one has other months', () => {

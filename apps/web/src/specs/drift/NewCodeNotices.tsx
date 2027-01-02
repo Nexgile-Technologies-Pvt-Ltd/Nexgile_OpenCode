@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NEW_CODE_LIMITS, SUGGESTED_NEW_CODE_ALERT, type NewCode, type NewCodeSettings, type SpecProjectDetail } from '@nexgile/platform-client'
+import { useWhoCan } from '../components/only-read'
 import { numberField, wholeWithin } from '../typed-numbers'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
@@ -47,6 +48,7 @@ export function noticesOf(v: Values): { settings: NewCodeSettings; faults: [] } 
 
 export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: NewCodeSettings; mayChange: boolean; onSave(settings: NewCodeSettings, before: NewCodeSettings): Promise<NewCodeSettings> }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   // what somebody else saves comes into the fields that this person left as they were
   const { values, setValues, set: put, theirs } = useLiveForm(settings, valuesOf)
@@ -130,7 +132,7 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
       />
       {mayChange
         ? <div><PrimaryButton type="submit" disabled={blocked} aria-disabled={blocked} data-new-code-notices-save="">{t(busy ? 'specs.newCode.notices.saving' : 'specs.newCode.notices.save')}</PrimaryButton></div>
-        : <p className="text-label-sm text-foreground/70" data-new-code-notices-read-only="">{t('specs.newCode.notices.readOnly')}</p>}
+        : <p className="text-label-sm text-foreground/70" data-new-code-notices-read-only="">{who('specs.newCode.notices.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.newCode.notices.saved')}</Notice>}</div>
     </form>

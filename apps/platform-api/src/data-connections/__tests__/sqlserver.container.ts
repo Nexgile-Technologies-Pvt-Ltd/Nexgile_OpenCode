@@ -38,8 +38,12 @@ systemTests('sqlserver', async () => {
     const from = azure.service.url
     signIn = from.replace('http://127.0.0.1', 'https://localhost')
     const { fetch } = globalThis
-    calls = spyOn(globalThis, 'fetch').mockImplementation(((to: string | URL | Request, init?: RequestInit) =>
-      fetch(to instanceof Request ? to : String(to).startsWith(`${signIn}/`) ? String(to).replace(signIn, from) : to, init)) as typeof fetch)
+    // the call names an address of the machine, and behind a proxy its name
+    const isSignIn = ({ protocol, port }: URL) => protocol === 'https:' && port === new URL(from).port
+    calls = spyOn(globalThis, 'fetch').mockImplementation(((to: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(to instanceof Request ? to.url : to)
+      return fetch(isSignIn(url) ? `${from}${url.pathname}${url.search}` : to, init)
+    }) as typeof fetch)
   }, 60_000)
   afterAll(async () => {
     calls?.mockRestore()

@@ -2,6 +2,7 @@
  * `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md). The address
  * has the search in it.
  * `starts/<id>`: a person starts one by hand.
+ * `starts/<id>/table`: they start a run for each line of a table, and `starts/lists` has the lists of them (`src/start-lists`).
  * In an area that looks after its schedules or its addresses for events, each way has a page of its own: `starts` by hand, `starts/clock` (`src/schedules`) and
  * `starts/systems` (`src/event-addresses`).
  */
@@ -14,6 +15,7 @@ import { READY_CODE } from '../ready-code/page.ts'
 import { CODE, codeOfStart, mayUseCode, startIn } from '../ready-code/place.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
+import { LISTS, listsPath, TABLE } from '../start-lists/paths.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -30,6 +32,9 @@ import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './ind
 const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'files', 'files.password', 'inbox.field', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused', 'unsure')).StartByHand }
 const CHOICES = { path: 'starts/choices', load: async () => (await withLateTexts(import('../choices/pages/BesideStart.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'setting')).ChoicesBesideStart }
 const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'chosen', 'runs.budget', 'runs.list', 'schedules', 'schedules.call', 'schedules.calls', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const OF_TABLE = { path: 'starts/table', load: async () => (await withLateTexts(import('../start-lists/OfTable.tsx'), 'inbox.field', 'lists', 'runs.budget', 'starts', 'starts.form', 'starts.refused', 'unsure')).OfTable }
+const ALL_LISTS = { path: 'starts/lists', load: async () => (await withLateTexts(import('../start-lists/StartLists.tsx'), 'lists')).StartLists }
+const ONE_LIST = { path: 'starts/list', load: async () => (await withLateTexts(import('../start-lists/StartListPage.tsx'), 'inbox.field', 'lists', 'starts', 'starts.refused')).StartListPage }
 const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'chosen', 'inbox.field', 'runs.list', 'schedules', 'setting', 'starts', 'starts.form', 'unsure')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
@@ -50,7 +55,8 @@ const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: 
 const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>
 type Shown = keyof typeof KINDS
 
-export function Starts({ area, me, rest: [id, part] }: ConsolePageProps) {
+export function Starts({ area, me, rest }: ConsolePageProps) {
+  const [id, part] = rest
   const { t } = useTexts()
   const start = id !== undefined && part === CODE ? startIn(id) : null
   if (start) {
@@ -62,6 +68,11 @@ export function Starts({ area, me, rest: [id, part] }: ConsolePageProps) {
         back={trigger === null ? { to: areaPath(area.id, 'starts'), words: t('starts.title') } : { to: areaPath(area.id, 'starts', id!) }}
       />
     )
+  }
+  // no start has the name `lists`: that of each has two dots in it
+  if (isHere({ feature: 'start_lists' }, area) && (id === LISTS || (id !== undefined && part === TABLE))) {
+    const page = id !== LISTS ? OF_TABLE : part === undefined ? ALL_LISTS : ONE_LIST
+    return <OpenPage key={`${area.id}/${rest.join('/')}`} page={page} area={area} me={me} rest={rest} />
   }
   const seesAll = seesAllRuns(area.roles)
   const hasClock = seesAll && isHere({ feature: 'schedules' }, area)
@@ -99,7 +110,7 @@ function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: E
   const nothing = t(all.length > 0 ? 'starts.nothing' : shown !== 'all' ? `starts.none.${shown}` : seesAll ? 'starts.none' : 'starts.none.open')
   const path = shown === 'systems' || shown === 'clock' ? areaPath(area.id, 'starts', shown) : areaPath(area.id, 'starts')
   return (
-    <Page title={t('starts.title')}>
+    <Page title={t('starts.title')} actions={shown !== 'clock' && shown !== 'systems' && isHere({ feature: 'start_lists' }, area) && <LinkButton to={listsPath(area.id)}>{t('starts.lists')}</LinkButton>}>
       {shown !== 'all' && <StartTabs area={area} shown={shown} />}
       <KnownPart known={known}>
         {isLong && (

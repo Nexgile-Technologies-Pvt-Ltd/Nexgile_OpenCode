@@ -91,7 +91,8 @@ test(`the database is away for ${AWAY / 1000} seconds in the middle of six calls
   const [{ id: question }] = (await t.owner`select id from questions where state = 'open'`) as [{ id: string }]
   await ask(fiona, 'POST', `/questions/${question}/answer`, { answer: { may: 'yes' } })
 
-  await until('every offer is over', async () => (await t.owner`select 1 from runs where ended_at is null`).length === 0, 120_000)
+  const open = (): Promise<unknown[]> => t.owner`select r.id, r.package, r.workflow, r.state, (select string_agg(concat(s.step_key, ' try ', s.attempt, ' ', s.failures, ' failures ', s.away, ' pauses, since ', s.started_at, ': ' || s.error), ', ') from agent_engine.steps s where s.run_id = r.id::text and not s.done) as at from runs r where r.ended_at is null order by r.id`
+  await until('every offer is over', async () => (await open()).length === 0, 120_000).catch(async () => expect(await open()).toEqual([]))
   const all = (await t.owner`select id, package, workflow, state, parent_run_id as parent, error from runs order by id`) as Array<{ id: string; package: string; workflow: string; state: string; parent: string | null; error: unknown }>
   expect(all.filter(({ state }) => state !== 'done')).toEqual([])
   for (const id of runs) expect(all.filter(({ parent }) => parent === id).map(({ workflow }) => workflow).toSorted()).toEqual(['ask:credit-expert', 'check-customer'])

@@ -11,6 +11,7 @@ import { marker, placeIn, sentenceAt, stemsIn, likeness, type Place, type TextPi
 import { valuesIn, type ValueLanguage } from './written-values.ts';
 import { wordExchange, wordHunks } from './word-changes.ts';
 import { termKey } from './terms.ts';
+import { OF_A_WORD } from './word-edges.ts';
 
 export interface NameSwap {
   was: string;
@@ -165,7 +166,7 @@ const RULE_WORDS = 5;
 export function placesOfRule(pieces: readonly TextPiece[], rule: GoneRule): RulePlace[] {
   const markOf = marker();
   const out: RulePlace[] = [];
-  const id = rule.ref === null ? null : new RegExp(`(?<![\\p{L}\\p{N}_.-])${escaped(rule.ref)}(?![\\p{L}\\p{N}_]|[.-]\\d)`, 'giu');
+  const id = rule.ref === null ? null : new RegExp(`(?<!${OF_A_WORD}|[_.-])${escaped(rule.ref)}(?!${OF_A_WORD}|_|[.-]\\d)`, 'giu');
   const words = stemsIn(rule.text);
   for (const piece of pieces) {
     if (id) for (const m of piece.text.matchAll(id)) out.push({ ...placeIn(piece, m.index, m.index + m[0].length), mark: markOf(piece, m.index, m.index + m[0].length), how: 'names' });

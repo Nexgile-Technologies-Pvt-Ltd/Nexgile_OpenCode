@@ -3,7 +3,7 @@
  * need a source, and what becomes of an answer under it. An agent can ask for the same by itself, in its file.
  */
 import { z } from 'zod'
-import { type AnswerSources, BELOW, type Below, type DeedsMode, LeastSchema, USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
+import { type AnswerSources, type AsksMode, BELOW, type Below, type DeedsMode, LeastSchema, USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 
 export interface SourcesRule {
   /** "0.8" for 80 %. */
@@ -11,6 +11,8 @@ export interface SourcesRule {
   below: Below
   /** What an answer says of its own work has to be true. `only`: and no other sentence needs a source. Left out: nobody looks at that by itself. */
   deeds?: DeedsMode
+  /** Everything that whoever wrote has asked for is in the answer. `only`: and nothing else is looked at. Left out: nobody looks at that. */
+  asks?: AsksMode
 }
 
 export const SourcesRuleSchema = z.strictObject({ least: LeastSchema.optional(), below: z.enum(BELOW).optional() })
@@ -18,26 +20,38 @@ export const SourcesRuleSchema = z.strictObject({ least: LeastSchema.optional(),
 /** What nobody has written is as in the file of an agent. */
 export const sourcesRuleOf = ({ least = USUAL_LEAST, below = USUAL_BELOW }: z.input<typeof SourcesRuleSchema>): SourcesRule => ({ least, below })
 
-/** Each sentence that says that something was done, or will be done, has to be true (docs/agents/sources-of-answers.md#what-was-done). */
+/**
+ * Each sentence that says that something was done, or will be done, has to be true (docs/agents/sources-of-answers.md#what-was-done). A rule of the same
+ * shape says that nothing is left out that was asked (#what-was-asked).
+ */
 export interface WorkRule { below: Below }
 export const WorkRuleSchema = z.strictObject({ below: z.enum(BELOW).optional() })
 export const workRuleOf = ({ below = USUAL_BELOW }: z.input<typeof WorkRuleSchema>): WorkRule => ({ below })
-/** Of the sentences about the work each one has to be true, so there is no other share. */
+/** Of the sentences about the work each one has to be true, and of what was asked nothing may be left out. So there is no other share. */
 const EACH = '1'
-const onlyOfWork = ({ below }: WorkRule): SourcesRule => ({ least: EACH, below, deeds: 'only' })
 
-/** Both together, as an answer is held against them. One word says what follows for both: the stricter one. Null: nobody asks for anything. */
-export const ruleOfAnswers = (sources: SourcesRule | null, work: WorkRule | null): SourcesRule | null => joinSourcesRules(sources, work && onlyOfWork(work))
+/** The three of them together, as an answer is held against them. One word says what follows for all: the strictest one. Null: nobody asks for anything. */
+export const ruleOfAnswers = (sources: SourcesRule | null, work: WorkRule | null, questions: WorkRule | null): SourcesRule | null =>
+  [work && { least: EACH, below: work.below, deeds: 'only' as const }, questions && { least: EACH, below: questions.below, asks: 'only' as const }].reduce<SourcesRule | null>(joinSourcesRules, sources)
 
 /** What an agent or a step asks for in its file. Null: for nothing. */
-export const rulesOfAnswer = ({ every_sentence, what_was_done = false, least, below }: AnswerSources): SourcesRule | null =>
-  ruleOfAnswers(every_sentence ? sourcesRuleOf({ ...(least && { least }), ...(below && { below }) }) : null, what_was_done ? workRuleOf({ ...(below && { below }) }) : null)
+export const rulesOfAnswer = ({ every_sentence, what_was_done = false, every_question = false, least, below }: AnswerSources): SourcesRule | null => {
+  const then = workRuleOf({ ...(below && { below }) })
+  return ruleOfAnswers(every_sentence ? sourcesRuleOf({ ...(least && { least }), ...(below && { below }) }) : null, what_was_done ? then : null, every_question ? then : null)
+}
 
-/** Of one of them or of both: the higher share of those that ask for a source for every sentence, and whether the work is looked at. */
-function shareOfBoth(a: SourcesRule, b: SourcesRule): Pick<SourcesRule, 'least' | 'deeds'> {
-  const every = [a, b].filter(({ deeds }) => deeds !== 'only')
-  const deeds = every.length === 0 ? 'only' : a.deeds || b.deeds ? 'too' : undefined
-  return { least: every.length === 0 ? EACH : every.map(({ least }) => least).reduce(higher), ...(deeds && { deeds }) }
+/** Whether each sentence needs a source, and not only what is said of the work, or what was asked. */
+const isOfSentences = ({ deeds, asks }: SourcesRule): boolean => deeds !== 'only' && asks !== 'only'
+
+/** Of one of them or of both: the higher share of those that ask for a source for every sentence, and what else is looked at. */
+function shareOfBoth(a: SourcesRule, b: SourcesRule): Omit<SourcesRule, 'below'> {
+  const every = [a, b].filter(isOfSentences)
+  const [hasDeeds, hasAsks] = [Boolean(a.deeds || b.deeds), Boolean(a.asks || b.asks)]
+  return {
+    least: every.length === 0 ? EACH : every.map(({ least }) => least).reduce(higher),
+    ...(hasDeeds && { deeds: every.length === 0 ? 'only' as const : 'too' as const }),
+    ...(hasAsks && { asks: every.length === 0 && !hasDeeds ? 'only' as const : 'too' as const }),
+  }
 }
 
 /** From the one that lets the most through on: only with `say_so` an answer goes on without a source and without a person. */

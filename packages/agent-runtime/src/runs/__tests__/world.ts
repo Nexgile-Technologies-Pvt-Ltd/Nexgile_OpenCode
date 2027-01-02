@@ -17,7 +17,7 @@ import { type EngineNotice, migrateEngine, PostgresEngine } from '../../engine/i
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
-import { type PackageSource, peopleOfRuns, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { type PackageSource, peopleOfRuns, StoredFacts, StoredRulesInUse, ValuesOfPapers } from '../../gateway/index.ts'
 import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -100,6 +100,8 @@ export interface Outside {
   /** The keys of the area. Left out: made-up ones for every step of the packages. */
   protectKeys?: ProtectKeys
   settledTo: NonNullable<ContentChecks['settledTo']>
+  /** What knows whether an answer confirms a promise of which only somebody else speaks. Left out: nobody looks. */
+  confirmed?: NonNullable<InterpreterServices['confirmed']>
   shownToPeople?: readonly ContentKind[]
   harm: HarmDesk
 }
@@ -223,11 +225,12 @@ export class RunsWorld {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, given: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       protectedFiles: new StoredProtectedFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true }), protectKeys: { read: (...args) => (this.outside.protectKeys ?? this.madeUpKeys()).read(...args) },
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), papers: new ValuesOfPapers({ store, files: new StoredCaseFiles({ store, keys: KEYS }), observations: this.observations }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
-      gateway: { act: (...args) => this.outside.gateway.act(...args) },
+      gateway: { act: (...args) => this.outside.gateway.act(...args), wrongForReader: async (request) => (await this.outside.gateway.wrongForReader?.(request)) ?? [] },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
+      confirmed: { unfounded: async (...args) => (await this.outside.confirmed?.unfounded(...args)) ?? [] },
       bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), deeds: new StoredDeeds({ store }), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
@@ -281,7 +284,7 @@ export class RunsWorld {
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -303,12 +306,12 @@ export class RunsWorld {
       })
       const triggerId = `refunds.${workflow}.by-hand`
       if (isStart) await putTrigger(tx, { id: triggerId, package: 'refunds', workflow, kind: 'manual', settings: {}, nextAt: null, at: startedAt })
-      if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false })
+      if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false, ...(happenedAt && { happenedAt }) })
       await giveFilesToRun(tx, Object.entries(files).map(([field, id]) => ({ field, id })), { runId, caseId })
       await beforeIt?.(tx)
     })
     const start: RunStart = {
-      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: null,
     }
     await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId

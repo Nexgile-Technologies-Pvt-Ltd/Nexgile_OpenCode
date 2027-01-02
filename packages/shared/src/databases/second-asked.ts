@@ -25,10 +25,10 @@ const PAIR = new RegExp(String.raw`(?<!\p{L})(?:${[
   String.raw`(?:number|count)${OF} and ${SOME}(?:${AMOUNT.en})`, String.raw`anzahl${OF} und ${SOME}(?:${AMOUNT.de})`, String.raw`nombre${OF} et ${SOME}(?:${AMOUNT.fr})`, String.raw`número${OF} [ye] ${SOME}(?:${AMOUNT.es}|${AMOUNT.pt})`,
   String.raw`numero${OF} ed? (?:l['’])?${SOME}(?:${AMOUNT.it})`, String.raw`aantal${OF} en ${SOME}(?:${AMOUNT.nl})`,
 ].join('|')})(?!\p{L})`, 'iu')
-/** In these languages the word for it stands wherever its noun does, and what joins the two is a sign or a syllable. */
+/** In these languages the word for it stands wherever its noun does, and what joins the two is a sign or a syllable. The Arabic one begins a word: the same letter inside the word for an average joins nothing. "In which month" is no count in Korean. */
 const ELSEWHERE = new RegExp([
-  '(?:何[件個社人枚本台回]|いくつ|件数).{0,40}(?:で|と|、|，|および|及び).{0,40}(?:いくら|金額|総額|合計)', '(?:多少|[几幾][个個件家笔筆张張]|[数數]量).{0,40}[,，、；;和与與及并並].{0,40}(?:金[额額]|[总總][额額]|合[计計]|[总總][计計]|多少)', '(?:몇|건수).{0,40}(?:얼마|금액|총액|합계)',
-  'कितन[ेाी].{0,40}(?:और|तथा|,).{0,40}(?:कितन[ेाी]|राशि|रक़?म|मूल्य)', String.raw`كم.{0,40}و.{0,40}(?:كم|مبلغ|قيمة|[إا]جمالي)`,
+  '(?:何[件個社人枚本台回]|いくつ|件数).{0,40}(?:で|と|、|，|および|及び).{0,40}(?:いくら|金額|総額|合計)', '(?:多少|[几幾][个個件家笔筆张張]|[数數]量).{0,40}[,，、；;和与與及并並].{0,40}(?:金[额額]|[总總][额額]|合[计計]|[总總][计計]|多少)', '(?:몇(?! ?(?:월|년|분기|주차|퍼센트|%))|건수).{0,40}(?:얼마|금액|총액|합계)',
+  'कितन[ेाी].{0,40}(?:और|तथा|,).{0,40}(?:कितन[ेाी]|राशि|रक़?म|मूल्य)', String.raw`كم.{0,40}(?<!\p{L})و.{0,40}(?:كم|مبلغ|قيم[ةت]|[إا]جمالي)`,
 ].join('|'), 'u')
 
 /** What a question asks for beside its first number, in its own words. Null: it asks for one thing. */

@@ -22,13 +22,22 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. Your company | The [Open Policy Agent](company-checks.md#an-open-policy-agent) of the area says no. It is asked about the same as the policies, after them | `not_allowed` |
 | 6. Your company | It does not answer, and the area wants that nothing goes on without it | `unavailable` |
 | 6. Person | Somebody whom it is about has [said no to what agents do with them](said-no.md): that no agent writes to them, or does anything about them. Somebody who only wants that no program decides alone is a reason to ask a person (8) | `said_no` |
+| 8. Approval | Somebody who would get it has had [enough messages from agents](messages-to-one.md) within 24 hours, and the rule says `refuse`. It is counted once more where the key and the amounts are taken (10), so that ten at the same moment are not ten too many | `many_messages` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 6. Questions of the system | A person did not want to answer what the system [asked back](mcp.md#a-server-that-asks-back), or nobody did in time. While the question is open, the result is `needs_access` | `not_answered` |
 | 6. Proof | The result of the read says something about a person, and the [visitor](public-agents.md#something-about-a-person-needs-a-proof) for whom the agent works has not yet proven that it is them. The system was asked, but nobody gets the result, it stands in no record, and whether there is such an entry is said to nobody | `needs_proof` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
-| 8. Approval | The package wants one, also because [several small ones are a large one together](approvals.md#a-large-amount-in-small-parts), or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or somebody whom it is about has [said no to agents](said-no.md), or nobody has [finished its text](unfinished-letters.md), or it names [one of several](one-of-several.md) records that fit just as well, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 7. Key | Money goes out, and the same was done for [a number that reads like this one](#a-number-that-reads-like-one-that-was-done): a person is asked at check 8 | |
+| 8. Approval | The package wants one, also because [several small ones are a large one together](approvals.md#a-large-amount-in-small-parts) or because it goes to [another bank account than before](approvals.md#another-bank-account-than-before), or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or somebody whom it is about has [said no to agents](said-no.md), or [a letter behind it says that somebody was hurt, or can be](danger-in-a-letter.md), or nobody has [finished its text](unfinished-letters.md), or [something in its text belongs to somebody else](of-somebody-else.md) or [is for colleagues](for-colleagues.md), or a day in its text [means another one by now](days-that-move.md), or a file for somebody outside [says more than its pages show](more-than-its-pages.md), or its text is [in another language](their-language.md) than the one of whoever gets it, or it names [one of several](one-of-several.md) records that fit just as well, or its values are out of [two documents of one scan](approvals.md#values-out-of-two-documents-of-one-scan), or it would change back what [somebody has changed by hand](changed-by-hand.md), or has had [many messages](messages-to-one.md) today, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 8. Approval | An agent names [one of several](one-of-several.md) records that fit just as well, and has not heard so yet. It can look which one is meant, and nobody is asked before that | `one_of_several` |
+| 8. Approval | Something in the text of an agent [belongs to somebody else](of-somebody-else.md) than whoever gets it, such as the account of another customer, and it has not heard so yet. It can take the right one, and nobody is asked before that | `of_somebody_else` |
+| 8. Approval | An agent has written "tomorrow", it goes out on another day, and the agent [has not heard so yet](days-that-move.md). It writes the day itself, and nobody is asked before that | `days_moved` |
+| 8. Approval | Money goes out that only a letter speaks of, which [says that we have promised it](said-to-be-promised.md), and the agent has not heard so yet. It can look whether it is so, and nobody is asked before that | `only_promised` |
+| 8. Approval | The same was done at this record before, and [somebody has changed it since](changed-by-hand.md). An agent hears that first, and can leave it as it is. When it was [another agent of yours](changed-by-hand.md#two-agents-that-do-not-agree), it hears which one, and a person is asked when it goes to and fro | `changed_since` |
+| 8. Approval | Something in the text of an agent [is for colleagues](for-colleagues.md), such as the price that the company pays itself, and somebody outside gets it. It has not heard so yet, and can write it without that | `for_colleagues` |
+| 8. Hour | It would make a telephone ring at an hour at which [the area lets nothing go out](night-rest.md). A run waits until then and asks again. Only where it cannot wait so long is it refused, with the time | `not_at_this_hour` |
+| 8. Approval | A text of an agent [tells somebody that we have promised them something](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised), and only they say so. The agent can write it without that, and nobody is asked before it has heard so | `confirms_promise` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more. Of documents, the version and the [approval](knowledge.md#before-something-is-done) are asked for | `data_changed` |
 | 9. Data | Somebody of the company [has answered the customer already](observations.md#when-somebody-else-has-answered-the-customer), and whoever decides here has not read it. Where nobody can read it again, a person decides: the result is `waiting` | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
@@ -36,7 +45,11 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
 
-Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). With `not_finished` it refuses a text that [nobody has finished](unfinished-letters.md), such as "Dear [Customer Name]". The gateway is not asked then.
+Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). With `not_finished` it refuses a text that [nobody has finished](unfinished-letters.md), such as "Dear [Customer Name]", or in which a sum or a day of the week is wrong. And with `not_complete` a text for whoever asked that [leaves out something that they asked for](sources-of-answers.md#what-was-asked). The gateway is not asked then.
+
+Three refusals are only a word to the agent: `address_not_read`, when [it has read an address of the input nowhere](who-gets-it.md), `strangers`, when people who do not know each other would read each other's addresses, and `other_language`, when [whoever gets the text writes in another language](their-language.md). Nothing happened, and nothing counts against a limit. When the agent sends exactly the same once more, a person is asked.
+
+With `mixed_papers` the gateway itself refuses an action of an agent, when its values are out of [several documents of one scan](files.md#several-documents-in-one-scan), so that the agent can take them from one. What it asks for again all the same goes to a person at check 8.
 
 When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4 and 6 are asked about both, and one no is enough. A limit for each agent counts for both.
 
@@ -216,6 +229,29 @@ A person has undone it on purpose, so it does not count as done, and no agent or
 - A yes is for this one time. When the second one is taken back too, the third needs a yes of its own.
 - The amounts count in the limits each time.
 - Only the undo of a person does this. When another action of the package cancels something, the Runtime does not know that it is about the same work, and the first one still counts as done.
+
+### A number that reads like one that was done
+
+The same invoice comes by email and once more on paper. On the one stands `RE-2027-0815`, and from the other an agent reads `RE 2027 0815`, `re-2027/0815` or, out of a scan, `RE-2O27-O8I5`. For the ledger these are keys of their own, and some systems do have two such numbers. So before money goes out, the ledger looks whether the same action was done for a key that reads alike, and a person says whether it is the same.
+
+| Two keys read alike when they differ only in | Such as |
+| --- | --- |
+| Large and small letters | `RE-4711` and `re-4711` |
+| The signs between the parts, or none | `RE-2027-0815`, `RE 2027/0815`, `RE20270815` |
+| Zeros in front of a number that is the whole key | `004711` and `4711` |
+| Signs that a scanner and a person mix up: O and 0, I, L and 1, Z and 2, S and 5, B and 8 | `O815` and `0815` |
+
+Nobody is asked for this when the keys say something else: `4711-1-12` and `4711-11-2` are two lines of an order, `12.5` and `125` two amounts, and of an id that a program has made, such as `0015g00000abcDE`, each letter counts.
+
+- **Only where money goes out:** the input holds an amount with a currency, or the action counts in a limit with one. For everything else it goes on as before. An undo is never asked about, because whoever takes something back has seen what it did.
+- **Also with another amount,** in the same run or in one of last year. What failed does not count, and nor does what somebody or the run itself has [taken back](#taking-an-action-back). What is at work in this moment counts, and so does what [nobody knows](console.md#a-result-that-nobody-knows) yet: the question says so. Of ten that come at the same moment one goes out, and nine wait.
+- **Who is asked.** The people who approve this action otherwise. Where the package names nobody, the owner of the action, and the operators when no answer comes. Where somebody [decides alone](approvals.md) about what they asked for, the stand-in decides about this. Such a request is never decided together with others (`approval.together`).
+- **What they read:** the number that was used then, its amount and when, in the Console, in the conversation, in the chat program and in the email. In the Console "Open that run" leads there, for those who may see that run. Where the values of the case are hidden or deleted, its number is not shown.
+- **A yes** says that it is another one. Is a third one done meanwhile, the people see that one too and are asked once more. After a yes, the business system gets this number as it was asked for.
+- **A case can be the work.** Many packages have `${run.caseId}` in the key of the action, and the invoice in the key of the case. There another spelling makes another case, and it is seen all the same: the key of the case counts in the place of its id. Where the same number in two cases is other work for the package, nobody is asked about it.
+- **How long it is known.** As long as the key, also after the values of the case are deleted: the ledger holds a digest that is made with [the encryption key](change-secrets.md#the-encryption-key) (`reads_as`). Only where the key names the case, nobody can tell after that whether it was the same number, and nobody is asked. What was done before the update to this version is known only by its exact key.
+
+Two numbers that have nothing in common, such as your own number for an invoice and the one of the supplier, are not seen here. [What a package does about it](guide/engineer.md#the-same-invoice-under-another-number).
 
 ## Measured
 

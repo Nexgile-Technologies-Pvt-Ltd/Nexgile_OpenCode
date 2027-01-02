@@ -186,7 +186,7 @@ test('a name of 200 characters is shown as it was typed, on wide screens, on pho
   expect(await page.locator('main b').count()).toBe(0)
 })
 
-test('a thousand models: the page stands there within a second, and one of them is found', async ({ context, bench }) => {
+test('a thousand models: the page stands there within a second, and one of them is found', { tag: '@speed' }, async ({ context, bench }) => {
   const { page, go } = await open(bench, context, 'emporium')
   await expect(main(page)).toContainText(/1,\d{3} models/)
   await expect(rows(page)).toHaveCount(50)

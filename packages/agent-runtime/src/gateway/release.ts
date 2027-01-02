@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  addedUpIn, type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  addedUpIn, type Action, type AgentLanguages, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, knownPlaceIn, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -98,6 +98,16 @@ export interface PreparedParts {
   name: string
 }
 
+/** A person is asked when it goes somewhere else than before (`approval.as_before`). */
+export interface PreparedPlace {
+  to: CheckedTemplate[]
+  for: CheckedTemplate[]
+  withinMs: number
+  asksFirst: boolean
+  /** Of the list of places: actions with the same one know the places of each other. */
+  name: string
+}
+
 export interface PreparedAction extends Tool {
   kind: 'action'
   id: string
@@ -108,7 +118,7 @@ export interface PreparedAction extends Tool {
   takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
-  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; place: PreparedPlace | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
   check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
@@ -122,6 +132,10 @@ export interface Holder {
   mayAct: boolean
   /** The rules that it decides with. */
   rules: Entry[]
+  /** Those in which it writes to people. Undefined: in every one. For a workflow, those of all agents of the package. */
+  languages?: AgentLanguages
+  /** What its file says to it: "Always answer in German" can stand there. For a workflow, that of all agents of the package. */
+  instructions?: string
 }
 
 /** The package says something that nobody can use. Its check (PKG-4) finds this before it is signed. */
@@ -165,13 +179,32 @@ export class PreparedRelease {
     return whyNotToday(this.pkg, entry, valid, day, active)
   }
 
+  /** Whether one of its files says this text, in small letters: what the company has written there itself, such as where copies go. */
+  says(text: string): boolean {
+    const { agents, workflows, actions, skills } = this.pkg
+    return [agents, workflows, actions, skills].some((files) => Object.values(files).some((file) => JSON.stringify(file).toLowerCase().includes(text)))
+  }
+
+  /** What people call it. Null: it is not in this release. */
+  titleOf(kind: 'workflow' | 'agent', id: string): string | null {
+    const all: Readonly<Record<string, { title: string }>> = kind === 'agent' ? this.pkg.agents : this.pkg.workflows
+    return Object.hasOwn(all, id) ? all[id]!.title : null
+  }
+
   agent(id: string): Holder | null {
     const agent = own(this.pkg.agents, id)
     return agent && this.holder(`agent/${id}`, () => {
       const refs = [...agent.tools, ...(agent.knows ?? [])].map(toolOf)
       const prompts = promptReadsOf(agent).filter((ref) => !agent.tools.includes(ref))
-      return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
+      return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)), ...(agent.languages && { languages: agent.languages }), instructions: agent.instructions }
     })
+  }
+
+  /** What the company has told this agent: what it is, its instructions and its know-how. Null: every agent of the package, for a step that sends what one of them wrote. */
+  told(id: string | null): string[] {
+    const agents = id === null ? Object.values(this.pkg.agents) : [own(this.pkg.agents, id)].filter((one) => one !== null)
+    const skills = new Set(agents.flatMap((one) => one.skills ?? []))
+    return [...agents.flatMap(({ role, instructions }) => [role, instructions]), ...[...skills].flatMap((name) => own(this.pkg.skills, name)?.body ?? [])]
   }
 
   /** What the package says of an agent for people without an account (#2177). Null: it is for others, or there is no such agent. */
@@ -201,7 +234,10 @@ export class PreparedRelease {
         if (step.kind === 'action') tools.add(nameOf('action', step.action))
         if (step.kind === 'rule') rules.push(step.rule)
       })
-      return { tools, mayAct: true, rules: this.rules(rules) }
+      const written = Object.values(this.pkg.agents).flatMap(({ languages }) => (languages ? [languages] : []))
+      // what a step sends one of its agents has written, and nobody says here which one
+      const languages = written.length > 0 && { languages: { only: [...new Set(written.flatMap(({ only }) => only))], others: written[0]!.others ?? written[0]!.only[0]! } }
+      return { tools, mayAct: true, rules: this.rules(rules), ...languages, instructions: Object.values(this.pkg.agents).map(({ instructions }) => instructions).join('\n') }
     })
     return { ...holder, timeZone: workflow.time_zone }
   }
@@ -259,6 +295,12 @@ export class PreparedRelease {
   keyOf(read: SeenThrough): readonly string[] {
     const tool = read.kind === 'code' ? null : this.tool(read)
     return tool?.kind === 'read' && tool.object !== null ? (own(this.pkg.objects, tool.object)?.key ?? []) : []
+  }
+
+  /** What a read is called, and what it reads: `find-customers customer`. */
+  nameOf(read: SeenThrough): string {
+    const tool = read.kind === 'code' ? null : this.tool(read)
+    return [read.id, ...(tool?.kind === 'read' && tool.object !== null ? [tool.object] : [])].join(' ')
   }
 
   private holder(key: string, make: () => Holder): Holder {
@@ -350,6 +392,7 @@ export class PreparedRelease {
     const names = limitNames(this.name, id, limitsOf(action))
     const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
     const added = addedUpIn(action.approval)
+    const before = knownPlaceIn(action.approval)
     const late = action.check.late ?? factsOfCall(action.call, this.connection(action.connection))?.late
     return {
       kind: 'action',
@@ -373,6 +416,10 @@ export class PreparedRelease {
             parts: added && {
               amount: at('approval.in_parts.sum_of', 'expression'), same: added.same.map((_, index) => at(`approval.in_parts.same.${index}`, 'template')),
               currency: added.currency ?? null, over: added.over, withinMs: durationMs(added.within)!, name: `${this.name}/${added.name === undefined ? `action:${id}` : `name:${added.name}`}`,
+            },
+            place: before && {
+              to: before.to.map((_, index) => at(`approval.as_before.to.${index}`, 'template')), for: before.for.map((_, index) => at(`approval.as_before.for.${index}`, 'template')),
+              withinMs: durationMs(before.within)!, asksFirst: before.first !== 'fine', name: `${this.name}/${before.name === undefined ? `action:${id}` : `name:${before.name}`}`,
             },
             never: (action.approval.never_by ?? []).map((_, index) => at(`approval.never_by.${index}`, 'template')),
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),

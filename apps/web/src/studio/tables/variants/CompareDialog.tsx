@@ -59,7 +59,7 @@ export function CompareDialog({ draft, columns, part, hrefOf, onClose }: { draft
                         {row === 'otherwise' ? t('studio.tables.row.otherwise') : (
                           <span className="flex min-w-0 flex-col">
                             <span dir="auto" className="wrap-anywhere">{row}</span>
-                            <span className="flex flex-wrap gap-x-3 font-normal">
+                            <span className="flex flex-wrap gap-x-3 gap-y-2 font-normal">
                               {mine && <ShellLink href={hrefOf(one, row)} className={LINK} aria-label={t('studio.tables.variants.compare.show', { number: mine.number, variant: names[0] })}>{t('studio.tables.row.number', { number: mine.number })}</ShellLink>}
                               {theirs && theirs.number !== mine?.number && <ShellLink href={hrefOf(other, row)} className={LINK} aria-label={t('studio.tables.variants.compare.show', { number: theirs.number, variant: names[1] })}>{t('studio.tables.row.number', { number: theirs.number })}</ShellLink>}
                             </span>

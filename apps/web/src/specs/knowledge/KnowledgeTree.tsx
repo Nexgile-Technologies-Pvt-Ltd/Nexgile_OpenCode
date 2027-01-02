@@ -147,8 +147,8 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     const { key, values } = treeProblem(answer.refused)
     say(t('specs.knowledge.tree.moved.refused', { name: item.name, reason: t(key, values) }), true)
   }
-  /** What only the person sees is theirs to change, whatever their role. */
-  const mayChange = (row: KnowledgeRow) => p.canManage || placeAt(rows, row)?.isPrivate === true
+  /** What only the person sees is theirs to change, whatever their role, until the project can only be read. */
+  const mayChange = (row: KnowledgeRow) => p.canManage || (!place.isOnlyRead && placeAt(rows, row)?.isPrivate === true)
   const mayMove = (row: KnowledgeRow) => mayChange(row) && !isList && canMove(row)
   const onArrow = (row: KnowledgeRow, arrow: TreeArrow) => {
     if (isList) return say(t('specs.knowledge.tree.stays.list'), true)
@@ -240,7 +240,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
             dropOf={dropOf}
             onSay={say}
             onAction={(action) => void action.run?.()}
-            {...(!isList && (p.canManage || data.area) ? { files: { isTaker: (row: KnowledgeRow) => mayChange(row) && placeAt(rows, row) !== null, onDrop: takeFiles } } : {})}
+            {...(!isList && (p.canManage || (data.area && !place.isOnlyRead)) ? { files: { isTaker: (row: KnowledgeRow) => mayChange(row) && placeAt(rows, row) !== null, onDrop: takeFiles } } : {})}
           />
         )}
         {reading > 0 && <p className="tree-reading" data-knowledge-reading={reading}><span aria-hidden="true" className="tree-reading-ring" />{t('specs.knowledge.tree.reading', { count: reading })}</p>}

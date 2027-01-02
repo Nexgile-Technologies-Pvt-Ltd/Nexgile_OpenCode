@@ -903,7 +903,7 @@ It follows these documents, read on 2026-12-30: [developer.salesforce.com/docs/p
 | `POST /_dev/salesforce/turn_off` | { "kind": "ContentNote" \| "AccountContactRelation", "back"?: true }: an administrator turns notes off, or contacts with several companies |
 | `POST /_dev/salesforce/program` | { "person": "victor" }: with its own sign-in, the app works as this person ("Run As" of its client credentials flow). Victor only reads |
 | `POST /_dev/salesforce/private` | { "kind": "Opportunity", "back"?: true }: an administrator lets each person see only the records of this kind that they own |
-| `POST /_dev/salesforce/add_field` | { "kind": "Case", "name": "Floor__c", "label"?: "Floor", "type"?: "string" \| "currency" \| "double" \| "int" \| "date" \| "datetime" \| "boolean" \| "reference", "to"?: "Account" }: an administrator adds a field, for a text when nothing else is said |
+| `POST /_dev/salesforce/add_field` | { "kind": "Case", "name": "Floor__c", "label"?: "Floor", "type"?: "string" \| "currency" \| "double" \| "int" \| "date" \| "datetime" \| "boolean" \| "reference", "digits"?: 9, "to"?: "Account" }: an administrator adds a field, for a text when nothing else is said. digits: so many behind the point, where it is not two |
 | `POST /_dev/salesforce/lock` | { "record": "<number>", "back"?: true }: an approval over there holds the record, so nobody changes it until it is back |
 | `POST /_dev/salesforce/busy` | { "record": "<number>", "times"?: 1 }: somebody else writes this record at the moment, and so many changes of it, or of who is in this campaign, are refused |
 | `POST /_dev/salesforce/leaves` | { "person": "eddie" }: somebody leaves the company, and nothing can be given to them any more |

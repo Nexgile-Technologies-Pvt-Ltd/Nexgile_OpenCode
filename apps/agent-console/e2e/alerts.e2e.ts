@@ -34,29 +34,31 @@ type Api = Awaited<ReturnType<typeof open>>['api']
 const alertOf = async (api: Api, alert: string) => (await api('GET', 'alerts')).body.alerts.find((one: { alert: string }) => one.alert === alert)
 const save = async (api: Api, alert: string, rule: object, secrets: Record<string, string> = {}) =>
   expect((await api('PUT', `alerts/${alert}`, { rule, secrets, replaces: (await alertOf(api, alert))?.change ?? null, reason: 'For a test' })).status).toBe(200)
-async function keep(page: Page, name: string, reason = 'We want to know'): Promise<void> {
+/** `meanwhile`: what happens while the person writes down why. */
+async function keep(page: Page, name: string, reason = 'We want to know', meanwhile = async (): Promise<unknown> => null): Promise<void> {
   await settled(page)
   await box(page, name).getByRole('button', { name: 'Keep', exact: true }).click()
   await dialog(page).getByLabel(REASON).fill(reason)
+  await meanwhile()
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Keep it now' }).click()
 }
 
-test('seven alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
+test('ten alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
   test.slow()
   const { page, api } = await open(bench, context, 'penny')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Alerts' })).toHaveAttribute('aria-current', 'page')
   await expect(main(page)).toContainText('Somebody is told when agents fail, cost too much or get worse.')
-  await expect(box(page, 'Nobody is told yet. Begin with these 7').getByRole('listitem')).toHaveCount(7)
+  await expect(box(page, 'Nobody is told yet. Begin with these 10').getByRole('listitem')).toHaveCount(10)
   await expect(told(page)).toContainText('Nobody was told of anything in this time.')
   await expectAccessible(page)
-  await main(page).getByRole('button', { name: 'Turn on all 7' }).click()
+  await main(page).getByRole('button', { name: 'Turn on all 10' }).click()
   await dialog(page).getByLabel(REASON).fill('We want to know')
   await expectAccessible(page)
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Turn on now' }).click()
-  await hears(page, '7 alerts are on.')
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(7)
+  await hears(page, '10 alerts are on.')
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(10)
 
   // one of them gets a chat and a signed webhook, and the email only if the webhook does not work
   await main(page).getByRole('link', { name: 'More than 5 % of runs fail' }).click()
@@ -312,8 +314,7 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   const other = await browser.newContext()
   const { api: ofOther } = await open(bench, other, 'thaler', { name: 'Berta Boss' })
   const { rule } = await alertOf(ofOther, alert)
-  await save(ofOther, alert, { ...rule, when: { kind: 'queue_long', runs: 9 } })
-  await keep(page, 'More than 7 runs wait for their turn')
+  await keep(page, 'More than 7 runs wait for their turn', 'We want to know', () => save(ofOther, alert, { ...rule, when: { kind: 'queue_long', runs: 9 } }))
   await expect(dialog(page).getByRole('alert')).toContainText('Berta Boss')
   expect((await alertOf(api, alert)).rule.when.runs).toBe(9)
   await dialog(page).getByRole('button', { name: 'Go back' }).click()
@@ -371,7 +372,7 @@ test('the Runtime takes every kind of alert that the form can make, and proposes
   const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
   // a run that failed at its last try, and calls of a schedule that are wrong, are told where the part "schedules" is on
-  expect(kinds).toHaveLength(ALL_ON ? 17 : 15)
+  expect(kinds).toHaveLength(ALL_ON ? 20 : 15)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
   expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
   expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })

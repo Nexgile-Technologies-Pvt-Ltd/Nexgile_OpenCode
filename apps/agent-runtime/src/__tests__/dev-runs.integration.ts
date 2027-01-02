@@ -170,6 +170,8 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
 
 test('--run starts a run at once and after each change, but not with a mistake; without a terminal nobody is asked, and runs of others are shown too', async () => {
   const folder = shop('pipe')
+  // an invoice is paid back once, however many runs there are. Here each run does it anew, and the package is warned of that
+  change(join(folder, 'ontology/actions/book-refund.yaml'), 'key: ["${input.invoiceId}"]', 'key: ["${run.caseId}", "${input.invoiceId}"]')
   reads('120.00')
   const dev = folders.start(folder, ['--run', 'small-refund'])
   const link = (await dev.line(LINK))[1]!
@@ -182,7 +184,7 @@ test('--run starts a run at once and after each change, but not with a mistake; 
   await dev.line(/^INV-1: done, after /)
   const asked = finance.vendors.seen.length
   change(agent, 'max_tool_calls: 4', 'most_tool_calls: 4')
-  await dev.line(/^1 error\. New runs still take refund /)
+  await dev.line(/^1 error, 1 warning\. New runs still take refund /)
 
   reads('950.00')
   const developer = await comeIn(link, 'developer@localhost')

@@ -60,6 +60,7 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   // questions over several sources (#2471)
   expect(said({ has: 'sources_refused' })).toBe('At any time · Several sources, without an answer')
   expect(said({ has: 'answers_untrue' })).toBe('At any time · Work said to be done that nothing shows')
+  expect(said({ has: 'answers_incomplete' })).toBe('At any time · Answers that leave out something that was asked')
   expect(said({ has: 'sources,-sources_unmatched' }, de)).toBe('Jederzeit · Läufe mit: Mehreren Quellen und ohne vieles, das keinen Partner fand')
   // what a rule for texts has found: how bad it was, and which rule
   expect(said({ severity: 'high,critical', rule: 'rule/promises-return\nown/Discounts, large ones' })).toBe('At any time · Severity of a find: high or critical · Found by the rule: Promises a return or Discounts, large ones')
@@ -67,6 +68,11 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   // finance knows the number of a cost centre, and others its name
   expect(['4711', '99', '7', '-'].map((costCentre) => said({ costCentre, model: '*' }))).toEqual(['Service (4711)', '99', '7', 'No cost centre'].map((name) => `At any time · At least one model · ${name}`))
   expect([said({ proof: 'texts' }), said({ proof: 'faults' }, de)]).toEqual(['At any time · A text in which something was found', 'Jederzeit · Eine Störung, und was danach kam'])
+  // which runs have read a document, in which versions, and what rests on them
+  const prices = { document: 'knowledge/price-lists/prices' }
+  expect(said(prices)).toBe('At any time · Document read: price-lists/prices')
+  expect(said({ ...prices, documentVersion: '3,5', documentBy: 'touched' })).toBe('At any time · Document read: price-lists/prices, version 3 or 5, and what rests on it')
+  expect(said({ ...prices, documentVersion: '3', not: 'document' }, de)).toBe('Jederzeit · Gelesenes Dokument: alle außer price-lists/prices, Version 3')
   // a field that was taken away
   expect(said({ last: '7d', search: undefined } as Filter)).toBe('Last 7 days')
   expect(said({ state: 'done,canceled', tag: 'a\u202Eb' })).toBe('At any time · Done or Broken off · a[U+202E]b')

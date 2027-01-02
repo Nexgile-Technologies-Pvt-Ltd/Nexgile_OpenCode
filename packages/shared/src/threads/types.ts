@@ -568,6 +568,8 @@ export const threadRecordSchema = z.object({
   id: nonEmpty,
   /** A few words saying its goal; the coordinator sets it, the person can rename it. */
   title: nonEmpty.max(THREADS_TITLE_MAX),
+  /** A few English words for the name of its branch, when its title is in other letters than Latin ones (`threadBranch`). */
+  branchWords: nonEmpty.optional().catch(undefined),
   /** Its task in the coordinator's words. */
   task: z.string(),
   /** The person's message it was started for: the chat entry its card sits under. */
@@ -941,6 +943,8 @@ export const plannedThreadSchema = z.object({
   size: stackSizeSchema.optional().catch(undefined),
   key: nonEmpty,
   title: nonEmpty,
+  /** A few English words for the name of its branch, for a title in other letters than Latin ones. */
+  branchWords: nonEmpty.optional().catch(undefined),
   task: nonEmpty,
   waitsFor: z.array(nonEmpty).optional(),
   doneWhen: z.array(nonEmpty).optional(),

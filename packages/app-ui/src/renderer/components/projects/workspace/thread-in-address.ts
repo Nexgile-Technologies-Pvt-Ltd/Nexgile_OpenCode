@@ -3,6 +3,7 @@
  * and of its emails have it. The project opens it beside its chat, once, and the address goes on without it: a reload or Back must not
  * open again what the person has closed. The chat itself opens at its end, where a question that waits further up is out of sight.
  * With `&show=changes` the thread opens at "Review changes", as the button of that name in a chat program (DOR-5) asks.
+ * A thread that is not in the project any more is said to be gone.
  * `?route=projects/project/<project>&show=goal` opens the project's page Goal (AUT-7) in the same way.
  */
 import { useSyncExternalStore } from 'react'
@@ -15,11 +16,11 @@ const threadOfAddress = (search: string): string | null => new URLSearchParams(s
 
 export const asksForChanges = (search: string): boolean => new URLSearchParams(search).get(SHOW) === 'changes'
 
+/** The project that an address leads to. */
+export const projectOfAddress = (search: string): string | null => /^projects\/project\/([^/?]+)/.exec(new URLSearchParams(search).get('route') ?? '')?.[1] ?? null
+
 /** The project whose page Goal an address asks for. */
-export function goalOfAddress(search: string): string | null {
-  const params = new URLSearchParams(search)
-  return params.get(SHOW) === 'goal' ? /^projects\/project\/([^/?]+)/.exec(params.get('route') ?? '')?.[1] ?? null : null
-}
+export const goalOfAddress = (search: string): string | null => (new URLSearchParams(search).get(SHOW) === 'goal' ? projectOfAddress(search) : null)
 
 export function addressWithoutThread(href: string): string {
   const url = new URL(href)

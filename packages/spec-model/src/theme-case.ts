@@ -10,6 +10,8 @@
  * Numbers written as words ("forty") are not found.
  */
 
+import { OF_A_WORD } from './word-edges.ts';
+
 export const CASE_GUESS_MARK = '(guess)';
 
 export type CaseNumberProblemKind = 'unmarked' | 'not_in_source' | 'unknown_source';
@@ -25,7 +27,7 @@ export interface CaseNumberProblem {
 /** `1 200`, `1,200.50`, `1.200,50`, `40`, `0.5`; digits of any script. Groups of three may be split by a space. */
 const NUMBER = /\p{Nd}{1,3}(?:[ \u00a0\u202f'’]\p{Nd}{3})+(?:[.,]\p{Nd}+)?(?!\p{Nd})|\p{Nd}+(?:[.,]\p{Nd}+)*/gu;
 const MARK = /\(\s*(guess|(?:FB|THM)-\p{Nd}+(?:\s*,\s*(?:FB|THM)-\p{Nd}+)*)\s*\)/giu;
-const KEY = /(?<![\p{L}\p{Nd}_])\p{Lu}[\p{Lu}\p{Nd}]*-\p{Nd}+(?![\p{L}\p{Nd}_])/gu;
+const KEY = new RegExp(String.raw`(?<!${OF_A_WORD}|_)\p{Lu}[\p{Lu}\p{Nd}]*-\p{Nd}+(?!${OF_A_WORD}|_)`, 'gu');
 /** The end of a sentence: a line break, or a full stop, question or exclamation mark before a space or the end. */
 const SENTENCE_END = /\n|[.!?](?=\s|$)|[。！？]/gu;
 

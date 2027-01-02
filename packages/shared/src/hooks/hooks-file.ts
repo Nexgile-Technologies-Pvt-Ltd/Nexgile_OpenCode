@@ -32,6 +32,7 @@
  */
 
 import { existsSync, statSync } from 'node:fs';
+import { noteBrokenFile } from '../utils/broken-files.ts';
 import { readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -626,6 +627,8 @@ export function loadHooksJsonFile(filePath: string, scope: HooksJsonScope): Hook
     raw = parseHooksJsonText(scope === 'project' ? readProjectText(filePath) : readFileSync(filePath, 'utf-8'));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // The hooks that stop an agent do not run then: the person hears it also without the page of the hooks (#2305). That of a project belongs to its repository
+    if (scope === 'global' && error instanceof SyntaxError) noteBrokenFile(filePath);
     return { hooks: [], exists: true, issues: [{ scope, filePath, level: 'error', message: `Not valid JSON: ${message}` }] };
   }
   return parseHooksJsonDocument(raw, scope, filePath);

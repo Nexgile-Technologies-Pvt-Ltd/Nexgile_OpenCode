@@ -636,7 +636,8 @@ pushed** ([automations](../specs/automations.md)).
   ([The GitHub App](github-app.md#another-default-branch-and-access-that-comes-back)). No automation with the trigger **Code is pushed**
   starts, because nobody pushed.
 - **Another name.** A repository that is renamed or moved to another group stays the same row, and what Specs kept with the earlier name
-  follows ([The GitHub App](github-app.md#another-name-or-another-account)).
+  follows ([The GitHub App](github-app.md#another-name-or-another-account), and so does
+  what people have in their workspaces ([the folder stays](github-app.md#in-the-workspaces-that-have-the-repository)).
 - **Which files changed.** GitLab's message lists at most the newest 20 commits of a push, and a renamed file only under its new
   name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
   GitLab cuts that short (3,000 files on GitLab.com, 1,000 by default elsewhere), the push counts as "may have changed anything".

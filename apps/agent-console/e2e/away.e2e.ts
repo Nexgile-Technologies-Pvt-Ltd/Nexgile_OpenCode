@@ -60,14 +60,14 @@ test('a person says with the keyboard that they are away, what comes then goes t
   // what is asked now waits for the stand-in at once. Mia may answer it all the same
   const { id } = await bench.tell('ask', { role: lead, standIn: deputy, hours: 20 })
   await page.goto(`${inbox(bench)}/${id}`)
-  await expect(page.getByText('Not enough of those who are asked first are here.')).toBeVisible()
+  await expect(page.getByText('Of those who are asked first, not enough are here or may decide this.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Book the refund: EUR 800.00' })).toBeVisible()
   const standIn = await context.browser()!.newContext()
   try {
     const theirs = await signIn(standIn, theDeputy)
     await theirs.goto(`${inbox(bench)}/${id}`)
     await expect(theirs.getByRole('button', { name: 'Book the refund: EUR 800.00' })).toBeVisible()
-    await expect(theirs.getByText('Not enough of those who are asked first are here.')).toBeVisible()
+    await expect(theirs.getByText('Of those who are asked first, not enough are here or may decide this.')).toBeVisible()
   } finally {
     await standIn.close()
   }

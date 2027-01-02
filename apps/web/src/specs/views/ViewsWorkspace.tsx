@@ -838,7 +838,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     }
   }, [store, confirmDone, testsOn])
   // CWK-8: the next item of each phase that work goes on in. The phases are read again after each change of an item, and it with them
-  const showsNext = isByPhase && asList && state.group === 'phase' && phasesRead
+  const showsNext = isByPhase && asList && state.group === 'phase' && phasesRead && !project?.switchedOff
   const nextAnswer = useNextAnswer(client, org.orgId, showsNext ? projectId : null, props.phases)
   const [startedNext, setStartedNext] = useState<{ itemKey: string; runId: string } | null>(null)
   const nextRun = useNextRun({ client, org, project, onStarted: (itemKey, run) => {

@@ -48,6 +48,12 @@ export const dayIn = (language: Language, day: string): string => formatOf(tagOf
 /** `4 December 2026`, `4. Dezember 2026`: with the month as a word, so that nobody can take it for 12 April. */
 export const longDayIn = (language: Language, day: string): string => formatOf(tagOf(language), { dateStyle: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
+/** `Friday, 4 December 2026`, `Freitag, 4. Dezember 2026` */
+export const fullDayIn = (language: Language, day: string): string => formatOf(tagOf(language), { dateStyle: 'full', timeZone: 'UTC' }).format(Date.parse(day))
+
+/** `Friday, 4 December 2026 at 15:00`, or without the weekday: what the clock shows by which `2026-12-04T15:00:00+01:00` is written, wherever the reader is. */
+export const asWrittenIn = (language: Language, moment: string, dateStyle: 'full' | 'long' = 'full'): string => formatOf(tagOf(language), { dateStyle, timeStyle: 'short', timeZone: 'UTC' }).format(Date.parse(`${moment.slice(0, 19)}Z`))
+
 /** `4 Dec 2026`, when a system says that something was changed there: many keep only the day and give it as midnight in UTC, and others give the moment. */
 export const changedDayIn = (language: Language, moment: string, timeZone?: string): string => (isOnlyDay(moment) ? dayIn(language, moment.slice(0, 10)) : dateIn(language, Date.parse(moment), timeZone))
 export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z)?$/.test(moment)
@@ -75,6 +81,13 @@ export const agoIn = (language: Language, ms: number): string => relativeIn(lang
 
 /** `in 3 minutes` */
 export const aheadIn = (language: Language, ms: number): string => relativeIn(language, ms, 1)
+
+/** `5 seconds`, `1 minute`, `90 seconds`: how long something takes, in words. */
+export function lengthIn(language: Language, ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  const isMinutes = seconds >= 60 && seconds % 60 === 0
+  return new Intl.NumberFormat(tagOf(language), { style: 'unit', unit: isMinutes ? 'minute' : 'second', unitDisplay: 'long' }).format(isMinutes ? seconds / 60 : seconds)
+}
 
 function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
   // never "0 seconds ago": what happened this moment was a second ago
@@ -116,3 +129,6 @@ function atWall(wanted: number, timeZone?: string): number {
   // the clocks that are further ahead show it first
   return wanted - (offsets.toSorted((a, b) => b - a).find((offset) => ahead(wanted - offset) === offset) ?? offsets[0]!)
 }
+
+/** `Berlin` of `Europe/Berlin`: what people call the zone. */
+export const cityOf = (timeZone: string): string => timeZone.split('/').at(-1)!.replaceAll('_', ' ')

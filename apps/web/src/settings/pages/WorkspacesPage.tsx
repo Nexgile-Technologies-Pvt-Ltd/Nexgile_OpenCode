@@ -361,6 +361,7 @@ function StateCell({ ws }: { ws: Workspace }) {
       </span>
       {waits && <span className="text-caption text-secondary" data-line-place={ws.line!.place}>{placeWords(waitsAt(ws.line!), t, i18n.language)}</span>}
       {reason && <span className="max-w-40 text-caption text-secondary">{t(reason)}</span>}
+      {ws.isOlder && <span className="max-w-40 text-caption text-secondary" data-workspace-older="">{t('web.settings.workspaces.older')}</span>}
     </div>
   )
 }

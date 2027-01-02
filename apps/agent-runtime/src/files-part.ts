@@ -1,22 +1,25 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice, type UnlockRead } from '@nexgile/agent-runtime/documents'
 import { AreaFiles } from '@nexgile/agent-runtime/area-files'
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
+import { type ContentChecksOptions, type ContentPolicy, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
 import { type Clock, type ContentOf, type ContentPlace, type DurableEngine, LinkedRefused, type LinkedSystems, type RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, type FilesOptions, type LinksOfAreas, ScannerAway, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '@nexgile/agent-runtime/files'
 import { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type ShownToModels } from '@nexgile/agent-runtime/people'
 import { AskedPages, createPageReader, createPageShower, type Languages, type LaterPages, type PagePieces, type PageReader, type PageShower, PageWaits, PapersOfFiles, PieceCorrections, ReadPages, textsOfFile, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import type { LockedFiles, PasswordQuestions, PasswordQuestionsDeps } from '@nexgile/agent-runtime/locked-files'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { type FileGiver, listAreas, loadFile, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
+import { asOpened, type FileGiver, listAreas, loadFile, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
+import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { createFileWriter, type Look } from '@nexgile/agent-runtime/written-files'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { rulesOf, sizesInBytes, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
+import { createLockedFiles } from './locked-files-part.ts'
 import { onParts } from './new-parts/where-on.ts'
 import { watchOffice } from './office-part.ts'
 import type { Part } from './parts.ts'
@@ -27,6 +30,8 @@ const EVERY_MS = 3_600_000
 /** As the Console and every shop count them. */
 const GB = 1_000_000_000
 
+/** Of a file that is damaged or takes too much, nobody can say it, so it counts as one that nobody can open. */
+const NEEDS_ONE: ReadonlySet<UnlockRead['is']> = new Set(['locked', 'rights', 'other_way', 'damaged', 'too_much'])
 /** The service of all areas, and which of them take files. */
 export const LINKS_PATH = '/api/v1/file-links'
 /** What a system gets that fetches a file by itself. The name at the end says only of which kind the file is: some systems go by it, and an address is written into many logs. */
@@ -63,7 +68,7 @@ export type FileDesk = Files & {
   office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive, or on an email or a PDF. */
   papers: PapersOfFiles
-  documents: Pick<DocumentReader, 'begin' | 'lines'>
+  documents: Pick<DocumentReader, 'begin' | 'lines' | 'starts'>
   /** The runs that wait until the pages of a long scan are read (STP-7). */
   waits: PageWaits
   /** How many pages that are pictures are read of one file. */
@@ -73,13 +78,19 @@ export type FileDesk = Files & {
   /** Makes PDFs of files of Office programs: for whoever writes one, and for the pages of one that somebody looks at. */
   printer: Printer
   printed: PrintedFiles
+  /** Opens files that need a password. */
+  locked: LockedFiles
+  /** Asks somebody for the password of a file for which a run waits. */
+  passwordQuestions: PasswordQuestions
   shownToModels(of: ContentOf): Promise<ShownToModels>
   /** What the rules of the area, of the package and of the company do to a file that goes to a system. */
   rulesForSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles>
+  /** What they say to one that goes to somebody outside with something in it that stands on none of its pages. */
+  rulesForOutside(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<ContentPolicy['filesToOutside']>
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, classes, pieces, fetchFile, links, fetch, room }: { classes: ClassDesk; links: LinksOfAreas; settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine & Pick<DurableEngine, 'signal'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, classes, pieces, fetchFile, links, fetch, room, secrets, questions, isInTests }: { secrets: Pick<AreaSecrets, 'readKey'>; questions: PasswordQuestionsDeps['questions']; /** The tests of a package. */ isInTests: boolean; classes: ClassDesk; links: LinksOfAreas; settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine & Pick<DurableEngine, 'signal'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
   const rules = new Map(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -112,8 +123,18 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     return classes.classOfFile(areaId, digest, texts, stated)
   }
   const papers = new PapersOfFiles(documents)
-  const openedOf: FileDesk['openedOf'] = async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(store.objects, area, found.file))
-  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, classOf, rulesOf: rulesIn, links, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
+  const openedOf: FileDesk['openedOf'] = async (area, found) => (found.kind === 'start' ? files.opened(area, asOpened(found.file)) : loadFile(store.objects, area, found.file))
+  /** One that opens with a password which the area has written down is open before anybody asks for it. */
+  const whenLocked: FilesOptions['whenLocked'] = async (area, id) => {
+    const file = await taken.named(area, id)
+    if (file) await locked.openWithOwn(area, file)
+  }
+  const taken = new Files({ store, clock, keys: settings.encryptionKeys, classOf, needsPassword: async (type, bytes, signal) => NEEDS_ONE.has((await documents.unlock(type, bytes, [], signal)).is), whenLocked, rulesOf: rulesIn, links, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) })
+  const { locked, passwordQuestions } = createLockedFiles({ store, clock, record, files: taken, secrets, questions, areaSettings, isInTests, log, keys: settings.encryptionKeys, reader: documents })
+  const files = Object.assign(taken, {
+    locked,
+    passwordQuestions,
+
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
     linked: links.systems,
@@ -135,6 +156,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     shower: createPageShower(),
     office,
     rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),
+    rulesForOutside: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (await policyOf(areaId, { areaId, caseId, about: { run: runId } })).filesToOutside,
     papers,
     openedOf,
     waits: new PageWaits({ store, clock, engine, pages: pagesRead, papers, opened: openedOf, onError: (area, file, error) => log.warn('pages_not_read_now', { area, file, ...errorWords(error) }) }),

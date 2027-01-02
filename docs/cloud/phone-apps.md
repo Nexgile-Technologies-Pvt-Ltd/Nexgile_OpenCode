@@ -65,9 +65,10 @@ Emulator, platform tools and systems are Google's. Each workspace fetches them f
 first phone starts, checked by their SHA-256 (`version.ts`). They are no part of the runner's image, and we do not hand them on.
 
 The organisation accepts [Google's licence for the Android SDK](https://developer.android.com/studio/terms) once: an owner or
-admin, under **Settings, Workspaces, Phones for apps**. Until then no phone starts, `adb` is not there, and no build in a
-workspace finds the licence accepted. Who accepted it and when stands there and in the audit log
-(`org.phone_licence_accepted`), and the same people can withdraw it (`org.phone_licence_withdrawn`): the phones that run end.
+admin, under **Settings**, **Workspaces**, **Phones for the apps you build**, where it is called "The licence of Google's Android
+tools". Until then no phone starts, `adb` is not there, and no build in a workspace finds the licence accepted. Who accepted it
+and when stands there and in the audit log (`org.phone_licence_accepted`), and the same people can withdraw it
+(`org.phone_licence_withdrawn`): the phones that run end.
 When Google changes the licence, the new text is accepted again (`ANDROID_LICENCE` in
 `packages/platform-client/src/schemas/phones.ts`).
 

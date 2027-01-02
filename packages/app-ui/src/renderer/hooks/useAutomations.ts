@@ -15,7 +15,7 @@ import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useRoleAllows } from '@/host'
-import { automationsAtom, automationLoadIssuesAtom } from '@/atoms/automations'
+import { automationLoadIssuesAtom, automationsAtom, automationsReadAtom } from '@/atoms/automations'
 import { useKeptRead } from './useKeptRead'
 import { parseAutomationsConfig, getUnattachedLoadIssues, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 import { historyRowText } from '@/components/automations/utils'
@@ -53,9 +53,12 @@ export function useAutomations(
 
   // Sync automations to Jotai atom for cross-component access (MainContentPanel)
   const setAutomationsAtom = useSetAtom(automationsAtom)
+  const [whose, setWhose] = useState<{ workspaceId: string; isTold: boolean } | null>(null)
+  const setAutomationsRead = useSetAtom(automationsReadAtom)
   useEffect(() => {
     setAutomationsAtom(automations)
-  }, [automations, setAutomationsAtom])
+    setAutomationsRead(whose)
+  }, [automations, whose, setAutomationsAtom, setAutomationsRead])
 
   // Load automations from server and hydrate lastExecutedAt from history in one step.
   // This avoids the race where a config reload wipes timestamps before the
@@ -72,11 +75,13 @@ export function useAutomations(
     if (!isCurrent()) return
     setAutomations(items)
     setLoadIssues(fileIssues)
+    setWhose({ workspaceId, isTold: true })
   }, [setLoadIssues])
   const showNone = useCallback(() => {
     setAutomations([])
     setLoadIssues([])
-  }, [setLoadIssues])
+    setWhose(activeWorkspaceId ? { workspaceId: activeWorkspaceId, isTold: false } : null)
+  }, [activeWorkspaceId, setLoadIssues])
   const loadAndHydrate = useKeptRead(activeWorkspaceId, read, showNone)
 
   // Subscribe to live automations updates (when automations.json changes on disk)

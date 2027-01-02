@@ -396,6 +396,19 @@ describe('what only the person sees (KNW-3)', () => {
     expect(w.store.snapshot().area).toBeNull()
   })
 
+  test('is asked for again at once when the person may do something else in the project, such as when its system is opened again', async () => {
+    let asked = 0
+    let mayHave = false
+    const w = world({ ...around, 'private.get': () => (asked++, { area: null, mayHave }), 'tree.level': () => page([file('shared')]) })
+    await w.store.refresh()
+    mayHave = true
+    await w.store.refresh()
+    expect([asked, w.store.snapshot().area]).toEqual([1, null])
+    w.store.askAreaAgain()
+    await w.store.refresh()
+    expect([asked, w.store.snapshot().area]).toEqual([2, { id: null, folders: [] }])
+  })
+
   test('begins with the first thing that is kept, once, and is read from then on', async () => {
     let opened = 0
     const w = withArea({ 'private.get': () => ({ area: null, mayHave: true }), 'private.open': () => (opened++, { area: { id: 'area' } }) })

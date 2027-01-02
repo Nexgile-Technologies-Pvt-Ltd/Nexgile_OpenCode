@@ -163,6 +163,18 @@ const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/custome
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const BOOK_REFUND = 'ontology/actions/book-refund.yaml'
 const VOUCHER = 'ontology/actions/give-voucher.yaml'
+/** The refund goes to an account that stands in the input, and the input says whose it is. */
+const ACCOUNT = '    customerId: { type: string, title: The customer, maxLength: 40 }\n    iban: { type: string, title: The account, maxLength: 34 }\n'
+const TO_AN_ACCOUNT: Example['changes'] = [
+  swap(BOOK_REFUND, '    invoiceId: {', `${ACCOUNT}    invoiceId: {`),
+  swap(BOOK_REFUND, 'required: [invoiceId, ', 'required: [customerId, iban, invoiceId, '),
+  swap(REFUND, '    invoiceId: {', `${ACCOUNT}    invoiceId: {`),
+  swap(REFUND, 'required: [invoiceId, ', 'required: [customerId, iban, invoiceId, '),
+  swap(REFUND, '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', '            with:\n              customerId: ${input.customerId}\n              iban: ${input.iban}\n              invoiceId: ${input.invoiceId}\n              amount:'),
+  swap('tests/small-refund.yaml', '  invoiceId: INV-1\n', '  customerId: K-4711\n  iban: DE89370400440532013000\n  invoiceId: INV-1\n'),
+  swap('tests/large-refund-refused.yaml', '  invoiceId: INV-2\n', '  customerId: K-4711\n  iban: DE89370400440532013000\n  invoiceId: INV-2\n'),
+]
+const AS_BEFORE = 'as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d }'
 /** What stands in the refund of `refund`. */
 const HEAD_OF_FINANCE = 'stand_in: role:finance-head'
 const IN_PARTS = 'in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] }'
@@ -172,6 +184,23 @@ const ORDER = 'ontology/objects/order.yaml'
 const TURNOVER = 'ontology/numbers/turnover.yaml'
 const BY_REGION = 'ontology/examples/turnover-by-region.yaml'
 const KNOWN = 'known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n'
+const customerIn = (id: string, field: string, inside: boolean) => write(`ontology/links/customer-${id}.yaml`, `id: customer-${id}
+title: ${id === 'pays-for' ? 'is paid by' : 'belongs to'}
+from: { object: customer, fields: [${field}] }
+to: { object: customer, fields: [customer_no] }
+many: from
+${inside ? 'inside: true\n' : ''}state: approved
+source: { kind: database, ref: warehouse, found_by: { method: key } }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+`)
+/** A customer that belongs to another one, and one that another one pays for. */
+const IN_ANOTHER = [
+  customerIn('belongs-to', 'belongs_to', true),
+  swap('ontology/objects/customer.yaml', '  blocked: {', `  belongs_to: { type: string, title: Belongs to, column: parent_id, agents_may: [show, join] }
+  paid_by: { type: string, title: Paid by, column: payer_id, agents_may: [show, join] }
+  blocked: {`),
+]
 const ROWS = `  rows:
     - { who: role:sales-de, where: region == "DE" }
     - { who: role:sales-person, where: "sales_person == \${person.email}" }
@@ -1041,6 +1070,20 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(VOUCHER, ', "${run.caseId}"], name', '], name')],
   },
   {
+    code: 'APPROVAL_ANY_ACCOUNT', name: 'the-customer-has-a-new-bank', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
+    changes: TO_AN_ACCOUNT,
+    repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${AS_BEFORE}`)],
+  },
+  {
+    code: 'PLACES_DO_NOT_MEET', name: 'a-voucher-goes-to-the-same-account', base: 'refund', at: { file: VOUCHER, path: 'approval.as_before.for' },
+    changes: [
+      ...TO_AN_ACCOUNT,
+      swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${AS_BEFORE.replace(' }', ', name: accounts }')}`),
+      copy(BOOK_REFUND, VOUCHER, ['id: book-refund', 'id: give-voucher'], ['title: Book a refund', 'title: Give a voucher'], ['for: ["${input.customerId}"]', 'for: ["${input.customerId}", "${input.invoiceId}"]']),
+    ],
+    repair: [swap(VOUCHER, ', "${input.invoiceId}"], within', '], within')],
+  },
+  {
     code: 'APPROVAL_OF_OWN', name: 'an-advance-for-the-head-of-finance', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
     changes: [
       swap(BOOK_REFUND, '    invoiceId: {', '    employee: { type: string, format: email, title: Who gets it }\n    invoiceId: {'),
@@ -1068,6 +1111,14 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-that-says-nothing-of-the-work', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: false, what_was_done: true }\nbudget:\n')],
+  },
+  {
+    code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-that-answers-no-question', base: 'refund', at: { file: READER, path: 'sources' },
+    changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: false, every_question: true }\nbudget:\n')],
+  },
+  {
+    code: 'LANGUAGE_IN_INSTRUCTIONS', name: 'always-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'instructions' },
+    changes: [swap(LAMPS, 'Answer in the language in which the visitor writes.', 'Always answer in polite German.')],
   },
   {
     code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
@@ -1177,6 +1228,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },
     changes: [swap(ORDER, 'column: cust_id, agents_may: [show, join]', 'column: cust_id, agents_may: [show]')],
+  },
+  {
+    code: 'INSIDE_TWICE', name: 'a-customer-lies-in-two-others', base: 'sales', at: { file: 'ontology/links/customer-pays-for.yaml', path: 'inside' },
+    changes: [customerIn('pays-for', 'paid_by', true), ...IN_ANOTHER],
+    repair: [customerIn('pays-for', 'paid_by', false)],
   },
   {
     code: 'SCRIPT_UNREADABLE', name: 'a-bracket-is-not-closed', base: 'deliveries', at: { file: DAYS_LATE },

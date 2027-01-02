@@ -126,6 +126,18 @@ describe('an event at an address that the area has set up', () => {
     expect(await area.runs()).toBe(1)
   })
 
+  test('of the same case that says something else: the line says which number it has there, and the same once more has none', async () => {
+    const first = await taken(sent({ type: 'order.returned', id: 'A-1' }, { id: 'evt-1' }))
+    const later = { type: 'order.returned', id: 'A-1', note: 'It was the other chair.' }
+    expect(await taken(sent(later, { id: 'evt-2' }))).toMatchObject({ outcome: 'joined', runId: first.runId, cameAs: 1 })
+    // the system repeats its event, and then sends another one that says nothing new
+    for (const id of ['evt-2', 'evt-3']) expect((await taken(sent(later, { id }))).cameAs).toBeUndefined()
+    expect(await taken(sent({ ...later, note: 'No, it was the first one.' }, { id: 'evt-4' }))).toMatchObject({ outcome: 'joined', cameAs: 2 })
+    expect((await desk().arrivals(area.id, SHOP, { limit: 9 }))!.map(({ eventId, outcome, cameAs }) => [eventId, outcome, cameAs])).toEqual([
+      ['evt-4', 'joined', 2], ['evt-3', 'joined', null], ['evt-2', 'again', null], ['evt-2', 'joined', 1], ['evt-1', 'started', null],
+    ])
+  })
+
   test('that does not fit is refused with the place in the message, and no value of it leaves', async () => {
     const result = await taken(sent({ type: 'order.returned', lines: [{ count: 'many Ada' }] }, { id: 'evt-1' }))
     expect(result).toMatchObject({ outcome: 'refused', status: 422, why: 'missing', place: 'body.id', field: 'order', runId: null })

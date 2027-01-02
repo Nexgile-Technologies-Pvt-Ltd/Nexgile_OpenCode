@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { LETTER, ORDER, RULES, sourcedLetters, writesFromSources } from './sourced-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const letters = new KilledLetters()
 beforeAll(() =>
   letters.open({

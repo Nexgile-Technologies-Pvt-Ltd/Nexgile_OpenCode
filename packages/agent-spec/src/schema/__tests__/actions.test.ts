@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ActionSchema, addedUpIn, PACKAGE_LIMITS as L, limitsOf, needsApproval, type Action } from '../index.ts'
+import { ActionSchema, addedUpIn, knownPlaceIn, PACKAGE_LIMITS as L, limitsOf, needsApproval, type Action } from '../index.ts'
 import { bookRefund, digest, long } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -71,6 +71,26 @@ describe('an action', () => {
     expect(places(ActionSchema, action({ limit: Array.from({ length: L.limitsOfAction }, () => count) }))).toEqual([])
     expect(places(ActionSchema, action({ limit: Array.from({ length: L.limitsOfAction + 1 }, () => count) }))).toEqual(['limit too_large'])
     expect(problemsOf(ActionSchema, action({ limit: [{ max: 'none', reason: 'x' }] })).length).toBeGreaterThan(0)
+  })
+
+  test('what has to stay as it was: where it goes, for whom, how long it is known, and why not', () => {
+    const AS_BEFORE = { to: ['${input.iban}'], for: ['${input.supplierId}'], within: '366d' }
+    const asBefore = (as_before: unknown, change: object = {}) => action({ approval: { ...bookRefund.approval, ...change, as_before } })
+    for (const one of [AS_BEFORE, { ...AS_BEFORE, name: 'payments' }, { ...AS_BEFORE, first: 'fine' }, { ...AS_BEFORE, first: 'ask', within: '1d' }, { ...AS_BEFORE, to: ['${input.bank}', '${input.account}'] }, { to: 'anywhere', reason: 'The bank asks the owner.' }]) valid(ActionSchema, asBefore(one))
+    valid(ActionSchema, asBefore(AS_BEFORE, { when: 'always', in_parts: undefined }))
+    expect(knownPlaceIn((asBefore(AS_BEFORE) as Action).approval)).toMatchObject({ to: ['${input.iban}'], within: '366d' })
+    for (const none of [undefined, { to: 'anywhere', reason: 'Why not.' }]) expect(knownPlaceIn((asBefore(none) as Action).approval)).toBeNull()
+    expect(knownPlaceIn({ when: 'never', reason: 'Why not.' })).toBeNull()
+    expect(onlyProblem(ActionSchema, asBefore('no'), 'approval.as_before')).toContain('When it may go anywhere, write { to: anywhere, reason: "why" }')
+    expect(places(ActionSchema, asBefore({ to: 'anywhere' }))).toEqual(['approval.as_before.reason missing'])
+    for (const field of ['to', 'for', 'within']) expect(places(ActionSchema, asBefore({ ...AS_BEFORE, [field]: undefined })).join()).toContain('approval.as_before')
+    expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, within: '23h' }), 'approval.as_before.within')).toContain('a day or longer')
+    expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, within: '367d' }), 'approval.as_before.within')).toContain('at most 366 days')
+    expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, first: 'no' }), 'approval.as_before.first')).toContain('Write "ask" or "fine"')
+    expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, to: ['${input.iban}', '${input.supplierId}'] }), 'approval.as_before.to[1]')).toContain('This stands in "for" too')
+    for (const [field, name] of [['to', 'iban'], ['for', 'supplierId']]) expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, [field!]: [name] }), `approval.as_before.${field}[0]`)).toContain(`Take a field of the input: "\${input.${name}}"`)
+    expect(places(ActionSchema, asBefore({ ...AS_BEFORE, for: ['supplier', '${input.supplierId}'] }))).toEqual([])
+    for (const field of ['to', 'for']) expect(onlyProblem(ActionSchema, asBefore({ ...AS_BEFORE, [field]: [] }), `approval.as_before.${field}`)).not.toBe('')
   })
 
   test('small ones that are added up: what, for whom, in which time, and why not', () => {
@@ -177,6 +197,15 @@ describe('an action', () => {
     valid(ActionSchema, action({ check: { read: 'get-refund', with: { invoiceId: '${input.invoiceId}' }, expect: 'true', times: 'len(${output.items})', late: '15m' } }))
     expect(places(ActionSchema, action({ check: { read: 'get-refund', expect: 'true', times: '' } }))).toEqual(['check.times wrong_value'])
     expect(places(ActionSchema, action({ check: { read: 'get-refund' } }))).toEqual(['check.expect missing'])
+  })
+
+  test('what happens when somebody has changed it since: a person is asked, or it is done for a reason that is written down', () => {
+    const since = (changed_since: unknown) => action({ check: { read: 'get-refund', expect: 'true', changed_since } })
+    for (const good of [{ then: 'ask' }, { then: 'ask', reason: 'Finance sets this by hand.' }, { then: 'do_it', reason: 'The stock changes all day.' }]) valid(ActionSchema, since(good))
+    expect(onlyProblem(ActionSchema, since({ then: 'do_it' }), 'check.changed_since.reason')).toContain('Say why')
+    expect(onlyProblem(ActionSchema, since({ then: 'never' }), 'check.changed_since.then')).toContain('"do_it" when others change this all the time')
+    expect(places(ActionSchema, since('ask'))).toEqual(['check.changed_since wrong_type'])
+    expect(places(ActionSchema, since({ then: 'ask', role: 'role:lead' }))).toEqual(['check.changed_since.role unknown_field'])
   })
 
   test('the fields that must not have changed', () => {

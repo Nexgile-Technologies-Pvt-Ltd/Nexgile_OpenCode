@@ -7,7 +7,7 @@ export function QuietRunLine({ threadId, title, said, onOpen }: { threadId: stri
   return (
     <li className="flex items-center gap-1.5 px-3 py-0.5 text-label-sm text-secondary" data-chat-kind="quiet-run" data-thread-id={threadId}>
       <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-      <button type="button" className="min-w-0 truncate rounded-sm text-left hover:text-foreground hover:underline" onClick={onOpen} title={said}>{title}</button>
+      <button type="button" dir="auto" className="min-w-0 truncate rounded-sm text-left hover:text-foreground hover:underline" onClick={onOpen} title={said}>{title}</button>
       <span className="shrink-0">· {t('projectSchedules.result.nothingNew')}</span>
     </li>
   )

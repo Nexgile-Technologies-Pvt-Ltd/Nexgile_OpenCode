@@ -1,6 +1,6 @@
 /**
  * QAL-1: what somebody does to a repository in its settings on GitHub (`POST /_dev/repos/:owner/:repo/change`): another name or account,
- * another default branch, archived; and the list of what the App was sent (`GET /app/hook/deliveries`), with one of them sent once more.
+ * another default branch, archived, deleted; and the list of what the App was sent (`GET /app/hook/deliveries`), with one of them sent once more.
  */
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { existsSync } from 'node:fs'
@@ -50,6 +50,9 @@ describe('a repository is another one', () => {
     expect([old.status, old.location]).toEqual([301, `${gh.apiUrl}/repos/acme-dev/hello-earth/git/commits/${head}`])
     expect((await call('GET', `/repos/acme-dev/hello-earth/git/commits/${head}`, undefined, auth)).body).toMatchObject({ sha: head })
     expect(existsSync(gh.state.gitDir('acme-dev/hello-world'))).toBe(false)
+    const asked = async (more = '') => (await call('POST', '/graphql', { query: `query { repository(owner: "acme-dev", name: "hello-world"${more}) { nameWithOwner } }` }, auth)).body
+    expect((await asked()).data.repository).toEqual({ nameWithOwner: 'acme-dev/hello-earth' })
+    expect((await asked(', followRenames: false')).errors[0].message).toContain("Could not resolve to a Repository with the name 'acme-dev/hello-world'")
     expect((await call('GET', '/installation/repositories', undefined, auth)).body.repositories.map((r: { full_name: string }) => r.full_name)).toContain('acme-dev/hello-earth')
     // and back again: the first name is its own once more
     expect((await change('acme-dev/hello-earth', { full_name: 'acme-dev/hello-world' })).status).toBe(200)
@@ -75,6 +78,32 @@ describe('a repository is another one', () => {
     expect(git(['symbolic-ref', 'HEAD'], { cwd }).stdout.trim()).toBe('refs/heads/next')
   })
 
+  it('has a default branch with another name: the earlier one is gone, and open pull requests go into the new one', async () => {
+    const cwd = gh.state.gitDir('acme-dev/hello-world')
+    const auth = await token()
+    const sha = git(['rev-parse', 'refs/heads/main'], { cwd }).stdout.trim()
+    const commit = git(['-c', 'user.name=a', '-c', 'user.email=a@b.test', 'commit-tree', `${sha}^{tree}`, '-p', sha, '-m', 'one'], { cwd }).stdout.trim()
+    git(['update-ref', 'refs/heads/one', commit], { cwd })
+    const { number } = (await call('POST', '/repos/acme-dev/hello-world/pulls', { title: 'One', head: 'one', base: 'main' }, auth)).body
+    received.length = 0
+    expect((await change('acme-dev/hello-world', { rename_default_branch: 'one' })).status).toBe(422)
+    expect((await change('acme-dev/hello-world', { rename_default_branch: 'trunk' })).body).toMatchObject({ default_branch: 'trunk', told: ['edited'] })
+    expect(received.map((r) => [r.body.action, r.body.repository.default_branch])).toEqual([['edited', 'trunk']])
+    expect([git(['symbolic-ref', 'HEAD'], { cwd }).stdout.trim(), git(['rev-parse', 'refs/heads/trunk'], { cwd }).stdout.trim(), gh.state.sha('acme-dev/hello-world', 'main') ?? null]).toEqual(['refs/heads/trunk', sha, null])
+    expect((await call('GET', `/repos/acme-dev/hello-world/pulls/${number}`, undefined, auth)).body.base.ref).toBe('trunk')
+  })
+
+  it('is deleted: the App is told, and nobody finds it any more', async () => {
+    const auth = await token()
+    const { id } = gh.state.repo('acme-dev/hello-world')!
+    expect((await change('acme-dev/hello-world', { deleted: true })).body).toMatchObject({ repository: 'acme-dev/hello-world', told: ['deleted'] })
+    expect(received.map((r) => [r.event, r.body.action, r.body.repository.id])).toEqual([['repository', 'deleted', id]])
+    expect((await call('GET', '/repos/acme-dev/hello-world', undefined, auth)).status).toBe(404)
+    expect((await call('GET', '/installation/repositories', undefined, auth)).body.repositories.map((r: { full_name: string }) => r.full_name)).not.toContain('acme-dev/hello-world')
+    expect((await fetch(`${gh.apiUrl}/acme-dev/hello-world.git/info/refs?service=git-upload-pack`, { headers: { authorization: auth } })).status).toBe(404)
+    expect((await change('acme-dev/hello-world', { archived: true })).status).toBe(404)
+  })
+
   it('is archived: everybody reads it, nobody writes to it; and is taken out of the archive again', async () => {
     const auth = await token()
     expect((await change('acme-dev/hello-world', { archived: true })).body).toMatchObject({ archived: true, told: ['archived'] })
@@ -82,6 +111,9 @@ describe('a repository is another one', () => {
     const branch = { ref: 'refs/heads/one', sha: git(['rev-parse', 'refs/heads/main'], { cwd: gh.state.gitDir('acme-dev/hello-world') }).stdout.trim() }
     const refused = await call('POST', '/repos/acme-dev/hello-world/git/refs', branch, auth)
     expect([refused.status, refused.body.message]).toEqual([403, 'Repository was archived so is read-only.'])
+    const { body: { data } } = await call('POST', '/graphql', { query: 'query { repository(owner: "acme-dev", name: "hello-world") { id } }' }, auth)
+    const opened = await call('POST', '/graphql', { query: 'mutation ($input: CreatePullRequestInput!) { createPullRequest(input: $input) { clientMutationId } }', variables: { input: { repositoryId: data.repository.id, title: 'One', headRefName: 'one', baseRefName: 'main' } } }, auth)
+    expect(opened.body.errors[0].message).toBe('Repository was archived so is read-only.')
     expect((await change('acme-dev/hello-world', { archived: false })).body.told).toEqual(['unarchived'])
     expect((await call('POST', '/repos/acme-dev/hello-world/git/refs', branch, auth)).status).toBe(201)
   })

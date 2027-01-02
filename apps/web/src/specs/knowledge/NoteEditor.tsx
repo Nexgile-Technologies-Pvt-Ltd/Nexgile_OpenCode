@@ -17,8 +17,9 @@ export function noteFileName(name: string): string {
  * The note in the editor. `bar`: what the page of a document says of it (KNW-1); without it the page has a header of its own.
  * `openedIn`: the project whose home remembers that it was opened, which is not always the one that holds it: the organisation's own
  * pages and those that only the person sees are kept elsewhere.
+ * `name`: what the file is called now, where the page knows it: somebody may have renamed it since the note was read.
  */
-export default function NoteEditor({ note, documentId, onRightsChanged, onUnsent, bar, openedIn }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; onUnsent(unsent: boolean): void; bar?: DocumentBar; openedIn?: string }) {
+export default function NoteEditor({ note, name, documentId, onRightsChanged, onUnsent, bar, openedIn }: { note: KnowledgeNoteDocument; name?: string; documentId: string; onRightsChanged(): void; onUnsent(unsent: boolean): void; bar?: DocumentBar; openedIn?: string }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { session } = useSession()
@@ -32,7 +33,7 @@ export default function NoteEditor({ note, documentId, onRightsChanged, onUnsent
       projectId={document.projectId}
       allowed={allowed}
       specId={null}
-      document={{ id: document.id, kind: 'knowledge', lock: document.lock, title: document.title, fileName: noteFileName(file.name) }}
+      document={{ id: document.id, kind: 'knowledge', lock: document.lock, title: name ?? document.title, fileName: noteFileName(name ?? file.name) }}
       approvedAt={null}
       user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
       onRightsChanged={onRightsChanged}

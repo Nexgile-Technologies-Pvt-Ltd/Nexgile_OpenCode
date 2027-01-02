@@ -3,6 +3,8 @@ import { SqlFailed, asNumber, asText, orNothing, orNull, withoutBroken, type Sql
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type HiddenIn, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
+import { countRates } from './rates.ts'
+import { countTree } from './trees.ts'
 import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -63,11 +65,11 @@ export const isAnyCaseOnSqlServer = (order: string): boolean => /^(?!.*_CP1254_)
 
 const READABLE = `cast(case when has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT') = 1 then 1 when exists (select 1 from sys.columns c where c.object_id = o.object_id and has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT', c.name, 'COLUMN') = 1) then 1 else 0 end as int)`
 const WRITABLE = `(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'INSERT') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UPDATE') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'DELETE') = 1)`
-/** Whether the account sees what a mask hides. Before 2022 there was only one such right, for the whole database. */
-const UNMASKED = `1 in (has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK', c.name, 'COLUMN'), has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK'), has_perms_by_name(db_name(), 'DATABASE', 'UNMASK'))`
+/** Whether the account sees what a mask hides. Before 2022 there was only one such right, for the whole database, and the server answers NULL for the two others. */
+const UNMASKED = `1 in (isnull(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK', c.name, 'COLUMN'), 0), isnull(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK'), 0), isnull(has_perms_by_name(db_name(), 'DATABASE', 'UNMASK'), 0))`
 /**
- * Whether a table has rules for its rows. An ordinary account does not see them in the catalogue. But the server keeps the statistics of such a table from everybody who is not its owner, and gives those of
- * every other one to whoever may read its columns.
+ * Whether a table has rules for its rows. An ordinary account does not see them in the catalogue. But a server of 2022 or later keeps the statistics of such a table from everybody who is not its owner, and
+ * gives those of every other one to whoever may read its columns. An older one gives them all (`TELLS_NOTHING`).
  */
 const ROW_RULES = `(exists (select 1 from sys.security_predicates p join sys.security_policies y on y.object_id = p.object_id where p.target_object_id = o.object_id and p.predicate_type = 0 and y.is_enabled = 1)
   or exists (select 1 from (
@@ -76,7 +78,14 @@ const ROW_RULES = `(exists (select 1 from sys.security_predicates p join sys.sec
     order by a.stats_id) t where not exists (select 1 from sys.dm_db_stats_properties(o.object_id, t.stats_id))))`
 /** A table with fewer rows is counted, to see whether its rules hide any of them from this account. */
 const COUNTED = 100_000
+/** The tables of one question are so few, and the question reads them all the same. Its answer is kept for some minutes. */
+const FEW = { tables: 10, rows: 2_000_000 } as const
 const ROWS_BELIEVED = `(select sum(p.rows) from sys.partitions p where p.object_id = o.object_id and p.index_id in (0, 1))`
+/**
+ * 2016, 2017 and 2019 tell an ordinary account nothing of a rule for rows. But they say how many rows the table has, and whoever counts fewer gets only some of them. A table that is kept by its columns
+ * counts deleted rows along, so it is left out. The databases of Azure call themselves version 12 and are counted too.
+ */
+const TELLS_NOTHING = `(cast(parsename(cast(serverproperty('ProductVersion') as nvarchar(128)), 4) as int) < 16 and exists (select 1 from sys.indexes i where i.object_id = o.object_id and i.index_id in (0, 1) and i.type in (0, 1)))`
 const commentOf = (column: string): string => `(select top (1) cast(e.value as nvarchar(4000)) from sys.extended_properties e where e.class = 1 and e.major_id = o.object_id and e.minor_id = ${column} and e.name = 'MS_Description')`
 
 interface Known {
@@ -187,6 +196,13 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   ))).map((row) => ({ column: String(row.column), from: row.table === null ? null : { schema: String(row.schema), name: String(row.table), column: String(row.from) } }))
   const tablesOf = (columns: Awaited<ReturnType<typeof behindView>>): TableName[] => columns.flatMap(({ from }) => from ?? [])
 
+  /** Whether the account counts fewer rows than the table has. Others can write into it meanwhile, so it is asked before and after, and what they have not finished is counted on both sides. */
+  const showsFewer = async (one: TableName): Promise<boolean> => {
+    const has = `(select sum(p.rows) from sys.partitions p where p.object_id = object_id(@p1) and p.index_id in (0, 1))`
+    const [found] = await orNothing(() => connection.query(
+      `declare @before bigint = ${has}, @seen bigint; select @seen = count_big(*) from ${table(one)} with (nolock); select @before as before, @seen as seen, ${has} as after`, [table(one)]))
+    return found !== undefined && asNumber(found.seen) < Math.min(asNumber(found.before), asNumber(found.after))
+  }
   /** Those of them with rules that can hide rows from this account, also in a table behind a view. */
   async function hidingRows(tables: ReadonlyArray<TableName & Pick<TableDescription, 'kind'>>, behindOf = async (one: TableName) => tablesOf(await behindView(one))): Promise<ReadonlySet<string>> {
     const from = new Map<string, TableName[]>()
@@ -196,12 +212,17 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     for (let at = 0; at < all.length; at += 500) {
       const some = all.slice(at, at + 500)
       const rows = await orNothing(() => connection.query(
-        `select s.name as [schema], o.name as name, ${ROWS_BELIEVED} as rows from sys.objects o join sys.schemas s on s.schema_id = o.schema_id
-        where o.type = 'U' and (${some.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')}) and ${ROW_RULES}`,
+        `select * from (select s.name as [schema], o.name as name, ${ROWS_BELIEVED} as rows, case when ${ROW_RULES} then 1 else 0 end as ruled, case when ${TELLS_NOTHING} then 1 else 0 end as unsaid
+        from sys.objects o join sys.schemas s on s.schema_id = o.schema_id
+        where o.type = 'U' and (${some.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')})) r where r.ruled = 1 or (r.unsaid = 1 and r.rows between 1 and ${all.length <= FEW.tables ? FEW.rows : COUNTED})`,
         some.flatMap((one) => [one.schema, one.name]),
       ))
       for (const row of rows) {
         const one = { schema: String(row.schema), name: String(row.name) }
+        if (row.ruled !== 1) {
+          if (await showsFewer(one)) ruled.add(tableKey(one))
+          continue
+        }
         // a rule that lets this account see everything hides nothing from it
         const [counted] = asNumber(row.rows) > COUNTED ? [] : await orNothing(() => connection.query(`select count_big(*) as rows from ${table(one)}`, []))
         if (!counted || asNumber(counted.rows) !== asNumber(row.rows)) ruled.add(tableKey(one))
@@ -386,6 +407,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     },
 
     writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
+    exchangeRates: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countRates(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`, (text, rows) => text.replace(/^select /, `select top (${rows}) `)) }, whyOf),
+    treeShape: (one, from, to) => orNull(async () => { const sampled = sample(await about(one)); return await countTree(connection, 'sqlserver', from, to, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
   }
 }
 

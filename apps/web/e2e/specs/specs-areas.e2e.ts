@@ -22,6 +22,7 @@ import { dragOnto } from './support/drag.ts'
 import { clientOf, createProject, expect, isInDepth, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 
 const SUPPLIER = 'member@acme.test'
 const CLOSES = { timeout: 15_000 }
@@ -207,6 +208,15 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await page.goto(`${base}/s/pay-on-delivery`)
   await expect(editorContent(page)).toBeVisible()
   await expect(main).not.toContainText('Pricing')
+
+  // #2550: the system of the project is switched off: they read since when as everybody does, and not what took its place
+  const next = await createProject(team, { name: 'Next shop', key: 'NEXT', visibility: 'private' })
+  const openAgain = await switchOffSystem(team.orgId, (await projectOf(team)).id, next.id)
+  for (const path of ['', '/s/pay-on-delivery']) {
+    await page.goto(`${base}${path}`)
+    await expect(page.locator('[data-switched-off="2026-12-01"]')).toContainText('Switched off on Dec 1, 2026.')
+  }
+  await openAgain()
 
   // the part is taken away: their open document closes, and the project is gone for them
   await openShown(owner, team, `${base}/settings/parts`, member)

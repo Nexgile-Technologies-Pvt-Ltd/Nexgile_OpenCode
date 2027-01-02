@@ -21,6 +21,8 @@ const AT_ONCE: Readonly<Record<string, string>> = {
   'sources.end_not_right': 'somebody has looked, and the next wrong one is told again',
   'knowledge_bases.drop_file': 'an upload that is not finished',
   'files.drop': 'an upload that is not finished',
+  'approvals.take_back': 'the request is open again, and can be decided anew',
+  'outside_page.take_back': 'the request is open again, and can be decided anew',
   'knowledge_bases.compare_no_more': 'the way can be compared again',
   'run_files.delete': 'the file can be made again from the same run',
   'run_questions.forget': 'the button says what it deletes, and the questions are gone after the night anyway',

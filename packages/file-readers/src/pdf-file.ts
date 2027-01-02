@@ -3,7 +3,7 @@
  * read of a file, so after a while the file is closed and opened again. This runs only in processes of their own.
  */
 import { PDFiumDocument, PDFiumLibrary, type PDFiumPage } from '@hyzyla/pdfium'
-import type { FileBytes } from './bytes.ts'
+import { type FileBytes, together } from './bytes.ts'
 
 /** What is used of PDFium to open a file, beyond the types of the package. */
 interface Opener {
@@ -12,6 +12,7 @@ interface Opener {
   addFunction(does: (param: number, from: number, into: number, length: number) => number, types: string): number
   _FPDF_LoadCustomDocument(access: number, password: number): number
   _FPDF_GetLastError(): number
+  _FPDF_SaveAsCopy(document: number, write: number, how: number): number
 }
 /** The memory in which PDFium works. Its program asks for more with `grow`, and an error says that there is none. */
 interface Memory {
@@ -22,6 +23,9 @@ const MEMORY_PAGE = 64 * 1024
 
 /** "Password required or incorrect password" and "Unsupported security scheme" in PDFium's `fpdfview.h`. */
 const NEEDS_PASSWORD = [4, 5]
+/** `FPDF_REMOVE_SECURITY`, and `FPDF_FILEWRITE`: its version, and the function that takes what is written. */
+const WITHOUT_LOCK = 3
+const WRITE_BYTES = 8
 /** PDFium counts the bytes of a file in 32 bits, with a sign. */
 const MOST_BYTES = 2 ** 31 - 1
 /** `FPDF_FILEACCESS`: the length, the function that reads, and a value of its caller. */
@@ -108,6 +112,22 @@ export class PdfFile {
   /** What PDFium needs for the fields of a form on its pages. Another one after `page`. */
   get form(): number {
     return this.document.initializeFormFields()
+  }
+
+  /** The same file as one that opens without a password, with all that is attached to it. PDFium writes it, so a signature in it does not hold any more. */
+  withoutLock(): Uint8Array {
+    const { opener } = this
+    const pieces: Uint8Array[] = []
+    const takes = opener.addFunction((_, from, length) => {
+      pieces.push(opener.HEAPU8.slice(from >>> 0, (from >>> 0) + (length >>> 0)))
+      return 1
+    }, 'iiii')
+    const write = opener.wasmExports.malloc(WRITE_BYTES)
+    for (const [index, value] of [1, takes].entries()) new DataView(opener.HEAPU8.buffer).setUint32(write + index * 4, value, true)
+    const isWritten = opener._FPDF_SaveAsCopy(this.number, write, WITHOUT_LOCK) !== 0
+    opener.wasmExports.free(write)
+    if (!isWritten) throw new PdfNotOpened('damaged')
+    return together(pieces)
   }
 
   close(): void {

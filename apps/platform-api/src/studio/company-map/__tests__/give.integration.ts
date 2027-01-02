@@ -113,6 +113,26 @@ describe('giving to the company map', () => {
     await m.takeRights(m.editor)
   })
 
+  test('a copy that goes back names the people as the map does, so nothing is different but what somebody changed', async () => {
+    await m.addApproved('word/sales', { description: 'What we bill.', stands_for: { number: 'turnover' } }, m.owner)
+    const id = await t.project()
+    await t.take(id, ['word/sales'])
+    const { origins } = await m.entry('word/sales')
+    // a project names them by the address with which they sign in
+    expect((await t.file(id, 'word/sales')).source.ref).toMatch(/^person:.+@a\.test$/)
+    await t.edit(id, 'word/sales', ['What we bill.', 'What we bill, without tax.'])
+    const changes = [{ path: ['description'], before: 'What we bill.', after: 'What we bill, without tax.' }]
+    expect((await t.given(id, ['word/sales'])).entries).toMatchObject([{ becomes: 'beside', changes }])
+    await t.give(id, ['word/sales'])
+    const { proposals: [found], revision } = await m.entry('word/sales')
+    expect(found!.changes).toMatchObject(changes)
+    expect(found!.changes).toHaveLength(1)
+    await m.decide('word/sales', { decision: 'take', proposal: found!.digest, revision }, m.owner)
+    // and the page calls them by their name, as before
+    expect((await m.approve('word/sales')).entry).toMatchObject({ content: { description: 'What we bill, without tax.' }, origins })
+    expect(JSON.stringify(origins)).not.toContain('@a.test')
+  })
+
   test('a connection with another name is asked for, and a table of a source that somebody may not ask stays out', async () => {
     const id = await t.project([...SMALL, connections('warehouse'), contract('warehouse'), discount()])
     const effect = await t.given(id, [DISCOUNT])

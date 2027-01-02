@@ -3,10 +3,10 @@
  * beside itself how it looks (https://developers.google.com/workspace/gmail/design/css). Beside it goes the same text as words alone, for whoever reads no HTML.
  */
 import { elsewhere, joined, partText } from '@nexgile/agent-spec/text-tree'
+import { asText } from '../../calls/html.ts'
 import type { JsonObject } from '../../json.ts'
 import { asHtml, squeezed } from '../common.ts'
 import { asHtmlText } from './html.ts'
-import { textOfPage } from './page.ts'
 import { type Block, type Inline, LETTERS_ONLY, type ListItem, meantTree } from './there.ts'
 
 export interface Letter { html: string; words: string }
@@ -29,9 +29,10 @@ export const wordsIn = (input: JsonObject): string => (isMarked(input) ? letterO
  */
 export function isOurs(input: JsonObject, there: string, isStart = false, isCut = false): boolean {
   const is = (ours: string, theirs: string): boolean => (isStart ? theirs.startsWith(ours) : theirs === ours) || (isCut && theirs.length >= 100 && ours.startsWith(theirs))
-  if (!isMarked(input)) return is(squeezed(typedIn(input)), squeezed(there))
+  // signs without a width are not read again
+  if (!isMarked(input)) return [typedIn(input), asText(asHtml(typedIn(input)))].some((ours) => is(squeezed(ours), squeezed(there)))
   const { html, words } = letterOf(typedIn(input))
-  const all = [words, textOfPage(html), html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, name: string) => SIGNS[name]!)]
+  const all = [words, asText(html), html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, name: string) => SIGNS[name]!)]
   const theirs = lettersIn(there)
   return theirs === '' ? all.some((ours) => squeezed(ours) === squeezed(there)) : all.some((ours) => lettersIn(ours) !== '' && is(lettersIn(ours), theirs))
 }

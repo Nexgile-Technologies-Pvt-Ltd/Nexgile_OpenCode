@@ -9,6 +9,8 @@ import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { partsTests } from './parts-tests.ts'
+import { insideTests } from './inside-tests.ts'
+import { rateTests } from './rate-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
 
 /** As tables are that were made before everything was kept in UTF-8. What is called latin1 there is the alphabet of Windows. */
@@ -24,3 +26,5 @@ keySqlTests('mariadb', () => placeOn('mariadb'), 500, IN_LATIN)
 partsTests('mariadb', () => placeOn('mariadb'))
 writtenDaysTests('mariadb', () => placeOn('mariadb'))
 keptInTests('mariadb', () => placeOn('mariadb'))
+rateTests('mariadb', () => placeOn('mariadb'))
+insideTests('mariadb', () => placeOn('mariadb'))

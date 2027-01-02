@@ -44,6 +44,21 @@ export const has = (field: string, value: unknown) => about(value, (all: any[]):
 export const always = () => true
 export const TEXT = 'text/plain'
 
+/**
+ * The files of what a customer has sent: no program can send one in a customer's name, so the newest places are looked at until one has a file. That a file
+ * which somebody has deleted since then is only named is right, so nothing is said about that.
+ */
+export async function customersFiles({ read, pick }: Here, field: 'ticket' | 'conversation', places: readonly any[]): Promise<void> {
+  const found: any[] = []
+  for (const place of places.slice(0, 15)) {
+    const { files } = await read('read-files', { [field]: place, withFiles: false })
+    if (Array.isArray(files)) found.push(...files.map(({ message }: any) => ({ place, message })))
+    if (found.length > 0) break
+  }
+  const { place, message } = pick(found, always, 'a message with a file')
+  await read('read-files', { [field]: place, message }, { has: { files: (all: any[]) => all.length > 0 && all.every((one) => one.message === message) } })
+}
+
 /** The first Monday after so many days: nobody asks for a day off on a Sunday. */
 export function mondayAfter(days: number, here: Here): string {
   const day = new Date(`${here.day(days)}T00:00:00Z`)

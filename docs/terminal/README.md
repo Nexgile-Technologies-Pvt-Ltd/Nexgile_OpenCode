@@ -118,6 +118,10 @@ to the output. What the agent does, and every warning, goes to the error output.
 
 Nobody can be asked here, so what would need a yes is refused and the agent is told. Choose with `--mode` what it may do.
 
+The agent also knows that its last message is the output. Asked for a text (notes, a message, a review), it writes that text and nothing around it; asked for JSON, no
+code fence. It names files by their path in the folder, asks nothing at the end, and ends the programs that it started. Behind a pipe it does not write the text into
+a file as well, so `nexgile -p "Write the notes" > NOTES.md` is all there is to say. A model can still get one of these wrong: check what a later step depends on.
+
 | The number at the end | |
 |---|---|
 | 0 | done |
@@ -176,6 +180,18 @@ desktop on Linux. Where there is none (a server, a container) the file is one th
 - Over SSH the keyring of a Linux desktop can be locked. Open it on the screen of the computer, or give the terminal its own keys with
   `NEXGILE_CREDENTIAL_STORE=file` (this moves the keys into the file) or another folder in `NEXGILE_CONFIG_DIR`.
 
+**What the agent's commands see of your shell.** They get the variables of the terminal that you use `nexgile` from, as your own commands do, except for those that
+say which model answers (`CLAUDE…`, `ANTHROPIC_…`). Two things keep keys out of the chat, its file, the provider of the model and the log of
+a build server:
+
+- A key that `nexgile -p` took from the environment for the model, such as `DEEPSEEK_API_KEY`, is not given to the commands. When a command of your project needs one
+  itself, set it under another name too.
+- What a command prints is shown with `[secret NPM_TOKEN]` in the place of the value, for each variable whose name or value says that it is a secret: `…_TOKEN`,
+  `…_PASSWORD`, `…_API_KEY`, a private key, an address with a password in it. The command itself has the real value, so a sign-in to a registry works.
+
+This is against accidents, not against a command that wants to take a key away: it can write a value in another form or read it from another program of yours. Give a
+build server no more keys than its task needs, and let commands run in the sandbox (`nexgile config sandbox`).
+
 `nexgile login cloud` signs in to Nexgile Cloud with a code: it shows an address and a code, and you open the address in any browser, also on your phone, look
 at the code and say yes. `nexgile login cloud <address>` takes the cloud of your own company. Its administrator turns the page on with the switch
 `cloud.terminal_program`. The sign-in is the one of the desktop app on this computer: both use it, and `nexgile logout` ends it for both.
@@ -214,7 +230,7 @@ keys and settings stay in `~/.nexgile-opencode`, which belongs to the desktop ap
 ## In a container
 
 `nexgile -p` needs no terminal, no home folder and no system that can be written: it takes `/tmp`, `/dev/shm` or another folder that it may write, for this run only,
-and says so. Give it a key in the environment:
+and says so. Give it a key in the environment; the agent's commands do not get that one ([why](#keys-and-the-sign-in)):
 
 ```sh
 docker run --rm --read-only --tmpfs /tmp -e ANTHROPIC_API_KEY -v "$PWD:/work" -w /work <your image> nexgile -p "Repair the failing test" --mode auto --trust
@@ -233,6 +249,7 @@ To keep the chats, name a folder that stays with `NEXGILE_CONFIG_DIR`. The image
 |---|---|
 | The engine does not start | its record is `~/.nexgile-opencode/logs/terminal-engine.log`; `nexgile doctor` names the file |
 | "This program is older than the desktop app that runs" | the two are of versions that do not understand each other: `nexgile update` |
+| "They could not be taken over" | the chats of a desktop app from before its new name could not be copied; the line says why, and [what to do](../desktop/files-that-break.md#when-an-earlier-version-is-taken-over) |
 | The keys are locked | [Keys and the sign-in](#keys-and-the-sign-in) |
 | Shift+Enter sends | the terminal does not tell it from Enter: use Alt+Enter, Ctrl+J, or `\` at the end of the line |
 | The screen looks broken | Ctrl+L. If it stays so, `--plain`, and please write an issue with the name of the terminal |

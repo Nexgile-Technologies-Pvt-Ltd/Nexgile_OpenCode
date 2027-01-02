@@ -1,4 +1,5 @@
 /** An area with alerts whose facts a test writes, and whose clock it moves (OBS-4). */
+import type { RequestKind } from '@nexgile/agent-spec/content-rules'
 import type { Severity } from '@nexgile/agent-spec/schema'
 import { SQL } from 'bun'
 import type { BudgetToSee } from '../../budgets/index.ts'
@@ -6,7 +7,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addDangerReport, addPersonAsk, addPersonRequest, addPromise, addWanted, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -72,7 +73,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'model_versions', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'model_versions', 'promises', 'person_asks', 'person_requests', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -211,6 +212,55 @@ export class AlertsWorld {
   /** The model `large` has answered as this version, for the first time now or once more. */
   async answeredAs(version: string, at: Date, model = 'large'): Promise<void> {
     await this.inFinance((tx) => answeredAs(tx, { connection: 'main', model, version }, at))
+  }
+
+  /** In the middle of a letter stands that somebody wants to know something about their own data. */
+  async mayHaveAsked(id: string, cameOn: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addPersonAsk(tx, { id, what: 'delete', cameAt: at, cameOn, cameBy: 'email', caseId: run, runId: run, said: new Uint8Array(1), marks: [id], words: [id], hasSender: true, foundAt: at }))
+  }
+
+  /** An answer of an agent has promised something by this day. */
+  async promised(id: string, dueOn: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addPromise(tx, { id, what: 'answer', madeAt: at, dueOn, saysDay: true, caseId: run, runId: run, attemptId: null, plannedBy: null, prints: [], said: new Uint8Array(1) }))
+  }
+
+  /** A letter wants something by this day. */
+  async setDay(id: string, dueOn: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addWanted(tx, { id, what: 'answer', madeAt: at, dueOn, isLast: true, caseId: run, runId: run, prints: [], said: new Uint8Array(1) }))
+  }
+
+  async keptPromise(id: string, at: Date): Promise<void> {
+    await this.sql`update promises set state = 'kept', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
+  }
+
+  /** Somebody has looked at it, and nobody asked for anything. */
+  async askedNothing(id: string, at: Date): Promise<void> {
+    await this.sql`update person_asks set state = 'none', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
+  }
+
+  /** A letter says that somebody was hurt. */
+  async mayBeHurt(id: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addDangerReport(tx, { id, kinds: ['hurt'], cameAt: at, cameBy: 'email', foundAt: at, said: new Uint8Array(1), senders: [id], words: [id], place: { caseId: run, runId: run } }))
+  }
+  async looksAfter(id: string, at: Date): Promise<void> {
+    await this.sql`update danger_reports set state = 'looked_after', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
+  }
+
+  /** A person of the company has noted that somebody asks this, and the law gives until this day for it. */
+  async requested(dueOn: string, at: Date, what: RequestKind = 'copy'): Promise<number> {
+    return (await this.inFinance((tx) => addPersonRequest(tx, { key: crypto.randomUUID(), what, laws: ['gdpr'], cameOn: '2026-11-30', cameBy: 'email', dueOn, places: {}, notedBy: 'otto', who: () => ({ ciphertext: new Uint8Array(1), keyId: 'k1' }), at }))).number
+  }
+
+  async answered(request: number, at: Date): Promise<void> {
+    await this.inFinance((tx) => changePersonRequest(tx, request, { state: 'answered', answer: 'done', answeredOn: at.toISOString().slice(0, 10) }, at))
   }
 
   async triesOf(id: string, at: Date, { state = 'over', tries = 1, tellsEach = false }: { state?: 'over' | 'asks' | 'waits' | 'done'; tries?: number; tellsEach?: boolean } = {}): Promise<string> {

@@ -19,6 +19,7 @@ import { agentChatHeadingSection, type AgentChatPromptReference } from '@nexgile
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { AskedQuestion, SharedSource } from '@nexgile/spec-model/several-answers'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import { OF_A_WORD } from '@nexgile/spec-model/word-edges'
 import { memberStanding } from '../../authz/own-roles.ts'
 import { isOpenTo, knowledgeReadScopes } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes } from '../../knowledge/labels/kept.ts'
@@ -42,6 +43,9 @@ import type { SeveralEnv } from './env.ts'
 import { bestParts, tellingWords } from './parts.ts'
 import type { KeptSource } from './store.ts'
 import { nameOrder } from '../../text-search/name-order.ts'
+
+/** `S3` as a word of a text. */
+const KEY_AS_WORD = new RegExp(String.raw`(?<!${OF_A_WORD}|_)S\d+(?!${OF_A_WORD}|_)`, 'gu')
 
 /** Characters of each part, and of one text in it. The whole is about 35,000 tokens. */
 const ROOM = { pointed: 40_000, documents: 36_000, files: 30_000, code: 12_000, chat: 6_000 } as const
@@ -104,7 +108,7 @@ export async function collectSources(env: SeveralEnv, orgId: string, asked: Ques
   const sources = all.map(({ key, name, kind, date, text }): SharedSource => ({ key, name, kind, date, text }))
   const open = all.find((f) => f.id === read.openId)
   const question: AskedQuestion = { question: redactSecretsInText(asked.text), before: read.before, open: open ? `${open.key} ("${open.name}")` : null, sources, leftOut: read.leftOut }
-  const ownWords = new Set([question.question, ...question.before.map((m) => m.text), ...sources.flatMap((s) => [s.name, s.text])].flatMap((text) => text.match(/(?<![\p{L}\p{N}_])S\d+(?![\p{L}\p{N}_])/gu) ?? []))
+  const ownWords = new Set([question.question, ...question.before.map((m) => m.text), ...sources.flatMap((s) => [s.name, s.text])].flatMap((text) => text.match(KEY_AS_WORD) ?? []))
   return {
     asked: question,
     kept: all.map(({ key, name, marker }) => ({ key, name, marker, ...(ownWords.has(key) ? { isWord: true as const } : {}) })),

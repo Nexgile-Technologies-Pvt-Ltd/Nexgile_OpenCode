@@ -51,7 +51,8 @@ describe.skipIf(!hasXcode)('with Apple\'s own simulator', () => {
     }
     let started = await run('start')
     for (let i = 0; i < 2 && started.includes('still starts'); i++) started = await run('start')
-    expect(started).toContain('iPhone has started as phone-1')
+    // a second "start", while it still starts, finds it running
+    expect(started).toMatch(/iPhone (?:has started|runs) as phone-1/)
     expect(await run(`install ${join(folder, 'Notes.app')}`)).toContain('Installed com.example.notes')
     expect(await run('open com.example.notes')).toBe('Opened com.example.notes.')
     const parts = await run('wait text "No notes yet" 30000; snapshot')

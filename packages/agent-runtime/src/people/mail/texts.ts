@@ -17,6 +17,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** The day by which somebody wants something in this matter. Nothing else of it stands in an email. */
+  wantedBy?: string
   /** Of `nobody`: enough people can answer it, and no email reaches them. */
   isUnreached?: boolean
   /** The words of the package. */
@@ -36,7 +38,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base', round: 'the judging that you started', case_set: 'the tests that you asked for' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base', round: 'the judging that you started', case_set: 'the tests that you asked for', start_list: 'your start list' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
@@ -164,7 +166,8 @@ function partsOf({ area, lines, hasMore }: InMail): { subject: string; /** What 
   const name = area.name.replace(/\s+/g, ' ').trim()
   const isUrgent = lines.some(({ about }) => about === 'harm')
   const words = isUrgent ? `${name}: look at a text now, somebody may need help` : hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
-  const said = lines.map(line => [...inFull(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`])].join('\n'))
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const said = lines.map(line => [...inFull(line), ...(line.wantedBy === undefined ? [] : [`Somebody waits for it, and has set a day: ${day.format(new Date(`${line.wantedBy}T00:00:00Z`))}`]), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`])].join('\n'))
   const shown = said.map((words, index) => `${words}\n${lines[index]!.link}`)
   if (hasMore) shown.push('More is in your inbox.')
   // whoever wrote a text that can hurt somebody may mean it, wherever they wrote it: no word in the subject says that it can wait

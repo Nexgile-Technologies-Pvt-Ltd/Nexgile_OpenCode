@@ -20,6 +20,7 @@ export { MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_LENGTH, parseExpression } from './
 export type { Parsed, ParseOptions } from './parse.ts'
 export { Pattern, PatternError } from './pattern.ts'
 export { closest } from './problem.ts'
+export { changedBy, type Changed, isAboutRate, rateOfMath, type RateSide, type RateType, sayWrongRate, turnedRate } from './rates.ts'
 export type { ExprCode, ExprProblem } from './problem.ts'
 export { dataOfType, fieldOfData, typeOfData, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
 export { add, addWritten, compare, divide, type Exact, multiply, negate, parseExact, round, subtract, TooLarge, wholeNumber, writeExact } from './number.ts'

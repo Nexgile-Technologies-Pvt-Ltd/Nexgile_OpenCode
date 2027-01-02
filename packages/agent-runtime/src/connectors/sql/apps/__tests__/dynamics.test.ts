@@ -136,6 +136,15 @@ describe('what it says about its tables', () => {
     expect(await app.object({ schema: 'salesforce', name: 'incident' }, signal)).toBeNull()
   })
 
+  test('an exchange rate has twelve digits behind the point and an amount up to ten, when their columns say so', async () => {
+    const columns = { new_sum: { type: 'Money' }, new_price: { type: 'Money', digits: 10 }, new_share: { type: 'Decimal', digits: 2 }, new_rate: { type: 'Decimal', digits: 12 } }
+    const { app } = dynamicsWorld(apps, table(columns, [{ new_sum: 1_000_000_000, new_price: 0.0000012345, new_share: 0.5, new_rate: 0.006134969325 }]))
+    const known = (await app.object({ schema: null, name: 'new_thing' }, signal))!.fields
+    expect(Object.fromEntries(known.flatMap(({ name, digits }) => (digits ? [[name, digits]] : [])))).toEqual({ new_sum: [19, 4], new_price: [25, 10], new_share: [23, 10], new_rate: [25, 12] })
+    expect((await ask(of(app), 'select new_price, new_rate, cast(new_sum * new_rate as decimal(20, 4)) as euros from new_thing')).rows).toEqual([['0.0000012345', '0.006134969325', '6134969.3250']])
+    for (const [where, count] of [['new_rate = 0.006134969325', 1], ['new_rate > 0.006134969324', 1], ['new_price < 0.0000012346', 1]] as const) expect([where, (await ask(of(app), `select count(*) from new_thing where ${where}`)).rows]).toEqual([where, [[String(count)]]])
+  })
+
   test('choices, lookups, yes and no, days and times are asked for in its own words', async () => {
     const people = [guid('ann'), guid('bob')]
     const columns = { new_kind: { type: 'Picklist', choices: { 1: 'Large', 2: 'Small' } }, new_kinds: { type: 'MultiSelectPicklist', choices: { 1: 'Red', 2: 'Blue' } }, new_who: { type: 'Lookup', to: 'contact' }, new_on: { type: 'Boolean' }, new_day: { type: 'DateTime', day: true }, new_at: { type: 'DateTime' }, new_wall: { type: 'DateTime', withoutZone: true }, new_rate: { type: 'Decimal', digits: 10 }, new_long: { type: 'BigInt' } }

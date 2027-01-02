@@ -103,7 +103,8 @@
 - **Ten gaps with the guides alone** — a real model that knows nothing but the guides did 5, 25, 30, 38, 52, 61, 62, 65, 66 and 71 on the pages, and a program
   found what was wished for after each of the ten ([`guides-alone`](../../apps/web/e2e/guides-alone.nightly.e2e.ts), `deepseek-flash`, 1 January 2027). Where it
   stumbled, the guide says it now: that the role **Auditor** is there already, what a sign for an own pattern looks like, when **Send a test message** comes, and
-  where the page says how soon a review begins. _Done._
+  where the page says how soon a review begins. On 2 January 28 more wishes in the same file and 17 in
+  [`guides-alone-more`](../../apps/web/e2e/guides-alone-more.nightly.e2e.ts) came true, and more guides were corrected. _Done._
 - **The first day of somebody new, in English and in German** — from an empty browser to all of the day in one list: sign up, connect the code, the model and Slack,
   the first answer, the first thread and its review, the own account, a shared app, a budget ([`first-day`](../../apps/web/e2e/walks/first-day.nightly.e2e.ts),
   [how it runs and what it measures](../cloud/walks.md#the-first-day-of-somebody-new)). Nothing on the way is left in English. _Done._

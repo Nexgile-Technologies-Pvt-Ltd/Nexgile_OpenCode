@@ -2,7 +2,10 @@
 import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
-import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { DangerDesk } from '@nexgile/agent-runtime/danger'
+import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
+import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
@@ -43,6 +46,7 @@ import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RecheckDesk } from '@nexgile/agent-runtime/rechecks'
+import type { StartListDesk } from '@nexgile/agent-runtime/start-lists'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
@@ -50,7 +54,7 @@ import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { Translator } from '@nexgile/agent-runtime/translations'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { ChangesSince, Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -192,8 +196,18 @@ export interface Runtime {
   readonly kept: KeptDesk
   /** What people ask about their own data, from the day it came to the day it was done (GRD-2). */
   readonly personRequests: RequestDesk
+  /** What somebody may have asked about their own data in the middle of a letter. */
+  readonly personAsks: AskDesk
+  /** What agents have promised in letters and answers, for whoever sees to it. */
+  readonly promises: PromiseDesk
+  /** Letters that may say that somebody was hurt, or can be. */
+  readonly dangers: DangerDesk
   /** Who has said no to what agents do with them. */
   readonly saidNo: SaidNoDesk
+  /** Whether an agent may make a telephone ring at this hour. */
+  readonly nightRests: NightRests
+  /** Messages that wait for the morning: somebody lets one of them out before. */
+  readonly morningWaits: MorningWaits
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
@@ -242,6 +256,8 @@ export interface Runtime {
   /** Whether this database is an older copy of another one, and what waits for an operator then. */
   readonly installation: Installation
   readonly recoveries: Recoveries
+  /** What people have changed, beside the database too: for the time after a restore. */
+  readonly changesSince: ChangesSince
   /** Who acts in each area, who answers for them, and which connections they may use. */
   readonly identities: Identities
   /** What is installed: for people who install and activate, and for everything that needs the package of a run. */
@@ -323,6 +339,8 @@ export interface Runtime {
   readonly caseTests: CaseTestDesk
   /** Many of them in one go (EVA-6). */
   readonly caseSets: CaseSetDesk
+  /** A run for each line of a table. */
+  readonly startLists: StartListDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */

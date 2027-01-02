@@ -34,13 +34,13 @@ import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { useOptionalActionRegistry } from '@/actions'
 import { agentStateOf, displayPath, languageName } from './status-bar-state'
 
-export const STATUS_BAR_HEIGHT = 24
+export const STATUS_BAR_HEIGHT = '1.5rem'
 
 /** How often the branch refreshes while the window is focused */
 const GIT_POLL_MS = 10_000
 
-/** The repository status of `dir`, refreshed on focus, every few seconds and when `refreshKey` changes. */
-function useGitStatus(dir: string | undefined, refreshKey: unknown): SourceControlStatus | null {
+/** The repository status of `dir`, refreshed on focus, every few seconds and when the agent stops working. */
+function useGitStatus(dir: string | undefined, isWorking: boolean): SourceControlStatus | null {
   const [status, setStatus] = React.useState<SourceControlStatus | null>(null)
   const dirRef = React.useRef(dir)
   dirRef.current = dir
@@ -65,9 +65,13 @@ function useGitStatus(dir: string | undefined, refreshKey: unknown): SourceContr
     setStatus(null)
   }, [dir])
 
+  // Not when it begins: nothing has changed yet, and in a large repository the message would wait for this reading beside its own
+  const readFor = React.useRef<string | undefined>(undefined)
   React.useEffect(() => {
+    if (isWorking && readFor.current === dir) return
+    readFor.current = dir
     void refresh()
-  }, [dir, refreshKey, refresh])
+  }, [dir, isWorking, refresh])
 
   React.useEffect(() => {
     if (!dir) return
@@ -147,8 +151,8 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
   const nextWaiting = othersWaiting[0]
 
   // The agent may have changed the branch or files: refresh when a turn ends
-  const git = useGitStatus(workingDirectory, meta?.isProcessing)
-  const changes = git ? git.staged.length + git.unstaged.length + git.conflicts.length : 0
+  const git = useGitStatus(workingDirectory, meta?.isProcessing === true)
+  const changes = git ? (git.counts ? git.counts.staged + git.counts.unstaged + git.counts.conflicts : git.staged.length + git.unstaged.length + git.conflicts.length) : 0
   const branchName = git ? (git.branch ?? (git.head ? t('statusBar.detached', { head: git.head }) : null)) : null
 
   const file = workbenchOpen ? activeFile : null
@@ -158,6 +162,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
       role="contentinfo"
       aria-label={t('statusBar.label')}
       data-testid="status-bar"
+      data-print-hide=""
       className="relative z-panel shrink-0 flex items-center justify-between gap-2 px-2 text-[0.6875rem] leading-none text-secondary border-t border-separator bg-background select-none"
       style={{ height: STATUS_BAR_HEIGHT }}
     >

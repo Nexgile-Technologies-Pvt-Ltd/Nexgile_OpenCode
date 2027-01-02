@@ -6,7 +6,9 @@
  *    comments, none by anybody else, and the work item is in review.
  * 2. Somebody else's ticket: a comment mentions the agent, it answers, and the assignee stays. A person without the right is told so once.
  * 3. The ticket is taken away in the middle: the thread stops, and the comment says so. A program and the agent's own comments start nothing.
- * 4. The same in the made-up Linear (DOR-8, #2313), whose app is given an issue: plan, question, report and pull request stand in its session
+ * 4. The system of the project is switched off (RPL-9) while one agent works and another one waits for an answer: both stop, say why, and nothing
+ *    begins there any more. Opened again, a mention has one go on in its thread.
+ * 5. The same in the made-up Linear (DOR-8, #2313), whose app is given an issue: plan, question, report and pull request stand in its session
  *    there, and the work ends when somebody sends the agent away.
  *
  * The settings are in `specs-ticket-starts.e2e.ts`.
@@ -19,6 +21,7 @@ import { setFlag } from '../support/admin.ts'
 import { bash, doorOf, note, plays, report } from '../support/door.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { gate, landingPush, threadBranchIn } from '../support/scripted.ts'
+import { holds } from '../support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { connected, copied, inStep, order, ownJira, SITE, ticketOf, type Jira } from './support/own-jira.ts'
 import { copiedIssues, order as inLinear, ownLinear, sessionsOf, type LinearSession } from './support/own-issues.ts'
@@ -207,6 +210,68 @@ test('mentioned in the ticket of somebody else, refused to a stranger, and stopp
     await expect(async () => expect((await threadsOf(team)).map((thread) => thread.state).sort()).toEqual(['finished', 'stopped'])).toPass({ timeout: 60_000 })
     expect(await shop.comments(taken)).toHaveLength(1)
   })
+})
+
+test('the system of the project is switched off while one agent works and one waits for an answer: both stop and say so; opened again, a mention has one go on @slow', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
+  const asked: string[] = []
+  const model = await scriptedModel(plays((body, done, text) => {
+    asked.push(text.includes('Ask me first') ? 'asks' : 'works')
+    if (text.includes('Ask me first')) return done === 0 ? blocked(body, 'Which colour?', ['Green', 'Blue']) : report(body, 'Painted.')
+    // a command that is still running when the system is switched off, and a pull request after it that must not come
+    if (done === 0) return bash(body, note('paid'))
+    if (done === 1) return bash(body, landingPush(body))
+    if (done === 2) return bash(body, 'sleep 30; echo over')
+    if (done === 3) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Too late' --body 'Too late.'`)
+    return report(body, 'All of it is done.')
+  }))
+  const team = await specsTeam(browser, [])
+  const { installed } = await createReadyWorkspace(page, team.org, { fakeGithub, model })
+  await page.goto('about:blank')
+  const repository = installed.repositories[0]!
+  const shop = await shopOf(team, repository.id)
+  const client = clientOf(team)
+  const of = { orgId: team.orgId }
+  const [works, waits] = [await shop.add('Pay with an invoice'), await shop.add('Ask me first')]
+  const { key: item } = await client.call('specs.workItems.create', { params: { ...of, projectId: shop.projectId }, body: { title: 'Pay with an invoice', status: 'ready' } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.workItems.addLink', { params: { ...of, key: item }, body: { kind: 'external', url: `${SITE}/browse/${works}`, title: works } })
+  for (const key of [waits, works]) await change(key, { assignee: shop.agent, by: shop.olivia })
+  await expect(async () => expect((await shop.comments(waits)).at(-1)).toContain('Which colour?')).toPass({ timeout: LONG })
+  await expect.poll(() => asked.filter((one) => one === 'works').length, { timeout: LONG }).toBe(3)
+  const itemNow = async () => { const { status, version, links } = await client.call('specs.workItems.get', { params: { ...of, key: item } }); return { status, version, links: links.length } }
+
+  const { id: successor } = await createProject(team, { name: 'New shop', key: 'NEW' })
+  const plan = await client.call('specs.parity.create', { params: { ...of, projectId: successor }, body: { name: 'Old to new', old: { projectId: shop.projectId } } })
+  const params = { ...of, projectId: successor, planId: plan.id }
+  await client.call('specs.closing.start', { params })
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+  const before = { item: await itemNow(), asked: asked.length }
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'The new shop runs.' } })
+
+  const why = 'I stopped, because the system of this project was switched off in Nexgile.'
+  await expect(async () => {
+    for (const key of [works, waits]) expect((await shop.comments(key))[0]).toContain(why)
+    expect((await threadsOf(team)).map((thread) => thread.state)).toEqual(['stopped', 'stopped'])
+  }).toPass({ timeout: 60_000 })
+  const said = [await shop.comments(works), await shop.comments(waits)]
+  // what comes now starts nothing: an answer, a mention and a ticket of its own
+  await change(waits, { comment: 'Green', by: shop.olivia })
+  await change(works, { comment: 'Still there?', mentions: shop.agent.email, by: shop.olivia })
+  const late = await shop.add('Given too late')
+  await change(late, { assignee: shop.agent, by: shop.olivia })
+  // longer than the command that was running
+  await holds(() => asked.length, before.asked, 35_000, 'how often the model was asked')
+  expect(await itemNow()).toEqual(before.item)
+  expect([(await shop.comments(works)).length, (await shop.comments(waits)).length]).toEqual([said[0]!.length + 1, said[1]!.length + 1])
+  expect(await shop.comments(late)).toEqual([])
+  const threads = await threadsOf(team)
+  expect(threads).toHaveLength(2)
+  for (const thread of threads) if (thread.branch) expect(await fakeGithub.openPullRequestsFrom(repository.fullName, thread.branch)).toEqual([])
+
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  // the one that has pushed nothing: a report of the other one waits a minute for its pull request
+  await change(waits, { comment: 'Green. Go on, please.', mentions: shop.agent.email, by: shop.olivia })
+  await expect(async () => expect((await shop.comments(waits)).at(-1)).toContain('Painted.')).toPass({ timeout: LONG })
+  expect((await threadsOf(team)).map((thread) => thread.state).sort()).toEqual(['finished', 'stopped'])
 })
 
 test('an issue of Linear: given to the app, asked, answered and finished in its session, and sent away in the middle of another @slow', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {

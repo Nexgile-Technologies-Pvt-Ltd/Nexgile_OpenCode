@@ -81,7 +81,7 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
   for (const { id, query } of askable.examples) {
     const written = namedIn(query)
     if (!names.every((name) => written.has(name) || written.has(name.replaceAll('_', '-')))) continue
-    const found = checkQuestion(query, askable, options)
+    const found = checkQuestion(query, askable, { ...options, isForShape: true })
     if (found.ok && shapeOf(found.question) === shape) return id
   }
   return null
@@ -110,6 +110,7 @@ function ofKey(key: CheckedKey): unknown {
     case 'part': return [key.part, key.field]
     case 'choice': return ['choice', [...new Set(key.cases.map(({ when }) => ofExpr(when)))]]
     case 'number': return ofExpr(key.expr)
+    case 'level': return ['level', key.level, key.fields[0]]
   }
 }
 /** Several values of one column count as one: `region IN ('DE', 'AT')` and `region = 'DE'` differ by their values alone. */

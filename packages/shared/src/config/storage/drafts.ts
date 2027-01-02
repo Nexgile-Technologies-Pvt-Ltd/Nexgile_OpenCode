@@ -5,9 +5,8 @@
  */
 
 import { existsSync } from 'fs';
-import { saveFileSync } from '../../utils/files.ts';
 import { join } from 'path';
-import { readJsonFileSync } from '../../utils/files.ts';
+import { readOwnJson, saveFileSync } from '../../utils/files.ts';
 import { CONFIG_DIR } from '../paths.ts';
 import { ensureConfigDir } from './config-file.ts';
 
@@ -125,7 +124,7 @@ export function loadDraftsData(): DraftsData {
     if (!existsSync(DRAFTS_FILE)) {
       return { drafts: {}, updatedAt: 0 };
     }
-    const raw = readJsonFileSync<{ drafts?: Record<string, unknown>; members?: Record<string, Record<string, unknown>>; updatedAt?: number }>(DRAFTS_FILE);
+    const raw = readOwnJson<{ drafts?: Record<string, unknown>; members?: Record<string, Record<string, unknown>>; updatedAt?: number }>(DRAFTS_FILE);
     const members = Object.entries(raw.members ?? {}).map(([member, drafts]) => [member, validDrafts(drafts)] as const);
     return { drafts: validDrafts(raw.drafts), ...(members.length > 0 ? { members: Object.fromEntries(members) } : {}), updatedAt: raw.updatedAt ?? 0 };
   } catch {

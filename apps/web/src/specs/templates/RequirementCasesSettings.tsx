@@ -25,6 +25,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
 import { useBoardSensors } from '../components/board-pointer'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -74,6 +75,7 @@ export function RequirementCasesSettings(props: RequirementCasesSettingsProps) {
 
 function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tellNotAllowed }: RequirementCasesSettingsProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const orgId = org.orgId
   const projectId = project.id
@@ -280,7 +282,7 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
       </div>
 
       <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-cases-whose={list.from}>
-        <p className="text-secondary">{t(whose.key)}{!mayChange && <> {t(scope === 'org' ? 'specs.project.cases.readOnlyOrg' : 'specs.project.cases.readOnly')}</>}</p>
+        <p className="text-secondary">{t(whose.key)}{!mayChange && <> {who(scope === 'org' ? 'specs.project.cases.readOnlyOrg' : 'specs.project.cases.readOnly')}</>}</p>
         {mayChange && (whose.giveUp || (scope === 'project' && orgAdmin && list.from === 'project')) && (
           <div className="flex flex-wrap gap-2">
             {scope === 'project' && orgAdmin && list.from === 'project' && <SecondaryButton onClick={() => setOpen({ what: 'give-to-org' })} disabled={wanted !== null} data-cases-give="">{t('specs.project.cases.give.open')}</SecondaryButton>}

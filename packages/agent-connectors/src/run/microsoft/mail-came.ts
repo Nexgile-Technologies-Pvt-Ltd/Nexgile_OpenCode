@@ -11,6 +11,7 @@ import { each, instant, isAddress, jsonIn, refusalIn, sent, timeIn } from '../as
 import { isByProgram } from '../automatic.ts'
 import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
+import { filesAt } from '../mail-files.ts'
 import { wholeText } from '../texts/mail.ts'
 import { boxOf, listed, quoted } from './common.ts'
 import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, partsIn, PROOF, proofOf, SHOWN, shown } from './mail.ts'
@@ -45,9 +46,9 @@ const mailsSince = (inParts: boolean): AppFunction => async (parts) => {
       const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body,${PROOF}` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
       const proof = proofOf(mail, parts.settings.mail_checked_by)
       if (parts.input.onlyProven === true && proof.sender !== 'proven') return null
-      const { written, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
+      const { written, all: beside } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
       const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
-      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT) : { text: wholeText(written).slice(0, MOST_TEXT).toWellFormed() }), files: files.map(({ about }) => about.name) }
+      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT) : { text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }), files: filesAt(beside).map(({ name }) => name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null

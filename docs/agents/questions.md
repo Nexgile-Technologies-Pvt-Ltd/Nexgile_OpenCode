@@ -58,6 +58,7 @@ fields:
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - A number that its source does not keep in full, such as whole cents or thousands of euros, says so with [`kept_in`](#cents-and-thousands). Every answer then has the amount in full.
+- An exchange rate that stands in the row of each invoice says with [`rate`](#the-rate-of-each-row) which way round it is. Amounts in several currencies can then be added up.
 - An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
 - Any other number says with [`unit` or `unit_field`](#several-units) in what it is counted.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
@@ -133,6 +134,40 @@ fields:
   tell whether 100 euros were meant.
 
 [The draft](#draft-from-the-database) finds it in the names and the comments of the columns, and asks you. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
+
+### The rate of each row
+
+An invoice in dollars has its exchange rate in its own row: the system that wrote it has changed the amount with exactly this rate, and so the turnover in euros is the one of the books. Only nobody sees which way round the
+rate is. One system writes `0.92` beside an invoice in dollars, another one `1.087`, both call it "rate", and the wrong one of the two looks right. `rate` says it once:
+
+```yaml
+fields:
+  currency: { type: string, title: Currency, agents_may: [show, group] }
+  net_amount: { type: string, format: decimal, currency_field: currency, title: Net amount, agents_may: [show, add_up] }
+  kurs: { type: string, format: decimal, rate: { from: currency, to: EUR }, title: Exchange rate, agents_may: [show] }              # 1 dollar is worth 0.92 euros
+  factor: { type: string, format: decimal, rate: { from: EUR, to: currency }, title: Units for one euro, agents_may: [show] }        # 1 euro is worth 1.087 dollars
+```
+
+| `rate` | In the row of an invoice in dollars stands | The amount in euros |
+| --- | --- | --- |
+| `{ from: currency, to: EUR }` | `0.92` | `net_amount * kurs` |
+| `{ from: EUR, to: currency }` | `1.087` | `net_amount / factor` |
+| `{ from: currency, to: home_currency }` | `0.92`, into the currency of each company | `net_amount * to_home`, which is in the currency that `home_currency` names |
+
+Each side is a currency such as `EUR`, or the field of the same table that names it in each row.
+
+- **An amount with the rate of its row is in the other currency,** in a question, in a number of the company, in a chart and over several systems: `sum(net_amount * kurs)` is in EUR, and says so. Nobody has to write a unit.
+- **The wrong way round is refused.** `sum(net_amount / kurs)` gets the answer that an amount in that currency is taken times it, with the formula that is right (`wrong_currency`). So does a rate that belongs to another currency.
+- **Who adds up two currencies hears of it:** `sum(net_amount)` is refused as ever, and the sentence names the way out: "When all of them are meant, take net_amount * kurs, with the rate of each row: it is in EUR."
+- **An invoice in the own currency has the rate 1,** whatever stands there: 0, 1 or nothing. A row without a currency counts as it stands when it has no rate either.
+- **An invoice in another currency without a rate** (0 or nothing) is worth nobody knows what. It is left out. Ask says under its answer how many there are: '2 rows of "Invoice" in another currency have no exchange rate in
+  "Exchange rate", so their amounts are left out here.' An agent gets its answer without this sentence.
+- A rate is never added up. The average rate of one currency is one: `avg(kurs)` with `WHERE currency = 'USD'`.
+- A condition takes it too, in a question and in the rows that a role sees: `net_amount * kurs > 10000`.
+- With [a table of rates](#amounts-in-several-currencies) an amount is changed by the rate of a day instead. The rate of its row is the one of your books, so take it where there is one.
+- Without `rate` everything is as before: nothing says in which currency `net_amount * kurs` is.
+
+[The draft](#draft-from-the-database) finds such columns, looks in the rows which way round they are, and asks you. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
 ### With the tax, or without it
 
@@ -368,7 +403,7 @@ FROM customer GROUP BY region
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
 - **Whoever a number counts, as a condition.** "Active customers with an open complaint" are counted with the condition of the number, because a number cannot stand in `WHERE`. The model reads this condition in the line of the number, and the
   refusal of `WHERE active_customers > 0` writes it out: `EXISTS (SELECT 1 FROM order counted WHERE … AND during(counted.ordered_on, 'last 90 days to date'))`. There is none for a share or a number over a choice between conditions.
-- **A count of rows that the company counts too is the number of the company.** `count(*) FROM claim` is `claims`, when the number counts all of them, and `sum(turnover)` is `turnover`. The program changes both by itself, and only when the query then still fits.
+- **A count of rows that the company counts too is the number of the company.** `count(*) FROM claim` is `claims`, when the number counts all of them, and `sum(turnover)` is `turnover`, also when its formula takes credit notes off or divides cents by 100. `date_trunc('quarter', turnover)` is the quarter of the day by which the turnover counts, and a name behind AS can be used further on in the same SELECT. The program changes all of them by itself, and only when the query then still fits.
 - **The first and the last day of many rows** stand in `HAVING` with a day: `HAVING min(order_day) >= '2026-01-01'`, or `during(min(order_day), '2026')`, for who ordered for the first time in 2026. With `during(order_day, '2026')` in `WHERE` too, each group has this,
   so it is refused.
 - **`EXISTS` stands in `WHERE`**, beside others with `AND`, and never in another one or in `HAVING`. Inside of it a column of a table outside has that table's name in front, also where both are rows of the same table.
@@ -385,10 +420,11 @@ FROM customer GROUP BY region
 - **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
 - **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and every answer knows it. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
+- **Rows that are marked as deleted or as a test.** `deleted`, `is_test`, `duplicate` and "Storniert" are columns with yes or no whose name says what they mean, so nobody has to explain them. An answer that counts such rows along says `"Deleted" of "Invoice" is yes for 100 of these rows, and they count here too`. Write `WHERE NOT deleted`, or put it into the `where` of the number. Of `active` with no, and of "Archived" with yes, it says the same, because a customer who buys nothing any more can be meant or not. When all rows are meant, say so in the `description` of the number with the name of the column: "Every invoice, also the deleted ones". It is not said of `blocked` and `closed`, and not where another word turns the name round, as in `not_deleted` or `test_passed`.
 - **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
 - **An amount in cents.** `net_ct`, "Net in cents" and "what was billed, in cents" say that the source keeps whole cents, and 11,414,244 looks like eleven million euros. What a question makes of such a column has the unit `cents` until it is divided by 100, as in `sum(net_ct) / 100`, and the answer adds "“net” is an amount in cents" where no unit stands beside it. This holds for a number of the company as well: one over cents with the unit "EUR" is shown in cents, and its page says what is wrong. `visit_ct` is a count, because its name says nothing of money. A limit is held against the same cents: "more than 10,000 euros" as `net_ct > 10000` begins at 100 euros. Say in the map that [it is kept in cents](#cents-and-thousands), and none of this is needed any more: every answer has euros. Ask tells it to the model once, and when it stays so, the answer says "“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself".
 - **What is taken off with `CASE`.** `sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END * net)` is how SQL usually takes credit notes off. It counts as `sum(net) - 2 * sum(net) FILTER (WHERE kind = 'G')`, which is the same also where `kind` is empty. `sum(net, kind = 'G')`, as the map writes the formulas of its numbers, is the sum with `FILTER` too. Several `WHEN` are possible when each holds the same column against another value, so that no row is in two of them.
-- **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and writes the whole question with its amount, as far as the links go. The rules of the number are in it: which rows it leaves out, which ones it takes off, and the rate. It is the number itself then, and no sum beside it. Where the amount of a line is surely no part of the amount of the invoice (one is in cents, or has the tax in it), the rules stay out, and the refusal says that somebody has to look which rows the number leaves out.
+- **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and writes the whole question with its amount, as far as the links go. The rules of the number are in it: which rows it leaves out, which ones it takes off, and the rate. It is the number itself then, and no sum beside it. All else stays as it was asked, so "the share of each product in percent", "by quarter" and "which product grew most" are handed over whole as well, with the number worked out of its lines wherever it stood. A question that goes by another day than the number does, or that brings a table in by another link than the number, would be another number: there the refusal only shows how the number is added up by its lines. Where the amount of a line is surely no part of the amount of the invoice (one is in cents, or has the tax in it), the rules stay out, and the refusal says that somebody has to look which rows the number leaves out.
 - **A value that the question forgets.** The map says of `status`: "AN: an offer, no contract yet. ST: cancelled, the machine never went out", and `WHERE status <> 'AN'` keeps the cancelled ones. The answer repeats what the map says of `ST` and adds "Such rows count here too", with how many they are. Write `WHERE status NOT IN ('AN', 'ST')`. The other way round, `WHERE kind = 'R'` leaves out the credit notes, of which the map says "its amount is taken off": a sum then stands there with "Such rows are left out here, and nothing is taken off for them". Take them off, as in `sum(net) FILTER (WHERE kind = 'R') - sum(net) FILTER (WHERE kind = 'G')`. This is read from descriptions that name each value with a colon, a dash or an equals sign, or with "is" or "means", and it is silent about a value that the question names itself.
 - **A day that says what is over.** The map explains that `disposed_on` is the day on which a machine was sold, and `count(*)` takes the sold ones too. An answer that names no time and does not look there says that this day "says which ones are gone or over, and they count here too". Write `WHERE disposed_on IS NULL` when those that are still there are meant.
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer with a line for each currency, or that takes an exchange rate, says nothing. Neither does one whose amounts are all in the same currency: the source is asked for that beside the question, and only when it gives no answer does the sentence stay. A question that takes one of them (`WHERE currency = 'EUR'`, also with the rate beside it) leaves the others out, and the answer says that too, when the source has more than one currency.
@@ -400,7 +436,7 @@ FROM customer GROUP BY region
 
 ### Amounts in several currencies
 
-They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:
+They are never added up as they are. Where each row has [its own rate](#the-rate-of-each-row), take it. Otherwise a table of rates of one of the sources changes them first. Its object says what it holds:
 
 ```yaml
 id: rate
@@ -611,6 +647,44 @@ select customer.region, product.group, sum(order_line.pieces) from order_line gr
 - The tables in between are brought along as with `left join`, so no row is lost and none counts twice. The answer names them.
 - Only over the shortest way, and only where each row leads to at most one behind it. Where two ways are equally short, the map does not say which one is meant, and the answer asks for the `join`.
 - A column without its table is never looked for in another one. Somebody who writes `created_on` for orders that have no such day would get the day on which their customers were created. The answer says where there is one: `customer.created_on`.
+
+### Groups that lie in groups
+
+"How much did we sell in Garden?" sounds like one condition. But Garden is a main group, the products hang at Chairs, Tables and Lamps, and these lie in Furniture, which lies in Garden. `product_group.title = 'Garden'` finds only
+what was booked on Garden itself: nothing, or a small number that looks right. Departments, cost centres, accounts, warehouses, regions, and employees with their managers are kept in the same way: one table, in which each row names the larger one.
+
+The map says it once, at the link of the table with itself:
+
+```yaml
+# ontology/links/group-in-group.yaml
+id: group-in-group
+title: The larger group
+from: { object: product-group, fields: [parentId] }
+to: { object: product-group, fields: [groupId] }
+many: from
+inside: true
+```
+
+From then on a question has two functions, whatever the kind of database:
+
+```sql
+select sum(net) from order_line where inside(product_group.title, 'Garden')
+select level(product_group.title, 1), sum(net) from order_line group by 1
+select level(product_group.title, 2), sum(net) from order_line where inside(product_group.title, 'Garden') group by 1
+```
+
+- **`inside(product_group.title, 'Garden')`** is true for Garden and for everything below it. `inside(product_group.title, 'Garden', 'Kitchen')` takes several, `not inside(…)` leaves them out with all that lies in them, and the column can be any of the group, such as its number.
+- **`level(product_group.title, 1)`** is the main group in which a row lies, `level(…, 2)` the one below it. A row that lies higher than the level that was asked stands there as itself, so the lines always add up to the whole.
+- **Each row counts once.** A group lies in no more than one other, so nothing is added up twice. Two groups of the same name stay two lines.
+- **What a person may not see stays away.** The rows of the table of groups have their rule, as in every question.
+- **Ten levels** are looked at, the one of the row with them. Where something lies deeper, or a group lies in itself over others, the answer says how many.
+- Over [several sources](../cloud/company-map-ask.md) it works too, and in a [number with one meaning](#a-number-with-one-meaning): the groups can lie in the ERP and the orders in the shop.
+
+**Who asks for one group hears of the others.** When a question asks for `product_group.title = 'Garden'`, the answer says beside its number: "Below "Garden" of "Product group" lie 5 others, such as "Furniture", "Tools" and "Chairs", and what belongs to them does not
+count here." When it has one line for each group, it says that each line is one group alone. The model hears it with the function that takes them all, and can ask again. A person reads it in their own language.
+
+`inside` needs a link of an object to itself with `many: from` and without `when`, and there is one such link for an object: with two, [the check](checks.md#inside_twice) says so, and the functions are refused. It is not for everything that points to its own table.
+The invoice that another one cancels and the customer into which one was merged are links, and nobody adds up by them. Rows that lie in each other across two sources are not supported. A Runtime from before refuses a package with this field, and names it.
 
 ### Days of the week, and months of every year
 
@@ -1151,6 +1225,9 @@ chooses some, and a draft comes back:
 - whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
 - in what an amount is kept when it is not there in full: cents (`net_ct`, `total_cents`, "in whole cents"), the smallest coin of its currency when a column with the currency of each row stands beside it, thousands and millions (`PLAN_TEUR`, "in Tsd. EUR", "en milliers d'euros", 「千円」, 「百万円」), lakhs, crores and micros. Such a field gets [`kept_in`](#cents-and-thousands), and you are asked with an example: "Does 4,711 in net_ct mean 47.11?" A number that a query of your company or a model works out from such a column loses its division by 100, and its limits are changed with it. When the database is read again, a field that the map has already stays as it is, so that no number changes by itself;
+- which way round the exchange rate of each row is (`KURSF`, `exchange_rate`, `currency_factor`), when a column with the currency and an amount stand beside it. No name says it, so the draft looks: whether the amount times the rate or divided by it is the other amount of the row, and what a dollar or a yen is worth by it. The database gives counts and averages for each currency, and no row leaves it for that. Such a field gets [`rate`](#the-rate-of-each-row), the two amounts get their currencies, and you are asked with an example: "Are 1,000 USD with the rate 0.855 in KURSF worth 855 EUR?" Where the rows do not say it, the draft asks you which way round it is. What your company works out with such a rate becomes one sum: `net * coalesce(nullif(kurs, 0), 1)` is `net * kurs`, because an invoice in the own currency has the rate 1 by itself;
+- that the rows of a table [lie in each other](#groups-that-lie-in-groups), when a column points to its own table and its name says "the larger one" (`parent_id`, `manager_id`, `OBERGRUPPE`), or when the rows say it: many name few, and these name others again. The database counts them, and no row leaves it. A
+  successor or a copy is none, whatever the rows look like. The draft asks: "Does each "Product group" lie in the one that "parent_id" names, as a product group in a larger one?";
 - in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
   the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is
@@ -1202,7 +1279,7 @@ are called and what they mean, and **Save as a file** gives `map-<connection>.js
 ## What the check says
 
 [The check of a package](checks.md#questions-about-tables) finds what does not fit together before anything is approved: a number over a table
-that nobody may ask, a table of which no role sees a row, a word with two meanings, a link by which nothing may be joined, and every mistake in a
+that nobody may ask, a table of which no role sees a row, a word with two meanings, a link by which nothing may be joined, two links that both say how the rows of a table lie in each other, and every mistake in a
 formula or a condition.
 
 ## For developers

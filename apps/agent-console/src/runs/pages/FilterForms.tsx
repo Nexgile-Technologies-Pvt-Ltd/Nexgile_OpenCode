@@ -281,3 +281,37 @@ export function Ids({ part, filter, onFilter, onBack }: FormProps & { part: 'con
     </Box>
   )
 }
+
+/** The numbers of documents, as the record of a run has them, or as the page of a document of a knowledge base writes them into the address. */
+export function Documents({ filter, onFilter, onBack }: FormProps) {
+  const { t } = useTexts()
+  const [id, hint] = [useId(), useId()]
+  const [isOther, setOther] = useState(isNot(filter, 'document'))
+  const [problem, setProblem] = useState<string | null>(null)
+  const send = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const listOf = (name: string, separator: RegExp): string[] => [...new Set(String(form.get(name)).split(separator).map((one) => one.trim()).filter(Boolean))]
+    const [documents, versions] = [listOf('ids', /\n/), listOf('versions', /[\s,;]+/)]
+    if (documents.length > MOST_VALUES || versions.length > MOST_VALUES) return setProblem(t('runs.find.several.tooMany', { most: MOST_VALUES }))
+    onFilter(withFields(withValues(filter, 'document', documents, isOther), documents.length === 0 ? {} : { documentVersion: versions.join(), documentBy: form.has('touched') ? 'touched' : '' }))
+  }
+  return (
+    <Box title={t('runs.find.document')} problem={problem} problemId={id} onSubmit={send} onBack={onBack}>
+      <Ways part="document" isOther={isOther} onOther={setOther} />
+      <label className="block">
+        <span className="mb-1 block text-secondary">{t('runs.find.document.ids')}</span>
+        <textarea name="ids" rows={2} autoFocus autoComplete="off" spellCheck={false} defaultValue={valuesOf(filter, 'document').join('\n')} aria-invalid={problem !== null} aria-describedby={problem ? `${id} ${hint}` : hint} className={FIELD} />
+        <span id={hint} className="mt-1 block text-secondary">{t('runs.find.document.ids.hint')}</span>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-secondary">{t('runs.find.document.versions')}</span>
+        <input name="versions" autoComplete="off" spellCheck={false} defaultValue={valuesOf(filter, 'documentVersion').join(', ')} className={FIELD} />
+      </label>
+      <label className="flex min-h-8 min-w-0 items-start gap-2 py-1 pointer-coarse:min-h-11 pointer-coarse:items-center">
+        <input type="checkbox" name="touched" className="mt-0.5 size-4 shrink-0 pointer-coarse:mt-0" defaultChecked={filter.documentBy !== undefined} />
+        <span className="min-w-0 break-words">{t('runs.find.document.orTouched')}</span>
+      </label>
+    </Box>
+  )
+}

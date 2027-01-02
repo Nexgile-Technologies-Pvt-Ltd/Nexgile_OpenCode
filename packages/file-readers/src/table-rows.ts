@@ -29,6 +29,8 @@ export interface SheetRow {
   width?: number
   /** Of a workbook: the cells over several columns that somebody has made one. Only the first of them has the value. */
   across?: Array<{ column: number; until: number }>
+  /** Of a workbook: nobody sees it in the program, because of a filter for example. */
+  isHidden?: true
 }
 
 /** The file has no such sheet. `sheets`: how many it shows. */
@@ -68,7 +70,8 @@ function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => s
     }
   }
   const isThere = eachElement(bytes, found.path, ['row'], (_, xml) => {
-    number = rowNumber(xml.slice(0, xml.indexOf('>') + 1), number)
+    const tag = xml.slice(0, xml.indexOf('>') + 1)
+    number = rowNumber(tag, number)
     const cells = new Map<number, SheetCell>()
     let column = -1
     for (const stored of storedCells(xml)) {
@@ -79,7 +82,7 @@ function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => s
     if (lasting.size > 0) goOn(cells)
     for (const { column, until } of merged.get(number) ?? []) if (cells.has(column)) lasting.set(column, { until, cell: cells.get(column)! })
     const joined = across.get(number)
-    if (cells.size > 0) onRow({ number, cells, ...(joined && { across: joined }) })
+    if (cells.size > 0) onRow({ number, cells, ...(joined && { across: joined }), ...(/\shidden="(?:1|true)"/.test(tag) && { isHidden: true }) })
   })
   if (!isThere) throw new Error('a sheet is missing')
 }

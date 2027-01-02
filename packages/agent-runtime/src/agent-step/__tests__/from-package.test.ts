@@ -55,6 +55,18 @@ describe('a tool that works for the person of the run (FIN-7)', () => {
     expect(toolOf(changed()).description).toBe('Read an invoice. It only reads.')
   })
 
+  test('an action whose text waits for a person is written with dates: until somebody says yes, "tomorrow" is another day', () => {
+    const withAction = (approval: object, input?: object) => changed({ mode: 'act', tools: ['action:book-refund'] }, ({ actions }) => void Object.assign(actions['book-refund']!, { approval, ...(input && { input }) }))
+    const text = { type: 'object', properties: { invoiceId: { type: 'string' }, lines: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' } } } } }, required: ['invoiceId'] }
+    const asks = { when: 'always', by: 'role:finance-lead', deadline: '24h' }
+    const dates = 'A person may have to say yes first, which can take days. In its text, write each day with its date, and not “tomorrow” or “next week”.'
+    expect(toolOf(withAction(asks, text)).description).toEndWith(` It changes something in a business system. ${dates}`)
+    expect(toolOf(withAction({ ...asks, when: "decimal(${input.amount}) > 500" }, text)).description).toEndWith(dates)
+    // nobody is asked, or there is no text in it
+    const figures = { type: 'object', properties: { invoiceId: { type: 'string' }, amount: { type: 'string', format: 'decimal' }, kind: { type: 'string', enum: ['whole', 'part'] } }, required: ['invoiceId'] }
+    for (const pkg of [withAction({ when: 'never', reason: 'A letter is only an answer.' }, text), withAction(asks, figures)]) expect(toolOf(pkg).description).toEndWith('It changes something in a business system.')
+  })
+
   test('a template that a program fills can say who has asked, and its place stays free when nobody is known', () => {
     const pkg = changed({ write_files: { templates: [{ template: 'letter.docx', name: 'Letter', with: { who: '${run.person.name}' } }] } }, (one) => void (one.templates = { 'letter.docx': wordsOf(wordFile({ body: p('Dear {{who}},') })) }))
     const given = (person?: AgentRequestInput['person']) => requestFor(input(pkg, person && { person })).agent.writes!.templates[0]!.given
@@ -176,6 +188,13 @@ describe('what is not in use', () => {
     expect(told({ kept_in: 'minor_units' })).toContain('Its source keeps it in the smallest coin of its currency, and a read gives it like that.')
     expect(told({ kept_in: 'hundredths' })).not.toContain('kept_in')
     expect(told({})).not.toContain('Its source keeps it')
+  })
+
+  test('an exchange rate is told with both formulas, because a system writes it one way or the other', () => {
+    const told = (more: object) => instructionsOf(changed({ knows: ['object:invoice'] }, ({ objects }) => { Object.assign(objects.invoice!.fields, { waers: { type: 'string' }, kursf: { type: 'string', format: 'decimal', ...more } }) }))
+    const both = 'an amount in the currency that waers names * kursf is in EUR, and an amount in EUR / kursf is in the currency that waers names. Where both are the same currency it is 1, also when 0 or nothing stands here.'
+    expect(told({ rate: { from: 'waers', to: 'EUR' }, description: 'Of the day of the invoice.' })).toContain(`Of the day of the invoice. The exchange rate of this row: ${both}`)
+    expect(told({})).not.toContain('exchange rate')
   })
 
   test('the day is the one in the time zone of the workflow', () => {

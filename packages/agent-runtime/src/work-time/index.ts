@@ -6,7 +6,7 @@
  * The holidays are the ones that schedules leave out: rules of this program for every year, so no service has to answer.
  */
 import type { AnswerClock } from '@nexgile/agent-spec/schema'
-import { type AnswerTimes, answerTimes, hoursOf, USUAL_WEEK, type WorkWeek } from '@nexgile/agent-spec/work-times'
+import { type AnswerTimes, answerTimes, hoursOf, USUAL_WEEK, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 import { z } from 'zod'
 import { holidayOn, isHolidayPlace } from '../schedules/holidays.ts'
 
@@ -51,6 +51,9 @@ const freeIn = ({ holidays, closed = [] }: WorkingTime): ((day: string) => boole
   const own = new Set(closed)
   return (day) => own.has(day) || (holidays !== undefined && holidayOn(holidays, Date.parse(`${day}T00:00:00Z`)) !== null)
 }
+
+/** Whether somebody works there on this day, such as `2027-12-24`. */
+export const isWorkDay = (time: WorkingTime, day: string): boolean => (time.week ?? USUAL_WEEK)[WEEKDAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]!] !== undefined && !freeIn(time)(day)
 
 /** What an approval or a question asks. */
 export interface WorkTimes {

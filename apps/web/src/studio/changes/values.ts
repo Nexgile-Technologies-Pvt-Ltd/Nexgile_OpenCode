@@ -8,12 +8,12 @@ import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
-import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type InParts, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type AsBefore, type ChangedSince, type InParts, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
-import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, asBeforeWords, changedSinceWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
 export { sources, who } from './phrase'
@@ -229,12 +229,15 @@ export const percent: Phrase = (value) => (typeof value === 'number' ? formatPer
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {
-  const { every_sentence: isOn, what_was_done: ofWork, least = USUAL_LEAST, below = USUAL_BELOW, model } = fieldsOf(value)
-  if (isOn === false && ofWork !== true) return say.t('studio.changes.value.sourcesOff')
-  const words = { least: share(least, say), below: word(isOn === false ? 'workBelow' : 'sourcesBelow')(below, say), ...(has(model) && { model: raw(model) }) }
-  if (isOn === false) return say.t(has(model) ? 'studio.changes.value.workWithModel' : 'studio.changes.value.work', words)
+  const { every_sentence: isOn, what_was_done: ofWork, every_question: ofAsked, least = USUAL_LEAST, below = USUAL_BELOW, model } = fieldsOf(value)
+  if (isOn === false && ofWork !== true && ofAsked !== true) return say.t('studio.changes.value.sourcesOff')
+  const isOnlyAsked = isOn === false && ofWork !== true
+  const words = { least: share(least, say), below: word(isOnlyAsked ? 'askedBelow' : isOn === false ? 'workBelow' : 'sourcesBelow')(below, say), ...(has(model) && { model: raw(model) }) }
+  const withAsked = (sources: string): string => (ofAsked === true ? say.t('studio.changes.value.allAskedToo', { sources }) : sources)
+  if (isOnlyAsked) return say.t(has(model) ? 'studio.changes.value.allAskedWithModel' : 'studio.changes.value.allAsked', words)
+  if (isOn === false) return withAsked(say.t(has(model) ? 'studio.changes.value.workWithModel' : 'studio.changes.value.work', words))
   const sources = say.t(has(model) ? 'studio.changes.value.sourcesWithModel' : 'studio.changes.value.sources', words)
-  return ofWork === true ? say.t('studio.changes.value.workToo', { sources }) : sources
+  return withAsked(ofWork === true ? say.t('studio.changes.value.workToo', { sources }) : sources)
 }
 /** What an agent remembers when a test begins. */
 export const remembered: Phrase = (value, say) =>
@@ -295,6 +298,8 @@ function sentences(value: Json | undefined, words: (value: Json) => string[]): s
     return raw(value)
   }
 }
+export const asBefore: Phrase = (value, say) => sentences(value, (whole) => asBeforeWords(say.t, whole as AsBefore))
+export const changedSince: Phrase = (value, say) => sentences(value, (whole) => [changedSinceWords(say.t, whole as ChangedSince)])
 export const inParts: Phrase = (value, say) => sentences(value, (whole) => inPartsWords(say.t, whole as InParts))
 export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
 /** How the business system gets the key of an order. */
@@ -475,6 +480,11 @@ export const ratesOfNumber: Phrase = (value, say) => {
   const { object, day: by } = fieldsOf(value)
   return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
 }
+/** The exchange rate that stands in each row: its currencies, or the fields that hold them. */
+export const rateOfRow: Phrase = (value, say) => {
+  const { from, to } = fieldsOf(value)
+  return say.t('studio.changes.value.rateOfRow', { from: raw(from), to: raw(to) })
+}
 export const ratesOfObject: Phrase = (value, say) => {
   const { currency, since, rate, into, where: only } = fieldsOf(value)
   const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }
@@ -588,6 +598,13 @@ export const scriptLimits: Phrase = (value, say) => {
 /** In which language a judge that is a program of the package is written (EVA-5). */
 export const languageOfJudge: Phrase = (value, say) => scriptLanguage(fieldsOf(value).language, say)
 /** In which a script is written, or how the numbers and dates of a file are. */
+/** The languages in which an agent writes, and the one for everybody else. */
+export const languageNames: Phrase = (value) => (Array.isArray(value) ? formatList(value.map((one) => formatLanguageName(raw(one)))) : formatLanguageName(raw(value)))
+export const writtenLanguages: Phrase = (value, say) => {
+  const { only, others } = fieldsOf(value)
+  const languages = languageNames(only, say)
+  return has(others) ? say.t('studio.changes.value.languagesAnd', { languages, others: languageNames(others, say) }) : languages
+}
 export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || typeof value !== 'string' ? scriptLanguage(value, say) : formatLanguageName(value))
 /** The columns of a table that a step writes: the heading of each one, and the field when that has another name. */
 export const columnsOf = (value: Json | undefined): string[] => itemsOf(value).map(fieldsOf).map(({ field, heading }) => (heading === undefined || heading === field ? raw(field) : `${raw(heading)} (${raw(field)})`))

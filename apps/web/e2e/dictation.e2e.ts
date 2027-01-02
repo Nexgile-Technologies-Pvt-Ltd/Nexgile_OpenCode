@@ -218,6 +218,13 @@ test('only in the browser: the owner chooses it, a model is fetched when somebod
   await expect(page.locator('[data-dictation-fetch]')).toBeInViewport({ ratio: 1 })
   await question.getByRole('radio').last().scrollIntoViewIfNeeded()
   await expect(question.getByRole('radio').last()).toBeInViewport()
+  // whoever presses the microphone in such a window sees that it asks: the question opens below the window, and comes into it
+  await question.getByRole('button', { name: en('dictation.cancel'), exact: true }).click()
+  await expect(question).toHaveCount(0)
+  await mic(page).click()
+  await expect(question.getByRole('heading')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('[data-dictation-fetch]')).toBeInViewport({ ratio: 1 })
+  await shot(page, 'which-model-low')
   await page.setViewportSize(usual)
   await page.locator('[data-dictation-fetch]').click()
   await isListening(page)

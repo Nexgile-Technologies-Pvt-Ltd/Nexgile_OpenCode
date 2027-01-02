@@ -53,10 +53,13 @@ describe('what a model or its maker does wrong', () => {
   })
 
   test('its maker takes no more questions for a while: how long it waited, and no question is lost', async () => {
+    // ten ask at once, and three of them are refused side by side. One after the other would be a maker that takes nothing for longer than it says
     let short = 0
+    const three = Promise.withResolvers<void>()
     vendors.otherwise = (request) => {
-      if (asks(request, 'Say \\"yes\\"') && ++short > 5 && short <= 8) return { kind: 'error', status: 429, message: 'Rate limit reached', headers: { 'retry-after': '7' } }
-      return goodModel(request)
+      if (!asks(request, 'Say \\"yes\\"') || ++short <= 5 || short > 8) return goodModel(request)
+      if (short === 8) three.resolve()
+      return { kind: 'error', status: 429, message: 'Rate limit reached', headers: { 'retry-after': '7' }, after: three.promise }
     }
     const busy = at(await prove('chat', { mayCost: true, mostCalls: 40 }), 'busy')
     expect(busy).toMatchObject({ state: 'works', facts: { asked_to_wait_ms: 7_000 } })

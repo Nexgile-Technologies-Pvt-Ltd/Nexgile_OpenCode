@@ -79,7 +79,7 @@ export function Sources({ sources, orgSlug }: { sources: readonly ClosingSource[
   const { t } = useTranslation()
   if (sources.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-col gap-0.5 text-foreground/80" aria-label={t('specs.closing.point.sources')}>
+    <ul className="flex min-w-0 flex-col gap-1.5 text-foreground/80" aria-label={t('specs.closing.point.sources')}>
       {sources.map((s, n) => {
         const href = sourceHref(orgSlug, s)
         return (
@@ -130,7 +130,7 @@ function Proof({ point }: { point: ClosingPoint }) {
   const { proof, second } = point
   if (!proof) return null
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken px-2 py-1.5" data-closing-proof={proof.kind}>
+    <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-sunken px-2 py-1.5" data-closing-proof={proof.kind}>
       <p className="whitespace-pre-wrap wrap-anywhere">
         <span className="font-medium">{t('specs.closing.proof.title')}</span>{' '}
         {proof.kind === 'link' ? <a href={proof.text} target="_blank" rel="noopener noreferrer nofollow" className={LINK}>{proof.text}</a> : proof.text}

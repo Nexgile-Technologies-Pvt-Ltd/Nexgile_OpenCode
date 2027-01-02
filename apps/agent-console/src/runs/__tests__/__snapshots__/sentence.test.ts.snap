@@ -69,6 +69,22 @@ exports[`every event has a sentence in every language en 1`] = `
     What it was called there: 01ADA"
 ,
   
+"file.unlocked: A file that needs a password was opened with “bank-password”, which is written down in this area.
+    (good)
+    File: Papers of Ada Example.zip"
+,
+  
+"file.unlocked: A file was opened with the password that came with it from a program.
+    (good)
+    File: Papers of Ada Example.zip
+    Still closed: A file in it has another password."
+,
+  
+"file.unlocked: “Read the letter” had read the password of a file and opened it.
+    (good)
+    File: Papers of Ada Example.zip"
+,
+  
 "file.deleted: refund deleted a file for ever: 34 kB.
     (plain)
     File: Letter of Ada Example.docx
@@ -1464,6 +1480,11 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.unlocked: Mia Member typed in the password of a file, and it is open for the work now.
+    (good)
+    File: Papers of Ada Example.zip"
+,
+  
 "file.shown: The model of “Read the letter” saw a page of a file as a picture.
     (plain)
     Pages: 1"
@@ -1571,6 +1592,28 @@ exports[`every event has a sentence in every language en 1`] = `
 ,
   
 "run.tried_again: The run before failed. This is try 2, from “Read the letter” on.
+    (plain)"
+,
+  
+"case.came_again: Olivia Owner entered something else for this case. No second run began.
+    (waiting)
+    Waits: until somebody has read it
+    Changed: “amount” and “lines.2.price”
+    With: amount 80.00"
+,
+  
+"case.came_again: Something else came for this case, over the access key “Mailbox”. No second run began.
+    (plain)
+    Changed: “amount”
+    With: amount 81.00"
+,
+  
+"case.came_again: Something else came for this case, sent by another system. No second run began.
+    (plain)
+    With: amount 82.00"
+,
+  
+"case.looked_at: Olivia Owner has read what came for the case.
     (plain)"
 ,
   
@@ -2685,6 +2728,158 @@ exports[`every event has a sentence in every language en 1`] = `
     The meaning was not compared for every sentence: unavailable"
 ,
   
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” answers once more: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (waiting)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” does not go on, because nobody decided in time: it deals with 2 of 3 things that were asked.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor sent the answer back, and “Letter reader” answers once more: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor let the answer of “Letter reader” go on as it is: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor took sentences out of the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor stopped the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: nobody could look whether it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it
+    The model that looks for it could not be asked: unavailable"
+,
+  
+"sentences.checked: The text for “refund” was held against what was asked: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The text for “refund” goes out all the same: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” hears what is missing in the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: A person decides about the text for “refund”: it deals with 2 of 3 things that were asked.
+    (waiting)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Nobody decided in time about the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” hears what is missing in the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor let the text for “refund” go out as it is: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor took sentences out of the text for “refund”: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor said no to the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The text for “refund” goes out all the same: nobody could look whether it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it
+    The model that looks for it could not be asked: unavailable"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: nothing was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it says nothing about what was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: In the answer of “Letter reader”, 1 of 3 sentences have a source. It goes on and says which have none.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: it deals with 1 of 2 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
 "sources.compared: The approved sources were compared, and they say clearly what holds.
     (plain)
     What holds: days 14
@@ -3461,6 +3656,32 @@ exports[`every event has a sentence in every language en 1`] = `
     What the person saw: Two refunds for Ada Example, and no date."
 ,
   
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. The day has not begun yet in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. Nothing goes out on this day in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is a public holiday in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in New York.
+    (waiting)
+    Clocks where it may arrive: New York, Los Angeles"
+,
+  
+"action.let_out: Olivia Owner did not let “Refund to the customer” wait for the morning.
+    (plain)
+    Reason: Ada Example waits at the door."
+,
+  
 "approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
     (waiting)
     Request: Pay back 300 EUR to Ada Example
@@ -3706,6 +3927,26 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: in what came back from outside"
 ,
   
+"content.checked: More was in a file for somebody outside than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides.
+    (plain)
+    Details: on the way to another system"
+,
+  
+"content.checked: A file is to go to somebody outside, and more is in it than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides. A person decides first.
+    (waiting)
+    Details: on the way to another system"
+,
+  
+"content.checked: A file did not go to somebody outside, because more is in it than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides.
+    (bad)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content held a text with 1 bank account back until a person decides. A file did not go to somebody outside, because more is in it than its pages show: 1 open change. More was in a file for somebody outside than its pages show: 2 comments.
+    (bad)
+    Details: on the way to another system"
+,
+  
 "content.checked: The check of the content hid 1 decrypted value, 2 decrypted values, 3 jobs, 4 organisations, 5 regions, 6 countries, 7 towns, 8 numbers of phones or SIM cards, 9 ages, 10 times of day, 11 dates, 12 links, 13 × “Customer number”, 14 places on the map, 15 MAC addresses, 16 IP addresses, 17 bank codes or account numbers, 18 number plates, 19 driving licences, 20 passport numbers, 21 health insurance numbers, 22 identity card numbers, 23 tax numbers, 24 user names, 25 dates of birth, 26 postal addresses, 27 names, 28 passwords or keys, 29 phone numbers, 30 email addresses, 31 US social security numbers, 32 bank accounts, and 33 card numbers.
     (plain)
     Details: in what came back from outside"
@@ -3949,6 +4190,12 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: This would go out to somebody who has said that no agent writes to them. It stands in the list of the area under no. 4, 12. Only a person may do it."
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. Somebody who would get it has had enough messages from agents within 24 hours.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: Somebody who would get this has had 5 messages from agents within 24 hours (bills: 5). No. 4 does not go out."
+,
+  
 "action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
@@ -4032,6 +4279,24 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: Ada Example has called.
     What stood on the page: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
 ,
   
 "approval.decided: Olivia Owner and Eddie Editor approved “Refund to the customer”.
@@ -4209,6 +4474,22 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.taken_away: Eine Datei wurde aus „contracts“ entfernt.
     (plain)
     So hieß sie dort: 01ADA"
+,
+  
+"file.unlocked: Eine Datei, die ein Passwort braucht, wurde mit „bank-password“ geöffnet, das in diesem Bereich hinterlegt ist.
+    (good)
+    Datei: Papers of Ada Example.zip"
+,
+  
+"file.unlocked: Eine Datei wurde mit dem Passwort geöffnet, das ein Programm mitgeschickt hat.
+    (good)
+    Datei: Papers of Ada Example.zip
+    Noch gesperrt: Eine Datei darin hat ein anderes Passwort."
+,
+  
+"file.unlocked: „Read the letter“ hatte das Passwort einer Datei gelesen und hat sie geöffnet.
+    (good)
+    Datei: Papers of Ada Example.zip"
 ,
   
 "file.deleted: refund hat eine Datei für immer gelöscht: 34 kB.
@@ -5606,6 +5887,11 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"file.unlocked: Mia Member hat das Passwort einer Datei eingegeben, und sie ist jetzt für die Arbeit offen.
+    (good)
+    Datei: Papers of Ada Example.zip"
+,
+  
 "file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.
     (plain)
     Seiten: 1"
@@ -5713,6 +5999,28 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
+    (plain)"
+,
+  
+"case.came_again: Olivia Owner hat zu diesem Fall noch etwas eingegeben. Ein zweiter Lauf begann nicht.
+    (waiting)
+    Wartet: bis es jemand gelesen hat
+    Geändert: „amount“ und „lines.2.price“
+    Mit: amount 80.00"
+,
+  
+"case.came_again: Zu diesem Fall kam noch etwas, über den Zugangsschlüssel „Mailbox“. Ein zweiter Lauf begann nicht.
+    (plain)
+    Geändert: „amount“
+    Mit: amount 81.00"
+,
+  
+"case.came_again: Zu diesem Fall kam noch etwas, von einem anderen System gesendet. Ein zweiter Lauf begann nicht.
+    (plain)
+    Mit: amount 82.00"
+,
+  
+"case.looked_at: Olivia Owner hat gelesen, was zu dem Fall kam.
     (plain)"
 ,
   
@@ -6827,6 +7135,158 @@ exports[`every event has a sentence in every language de 1`] = `
     Der Sinn wurde nicht bei jedem Satz verglichen: unavailable"
 ,
   
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ antwortet noch einmal: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: auf 2 von 3 Anliegen geht sie ein.
+    (waiting)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht nicht weiter, weil niemand rechtzeitig entschieden hat: auf 2 von 3 Anliegen geht sie ein.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort zurückgegeben, und „Letter reader“ antwortet noch einmal: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ so weitergehen lassen, wie sie ist: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Sätze aus der Antwort von „Letter reader“ herausgenommen: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ angehalten: auf 2 von 3 Anliegen geht sie ein.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: niemand konnte nachsehen, ob sie auf alles eingeht, was gefragt war.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum
+    Das Modell, das danach sucht, konnte nicht gefragt werden: unavailable"
+,
+  
+"sentences.checked: Der Text für „refund“ wurde mit dem verglichen, was gefragt war: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Der Text für „refund“ geht trotzdem hinaus: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ erfährt, was im Text für „refund“ fehlt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Ein Mensch entscheidet über den Text für „refund“: auf 2 von 3 Anliegen geht er ein.
+    (waiting)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Niemand hat rechtzeitig über den Text für „refund“ entschieden: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ erfährt, was im Text für „refund“ fehlt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat den Text für „refund“ so hinausgehen lassen, wie er ist: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Sätze aus dem Text für „refund“ herausgenommen: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Nein zum Text für „refund“ gesagt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Der Text für „refund“ geht trotzdem hinaus: niemand konnte nachsehen, ob er auf alles eingeht, was gefragt war.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum
+    Das Modell, das danach sucht, konnte nicht gefragt werden: unavailable"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: gefragt war nichts.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf alles, was gefragt war, geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf das, was gefragt war, geht sie nicht ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: In der Antwort von „Letter reader“ haben 1 von 3 Sätzen eine Quelle. Sie geht weiter und sagt, welche keine haben.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: auf 1 von 2 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
 "sources.compared: Die freigegebenen Quellen wurden verglichen, und sie sagen klar, was gilt.
     (plain)
     Was gilt: days 14
@@ -7603,6 +8063,32 @@ exports[`every event has a sentence in every language de 1`] = `
     Was die Person gesehen hat: Two refunds for Ada Example, and no date."
 ,
   
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo hat der Tag noch nicht begonnen.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist es dafür heute zu spät.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo geht an diesem Tag nichts hinaus.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist ein Feiertag.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In New York ist es dafür heute zu spät.
+    (waiting)
+    Uhren, wo es ankommen kann: New York, Los Angeles"
+,
+  
+"action.let_out: Olivia Owner hat „Refund to the customer“ nicht bis zum Morgen warten lassen.
+    (plain)
+    Begründung: Ada Example waits at the door."
+,
+  
 "approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
     (waiting)
     Anfrage: Pay back 300 EUR to Ada Example
@@ -7848,6 +8334,26 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
+"content.checked: In einer Datei für jemanden außerhalb stand mehr, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien.
+    (plain)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Eine Datei soll an jemanden außerhalb gehen, und in ihr steht mehr, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien. Erst entscheidet ein Mensch.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Eine Datei ging nicht an jemanden außerhalb, weil in ihr mehr steht, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit 1 Bankverbindung zurückgehalten, bis eine Person entscheidet. Eine Datei ging nicht an jemanden außerhalb, weil in ihr mehr steht, als ihre Seiten zeigen: 1 offene Änderung. In einer Datei für jemanden außerhalb stand mehr, als ihre Seiten zeigen: 2 Kommentare.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
 "content.checked: Die Prüfung des Inhalts hat 1 entschlüsselter Wert, 2 entschlüsselte Werte, 3 Berufe, 4 Organisationen, 5 Regionen, 6 Länder, 7 Orte, 8 Nummern von Telefonen oder SIM-Karten, 9 Altersangaben, 10 Uhrzeiten, 11 Datumsangaben, 12 Links, 13 × „Customer number“, 14 Orte auf der Karte, 15 MAC-Adressen, 16 IP-Adressen, 17 Bankleitzahlen oder Kontonummern, 18 Kennzeichen, 19 Führerscheinnummern, 20 Passnummern, 21 Nummern der Krankenversicherung, 22 Ausweisnummern, 23 Steuernummern, 24 Benutzernamen, 25 Geburtsdaten, 26 Postanschriften, 27 Namen, 28 Passwörter oder Schlüssel, 29 Telefonnummern, 30 E-Mail-Adressen, 31 US-Sozialversicherungsnummern, 32 Bankverbindungen und 33 Kartennummern verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
@@ -8091,6 +8597,12 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: Das ginge an eine Person, die gesagt hat, dass ihr kein Agent schreibt. Es steht in der Liste des Bereichs unter Nr. 4, 12. Nur ein Mensch darf es tun."
 ,
   
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Jemand, der es bekäme, hat in 24 Stunden schon genug Nachrichten von Agenten bekommen.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Eine Person, die das hier bekäme, hat in 24 Stunden schon 5 Nachrichten von Agenten bekommen (bills: 5). Nr. 4 geht nicht hinaus."
+,
+  
 "action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
@@ -8174,6 +8686,24 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Ada Example has called.
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
 ,
   
 "approval.decided: Freigabe für „Refund to the customer“ erteilt von Olivia Owner und Eddie Editor.

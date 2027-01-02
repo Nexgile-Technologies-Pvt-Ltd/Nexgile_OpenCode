@@ -4,6 +4,7 @@
  */
 import type { UsedTool } from '../contracts/scope.ts'
 import { all, one, type AreaTx, partOf, sqlOf } from './internal.ts'
+import { isLastWord } from './inbox-for.ts'
 import { reachedNobody } from './reached.ts'
 import type { RunState } from './runs.ts'
 
@@ -155,7 +156,7 @@ export async function standingsOfTalks(tx: AreaTx, ids: readonly string[]): Prom
     select c.id, c.person_id as "personId", c.state = 'deleting' as "isGone", c.events, c.events_gone as gone,
       (select coalesce(jsonb_agg(jsonb_build_object('turn', t.number, 'state', r.state, 'isInLine', s.begun_at is null,
           'asks', (select coalesce(jsonb_agg(to_jsonb(k) - 'at' order by k.at, k.id), '[]') from (
-            select 'approval' as kind, a.id, a.role, (select count(*) from decisions d where d.area_id = a.area_id and d.approval_id = a.id) as said, a.stand_in_asked_at is not null as "isStandInAsked", a.goes_at is null and ${reachedNobody(tx, part`a.id`)} as "isUnreached", a.created_at as at
+            select 'approval' as kind, a.id, a.role, (select count(*) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer in ('yes', 'no') and ${isLastWord(partOf(tx))}) as said, a.stand_in_asked_at is not null as "isStandInAsked", a.goes_at is null and ${reachedNobody(tx, part`a.id`)} as "isUnreached", a.created_at as at
               from approvals a where a.area_id = r.area_id and a.run_id = r.id and a.state = 'open'
             union all select 'question', q.id, q.role, 0, q.stand_in_asked_at is not null, ${reachedNobody(tx, part`q.id`)}, q.created_at from questions q where q.area_id = r.area_id and q.run_id = r.id and q.state = 'open') k)) order by t.number), '[]')::text
         from (select number, run_id from conversation_turns where area_id = c.area_id and conversation_id = c.id and answered is null and stopped_at is null offset 0) t

@@ -171,6 +171,7 @@ const OBJECT_FIELD: NamedShape = {
     tax: value(unclear, { ...optional, types: ['string'] }),
     // every sum and every limit is another number with it
     kept_in: value(unclear, { ...optional, types: ['string'] }),
+    rate: value(unclear, { ...optional, covers: ['from', 'to'], types: ['string'] }),
     unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
     unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },
@@ -416,6 +417,15 @@ const addedUp: RiskRule = (before, after, around) => {
   return risks.has('riskier') && risks.has('safer') ? 'unclear' : risks.has('riskier') ? 'riskier' : risks.has('safer') ? 'safer' : 'neutral'
 }
 
+/** A place that is known for a longer time, or a first one that nobody is asked about: fewer are asked about. Of where it goes, and for whom, nobody can say that. */
+const asBefore: RiskRule = (before, after, around) => {
+  const [from, to] = [before, after].map((one) => (own(one, 'to') === 'anywhere' ? undefined : one))
+  if (from === undefined || to === undefined) return guards('neutral')(from, to, around)
+  if (['to', 'for', 'name'].some((name) => canonical(own(from, name)) !== canonical(own(to, name)))) return 'unclear'
+  const risks = new Set([more(duration)(own(from, 'within'), own(to, 'within'), around), more(level((value) => (value === 'fine' ? 1 : 0)))(own(from, 'first') ?? 'ask', own(to, 'first') ?? 'ask', around)])
+  return risks.has('riskier') && risks.has('safer') ? 'unclear' : risks.has('riskier') ? 'riskier' : risks.has('safer') ? 'safer' : 'neutral'
+}
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -436,6 +446,7 @@ const APPROVAL: Shape = {
           clock: answerClock,
           never_by: neverBy,
           in_parts: value(addedUp, { ...optional, covers: ['sum_of', 'currency', 'over', 'within', 'same', 'name', 'reason'] }),
+          as_before: value(asBefore, { ...optional, covers: ['to', 'for', 'within', 'first', 'name', 'reason'] }),
           own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {
@@ -452,6 +463,9 @@ const APPROVAL: Shape = {
   },
 }
 
+/** Whether somebody hears of it when this changes back what a person has changed. */
+const changedSince: RiskRule = (before, after, around) => more(level((then) => (then === 'do_it' ? 2 : then === 'ask' ? 0 : 1)))(own(before, 'then'), own(after, 'then'), around)
+
 const CHECK: Shape = {
   name: 'check',
   fields: {
@@ -461,6 +475,8 @@ const CHECK: Shape = {
     // without it nobody sees that a system did it twice
     times: { as: 'expression', risk: (before, after) => (before === undefined ? 'safer' : after === undefined ? 'riskier' : 'unclear'), optional: true },
     late: time(more(duration), absent('5m')),
+    // without it a person is asked about a value, and about a state nobody
+    changed_since: value(changedSince, { ...optional, covers: ['then', 'reason'] }),
   },
 }
 
@@ -547,7 +563,7 @@ const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${
 const LINK: Shape = copied({
   name: 'link',
   and: ENTRY,
-  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }), missing },
+  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }), inside: value(neutral, { ...optional, only: true }), missing },
 })
 const PART_OF_THING: NamedShape = {
   name: 'thing_part',
@@ -694,12 +710,13 @@ const budget = (name: string): Shape => ({
 
 /** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
 const answerSources = (name: string): Field => ({
-  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 2 : own(sources, 'what_was_done') === true ? 1 : -1))),
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : (own(sources, 'every_sentence') === true ? 4 : 0) + (own(sources, 'what_was_done') === true ? 2 : 0) + (own(sources, 'every_question') === true ? 1 : 0) || -1))),
   shape: {
     name,
     fields: {
       every_sentence: value(less(yes)),
       what_was_done: value(less(yes), absent(false)),
+      every_question: value(less(yes), absent(false)),
       least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
       // after its second try, a person decides too
       below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),
@@ -760,6 +777,8 @@ const AGENT: Shape = {
     skills: { as: 'set', one: neutral, optional: true },
     // the order counts, so the list is one value
     always_read: value(neutral, optional),
+    // the first one counts for everybody else, when nothing else is said, so the list is one value
+    languages: { as: 'group', optional: true, shape: { name: 'agent.languages', fields: { only: value(), others: value(neutral, optional) } } },
     lists: { as: 'group', optional: true, shape: { name: 'agent.lists', fields: { as: value(neutral, optional), input: value(neutral, optional), tools: value(neutral, optional), knowledge: value(neutral, optional), answer: value(neutral, optional) } } },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
@@ -1186,7 +1205,10 @@ const WORKFLOW: Shape = {
     title: value(),
     description: optionalText,
     time_zone: value(),
-    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')), class: value(unclear, optional) } } },
+    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')),
+      again: { as: 'group', shape: { name: 'workflow.case.again', fields: { open: value(more(rank('wait', 'tell', 'nothing')), absent('tell')), over: value(more(rank('tell', 'begin', 'nothing')), absent('tell')), ignore: { as: 'set', one: gives(), optional: true } } }, absent: () => ({}) },
+      class: value(unclear, optional),
+    } } },
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
     kept: { as: 'things', by: 'name', shape: KEPT, one: forAction, optional: true },

@@ -53,6 +53,20 @@ describe('the parts of the time', () => {
     expect(found.rows.map(({ firstWords }) => firstWords).filter((words) => words.length > 0)).toEqual([[410], [10_710]])
   })
 
+  test('what waits for the morning is no time of the tool, until it goes out or the rule changes', () => {
+    const story = (until: number, done: number) => times({
+      runs: [run({ started: 0, ended: done + 200 })],
+      events: events(
+        [100, 'action.asked', { ...asked('text', 'send-text'), tool: { kind: 'action', id: 'send-text' } }], [300, 'action.put_off', { requestKey: 'text', until: at(until).toISOString(), because: 'late', clock: 'Asia/Tokyo', clocks: ['Asia/Tokyo'] }],
+        [done, 'action.done', { requestKey: 'text' }],
+      ),
+    }, 60_000)
+    // it goes out at its time, and the tool takes half a second
+    expect(rows(story(40_000, 40_500)).filter(([part]) => part !== 'other')).toEqual([['tool', 'text', 'send-text', '100-300', '40000-40500'], ['wait', 'text', null, '300-40000']])
+    // somebody has let it out of the rule before
+    expect(rows(story(40_000, 5_000)).filter(([part]) => part !== 'other')).toEqual([['tool', 'text', 'send-text', '100-300'], ['wait', 'text', null, '300-5000']])
+  })
+
   test('two things at once count once: a model before a tool, a tool before a person, and all of it stays in its lines', () => {
     const found = times({
       runs: [run({ started: 0, ended: 10_000 })],

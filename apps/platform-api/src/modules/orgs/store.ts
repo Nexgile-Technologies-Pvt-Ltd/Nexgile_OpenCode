@@ -18,7 +18,7 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, FORMER_SLUGS_MAX, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
@@ -41,7 +41,7 @@ import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMembe
 import { useUpFirstOwnerLink, type FirstOwnerLink } from '../installation/first-owner.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
-import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
+import { personalSlug, reservationCutoff, SLUG_LEADS_ON_MS, slugsBeside } from './slug.ts'
 
 /**
  * The notification channel of membership changes (PLT-08): a member removed or leaving, an organisation role changed
@@ -153,6 +153,8 @@ export interface MembershipRow {
   rights?: RightId[]
   /** EVR-5: the language that it starts its people with. Only `meOrganisations` reads it. */
   language?: AppLanguageCode | null
+  /** The URL names that the organisation had before, the last one first. Only `meOrganisations` reads them. */
+  formerSlugs?: string[]
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -423,8 +425,9 @@ export class OrgStore {
       userId,
       async (tx) => {
         await acrossTheirOrganisations(tx, userId)
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean; language: string | null }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; former: string[]; suspended: boolean; personal: boolean; language: string | null }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language,
+            array(select s.slug::text from org_slugs s where s.org_id = o.id and s.released_at is not null order by s.released_at desc limit ${FORMER_SLUGS_MAX}) as former
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -442,6 +445,7 @@ export class OrgStore {
           ...(r.auditor ? { auditor: true as const } : {}),
           ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
           language: knownLanguage(r.language),
+          ...(r.former.length > 0 ? { formerSlugs: r.former } : {}),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -1423,9 +1427,9 @@ export async function cleanupInvitations(db: Db, nowMs: number): Promise<number>
   return rows.length
 }
 
-/** `org_slugs.cleanup`: deletes slug reservations whose 30 days have ended (every organisation). */
+/** `org_slugs.cleanup`: deletes the slugs of every organisation that it gave up a year ago. Until then links with them lead on. */
 export async function cleanupSlugReservations(db: Db, nowMs: number): Promise<number> {
-  const cutoff = reservationCutoff(nowMs)
+  const cutoff = new Date(nowMs - SLUG_LEADS_ON_MS)
   const rows = await db.system('retention.sweep', (tx) => tx.named('org_slugs.cleanup')`delete from org_slugs where released_at is not null and released_at <= ${cutoff} returning slug`, {
     name: 'org_slugs.cleanup',
   })

@@ -27,6 +27,7 @@ import { saveSettings } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { useStable } from '../../shell/use-stable'
 import { rememberStandard } from '../checks/id-style'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
@@ -68,6 +69,7 @@ export function WritingStandardSettings({
   onNotAllowed(): void
 }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const editable = projectAllows(project, 'project.manage')
   const sourcesOn = useFlag('specs.requirement_sources', orgId)
@@ -192,7 +194,7 @@ export function WritingStandardSettings({
         <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.project.writingStandard.title')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.description')}</p>
       </div>
-      {!editable && <div className="col-span-full"><Notice tone="info">{t('specs.project.writingStandard.readOnly')}</Notice></div>}
+      {!editable && <div className="col-span-full"><Notice tone="info">{who('specs.project.writingStandard.readOnly')}</Notice></div>}
       <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled}>
         <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.ids.label')}</legend>
         {REQUIREMENT_ID_STYLES.map((style) => (

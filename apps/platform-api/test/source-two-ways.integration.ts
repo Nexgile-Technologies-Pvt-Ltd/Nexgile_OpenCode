@@ -165,7 +165,7 @@ describe('a source whose words can be read in two ways', () => {
   })
 
   test('of each kind whose words somebody wrote, and of none that a program wrote or read', async () => {
-    const all = REQUIREMENT_SOURCE_KINDS.map((kind) => ({ id: kind, kind, quote: DAY, fileId: null, fileVersion: null }))
+    const all = REQUIREMENT_SOURCE_KINDS.map((kind) => ({ id: kind, documentId: crypto.randomUUID(), kind, quote: DAY, fileId: null, fileVersion: null }))
     const found = await inA((tx) => twoWaysOfSources(tx, P.owner.userId, projectId, all))
     expect([...found.keys()].sort()).toEqual(['attachment', 'comment', 'knowledge', 'statement', 'ticket', 'web'])
     for (const { values } of found.values()) expect(values).toMatchObject([A_DAY])
@@ -220,6 +220,16 @@ describe('a place that says one of the two', () => {
     expect((await found(`/specs/${id}`)).map((f) => f.line)).toEqual([16])
   })
 
+  test('a page that has the day as its letter writes it names the source beside its own finding, until somebody has said what the letter means', async () => {
+    const { id, documentId } = await aSpec()
+    await setText(documentId, PAGE.replace('after 3 April 2027', 'after 03/04/2027'))
+    const source = await quote(documentId, '1.1', await aFile(), DAY)
+    const own = async (path: string) => SpecChecksResult.parse((await call(P.viewer, 'GET', `${path}/checks`)).body).findings.filter((f) => f.code === 'SPEC_TWO_WAYS').map((f) => [f.line, f.copiedFrom ?? null])
+    for (const path of [`/specs/${id}`, `/documents/${documentId}`]) expect(await own(path)).toEqual([[15, [source.id]]])
+    expect((await means(P.editor, documentId, source.id, { written: '03/04/2027', value: '2027-04-03' })).status).toBe(200)
+    expect(await own(`/specs/${id}`)).toEqual([[15, null]])
+  })
+
   test('two people at once, the same answer twice, and somebody who changes it', async () => {
     const { documentId } = await aSpec()
     const source = await quote(documentId, '1.1', await aFile(), DAY)
@@ -235,6 +245,58 @@ describe('a place that says one of the two', () => {
     expect([changed.status, changed.body.twoWays.values[0].meant]).toEqual([200, other])
     // once for each time that it meant something new
     expect(await w.t.admin`select 1 from spec_activity where verb = 'specs.source.meant' and object_id = ${source.id}`).toHaveLength(2)
+  })
+
+  test('one answer for a file counts for its other days and amounts, until somebody says something else of one of them', async () => {
+    const { id, documentId } = await aSpec()
+    const [OTHER, LARGE] = ['The old prices end on 02/04/2027 for every shop.', 'An order above 2.750 EUR goes to the board.']
+    const file = await aFile(`# Our new prices\n\n${DAY}\n\n${OTHER}\n\n## Large orders\n\n${AMOUNT}\n\n${LARGE}\n`, 'Letter with four values.md')
+    const day = await quote(documentId, '1.1', file, DAY)
+    const other = await quote(documentId, '1.3', file, OTHER)
+    const amounts = await quote(documentId, '1.2', file, `${AMOUNT}\n\n${LARGE}`)
+    const said = await name(documentId, '1.3', { kind: 'statement', statement: 'Nobody sees a price before 04/03/2027, says the head of sales.' })
+    const now = async () => Object.fromEntries((await sources(documentId)).map((one) => [one.id, (one.twoWays?.values ?? []).map(({ written, meant, like }) => [written, meant ?? null, like ?? null])]))
+    expect(await now()).toEqual({ [day.id]: [['03/04/2027', null, null]], [other.id]: [['02/04/2027', null, null]], [amounts.id]: [['1.500', null, null], ['2.750', null, null]], [said.id]: [['04/03/2027', null, null]] })
+
+    w.clock.now += 60_000
+    const at = new Date(w.clock.now).toISOString()
+    expect((await means(P.editor, documentId, day.id, { written: '03/04/2027', value: '2027-03-04' })).status).toBe(200)
+    // the letter's other day, with who said it of the first one; not its amounts, and not what somebody else wrote
+    expect(await now()).toEqual({ [day.id]: [['03/04/2027', '2027-03-04', null]], [other.id]: [['02/04/2027', '2027-02-04', '03/04/2027']], [amounts.id]: [['1.500', null, null], ['2.750', null, null]], [said.id]: [['04/03/2027', null, null]] })
+    expect((await sources(documentId)).find((one) => one.id === other.id)!.twoWays!.said).toMatchObject({ at, byName: expect.any(String) })
+    // a place that took the other reading of it is wrong, and says why
+    await setText(documentId, PAGE.replace('after 4 March 2027', 'after 2 April 2027'))
+    expect((await found(`/documents/${documentId}`)).filter((f) => f.sourceId === other.id)).toMatchObject([{ severity: 'error', replacement: '4 February 2027', message: '02/04/2027 in Letter with four values.md means 4 February 2027, read in the same way as 03/04/2027, and here it is 2 April 2027.' }])
+
+    // one of two amounts of the same passage
+    expect((await means(P.editor, documentId, amounts.id, { written: '2.750', value: '2750 EUR' })).body.twoWays.values).toMatchObject([{ written: '1.500', meant: '1500 EUR', like: '2.750' }, { written: '2.750', meant: '2750 EUR' }])
+    // a source that is named later has the answer too
+    const later = await quote(documentId, '1.1', file, `${DAY}\n\n${OTHER}`)
+    expect(later.twoWays!.values.map(({ meant, like }) => [meant, like ?? null])).toEqual([['2027-03-04', null], ['2027-02-04', '03/04/2027']])
+
+    // who did not see the answer hears of it, who did can say something else of this day, and then nothing is known of a third
+    const late = await means(P.owner, documentId, other.id, { written: '02/04/2027', value: '2027-04-02' })
+    expect([late.status, late.body.error.details.reason]).toEqual([409, 'said_otherwise'])
+    expect((await means(P.owner, documentId, other.id, { written: '02/04/2027', value: '2027-04-02', instead: '2027-02-04' })).status).toBe(200)
+    expect((await now())[day.id]).toEqual([['03/04/2027', '2027-03-04', null]])
+    expect((await now())[other.id]).toEqual([['02/04/2027', '2027-04-02', null]])
+  })
+
+  test('two answers that contradict each other settle nothing for the rest of the file', async () => {
+    const { documentId } = await aSpec()
+    const THIRD = 'A shop tells us by 05/06/2027 whether it goes on.'
+    const OTHER = 'The old prices end on 02/04/2027 for every shop.'
+    const file = await aFile(`# Our new prices\n\n${DAY}\n\n${OTHER}\n\n${THIRD}\n`)
+    const [day, other, third] = [await quote(documentId, '1.1', file, DAY), await quote(documentId, '1.2', file, OTHER), await quote(documentId, '1.3', file, THIRD)]
+    const ofThird = async () => (await sources(documentId)).find((one) => one.id === third.id)!.twoWays!
+    expect((await means(P.editor, documentId, day.id, { written: '03/04/2027', value: '2027-04-03' })).status).toBe(200)
+    expect((await ofThird()).values[0]).toMatchObject({ meant: '2027-06-05', like: '03/04/2027' })
+    expect((await means(P.editor, documentId, other.id, { written: '02/04/2027', value: '2027-02-04', instead: '2027-04-02' })).status).toBe(200)
+    expect((await ofThird()).values[0]!.meant).toBeUndefined()
+    expect((await ofThird()).said).toBeUndefined()
+    // another document that quotes the letter has people of its own who decide
+    const elsewhere = await aSpec()
+    expect((await quote(elsewhere.documentId, '1.1', file, DAY)).twoWays!.values[0]!.meant).toBeUndefined()
   })
 
   test('a file that the reader may not open says nothing of itself', async () => {

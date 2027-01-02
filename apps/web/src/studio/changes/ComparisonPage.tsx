@@ -86,7 +86,7 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
         <div className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-2">
           {from !== null && <End title={other ? t('studio.branches.versionOf', { version: from, branch: other.name }) : t('studio.changes.title.from', { version: from })} version={other ? other.version : versionOf(from)} comes={comes} />}
           <End title={from === null ? null : t('studio.changes.title.to', { version: to })} version={versionOf(to)} comes={comes} />
-          <p className="flex shrink-0 flex-wrap gap-x-4">
+          <p className="flex shrink-0 flex-wrap gap-x-4 gap-y-2">
             {from !== null && (from !== to || of !== null) && <ShellLink href={of === null ? pathOf({ from: to, to: from, form }) : comparisonPath(orgSlug, of, { of: projectId, from: to, to: from, form })} className={`${LINK} inline-flex items-center gap-1`} data-swap=""><ArrowLeftRight aria-hidden="true" className="size-4" />{t('studio.changes.swap')}</ShellLink>}
             <ShellLink href={studioProjectPath(orgSlug, projectId, 'versions')} className={LINK} data-all-versions="">{t('studio.changes.allVersions')}</ShellLink>
           </p>

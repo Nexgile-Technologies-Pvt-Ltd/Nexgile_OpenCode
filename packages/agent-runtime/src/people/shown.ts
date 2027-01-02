@@ -2,9 +2,12 @@
  * What an approver reads, as plain text. The page of the inbox shows the same content with a better look; this text is what is kept word for
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
+import { pagesOfDocument } from '@nexgile/agent-spec/documents'
+import { isMoved, type MovingWord, readAt, readsOn } from '@nexgile/agent-spec/moved-days'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
-import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
+import type { News } from '../came-again/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
@@ -52,6 +55,7 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   costs: 'This costs money.',
   starts: 'This starts a program over there, which can do more.',
   team: 'This changes what a whole team works with.',
+  strangers: 'People who do not know each other would read the addresses of one another.',
   for_good: 'Nobody can ever bring this back, so a second person always decides.',
 }
 
@@ -122,8 +126,41 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
   return `Small ones are added up: ${size(before.sum)}${whom} went out without a yes since ${before.since}, in ${before.count} ${before.count === 1 ? 'action' : 'actions'}. With this one it is more than ${size(over)}.`
 }
 
-const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
-  gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
+/** What would be changed back, with what stands there now beside it. */
+function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNullable<ApprovalRequest['putsBack']>): string[] {
+  const value = (one: string | null): string => (one === null ? 'nothing' : valueLine(one))
+  return [
+    `Changes back what somebody has changed since: the same was done here at ${at}${takenBack ? `, and taken back${takenBack.person === null ? '' : ` by ${line(takenBack.person)}`} at ${takenBack.at}` : ''}.`,
+    ...fields.map(({ field, now, wanted }) => `${line(field)} now: ${value(now)}.${wanted === null ? '' : ` After a yes: ${value(wanted)}.`}`),
+    ...(fields.length > 0 ? [] : [isTheirs ? 'What stands there now was read with the own access of a person, so it is not shown.' : 'What was done is not there any more.']),
+    ...(inTurns ? [
+      `Another one of ours sets this to something else: ${inTurns.times} times to and fro in the last seven days. The newest first:`,
+      ...inTurns.by.map((one) => `  ${one.at}: the ${one.kind} “${line(one.title)}” (${line(one.package)}) ${one.isSame ? 'to what is asked for here' : 'to something else'}${one.isAgreed ? ', after somebody said yes' : ''}`),
+    ] : []),
+    ...(saidNo ? [`Somebody was asked about the same at ${saidNo.at} and said no, so that it stays as it is now.`] : []),
+  ]
+}
+
+const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody' }
+type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
+const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) => string> = {
+  gap: () => 'A gap that nobody has filled in', attachment: () => 'It speaks of an attachment, and nothing is attached', to_us: () => 'Said to whoever works with the agent, and not to whoever gets it',
+  nowhere: () => 'It stands in nothing that the agent has read', salutation: () => 'Nothing that the agent has read says whether that is a man or a woman',
+  sum: (is) => (is == null ? 'The lines above it do not make that' : `That makes ${line(is)}`),
+  weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
+  of_another: () => 'It belongs to somebody who does not get this', for_colleagues: () => 'It is for colleagues, and somebody outside gets this',
+  language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
+}
+
+function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
+  const size = ({ value, currency }: (typeof amounts)[number]): string => (currency === null ? line(value) : `${line(value)} ${line(currency)}`)
+  return [
+    ...sentences.map((one) => `Said to be promised by this company: “${line(one)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? [`Said to be promised by this company: it was read with the access of a person, so what was written is not shown`] : []),
+    ...amounts.map((one) => `  No system, no rule and no colleague has said ${size(one)} in this case`),
+  ]
 }
 
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
@@ -138,24 +175,80 @@ function severalLines({ paths, by, name, took, others, more, tells, said, isThei
   ]
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
+const MOST_OF_NEWS = 200
+/** What came for the case since its run began, as it stands against what the run works with. */
+function newsLines({ came, last, differs }: News): string[] {
+  const count = came === 1 ? 'Something else came for this case' : `${came} more things came for this case`
+  const first = `${count}, the last one at ${last.at}. ${last.input === null ? 'It is deleted.' : differs.length === 0 ? 'It says the same as the run has.' : 'What it says, and not the run:'}`
+  return [first, ...differs.slice(0, MOST_OF_NEWS).map(({ field, before, now }) => `  ${line(field)}: ${valueLine(now)} (the run has: ${valueLine(before)})`), ...(differs.length > MOST_OF_NEWS ? [`  And ${differs.length - MOST_OF_NEWS} more`] : [])]
+}
+
+/** Why somebody is asked although it is small: it goes to another bank account, address or mailbox than before. */
+function elsewhereLine({ kind, before, to, for: whom }: NonNullable<ApprovalRequest['elsewhere']>): string {
+  const whose = whom.length === 0 ? '' : ` for ${whom.map(line).join(', ')}`
+  const where = to.length === 0 ? '' : `: ${to.map(line).join(', ')}`
+  if (kind === 'unknown') return `Nobody can tell${to.length === 0 ? ' where this goes' : ` for whom this is${where}`}, so nobody can say that it went there before.`
+  if (kind === 'first' || before === null) return `The first one${whose}${where}. No earlier one is known here. With a yes this place is known, and the next ones go there.`
+  return `Goes somewhere else than before${whose}${where}. ${before.count} went to another place since ${before.since}, the last one at ${before.last}. Before a yes, ask them in a way that was known before, and not as a new letter says. With a yes this place is known, and the next ones go there.`
+}
+
+/** What in it says something else on the day on which it goes out than when it was written. A yes counts for that day. */
+function movedLines({ words, timeZone, askedFor }: NonNullable<ApprovalRequest['moving']>, goesOut: Date): string[] {
+  const own = readAt(goesOut, timeZone)
+  const at = askedFor && askedFor > own.day ? { ...own, day: askedFor } : own
+  return words.filter((word) => isMoved(word, at)).map((word) => {
+    const { path, written, says, meant, writtenOn } = word
+    const field = line(path.slice(1))
+    if (written === null || says === 'date') return `Over when it goes out on ${at.day}: ${field}. ${written === null ? meant : `“${line(written)}” is ${meant}`}.`
+    const reads = readsOn(word, at.day)
+    return `Says something else than when it was written: ${field}. “${line(written)}” was written on ${writtenOn} and meant ${WEEK_OR_MONTH[says] ?? ''}${meant}. On ${at.day} ${reads === null ? 'it can be taken for another one' : `it is ${WEEK_OR_MONTH[says] ?? ''}${reads}`}.`
+  })
+}
+const WEEK_OR_MONTH: Partial<Record<MovingWord['says'], string>> = { week: 'the week from ', month: 'the month from ' }
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null, goesOut: Date | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   for (const { what, before, highest, half, since } of farAbove) {
     lines.push(`${FAR_WORDS[what]} the ${before} before it that got a yes since ${since}: ${what === 'currency' ? line(highest) : `the highest was ${highest}, and half were not above ${half}`}`)
   }
   if (mailSender !== null) lines.push(SENDER_WORDS[mailSender])
+  if (news !== null) lines.push(...newsLines(news))
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   if (request.inParts) lines.push(partsLine(request.inParts))
+  if (request.elsewhere) lines.push(elsewhereLine(request.elsewhere))
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
-  for (const { path, written: there, took, other, tells, by } of request.twoWays ?? []) {
+  if (request.readsAlike) {
+    const { key, amount, at, isDone } = request.readsAlike
+    lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
+  }
+  if (request.putsBack) lines.push(...backLines(request.putsBack))
+  for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
+    if (kind === 'moment') {
+      lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)
+      continue
+    }
+    if (writtenOn !== undefined) {
+      lines.push(`Counted from another day: ${line(path.slice(1))}. “${line(there)}” in a text of ${writtenOn} is ${other}, and this has ${took}.`)
+      continue
+    }
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
-  for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
+  if (request.promised) lines.push(...promisedLines(request.promised))
+  for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+  }
+  if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
+    const { file, documents, isMixed, parts } = request.papers
+    lines.push(`${isMixed ? 'Out of several documents of one file' : 'Where it stands'}: ${parts.map((part) => `${pagesOfDocument(part)} (${part.paths.map((path) => line(path.slice(1))).join(', ')})`).join('; ')} of the file ${line(file)}, which holds ${documents} documents, one behind the other.`)
+  }
+  if (request.moving && goesOut) lines.push(...movedLines(request.moving, goesOut))
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
+  for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { what } of request.danger ?? []) lines.push(`A letter behind it may say: ${what.map((one) => DANGER_WORDS[one]).join(', ')}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {
@@ -167,7 +260,10 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   lines.push(...(request.shows ? comesOfIt(request.shows, digestOf(request.shows as unknown as Json)) : []))
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
-  for (const { file, found, isUnread } of request.inFiles ?? []) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+  for (const { file, found, isUnread, beside } of request.inFiles ?? []) {
+    if (isUnread || found.length > 0 || !beside) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+    if (beside) lines.push(`Goes to somebody outside with more in it than its pages show (${beside.map(({ what, count, names, inside }) => `${count} × ${what}${names.length === 0 ? '' : ` ${names.map(valueLine).join(' ')}`}${inside === undefined ? '' : ` in ${valueLine(inside)}`}`).join(', ')}): ${line(file)}`)
+  }
   if (request.people.never) lines.push(`Must not decide, because it is about them: ${request.people.never.map(line).join(', ')}`)
   if (isAboutThem) lines.push('The email address of whoever decides stands in this request.')
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)

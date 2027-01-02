@@ -17,7 +17,7 @@ import { CLOCKS_MS, isText, squeezed, stillComing } from './common.ts'
 import type { AppFunctions, FunctionParts, PrepareParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
-import { saidIn } from './texts/mail.ts'
+import { saidIn, wholeGiven } from './texts/mail.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
 const PER_PAGE = 100
@@ -449,7 +449,7 @@ const mailAt = async (parts: Asks, id: Json | undefined): Promise<Mail> => said<
 const KINDS: Readonly<Record<number, string>> = { 1: 'campaign', 2: 'came_in', 3: 'by_hand', 4: 'planned' }
 const sameAddress = (one: string | null | undefined, other: string | null | undefined): boolean => isText(one ?? undefined) && one!.trim().toLowerCase() === (other ?? '').trim().toLowerCase()
 const kindOf = ({ ue_type: type, from_address_email: from, eaccount }: Mail): string => KINDS[type ?? 0] ?? (sameAddress(from, eaccount) ? 'by_hand' : 'came_in')
-const wordsOf = ({ body, content_preview: preview }: Mail): string => (isText(body?.text) ? body.text.trim() : isText(body?.html) ? asText(body.html) : (preview ?? '').trim())
+const wordsOf = ({ body, content_preview: preview }: Mail): string => (isText(body?.text) || isText(body?.html) ? wholeGiven({ plain: body.text, page: body.html }) : (preview ?? '').trim())
 const mailFrom = (one: Mail): JsonObject => ({
   mail: one.id, talk: textOf(one.thread_id), kind: kindOf(one), isAutomatic: one.is_auto_reply === 1, from: textOf(one.from_address_email), to: addressesOf(one.to_address_email_list), cc: addressesOf(one.cc_address_email_list), subject: one.subject ?? '', text: wordsOf(one), ...saidIn({ plain: isText(one.body?.text) || isText(one.body?.html) ? one.body.text : one.content_preview, page: one.body?.html, subject: one.subject }), isCut: textOf(one.body_fallback_reason) !== null,
   files: (one.attachment_json?.files ?? []).flatMap(({ filename }) => (isText(filename) ? [filename] : [])), isUnread: one.is_unread === 1, person: textOf(one.lead), lead: textOf(one.lead_id), sender: one.eaccount, campaign: textOf(one.campaign_id), at: timeOf(one.timestamp_email ?? one.timestamp_created),

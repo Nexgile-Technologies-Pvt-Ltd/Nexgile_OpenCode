@@ -73,6 +73,7 @@ The side page of the step shows each result in words, and below it what comes ou
 | **Rows of a file** | A file, its sheet, the columns that are taken with the names of their fields and what stands in their cells | `rows_of` with `columns` |
 | **Put two lists together** | Two lists, the fields that are the same in both, and what stays without a partner | `merge(…)` |
 | **Sums for each group** | A list, the fields that make a group, and the fields that are added up | `group_sum(…)` |
+| **Share out an amount** | An amount, the list of those who get a part, how large each part is, and the name of the field with the part | `share_out(…)` |
 | **Write days in another way** | A list, its field with the day, how it is written and by the clock of which place | `each` with `format_date(…)` |
 
 The form offers only lists and fields that are known at this place, and shows what comes out before anything is changed. **Change** opens the same form for a result that somebody wrote by hand in this way. Everything else is written under **Write results by hand**, and there a result also gets another name.
@@ -313,10 +314,13 @@ amount: "1234.50"
 | `flatten(${input.orders}, "days")` | `["2027-01-04", "2027-01-05", "2027-01-06"]` |
 | `keys(${input.address})` | `["city", "street"]` |
 | `values(${input.address})` | `["Kiel", "Dock 4"]` |
+| `share_out(${input.lines}, ${input.amount}, "freight", "pieces")` | `[{ "part": "P-10", "plant": "Kiel", "pieces": 4, "freight": "448.91" }, { "part": "P-20", "plant": "Ulm", "pieces": 1, "freight": "112.23" }, { "part": "P-10", "plant": "Ulm", "pieces": 6, "freight": "673.36" }]` |
+| `in_parts(${input.amount}, 4)` | `["308.63", "308.63", "308.62", "308.62"]` |
 
 - **A key that stands twice** in a list gives each pair once: two lines with the same part both get its price, and two prices for one part make two items of one line. When a price book has a part twice by mistake, write `unique(…, "number")` around it.
 - **A name that both lists have** and that is no key is there twice: the field of the second list gets a number, such as `price_2`. Nothing is lost.
 - **An item without the key** has no partner in `merge`. `group` and `group_sum` fail there, because nobody knows where it belongs. Take those that have it first: `group(where(${input.lines}, "plant"), "plant")`.
+- **An amount that goes to several** is shared out with `share_out` or `in_parts`, and all parts together are exactly the amount: [100 euros go to three, and no cent is missing](share-an-amount.md).
 - **Amounts** keep all their digits. When each item names its own currency, this field belongs to the keys: `group_sum(${input.lines}, "plant, currency", "total")`. The check says so.
 
 `where`, `sort`, `first`, `unique`, `pick`, `sum` and `join` are on [the page about expressions](expressions.md#lists).

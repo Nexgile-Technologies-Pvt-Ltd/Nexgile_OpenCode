@@ -163,6 +163,7 @@ export function startablePlan(threads: readonly PlannedThread[]): PlannedThread[
       task: th.task.trim(),
       ...(waitsFor.length ? { waitsFor } : {}),
       ...(doneWhen.length ? { doneWhen } : {}),
+      ...(th.branchWords ? { branchWords: th.branchWords } : {}),
       ...(th.mode ? { mode: th.mode } : {}),
       ...(th.budgetUsd ? { budgetUsd: th.budgetUsd } : {}),
       ...(th.worksOn ? { worksOn: th.worksOn } : {}),

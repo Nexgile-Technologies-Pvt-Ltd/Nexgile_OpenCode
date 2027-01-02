@@ -1,6 +1,6 @@
 /** What happens in the runs of a folder, as lines for whoever sits before `dev`: also of those that the Console, an event or the clock started. */
 import { personNeedOf } from '@nexgile/agent-spec/changes'
-import { type CheckedTexts, linesOf } from '@nexgile/agent-spec/claims'
+import { askLinesOf, type CheckedTexts, linesOf } from '@nexgile/agent-spec/claims'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { listed } from '../releases.ts'
@@ -53,6 +53,8 @@ interface CheckedAnswer {
   without: string | null
   /** Of a newer Runtime, when it looks at what the answer says of its own work. */
   deeds?: { said: number; held: number } | null
+  /** The same, when it looks for everything that was asked. */
+  asks?: { asked: number; answered: number } | null
   /** It was no answer, but the text of this action, such as a mail. */
   action?: { id: string }
   output: CheckedTexts
@@ -352,8 +354,8 @@ export class Runs {
         return `answer ${number} has a score of ${score}${most === null ? '' : ` of ${most}`}${reason === '' ? '' : `: ${reason}`}`
       }
       case 'sentences.checked': {
-        const { claims, held, percent, became, without, deeds, output, action } = event as unknown as CheckedAnswer
-        if (claims === 0) return became === 'taken_out' ? `a person has taken every sentence that nothing shows out of ${action ? `the text for ${action.id}` : 'the answer'}` : 'says nothing that needs a source'
+        const { claims, held, percent, became, without, deeds, asks, output, action } = event as unknown as CheckedAnswer
+        if (claims === 0 && (asks === undefined || became === 'taken_out')) return became === 'taken_out' ? `a person has taken every sentence that nothing shows out of ${action ? `the text for ${action.id}` : 'the answer'}` : 'says nothing that needs a source'
         const next = { enough: 'that is enough', said: 'the answer goes on and says so', again: 'it has to answer once more', asks: 'a person is asked', let_go: 'a person lets it go', taken_out: 'a person has taken sentences out', stopped: 'nobody lets it go' }[became] ?? became
         const then = action && (became === 'again' || became === 'said') ? { again: 'nothing is done, and it has to write it once more', said: 'the action is done all the same' }[became] : next
         const open = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown')
@@ -361,9 +363,11 @@ export class Runs {
           const all = open.filter(({ deed }) => (deed !== null) === isDeed).map(({ text }) => JSON.stringify(text))
           return all.length === 0 ? '' : `. ${words} ${all.join(', ')}`
         }
-        const sourced = deeds && deeds.said === claims ? [] : [`${held} of ${claims} sentences have a source (${percent} %)`]
+        const leftOut = askLinesOf(output).filter(({ is }) => is === 'left_out').map(({ quote, says }) => JSON.stringify(says || quote))
+        const sourced = claims === 0 || (deeds && deeds.said === claims) ? [] : [`${held} of ${claims} sentences have a source (${percent} %)`]
         const ofWork = deeds && deeds.said > 0 ? [`${deeds.held} of ${deeds.said} that say what was done or will be done are true`] : []
-        return `${action ? `in the text for ${action.id}, ` : ''}${[...sourced, ...ofWork].join(', and ')}: ${then}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${quoted('No source says', false)}${quoted('Nothing that was done shows', true)}`
+        const ofLetter = asks === undefined ? [] : [asks === null ? 'nobody could look whether everything that was asked is in it' : asks.asked === 0 ? 'nothing was asked' : `it deals with ${asks.answered} of ${asks.asked} ${asks.asked === 1 ? 'thing that was' : 'things that were'} asked`]
+        return `${action ? `in the text for ${action.id}, ` : ''}${[...sourced, ...ofWork, ...ofLetter].join(', and ')}: ${then}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${quoted('No source says', false)}${quoted('Nothing that was done shows', true)}${leftOut.length === 0 ? '' : `. Left out: ${leftOut.join(', ')}`}`
       }
       case 'fit.checked': {
         const { sense, topics, became } = event as unknown as CheckedFit
@@ -406,6 +410,8 @@ export class Runs {
         return `nobody knows whether it happened${why()}. The Console lets somebody say what they found`
       case 'approval.asked':
         return `waits for a yes of ${roleText(event.role)}: ${event.title}`
+      case 'approval.taken_back':
+        return `${people[event.person as string] ?? event.person} took their ${event.said} back`
       case 'approval.said':
         // the word that ends it is told by the next event
         if (event.moreNeeded === 0 && event.goesAt) return `${people[event.person as string] ?? event.person} said yes, for ${event.goesAt}`
@@ -437,6 +443,10 @@ export class Runs {
         const from = (event.from as string[]).join(' › ')
         return event.as === run.id ? `is try ${event.number} of the run ${event.run}${from && `, from the step ${from}`}` : `is tried again${from && ` from the step ${from}`}, as the run ${event.as}`
       }
+      case 'case.came_again':
+        return `something else came for this case: ${valueText(event.input)}${event.waits ? '. The run waits until somebody has read it in the Console' : ''}`
+      case 'case.looked_at':
+        return `${people[event.person as string] ?? event.person} has read what came`
       case 'run.settled':
         return `${people[event.person as string] ?? event.person} says that nothing is left to do here: ${event.reason}`
       case 'steps.taken': {

@@ -77,10 +77,7 @@ test('the parts of a language are the whole, and the titles of the pages come wi
 })
 
 test('the late files of a language have one hash in their names, which changes with the texts and with the way they are cut', () => {
-  const named = (query: string): string | null => lateFileName(`/src/i18n/locales/de.json?${query}&late`, (file) => `of-${file.at(-7)}`)
-  expect([named('bases'), named('bases.facts')]).toEqual(['assets/de.bases-of-d.js', 'assets/de.bases.facts-of-d.js'])
-  // a start, a language that is not cut, a page, and a part that has no page
-  expect([named('start'), ...['/src/i18n/locales/de.json', '/src/pages/Home.tsx', null, undefined].map((id) => lateFileName(id, () => 'x'))]).toEqual([null, null, null, null, null])
+  expect([lateFileName('de', 'bases', 'x'), lateFileName('de', 'bases.facts', 'x')]).toEqual(['de.bases-x.js', 'de.bases.facts-x.js'])
   const now = hashOf('{"bases.a":"A"}')
   expect(now).toMatch(/^[\w-]{8}$/)
   expect(hashOf('{"bases.a":"A"}')).toBe(now)

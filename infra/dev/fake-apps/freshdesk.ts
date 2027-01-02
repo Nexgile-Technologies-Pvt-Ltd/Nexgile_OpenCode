@@ -7,13 +7,16 @@
  * stricter way.
  */
 import { BadCommand, basicOf, isRecord, jsonOf, mediaType, onlyFields, partsOf, PEOPLE, personOf, textIn, type Answer, type AppCall, type AppService, type Around, type Input, type Person } from './core.ts'
-import { COMPANIES, customerOf, CUSTOMERS, deskId, deskToken, inSeconds, maybeText, pageOf, plainText, sizeOf } from './desk.ts'
+import { COMPANIES, customerOf, CUSTOMERS, type DeskFile, DeskFiles, deskId, deskToken, inSeconds, maybeText, pageOf, plainText, sizeOf } from './desk.ts'
 import { html } from './oauth.ts'
 
 export const DEV_FRESHDESK = { site: 'acme' } as const
 
 const DOCS = 'https://developers.freshdesk.com/api/'
 const HOST = `${DEV_FRESHDESK.site}.freshdesk.com`
+/** Where the files of the customers in Europe lie, and where a picture that stands in a text is asked for. */
+const STORE = `${DEV_FRESHDESK.site}.attachments-euc9.freshdesk.com`
+const INLINE = 'attachment.freshdesk.com'
 /** "the updates will take a few minutes to get indexed, after which it will be available through API" */
 const INDEX_MS = 3 * 60_000
 /** "By default, only tickets that have been created within the past 30 days will be returned." */
@@ -48,9 +51,10 @@ const FIELDS: Readonly<Record<Kind, readonly Field[]>> = {
 const GROUPS = [['Support', 'The first line'], ['Billing', null]].map(([name, about]) => ({ id: deskId('freshdesk/group', name!), name: name!, about: about! as string | null }))
 interface Contact { id: number; name: string; email: string | null; phone: string | null; mobile: string | null; job_title: string | null; company_id: number | null; language: string; description: string | null; custom: Map<string, FieldValue>; createdAt: string; updatedAt: string; deleted?: true }
 interface Company { id: number; name: string; domains: string[]; description: string | null; note: string | null; industry: string | null; custom: Map<string, FieldValue>; createdAt: string; updatedAt: string }
-interface Message { id: number; author: number; html: string; isPrivate: boolean; incoming: boolean; at: string }
+/** `html`: a pasted picture stands there by its `cid`, until somebody asks for the message. */
+interface Message { id: number; author: number; html: string; files: DeskFile[]; isPrivate: boolean; incoming: boolean; at: string }
 interface Ticket {
-  id: number; subject: string; html: string; status: number; priority: number; type: string | null; tags: string[]; requester: number; responder: number | null; group: number | null; company: number | null
+  id: number; subject: string; html: string; files: DeskFile[]; status: number; priority: number; type: string | null; tags: string[]; requester: number; responder: number | null; group: number | null; company: number | null
   custom: Map<string, FieldValue>; messages: Message[]; createdAt: string; updatedAt: string; dueBy: string; deleted?: true
 }
 
@@ -84,10 +88,11 @@ const asHtml = (text: string): string => `<div>${text.replaceAll('&', '&amp;').r
 const readable = (text: string): string => text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:p|div)>\s*(?=<)/gi, '\n').replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').trim()
 
 const agentsOf = () => PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test'))
-const START_FIELDS = ['id', 'customer', 'subject', 'text', 'status', 'priority', 'type', 'tags', 'group', 'assignee', 'fields'] as const
+const START_FIELDS = ['id', 'customer', 'subject', 'text', 'html', 'files', 'status', 'priority', 'type', 'tags', 'group', 'assignee', 'fields'] as const
 
 export function createFreshdesk(around: Around): AppService {
   const { now, limits } = around
+  const store = new DeskFiles(around, 300)
   let contacts: Contact[]
   let companies: Company[]
   let tickets: Ticket[]
@@ -108,6 +113,7 @@ export function createFreshdesk(around: Around): AppService {
 
   function reset(): void {
     const old = stamp(new Date(now().getTime() - 400 * 86_400_000))
+    store.reset()
     hasMark = true
     ended = new Set()
     onlyRead = new Set()
@@ -141,7 +147,8 @@ export function createFreshdesk(around: Around): AppService {
     if (!Number.isInteger(id) || tickets.some(ticket => ticket.id === id)) throw new BadCommand('id is a number that no other ticket has')
     const assignee = input.assignee === undefined ? null : agentId(personOf(input.assignee))
     const custom = spoken(() => customOf('tickets', (input.fields ?? {}) as Input, new Map()))
-    const ticket: Ticket = { id, subject: textIn(input, 'subject'), html: asHtml(maybeText(input, 'text') ?? ''), status: status[0], priority, type: (input.type as string | undefined) ?? null, tags: (input.tags as string[] | undefined) ?? [], requester, responder: assignee, group: group?.id ?? null, company, custom, messages: [], createdAt: at, updatedAt: at, dueBy: stamp(new Date(Date.parse(at) + 3 * 86_400_000)) }
+    const { html: page, files } = store.taken(input.html === undefined ? { text: input.text ?? '', files: input.files } : input, asHtml)
+    const ticket: Ticket = { id, subject: textIn(input, 'subject'), html: page, files, status: status[0], priority, type: (input.type as string | undefined) ?? null, tags: (input.tags as string[] | undefined) ?? [], requester, responder: assignee, group: group?.id ?? null, company, custom, messages: [], createdAt: at, updatedAt: at, dueBy: stamp(new Date(Date.parse(at) + 3 * 86_400_000)) }
     tickets.push(ticket)
     remember(ticket, Date.parse(at))
     return ticket
@@ -170,15 +177,25 @@ export function createFreshdesk(around: Around): AppService {
   const link = (path: string) => `${around.at(HOST)}/api/v2${path}`
   /** A record has every field that is in use, and null in one that nobody has filled in. */
   const shownCustom = (kind: Kind, custom: Map<string, FieldValue>) => Object.fromEntries(fieldsOf(kind).map(({ name, type }) => [name, custom.get(name) ?? (type === 'custom_checkbox' ? false : null)]))
+  /** A file at a message has its address for five minutes. One that stands in the text is not among them: only the text has its address, and that one says no name. */
+  const filesOf = ({ files }: Pick<Ticket, 'files'>) => files.filter(({ cid }) => cid === null).map((file) => ({
+    id: file.id, content_type: file.type, size: file.bytes.length, name: file.name, attachment_url: store.addressOf(file, STORE, 'data/helpdesk/attachments/production'), created_at: stamp(), updated_at: stamp(),
+  }))
+  const withPictures = ({ html: page, files }: Pick<Ticket, 'html' | 'files'>) => store.pageWith(page, files, (file) => `https://${INLINE}/inline/attachment?token=${Buffer.from(new URL(store.addressOf(file, STORE)).pathname + new URL(store.addressOf(file, STORE)).search).toString('base64url')}`)
+  /** Not documented: whether the picture comes at once or from the store behind it. */
+  const atPasted = ({ query, method }: AppCall): Answer => {
+    const behind = Buffer.from(query.get('token') ?? '', 'base64url').toString()
+    return method === 'GET' && behind.startsWith('/data/') ? { status: 302, headers: { location: `https://${STORE}${behind}` } } : html(404, 'Not here', '<h1>Not here</h1>')
+  }
   const shown = (ticket: Ticket, include: readonly string[] = ['description']): Record<string, unknown> => ({
     cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: ticket.group, priority: ticket.priority, requester_id: ticket.requester, responder_id: ticket.responder,
     source: 2, company_id: ticket.company, status: ticket.status, subject: ticket.subject, association_type: null, support_email: null, to_emails: null, product_id: null, id: ticket.id, type: ticket.type, due_by: ticket.dueBy, fr_due_by: ticket.dueBy, is_escalated: false,
-    ...(include.includes('description') && { description: ticket.html, description_text: readable(ticket.html) }), custom_fields: shownCustom('tickets', ticket.custom), created_at: ticket.createdAt, updated_at: ticket.updatedAt, tags: ticket.tags,
+    ...(include.includes('description') && { description: withPictures(ticket), description_text: readable(ticket.html), attachments: filesOf(ticket) }), custom_fields: shownCustom('tickets', ticket.custom), created_at: ticket.createdAt, updated_at: ticket.updatedAt, tags: ticket.tags,
     ...(ticket.deleted && { deleted: true }),
   })
-  const shownMessage = (ticket: Ticket, { id, author, html: body, isPrivate, incoming, at }: Message) => ({
-    body, body_text: readable(body), id, incoming, private: isPrivate, user_id: author, support_email: null, source: isPrivate ? 2 : 0, category: isPrivate ? 2 : 3, ticket_id: ticket.id, to_emails: isPrivate ? [] : [contactOf(ticket.requester)?.email ?? ''],
-    from_email: null, cc_emails: [], bcc_emails: [], created_at: at, updated_at: at, attachments: [],
+  const shownMessage = (ticket: Ticket, { id, author, html: body, files, isPrivate, incoming, at }: Message) => ({
+    body: withPictures({ html: body, files }), body_text: readable(body), id, incoming, private: isPrivate, user_id: author, support_email: null, source: isPrivate ? 2 : 0, category: isPrivate ? 2 : 3, ticket_id: ticket.id, to_emails: isPrivate ? [] : [contactOf(ticket.requester)?.email ?? ''],
+    from_email: null, cc_emails: [], bcc_emails: [], created_at: at, updated_at: at, attachments: filesOf({ files }),
   })
   const shownContact = ({ custom, createdAt, updatedAt, deleted, ...contact }: Contact) => ({ active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: 'Berlin', twitter_id: null, tags: [], ...contact, custom_fields: shownCustom('contacts', custom), created_at: createdAt, updated_at: updatedAt, ...(deleted && { deleted: true }) })
   const shownCompany = ({ custom, createdAt, updatedAt, ...company }: Company) => ({ ...company, custom_fields: shownCustom('companies', custom), health_score: null, account_tier: null, renewal_date: null, created_at: createdAt, updated_at: updatedAt })
@@ -439,7 +456,7 @@ export function createFreshdesk(around: Around): AppService {
     const set = changes(input, new Map())
     const requester = requesterOf(input)
     const at = stamp()
-    const ticket: Ticket = { id: nextId(), subject: '', html: '', status: 2, priority: 1, type: null, tags: [], responder: null, group: null, custom: new Map(), ...set, requester: requester.id, company: requester.company_id, messages: [], createdAt: at, updatedAt: at, dueBy: stamp(new Date(now().getTime() + 3 * 86_400_000)) }
+    const ticket: Ticket = { id: nextId(), subject: '', html: '', files: [], status: 2, priority: 1, type: null, tags: [], responder: null, group: null, custom: new Map(), ...set, requester: requester.id, company: requester.company_id, messages: [], createdAt: at, updatedAt: at, dueBy: stamp(new Date(now().getTime() + 3 * 86_400_000)) }
     tickets.push(ticket)
     remember(ticket)
     return { status: 201, headers: { location: link(`/tickets/${ticket.id}`) }, body: shown(ticket) }
@@ -455,8 +472,8 @@ export function createFreshdesk(around: Around): AppService {
     ticket.updatedAt = stamp(new Date(Math.max(Math.floor(now().getTime() / 1000), Math.floor(Date.parse(ticket.updatedAt) / 1000) + 1) * 1000))
     remember(ticket)
   }
-  function say(ticket: Ticket, author: number, body: string, isPrivate: boolean, incoming = false): Message {
-    const message: Message = { id: nextId(), author, html: body, isPrivate, incoming, at: stamp() }
+  function say(ticket: Ticket, author: number, body: string, isPrivate: boolean, incoming = false, files: DeskFile[] = []): Message {
+    const message: Message = { id: nextId(), author, html: body, files, isPrivate, incoming, at: stamp() }
     ticket.messages.push(message)
     if (!isPrivate && !incoming) mails.push({ to: contactOf(ticket.requester)!.email!, ticket: ticket.id, text: readable(body), at: message.at })
     // a customer who writes again opens the ticket
@@ -658,9 +675,11 @@ export function createFreshdesk(around: Around): AppService {
   return {
     name: 'freshdesk',
     label: 'Freshdesk: tickets, answers, notes and customers',
-    hosts: [HOST],
+    hosts: [HOST, STORE, INLINE],
     fixed: [`${HOST}/api/v2/agents/me`, `${HOST}/api/v2/contacts/autocomplete`, `${HOST}/api/v2/companies/autocomplete`, `${HOST}/api/v2/search/tickets`, `${HOST}/api/v2/search/solutions`],
     handle(call) {
+      if (call.host === STORE) return store.give(call)
+      if (call.host === INLINE) return atPasted(call)
       if (!call.path.startsWith('/api/v2/')) return html(404, 'Not here', '<h1>Not here</h1>')
       try {
         return api(call)
@@ -693,7 +712,7 @@ export function createFreshdesk(around: Around): AppService {
     guide: {
       follows: [DOCS, `${DOCS}#authentication`, `${DOCS}#error`, `${DOCS}#ratelimit`, `${DOCS}#tickets`, `${DOCS}#filter_tickets`, `${DOCS}#conversations`, `${DOCS}#ticket-fields`, `${DOCS}#contacts`, `${DOCS}#companies`, `${DOCS}#canned-responses`, `${DOCS}#solutions`],
       read: '2026-12-28',
-      notPlayed: ['the other hosts: only the site "acme" is there', 'files, products, watchers, forwarded and merged tickets, time entries, archived tickets and views', 'the ids of a customer beside mail, phone and mobile phone', 'what its automations send: they sign nothing', 'the mail that Freshdesk itself sends about a new ticket', 'the smaller limits for new tickets and for lists'],
+      notPlayed: ['the other hosts: only the site "acme" is there', 'products, watchers, forwarded and merged tickets, time entries, archived tickets and views', 'the ids of a customer beside mail, phone and mobile phone', 'what its automations send: they sign nothing', 'the mail that Freshdesk itself sends about a new ticket', 'the smaller limits for new tickets and for lists'],
       refusals: [
         { what: 'A key that is unknown or was taken back', answer: '401 invalid_credentials', document: `${DOCS}#authentication` },
         { what: 'A change by somebody whose role lets them only read', answer: '403 access_denied', document: `${DOCS}#error` },
@@ -707,14 +726,17 @@ export function createFreshdesk(around: Around): AppService {
       ],
     },
     commands: {
+      ...store.commands,
       write: {
-        takes: '{ "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one',
-        run(input) {
-          onlyFields(input, 'customer', 'text', 'subject', 'ticket')
-          const customer = customerOf(input.customer)
-          const text = textIn(input, 'text')
-          if (input.ticket !== undefined) return { message: say(meant(input), contacts.find(({ email }) => email === customer.email)!.id, asHtml(text), false, true).id }
-          return { ticket: begin({ customer: customer.key, subject: maybeText(input, 'subject') ?? text.slice(0, 80), text }, stamp()).id }
+        takes: '{ "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\\"cid:shot\\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one',
+        run({ ticket, customer: who, subject, ...mail }) {
+          onlyFields(mail, 'text', 'html', 'files')
+          const customer = customerOf(who)
+          if (ticket !== undefined) {
+            const { html: page, files } = store.taken(mail, asHtml)
+            return { message: say(meant({ ticket }), contacts.find(({ email }) => email === customer.email)!.id, page, false, true, files).id }
+          }
+          return { ticket: begin({ customer: customer.key, subject: maybeText({ subject }, 'subject') ?? (maybeText(mail, 'text') ?? 'A mail').slice(0, 80), ...mail }, stamp()).id }
         },
       },
       change: {

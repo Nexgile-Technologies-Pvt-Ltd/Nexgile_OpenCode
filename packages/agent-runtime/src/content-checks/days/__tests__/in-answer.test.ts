@@ -36,6 +36,17 @@ describe('a day without a sign', () => {
     expect(forPerson('It is due on 26 April 2026, and the war ended on 8 May 1945.')).toBe('It is due on [date 0 kfzqt 26 April 2026], and the war ended on 8 May 1945.')
     expect(forPerson('It is due on 26 April.')).toBe('It is due on [date 0 kfzqt 26 April].')
   })
+  test('of history stays one when the model writes its text again, and has read its own one since then', () => {
+    const since = new Map([...known, ['[date 3 kfzqt]', dayToHide('8 May 1945', EU).kept]])
+    const again = (text: string, before?: string[], isForTool = false) => daysAsSigns(text, { move, known: since }, { isForTool, before })
+    expect(again('The war ended on 8 May 1945.')).toBe('The war ended on [date 0 kfzqt 8 May 1945].')
+    for (const text of ['The war ended on 8 May 1945.', 'It ended on 8 May 1945, a Tuesday.', 'Ended: 1945-05-08', 'Le 8 mai 1945']) expect(again(text, ['The war ended on 8 May 1945.'])).toBe(text)
+    // one that it has worked out is none, also when it says both
+    expect(again('Since 8 May 1945. Due on 26 April 2026.', ['Since 8 May 1945. Due on [date 0 kfzqt 26 April 2026].'])).toBe('Since 8 May 1945. Due on [date 0 kfzqt 26 April 2026].')
+    // which year is meant nobody can say, and a tool gets no day of history
+    expect(again('On 8 May.', ['On 8 May.'])).toBe('On [date 0 kfzqt 8 May].')
+    expect(again('8 May 1945', ['The war ended on 8 May 1945.'], true)).toBe('[date 0 kfzqt 8 May 1945]')
+  })
   test('nothing else is touched', () => {
     for (const text of ['Order 4711 has 3 parts.', 'Version 10.0.0.1', '', 'No day at all [card 1 kfzqt]']) expect([forTool(text), holdsDays(text)]).toEqual([text, false])
   })
@@ -92,6 +103,22 @@ describe('a model that counts', () => {
     const { asModel } = world()
     const { value } = await asModel('3 May 2026, 03.05.2026, May 3rd and 2026-05-03')
     expect(signsIn(value).map(({ sign }) => sign)).toEqual(['[date 1 kfzqt]', '[date 1.2 kfzqt]', '[date 1.3 kfzqt]', '[date 1.4 kfzqt]'])
+  })
+})
+
+describe('a day that the model knows itself', () => {
+  test('is the same one in each of its answers, by however many days those of the case have moved', async () => {
+    for (let round = 0; round < 30; round++) {
+      const { checks, of, asModel } = world()
+      const text = 'The rule is from 13 March 1988, and your order from 3 May 2026.'
+      const { value: read } = await asModel('Ordered on 3 May 2026.')
+      const first = `The rule is from 13 March 1988, and your order from ${signsIn(read)[0]!.sign.slice(0, -1)} ${shownIn(read)[0]}].`
+      const written = (await checks.daysInSigns!({ ...of, value: { text: first, inputs: [] } })).text
+      // it is asked to write its answer again, and reads what it has written
+      await asModel(written)
+      const again = (await checks.daysInSigns!({ ...of, value: { text: first, inputs: [] }, before: [written] })).text
+      expect([(await checks.reveal({ ...of, value: written })).value, (await checks.reveal({ ...of, value: again })).value]).toEqual([text, text])
+    }
   })
 })
 

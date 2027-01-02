@@ -184,6 +184,71 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await expect(banner).toContainText('Nothing was done outside after that moment.')
 })
 
+test('the banner names what people changed after the moment: what an operator has to look at, and what the Runtime took away again', async ({ browser, context, bench }) => {
+  const [ada, olga] = [await bench.signInAs(await browser.newContext(), 'Ada', { finance: ['administrator'] }), await bench.signInAs(context, 'Olga', { finance: ['operator'] })]
+  const strange = '<b>🚲</b> שלום'
+  await bench.tell('restored', {
+    area: 'finance',
+    changes: [
+      { type: 'stop.lifted', details: { id: 'refund-writer', covers: 'agent' }, by: olga.id, state: 'look' },
+      { type: 'connection.secret_stored', details: { connection: strange, part: 'token' }, by: ada.id, state: 'look' },
+      { type: 'role.taken', details: { person: ada.id, role: 'administrator' }, by: olga.id, state: 'look', why: 'last_administrator' },
+      { type: 'role.taken', details: { person: olga.id, role: 'approver' }, by: ada.id, state: 'done' },
+      { type: 'case.forgotten', details: { case: 'case-7' }, by: ada.id, state: 'to_do', why: 'run_open' },
+      { type: 'stop.set', details: { id: null, covers: 'area' }, by: 'somebody-who-left', state: 'done' },
+      ...Array.from({ length: 60 }, (_, n) => ({ type: 'webhook.removed', details: { address: `https://erp.test/${n}` }, by: ada.id, state: 'done' })),
+    ],
+  })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: BANNER })
+  await expect(banner.getByRole('table')).toBeHidden()
+  const [look, again] = ['Look at 3 changes yourself: they are as in the backup again', '63 things that people had taken away are taken away again']
+  await banner.getByText(look, { exact: true }).first().click()
+  const toLookAt = banner.getByRole('table', { name: look }).getByRole('row')
+  await expect(toLookAt).toHaveCount(4)
+  await expect(toLookAt.nth(1)).toContainText('Stop lifted: refund-writer')
+  await expect(toLookAt.nth(1)).toContainText('Olga')
+  await expect(toLookAt.nth(1)).toContainText('As in the backup')
+  await expect(toLookAt.nth(2)).toContainText('Secret entered:')
+  await expect(toLookAt.nth(2)).toContainText(strange)
+  await expect(toLookAt.nth(3)).toContainText('Role taken away: Administrator from Ada')
+  await expect(toLookAt.nth(3)).toContainText('nobody else is an administrator of the area')
+  await banner.getByText(again, { exact: true }).first().click()
+  const done = banner.getByRole('table', { name: again }).getByRole('row')
+  await expect(done).toHaveCount(51)
+  await expect(done.nth(1)).toContainText('Role taken away: Approver from Olga')
+  await expect(done.nth(1)).toContainText('Done again')
+  await expect(done.nth(2)).toContainText('Personal data of a case deleted: case-7')
+  await expect(done.nth(2)).toContainText('Not yet: a run is still open there')
+  await expect(done.nth(3)).toContainText('Stop set for everything')
+  await expectAccessible(page)
+  await looksRight(page)
+  await banner.getByRole('button', { name: 'Show more' }).click()
+  await expect(done).toHaveCount(64)
+
+  // on a phone, in German
+  const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
+  await bench.signInAs(phone, 'Olga', { finance: ['operator'] })
+  const small = await phone.newPage()
+  await small.goto(`${bench.address}/areas/finance/overview`)
+  await small.getByText('Sehen Sie sich 3 Änderungen selbst an: Sie sind wieder wie in der Sicherung', { exact: true }).first().click()
+  await expect(small.getByRole('table').first()).toContainText('Stopp aufgehoben: refund-writer')
+  await fits(small)
+  await expectAccessible(small)
+  await phone.close()
+
+  // whoever sees only their own runs hears nothing of what others have changed
+  const other = await browser.newContext()
+  await bench.signInAs(other, 'Mia', { finance: ['employee'] })
+  const theirs = await other.newPage()
+  await theirs.goto(`${bench.address}/areas/finance/overview`)
+  await expect(theirs.getByRole('region', { name: BANNER })).toBeVisible()
+  await expect(theirs.getByText('refund-writer')).toHaveCount(0)
+  await expect(theirs.getByText(look)).toHaveCount(0)
+  await other.close()
+})
+
 test('a thousand of them come at once, can be searched, and show every name as it was written', { tag: '@speed' }, async ({ browser, context, bench }) => {
   const many = actions(1_000)
   const long = `Müller & Söhne <b>🚲</b> שלום ${'x'.repeat(170)}`

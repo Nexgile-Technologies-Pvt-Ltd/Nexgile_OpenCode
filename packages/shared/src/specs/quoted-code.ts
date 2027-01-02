@@ -54,6 +54,8 @@ const codeSources = (paragraph: string): QuotedCodeSource[] =>
 export function quotedCode(answer: string): QuotedCode[] {
   const lines = answer.replace(/\r\n?/g, '\n').split('\n');
   const blocks: { from: number; to: number; language: string; body: string[] }[] = [];
+  /** 1 for each line of a block. */
+  const ofBlocks = new Uint8Array(lines.length);
   for (let i = 0; i < lines.length; i++) {
     const open = FENCE.exec(lines[i]!);
     if (!open) continue;
@@ -61,9 +63,10 @@ export function quotedCode(answer: string): QuotedCode[] {
     let end = i + 1;
     while (end < lines.length && !(lines[end]!.trim().startsWith(fence) && /^[`~]+$/.test(lines[end]!.trim()))) end++;
     blocks.push({ from: i, to: end, language: open[2]!.toLowerCase(), body: lines.slice(i + 1, end) });
+    ofBlocks.fill(1, i, end + 1);
     i = end;
   }
-  const inBlock = (n: number) => blocks.some((b) => n >= b.from && n <= b.to);
+  const inBlock = (n: number) => ofBlocks[n] === 1;
   /** The lines from `start` on, in one direction, up to the next empty line, heading or block. */
   const paragraph = (start: number, step: 1 | -1): string => {
     let n = start;

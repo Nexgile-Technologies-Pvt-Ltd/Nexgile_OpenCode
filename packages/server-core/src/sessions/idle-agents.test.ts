@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, type Places, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, AGENTS_KEPT_READY, agentIsIdle, bookTurn, BOOKED_MS, idleAgentEnded, idleAgentsMb, makeRoomForAgent, type Places, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, watchRestingAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -210,6 +210,90 @@ describe('releaseIdleAgents', () => {
     await Bun.sleep(40)
     expect(looks).toBeGreaterThan(1)
     stop()
+  })
+})
+
+describe('restIdleAgents', () => {
+  /** As `manager`, with agents whose program ends by itself, and tool servers that run on this computer. */
+  function opened(chats: Parameters<typeof manager>[0], servers: Record<string, string[]> = {}) {
+    const { sm, ended } = manager(chats)
+    const rested: string[] = []
+    const stopped: string[] = []
+    for (const managed of sm.sessions.values()) {
+      let runs = true
+      if (managed.agent) Object.assign(managed.agent, { hasIdleProcess: () => runs && !managed.isProcessing, endIdleProcess: async () => { runs = false; rested.push(managed.id) } })
+      managed.mcpPool = { restPrograms: async () => { stopped.push(managed.id); return servers[managed.id] ?? [] } } as never
+    }
+    return { sm, ended, rested, stopped }
+  }
+  const rest = (sm: SessionManager, now = NOW) => sm.restIdleAgents({ freeMb: () => null, now })
+
+  it('ends the programs of chats that nobody came back to, and keeps those of the last ones ready', async () => {
+    const { sm, ended, rested } = opened({ long: { idleMin: 31 }, a: { idleMin: 6 }, b: { idleMin: 7 }, c: { idleMin: 8 }, d: { idleMin: 9 }, e: { idleMin: 10 }, f: { idleMin: 4 } })
+    // f is too fresh to count, a to d are the four that are kept
+    expect((await rest(sm)).sort()).toEqual(['e', 'long'])
+    expect(rested.sort()).toEqual(['e', 'long'])
+    // The agent stays, and with it what was allowed for the chat
+    expect(ended).toEqual([])
+    expect([...sm.sessions.values()].every(managed => managed.agent)).toBe(true)
+    expect(await rest(sm)).toEqual([])
+    // Half an hour later the last ones end as well
+    expect((await rest(sm, NOW + 27 * 60_000)).sort()).toEqual(['a', 'b', 'c', 'd', 'f'])
+  })
+
+  it('keeps as many as it says, whatever else is open', async () => {
+    const { sm } = opened(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`chat-${i}`, { idleMin: 6 + i / 10 }])))
+    expect(await rest(sm)).toHaveLength(30 - AGENTS_KEPT_READY)
+  })
+
+  it('never touches a chat that works, waits with a message or has work in the background, however old its last word is', async () => {
+    const { sm, rested, stopped } = opened({
+      working: { idleMin: 900, working: true },
+      queued: { idleMin: 900, queued: true },
+      background: { idleMin: 900, background: 'running' },
+      done: { idleMin: 900, background: 'completed' },
+    })
+    expect(await rest(sm)).toEqual(['done'])
+    expect(rested).toEqual(['done'])
+    expect(stopped).toEqual(['done'])
+  })
+
+  it('leaves the tool servers of a chat alone for hours, also of one whose program ended long ago', async () => {
+    const { sm, stopped } = opened({ lunch: { idleMin: 90 }, yesterday: { idleMin: 241 } })
+    await rest(sm)
+    expect(stopped.splice(0)).toEqual(['yesterday'])
+    await rest(sm, NOW + 151 * 60_000)
+    expect(stopped).toContain('lunch')
+  })
+
+  it('does nothing where the memory decides', async () => {
+    const { sm, rested } = opened({ old: { idleMin: 900 } })
+    expect(await sm.restIdleAgents({ freeMb: () => 10_000, now: NOW })).toEqual([])
+    expect(rested).toEqual([])
+  })
+
+  it('whoever writes while the program ends waits until it is gone', async () => {
+    const { sm } = opened({ old: { idleMin: 90 } })
+    const managed = sm.sessions.get('old')!
+    let gone = () => {}
+    Object.assign(managed.agent!, { endIdleProcess: () => new Promise<void>(resolve => { gone = resolve }) })
+    const rests = rest(sm)
+    let begins = false
+    const waits = idleAgentEnded(managed).then(() => { begins = true })
+    await Bun.sleep(5)
+    expect(begins).toBe(false)
+    expect(agentIsIdle(managed, NOW)).toBe(false)
+    gone()
+    await Promise.all([rests, waits])
+    expect(begins).toBe(true)
+  })
+
+  it('looks once a minute, and an error of one look does not end the next', async () => {
+    let looks = 0
+    const stop = watchRestingAgents({ restIdleAgents: async () => { looks++; throw new Error('gone') } }, 5)
+    await Bun.sleep(60)
+    stop()
+    expect(looks).toBeGreaterThan(1)
   })
 })
 

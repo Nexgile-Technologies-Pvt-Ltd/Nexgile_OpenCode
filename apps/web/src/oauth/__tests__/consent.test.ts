@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthScope } from '@nexgile/platform-client'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
-import { chosenWithout, CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from '../consent'
+import { chosenWithout, CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, isOverWith, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from '../consent'
 
 const ID = '0193a0a0-0000-7000-8000-000000000001'
 const strings = en as Record<string, string>
@@ -75,6 +75,12 @@ describe('messages', () => {
     expect(consentProblem({ code: 'rate_limited', status: 429, retryAfterSeconds: 12.2 })).toEqual({ kind: 'rateLimited', seconds: 13 })
     expect(consentProblem({ code: 'internal', status: 500, requestId: 'r-1' })).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'r-1' } } })
     expect(consentProblem(new Error('offline'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
+  })
+
+  test('only a request that is gone is over: after every other problem the page can be tried again', () => {
+    expect((['gone', 'notRequested'] as const).every((kind) => isOverWith({ kind }))).toBe(true)
+    expect(isOverWith({ kind: 'rateLimited', seconds: 3 })).toBe(false)
+    expect(isOverWith(consentProblem(new TypeError('Failed to fetch')))).toBe(false)
   })
 
   test('every scope, error page code and problem has its English string', () => {

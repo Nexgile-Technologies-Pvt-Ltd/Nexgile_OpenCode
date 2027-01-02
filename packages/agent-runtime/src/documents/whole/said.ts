@@ -3,8 +3,9 @@ import type { ReadingNote } from '@nexgile/file-readers/notes'
 
 /** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: without numbers beside their look, so nobody knows what they show. */
 /** `files_…`: of an archive, an email or a PDF, those that nobody has read. */
+/** `pages_missing`: a paper counts them ("Page 1 of 3"), and they are not there. */
 /** `recognised`: pictures of which a program has read the text, and `unsure_words` in them. */
-export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
+export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'files_empty', 'pages_missing'] as const
 export type NoteCode = ReadingNote['code'] | (typeof OWN_CODES)[number]
 export interface Noticed {
   code: NoteCode
@@ -61,6 +62,7 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   files_left_out: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because ${all.count === 1 ? 'it is' : 'they are'} too large or there are too many${named(all, quoted)}.`,
   files_other: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because nothing here reads ${all.count === 1 ? 'its kind' : 'their kinds'}${named(all, quoted)}.`,
   files_empty: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'has' : 'have'} no text${named(all, quoted)}.`,
+  pages_missing: ({ count }) => `${plural(count, 'page')} that a document counts ${count === 1 ? 'is' : 'are'} not in the file.`,
   unseen: ({ count }) => `In ${plural(count, 'place')} words stand that nobody sees who opens the file, such as white ones on white. They are left out.`,
 }
 

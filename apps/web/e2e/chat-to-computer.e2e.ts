@@ -79,7 +79,6 @@ test.describe('a chat of a workspace goes on at the computer', () => {
       mkdirSync(dirname(folder), { recursive: true })
       git(home, 'clone', '-q', `${stack.fakeGitlab}/${FAKE_GITLAB_PROJECT}.git`, folder)
       git(folder, 'remote', 'add', 'container', `${stack.fakeGitlab.replace('//localhost', '//host.docker.internal')}/${FAKE_GITLAB_PROJECT}.git`)
-      const onHost = git(folder, 'ls-remote', 'origin')
       git(folder, 'switch', '-qc', `voucher-${hex}`)
       put(folder, 'src/voucher.ts', 'export const voucher = 1\n')
       git(folder, 'add', '-A')
@@ -140,7 +139,9 @@ test.describe('a chat of a workspace goes on at the computer', () => {
       // The person's folder was never written to, and nothing was pushed
       expect(git(folder, 'status', '--porcelain')).toBe(status)
       expect(git(folder, 'log', '-1', '--format=%s').trim()).toBe('Voucher')
-      expect(git(folder, 'ls-remote', 'origin')).toBe(onHost)
+      const onHost = git(folder, 'ls-remote', 'origin')
+      for (const commit of git(workingDirectory, 'log', '-7', '--format=%H').trim().split('\n')) expect(onHost).not.toContain(commit)
+      expect(onHost).not.toContain(hex)
       // The chat in the cloud says where it went on, each time
       const cloud = await runnerCall(page, there, 'sessions:getMessages', [[...cloudChats][0]!]) as { result: Shown }
       expect(cloud.result.moves.map(move => move.way)).toEqual(['in', 'out', 'in', 'out', 'in', 'out'])

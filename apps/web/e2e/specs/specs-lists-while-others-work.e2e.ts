@@ -6,9 +6,11 @@
  * - A page that does not come is said, and the press can be repeated; the rows stay.
  * - The history beside a document never stays on "Loading…".
  * - The next page that was asked for with the filter of before does not come into the list of the filter of now.
+ * - New versions say how many they are above the list, and push nobody's line down before a press.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page, Route } from '@playwright/test'
+import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
@@ -201,4 +203,40 @@ test('the history of a project: what comes late for the filter of before is not 
   await steady(() => rows.count(), 300)
   await expect(rows).toHaveText(['Read by Kim'])
   await expect(owner.locator('[data-history-more]')).toHaveCount(0)
+})
+
+test('the list of document versions says how many were saved meanwhile, and shows them with a press; a page that is on its way comes as well', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: KIM, orgRole: 'editor' }])
+  const owner = team.owner.page
+  const target = await editorSpec(team, { [KIM]: 'editor' })
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, '# Coupons\n\nA customer pays with a coupon.\n')
+  const save = (name: string) => clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId }, body: { name } })
+  for (let n = 1; n <= 56; n++) await save(`Version ${n}`)
+
+  const rows = owner.locator('[data-history-name]')
+  const said = owner.locator('[data-history-new]')
+  await openShown(owner, team, `${specsPaths.project(team.orgSlug, target.project.key)}/history?show=versions`, rows.first())
+  await expect(rows.first()).toHaveText('Version 56')
+  const shown = await rows.count()
+  await expect(said).toHaveCount(0)
+
+  // the line that somebody reads stays where it is
+  await save('Version 57')
+  await save('Version 58')
+  await expect(said).toHaveText(en('specs.versions.done.new_other', { number: 2 }))
+  await expect(rows.first()).toHaveText('Version 56')
+
+  const next = await hold(owner, /\/versions\?|\/timeline\?|\/history\?/, (url) => url.searchParams.has('cursor'))
+  await owner.locator('[data-history-more]').click()
+  await expect.poll(next.asked).toBe(1)
+  await said.click()
+  await expect(said).toHaveCount(0)
+  await expect(rows).toHaveCount(shown + 2)
+  await expect(rows.nth(0)).toHaveText('Version 58')
+  await expect(rows.nth(1)).toHaveText('Version 57')
+  await expect(owner.locator('[data-history-day] h3').first()).toBeFocused()
+  await next.release()
+  await expect(rows.last()).toHaveText('Version 1')
+  await expect(rows).toHaveCount(58)
 })

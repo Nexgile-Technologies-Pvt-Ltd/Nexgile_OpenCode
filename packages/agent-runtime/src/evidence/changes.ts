@@ -70,6 +70,9 @@ const READ: Record<ChangeType, (details: Details, name: string | null) => Pick<S
   'help.looked': (d) => ({ kind: 'help_looked', about: text(d.person), more: [text(d.what), text(d.about)].filter((one) => one !== null).join(' ') || null }),
 }
 
+/** What to say about an event of this type. `name`: of the person or of the key that it is about. Null: this list has no words for it. */
+export const readChange = (type: string, details: Details, name: string | null): Pick<ShownChange, 'kind' | 'about' | 'more'> | null => (Object.hasOwn(READ, type) ? READ[type as ChangeType](details, name) : null)
+
 /** Whoever brings in the rules of the organisation stands in the details: `studio`, or `server:` with the name that was given there. */
 function byOf({ actor, actorName, details }: AreaChange): ShownChange['by'] {
   if (actor.kind !== 'system') return { kind: actor.kind, name: actorName }

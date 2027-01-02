@@ -130,13 +130,60 @@ export function formsIn(value: Json): Map<string, PlaceOfMark[]> {
 }
 
 /** The words of a field's name: `replyTo`, `reply_to` and `reply-to` have the same two. */
-const wordsOf = (name: string): string[] => name.normalize('NFKC').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+export const wordsOf = (name: string): string[] => name.normalize('NFKC').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 const GETS_IT = new Set(['to', 'cc', 'bcc', 'recipient', 'recipients', 'receiver', 'receivers', 'addressee', 'addressees', 'attendee', 'attendees', 'invitee', 'invitees', 'an', 'empfänger', 'empfaenger', 'kopie', 'blindkopie', 'teilnehmer'])
 const IS_TEXT = new Set(['subject', 'betreff', 'body', 'message', 'nachricht', 'html', 'template', 'vorlage'])
 /** The field says that whoever stands in it gets what is sent. */
 export const getsIt = ({ path }: PlaceOfMark): boolean => path.some((name) => wordsOf(name).some((word) => GETS_IT.has(word)))
 /** It has a field for a subject or a message, as everything has that writes to somebody. */
 export const isLetter = (input: Json): boolean => input !== null && typeof input === 'object' && (Array.isArray(input) ? input.some(isLetter) : Object.entries(input).some(([name, one]) => wordsOf(name).some((word) => IS_TEXT.has(word)) || isLetter(one)))
+
+const SAYS_SOMETHING = new Set([...IS_TEXT, 'text', 'sms', 'content', 'inhalt'])
+const WROTE = new Set(['from', 'sender', 'author', 'absender', 'von'])
+/** Every text in a value, with the names of the fields down to it. */
+function* textsIn(value: Json, path: readonly string[] = []): Generator<{ text: string; path: readonly string[] }> {
+  if (typeof value === 'string') yield { text: value.normalize('NFKC'), path }
+  else if (Array.isArray(value)) for (const inner of value) yield* textsIn(inner, path)
+  else if (value !== null && typeof value === 'object') for (const [name, inner] of Object.entries(value)) yield* textsIn(inner, [...path, name])
+}
+const WHOLE_PHONE = /^(?:tel:|whatsapp:|sms:)?[+(]?\d[\d\s().\/-]{5,24}$/i
+/**
+ * Who gets what an action sends, each with all spellings of the address or the telephone number. A number without its country is one only where something is
+ * said with it: `to: 12345678` is an account elsewhere.
+ */
+export function recipientsIn(input: Json): string[][] {
+  const found = new Map<string, string[]>()
+  const isSaid = [...textsIn(input)].some(({ path }) => path.some((name) => wordsOf(name).some((word) => SAYS_SOMETHING.has(word))))
+  for (const { text, path } of textsIn(input)) {
+    if (!getsIt({ path, inList: false }) || text.length > LONGEST_LIST) continue
+    const rest = text.replace(EMAIL, (address) => {
+      const form = emailForm(address.replace(/^[.']+/, ''))
+      found.set(form, [form])
+      return ' '
+    })
+    for (const one of rest.split(/[,;]/).map((part) => part.trim())) {
+      if (!WHOLE_PHONE.test(one)) continue
+      const phone = phoneIn(one.replace(/^[a-z]+:/i, ''))
+      if (phone === null || (!phone.startsWith('phone:+') && !isSaid)) continue
+      const digits = phone.replace(/^phone:\+?/, '')
+      // as chat programs name a number, and as somebody writes one without its country
+      const forms = phone.startsWith('phone:+') ? phoneForms(digits) : digits.startsWith('0') ? [phone] : [phone, ...phoneForms(digits)]
+      found.set(phone, [...new Set(forms)])
+    }
+  }
+  return [...found.values()]
+}
+/** An agent can give a file by mistake where the addresses stand. */
+const LONGEST_LIST = 200_000
+/** The addresses that stand where a value says who has written it. */
+export function writersIn(value: Json): Set<string> {
+  const found = new Set<string>()
+  for (const { text, path } of textsIn(value)) {
+    if (!path.some((name) => wordsOf(name).some((word) => WROTE.has(word))) || text.length > 2_000) continue
+    for (const form of formsIn(text).keys()) if (!form.startsWith('number:')) found.add(form)
+  }
+  return found
+}
 
 /** What somebody may mean who types something to look for: nobody says beside it which of the three it is, or from which country the number is. */
 export function formsTyped(text: string): string[] {

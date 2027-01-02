@@ -4,14 +4,14 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'fs';
-import { saveFileSync } from '../../utils/files.ts';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { createWorkspaceAtPath, isValidWorkspace } from '../../workspaces/storage.ts';
 import { initializeDocs } from '../../docs/index.ts';
 import { expandPath, toPortablePath, getBundledAssetsDir } from '../../utils/paths.ts';
 import { debug } from '../../utils/debug.ts';
-import { readJsonFileSync } from '../../utils/files.ts';
+import { noteBrokenFile } from '../../utils/broken-files.ts';
+import { readJsonFileSync, readOwnJson, saveFileSync } from '../../utils/files.ts';
 import { CONFIG_DIR } from '../paths.ts';
 import type { PermissionMode } from '../../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../../agent/thinking-levels.ts';
@@ -285,6 +285,71 @@ export function ensureConfigDefaults(): void {
 
 export let configDirInitialized = false;
 
+/** What was last saved, once more: config.json names every workspace and every AI connection, and an app that could not read it began as a new one (#2305). */
+export const CONFIG_LAST_SAVED_FILE = join(CONFIG_DIR, 'config.json.last-saved');
+
+/** What config.json holds; null when it is broken or cannot be read right now, which is noted. */
+function storedConfig(): StoredConfig | null {
+  try {
+    const config = readOwnJson<StoredConfig>(CONFIG_FILE, ['workspaces']);
+    if (config.workspaces) return config;
+    noteBrokenFile(CONFIG_FILE);
+  } catch (error) {
+    debug('[config]', error instanceof Error ? error.message : error);
+  }
+  return null;
+}
+
+/** The config that a copy of config.json holds; null when it is none. */
+function storedIn(copy: string): StoredConfig | null {
+  try {
+    const config = readJsonFileSync<StoredConfig | null>(copy);
+    return Array.isArray(config?.workspaces) ? config : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What config.json held before it broke: what was last saved, else the newest daily backup. */
+function earlierConfig(): StoredConfig | null {
+  const backups = readdirSync(CONFIG_DIR).filter(f => CONFIG_BACKUP_DATE_RE.test(f)).sort().reverse();
+  for (const file of [CONFIG_LAST_SAVED_FILE, ...backups.map(f => join(CONFIG_DIR, f))]) {
+    const config = storedIn(file);
+    if (config) return config;
+  }
+  return null;
+}
+
+/** Nobody may read it who may not read config.json: a server's token stands in both. */
+function saveSecondCopy(text: string): void {
+  try {
+    if (existsSync(CONFIG_LAST_SAVED_FILE) && readFileSync(CONFIG_LAST_SAVED_FILE, 'utf-8') === text) return;
+    saveFileSync(CONFIG_LAST_SAVED_FILE, text, statSync(CONFIG_FILE).mode & 0o777);
+  } catch (error) {
+    debug('[config] No second copy of config.json:', error instanceof Error ? error.message : error);
+  }
+}
+
+/**
+ * At the start, before anything reads it: a config.json that is broken is written again from what was last saved, and stands beside itself as it was. Some read
+ * the file by themselves (the sandbox of a command, the folders whose settings ask first), and would go by the defaults meanwhile.
+ */
+function mendConfigFile(): void {
+  try {
+    if (!existsSync(CONFIG_FILE)) return;
+    if (storedConfig()) {
+      // Also what somebody wrote by hand, or a version of the app that knows no second copy
+      saveSecondCopy(readFileSync(CONFIG_FILE, 'utf-8'));
+      return;
+    }
+    // One that only could not be read just now is not written over: `saveFileSync` refuses it
+    const earlier = earlierConfig();
+    if (earlier) saveFileSync(CONFIG_FILE, JSON.stringify(earlier, null, 2));
+  } catch (error) {
+    debug('[config] config.json could not be mended:', error instanceof Error ? error.message : error);
+  }
+}
+
 export const MAX_CONFIG_BACKUPS = 3;
 
 export const CONFIG_BACKUP_DATE_RE = /^config\.json\.bak-\d{4}-\d{2}-\d{2}$/;
@@ -297,7 +362,8 @@ export const CONFIG_BACKUP_DATE_RE = /^config\.json\.bak-\d{4}-\d{2}-\d{2}$/;
  */
 export function backupConfigFile(): void {
   try {
-    if (!existsSync(CONFIG_FILE)) return;
+    // A broken one would be the copy of the day, and push out the good ones of the days before
+    if (!existsSync(CONFIG_FILE) || !storedConfig()) return;
 
     const now = new Date();
     const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -329,6 +395,7 @@ export function ensureConfigDir(): void {
   // Snapshot an existing config.json (dated, keep last 3) before anything can
   // mutate or — in a failure path — overwrite the workspace registry.
   backupConfigFile();
+  mendConfigFile();
   // Initialize bundled docs (creates ~/.nexgile-opencode/docs/ with sources.md, agents.md, permissions.md)
   initializeDocs();
 
@@ -346,12 +413,14 @@ export function loadStoredConfig(): StoredConfig | null {
     if (!existsSync(CONFIG_FILE)) {
       return null;
     }
-    const config = readJsonFileSync<StoredConfig>(CONFIG_FILE);
+    const config = storedConfig() ?? earlierConfig();
+    if (!config) return null;
 
-    // Must have workspaces array
-    if (!Array.isArray(config.workspaces)) {
-      return null;
-    }
+    // An entry that is none (`null`, or one without a folder) took all the others away with it (#2305)
+    const workspaces = config.workspaces.filter(w => typeof w?.id === 'string' && typeof w.rootPath === 'string');
+    if (workspaces.length < config.workspaces.length) noteBrokenFile(CONFIG_FILE);
+    config.workspaces = workspaces;
+    if (config.llmConnections) config.llmConnections = [config.llmConnections].flat().filter(connection => typeof connection?.slug === 'string');
 
     // Expand path variables (~ and ${HOME}) for portability
     for (const workspace of config.workspaces) {
@@ -400,7 +469,9 @@ export function saveConfig(config: StoredConfig): void {
     })),
   };
 
-  saveFileSync(CONFIG_FILE, JSON.stringify(storageConfig, null, 2));
+  const text = JSON.stringify(storageConfig, null, 2);
+  saveFileSync(CONFIG_FILE, text);
+  saveSecondCopy(text);
 }
 
 // Note: getDefaultWorkingDirectory/setDefaultWorkingDirectory removed
@@ -417,10 +488,8 @@ export function getConfigPath(): string {
  * Deletes config file and credentials file.
  */
 export async function clearAllConfig(): Promise<void> {
-  // Delete config file
-  if (existsSync(CONFIG_FILE)) {
-    rmSync(CONFIG_FILE);
-  }
+  // Delete config file, and the copy that would bring it back
+  for (const file of [CONFIG_FILE, CONFIG_LAST_SAVED_FILE]) rmSync(file, { force: true });
 
   // Delete credentials file
   const credentialsFile = join(CONFIG_DIR, 'credentials.enc');

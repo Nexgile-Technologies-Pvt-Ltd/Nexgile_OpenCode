@@ -41,7 +41,7 @@ export function KeptGroupView({ group, isAnyway, personal, now, onAnyway, onForg
         {mayChange && t(isAnyway ? 'web.settings.keptInCode.anywayOn' : 'web.settings.keptInCode.writtenOver')}
       </p>
       {mayChange && (
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
           {!isAnyway && (
             <button
               type="button"

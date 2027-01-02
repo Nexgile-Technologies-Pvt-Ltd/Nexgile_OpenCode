@@ -1,7 +1,7 @@
 /** Which sentences of an answer have a source (SAF-5), in a conversation that is kept: what the person reads, what counts for the next answer, and what a chat program and a file say. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type Knows, verdictsFor } from '../../testing/made-up-verdicts.ts'
-import { INSTRUCTIONS } from '../../claims/index.ts'
+import { asksFor, type Knows, type KnowsAsks, verdictsFor } from '../../testing/made-up-verdicts.ts'
+import { ASKS_INSTRUCTIONS, INSTRUCTIONS } from '../../claims/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { Json } from '../../contracts/index.ts'
 import { MemoryGateway, type Reply, type ScriptedAnswer } from '../../testing/index.ts'
@@ -107,6 +107,51 @@ describe('a person decides first', () => {
     const { answer } = await decided(await t.begin('Is A-17 paid?'), { answer: 'stop' })
     expect(answer).toMatchObject({ state: 'failed', problem: { code: 'not_sourced' } })
     expect(textOf(answer)).toBeNull()
+  })
+})
+
+describe('what was asked, and is not in the answer', () => {
+  const asks = (below: string) => (agent: string) => `${agent}\nsources: { every_sentence: false, every_question: true, below: ${below} }\n`
+  const WHOLE = 'Is A-17 paid? And please send the invoice to ada.with-a-very-long-name@acme.test.'
+  const ASKED: KnowsAsks = { 'Is A-17': [['whether A-17 is paid', 'is paid']], 'And please': [['send the invoice', 'The invoice']] }
+  const answers = (...texts: string[]) => {
+    let next = 0
+    return t.says((request) => (request.instructions === ASKS_INSTRUCTIONS ? asksFor((request.messages[0] as { text: string }).text, ASKED) : texts[next++]!))
+  }
+
+  test('stands below it, with the words of the person as they wrote them, in the conversation, in a chat program and in a file', async () => {
+    t.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
+    await t.activate(asks('say_so'))
+    answers('A-17 is paid.')
+    const taken = await t.begin(WHOLE)
+    const answer = await t.answer(taken)
+    expect(heldOf(answer)).toMatchObject({ claims: 0, held: 0, became: 'said', asks: { asked: 2, answered: 1 } })
+    expect(heldOf(answer)!.asked).toEqual([
+      { quote: 'Is A-17 paid?', says: 'whether A-17 is paid', is: 'answered', by: [0] },
+      { quote: 'And please send the invoice to ada.with-a-very-long-name@acme.test.', says: 'send the invoice', is: 'left_out', by: [] },
+    ])
+    const turn = await talksOf({ conversations: t.talks, linkTo: () => '' }).turn('finance', { conversation: taken.conversation, turn: String(taken.turn) })
+    if (turn.kind !== 'done') throw new Error(turn.kind)
+    expect(turn.answer).toMatchObject({ text: 'A-17 is paid.', leftOut: ['send the invoice'] })
+    expect(turn.answer.unsourced).toBeUndefined()
+    const whole = (await t.talks.whole('finance', MIA.id, taken.conversation))!
+    expect(conversationAsMarkdown(whole, { language: 'en', timeZone: 'Europe/Berlin' })).toContain('> A-17 is paid.\n>\n> (This answer says nothing about: send the invoice)')
+    expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'Europe/Berlin' })).toContain('> A-17 is paid.\n>\n> (Diese Antwort sagt nichts zu: send the invoice)')
+    // and it goes with the conversation
+    expect(await t.talks.remove('finance', MIA.id, taken.conversation)).toBe(true)
+    await t.w.engine.forget(taken.runId)
+    expect(await placesWith(t, 'with-a-very-long-name')).toEqual([])
+  })
+
+  test('the agent writes it once more, and only the whole answer is read; a later message that asks for nothing is held against nothing older', async () => {
+    await t.activate(asks('try_again'))
+    answers('A-17 is paid.', 'A-17 is paid. The invoice goes to that address.')
+    const first = await t.begin(WHOLE)
+    const answer = await t.answer(first)
+    expect(textOf(answer)).toBe('A-17 is paid. The invoice goes to that address.')
+    expect(heldOf(answer)).toMatchObject({ became: 'enough', asks: { asked: 2, answered: 2 } })
+    answers('You are welcome.')
+    expect(heldOf(await t.answer(await t.send(first.conversation, 'Thank you!')))).toMatchObject({ became: 'enough', asks: { asked: 0, answered: 0 }, asked: [] })
   })
 })
 

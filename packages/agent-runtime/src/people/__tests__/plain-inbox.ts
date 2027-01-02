@@ -45,7 +45,14 @@ export interface Thing {
   standInReminded: boolean
   state: 'open' | 'given' | 'refused' | 'over' | 'withdrawn' | 'used' | 'answered'
   reason: string | null
+  /** Whoever says yes as it stands now. */
   yes: string[]
+  /** What each of them said last, and when. Whoever took it back has said nothing. */
+  words: Array<{ person: string; answer: 'yes' | 'no'; at: number }>
+  /** Who has said something and taken it back. */
+  tookBack: string[]
+  /** Everybody who has to has decided, and whoever did can take it back until then. */
+  heldUntil: number | null
   usedBy: string | null
   /** The run has not heard the end yet. */
   runWaits: boolean
@@ -117,6 +124,13 @@ const middle = (from: number, to: number, clock: Shape['clock']): number => {
 /** What asks somebody to do something. */
 const WAITS: Word[] = ['asked', 'remind', 'stand_in']
 
+/** So long whoever has decided can take it back. */
+export const TAKE_BACK = 5 * MINUTE
+const ASKS_ANEW = {
+  tookBack: 'Whoever said yes took it back before anything happened, so somebody is asked again.',
+  notTheirs: 'Whoever said yes may not decide this any more, so somebody else is asked.',
+}
+
 export class PlainInbox {
   now = 0
   engineAnswers = true
@@ -163,7 +177,7 @@ export class PlainInbox {
   /** What stands in the list of this person. What they started stands there too, although they cannot approve it. */
   listOf({ id, roles }: PlainPerson): string[] {
     const isOneOf = (name: string | null) => name === `person:${id}` || (name !== null && roles.includes(name))
-    return this.things.filter((one) => one.state === 'open' && !one.neverBy.includes(id) && (isOneOf(one.role) || (one.standInAsked && isOneOf(one.standIn)) || one.people.includes(id))).map((one) => one.id)
+    return this.things.filter((one) => one.state === 'open' && one.heldUntil === null && !one.neverBy.includes(id) && (isOneOf(one.role) || (one.standInAsked && isOneOf(one.standIn)) || one.people.includes(id))).map((one) => one.id)
   }
 
   // ---- what people hear
@@ -212,7 +226,7 @@ export class PlainInbox {
 
   /** People come and go while something waits. Whoever can answer it now hears it, when they have not heard of it in one way or another. */
   private tellWhoCan(thing: Thing): void {
-    if (thing.state !== 'open') return
+    if (thing.state !== 'open' || thing.heldUntil !== null) return
     if (thing.people.length > 0) {
       if (thing.people.some((id) => this.isHere(id))) return
       Object.assign(thing, { people: [], role: 'operator' })
@@ -235,7 +249,17 @@ export class PlainInbox {
 
   /** What is due happens when somebody looks: the clockwork, or whoever decides. After a long time without a look, only the last thing. */
   look(thing: Thing): void {
-    if (thing.state !== 'open') return
+    // nobody is reminded of what somebody asked back about something that is decided
+    if (thing.state !== 'open' || (thing.about && this.thing(thing.about.approval).heldUntil !== null)) return
+    if (thing.heldUntil !== null) {
+      if (this.now < thing.heldUntil) return
+      const no = thing.words.find(({ answer }) => answer === 'no')
+      if (no) return this.finish(thing, 'refused', `${no.person} says no.`)
+      // whoever has left since, or has another role now
+      if (thing.yes.every((id) => this.may(thing, id) === 'yes')) return this.finish(thing, 'given', null)
+      this.finish(thing, 'withdrawn', ASKS_ANEW.notTheirs)
+      return this.tell(thing, 'not_done', thing.yes)
+    }
     if (thing.standIn !== null && !thing.standInAsked) {
       if (this.now >= thing.turn) {
         thing.standInAsked = true
@@ -263,12 +287,16 @@ export class PlainInbox {
   private finish(thing: Thing, state: Thing['state'], reason: string | null): void {
     thing.state = state
     thing.reason = reason
-    thing.runWaits = state !== 'withdrawn' && thing.about === null
+    thing.heldUntil = null
+    thing.runWaits = (state !== 'withdrawn' || this.asksAnew(thing)) && thing.about === null
     if (thing.about === null) this.runs[thing.run]!.events.push(`${thing.kind === 'approval' ? 'decided' : 'answered'} ${thing.id} ${state}`)
     for (const back of this.things) {
       if (back.about?.approval === thing.id && back.state === 'open') Object.assign(back, { state: 'withdrawn', reason: 'The approval is closed.' })
     }
   }
+
+  /** Nothing is done with it, and that is no answer for the run: it asks once more. */
+  private asksAnew = ({ state, reason }: Thing): boolean => state === 'withdrawn' && (reason === ASKS_ANEW.tookBack || reason === ASKS_ANEW.notTheirs)
 
   private tellRun(thing: Thing): void {
     if (!thing.runWaits || !this.engineAnswers) return
@@ -292,7 +320,7 @@ export class PlainInbox {
     const { isOver, events } = this.runs[run]!
     const known = this.things.filter((one) => one.kind === 'approval' && one.run === run && (one.key === key || one.digest === digest)).reverse()
     const same = known.find((one) => {
-      if (one.digest !== digest) return false
+      if (one.digest !== digest || this.asksAnew(one)) return false
       const ledNowhere = one.state === 'refused' || one.state === 'over' || one.state === 'withdrawn'
       if (ledNowhere && one.retries < retries) return false
       // another step joins what is open or decided. One yes is for one action, and what nobody answered may be asked again
@@ -301,7 +329,7 @@ export class PlainInbox {
     if (same) return `${same.state} ${same.id}`
     for (const one of known) {
       if (one.key !== key || (one.state !== 'open' && one.state !== 'given')) continue
-      const wasGiven = one.state === 'given'
+      const wasGiven = one.state === 'given' || this.isHeldYes(one)
       this.finish(one, 'withdrawn', 'The request has changed.')
       if (wasGiven) this.tell(one, 'not_done', one.yes)
     }
@@ -331,31 +359,78 @@ export class PlainInbox {
     const end = shape.standIn === null ? turn : later(this.now, 2 * hours * HOUR, clock)
     const thing: Thing = {
       kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn, clock), turn, standInHalf: shape.standIn === null ? null : middle(turn, end, clock), end,
-      reminded: false, standInAsked: false, standInReminded: false, state: isOver ? 'withdrawn' : 'open', reason: isOver ? 'The run is over.' : null, yes: [], usedBy: null, runWaits: false,
+      reminded: false, standInAsked: false, standInReminded: false, state: isOver ? 'withdrawn' : 'open', reason: isOver ? 'The run is over.' : null, yes: [], words: [], tookBack: [], heldUntil: null, usedBy: null, runWaits: false,
     }
     this.things.push(thing)
     return thing
   }
 
-  decide(id: string, person: string, answer: 'yes' | 'no'): string {
+  private isHeldYes = ({ heldUntil, words }: Thing): boolean => heldUntil !== null && words.every(({ answer }) => answer === 'yes')
+
+  decide(id: string, person: string, answer: 'yes' | 'no', mayTakeBack = false): string {
     const thing = this.thing(id)
     this.look(thing)
-    const heard = this.decided(thing, person, answer)
+    const heard = this.decided(thing, person, answer, mayTakeBack)
     this.tellRun(thing)
     return heard
   }
 
-  private decided(thing: Thing, person: string, answer: 'yes' | 'no'): string {
+  private decided(thing: Thing, person: string, answer: 'yes' | 'no', mayTakeBack: boolean): string {
     const may = this.may(thing, person)
     if (may === 'not_here' || may === 'not_asked') return may
     if (thing.state !== 'open') return 'late'
     if (may !== 'yes') return may
-    if (thing.yes.includes(person)) return answer === 'yes' ? 'taken' : 'said_before'
-    if (answer === 'yes') thing.yes.push(person)
-    const more = thing.needs - thing.yes.length
-    this.runs[thing.run]!.events.push(`said ${thing.id} ${person} ${answer} ${answer === 'no' ? 0 : more}`)
-    if (answer === 'no') this.finish(thing, 'refused', `${person} says no.`)
-    else if (more === 0) this.finish(thing, 'given', null)
+    const mine = thing.words.find((one) => one.person === person)
+    if (mine?.answer === answer) {
+      // the last of them does not want to wait: it counts now
+      if (thing.heldUntil !== null && !mayTakeBack && thing.words.every(({ at }) => at <= mine.at)) this.settle(thing)
+      return 'taken'
+    }
+    const others = thing.words.filter((one) => one !== mine)
+    if (thing.heldUntil !== null && (!mine || others.some((one) => one.answer === 'no'))) return 'late'
+    this.setWords(thing, [...others, { person, answer, at: this.now }])
+    const more = answer === 'no' ? 0 : thing.needs - thing.yes.length
+    this.runs[thing.run]!.events.push(`said ${thing.id} ${person} ${answer} ${more}`)
+    thing.heldUntil = more === 0 && mayTakeBack ? this.now + TAKE_BACK : null
+    if (more === 0 && !mayTakeBack) this.settle(thing)
+    return 'taken'
+  }
+
+  private setWords(thing: Thing, words: Thing['words']): void {
+    thing.words = words
+    thing.yes = words.filter(({ answer }) => answer === 'yes').map(({ person }) => person)
+  }
+
+  private settle(thing: Thing): void {
+    const no = thing.words.find(({ answer }) => answer === 'no')
+    if (no) this.finish(thing, 'refused', `${no.person} says no.`)
+    else this.finish(thing, 'given', null)
+  }
+
+  takeBack(id: string, person: string): string {
+    const thing = this.thing(id)
+    this.look(thing)
+    const heard = this.takenBack(thing, person)
+    this.tellRun(thing)
+    return heard
+  }
+
+  private takenBack(thing: Thing, person: string): string {
+    const mine = thing.words.find((one) => one.person === person)
+    if (!mine) {
+      const may = this.may(thing, person)
+      if (may === 'not_here' || may === 'not_asked') return may
+      return thing.tookBack.includes(person) ? 'taken' : 'not_said'
+    }
+    if (thing.state !== 'open' && thing.state !== 'given') return 'late'
+    this.runs[thing.run]!.events.push(`taken_back ${thing.id} ${person} ${mine.answer}`)
+    this.setWords(thing, thing.words.filter((one) => one !== mine))
+    thing.tookBack.push(person)
+    // the no of the other one counts in a moment all the same
+    if (thing.heldUntil !== null && thing.words.some(({ answer }) => answer === 'no')) return 'taken'
+    thing.heldUntil = null
+    // it has no time any more in which somebody could answer, or the run knows of the yes
+    if (thing.state === 'given' || this.now >= thing.end) this.finish(thing, 'withdrawn', ASKS_ANEW.tookBack)
     return 'taken'
   }
 
@@ -371,7 +446,7 @@ export class PlainInbox {
     const may = this.may(thing, person)
     // who started it cannot decide it, and may give it away
     if (may !== 'yes' && may !== 'own' && may !== 'wanted') return may
-    if (thing.state !== 'open') return 'late'
+    if (thing.state !== 'open' || thing.heldUntil !== null) return 'late'
     if (thing.standIn === null) return 'no_stand_in'
     if (thing.standInAsked) return 'taken'
     this.passOn(thing)
@@ -384,7 +459,7 @@ export class PlainInbox {
     const may = this.may(thing, person)
     let heard = 'taken'
     if (may === 'not_here' || may === 'not_asked') heard = may
-    else if (thing.state !== 'open') heard = 'late'
+    else if (thing.state !== 'open' || thing.heldUntil !== null) heard = 'late'
     else if (may !== 'yes') heard = may
     else if (this.things.filter((one) => one.about?.approval === id).length >= 20) heard = 'too_many_questions'
     else {
@@ -431,6 +506,7 @@ export class PlainInbox {
       Object.assign(thing, { state: 'used', usedBy: key, reason: null })
       return 'ok'
     }
+    if (this.asksAnew(thing)) return 'again'
     return { open: 'open', refused: 'said_no', over: 'nobody_answered', withdrawn: 'withdrawn', answered: '' }[thing.state]
   }
 
@@ -457,7 +533,11 @@ export class PlainInbox {
         const { reason } = thing
         this.finish(thing, 'withdrawn', reason ?? 'The run was stopped.')
         if (reason === null) this.tell(thing, 'not_done', thing.yes)
-      } else if (thing.state === 'open') this.finish(thing, 'withdrawn', 'The run was stopped.')
+      } else if (thing.state === 'open') {
+        const wasYes = this.isHeldYes(thing)
+        this.finish(thing, 'withdrawn', 'The run was stopped.')
+        if (wasYes) this.tell(thing, 'not_done', thing.yes)
+      }
     }
     return 'ended'
   }
@@ -474,11 +554,19 @@ export class PlainInbox {
     return word === 'nobody' || word === 'nobody_else' ? roles.includes('operator') : this.may(thing, person) === 'yes' && !thing.yes.includes(person)
   }
 
+  /** It was decided a moment ago, and whoever did can take it back: so nobody knows yet whether these have to do something about it. */
+  private canComeBack({ word, leadsTo }: PlainNotice): boolean {
+    const { about, ...thing } = this.thing(leadsTo)
+    // what somebody asked back about it is over with it
+    const { heldUntil } = about ? this.thing(about.approval) : thing
+    return word !== 'not_done' && heldUntil !== null && heldUntil > this.now
+  }
+
   dueOf(person: string): PlainNotice[] {
     const mine = this.notices.filter((one) => one.person === person)
     // one email in ten minutes
     if (mine.some(({ state, endedAt }) => state === 'sent' && endedAt! > this.now - 10 * MINUTE)) return []
-    return mine.filter(({ state, nextAt }) => state === 'waits' && nextAt <= this.now)
+    return mine.filter((one) => one.state === 'waits' && one.nextAt <= this.now && !this.canComeBack(one))
   }
 
   /** The newest word of the Runtime about this thing has not reached them: nobody takes their email. What still waits to go out can. */

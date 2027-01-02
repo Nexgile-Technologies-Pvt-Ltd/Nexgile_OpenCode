@@ -51,7 +51,10 @@ From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
 - **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
-  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. What somebody [keeps for themselves](private-area.md) in its Knowledge can only be read as well. A page that was open at that moment follows within a second. Where a
+  page otherwise names who can do something, such as an Editor or an Admin, it says there that the project can only be read. What took the system's
+  place is named only for who may see that project, so a guest of the old one alone reads the day alone. Somebody with a role on a
+  part of the new project reads its name, and the list of what was done only who can open it there. It can still be read,
   searched and exported. Whoever could edit its documents also still reads what only they could read before: the
   [questions for people](question-sets.md) with their answers, the [questions to experts](expert-interviews.md), the
   [progress of the checks](rule-checks.md) and who graded which rule of a sample. A viewer and a commenter see as little of that as before. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
@@ -77,7 +80,9 @@ From then on
 - **its [automations](automations.md#limits-and-switches) rest**: none starts, and what one was doing is canceled within a minute, as nobody could turn
   them off there. They go on when the system is opened again;
 - **its agents stop**: one that is at work ends within seconds and writes nothing more, one that waits for its turn does not begin, and work that goes
-  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too, and what the agent did so far stays on its branch.
+  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too: what the agent did so far stays on its branch, and its work item stays as it was.
+  The same is so for an agent that [got its work from a ticket](../cloud/agents-in-tickets.md): it says in the ticket why it stopped, and after that it writes nothing there.
+  An agent that [runs test cases](tests.md#running-cases-with-the-agent) or goes through a [lost program](lost-programs.md) stops within seconds as well: what it recorded stays, and no picture comes afterwards.
   What they wrote before stays, and what an agent is asked in [Ask the agent](ask-the-agent.md) about the project is answered as before. An answer that
   waits until its person [lets it through](restricted-sources.md) waits on. When the system is opened again, whoever needs them starts them again;
 - the later dates are planned.
@@ -85,7 +90,7 @@ From then on
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same
 people as closing.
 
-Within a few minutes the project catches up: its repositories and their pull requests are read once more, and it is asked about the newest version of each
+Within a few minutes the project catches up: its repositories, the release branches that it watches and their pull requests are read once more, and it is asked about the newest version of each
 shared requirement that it uses. Nobody has to push for that. No automation starts because of it.
 
 Good to know:

@@ -120,6 +120,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.answered':
     case 'file.given':
     case 'file.came':
+    case 'file.unlocked':
     case 'file.sent':
     case 'file.fetched':
     case 'file.placed':
@@ -146,6 +147,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'knowledge.kept':
     case 'run.repeated':
     case 'run.settled':
+    case 'case.came_again':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
@@ -185,8 +187,11 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'model.called':
     case 'model.level':
     case 'action.looked_for':
+    case 'action.put_off':
+    case 'action.let_out':
     case 'approval.asked':
     case 'approval.said':
+    case 'approval.taken_back':
     case 'approval.decided':
     case 'outside.opened':
     case 'outside.ended':
@@ -194,6 +199,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.stopped':
     case 'run.continued':
     case 'run.tried_again':
+    // who has read what came, and nothing of it
+    case 'case.looked_at':
     case 'case.kept_back':
     case 'case.classed':
     case 'case.class_asked':
@@ -313,8 +320,10 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'content.checked':
           return quotes(event) && (isOfInput(event) ? isShared : isAll(number) || (event.requestKey !== null && (requests.has(event.requestKey) || refused.has(event.requestKey))) || (number > begun && !(event.step !== null && free.has(event.step))))
         case 'run.started':
+        case 'case.came_again':
         case 'file.given':
         case 'file.came':
+        case 'file.unlocked':
         case 'file.sent':
         case 'file.fetched':
         case 'file.placed':
@@ -381,6 +390,8 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   return {
     isIn(event, number) {
       if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected' || event.type === 'file.piece_corrected') return !run.isInner
+      // what somebody else, or an event, brought later for the case is not theirs
+      if (event.type === 'case.came_again') return !run.isInner && event.startedBy.kind === 'person' && event.startedBy.id === person
       if (event.type === 'action.done') return receipts.has(event.receipt)
       // an answer is looked at before the event that says whose it is
       if (event.type === 'content.checked') {

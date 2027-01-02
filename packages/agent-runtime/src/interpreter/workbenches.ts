@@ -35,7 +35,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
   const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[] } & AskedByRules> => {
     const why = workbenches ? await workbenches.whyNot(scope, step.workbench) : 'This Runtime has no workbenches for agents.'
     if (why !== null) throw new StepProblem('no_workbench', why)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   }
   const named = repositoriesOf(run, work)
   const begun = await run.first(work, input, async () => {
@@ -72,6 +72,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
       agent: { ...agent, limits: limitsWithin(agent.limits, { budget: ofStep, activeMs: mostMs }, Infinity) },
     }
     const result: AgentStepResult = await runAgentStep(asked, { ctx, ...services })
+    run.hasWritten(result)
     // nobody can see from outside whether a command has loaded something or sent it
     if (step.workbench.network?.sites || result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') {

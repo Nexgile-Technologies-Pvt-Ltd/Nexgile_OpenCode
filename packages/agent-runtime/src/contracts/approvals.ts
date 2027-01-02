@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse, PartsBefore } from './ledger.ts'
+import type { LimitUse, PartsBefore, PlacesBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -118,28 +118,85 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** Where the values of an action stand in the scan of a pile, in which several papers lie one behind the other (docs/agents/files.md). */
+export interface OutOfPapers {
+  /** The number of the file. */
+  file: string
+  /** So many papers lie in it. */
+  documents: number
+  /** No single one of them has all values: the amount is out of one, and the account out of another. */
+  isMixed: boolean
+  /** The papers in which they stand, by their pages: what a paper calls itself can be something that the rules of the area hide. `paths`: `/amount`, `/lines/1/account`. */
+  parts: Array<PagesOfPaper & { paths: string[] }>
+}
+
+/** On which pages of a file one paper stands. */
+export type PagesOfPaper = { from: number; to: number }
+
+/** The scan of a pile out of which something was done, and the papers in it with which nothing was done yet in this case. */
+export interface PapersLeft {
+  /** The number of the file. */
+  file: string
+  /** So many papers lie in it. */
+  documents: number
+  /** Out of these the values of this action were. */
+  used: PagesOfPaper[]
+  left: PagesOfPaper[]
+}
+
+/** What a letter may say of a danger. `could`: nothing has happened yet. `dangersIn` of `@nexgile/agent-spec/danger` finds it. */
+export type LetterDanger = 'hurt' | 'gas' | 'fire' | 'shock' | 'could'
 /** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
 export interface UnfinishedText {
-  /** `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it. */
-  kind: 'gap' | 'attachment' | 'to_us'
+  /**
+   * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `salutation`: "Herr Kim", where
+   * nothing that the agent was given says so, or something there says the other. `sum`: "3 × 49.90 EUR, that is 139.70 EUR". `weekday`: "Tuesday, 8 January
+   * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text. `language`: the text is in another language than the
+   * one of whoever gets it (docs/agents/their-language.md). `letters`: a word in other letters than the rest. `promised`: it says that we have promised
+   * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
+   */
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues'
   /** `/text`, `/lines/1/note` */
   path: string
-  /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
+  /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. */
+  read?: string
+  /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
+  is?: string | null
+  /** For `language`, the one in which it is written, by its short name: `de`. For `letters`, one that is written with these letters: `zh`. */
+  language?: string
+  /** Only for `language`: those in which it could be, such as the one in which they wrote. */
+  theirs?: string[]
+  /** Only for `for_colleagues`: `read` is the name of a field, such as "purchase_price". Otherwise it is what stood beside it, such as "do not tell customers". */
+  inField?: boolean
+}
+
+/** An address that stands in nothing that the agent was told. `path`: where it is in the input, such as `/to/0`. `near`: what it has read and looks like it, the most alike first. */
+export interface UnreadAddress {
+  path: string
+  address: string
+  near: string[]
 }
 
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
   path: string
-  kind: 'day' | 'number'
+  kind: 'day' | 'number' | 'moment'
   /** As it stands in the text. */
   written: string
   took: string
+  /** Of a moment the same as `took` when the text says "my time" and nobody knows where that is. */
   other: string
   /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
   tells: 'text' | 'area' | 'language' | 'nothing'
   by?: string
+  /** `written` is a word such as "tomorrow", and its text is from this day: `other` is counted from there, and `took` from a later day on which it was read. */
+  writtenOn?: string
+  /** Of a moment: `written` is a time such as "3 pm", and `took` and `other` are the moment by this clock, which is the one of the workflow. */
+  timeZone?: string
 }
 
 /** One of several records that an answer held: what tells it from the others, and what it is called. */
@@ -175,6 +232,34 @@ export interface OneOfSeveral {
   isCut?: true
   /** The answer that held them, and the fields on the way to their list: `customers`, or nothing when the answer is the list. */
   from: { observationId: string; list: string }
+}
+
+/**
+ * Somebody writes to us that somebody of ours has promised, said or approved something (`promisesSaid` of `@nexgile/agent-spec/claims`). It can be so, and it is
+ * the word of whoever wants something.
+ */
+export interface SaidToBePromised {
+  /** The sentences themselves, at most five, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** The amounts of this action that stand in nothing that a system, a rule or a colleague has said. */
+  amounts: Array<{ value: Decimal; currency: string | null }>
+}
+
+/**
+ * A word of an input that holds only for some days: "tomorrow", "on Friday", "until 8 January", or a field that is a day. `movingWordsIn` of
+ * `@nexgile/agent-spec/claims` finds them, and `@nexgile/agent-spec/moved-days` says what each of them is on another day.
+ */
+export interface MovingWord {
+  path: string
+  written: string | null
+  says: 'day' | 'weekday' | 'week' | 'month' | 'date' | 'moment'
+  shift: number | null
+  writtenOn: string
+  meant: string
+  rightUntil: string
 }
 
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
@@ -233,15 +318,33 @@ export interface ApprovalRequest {
    * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
    */
   twoWays?: TwoWays[]
+  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone. */
+  unread?: UnreadAddress[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
-   * model for whoever works with it. `askedBy` is `letter-check` when a person is asked because of it alone.
+   * model for whoever works with it, a telephone number that the agent has read nowhere, a wrong "Mr", a sum or a day of the week that is wrong. `askedBy` is
+   * `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
+  /** Its values stand in the scan of a pile. `askedBy` is `papers-check` when a person is asked because of it alone, and they are out of several papers. */
+  papers?: OutOfPapers
+  /**
+   * Letters that may say that somebody was hurt, or can be, and that this rests on (`../danger/reports.ts`): the number of each on the page "Danger in letters", and what it
+   * may say. `askedBy` is `danger-check` when a person is asked because of it alone.
+   */
+  danger?: Array<{ id: string; what: LetterDanger[] }>
   /**
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */
   oneOf?: OneOfSeveral[]
+  /** What somebody says that we have promised. `askedBy` is `promise-check` when a person is asked because of it alone. */
+  promised?: SaidToBePromised
+  /**
+   * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
+   * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`
+   * is `days-check` when a person is asked because of that alone.
+   */
+  moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */
@@ -263,6 +366,7 @@ export interface ApprovalRequest {
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
    * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
    * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
+   * So is `MESSAGES_CHECK`: somebody who gets it has had many messages from agents, and `askedBy` is `many-messages`.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
@@ -270,6 +374,31 @@ export interface ApprovalRequest {
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
    */
   takenBack?: { attemptId: string; person: string | null; at: Time }
+  /**
+   * Money goes out with it, and the same action was done for a number that reads like this one: `RE 2027 0815` after `RE-2027-0815`. So a person says whether it is
+   * the same work, also when the package does not ask for one. `askedBy` is `reads-alike-check` then, unless there is another reason too. `key`: how the number
+   * stands there, null when the values of that case are hidden or gone. `isDone`: false as long as nobody knows yet whether it happened.
+   */
+  readsAlike?: { attemptId: string; runId: string; at: Time; key: string | null; amount: { value: Decimal; currency: string } | null; isDone: boolean }
+  /**
+   * The same was left at this record before (`attemptId`, at `at`), and somebody has changed it since: done now, it would change that back. `askedBy` is `changed-back-check` when a
+   * person is asked because of it alone. `fields`: what stands there now, and what would stand there again, with signs in place of hidden values. None when it was on a list and is
+   * not any more, and with `isTheirs`, when the read was made with the own access of a person. `takenBack`: a person did it here, with the undo.
+   * `saidNo`: somebody was asked about the same, and there stands still what they wanted to stay. Somebody wants it again, so it is asked once more.
+   * `inTurns`: another one of ours has set something else since, and this has stood there `times` times in a week before. `by`: who has set it, the newest first. `isSame`: to what
+   * this one would set it. `isAgreed`: a person had said yes to it then.
+   */
+  putsBack?: {
+    attemptId: string
+    runId: string
+    at: Time
+    about: 'value' | 'money' | 'state'
+    fields: Array<{ field: string; now: string | null; wanted: string | null }>
+    isTheirs?: true
+    takenBack?: { attemptId: string; person: string | null; at: Time }
+    saidNo?: { approvalId: string; at: Time }
+    inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string }> }
+  }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**
@@ -278,6 +407,11 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /**
+   * The same rule asks because it goes somewhere else than before: `another`, and `before` says how many went to other places. Or it is the `first` one for whom it is,
+   * or nobody can tell where it goes or for whom (`unknown`). `to` and `for`: where it goes and for whom, with the signs of hidden values.
+   */
+  elsewhere?: { kind: 'another' | 'first' | 'unknown'; before: PlacesBefore | null; to: string[]; for: string[]; withinMs: number }
   /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
   named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
@@ -309,7 +443,9 @@ export interface Approval {
   decisions: ApprovalDecision[]
   /** Everybody who has to has said yes for this time. It is `open` until then, and `given` after that. */
   goesAt?: Time
-  /** It was put off, and its time went by without it. Ask anew: that is another approval, although nothing is different. */
+  /** Everybody who has to has decided, and whoever did can take it back until then. It is `open` until then. */
+  countsAt?: Time
+  /** It was put off, and its time went by without it, or whoever said yes has taken it back. Ask anew: that is another approval, although nothing is different. */
   asksAgain?: true
 }
 
@@ -354,13 +490,26 @@ export interface Approvals extends RunsTime {
    * `goesAt`: a yes for a later time. The approval stays `open` until then, and until then those who may decide can say no after all, and whoever has
    * said yes can name another time. Null: at once. Left out by somebody who has said yes before, their time stays.
    *
-   * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
+   * `mayTakeBack`: what they say counts after the time that the area gives for it, and until then `takeBack` makes it as if they had not said it (`countsAt`). Without it, at once.
+   *
+   * `sameAgain`: they have said this already, and do not want to wait until it counts. It is no new answer: when what they said does not stand any more, nothing is decided (`not_said`).
+   *
+   * - Repeat: the same person with the same answer changes nothing, and without `mayTakeBack` it counts now. When it is decided, over or withdrawn already, `late`.
    * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
    * - Cancel: an approval of a canceled run is `late`.
    */
-  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null }): Promise<
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null; mayTakeBack?: boolean; sameAgain?: boolean }): Promise<
     { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
   >
+
+  /**
+   * A person takes back what they said, as long as nothing has come of it. Then the approval is open again, or the run asks anew (`asksAgain`). `late`: it is too late.
+   *
+   * - Repeat: changes nothing.
+   * - Restart: what was taken back before the action was claimed is never done.
+   * - Cancel: an approval of a canceled run is `late`.
+   */
+  takeBack?(input: { areaId: string; approvalId: string; person: string }): Promise<{ kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }>
 
   /**
    * Uses a given approval for its one action. Of two calls at the same moment, one gets `ok`.
@@ -371,7 +520,7 @@ export interface Approvals extends RunsTime {
    * - Cancel: does not concern it.
    */
   use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<
-    { kind: 'ok'; people: string[] } | { kind: 'open' } | { kind: 'refused'; problem: Problem }
+    { kind: 'ok'; people: string[] } | { kind: 'open' } | /** It was taken back, or its time went by: ask anew. */ { kind: 'again'; message: string } | { kind: 'refused'; problem: Problem }
   >
 
   /**

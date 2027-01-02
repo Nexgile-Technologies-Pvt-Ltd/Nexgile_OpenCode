@@ -31,6 +31,23 @@ describe('addTurnUsage', () => {
     expect(usage.lastRunningTotals).toEqual({ costUsd: 6, outputTokens: 400 })
   })
 
+  it('an engine that counts too little for the place where its requests go is put right, running totals too', () => {
+    const usage: CumulativeUsage = { outputTokens: 0, costUsd: 0 }
+    addTurnUsage(usage, turn(1, 100), undefined, 1.1)
+    addTurnUsage(usage, turn(3, 250), undefined, 1.1)
+    expect(usage.costUsd).toBeCloseTo(3.3, 9)
+    addTurnUsage(usage, { inputTokens: 1, outputTokens: 1, costUsd: 1 }, undefined, 1.1)
+    expect(usage.costUsd).toBeCloseTo(4.4, 9)
+  })
+
+  it('a contract asks for the long requests of a turn what it asks for long ones', () => {
+    const usage: CumulativeUsage = { outputTokens: 0, costUsd: 0 }
+    const prices = { input: 1, output: 2, cacheReads: 0.1, cacheWrites: 1, long: [{ inputTokensAbove: 100_000, input: 5, output: 10, cacheRead: 0.5, cacheWrite: 5 }] }
+    const billedTokens = { input: 250_000, output: 1_000, cacheRead: 0, cacheWrite: 0 }
+    addTurnUsage(usage, { inputTokens: 1, outputTokens: 1_000, costUsd: 9, billedTokens, billedLong: [{ inputTokensAbove: 100_000, input: 200_000, output: 500, cacheRead: 0, cacheWrite: 0 }] }, prices)
+    expect(usage.costUsd).toBeCloseTo((50_000 * 1 + 500 * 2 + 200_000 * 5 + 500 * 10) / 1_000_000, 9)
+  })
+
   it('counts totals in full after the backend restarts counting (/clear, new SDK session)', () => {
     const usage: CumulativeUsage = { outputTokens: 400, costUsd: 6, lastRunningTotals: { costUsd: 6, outputTokens: 400 } }
     addTurnUsage(usage, turn(0.5, 50))

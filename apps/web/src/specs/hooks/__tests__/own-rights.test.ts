@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { allowsLess, concernsReader, isSameProject, losesRights, newsOf } from '../use-own-rights'
+import { allowsLess, concernsReader, isSameProject, losesRights, newsOf, rightsIn } from '../use-own-rights'
 
 const project = (over: Partial<SpecProjectDetail> = {}): SpecProjectDetail => ({
   id: 'p1', orgId: 'o1', key: 'SHOP', name: 'Shop', description: null, visibility: 'private', myRole: 'editor',
@@ -56,4 +56,11 @@ describe('what changed for the reader', () => {
   test('other rights with the same role', () => {
     expect(newsOf(project(), project({ allowed: ['project.view'] }), false)).toMatchObject({ about: 'other', isLess: true })
   })
+})
+
+test('what has rights of its own is read again when the reader may do something else, and not for another name', () => {
+  const now = rightsIn(project())
+  expect(rightsIn(project({ name: 'New shop', updatedAt: '2027-01-02T10:00:00.000Z' }))).toBe(now)
+  expect(rightsIn(project({ switchedOff: { on: '2026-12-01' } as never }))).not.toBe(now)
+  expect(rightsIn(project({ myRole: 'viewer', allowed: ['project.view'] as never }))).not.toBe(now)
 })

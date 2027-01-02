@@ -1,27 +1,43 @@
 /**
- * What of a request somebody does not see by themselves: that a colleague has answered the customer already, that nothing proves who has sent the email behind
- * it, which day or number of it can be read in two ways in the text that it comes from, which record of it is one of several that fit, what in its text nobody has finished, and what of it is far above the ones
- * before it that got their yes.
+ * What of a request somebody does not see by themselves: that a letter behind it may say that somebody was hurt, the day by which a letter wants something in this matter, what else came for its case since the run began, that the same was done for a number that reads like
+ * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
+ * because it would wake somebody now, what
+ * somebody writes that we have promised, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
+ * read nowhere, and what of it is far above the
+ * ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
+import { CameNotice } from '../../came/pages/CameNotice.tsx'
+import { pathToDanger, saysIn } from '../../danger/danger.ts'
 import type { Times } from '../../runs/times.ts'
+import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { longDayIn } from '../../ui/time.ts'
+import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
+import { OpenTexts } from './OpenTexts.tsx'
+import { MovedDays } from './MovedDays.tsx'
+import { ChangedBack } from './ChangedBack.tsx'
+import { WantedBy } from './WantedBy.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
+import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
+  /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
+  mayLetOut?: boolean
 }
 
-export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, twoWays, oneOf, unfinished, agent } = view
+export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
+  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
+  const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
     const size = (value: string): string | number => (what === 'amount' ? moneyIn(language, { value, currency }) : what === 'currency' ? visible(value) : Number(value))
@@ -33,40 +49,119 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   })
   return (
     <>
+      {danger.map((one) => <Danger key={one.id} area={area} danger={one} />)}
+      {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} />}
+      {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
+      {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
+      {putsBack !== null && <ChangedBack area={area} back={putsBack} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
+      {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} run={mayLetOut && run.mayOpen ? areaPath(area, 'runs', run.id) : null} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>
         </Notice>
       )}
       {twoWays.map((one) => (
-        <Notice key={one.path.join('/')} title={t('inbox.far.two', { field: visible(nameOf(wayOf(one.path), inputFields)) })}>
+        <Notice key={`${one.kind} ${one.path.join('/')}`} title={t(one.kind === 'moment' ? 'inbox.far.clock' : 'inbox.far.two', { field: visible(nameOf(wayOf(one.path), inputFields)) })}>
           <p className="break-words">
-            <InTwoWays {...one} /> {t(`inbox.far.two.${one.tells}`, { by: one.tells === 'language' && one.by !== null ? (new Intl.DisplayNames(language, { type: 'language' }).of(one.by) ?? one.by) : visible(one.by ?? '') })}
+            <InTwoWays {...one} />
+            {one.kind !== 'moment' && one.writtenOn === null && ` ${t(`inbox.far.two.${one.tells}`, { by: one.tells === 'language' && one.by !== null ? (new Intl.DisplayNames(language, { type: 'language' }).of(one.by) ?? one.by) : visible(one.by ?? '') })}`}
           </p>
         </Notice>
       ))}
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
-      {unfinished.length > 0 && (
-        <Notice title={t('inbox.far.open')}>
-          <ul className="list-disc ps-5">
-            {unfinished.map(({ path, kind, written }) => (
-              <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
-                {t(`inbox.far.open.${kind}`, { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written) })}
-              </li>
-            ))}
-          </ul>
-          {agent !== null && <p>{t('inbox.far.open.agent')}</p>}
+      <MixedPapers view={view} />
+      {promised !== null && <SaidToBePromised promised={promised} />}
+      <OpenTexts view={view} />
+      <MovedDays view={view} times={times} />
+      {unread.map(({ path, address, near }) => (
+        <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
+          <p className="break-words">
+            {near.length === 0 ? t('inbox.far.unread.none', { address: visible(address) }) : t('inbox.far.unread.near', { address: visible(address), near: list(near.map(visible)) })}
+          </p>
         </Notice>
-      )}
+      ))}
       {far}
     </>
   )
 }
 
-function InTwoWays({ kind, written, took, other }: Approval['twoWays'][number]) {
+/** "Your colleague promised me 200 euros back": whoever decides reads that it is the word of whoever wants it, and whether anybody else has said the amount. */
+function SaidToBePromised({ promised: { sentences, more, isTheirs, amounts } }: { promised: NonNullable<Approval['promised']> }) {
   const { t, language } = useTexts()
+  const money = amounts.map(({ value, currency }) => (currency === null ? decimalIn(language, value) : moneyIn(language, { value, currency })))
+  return (
+    <Notice title={t('inbox.far.promised')}>
+      {sentences.map((one) => <blockquote key={one} className="my-1 border-s-2 border-strong ps-3 break-words"><bdi>{visible(one)}</bdi></blockquote>)}
+      {more > 0 && <p>{t('inbox.far.promised.more', { count: more })}</p>}
+      {isTheirs && <p>{t('inbox.far.promised.theirs')}</p>}
+      <p className="break-words">{money.length > 0 ? t('inbox.far.promised.amount', { amounts: new Intl.ListFormat(language).format(money) }) : t('inbox.far.promised.look')}</p>
+    </Notice>
+  )
+}
+
+/** A letter that may say that somebody was hurt, or can be. It stands above everything else. */
+function Danger({ area, danger: { id, says, came, sentences, state, mayOpen } }: { area: string; danger: Approval['danger'][number] }) {
+  const { t, language } = useTexts()
+  return (
+    <Notice kind="bad" title={t('inbox.far.danger', { says: saysIn(t, says) })} data-danger={id}>
+      {came === null ? <p>{t('inbox.far.danger.gone')}</p> : sentences === null ? <p>{t('inbox.far.danger.hidden', { day: dayIn(language, came) })}</p> : (
+        <>
+          <p>{t('inbox.far.danger.of', { day: dayIn(language, came) })}</p>
+          {sentences.map((one, n) => <blockquote key={n} className="break-words"><bdi>{t('runs.quoted', { text: visible(one) })}</bdi></blockquote>)}
+        </>
+      )}
+      {state !== null && (
+        <p className="mt-1">
+          {t(`inbox.far.danger.${state}`)}
+          {mayOpen && <> <Link to={pathToDanger(area, id)} className="font-medium underline underline-offset-2">{t('inbox.far.danger.to')}</Link></>}
+        </p>
+      )}
+      <p>{t('inbox.far.danger.more')}</p>
+    </Notice>
+  )
+}
+
+/** The same invoice can come twice, once by email and once on paper, with another sign in its number. */
+function ReadsAlike({ area, before: { at, key, amount, isDone, runId }, times }: { area: string; before: NonNullable<Approval['readsAlike']>; times: Times }) {
+  const { t, language } = useTexts()
+  const what = [...(key === null ? [] : [visible(key)]), ...(amount === null ? [] : [moneyIn(language, amount)])]
+  return (
+    <Notice title={t('inbox.far.alike')}>
+      <p className="break-words">
+        {t('inbox.far.alike.at', { at: times.moment(at) })} <bdi className="font-semibold">{what.length > 0 ? what.join(', ') : t('inbox.far.alike.hidden')}</bdi>
+        {runId !== null && <> <Link to={areaPath(area, 'runs', runId)} className="font-medium underline underline-offset-2">{t('inbox.far.alike.run')}</Link></>}
+      </p>
+      {!isDone && <p>{t('inbox.far.alike.open')}</p>}
+      <p>{t('inbox.far.alike.more')}</p>
+    </Notice>
+  )
+}
+
+function InTwoWays({ kind, written, took, other, writtenOn, timeZone }: Approval['twoWays'][number]) {
+  const { t, language } = useTexts()
+  if (kind === 'moment')
+    return t(other === took ? 'inbox.far.clock.whose' : 'inbox.far.clock.other', { written: visible(written), zone: timeZone ?? '', other: asWrittenIn(language, other), took: asWrittenIn(language, took) })
+  if (writtenOn !== null) return t('inbox.far.two.counted', { written: visible(written), from: fullDayIn(language, writtenOn), other: fullDayIn(language, other), took: fullDayIn(language, took) })
   if (kind === 'day') return t('inbox.far.two.day', { written: visible(written), took: longDayIn(language, took), other: longDayIn(language, other) })
   const isWhole = !took.includes('.')
   return t(isWhole ? 'inbox.far.two.whole' : 'inbox.far.two.part', { written: visible(written), whole: isWhole ? took : other, part: decimalIn(language, isWhole ? other : took) })
+}
+
+/** It is ready, and the telephone over there would ring at night. */
+/** `run`: the page of the run, for whoever can send it from there at once. */
+function AtNight({ until, because, zone, zones, isGiven, times, run }: NonNullable<Approval['notNow']> & { isGiven: boolean; times: Times; run: string | null }) {
+  const { t, language } = useTexts()
+  const place = cityOf(zone)
+  const there = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { timeZone: zone, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
+  return (
+    <Notice title={t('inbox.far.notNow', { at: times.moment(until) })}>
+      <p className="break-words">
+        {t(`inbox.far.notNow.${because}`, { place })} {t(isGiven ? 'inbox.far.notNow.given' : 'inbox.far.notNow.open')}
+        {zone !== times.timeZone && ` ${t('inbox.far.notNow.there', { time: there })}`}
+        {zones > 1 && ` ${t('inbox.far.notNow.clocks', { count: zones })}`}
+      </p>
+      {isGiven && run !== null && <Link to={run} className="font-medium underline underline-offset-2">{t('inbox.far.notNow.run')}</Link>}
+    </Notice>
+  )
 }

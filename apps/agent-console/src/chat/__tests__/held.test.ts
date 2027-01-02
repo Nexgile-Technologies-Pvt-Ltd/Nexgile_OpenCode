@@ -1,7 +1,7 @@
 /** What a conversation says about the sentences of an answer (SAF-5). */
 import { expect, test } from 'bun:test'
 import { LOCALES, makeTexts } from '../../i18n/all.ts'
-import { type Opened, heldInWords, sourcesOfSentence } from '../held.ts'
+import { type Opened, heldInWords, leftOutOf, sourcesOfSentence } from '../held.ts'
 import type { Part } from '../talk.ts'
 
 const texts = makeTexts('en', LOCALES.en)
@@ -59,6 +59,22 @@ test('the line below an answer that says something of its own work', () => {
   expect(said({ claims: 2, held: 0, deeds: null, without: 'model_away' })).toStartWith('The model that compares the meaning could not be asked')
   // and beside sources for every sentence, both
   expect(said({ least: '0.8', claims: 3, held: 2, deeds: { said: 1, held: 0 } })).toBe('2 of 3 sentences have a source. One sentence says that something was done, or is going to be done, and nothing shows it.')
+})
+
+test('the line below an answer that was held against what was asked, and what is missing in it', () => {
+  const said = (more: Partial<Held>): string => heldInWords(texts, held({ claims: 0, held: 0, ...more }))
+  // only that was looked at, or nothing else was claimed: nothing is said about sources
+  expect(said({ asks: { asked: 0, answered: 0 } })).toBe('')
+  expect(said({ asks: { asked: 2, answered: 2 } })).toBe('The answer deals with everything that was asked.')
+  expect(said({ asks: { asked: 3, answered: 2 } })).toBe('3 things were asked. The answer deals with 2.')
+  expect(said({ asks: { asked: 1, answered: 0 } })).toBe('One thing was asked, and the answer says nothing about it.')
+  expect(said({ asks: null, without: 'model_away' })).toBe('Nobody could look whether the answer deals with everything that was asked.')
+  expect(said({ asks: { asked: 2, answered: 1 }, deeds: { said: 0, held: 0 }, became: 'let_go' })).toBe('2 things were asked. The answer deals with 1. A person let the answer go on as it is.')
+  // and beside sources for every sentence, both
+  expect(said({ claims: 3, held: 2, least: '0.8', asks: { asked: 2, answered: 1 } })).toBe('2 of 3 sentences have a source. 2 things were asked. The answer deals with 1.')
+  const asked = [{ quote: 'And the \u202ecolour?', says: '', is: 'left_out', by: [] }, { quote: 'Where is it?', says: 'where it is', is: 'answered', by: [0] }, { quote: 'Send it.', says: 'send the invoice', is: 'left_out', by: [] }, { quote: 'Call me.', says: 'call', is: 'put_off', by: [1] }]
+  expect(leftOutOf(held({ asked } as never))).toEqual(['And the [U+202E]colour?', 'send the invoice'])
+  expect([leftOutOf(held()), leftOutOf(null)]).toEqual([[], []])
 })
 
 test('a booking that waits says so beside its name', () => {

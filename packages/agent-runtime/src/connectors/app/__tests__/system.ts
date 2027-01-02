@@ -56,7 +56,7 @@ export class OddSystem {
       return say(200, { access_token: token, token_type: 'Bearer', expires_in: 3600, ...(this.scope !== null && { scope: this.scope }) })
     }
     // a store of files asks for no sign-in: the link holds the right
-    if (/^\/[^/]+\.shelves\.example\.test\//.test(url.pathname)) {
+    if (/^\/(?:[^/]+\.)?shelves\.example\.test\//.test(url.pathname)) {
       this.links.push({ link: request.url!, signIn: request.headers.authorization })
       return say(200, { name: 'Paper 7' })
     }

@@ -39,7 +39,7 @@ export interface MemoryDatabase extends DatabaseReader {
   asked: { method: string; about: string }[]
 }
 
-export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error; noDays?: boolean } = {}): MemoryDatabase {
+export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error; noDays?: boolean; noRates?: boolean; noTrees?: boolean } = {}): MemoryDatabase {
   const asked: MemoryDatabase['asked'] = []
   const find = (name: TableName) => tables.find((one) => same(one, name))
   const note = (method: string, about: unknown) => {
@@ -83,6 +83,33 @@ export function memoryDatabase(tables: readonly MadeTable[], options: { failAfte
       note('examples', { name, column })
       const values = [...new Set(find(name)!.data.map((row) => row[column]).filter((value) => value !== null && value !== undefined).map(String))]
       return values.length > limit ? null : values.sort()
+    },
+    async treeShape(name, from, to) {
+      note('treeShape', { name: name.name, columns: [from, to] })
+      if (options.noTrees) return null
+      const { data } = find(name)!
+      const above = (row: Record<string, unknown>) => data.find((one) => one !== row && one[to] === row[from] && one[to] !== undefined)
+      const lower = data.filter((row) => above(row) !== undefined)
+      return { lower: lower.length, uppers: new Set(lower.map((row) => row[from])).size, deeper: lower.filter((row) => above(above(row)!) !== undefined).length }
+    },
+    async exchangeRates(name, { rate, currency, own, pairs }) {
+      note('exchangeRates', { name: name.name, columns: [rate, currency, ...(own ? [own] : []), ...pairs.flat()].map((column) => column.name) })
+      if (options.noRates) return null
+      const { data } = find(name)!
+      const numberIn = (row: Record<string, unknown>, column: string): number => Number(row[column] ?? 0)
+      const isOne = (row: Record<string, unknown>): boolean => [0, 1].includes(numberIn(row, rate.name))
+      const groups = Map.groupBy(data, (row) => textOf([row[currency.name], own ? row[own.name] : null]))
+      const filled = data.filter((row) => !isOne(row))
+      return {
+        currencies: [...groups.values()].map((rows) => {
+          const others = rows.filter((row) => !isOne(row)).map((row) => numberIn(row, rate.name))
+          return { currency: String(rows[0]![currency.name]), own: own ? String(rows[0]![own.name]) : null, rows: rows.length, asOne: rows.length - others.length, average: others.length === 0 ? null : others.reduce((sum, one) => sum + one, 0) / others.length }
+        }),
+        pairs: pairs.map(([one, other]) => {
+          const comesOut = (made: (row: Record<string, unknown>) => number): number => filled.filter((row) => Math.abs(made(row) - numberIn(row, other.name)) <= 0.006 * Math.abs(numberIn(row, other.name))).length
+          return { filled: filled.length, times: comesOut((row) => numberIn(row, one.name) * numberIn(row, rate.name)), divided: comesOut((row) => numberIn(row, one.name) / numberIn(row, rate.name)) }
+        }),
+      }
     },
     async writtenDays(name, questions) {
       note('writtenDays', { name: name.name, columns: questions.map(({ column, written }) => `${column.name} ${written}`) })

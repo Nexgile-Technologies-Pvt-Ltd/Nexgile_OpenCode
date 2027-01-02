@@ -36,8 +36,8 @@ const KEYS = 2_000
 const SEED = Number(process.env.TEST_KEY_SEED ?? 1)
 const RULES = Number(process.env.TEST_KEY_RULES ?? 60)
 
-/** What is not kept in UTF-8: only these signs beside those of the keyboard can stand in it. `types`: where a column has an alphabet, and not the whole database. */
-interface KeptIn { name: string; signs: ReadonlySet<string>; types?: Partial<Types> }
+/** What is not kept in UTF-8: only these signs beside those of the keyboard can stand in it. `types`: where a column has an alphabet, and not the whole database. Null: all of them, in columns of these types. */
+interface KeptIn { name: string; signs: ReadonlySet<string> | null; types?: Partial<Types> }
 export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<MeaningsServer>, keys = KEYS, alphabet: KeptIn | null = null): void {
   const types = { ...TYPES[engine], ...alphabet?.types }
   const q = QUESTION_SQL[engine].quoted
@@ -46,7 +46,7 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
     const table = `keys_${randomBytes(3).toString('hex')}`
     let [server, opened, place]: [MeaningsServer, OpenedDatabase, string] = [undefined!, undefined!, '']
     let columns = new Map<string, ColumnDescription>()
-    const kept = (text: string) => (alphabet === null ? text : [...text].filter((sign) => sign <= '\u007f' || alphabet.signs.has(sign)).join(''))
+    const kept = (text: string) => (!alphabet?.signs ? text : [...text].filter((sign) => sign <= '\u007f' || alphabet.signs!.has(sign)).join(''))
     const texts = keyTexts(random, keys).map(kept)
     /** What a rule puts in the place of a key is written by the database itself, so it has to be able to. */
     const rulesOf = (count: number): KeyReading[] => keyRules(random, count).map((rule) => (alphabet && rule.values ? { ...rule, values: rule.values.map(({ from, to }) => ({ from, to: kept(to) || 'X' })) } : rule))
@@ -62,6 +62,8 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
     const cell = (value: string) => {
       // there a quote is not written twice, and a text of BigQuery has no end of a line in it
       if (engine === 'bigquery' || engine === 'databricks') return `'${value.replace(/[\\'\u0000-\u001f\u007f-\u009f]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)}'`
+      // an old one reads the whole statement in its own alphabet
+      if (engine === 'oracle' && /[^\0-\u007f]/.test(value)) return `unistr('${value.replaceAll("'", "''").replace(/[\\\u0080-\uffff]/g, (sign) => `\\${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)}')`
       return `${engine === 'sqlserver' || engine === 'oracle' ? 'N' : ''}'${(DOUBLED.has(engine) ? value.replaceAll('\\', '\\\\') : value).replaceAll("'", "''")}'`
     }
     type Of = readonly [column: string, values: readonly KeyValue[], isNumber?: boolean]
@@ -113,7 +115,7 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
 
     if (alphabet) test('a condition finds the rows with letters that it has, and none with a letter that it does not have', async () => {
       const foreign = ['Łódź', '東京', 'Київ', '🚚'].filter((text) => kept(text) !== text)
-      expect(foreign.length).toBeGreaterThan(0)
+      if (alphabet.signs) expect(foreign.length).toBeGreaterThan(0)
       const own = texts.filter((text) => /[^ -~]/.test(text) && text.trim() === text && /^[\u0020-\u{10ffff}]*$/u.test(text)).slice(0, 20)
       expect(own.length).toBeGreaterThan(5)
       for (const text of [...foreign, ...own, '4711']) {

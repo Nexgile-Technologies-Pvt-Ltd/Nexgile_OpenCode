@@ -21,6 +21,7 @@ const time = (date: Date): string => `${date.toISOString().slice(0, 16).replace(
 const words = (text: string): number => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
+const BESIDE = 'This email holds another text for programs that show no pages. A person who opens the email does not see it:'
 const ENCRYPTED = 'This email is encrypted. What it says can be read only in the mail program of a person to whom it was sent.'
 
 /** PGP in the text itself: a signature is no words, and an encrypted text is none that anybody can read. */
@@ -32,13 +33,14 @@ const withoutArmour = (text: string): string =>
     .trim()
 
 /** The message as Markdown. */
-export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures'>>> {
+export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures' | 'seenAnyway'>>> {
   const message = await readMessage(bytes, contentType)
   const page = message.html ? convertHtml(message.html, { mail: true }) : null
   const plain = withoutArmour(message.text?.replace(/\r\n?/g, '\n').trim() ?? '')
-  // the page has the tables; a page that says less than the plain text beside it is a cover for programs that show no pages
-  const own = page !== null && words(page.markdown) * 2 >= words(plain) ? page : { markdown: plain, notes: [] }
-  const said = withoutRepeatedQuotes([own.markdown])[0]!
+  const own = page !== null && words(page.markdown) > 0 ? page : { markdown: plain, notes: page?.notes ?? [] }
+  // the page is what people see. Where the text beside it says far more, both are there, and nobody takes one for the other
+  const isMoreBeside = own === page && words(own.markdown) * 2 < words(plain)
+  const said = [...withoutRepeatedQuotes([own.markdown]), ...(isMoreBeside ? [BESIDE, ...withoutRepeatedQuotes([plain])] : [])].join('\n\n')
   const { meeting } = message
   // the text of an invitation is in the invitation when there is no other
   const text = [message.isEncrypted ? ENCRYPTED : '', words(said) > 0 ? said : (meeting?.about ?? '')].filter((part) => part !== '').join('\n\n')

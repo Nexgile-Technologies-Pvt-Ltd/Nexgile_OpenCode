@@ -78,8 +78,10 @@ import {
 import { secretsOf } from '../rule-sets/hold.ts'
 import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
 import { personalSecretsVersion } from '../personal-secrets/delivery.ts'
+import { forgetHeld } from '../rule-sets/older.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
+import { whoLeft } from './who-left.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -96,6 +98,7 @@ import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-
 import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { BudgetService } from '../usage/budgets.ts'
 import type { RunnerProvider } from './provider.ts'
+import { REPOSITORY_MOUNT_ROOT, repositoryMountPaths } from './repository-folders.ts'
 import type { WorkspaceRow } from './store.ts'
 import { machineOfRequest } from '../own-machines/origin.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
@@ -105,8 +108,7 @@ import { hostProviderOf } from '../git/token-credentials.ts'
 export const REGISTER_ROUTE_ID = 'runner.register'
 /** `settings.heartbeatSeconds` of the register answer. */
 export const HEARTBEAT_SECONDS = 30
-/** Where a runner finds its repositories (RUN-03 checks out `<mountPath>`). */
-export const REPOSITORY_MOUNT_ROOT = '/data/workspace'
+export { REPOSITORY_MOUNT_ROOT, repositoryMountPaths }
 const SAFE_FULL_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
 /** GitLab's `group/sub/project` (up to 20 levels of subgroups) and a generic server's path, at most 200 characters. */
 const SAFE_PATH_NAME = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/
@@ -124,38 +126,6 @@ export function runnerRepositoryName(provider: string, fullName: string): boolea
   if (provider === 'azure_devops') return AZURE_FULL_NAME.test(fullName)
   if (provider === 'bitbucket') return isBitbucketFullName(fullName)
   return SAFE_PATH_NAME.test(fullName) && (provider === 'generic' || fullName.includes('/'))
-}
-
-/** A clone URL's host as one folder name (`git.example.com_8443`); `_` when the URL cannot be read. */
-const hostFolder = (cloneUrl: string): string => {
-  try {
-    return new URL(cloneUrl).host.toLowerCase().replace(/[[\]:]/g, '_') || '_'
-  } catch {
-    return '_'
-  }
-}
-
-/**
- * Where a runner checks each repository out: `/data/workspace/<full name>` (RUN-03; GitLab's and generic servers' paths
- * too, so the features that name `<REPOSITORY_MOUNT_ROOT>/<full name>` reach them). A GitLab or generic repository whose
- * folder would be, contain or sit inside another repository's (GitHub's `acme/api` and GitLab's `acme/api`, or GitLab's
- * `acme/platform/api` beside GitHub's `acme/platform`; Azure DevOps' and Bitbucket's likewise) goes to `/data/workspace/<host>/<path>` instead (RUN-19; GitHub's
- * owners have no dot, and a host's `:port` becomes `_port`). GitHub's repositories keep theirs.
- */
-export function repositoryMountPaths(repos: ReadonlyArray<{ provider: string; fullName: string; cloneUrl: string }>): string[] {
-  const claimed: string[] = []
-  const clashes = (path: string) => claimed.some((c) => c === path || c.startsWith(`${path}/`) || path.startsWith(`${c}/`))
-  const out: Array<string | null> = repos.map((r) => (r.provider === 'github' ? `${REPOSITORY_MOUNT_ROOT}/${r.fullName}` : null))
-  for (const path of out) if (path) claimed.push(path.toLowerCase())
-  repos.forEach((r, i) => {
-    if (out[i]) return
-    let path = `${REPOSITORY_MOUNT_ROOT}/${r.fullName}`
-    // a host folder can clash too (a GitHub owner named like a host without a dot): then `<host>_2`, `<host>_3`...
-    for (let n = 1; clashes(path.toLowerCase()); n++) path = `${REPOSITORY_MOUNT_ROOT}/${hostFolder(r.cloneUrl)}${n > 1 ? `_${n}` : ''}/${r.fullName}`
-    claimed.push(path.toLowerCase())
-    out[i] = path
-  })
-  return out as string[]
 }
 
 const SAFE_VERSION = /^[A-Za-z0-9._+-]{1,64}$/
@@ -218,7 +188,7 @@ export interface RunnerControl {
   workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
   heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
   /** CTL-3: who may do what in the workspace now, as the heartbeat says it every half minute. */
-  people(p: RunnerPrincipal): Promise<RunnerPeopleResponse>
+  people(p: RunnerPrincipal, doneFor?: readonly string[]): Promise<RunnerPeopleResponse>
   gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
   protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
   secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
@@ -248,8 +218,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
   const w = rows[0]
   if (!w) return null
   const homeId = w.home_id
-  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null }>`
-    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading,
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; folder_name: string | null; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null }>`
+    select r.id, r.provider, r.full_name, wr.folder_name, r.default_branch, r.clone_url, wr.reading,
       case when c.relay_source is not null then c.installation_id::text || substr(r.clone_url, length(c.base_url) + 1) end as behind_relay
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
@@ -267,7 +237,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
   // RPO-5.1: the checked out ones first, so that a repository opened on demand never takes one's folder
   const main = named.filter((r) => !r.reading).slice(0, 100)
   const kept = [...main, ...named.filter((r) => r.reading).slice(0, 200)]
-  const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, cloneUrl: r.clone_url })))
+  const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, folderName: r.folder_name, cloneUrl: r.clone_url })))
   const all = kept
     .map((r, i) => ({
       id: r.id,
@@ -384,6 +354,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const ws = await workspaceRecord(tx, row.workspaceId, provider, o.config, at)
         if (!ws) return { refused: 'instance_stopped', row }
         await markCredentialUsed(tx, row.id, at)
+        await forgetHeld(tx, row.workspaceId)
         const sessionToken = newRunnerToken('session')
         const session = await insertCredential(tx, { workspaceId: row.workspaceId, runnerInstanceId: row.runnerInstanceId, kind: 'session', token: sessionToken, at })
         const runnerVersion = SAFE_VERSION.test(body.runnerVersion) ? body.runnerVersion : 'unknown'
@@ -483,13 +454,20 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     return ws.info
   }
 
-  async function people(p: RunnerPrincipal): Promise<RunnerPeopleResponse> {
+  /** Who works there, or where that is not limited, who of these people does not any more. The workspaces of agents have no people. */
+  const workersIn = async (tx: OrgTx, isAgents: boolean | undefined, workspaceId: string, doneFor: readonly string[]): Promise<RunnerPeopleResponse> => {
+    if (isAgents) return {}
+    const people = await peopleForRunner(tx, workspaceId)
+    return people ? { people } : { left: await whoLeft(tx, workspaceId, doneFor, new Date(o.now())) }
+  }
+
+  async function people(p: RunnerPrincipal, doneFor: readonly string[] = []): Promise<RunnerPeopleResponse> {
     const out = await o.db.withOrg(p.orgId, async (tx) => {
       const ws = await heartbeatWorkspace(tx, p.workspaceId)
-      return ws && { people: ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId) }
+      return ws && (await workersIn(tx, ws.agent, p.homeWorkspaceId, doneFor))
     }, { name: 'runners.people' })
     if (!out) throw new ApiError('not_found')
-    return out.people ? { people: out.people } : {}
+    return out
   }
 
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
@@ -523,14 +501,14 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
         const phones = await o.phones?.(tx)
-        const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
+        const workers = await workersIn(tx, ws.agent, p.homeWorkspaceId, body.doneFor ?? [])
         // CTL-6: the runner fetches the sets of rules again when it differs
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
         // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, workers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -559,7 +537,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.personalSecrets !== undefined ? { personalSecretsVersion: out.personalSecrets } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.phones ? { phones: out.phones } : {}),
-      ...(out.people ? { people: out.people } : {}),
+      ...out.workers,
       ...(out.changed.length > 0 ? { changedPullRequests: out.changed } : {}),
     }
   }

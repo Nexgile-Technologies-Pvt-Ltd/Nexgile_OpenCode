@@ -9,6 +9,7 @@ import {
 } from '@nexgile/platform-client'
 import type { Standing } from '../../authz/policy.ts'
 import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
+import { olderWorkspaces } from '../rule-sets/older.ts'
 
 /** A text[] of names of the code (`isRight`), and of rights that a newer version stored. */
 const texts = (tx: OrgTx, list: readonly string[]) => tx.fragment`(select coalesce(array_agg(t), '{}') from jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb) as t)`
@@ -96,14 +97,14 @@ const BUILT_IN_RIGHTS: Record<BuiltInRole, RightId[]> = {
   studio_approver: RIGHT_IDS.filter((id) => actionsOfRight(id).every((action) => STUDIO_APPROVER_ACTIONS.includes(action))),
 }
 
-export async function listRoles(tx: OrgTx, mine: RightId[]): Promise<OwnRoleList> {
+export async function listRoles(tx: OrgTx, mine: RightId[], at: Date): Promise<OwnRoleList> {
   const own = await rolesOf(tx, null)
   const counted = await tx.named('own_roles.built_in')<{ id: BuiltInRole; n: number }>`
     select role as id, count(*)::int as n from memberships where org_id = ${tx.orgId} group by role
     union all select 'auditor', count(*)::int from memberships where org_id = ${tx.orgId} and auditor
     union all select 'studio_approver', count(*)::int from memberships where org_id = ${tx.orgId} and studio_approver`
   const people = new Map(counted.map(({ id, n }) => [id, n]))
-  return { builtIn: BUILT_IN_ROLES.map((id) => ({ id, rights: BUILT_IN_RIGHTS[id], people: people.get(id) ?? 0 })), own: own.map(roleJson), mine, limit: L.roles }
+  return { builtIn: BUILT_IN_ROLES.map((id) => ({ id, rights: BUILT_IN_RIGHTS[id], people: people.get(id) ?? 0 })), own: own.map(roleJson), mine, limit: L.roles, older: own.length > 0 ? await olderWorkspaces(tx, at) : { count: 0, first: [] } }
 }
 
 /** A role, held until the end of the transaction: `share`: nobody changes or deletes it meanwhile; `change`: nobody gives it either. */

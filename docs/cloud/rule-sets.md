@@ -69,6 +69,7 @@ key or an address which the rules hold back is told once which set it is, so tha
 
 - An agent that is refused often tries again, and one page can ask for a hundred addresses. So the same thing stands there once an hour for a chat and its person, and at
   most 20 things of one chat in an hour.
+- Somebody who has left is named too, if they had worked in the workspace within the last 30 days.
 - `threadsAtOnce` refuses nothing: the others wait, and the chat of the workstream says so. `mode`, `approvals`, `secrets` and `size` hold before the work begins or ask a person first.
 - What a rule for messages finds has [a list of its own](message-rules.md). What the platform refuses at a door has rows of its own ([threads-from-other-tools.md](threads-from-other-tools.md)).
 - A size or a sharing that the platform itself refuses because of a set stands there as `authz.denied`, with the person, the action `rule_set.size` or `rule_set.sharing`
@@ -92,6 +93,22 @@ own that no command of an agent can reach.
   within a minute, or one that is not genuine, the runner is as strict as it can be.
 - A runner that is too old for a kind of rule holds the others and says so. **What holds here?** names the workspace and the rule that does not hold there yet: it does
   once the workspace has started with the new version.
+
+## A workspace that runs an older version
+
+A workspace keeps the program that it started with until it stops and starts again, by itself when nobody worked in it for a while (30 minutes, unless somebody set another
+time). A program of before a rule cannot hold it, and nobody stops a workspace for that: it may be in the middle of somebody's work. So the pages say where a rule does not hold yet.
+
+- A runner says which rules it holds seconds after its start and after each change. What the one before it said is forgotten at each start, because an update can be taken back, or be
+  tried with some workspaces first.
+- A workspace that runs for two minutes and said nothing has a program from before the sets of rules. Nothing that came with them or later holds there: no set, no list of plugins, no
+  rule for messages; a chat goes on behind the end of a [budget in money](budgets.md), and an agent merges for a person whose [role](roles.md) no longer allows it. What the platform checks itself holds all the
+  same: who may open the workspace and start work there, which secrets it gets, its size, and how far something is shared.
+- The pages of the sets of rules, the roles and the budgets name these workspaces, and so do those of the [plugins](plugin-rules.md) and the [messages](message-rules.md).
+  **Settings, Workspaces** marks them in the list, where an administrator stops them; after the next start everything holds. **What holds here?** names each rule of a set that does not hold.
+- The same is said of a runner that names a kind of rule that it does not know, or that does not look at messages where the organisation can have rules for them.
+- In the code: `apps/platform-api/src/modules/rule-sets/older.ts`. Whoever adds a rule that a runner holds needs nothing more when it travels with the sets. A rule that goes another way is
+  not held by older programs either, and needs its page to name them (`OlderWorkspaces` in `apps/web/src/settings/components/`).
 
 ## The API
 

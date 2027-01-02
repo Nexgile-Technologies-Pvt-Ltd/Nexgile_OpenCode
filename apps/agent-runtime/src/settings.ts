@@ -52,12 +52,15 @@ import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { slipIn } from './settings-doubts.ts'
 import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { ASKS_NOBODY, type FilePasswords, filePasswordsSchema } from '@nexgile/agent-runtime/locked-files'
+import { NO_NIGHT_REST, type NightRest, nightRestSchema } from '@nexgile/agent-runtime/night-rest'
 import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
 export const CONFIRM_WITHIN_DAYS = 14
+export const TAKE_BACK_SECONDS = 5
 /** So long a conversation goes on with the version of an agent with which it began. Then the next message gets the one that is active. */
 export const CONVERSATION_DAYS = 30
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
@@ -124,6 +127,8 @@ export interface AreaSettings {
   modelFacts: FactsOfArea
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
+  /** So many seconds after a yes or a no in the inbox, whoever said it can take it back, and until then nothing happens. 0: it counts at once. */
+  takeBackSeconds: number
   /** So many requests in a minute may one access key of an agent of another kit send through the open door. */
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
@@ -165,6 +170,9 @@ export interface AreaSettings {
   work: WorkLook
   /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
   workingTime: WorkingTime
+  /** When agents may make a telephone ring. Nothing in it: at any hour. */
+  nightRest: NightRest
+  filePasswords: FilePasswords
   /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
   writing: WrittenInArea
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
@@ -540,6 +548,7 @@ export const AREA_VALUES = {
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
+  takeBackSeconds: z.int().min(0).max(600),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   tellsWhoChanged: z.boolean(),
@@ -570,6 +579,8 @@ export const AREA_VALUES = {
   pageReading: pageReadingSchema,
   work: workSchema,
   workingTime: workingTimeSchema,
+  nightRest: nightRestSchema,
+  filePasswords: filePasswordsSchema,
   writing: writtenSchema,
   checks: z
     .record(
@@ -764,6 +775,7 @@ export function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     callMakers: AREA_VALUES.callMakers.nullish().transform((v) => v ?? [...CALL_MAKERS]),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
+    takeBackSeconds: AREA_VALUES.takeBackSeconds.nullish().transform((v) => v ?? TAKE_BACK_SECONDS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
     schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),
@@ -779,6 +791,8 @@ export function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
+    nightRest: AREA_VALUES.nightRest.nullish().transform((v): NightRest => v ?? NO_NIGHT_REST),
+    filePasswords: AREA_VALUES.filePasswords.nullish().transform((v): FilePasswords => v ?? ASKS_NOBODY),
     writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
@@ -1094,7 +1108,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       needsKeyService(['areas', id, ...path], place)
       const named = isGroup(place) ? nameIn(place) : null
       const secret = named !== null && isGroup(area.secrets) && Object.hasOwn(area.secrets, named) ? area.secrets[named] : null
-      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!))
+      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!, Array.isArray(secret.purposes) && secret.purposes.includes('files') ? 'files' : true))
     }
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
@@ -1159,8 +1173,11 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 
 /** Of the rule about what an answer says of its own work. */
 export const WORK_NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds what an answer says was done against what was really done'
+/** Of the rule about what was asked. */
+export const QUESTIONS_NEED_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds an answer against what was asked'
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+export const MESSAGES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part counts what one person gets from all agents'
 export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
 export const CHOSEN_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part finds links, dates, times, ages and the numbers of devices'
 const JUDGE = 'judge'
@@ -1176,6 +1193,7 @@ export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'o
 /** The same, with the kinds of values that this part finds, and why each is refused without it. The paths are those of `content`. */
 export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; message: string }> => [
   ...fitRulesOf(content).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES })),
+  ...(content.messagesToOne ? [{ path: ['messagesToOne'], message: MESSAGES_NEED_ORGANIZATION_RULES }] : []),
   ...chosenIn(content).map((path) => ({ path, message: path[0] === 'classes' ? CLASSES_NEED_ORGANIZATION_RULES : CHOSEN_NEEDS_ORGANIZATION_RULES })),
 ]
 /** A rule that nobody holds would be a promise. */
@@ -1183,6 +1201,7 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
   for (const { id, features, content } of areas) {
     if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
     if (content.whatWasDone && !features.includes('answer_sources')) problem(['areas', id, 'content', 'whatWasDone'], WORK_NEEDS_ANSWER_SOURCES)
+    if (content.everyQuestion && !features.includes('answer_sources')) problem(['areas', id, 'content', 'everyQuestion'], QUESTIONS_NEED_ANSWER_SOURCES)
     if (!features.includes('organization_rules')) for (const { path, message } of waitingRules(content)) problem(['areas', id, 'content', ...path], message)
   }
 }

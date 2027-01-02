@@ -1,14 +1,17 @@
 /** A place for the tests of conditions and formulas on each real server that is not PostgreSQL. */
 import { randomBytes } from 'node:crypto'
 import { openAdmin, startDatabase, type TestSystem } from '../../testing/databases.ts'
+import { oldOracle } from '../../testing/old-oracle.ts'
 import { startSqlServer } from '../../testing/sqlserver.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 
 const name = (): string => `meanings_${randomBytes(3).toString('hex')}`
 
 /** Reads as the administrator: which rights an account needs is a test of the reader and not of this. */
-export async function placeOn(system: TestSystem): Promise<MeaningsServer> {
-  const server = await startDatabase(system)
+export async function placeOn(system: TestSystem, { alphabet }: { /** Of Oracle: one that is not kept in Unicode. */ alphabet?: string } = {}): Promise<MeaningsServer> {
+  const started = await startDatabase(system)
+  const old = alphabet === undefined ? null : await oldOracle(started, alphabet)
+  const server = old ?? started
   const admin = await openAdmin(system, server)
   const [isOracle, own] = [system === 'oracle', name()]
   const schema = isOracle ? own.toUpperCase() : own
@@ -20,7 +23,8 @@ export async function placeOn(system: TestSystem): Promise<MeaningsServer> {
     close: async () => {
       await admin.run(isOracle ? `drop user "${schema}" cascade` : `drop database \`${schema}\``)
       await admin.close()
-      await server.stop()
+      await old?.stop()
+      await started.stop()
     },
   }
 }

@@ -103,6 +103,44 @@ test('Allow read only gives the client specs:read alone', async ({ page, signInA
   await expect(page.locator(`[data-connected-app="${client.clientId}"] [data-connected-app-scope]`)).toHaveText([en('web.oauth.scope.specsRead')])
 })
 
+test('nobody answers: the page and its buttons can be tried again; an answer that gets lost is said to be given already', async ({ page, signInAs, org, requestGuard, consoleGuard }) => {
+  consoleGuard.allow(/ERR_CONNECTION_RESET/)
+  const { challenge } = pkce()
+  const notice = page.getByRole('alert')
+  const allow = page.locator('[data-oauth-allow]')
+
+  // The page itself cannot be read: no request is over because of that
+  await page.route('**/api/v1/oauth/requests/*', route => route.abort('connectionreset'))
+  await signInAs(page, org.owner.email, await consentPath(await registerClient(), challenge, 'one'))
+  await expect(notice).toHaveText(en('cloud.common.offline'))
+  await expectNoSeriousViolations(page)
+  await page.unroute('**/api/v1/oauth/requests/*')
+  await page.getByRole('button', { name: en('web.shell.retry') }).click()
+  await expect(allow).toBeVisible()
+  await expect(notice).toHaveCount(0)
+
+  // The decision does not arrive: the same button, pressed again, is the decision
+  await page.route('**/api/v1/oauth/requests/*/decision', route => route.abort('connectionreset'), { times: 1 })
+  await allow.click()
+  await expect(notice).toHaveText(en('cloud.common.offline'))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'consent-not-reached')
+  expect((await decide(page, requestGuard, '[data-oauth-allow]')).searchParams.get('code')).toBeTruthy()
+
+  // It arrives and its answer does not: the code is gone with it, so the person begins in the app again
+  await page.goto(await consentPath(await registerClient(), challenge, 'two'))
+  await page.route('**/api/v1/oauth/requests/*/decision', async (route) => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await allow.click()
+  await expect(notice).toHaveText(en('cloud.common.offline'))
+  consoleGuard.allow(/status of 404/)
+  await allow.click()
+  await expect(notice).toHaveText(en('web.oauth.consent.gone'))
+  await expect(page.locator('[data-oauth-again]')).toHaveCount(0)
+})
+
 test('our own program is asked about each time: whoever listens on this computer in its name gets nothing without a press', async ({ page, signInAs, org, requestGuard }) => {
   const first = await opens(page, signInAs, org.owner.email, 'specs:read specs:write', OUR_PROGRAM)
   await expect(page.locator('[data-oauth-client-verified]')).toHaveText(en('web.oauth.consent.verified'))

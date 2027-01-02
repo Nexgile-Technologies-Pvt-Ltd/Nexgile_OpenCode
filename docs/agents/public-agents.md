@@ -37,7 +37,7 @@ chat:
 - **It is an agent of its own.** `open_to` is `[role:visitor]` and nothing else. Who has no account has this role and no other, so the [policies](policies.md) of the package say what such a person may, as for everybody. For employees, make a second agent with tools of its own.
 - **Every tool is named twice:** in `tools`, as always, and in `public.tools`, with the word that everybody on the internet may have it. One that is only in the first list is refused before the release.
 - **It looks, and changes nothing.** An action is refused. What a visitor wants to have changed, a workflow does, with its rules, limits and approvals: see `hand_over`.
-- **It has no team, no memory, no computer and no files,** and no person looks at an answer before it goes out. What one visitor says never reaches another one.
+- **It has no team, no memory, no computer and no files,** and no person looks at an answer before it goes out. What one visitor says never reaches another one. What the agent has read [for colleagues](for-colleagues.md), such as a note "do not tell customers", it hears of before a visitor reads it.
 
 ### In Studio
 
@@ -64,7 +64,7 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ### What a visitor reads
 
-`texts` has the words in English, in German or in both. The window takes the language of the page around it. The agent itself answers in the language in which somebody writes.
+`texts` has the words in English, in German or in both. The window takes the language of the page around it. The agent itself answers in [the language in which somebody writes](their-language.md), or in those that its field `languages` names.
 
 | Field | Where it stands |
 | --- | --- |

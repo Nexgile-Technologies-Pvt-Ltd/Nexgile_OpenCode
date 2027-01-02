@@ -128,10 +128,16 @@ evidence.get GET /api/v1/areas/{area}/evidence
 evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
 evidence.changes GET /api/v1/areas/{area}/evidence/changes
 evidence.files GET /api/v1/areas/{area}/evidence/files
+danger_reports.list GET /api/v1/areas/{area}/danger-reports
+danger_reports.get GET /api/v1/areas/{area}/danger-reports/{report}
 person_requests.list GET /api/v1/areas/{area}/person-requests
 person_requests.days GET /api/v1/areas/{area}/person-request-days
 person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
 person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
+person_asks.list GET /api/v1/areas/{area}/person-asks
+person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
+promises.list GET /api/v1/areas/{area}/promises
+promises.get GET /api/v1/areas/{area}/promises/{promise}
 said_no.list GET /api/v1/areas/{area}/said-no
 said_no.add POST /api/v1/areas/{area}/said-no
 studio.page GET /api/v1/areas/{area}/studio
@@ -151,6 +157,7 @@ knowledge_bases.put_document PUT /api/v1/areas/{area}/knowledge-bases/{base}/doc
 knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
 knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
 knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+knowledge_bases.document_reads GET /api/v1/areas/{area}/knowledge-bases/{base}/document/reads
 knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
 knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
 knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
@@ -317,6 +324,7 @@ files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
+files.open POST /api/v1/areas/{area}/files/{file}/open
 files.content GET /api/v1/areas/{area}/files/{file}/content
 runs.files GET /api/v1/areas/{area}/runs/{run}/files
 files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -360,6 +368,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
 actions.find GET /api/v1/areas/{area}/actions
@@ -420,7 +429,7 @@ class MeAreasAbsence(TypedDict):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "translations", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "start_lists", "tours", "translations", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
     isForTests: Any
@@ -992,6 +1001,7 @@ class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
 
 
 class _Started(TypedDict, total=False):
+    cameAs: int
     waitsFor: StartedWaitsFor
     callsWebhook: bool
     isSeen: Any
@@ -1043,6 +1053,15 @@ class FileInfoProblem(TypedDict):
 
     code: str
     message: str
+
+
+class FileInfoLock(TypedDict):
+    """Of `files.get`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
 
 
 class FileInfoLinked(TypedDict):
@@ -1101,6 +1120,9 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+FileInfoPapersLeft = TypedDict("FileInfoPapersLeft", {"from": "int", "to": "int"})
+
+
 class FileInfoBaseDocument(TypedDict):
     """Of `files.get`."""
 
@@ -1134,6 +1156,7 @@ class FileInfo(TypedDict):
     digest: str | None
     problem: FileInfoProblem | None
     hasPassword: bool
+    lock: FileInfoLock | None
     lookedBy: str | None
     until: str | None
     linked: FileInfoLinked | None
@@ -1143,6 +1166,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    papersLeft: list[FileInfoPapersLeft] | None
     base: FileInfoBase | None
 
 
@@ -1168,6 +1192,15 @@ class RunFileProblem(TypedDict):
 
     code: str
     message: str
+
+
+class RunFileLock(TypedDict):
+    """Of `runs.files`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
 
 
 class RunFileLinked(TypedDict):
@@ -1226,6 +1259,9 @@ class RunFileRecognised(TypedDict):
     unread: int
 
 
+RunFilePapersLeft = TypedDict("RunFilePapersLeft", {"from": "int", "to": "int"})
+
+
 class RunFile(TypedDict):
     """Of `runs.files`."""
 
@@ -1242,6 +1278,7 @@ class RunFile(TypedDict):
     digest: str | None
     problem: RunFileProblem | None
     hasPassword: bool
+    lock: RunFileLock | None
     lookedBy: str | None
     until: str | None
     linked: RunFileLinked | None
@@ -1251,6 +1288,7 @@ class RunFile(TypedDict):
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool
+    papersLeft: list[RunFilePapersLeft] | None
 
 
 class RunFiles(TypedDict):
@@ -1490,6 +1528,14 @@ class RunInfoThroughKey(TypedDict):
     name: str | None
 
 
+class RunInfoCameAgain(TypedDict):
+    """Of `runs.get`."""
+
+    came: int
+    read: int
+    run: str
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1695,6 +1741,7 @@ class RunInfo(_RunInfo):
     goesOnFrom: RunInfoGoesOnFrom | None
     repeats: RunInfoRepeats | None
     repeatedBy: list[RunInfoRepeatedBy]
+    cameAgain: RunInfoCameAgain | None
     isSettled: bool
     events: int
     lastEventAt: str | None

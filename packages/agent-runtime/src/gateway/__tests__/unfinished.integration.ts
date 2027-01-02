@@ -152,3 +152,107 @@ test('a field that says itself that the system fills its gaps in is not asked ab
   expect(asked).toBeNull()
   expect(c.moved).toEqual([{ invoiceId: 'R-1', text: DONE, pattern_text: 'Dear {{first_name}}, it is here.' }])
 })
+
+const MADE_UP = 'Dear Ada, your lamp is on its way. Call us at 0800 123 4567.'
+test('a telephone number that it has read nowhere: the agent hears it first, and takes it out', async () => {
+  expect((await acts([writes(MADE_UP), writes(DONE)])).asked).toBeNull()
+  expect(sent()).toEqual([DONE])
+  for (const words of ['Refused (not_finished). Nothing happened.', '"text" names “0800 123 4567”, and nothing that you have read says so', 'Never write one from memory']) expect(c.heard().join()).toContain(words)
+})
+
+test('a number, an address and a page that it insists on, a person reads; that it has written them once makes them no better', async () => {
+  const text = `${MADE_UP} Or write to help@lamps.example, see https://lamps.example/returns, or pay to DE89 3704 0044 0532 0130 00.`
+  const { asked, runId, decide } = await acts([writes(text), writes(text)])
+  expect(asked).toMatchObject({ askedBy: 'letter-check', together: null })
+  expect(asked!.unfinished).toEqual(['0800 123 4567', 'help@lamps.example', 'https://lamps.example/returns', 'DE89 3704 0044 0532 0130 00'].map((written) => ({ kind: 'nowhere', path: '/text', written })))
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([text])
+})
+
+test('what stands in the case is right, in whatever way it is written', async () => {
+  const pkg = writer(NEVER, { with: '{ question: "Our hotline is +49 800 / 123 45-67, and https://www.lamps.example/returns/ has the form." }' })
+  const text = `${MADE_UP} The form: lamps.example/returns or https://lamps.example/returns.`
+  expect((await acts([writes(text)], pkg)).asked).toBeNull()
+  expect(sent()).toEqual([text])
+})
+
+test('what the person has written in their no, the agent may send', async () => {
+  const other = 'Dear Ada, your lamp is on its way. Call us at 0800 765 4321.'
+  const { runId, decide } = await acts([writes(MADE_UP), writes(MADE_UP), writes(other)])
+  await decide('no', 'Our number is 0800 7654321.')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([other])
+})
+
+test('a step of the workflow that sends what the agent has made up asks a person', async () => {
+  expect((await acts([over(MADE_UP), over(DONE)], writer(NEVER, PASSED_ON))).asked).toBeNull()
+  expect(JSON.stringify(c.model.requests.at(-1)!.messages)).toContain('“0800 123 4567”')
+  const { asked, runId, decide } = await acts([over(MADE_UP), over(MADE_UP)], writer(NEVER, PASSED_ON))
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere', path: '/text', written: '0800 123 4567' }] })
+  // the run goes on in a program that began anew
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([DONE, MADE_UP])
+})
+
+const KIM = { with: '{ question: "Please write to the customer Kim Weber." }' }
+const MR = 'Dear Mr Kim, your lamp is on its way.'
+test('"Mr Kim" where nothing says it: the agent hears it once, and no person is asked about a guess', async () => {
+  const whole = 'Dear Kim Weber, your lamp is on its way.'
+  expect((await acts([writes(MR), writes(whole)], writer(NEVER, KIM))).asked).toBeNull()
+  for (const words of ['Refused (not_finished). Nothing happened.', '"text" says “Mr Kim”, and nothing that you have read says whether that is a man or a woman', 'ask for it again with the same text.']) expect(c.heard().join()).toContain(words)
+  expect(c.heard().join()).not.toContain('a person reads it before')
+  const sure = `${MR} 2`
+  expect((await acts([writes(sure), writes(sure)], writer(NEVER, KIM))).asked).toBeNull()
+  expect(sent()).toEqual([whole, sure])
+})
+
+test('where the case says the other, a person reads what it insists on, and so for a step of the workflow', async () => {
+  const wrong = { with: '{ question: "Please write to Mrs Kim Weber." }' }
+  const { asked, runId, decide } = await acts([writes(MR), writes(MR)], writer(NEVER, wrong))
+  const open = [{ kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'Mrs Kim Weber' }]
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: open, together: null })
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([MR])
+  const passedOn = await acts([over(MR), over(MR)], writer(NEVER, { ...PASSED_ON, ...wrong }))
+  expect(passedOn.asked).toMatchObject({ askedBy: 'letter-check', unfinished: open })
+})
+
+test('whoever is asked anyway reads that it was only a guess', async () => {
+  const { asked } = await acts([writes(MR), writes(MR)], writer(ALWAYS, KIM))
+  expect(asked).toMatchObject({ askedBy: 'action:write-letter', unfinished: [{ kind: 'salutation', path: '/text', written: 'Mr Kim' }] })
+})
+
+const WRONG = 'Dear Ada, three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 8 January 2027.'
+const RIGHT = 'Dear Ada, three lamps are 3 × 49.90 EUR, that is 149.70 EUR. We come on Friday, 8 January 2027.'
+test('a sum and a day of the week that are wrong: the agent hears what comes out, and writes it anew', async () => {
+  expect((await acts([writes(WRONG), writes(RIGHT)])).asked).toBeNull()
+  expect(sent()).toEqual([RIGHT])
+  for (const words of ['Something in the text of this action is worked out wrongly', '"text" says “3 × 49.90 EUR, that is 139.70 EUR”, and that makes 149.70', '"text" says “Tuesday, 8 January 2027”, and that day is a Friday', 'Correct the one that is wrong']) expect(c.heard().join()).toContain(words)
+  expect(c.heard().join()).not.toContain('Never make it up')
+})
+
+test('a sum that it insists on, a person reads, with what comes out', async () => {
+  const { asked, runId, decide } = await acts([writes(WRONG), writes(WRONG)])
+  expect(asked).toMatchObject({ askedBy: 'letter-check', together: null })
+  expect(asked!.unfinished).toEqual([{ kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }])
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([WRONG])
+})
+
+test('a step of the workflow sends a letter with a total that its lines do not make: a person is asked', async () => {
+  const list = 'Dear Ada,\n\n- Lamp: 49.90 EUR\n- Shade: 12.50 EUR\n\nTotal: 72.40 EUR'
+  const { asked } = await acts([over(list), over(list)], writer(NEVER, PASSED_ON))
+  expect(JSON.stringify(c.model.requests.at(-1)!.messages)).toContain('something in it is worked out wrongly:\\n- \\"answer\\" says “Total: 72.40 EUR”, and that makes 62.40')
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'sum', path: '/text', written: 'Total: 72.40 EUR', is: '62.40' }] })
+  expect(sent()).toEqual([])
+})
+
+test('a day without a year is looked at from the day on which the letter is written, where the area is', async () => {
+  // the clock of these tests stands in January 2027
+  const text = 'Dear Ada, we come on Tuesday, 8 January.'
+  expect((await acts([writes(text), writes(text)])).asked).toMatchObject({ unfinished: [{ kind: 'weekday', path: '/text', written: 'Tuesday, 8 January', is: '5' }] })
+})

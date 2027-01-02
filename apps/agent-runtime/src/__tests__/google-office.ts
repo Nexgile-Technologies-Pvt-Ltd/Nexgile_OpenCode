@@ -54,8 +54,9 @@ export const agentWorkflow = (id: string, agent: string, fields: Record<string, 
   workflowWith(id, `The work of ${agent}`, '${input.case}', { case: { type: 'string', maxLength: 80 }, ...fields }, { kind: 'agent', agent, with: Object.fromEntries(['case', ...Object.keys(fields)].map((name) => [name, `\${input.${name}}`])) })
 /** A workflow that does the action of its own name once for each order. `more`: of its step, such as how often it tries again. */
 export const actionWorkflow = (id: string, fields: Record<string, unknown>, given: Record<string, unknown>, more: object = {}): [path: string, text: string] => workflowWith(id, `Do ${id}`, '${input.order}', fields, { kind: 'action', action: id, with: given, ...more })
-export const agent = (id: string, tools: string[], fields: Record<string, unknown>): [path: string, text: string] => [`agents/${id}.yaml`, JSON.stringify({
-  id, title: `Agent ${id}`, role: 'You work in the office of a shop.', instructions: 'Do what the case needs, and say what you did.', model: 'main', mode: 'act', tools,
+/** `writesTo`: the addresses that it may know without reading them in the case. An address that it has read nowhere is refused once (docs/agents/who-gets-it.md). */
+export const agent = (id: string, tools: string[], fields: Record<string, unknown>, writesTo: readonly string[] = []): [path: string, text: string] => [`agents/${id}.yaml`, JSON.stringify({
+  id, title: `Agent ${id}`, role: 'You work in the office of a shop.', instructions: ['Do what the case needs, and say what you did.', ...(writesTo.length > 0 ? [`You write to ${writesTo.join(', ')}.`] : [])].join(' '), model: 'main', mode: 'act', tools,
   input: { type: 'object', properties: { case: { type: 'string', maxLength: 80 }, ...fields }, required: ['case', ...Object.keys(fields)] },
   output: { type: 'object', properties: { did: { type: 'string', maxLength: 2_000 } }, required: ['did'] }, budget: { money: { amount: '0.50', currency: 'EUR' } }, max_model_calls: 12,
 })]

@@ -239,7 +239,7 @@ function RouteRow({ route, texts, client, open, wanted, requirementsHref, onTogg
       </button>
       {open && (
         <div id={`${id}-route`} className="flex flex-col gap-4 border-t border-border px-3 py-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
             <span data-contract-requirements={route.requirements.join(',')}>
               {route.requirements.length === 0 ? (
                 <span className="text-foreground/70">{t('specs.contracts.read.noRequirement')}</span>

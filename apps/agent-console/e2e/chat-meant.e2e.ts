@@ -76,9 +76,16 @@ test('while it is being written, no sign of Markdown comes and goes, and no word
       if (words !== undefined && words !== seen.at(-1)) seen.push(words)
     }).observe(document.body, { childList: true, subtree: true, characterData: true })
   })
-  await say(page, `Say exactly, slowly: ${ANSWER.slice(0, ANSWER.indexOf('- النقطة'))}`)
-  await expect(messages(page).locator('blockquote')).toContainText('second', { timeout: 30_000 })
-  const seen = (await page.evaluate(() => (window as unknown as { seen: string[] }).seen))
+  const quoted = messages(page).locator('blockquote')
+  const shown = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen)
+  // a busy machine draws fewer steps of one answer: then it is written once more, until there are enough to look at
+  for (let times = 1; times === 1 || ((await shown()).length <= 20 && times <= 4); times++) {
+    await say(page, `Say exactly, slowly: ${ANSWER.slice(0, ANSWER.indexOf('- النقطة'))}`)
+    await expect(quoted).toHaveCount(times, { timeout: 30_000 })
+    await expect(quoted.last()).toContainText('second', { timeout: 30_000 })
+    await expect(messages(page).getByRole('button', { name: 'Copy this answer' })).toHaveCount(times)
+  }
+  const seen = await shown()
   expect(seen.length).toBeGreaterThan(20)
   for (const words of seen) expect(words.replace('2*3*4', '')).not.toMatch(/\*|`|\$|\\|<|\||\[|^#/m)
 })

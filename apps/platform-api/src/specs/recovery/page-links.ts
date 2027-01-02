@@ -68,7 +68,8 @@ export function pageFinder(pages: ReadonlyArray<LinkedPage & { name: string }>):
   return (named) => byTitle.get(titleKey(named)) ?? byName.get(named.toLowerCase()) ?? null
 }
 
-const LINK = /\[(?:\\.|[^\\[\]\n])*\]\([^()\s]+\)/g
+/** A bracket behind a backslash begins none: a page of many would be read again from each of them. */
+const LINK = /(?<!\\)\[(?:\\.|[^\\[\]\n])*\]\([^()\s]+\)/g
 
 /** The text without the links to pages of the project that are not there. `project`: its path in the web app; `isThere`: by the path of a page. */
 export function withoutLostLinks(markdown: string, project: string, isThere: (path: string) => boolean): string {

@@ -71,8 +71,11 @@ describe('while the area waits', () => {
     // and from now on the ledger knows it, for this run and for every other one
     w.finance.reads.length = 0
     expect(await act(request)).toEqual(result)
-    expect(await act({ ...book(await w.newRun()), input: request.input })).toEqual(result)
     expect(w.finance.reads).toEqual([])
+    // for another run it is looked whether it still stands there, and nothing else
+    expect(await act({ ...book(await w.newRun()), input: request.input })).toEqual(result)
+    expect(w.finance.reads).toMatchObject([{ input: { invoiceId: request.input.invoiceId } }])
+    expect(w.finance.writes).toEqual([])
     expect(await waiting()).toEqual([])
   })
 

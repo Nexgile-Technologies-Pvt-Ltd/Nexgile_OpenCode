@@ -99,7 +99,7 @@ const GERMAN: Readonly<Record<string, Say>> = {
     return `„${nameOfRuleIn(name, 'de')}“ sagt: ${reason}`
   }),
   why: (value) => (Object.hasOwn(WHY_GERMAN, value) ? WHY_GERMAN[value]! : value.replace(/^The read "([^"]+)" does not show it\.$/u, 'Das Lesen „$1“ zeigt sie nicht.')),
-  lines: (value) => value.replace(/^ {3}No source says (.+)\.$/gmu, '   Keine Quelle sagt $1.').replace(/^ {3}Nothing that was done has (.+)\.$/gmu, '   Nichts, was getan wurde, hat $1.').replace(/^ {3}What there is about it: /gmu, '   Was es dazu gibt: '),
+  lines: (value) => value.replace(/^ {3}No source says (.+)\.$/gmu, '   Keine Quelle sagt $1.').replace(/^ {3}Nothing that was done has (.+)\.$/gmu, '   Nichts, was getan wurde, hat $1.').replace(/^ {3}What there is about it: /gmu, '   Was es dazu gibt: ').replace(/^ {3}This is asked: /gmu, '   Gefragt ist: ').replace(/^Asked for, and not in it:$/gmu, 'Gefragt und nicht darin:').replace(/^Nobody could look\.$/gmu, 'Niemand konnte nachsehen.'),
   sources: (value) => value.split('\n').map((line, i, all) => sourceLine(line, all[i + 1])).join('\n'),
   jobs: (value) => value.split('\n').map(jobLine).join('\n'),
 }

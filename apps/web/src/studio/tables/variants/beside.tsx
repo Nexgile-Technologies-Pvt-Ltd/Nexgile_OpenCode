@@ -150,7 +150,7 @@ export function LeftOut({ draft, part, mayEdit, onTakeBack }: { draft: TableDraf
   return (
     <section className="mx-3 mb-3 flex min-w-0 flex-col gap-1.5 rounded-lg border border-border p-3 sm:mx-4" data-left-out={variant.without.length}>
       <h4 ref={title} tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.variants.out.title', { count: variant.without.length })}</h4>
-      <ul role="list" className="flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto">
+      <ul role="list" className="flex max-h-64 min-w-0 flex-col gap-1.5 overflow-y-auto">
         {variant.without.map((row) => {
           const line = draft.rows.find(({ id }) => id === row)
           return (

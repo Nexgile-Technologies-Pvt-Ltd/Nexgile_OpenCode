@@ -1,7 +1,6 @@
 /** What stands about a secret: what it is for, who looks after it, where it lies and until when it should be renewed. An administrator changes it here, and deletes one that nobody uses. */
 import { type ReactNode, useId, useRef } from 'react'
 import { ApiError } from '../../api/client.ts'
-import { isHere } from '../../pages/index.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -9,7 +8,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { useSaw } from '../../ui/use-saw.ts'
-import { useOf } from '../keys.ts'
+import { useOf, usesIn } from '../keys.ts'
 import { liesWhere, roleWord, titleOf, untilWords, usedWords, whoWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
 import type { CardProps } from './RenewCard.tsx'
@@ -73,7 +72,7 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
       {one.from === 'file' && <p className="text-label text-secondary">{t('secrets.fixed.more')}</p>}
       {maySet && (
         <div className="flex flex-wrap items-center gap-2">
-          <ChangeSecret area={area.id} one={one} hasKeys={isHere({ feature: 'flows' }, area)} at={at} refresh={refresh} />
+          <ChangeSecret area={area.id} one={one} uses={usesIn(area)} at={at} refresh={refresh} />
           <ReasonDialog
             label={t('secrets.delete')}
             confirmLook="danger"

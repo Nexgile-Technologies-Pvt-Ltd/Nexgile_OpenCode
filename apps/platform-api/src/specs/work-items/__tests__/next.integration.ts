@@ -10,6 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import { WorkItemNextAnswer, type CreateWorkItemBody, type OAuthScope } from '@nexgile/platform-client'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../../store.ts'
 import { takeNext } from '../next.ts'
@@ -374,6 +375,23 @@ test('a viewer is told and can take nothing; somebody of another organisation fi
   expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${p.id}/work-items/next`)).status).toBe(404)
   await expect(tool(P.mia, 'start_next_work_item', { project: p.key }, ['specs:read'])).rejects.toThrow()
   expect((await send(P.owner, 'GET', `${org()}/work-items/${one.id}`)).version).toBe(one.version)
+})
+
+test('#2548: in a project whose system was switched off nothing is next, and the tool says why; opened again it is', async () => {
+  const p = await shop()
+  const one = await item(p, 'One', { phaseId: await phase(p, 'Saved baskets', -5, 5) })
+  const opens = await switchOff(w.t.admin, A, p.id)
+  try {
+    expect(await route(p)).toEqual({ next: { item: null, way: null }, phases: [] })
+    const asked = await tool(P.editor, 'get_next_work_item', { project: p.key })
+    expect(good<'get_next_work_item'>(asked)).toMatchObject({ item: null, way: null, why: 'The system of this project was switched off, so the project can only be read' })
+    expect(textOf(asked)).not.toContain('Nothing is left to do')
+    expect((await tool(P.editor, 'start_next_work_item', { project: p.key })).structuredContent).toMatchObject({ code: 'forbidden' })
+  } finally {
+    await opens()
+  }
+  expect((await route(p)).next.item?.key).toBe(one.key)
+  expect((await start(P.editor, p)).item?.key).toBe(one.key)
 })
 
 test('words in a title are a title', async () => {

@@ -20,14 +20,22 @@ export interface CumulativeUsage {
  *
  * A turn of such a backend that was stopped has no totals. It is counted by the estimate of its requests
  * (`isEstimate`), and the next totals, which hold that turn too, put the difference right.
+ *
+ * `factor`: the engine's amounts are so many times too low (`claudeCostFactor`).
  */
-export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage, prices?: ProfileModelPrices): void {
+export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage, prices?: ProfileModelPrices, factor = 1): void {
   const costBefore = target.costUsd
-  addReportedUsage(target, usage)
+  addReportedUsage(target, factor === 1 ? usage : timesUsage(usage, factor))
   // The profile's custom prices (PRV-04) replace the provider's cost for the turn's billed
   // tokens; running totals are still tracked, so removing the prices later counts nothing twice.
-  if (prices && usage.billedTokens) target.costUsd = costBefore + priceBilledTokens(usage.billedTokens, prices)
+  if (prices && usage.billedTokens) target.costUsd = costBefore + priceBilledTokens(usage.billedTokens, prices, usage.billedLong)
 }
+
+const timesUsage = (usage: AgentEventUsage, factor: number): AgentEventUsage => ({
+  ...usage,
+  ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd * factor }),
+  ...(usage.runningTotals ? { runningTotals: { ...usage.runningTotals, costUsd: usage.runningTotals.costUsd * factor } } : {}),
+})
 
 const NONE = { costUsd: 0, outputTokens: 0 }
 

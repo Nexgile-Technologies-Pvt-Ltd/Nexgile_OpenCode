@@ -135,3 +135,29 @@ function whereItIsCompared(text: string, isOther: (value: string) => boolean, he
   }
   return { text: all.join(''), stays }
 }
+
+/** What an Oracle makes of these signs beside a query. `:1` is a text as the driver sends each one. */
+export const KEPT_IN_ORACLE = 'select to_nchar(:1) as "kept" from dual'
+/** So many of them, each with up to 4 bytes and a sign between two, are no more than a text may have there. */
+const SIGNS_AT_ONCE = 800
+
+/**
+ * An Oracle that is not kept in Unicode takes a text beside a query in its own alphabet. For a letter that it does not have it writes "¿", or a letter that looks like it, and says nothing. So nobody was found by a name that
+ * stands in an `NVARCHAR2`, which has all letters in each Oracle, and somebody else by one whose letters were lost in the same way. A text with such a letter has to go there as an `NVARCHAR2` itself: a text in the alphabet of
+ * the database is then compared as what it is. All others stay as they are, because only they find a row by an index.
+ *
+ * `ask` gives what comes back for `KEPT_IN_ORACLE`, so this holds for every alphabet, and only a text with a sign behind those of the keyboard is a question more, the first time. Says which of the values are such texts.
+ */
+export function lostInOracle(ask: (signs: string) => Promise<string>): (values: readonly unknown[]) => Promise<(value: unknown) => boolean> {
+  const known = new Map<string, boolean>()
+  const isLost = (value: unknown): boolean => typeof value === 'string' && !KEYBOARD.test(value) && [...value].some((sign) => known.get(sign) === true)
+  return async (values) => {
+    const open = [...new Set(values.flatMap((value) => (typeof value === 'string' && !KEYBOARD.test(value) ? [...value] : [])))].filter((sign) => !KEYBOARD.test(sign) && !known.has(sign))
+    for (let at = 0; at < open.length; at += SIGNS_AT_ONCE) {
+      const signs = open.slice(at, at + SIGNS_AT_ONCE)
+      const kept = (await ask(signs.join('|'))).split('|')
+      signs.forEach((sign, index) => known.set(sign, kept[index] !== sign))
+    }
+    return isLost
+  }
+}

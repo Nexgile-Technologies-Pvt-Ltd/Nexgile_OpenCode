@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { needsOwner } from '../../documents/form.ts'
+import { needsOwner } from '../../documents/owner.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'

@@ -29,6 +29,8 @@ for (const [title, open] of pairs) {
   chanceTests(`${title}, with amounts of 14 digits`, open, Math.ceil(QUESTIONS / 2), { odd: 'large' })
   chanceTests(`${title}, with strange days`, open, Math.ceil(QUESTIONS / 2), { odd: 'days' })
   chanceTests(`${title}, with wide numbers`, open, Math.ceil(QUESTIONS / 2), { odd: 'wide' })
+  chanceTests(`${title}, with cents and thousands`, open, Math.ceil(QUESTIONS / 2), { isKept: true })
+  chanceTests(`${title}, with an exchange rate in each row`, open, Math.ceil(QUESTIONS / 2), { isRated: true })
   chanceTests(`${title}, with customers whom only a match knows`, open, Math.ceil(QUESTIONS / 2), { matched: 'crm' })
   numberTests(title, open, NUMBERS)
 }

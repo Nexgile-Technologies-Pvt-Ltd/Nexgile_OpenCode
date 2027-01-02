@@ -14,11 +14,11 @@ const CUSTOMER = { kunnr: key('Customer number'), name: text('Name'), kdgrp: cod
 const KEYS = { eqnr: key('Machine number'), typ: key('Type number') }
 const MACHINE = { ...KEYS, bought: text('Bought on', { format: 'date' }), abgdat: whole('Outgoing date') }
 const RENTAL = { vnr: key('Contract'), kunnr: key('Customer number'), eqnr: key('Machine number'), status: text('Status'), price: { type: 'string', format: 'decimal', currency: 'EUR', agents_may: ['show', 'add_up'] }, begda: text('From', { format: 'date' }) }
-interface Given { customer?: Record<string, Field>; machine?: Record<string, Field>; rental?: Record<string, Field>; numbers?: MapForNumbers['numbers']; things?: MapForNumbers['things']; ids?: string[]; links?: MapForNumbers['links']; title?: string; also?: string[] }
+interface Given { customer?: Record<string, Field>; machine?: Record<string, Field>; rental?: Record<string, Field>; numbers?: MapForNumbers['numbers']; things?: MapForNumbers['things']; ids?: string[]; links?: MapForNumbers['links']; title?: string; also?: string[]; others?: Record<string, ReturnType<typeof object>> }
 const called = (one: ReturnType<typeof object>, title = one.title, also?: string[]) => ({ ...one, title, questions: { ...one.questions!, ...(also && { also }) } })
-const world = ({ customer, machine, rental, numbers = {}, things = {}, ids, links: more, title, also }: Given = {}): Askable => {
+const world = ({ customer, machine, rental, numbers = {}, things = {}, ids, links: more, title, also, others }: Given = {}): Askable => {
   const objects = {
-    customer: object('customer', 'erp', ['kunnr'], { ...CUSTOMER, ...customer }), machine: object('machine', 'erp', ['eqnr'], machine ? { ...KEYS, ...machine } : MACHINE), rental: called(object('rental', 'erp', ['vnr'], { ...RENTAL, ...rental }), title, also),
+    customer: object('customer', 'erp', ['kunnr'], { ...CUSTOMER, ...customer }), machine: object('machine', 'erp', ['eqnr'], machine ? { ...KEYS, ...machine } : MACHINE), rental: called(object('rental', 'erp', ['vnr'], { ...RENTAL, ...rental }), title, also), ...others,
   }
   const links = { a: link('a', 'rental', 'kunnr', 'customer', 'kunnr'), b: link('b', 'rental', 'eqnr', 'machine', 'eqnr'), ...more }
   // one source is asked without the things, as the numbers of an object are
@@ -144,6 +144,9 @@ describe('a column is named', () => {
     expect(isNamed('state', code('State'))).toBe(true)
     expect(said('select count(*) from machine', world({ machine: { state: code('State'), zip: text('Zip') } }))).toEqual([])
     expect(said('select count(*) from machine', world({ machine: { state: code('State'), 'ort': text('Site') } }))).toEqual([])
+    // nearly every table of customers has a town and a status
+    for (const name of ['status', 'statut', 'zustand', 'stage']) expect([name, said('select count(*) from machine', world({ machine: { [name]: code('Cust. st.'), town: text('Town'), zip: text('Zip') } }))]).toEqual([name, [note('"Cust. st."', 'Machines')]])
+    expect(said('select count(*) from machine', world({ machine: { state: code('Status'), town: text('Town') } }))).toEqual([note('"Status"', 'Machines')])
   })
   test('and not when it leads to another table, is the key, is about a person, or may not be seen', () => {
     expect(isNamed('art', code('Art', { agents_may: ['show', 'group', 'join'] }))).toBe(false)
@@ -210,12 +213,40 @@ describe('a code that somebody explained, and nobody looked there', () => {
     for (const query of ['select count(*) from rental', "select count(*) from rental where during(begda, '2026')", 'select sum(price) from rental', 'select m.typ, count(*) from rental r join machine m on r.eqnr = m.eqnr group by m.typ', 'select count(*) from machine m where exists (select 1 from rental r where r.eqnr = m.eqnr)']) {
       expect([query, past(query)]).toEqual([query, [NOTE]])
     }
+    // also beside an address: no state of an address is cancelled, and "SP: São Paulo" is one
+    expect(past('select count(*) from rental', { rental: { ...STATE, town: text('Town') } })).toEqual([NOTE])
+    expect(past('select count(*) from rental', { rental: { status: text('x', { agents_may: 'never' }), state: text('State', { description: 'ST: cancelled.' }), town: text('Town') } })).toEqual([`The map says of "State" of "Rentals": "ST: cancelled." ${LOOKS_PAST}.`])
+    expect(past('select count(*) from rental', { rental: { status: text('x', { agents_may: 'never' }), state: text('State', { description: 'SP: São Paulo, RJ: Rio de Janeiro.' }), town: text('Town') } })).toEqual([])
     // somebody can also have given words to its values
     const words = { value_words: [{ word: 'active', values: ['AK', 'AL'] }, { word: 'cancelled', values: ['ST'] }] }
     expect(past('select count(*) from rental', { rental: { status: text('Status', words) } })).toEqual([NOTE.replace(/"AK.*out\."/, '"AK, AL: active; ST: cancelled."')])
     expect(past('select count(*) from rental', { rental: { status: text('Status', { ...words, description: 'How far it is.' }) } })).toEqual([NOTE.replace(/"AK.*out\."/, '"How far it is. AK, AL: active; ST: cancelled."')])
     // nobody has explained it: that is another sentence
     expect([past('select count(*) from rental', {}), said('select count(*) from rental', world({ rental: STATE }))]).toEqual([[], []])
+  })
+  test('and not of the contract to which a line of the invoice leads, when the line only says which machine it is for', () => {
+    const amount = { type: 'string', format: 'decimal', currency: 'EUR', agents_may: ['show', 'add_up'] }
+    const given: Given = {
+      rental: STATE,
+      others: {
+        invoice: object('invoice', 'erp', ['no'], { no: key('Number'), kunnr: key('Customer number'), net: amount, paid: text('State', { description: 'V: void' }) }), 'invoice-line': object('invoice-line', 'erp', ['no', 'pos'], { no: key('Number'), pos: whole('Position', { agents_may: ['show', 'join'] }), vnr: key('Contract') }),
+        trip: object('trip', 'erp', ['trip'], { trip: key('Trip'), vnr: key('Contract'), state: text('State', { description: 'X: cancelled' }) }),
+      },
+      links: { c: link('c', 'invoice-line', 'no', 'invoice', 'no'), d: link('d', 'invoice-line', 'vnr', 'rental', 'vnr'), e: link('e', 'invoice', 'kunnr', 'customer', 'kunnr'), f: link('f', 'trip', 'vnr', 'rental', 'vnr') },
+    }
+    const byLine = (counts: string, more = ''): string => `select ${counts} from invoice i where i.paid <> 'V' and exists (select 1 from invoice_line l join rental r on l.vnr = r.vnr${more} join machine m on r.eqnr = m.eqnr where l.no = i.no and m.typ = 'A')`
+    expect([past(byLine('sum(net)'), given), past(byLine('count(*)'), given)]).toEqual([[], []])
+    // of a trip of this contract something was looked for, and a cancelled one is none
+    expect(past(byLine('sum(net)', ' join trip t on t.vnr = r.vnr'), given)).toEqual([`The map says of "State" of "${given.others!.trip!.title}": "X: cancelled" ${LOOKS_PAST}.`])
+    // whoever has a contract has none when it was cancelled, whatever is counted of them
+    const ofCustomers = "from customer c where exists (select 1 from rental r join machine m on r.eqnr = m.eqnr where r.kunnr = c.kunnr and m.typ = 'A')"
+    expect(past(`select count(*) ${ofCustomers}`, given)).toEqual([NOTE])
+    expect(past("select sum(i.net) from invoice i join customer c on i.kunnr = c.kunnr where exists (select 1 from rental r where r.kunnr = c.kunnr) and i.paid <> 'V'", given)).toEqual([NOTE])
+    expect(past(`select count(*) ${ofCustomers}`, { ...given, machine: { zustand: text('State', { description: 'X: scrapped' }) } })).toEqual([NOTE, `The map says of "State" of "Machines": "X: scrapped" ${LOOKS_PAST}.`])
+    // a contract with an invoice: a void one is none
+    expect(past("select count(*) from rental r where r.status = 'AK' and exists (select 1 from invoice_line l join invoice i on l.no = i.no where l.vnr = r.vnr)", given)).toEqual([`The map says of "State" of "${given.others!.invoice!.title}": "V: void" ${LOOKS_PAST}.`])
+    // and the line of an invoice that is not counted leads to what is looked for
+    expect(past("select count(*) from invoice_line l where exists (select 1 from rental r where r.vnr = l.vnr)", given)).toEqual([NOTE])
   })
   test('and not when the query looks there, only takes a name from there, or asks for the rows themselves', () => {
     for (const query of ["select count(*) from rental where status <> 'ST'", 'select status, count(*) from rental group by status', 'select vnr from rental', 'select count(*) from machine']) expect([query, past(query)]).toEqual([query, []])

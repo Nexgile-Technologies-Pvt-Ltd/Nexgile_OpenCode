@@ -11,7 +11,8 @@
  * of them idle for long, took a workspace of 2 GiB, and the kernel ended the command of the next one. So before an agent starts, and
  * while the memory runs out, a chat counts as idle three seconds after its answer, and agents that start in the same moment each ask for room.
  *
- * Only a runner knows how much memory it has left (its cgroup's limit); on a person's computer nothing is ended.
+ * Only a runner knows how much memory it has left (its cgroup's limit). On a person's computer, where the app stays open for days, time decides
+ * instead (`restIdleAgents`): nothing ended these programs there, and the thirty chats of a day held more than 4 GB until the app was closed.
  *
  * Where every chat works, nothing can be ended. A message then waits up to two minutes until one of them is through, and its chat says so
  * (`makeRoomForAgent`): ten messages in the same second took a workspace of 2 GiB, and the kernel ended the work of two people.
@@ -72,13 +73,28 @@ function lastUsedAt(managed: ManagedSession): number {
   return Math.max(managed.lastMessageAt, managed.messages.at(-1)?.timestamp ?? 0)
 }
 
-/** Whether a chat's process can end without anybody missing it: no turn, no waiting message, no work in the background. */
-export function agentIsIdle(managed: ManagedSession, now = Date.now(), settleMs = AGENT_SETTLE_MS): boolean {
-  if (!managed.agent || ending.has(managed) || managed.isProcessing || managed.messageQueue.length > 0 || managed.pendingHandoffSummary) return false
-  // Between two turns a Claude chat's program still counts as processing, so the backend is asked for its process
-  if (managed.agent.hasIdleProcess ? !managed.agent.hasIdleProcess() : managed.agent.isProcessing()) return false
+/** No turn, no waiting message, no work in the background, and so long no word. */
+function nobodyWorksIn(managed: ManagedSession, now: number, settleMs: number): boolean {
+  if (ending.has(managed) || managed.isProcessing || managed.messageQueue.length > 0 || managed.pendingHandoffSummary) return false
   for (const task of managed.backgroundTaskRegistry.values()) if (task.status === 'running') return false
   return now - lastUsedAt(managed) >= settleMs
+}
+
+/** Whether a chat's process can end without anybody missing it. */
+export function agentIsIdle(managed: ManagedSession, now = Date.now(), settleMs = AGENT_SETTLE_MS): boolean {
+  // Between two turns a Claude chat's program still counts as processing, so the backend is asked for its process
+  if (!managed.agent || (managed.agent.hasIdleProcess ? !managed.agent.hasIdleProcess() : managed.agent.isProcessing())) return false
+  return nobodyWorksIn(managed, now, settleMs)
+}
+
+/** What ends for a chat: until it is gone, nothing ends it again and its next turn waits. */
+async function endOnce<T>(managed: ManagedSession, ends: Promise<T>): Promise<T> {
+  ending.set(managed, ends.catch(() => {}))
+  try {
+    return await ends
+  } finally {
+    ending.delete(managed)
+  }
 }
 
 /** Ends idle chats' processes, the longest idle first, until `roomMb` should be free. Returns the chats it did that to. */
@@ -92,18 +108,38 @@ export async function releaseIdleAgents(this: SessionManager, options: ReleaseId
     .filter(managed => managed.id !== options.keep && agentIsIdle(managed, now, options.settleMs))
     .sort((a, b) => lastUsedAt(a) - lastUsedAt(b))
     .slice(0, Math.max(0, wanted))
-  const released = await Promise.all(idle.map(async (managed) => {
-    const ends = this.releaseSessionAgent(managed.id, 'memory is short')
-    ending.set(managed, ends.catch(() => {}))
-    try {
-      return (await ends) ? managed.id : null
-    } finally {
-      ending.delete(managed)
-    }
-  }))
+  const released = await Promise.all(idle.map(async managed => (await endOnce(managed, this.releaseSessionAgent(managed.id, 'memory is short'))) ? managed.id : null))
   const ids = released.filter((id): id is string => id !== null)
   if (ids.length > 0) sessionLog.info(`Ended the idle agents of ${ids.length} chats: ${Math.round(free)} MB were free, ${options.roomMb} MB are wanted`)
   return ids
+}
+
+/** On a person's computer, a chat's program ends when so long nothing happened in the chat. */
+export const REST_AFTER_MS = 30 * 60_000
+/** So many idle chats keep their program until then: the ones somebody goes back and forth between. */
+export const AGENTS_KEPT_READY = 4
+/** Every other one ends this long after the chat's last word. */
+export const REST_AFTER_WHEN_MANY_MS = 5 * 60_000
+/** A chat's tool servers hold more than a program does, such as a browser that is signed in somewhere. They end when nobody came back for half a day's work. */
+export const SERVERS_REST_AFTER_MS = 4 * 60 * 60_000
+const REST_WATCH_MS = 60_000
+
+/**
+ * Ends what runs for chats that nobody came back to: the agent's program first, and after hours the programs of its tool servers. Unlike
+ * `releaseIdleAgents` the agent itself stays, and with it what the person allowed for this chat and its hooks: the next message starts the
+ * programs again and goes on with the conversation. Nothing happens where a limit is known: there `releaseIdleAgents` decides. Returns the chats whose program it ended.
+ */
+export async function restIdleAgents(this: SessionManager, { freeMb = cgroupFreeMb, now = Date.now() }: Pick<ReleaseIdleAgentsOptions, 'freeMb' | 'now'> = {}): Promise<string[]> {
+  if (freeMb() !== null) return []
+  const idle = [...this.sessions.values()]
+    .filter(managed => managed.agent?.endIdleProcess && agentIsIdle(managed, now, REST_AFTER_WHEN_MANY_MS))
+    .sort((a, b) => lastUsedAt(b) - lastUsedAt(a))
+    .filter((managed, place) => place >= AGENTS_KEPT_READY || now - lastUsedAt(managed) >= REST_AFTER_MS)
+  await Promise.all(idle.map(managed => endOnce(managed, managed.agent!.endIdleProcess!())))
+  const longGone = [...this.sessions.values()].filter(managed => managed.mcpPool && !managed.agent?.isProcessing() && nobodyWorksIn(managed, now, SERVERS_REST_AFTER_MS))
+  const servers = (await Promise.all(longGone.map(managed => endOnce(managed, managed.mcpPool!.restPrograms())))).flatMap(slugs => slugs ?? [])
+  if (idle.length > 0 || servers.length > 0) sessionLog.info(`Nobody came back to them for long: ended the programs of ${idle.length} chats and ${servers.length} tool servers`)
+  return idle.map(managed => managed.id)
 }
 
 /** When each agent started whose memory the kernel may not count yet. */
@@ -233,16 +269,26 @@ export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, b
   })()
 }
 
-/** The runner's own look every few seconds: a build or a test run takes memory while no chat starts. Returns its end. */
-export function watchIdleAgents(sessions: Pick<SessionManager, 'releaseIdleAgents'>, everyMs = WATCH_MS): () => void {
+/** Looks again and again, never twice at once. Returns its end. */
+function again(everyMs: number, look: () => Promise<unknown>): () => void {
   let running = false
   const timer = setInterval(() => {
     if (running) return
     running = true
-    void sessions.releaseIdleAgents({ roomMb: ROOM_WHILE_WORKING_MB, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })
+    void look()
       .catch(error => sessionLog.warn(`Ending idle agents failed: ${error instanceof Error ? error.message : error}`))
       .finally(() => { running = false })
   }, everyMs)
   timer.unref?.()
   return () => clearInterval(timer)
+}
+
+/** The runner's own look every few seconds: a build or a test run takes memory while no chat starts. Returns its end. */
+export function watchIdleAgents(sessions: Pick<SessionManager, 'releaseIdleAgents'>, everyMs = WATCH_MS): () => void {
+  return again(everyMs, () => sessions.releaseIdleAgents({ roomMb: ROOM_WHILE_WORKING_MB, settleMs: AGENT_SETTLE_WHEN_SHORT_MS }))
+}
+
+/** The same for an app that stays open on a person's computer: once a minute it ends what nobody came back to. Returns its end. */
+export function watchRestingAgents(sessions: Pick<SessionManager, 'restIdleAgents'>, everyMs = REST_WATCH_MS): () => void {
+  return again(everyMs, () => sessions.restIdleAgents())
 }

@@ -14,6 +14,7 @@ import { ChooseFrom } from '../ready/ChooseFrom'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
+import { LanguagesRow } from './LanguagesRow'
 import { WorkbenchRow } from './WorkbenchRow'
 import { WriteFilesRow } from './WriteFilesRow'
 import { WebRows } from './WebRow'
@@ -23,7 +24,7 @@ import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
 import { GroupsRow } from './GroupsRow'
-import { isOnlyWork, SourcesRow } from './SourcesRow'
+import { hasNoShare, SourcesRow } from './SourcesRow'
 import { publicIn } from './visitors'
 import { VisitorsRow } from './VisitorsRow'
 import { textsKnown } from './texts-known'
@@ -71,8 +72,8 @@ const ALIKE_OPENED = ['cases', 'most_difference'] as const
 /** The row has a box for each of them. */
 const isCompared = (at: StepPath): boolean => at.join('.') === 'expect.alike.compare'
 /** The switches of the row say it. */
-const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence' || at.at(-1) === 'what_was_done'
-/** Where only what was done is looked at, no share counts: each sentence of these has to be true. */
+const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence' || at.at(-1) === 'what_was_done' || at.at(-1) === 'every_question'
+/** Where no sentence needs a source, no share counts: what was done has to be true in each sentence, and nothing that was asked may be missing. */
 const isSwitchOrShare = (at: StepPath): boolean => isSwitch(at) || at.at(-1) === 'least'
 const SITES = ['sites'] as const
 const APPROVAL: StepPath = ['approval']
@@ -117,7 +118,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (done && own.length === 1 && own[0] === (part === 'skills' ? 'name' : 'id') && typeof value === 'string') onRenamed(value)
     return done !== null
   }
-  const agent = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json; workbench?: Json; write_files?: Json; sources?: Json; skills?: Json; always_read?: Json } | null | undefined) : undefined
+  const agent = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json; workbench?: Json; write_files?: Json; languages?: Json; sources?: Json; skills?: Json; always_read?: Json } | null | undefined) : undefined
   const [calculates, writes] = [agent?.calculate, agent?.write_files]
   /** The step that this form is about, when it starts an agent. */
   const starts = part === 'workflows' && path.length > 0 && isStarting(field) ? (field.value as { agent?: Json; sources?: Json }) : undefined
@@ -129,7 +130,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const git = agent ? gitToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
   const switched = new Set([...(web ? Object.values(web).flatMap(({ has }) => has) : []), ...(git?.has ?? [])].map(({ index }) => index))
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && ((at[0] === 'tools' && switched.has(Number(at[1]))) || (at[0] === 'chat' && at[1] === 'public'))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'languages' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && ((at[0] === 'tools' && switched.has(Number(at[1]))) || (at[0] === 'chat' && at[1] === 'public'))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
@@ -166,8 +167,12 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const sourcesHint = findings.find((one) => one.code === 'NO_SENTENCES_TO_HOLD' && one.file === file && one.path.join('.') === sourcesAt.join('.'))?.message ?? null
   const sourcesRow = () => (groupsOn.has('saf') || sources !== undefined || ofAgent !== undefined) && (
     <SourcesRow value={sources} ofAgent={ofAgent} disabled={isLocked} problem={problems.get(sourcesAt.join('.')) ?? null} hint={sourcesHint} onSet={(value) => void onSet(sourcesAt, value, t('studio.edit.sources'))}>
-      <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={isOnlyWork(sources) ? isSwitchOrShare : isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
+      <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={hasNoShare(sources) ? isSwitchOrShare : isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
     </SourcesRow>
+  )
+  const aboutLanguages = findings.filter((one) => one.file === file && one.path[0] === 'languages' && !ABOUT_RIGHTS.has(one.code))
+  const languagesRow = () => agent && (groupsOn.has('saf') || agent.languages !== undefined) && (
+    <LanguagesRow value={agent.languages} disabled={isLocked} problem={aboutLanguages.find(isError)?.message ?? null} hint={aboutLanguages[0]?.message ?? null} onSet={(value) => void onSet(['languages'], value, t('studio.edit.languages'))} />
   )
   const textsRow = () => texts && (
     <TextsRow
@@ -203,8 +208,8 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (starts) return place === 'agent' && sourcesRow()
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
-    if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}{visitorsRow()}</>
+    if (place === 'skills') return knowsTexts && <>{sourcesRow()}{languagesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && <>{sourcesRow()}{languagesRow()}</>}{visitorsRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
   const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && ['template', 'content', 'blocks'].includes(String(at.at(-1)))) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))

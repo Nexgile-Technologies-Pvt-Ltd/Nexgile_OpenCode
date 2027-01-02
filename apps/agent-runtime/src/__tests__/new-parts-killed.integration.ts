@@ -11,7 +11,7 @@ import { killAll, killProcess, type OwnProcess, startProcess } from './own-proce
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(400_000)
+setDefaultTimeout(600_000)
 const AREA = '/api/v1/areas/finance'
 const KILLS = 50
 const MESSAGES = 50

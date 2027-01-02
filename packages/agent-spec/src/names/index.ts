@@ -20,7 +20,7 @@ export function nameWords(name: string): string[] {
 /** `waerk`, `WAEHR`, `FCURR`, `currency_code` and `CurrencyIsoCode`. */
 export function isCurrency(name: string): boolean {
   const words = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[^\p{L}]+/u)
-  return words.some((word) => /^(?:[ft]?curr(?:ency|encies)?|cur|ccy|cury|waer[ks]?|waehr(?:ung|g)?|währung|whg|wkz|devise|divisa|moneda|moeda|monnaie|munt|valuta|waluta)$/.test(word))
+  return words.some((word) => /^(?:[ft]?curr(?:ency|encies)?|cur|ccy|cury|h?waer[ks]?|waehr(?:ung|g)?|währung|whg|wkz|devise|divisa|moneda|moeda|monnaie|munt|valuta|waluta)$/.test(word))
 }
 
 /** The codes of currencies that stand in names, such as `UMSATZ_EUR`. */

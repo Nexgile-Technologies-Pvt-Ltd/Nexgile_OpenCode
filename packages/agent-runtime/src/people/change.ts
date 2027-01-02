@@ -4,12 +4,12 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  accountsAt, addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  accountsAt, addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf, saidBeforeNews,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { closeOutside, isOpenOutside } from './outside/invite.ts'
-import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
+import { isInTime, MISSED, NOT_THEIRS_NOW, SAID_BEFORE_NEWS } from './later.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, stepDue } from './times.ts'
 import { isKeptOut, keyOfAddress, mayDecide, type Asked } from './who.ts'
@@ -38,11 +38,15 @@ export async function peopleNamed(tx: AreaTx, names: ReadonlyArray<string>): Pro
   return await listPeopleFor(tx, { roles: names.filter(n => !isPerson(n)), people: names.filter(isPerson).map(n => n.slice('person:'.length)) })
 }
 
-/** What each of them says now: whoever has put it off can name another time, or say no after all, and their last word counts. */
+/** What each of them says now: whoever has put it off can name another time, or say no after all, and their last word counts. One that was taken back is none. */
 export const votesOf = (rows: ReadonlyArray<DecisionRow>): DecisionRow[] => {
   const words = rows.filter(d => d.answer === 'yes' || d.answer === 'no')
-  return words.filter(d => !words.some(other => other.person === d.person && other.turn > d.turn))
+  return words.filter(d => !rows.some(other => other.person === d.person && other.turn > d.turn && SAYS_ANEW.has(other.answer)))
 }
+const SAYS_ANEW: ReadonlySet<DecisionRow['answer']> = new Set(['yes', 'no', 'taken_back'])
+
+/** The number of the next word of this person. */
+export const turnOf = (rows: ReadonlyArray<DecisionRow>, person: string): number => Math.max(-1, ...rows.filter(d => d.person === person && SAYS_ANEW.has(d.answer)).map(({ turn }) => turn)) + 1
 
 export const toDecision = (d: DecisionRow): ApprovalDecision => ({ person: d.person, answer: d.answer as 'yes' | 'no', reason: d.reason, wanted: d.wanted as JsonObject | null, at: d.at.toISOString() })
 
@@ -99,7 +103,7 @@ export async function passOn<Row extends ApprovalRow | QuestionRow>(deps: SeesCl
  * stand-in has been asked meanwhile, or enough are here.
  */
 export async function passOnIfAway<Row extends ApprovalRow | QuestionRow>(deps: PeopleDeps, tx: AreaTx, kind: InboxKind, row: Row, now: Date): Promise<Row> {
-  if (row.state !== 'open' || ('goesAt' in row && row.goesAt !== null) || row.role === TESTER_ROLE) return row
+  if (row.state !== 'open' || isDecided(row) || row.role === TESTER_ROLE) return row
   const people = await firstOf(deps, tx, row)
   const found = { can: people.length, here: (await hereOf(tx, people, now)).length, needed: await stillNeeded(tx, row), isShorter: await isShorter(tx, row) }
   return goesOnAtOnce(row, found) ? await passOn(deps, tx, kind, row, null, now) : row
@@ -219,12 +223,18 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
 }
 
 /** Everybody who has to has said yes, for now or for a later time. */
-export const hasYes = ({ state, goesAt }: Pick<ApprovalRow, 'state' | 'goesAt'>): boolean => state === 'given' || (state === 'open' && goesAt !== null)
+export const hasYes = ({ state, goesAt, countsAt }: Pick<ApprovalRow, 'state' | 'goesAt' | 'countsAt'>): boolean => state === 'given' || (state === 'open' && (goesAt !== null || countsAt !== null))
+
+/** It is open and waits for no person: for the time of a yes that was put off, or until nobody can take back any more what was decided. */
+export const isDecided = (row: Partial<Pick<ApprovalRow, 'goesAt' | 'countsAt'>> | QuestionRow): boolean => ('goesAt' in row && row.goesAt != null) || ('countsAt' in row && row.countsAt != null)
 
 /** Whoever gave a yes hears that nothing was done with it. */
 export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<void> {
   if (row.role === TESTER_ROLE) return
-  const people = votesOf(await listDecisions(tx, row.id)).filter(d => d.answer === 'yes' && outsideIdOf(d.person) === null).map(d => d.person)
+  const votes = votesOf(await listDecisions(tx, row.id))
+  // the no of somebody else would have ended it in a moment
+  if (votes.some(d => d.answer === 'no')) return
+  const people = votes.filter(d => outsideIdOf(d.person) === null).map(d => d.person)
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }
 
@@ -250,6 +260,8 @@ const NOBODY = 'Nobody answered in time.'
 
 /** Does the due step of an open approval, if there is one, and gives the row as it is then. */
 export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+  if (row.state === 'open' && row.countsAt !== null) return await stepHeld(deps, tx, row, row.countsAt, now)
+  if (row.state === 'open' && (await saidBeforeNews(tx, row.id))) return await endYes(deps, tx, row, SAID_BEFORE_NEWS, now)
   if (row.state === 'open' && row.goesAt !== null) return await stepPutOff(deps, tx, row, row.goesAt, now)
   const due = row.state === 'open' ? stepDue(row, now, timesIn(deps, tx.area)) : null
   if (due === null) return row
@@ -260,11 +272,26 @@ export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRo
   return due.row
 }
 
+/** Everybody who has to has decided, and nobody has taken it back. From `countsAt` on it is as they said. */
+async function stepHeld(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, countsAt: Date, now: Date): Promise<ApprovalRow> {
+  const no = votesOf(await listDecisions(tx, row.id)).find(({ answer }) => answer === 'no')
+  if (no) return now < countsAt ? row : await finishApproval(deps, tx, row, 'refused', no.reason, now)
+  if (await saidBeforeNews(tx, row.id)) return await endYes(deps, tx, row, SAID_BEFORE_NEWS, now)
+  if (now < countsAt) return row
+  if (!(await areStillAsked(tx, row, now))) return await endYes(deps, tx, row, NOT_THEIRS_NOW, now)
+  return await finishApproval(deps, tx, row, 'given', null, now)
+}
+
 /** Everybody said yes for a later time, so there is nobody to remind. When it has come, the yes counts, if it still is one. */
 async function stepPutOff(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, goesAt: Date, now: Date): Promise<ApprovalRow> {
   if (now < goesAt) return row
   const why = !isInTime(goesAt, now) ? MISSED : (await areStillAsked(tx, row, now)) ? null : NOT_THEIRS_NOW
   if (why === null) return await finishApproval(deps, tx, row, 'given', null, now)
+  return await endYes(deps, tx, row, why, now)
+}
+
+/** Nothing is done with the yes that is there, and the run asks once more. */
+async function endYes(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, why: string, now: Date): Promise<ApprovalRow> {
   const ended = await finishApproval(deps, tx, row, 'withdrawn', why, now, true)
   await tellYes(tx, row, now)
   return ended
@@ -282,7 +309,8 @@ async function areStillAsked(tx: AreaTx, row: ApprovalRow, at: Date): Promise<bo
 
 export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, now: Date): Promise<QuestionRow> {
   const due = row.state === 'open' ? stepDue(row, now, timesIn(deps, tx.area)) : null
-  if (due === null) return row
+  // what it was asked back about is decided, and in a moment nobody can take that back any more
+  if (due === null || (row.about !== null && (await getApproval(tx, row.about.approvalId))?.countsAt)) return row
   if (due.nextAt === null) return await finishQuestion(deps, tx, due.row, { state: 'over', reason: NOBODY }, now)
   await moveQuestion(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
   if (due.step === 'stand_in') await askStandIn(deps, tx, 'question', due.row, now)

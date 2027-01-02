@@ -8,9 +8,9 @@ effect: final
 undo: null
 key: ["${run.caseId}"]
 key_sent_as: { header: X-Request-Id }
-check: { read: one-order, expect: "true" }
+check: { read: one-order, expect: "true", changed_since: { then: ask } }
 limit: { count_of: actions, max: 1, per: case, for: workflow }
-approval: { when: "${input.amount} == 1.00", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head, in_parts: { sum_of: "${input.amount}", currency: USD, over: "10.00", within: 7d, same: ["${run.caseId}", "${input.amount}"], name: sums }, never_by: [mia@shop.test, "${run.caseId}@shop.test"] }
+approval: { when: "${input.amount} == 1.00", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head, in_parts: { sum_of: "${input.amount}", currency: USD, over: "10.00", within: 7d, same: ["${run.caseId}", "${input.amount}"], name: sums }, as_before: { to: ["${input.amount}"], for: ["${run.caseId}"], within: 30d, first: fine, name: places }, never_by: [mia@shop.test, "${run.caseId}@shop.test"] }
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

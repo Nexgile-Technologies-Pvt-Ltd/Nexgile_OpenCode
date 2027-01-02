@@ -4,14 +4,15 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { TrySentences } from '@nexgile/agent-spec/studio-link'
 import { formatNumber } from '../../format'
+import { Asked } from '../sentences/Asked'
 import { Sentences, SentencesCount } from '../sentences/Sentences'
-import { becameLines, groupsOfTry, isAboutWork, isGoodTry } from '../sentences/words'
+import { becameLines, groupsOfTry, isAboutAsks, isAboutWork, isGoodTry } from '../sentences/words'
 
-const titleOf = (t: TFunction, sentences: TrySentences): string => t(isAboutWork(sentences) ? 'studio.sentences.work.title' : 'studio.sentences.title')
+const titleOf = (t: TFunction, sentences: TrySentences): string => t(isAboutAsks(sentences) ? 'studio.sentences.asked.title' : isAboutWork(sentences) ? 'studio.sentences.work.title' : 'studio.sentences.title')
 
 function Lines({ sentences }: { sentences: TrySentences }) {
   const { t } = useTranslation()
-  const { claims, more } = sentences
+  const { claims, more, asked = [] } = sentences
   const groups = claims > 0 ? groupsOfTry(t, sentences) : []
   return (
     <>
@@ -22,6 +23,7 @@ function Lines({ sentences }: { sentences: TrySentences }) {
         </div>
       ))}
       {more > 0 && <p className="text-label-sm text-secondary" data-sentences-left={more}>{t('studio.sentences.left', { count: more, number: formatNumber(more) })}</p>}
+      {asked.length > 0 && <Asked asked={asked} />}
       {becameLines(t, sentences).map((line) => <p key={line} className="text-label-sm text-secondary">{line}</p>)}
     </>
   )
@@ -30,12 +32,13 @@ function Lines({ sentences }: { sentences: TrySentences }) {
 export function Held({ sentences }: { sentences: TrySentences }) {
   const { t } = useTranslation()
   const id = useId()
-  const { claims, held, became } = sentences
+  const { claims, held, became, asks } = sentences
+  const found = isAboutAsks(sentences) ? { held: asks?.answered ?? 0, claims: asks?.asked ?? 0 } : { held, claims }
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5" data-try-sentences={became}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p id={id} className="text-label-sm font-medium text-secondary">{titleOf(t, sentences)}</p>
-        {claims > 0 && <SentencesCount held={held} claims={claims} isGood={isGoodTry(sentences)} />}
+        {found.claims > 0 && <SentencesCount {...found} isGood={isGoodTry(sentences)} />}
       </div>
       <Lines sentences={sentences} />
     </section>

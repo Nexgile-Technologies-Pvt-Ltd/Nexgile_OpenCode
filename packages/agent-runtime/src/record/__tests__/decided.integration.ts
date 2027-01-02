@@ -283,7 +283,6 @@ describe('a yes that somebody wrote into the database', () => {
     const ways: Record<string, [way: (approvalId: string) => Promise<unknown>, missing: string]> = {
       'a first yes in the name of a colleague': [(approvalId) => yesOf('ben', approvalId), 'the person ben said yes, whom it names'],
       'a first yes of somebody who is nobody here': [(approvalId) => yesOf('sam', approvalId), 'the person sam said yes, whom it names'],
-      'a first word that is a no, and counts as one of two': [(approvalId) => yesOf('ben', approvalId, 'no'), 'the person ben said yes, whom it names'],
       'one yes that is enough now': [(approvalId) => w.people.sql`update approvals set people_needed = 1 where id = ${approvalId}`, '2 people said yes, as many as it needs'],
     }
     for (const [what, [way, missing]] of Object.entries(ways))
@@ -295,6 +294,16 @@ describe('a yes that somebody wrote into the database', () => {
         expect(await act(request)).toBe('done')
         await isFound(request, missing)
       })
+
+    // the record of an older program, which took this yes, is found too: 'one of two who said no' below
+    test('a first word that is a no counts for nobody: the yes after it is too late, and nothing is done', async () => {
+      forTwo()
+      const request = await asked(await w.newRun())
+      await yesOf('ben', request.approvalId, 'no')
+      expect(await say(request, 'ada')).toBe('late')
+      expect(await act(request)).toBe('waiting')
+      expect(await checked(request.scope)).toBeNull()
+    })
 
     test('two customers, and nobody of us: somebody opens the link of the second one again', async () => {
       forTwo()
@@ -432,9 +441,10 @@ describe('what the events of an approval say', () => {
   type Of = 'approval.asked' | 'approval.said' | 'approval.decided'
   const askedFor = (v: 2 | 3, peopleNeeded = 2, approvalId = id) => ({ type: 'approval.asked', v, approvalId, requestKey: 'pay', title: 'It', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2027-01-04T09:00:00.000Z', askedBy: 'x', ...(v === 3 && { peopleNeeded }) }) as Extract<RunEvent, { type: Of }>
   const said = (person: string, answer: 'yes' | 'no' = 'yes', approvalId = id) => ({ type: 'approval.said', v: 1, approvalId, requestKey: 'pay', person, answer, role: 'finance-lead', moreNeeded: 0, reason: null, saw: '' }) as Extract<RunEvent, { type: Of }>
-  const decided = (v: 1 | 2, people: string[], result: 'given' | 'refused' = 'given', approvalId = id) => ({ type: 'approval.decided', v, approvalId, requestKey: 'pay', result, people, reason: null, askedBy: 'x', decisions: [], saw: '' }) as Extract<RunEvent, { type: Of }>
+  const decided = (v: 1 | 2, people: string[], result: 'given' | 'refused' | 'withdrawn' = 'given', approvalId = id) => ({ type: 'approval.decided', v, approvalId, requestKey: 'pay', result, people, reason: null, askedBy: 'x', decisions: [], saw: '' }) as Extract<RunEvent, { type: Of }>
   const done: RunEvent = { type: 'action.done', v: 4, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: ['small-refund', id], saw: null, notes: [], documents: [], used: null }
 
+  const back = (person: string, what: 'yes' | 'no' = 'yes'): RunEvent => ({ type: 'approval.taken_back', v: 1, approvalId: id, requestKey: 'pay', person, said: what, channel: null })
   const NO_YES = 'a person gave it'
   const cases: Array<[what: string, events: RunEvent[], missing: string | null]> = [
     // written by a program from before, whole or in part: it wrote no event for the word of a person
@@ -455,6 +465,13 @@ describe('what the events of an approval say', () => {
     ['fewer than it needs', [askedFor(3), said('ada'), decided(2, ['ada']), done], '2 people said yes, as many as it needs'],
     ['a no', [askedFor(3, 1), said('ben', 'no'), decided(2, ['ben'], 'refused'), done], NO_YES],
     ['the decision about another approval', [askedFor(3, 1), said('ben'), decided(2, ['ben'], 'given', other), done], NO_YES],
+    // what somebody has taken back they have not said
+    ['a yes that was taken back and said again', [askedFor(3, 1), said('ben'), back('ben'), said('ben'), decided(2, ['ben']), done], null],
+    ['a no that was taken back before the yes', [askedFor(3, 1), said('ben', 'no'), back('ben', 'no'), said('ben'), decided(2, ['ben']), done], null],
+    ['a yes that was taken back', [askedFor(3, 1), said('ben'), back('ben'), decided(2, ['ben']), done], 'the person ben said yes, whom it names'],
+    ['a yes of two that was taken back', [askedFor(3), said('ben'), back('ben'), said('ada'), decided(2, ['ben', 'ada']), done], 'the person ben said yes, whom it names'],
+    ['a yes that was taken back after everybody had decided', [askedFor(3, 1), said('ben'), decided(2, ['ben']), back('ben'), decided(2, [], 'withdrawn'), done], NO_YES],
+    ['a yes that is taken back after the action, which is too late', [askedFor(3, 1), said('ben'), decided(2, ['ben']), done, back('ben')], null],
   ]
   for (const [what, events, missing] of cases)
     test(`${what}: ${missing === null ? 'no problem' : `nothing says that ${missing}`}`, async () => {

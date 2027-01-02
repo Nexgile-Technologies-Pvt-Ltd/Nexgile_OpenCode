@@ -44,6 +44,20 @@ test('the list has what is to be decided first, goes on page by page, and finds 
   expect((await n.list('&state=taken_over')).items).toHaveLength(1)
 })
 
+test('a note is for people who may ask its database, also of one that is open for everybody, and a term for people who read its project', async () => {
+  const note = await n.note(sales, 'active customer', 'A customer with a paid order in the last 90 days.')
+  const term = await n.term('active customer', 'A customer with a paid order in the last 12 months.')
+  const seenBy = async (who: typeof n.P.viewer) => { const { items, counts } = await n.list('', who); return [items.map(({ of }) => (of === note.id ? 'note' : of === term.id ? 'term' : of)).sort(), Object.values(counts).reduce((sum, count) => sum + count, 0)] }
+  for (const isRead of [false, true]) {
+    if (isRead) await n.read()
+    for (const who of [n.P.owner, n.P.admin, n.P.editor, n.P.member]) expect([isRead, await seenBy(who)]).toEqual([isRead, [['note', 'term'], 2]])
+    expect([isRead, await seenBy(n.P.viewer)]).toEqual([isRead, [['term'], 1]])
+    // who may approve in the map and ask no database reads no note either
+    await n.withRights(n.P.viewer, ['company_map.write', 'company_map.approve'], async () => expect([isRead, await seenBy(n.P.viewer)]).toEqual([isRead, [['term'], 1]]))
+    await n.withRights(n.P.viewer, ['data.ask'], async () => expect([isRead, await seenBy(n.P.viewer)]).toEqual([isRead, [['note', 'term'], 2]]))
+  }
+})
+
 test('what is no cursor, no state and no entry is refused, and nothing of another organisation comes', async () => {
   const at = (query: string) => n.refused(n.app.call(n.P.admin, 'GET', n.at(`/notes?${query}`)))
   const broken = [JSON.stringify([1, 'a', "x' or true"]), '[1]', 'null', '{"rank":1}'].map((text) => Buffer.from(text).toString('base64url'))
@@ -110,9 +124,11 @@ test('two programs at once, and a note that changes while a model thinks: each s
   // the entry that it was compared with says something else by now: it is compared again
   await n.approve('word/churn')
   const term = await n.term('churn', 'Whoever has no contract any more.')
-  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); return model.ask(request) } }
+  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); const draft = await n.entry('word/churn'); await n.ok(n.app.call(n.P.owner, 'POST', n.at('/entries/word/churn'), { decision: 'approve', seen: draft.digest, revision: draft.revision })); return model.ask(request) } }
   expect(await n.read(changes)).toMatchObject({ read: 0, again: 1 })
   expect(await n.became(term)).toBe('unread')
+  await n.read(model)
+  expect(await n.became(term)).toBe('taken_over word/churn')
 })
 
 test('a model that is away, or that answers what nobody can read, keeps nothing from being read', async () => {

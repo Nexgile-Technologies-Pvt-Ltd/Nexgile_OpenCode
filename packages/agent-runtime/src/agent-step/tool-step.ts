@@ -6,11 +6,11 @@
  * A stop of the run, of its agent or of all of them holds the call back until the stop is over: the model hears nothing of it. A stop
  * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools. When that stop is a pause
  * that ends by itself before the run does, and no person sits before the answer, the call waits for its end: a system that is down for
- * the night is there again in the morning.
+ * the night is there again in the morning. In the same way it waits when its message would make a telephone ring at night.
  */
 
 import type { Lists } from '@nexgile/agent-spec/schema'
-import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal } from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, morningSignal, waitsUntilThen, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, type PapersLeft, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal, type Refusal } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
@@ -39,9 +39,11 @@ const longestInTalkMs = (result: ActionResult): number => (result.kind === 'fail
 /** And for what somebody has open over there, also a change: the person in the conversation can have it open themselves, or can ask who has. */
 const isHeardInTalk = (result: ActionResult, kind: ActionRequest['tool']['kind']): boolean => kind === 'read' || (result.kind === 'failed' && result.code === IN_USE)
 
+const OF_ADDRESSES: ReadonlySet<string> = new Set(['address_not_read', 'strangers'] satisfies Refusal[])
+
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; /** What the model hears behind it, and what is no source: it quotes the agent itself. */ aside?: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** An action of the package did it for a tool of the workbench: with this input. */ acts?: JsonObject; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string; /** Of a read: its system has nothing for what was asked. */ isNothing?: true }
+  | { kind: 'told'; text: string; /** Of the pile out of which it took its values: what nothing was done with yet. */ papers?: PapersLeft; /** It was refused because of the language of its text. Who stays with it sends it once more, and then a person decides. */ ofLanguage?: true; /** It was refused because of its addresses. Who stays with them sends it once more, and then a person decides. */ ofAddresses?: true; /** A person has said no to it, and the text has their words. */ byPerson?: true; /** What the model hears behind it, and what is no source: it quotes the agent itself. */ aside?: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** An action of the package did it for a tool of the workbench: with this input. */ acts?: JsonObject; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string; /** Of a read: its system has nothing for what was asked. */ isNothing?: true }
   /** `attemptId`: null when it was done for an agent of another package, whose record has it. `message` says so then. */
   | { kind: 'unknown'; attemptId: string | null; message?: string; ms: number }
 
@@ -56,6 +58,8 @@ type SavedAct =
   | { kind: 'away'; ms: number }
   /** The same for a system that takes no more calls for now, or that does not answer. */
   | { kind: 'later'; ms: number; code?: string }
+  /** It may go out at `until`, and at no time before. */
+  | { kind: 'morning'; until: string; ms: number }
 
 /** What a pause covers besides the run and the agent. */
 type Held = Pick<StopQuestion, 'toolId' | 'connection'>
@@ -92,11 +96,13 @@ export interface ToolStepInput {
 
 /** Whoever can be ended alone looks so often whether that has happened while the call waits for a worker or a connection. */
 const LOOK_FOR_END_MS = 60_000
+/** And so often while it waits for a morning, which is hours away. */
+const LOOK_AT_NIGHT_MS = 600_000
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const { ctx, until = null, onWait } = input
   const limit = until?.toISOString() ?? null
-  const request: ActionRequest = { ...input.request, ...(input.request.tool.kind === 'action' && { waitsUntil: limit }), ...(!input.enough && { waitsForPause: limit }) }
+  const request: ActionRequest = { ...input.request, ...(input.request.tool.kind === 'action' && { waitsUntil: limit, written: { at: ctx.now().toISOString() } }), ...(!input.enough && { waitsForPause: limit, waitsForHour: limit }) }
   const key = request.requestKey
   let asked = request
   let ms = 0
@@ -107,18 +113,22 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, null, 0, hasBegun)
     ms += saved.ms
-    for (let wait = 1, away = 0, awayMs = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
+    for (let wait = 1, away = 0, awayMs = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later' || saved.kind === 'morning'; wait++) {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
-      else {
+      else if (saved.kind === 'morning') {
+        const then = new Date(saved.until)
+        const look = new Date(ctx.now().getTime() + LOOK_AT_NIGHT_MS)
+        await ctx.waitFor(morningSignal(key), { until: input.isEnded && look < then ? look : then })
+      } else {
         const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`, saved.code) : pauseWhileAway(++away, awayMs)
         if (saved.kind === 'later') laterMs += pauseMs
         else awayMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
-      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, saved.kind === 'stopped' ? (saved.at ?? {}) : null, laterMs, hasBegun)
+      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'morning' ? 'it waited for an hour at which it may go out' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : saved.kind === 'morning' ? 'night' : 'away'}-${wait}`, saved.kind === 'stopped' ? (saved.at ?? {}) : null, laterMs, hasBegun)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
@@ -145,8 +155,9 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const decided = await ctx.waitFor(waitsFor, { ...(until && { until }), ...(saved.kind === 'waiting' && { as: key }) })
     await onWait?.(kind, id, 'over')
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
-    // who had asked first was ended by a person, and took this back. Whoever waited for the same asks anew
-    if (saved.kind === 'waiting') asked = decided.value === 'withdrawn' ? request : { ...request, approvalId: saved.approvalId }
+    // who had asked first was ended by a person, and took this back. Whoever waited for the same asks anew. Somebody has said yes: in a conversation too it waits
+    // for the morning then, because nobody would say yes to it again
+    if (saved.kind === 'waiting') asked = decided.value === 'withdrawn' ? request : { ...request, approvalId: saved.approvalId, waitsForHour: limit }
   }
   const text = `Refused (approval_refused): people were asked ${MOST_APPROVALS} times and it could still not start.`
   return { kind: 'told', text, isError: true, receipt: null, ms }
@@ -185,6 +196,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
+      if (result.kind === 'refused' && result.until !== undefined && waitsUntilThen(result.until, request.waitsForHour)) return { kind: 'morning', until: result.until, ms }
       if (waitedMs < (enough && isHeardInTalk(result, request.tool.kind) ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
       if (result.kind === 'refused' && result.code === 'stopped') {
         const at = result.pause ? pausedAt(result.pause) : null
@@ -195,7 +207,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request, tells, lists), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request, tells, lists), ...(result.kind === 'done' && result.papers && { papers: result.papers }), ...(result.kind === 'refused' && OF_ADDRESSES.has(result.code) && { ofAddresses: true as const }), ...(result.kind === 'refused' && result.code === 'other_language' && { ofLanguage: true as const }), ...(result.kind === 'refused' && result.code === 'approval_refused' && { byPerson: true as const }), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

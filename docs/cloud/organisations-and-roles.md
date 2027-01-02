@@ -252,8 +252,13 @@ A slug is PLT-13's `Slug` (3 to 40 of `a–z 0–9 -`, no dash at either end) an
 whose primary key makes it unique whatever row-level security shows; a slug in use answers 409 `conflict` with
 `details.reason: 'slug_taken'` and, when one of the next numbers is free, `details.suggestedSlug` (`acme-2`), which the
 forms offer beside the field. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
-organisation may take it back during that time; then anyone may, and the daily `org_slugs.cleanup` job deletes the
-reservation.
+organisation may take it back during that time; then anyone may.
+
+As long as nobody took it, a link with the old slug leads on. `/me` names the earlier slugs of each organisation (`formerSlugs`, at
+most 20, the last one first) to its members and `/me/guest-orgs` to its guests, and to nobody else: for anybody else an old slug
+looks like one that never was. The web app opens the page under the slug of today and puts that into the address
+(`apps/web/src/shell/slug-of-today.ts`). `GET /api/v1/auth/sso/<slug>` takes an earlier slug too. After a year the daily
+`org_slugs.cleanup` job deletes it.
 
 A person may create `PLATFORM_MAX_ORGS_PER_USER` organisations (default 10); the next one answers 402
 `quota_exceeded` with `details: { limit: 'orgs_per_user', max }`. Creates of one person are serialised by an advisory

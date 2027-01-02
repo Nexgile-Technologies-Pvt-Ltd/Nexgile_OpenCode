@@ -90,6 +90,27 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
     })
   }, 60_000)
 
+  test('before the answer, and it keeps its words for the next visit: they are given back only when there is no next visit', async () => {
+    const window_ = (page: Page, name: string, value: unknown) => page.evaluate(([name, value]) => (window as unknown as Record<string, (value: unknown) => void>)[name as string]!(value), [name, value] as const)
+    const after = async (status: number) => {
+      let back: unknown = null
+      await atForms(async (page) => {
+        await window_(page, 'setKeeps', true)
+        await type(page, '#first-text')
+        await page.locator('#first-slowly').click()
+        await from(page, 'close', 'first')
+        expect(await given(page)).toEqual([])
+        await window_(page, 'answerLate', status)
+        back = await given(page)
+      })
+      return back
+    }
+    // it could not be stored now, or has to be written in another way: it stands there again
+    for (const status of [503, 429, 400]) expect([status, await after(status)]).toEqual([status, []])
+    // what it was about is gone, or no longer theirs
+    for (const status of [404, 403, 409]) expect([status, await after(status)]).toEqual([status, [GONE]])
+  }, 60_000)
+
   test('with words in it that its person typed before and that the form kept for them: they are given back as well, and never what stood there without them', async () => {
     const withKept = (kept: { was: string; is: string }, work: (page: Page) => Promise<void>) => atForms(async (page) => {
       await page.evaluate((kept) => sessionStorage.setItem('nexgile.studio.unsent.olivia.first', JSON.stringify(kept)), kept)
@@ -225,6 +246,22 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
       expect(await given(page)).toEqual([])
       await give(WORDS)
       expect(await given(page)).toEqual([{ page: '/o/acme/specs/SHOP/cart/requirements', fields: [{ dialog: 'Reopen Requirements', label: 'Reason', text: WORDS }] }])
+    })
+  }, 60_000)
+
+  test('by the person, before the answer, and the form gives its words back itself: once, also when they are removed at once', async () => {
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.locator('#first-slowly').click()
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([])
+      const field = { dialog: 'Reopen Requirements', label: 'Reason', text: WORDS }
+      await page.evaluate((field) => {
+        const at = window as unknown as { answerLate(status: number): void; giveBack(page: string, fields: unknown[]): void }
+        at.answerLate(503)
+        at.giveBack('/o/acme/specs/SHOP/cart/requirements', [field])
+      }, field)
+      expect(await given(page)).toEqual([{ page: '/o/acme/specs/SHOP/cart/requirements', fields: [field] }])
     })
   }, 60_000)
 

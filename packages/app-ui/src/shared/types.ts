@@ -583,6 +583,8 @@ export interface ElectronAPI {
    */
   setFolderDialogHandler?(handler: (() => Promise<string | null>) | null): void
   getHomeDir(): Promise<string>
+  /** The app's own files and this workspace's that could not be read since the server started, and where each is kept (#2305). */
+  getBrokenFiles(): Promise<Array<{ name: string; path: string; isReplaced: boolean; isOfEarlier?: true }>>
   isDebugMode(): Promise<boolean>
 
   // Transport connection status (preload-local, not RPC channels)

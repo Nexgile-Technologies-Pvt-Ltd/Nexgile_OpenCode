@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 47, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 49, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)
@@ -164,7 +164,7 @@ describe('the examples of the methods of an expression', () => {
     const all = [...code.matchAll(/^(?:export )?interface ([A-Za-z]+)(?:<[^{]*>)? (?:extends [^{]+ )?\{$/gm)].map((match) => match[1]!).filter((name) => name === 'Any' || name.endsWith('Expr'))
     // these two have no methods: a value without a schema, and the type that all of them share
     expect(all.filter((name) => !INTERFACES.includes(name)).sort()).toEqual(['AnyExpr', 'UnknownExpr'])
-    expect(methods.length).toBe(100)
+    expect(methods.length).toBe(103)
   })
 
   test('every method has one entry in the file of the examples, in the order of the interfaces', () => {

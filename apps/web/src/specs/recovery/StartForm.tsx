@@ -14,6 +14,7 @@ import { WritesIn } from '../agent/chat/WritesIn'
 import { OrConnectAi } from '../agent/missing-ai'
 import { NOT_READY_KEYS } from '../agent/model'
 import { LineSearch, useHasSearch } from '../components/ListSearch'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -59,11 +60,12 @@ function WhatItDoes({ hasCode }: { hasCode: boolean }) {
 /** For somebody who may start none. */
 export function StartReader({ starters }: { starters: readonly string[] }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   return (
     <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} aria-label={t('specs.wholeProduct.does.title')} data-start-reader="">
       <WhatItDoes hasCode />
       <p className="text-label-sm text-secondary wrap-anywhere" data-start-who={starters.length}>
-        {starters.length > 0 ? t('specs.wholeProduct.who', { names: formatList([...starters], { type: 'disjunction' }) }) : t('specs.wholeProduct.whoNobody')}
+        {starters.length > 0 ? who('specs.wholeProduct.who', { names: formatList([...starters], { type: 'disjunction' }) }) : who('specs.wholeProduct.whoNobody')}
       </p>
     </section>
   )

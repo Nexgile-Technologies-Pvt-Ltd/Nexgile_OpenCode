@@ -22,7 +22,7 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{(?:settings\.\w+|account)\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
-/** Every host below one name, for the files of a system that has many stores. Not below a name such as "com". */
+/** Every host below one name, and the name itself, for the files of a system that has many stores. Not below a name such as "com". */
 const ANY_HOST = /^https:\/\/\*(?:\.[a-z0-9-]+){2,}$/
 const isPattern = (value: string): boolean => { try { return new RegExp(value) instanceof RegExp } catch { return false } }
 
@@ -297,6 +297,7 @@ const AskedWhenSchema = z.union(
   [
     z.strictObject({ field: FieldNameSchema, more_than: z.int().min(0).describe('A number above this, or a list with more entries.') }),
     z.strictObject({ field: FieldNameSchema, is: z.array(z.union([line(200), z.boolean(), z.int()])).min(1).max(20) }),
+    z.strictObject({ see_each_other: z.array(FieldNameSchema).min(1).max(5).describe('Whoever gets it reads all the addresses in these fields: to and cc, and never bcc. Only for "strangers".') }),
     z.strictObject({ field: FieldNameSchema, given: z.boolean().describe('True: the field says anything at all. False: it says nothing, for a system that then takes a value of its own.') }),
   ],
   { error: 'Say when: { field: to, more_than: 1 }, { field: visibility, is: [public] } or { field: folder, given: true }.' },
@@ -579,7 +580,7 @@ export const AppDescriptionSchema = z
     stores: z
       .array(IdSchema)
       .min(1)
-      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
+      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com", which is also "https://example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
     own_tokens: z
@@ -767,9 +768,16 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
 
 /** A condition that no input can meet would let everything go without a yes. */
 function asksAreRight(asks: NonNullable<ActionDescription['asks_first']>, input: ObjectData, say: (path: Array<string | number>, message: string) => void): void {
-  asks.forEach(({ when }, index) => {
-    if (when === undefined) return
+  const isAddress = (field: DataSchema | undefined): boolean => field !== undefined && (field.type === 'array' ? isAddress(field.items) : field.type === 'string' && field.format === 'email')
+  asks.forEach(({ because, when }, index) => {
     const at = ['asks_first', index, 'when']
+    const areNamed = when !== undefined && 'see_each_other' in when
+    if (areNamed !== (because === 'strangers')) return say(at, 'Only "strangers" says which addresses see each other, and it has to: { because: strangers, when: { see_each_other: [to, cc] } }.')
+    if (when === undefined) return
+    if ('see_each_other' in when) {
+      for (const name of when.see_each_other) if (!isAddress(Object.hasOwn(input.properties, name) ? input.properties[name] : undefined)) say([...at, 'see_each_other'], `"${name}" is no field of the input with addresses ("format: email").`)
+      return
+    }
     const field = Object.hasOwn(input.properties, when.field) ? input.properties[when.field]! : undefined
     if (field === undefined) return say(at, `The input has no field "${when.field}".`)
     if ('more_than' in when && !['array', 'integer', 'number'].includes(field.type)) say(at, `"${when.field}" is no number and no list, so nobody can count it.`)

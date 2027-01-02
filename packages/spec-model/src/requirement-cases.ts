@@ -533,7 +533,7 @@ const SIGN_WORDS = Object.fromEntries(
 const A_NUMBER = /(?<![\p{L}\p{N}.,-])\d+(?:[.,\u202f\u00a0 ]\d{3})*(?:[.,]\d+)?(?![\p{L}\p{N}-]|\.\d)/u;
 
 /** `As a …,`: who wants it. A system, a job or a program is nobody who could lack a right. */
-const WHO = /^\W*(?:user story:?|benutzergeschichte:?|récit utilisateur:?)?\W*(?:as (?:an?|the)|als|en tant qu(?:e |')(?:une? |le |la |l'|)?)\s*([^,.;\n]{2,80}?)(?:,| möchte | I want )/iu;
+const WHO = /^\W*(?:(?:user story:?|benutzergeschichte:?|récit utilisateur:?)\W*)?(?:as (?:an?|the)|als|en tant qu(?:e |')(?:une? |le |la |l'|)?)\s*([^,.;\n]{2,80}?)(?:,| möchte | I want )/iu;
 const NOBODY = /^(?:the |das |der |die |le |la |l')?(?:system|service$|server|program|job$|dienst$|programm|système|programme|serveur|scheduler|zeitplan)/iu;
 /** `so that …`: what somebody hopes for is nothing that the product does. */
 const SO_THAT = /,?\s(?:so that|in order to|damit|sodass|afin (?:que|qu'|de|d')|pour que)(?=\s|\p{L})[\s\S]*$/iu;
@@ -599,7 +599,7 @@ export function casesOfWords(requirement: RequirementWords): (id: string) => boo
 const ANSWERED_WITH: Readonly<Partial<Record<RequirementCaseId, Sign>>> = { fields_buttons: 'control', dates_languages: 'form', done_twice: 'again', two_at_once: 'together' };
 
 /** `as AC-INV-001.11 says`, `siehe Kriterium 1.4`: what holds stands there. */
-const NAMES_ANOTHER = /\b(?:AC|REQ)-[\p{L}\p{N}-]*\d|\b(?:criterion|requirement|kriterium|anforderung|critère|exigence) \d/iu;
+const NAMES_ANOTHER = /\b(?:AC|REQ)-[\p{L}\p{N}-]{0,80}\d|\b(?:criterion|requirement|kriterium|anforderung|critère|exigence) \d/iu;
 
 /**
  * Whether these words of a criterion can answer a case. "Not later than on the third day" says no time zone and no language. A hint, for whoever

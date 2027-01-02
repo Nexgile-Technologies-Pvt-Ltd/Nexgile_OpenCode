@@ -16,6 +16,7 @@ import type { StartScriptedModel } from '../support/fixtures.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { pressIn } from '../support/toasts.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { watchMotion } from './support/less-motion.ts'
 import { flagsShop, type FlagsShop } from './support/flags.ts'
@@ -126,7 +127,7 @@ test('for whoever has changes in the text at once: with the keyboard from one qu
     await expect(toast(page, q('inText'))).toBeVisible()
     await expect(box(page, REASON.question)).toBeFocused()
     await untilStored(team, made.documentId, (text) => text.includes(TRY_AGAIN), 'the new criterion')
-    await toast(page, q('inText')).getByRole('button', { name: en('specs.comments.offers.undo') }).click()
+    await pressIn(toast(page, q('inText')), en('specs.comments.offers.undo'))
     await expect(boxes(page)).toHaveCount(2)
     await untilStored(team, made.documentId, (text) => !text.includes(TRY_AGAIN), 'the page without it')
     await expect(answer(page, PARTNER.question)).toBeVisible()

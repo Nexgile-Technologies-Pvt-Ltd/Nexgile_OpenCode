@@ -87,7 +87,8 @@ describe('the files with the certificates', () => {
     try {
       readCertificates(of, now)
     } catch (err) {
-      if (err instanceof CertificateProblem) return [err.field, err.message.replaceAll(made.folder, '')]
+      // on Windows a path in quotes has each of its `\` twice
+      if (err instanceof CertificateProblem) return [err.field, err.message.replaceAll(JSON.stringify(made.folder).slice(1, -1), '').replaceAll('"\\\\', '"/')]
       throw err
     }
     return null

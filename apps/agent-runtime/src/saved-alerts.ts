@@ -53,10 +53,10 @@ export interface SavedAlertsOptions {
 }
 
 /** So many are proposed for a new area. */
-const PROPOSED = 7
+const PROPOSED = 10
 const BY_EMAIL: AlertWay = { by: 'email', roles: ['operator', 'administrator'] }
 /** The most useful first. Those whose part is off in the area are left out, and the next ones take their place. */
-const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & Partial<Pick<AlertRule, 'forMinutes' | 'tell'>>]> = [
+const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & Partial<Pick<AlertRule, 'forMinutes' | 'tell' | 'againMinutes'>>]> = [
   ['runs-fail', { when: { kind: 'runs_failed', percent: ALERT_NUMBERS.failed.percent, atLeast: ALERT_NUMBERS.failed.atLeast, withinMinutes: ALERT_NUMBERS.failed.withinMinutes } }],
   // nothing fails while a model is away: everything waits, so else nobody would hear of it
   ['model-away', { when: { kind: 'model_away' }, forMinutes: ALERT_NUMBERS.modelMinutes }],
@@ -66,6 +66,12 @@ const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & P
   ['score-falls', { when: { kind: 'score', under: ALERT_NUMBERS.scoreUnder }, tell: [{ by: 'email', owner: true }] }],
   ['connection-away', { when: { kind: 'connection_away' }, forMinutes: ALERT_NUMBERS.connectionMinutes }],
   ['approval-waits', { when: { kind: 'approval_waits' }, forMinutes: ALERT_NUMBERS.approvalMinutes, tell: [{ by: 'email', group: true }] }],
+  // the next lamp is sold in the minute in which nobody reads that the last one has burnt somebody
+  ['danger-in-a-letter', { when: { kind: 'danger_reported' }, againMinutes: 60 }],
+  // a law gives days for it, and nobody who forgets it hears of it from a run
+  ['request-due', { when: { kind: 'request_due', days: ALERT_NUMBERS.requestDays.before }, againMinutes: 1440 }],
+  // only the person who got the letter knows of it
+  ['promise-due', { when: { kind: 'promise_due', days: ALERT_NUMBERS.promiseDays.before }, againMinutes: 1440 }],
   ['action-unknown', { when: { kind: 'action_unknown' }, forMinutes: ALERT_NUMBERS.unknownActionMinutes }],
   ['schedule-late', { when: { kind: 'schedule_late' }, forMinutes: ALERT_NUMBERS.scheduleMinutes }],
   ['model-changes', { when: { kind: 'model_changed' } }],
@@ -87,7 +93,7 @@ export class SavedAlerts {
     const has = this.options.areaSettings.of(areaId, 'alerts')
     return PROPOSALS.filter(([, { when }]) => this.isThere(areaId, when.kind)).slice(0, PROPOSED)
       .filter(([alert]) => !Object.hasOwn(has, alert))
-      .map(([alert, { when, forMinutes, tell = [BY_EMAIL] }]) => ({ alert, rule: alertSchema.parse({ when, forMinutes, tell }) }))
+      .map(([alert, { when, forMinutes, againMinutes, tell = [BY_EMAIL] }]) => ({ alert, rule: alertSchema.parse({ when, forMinutes, againMinutes, tell }) }))
   }
 
   /** Who gave each way of each alert its secret, in the order of the ways. A way without a word needs none. */

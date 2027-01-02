@@ -23,7 +23,7 @@ export type HistoryEvent = Answer<'secrets.history'>['events'][number]
 export const titleOf = ({ title, name }: Pick<SecretToSee, 'title' | 'name'>): string => visible(title ?? name)
 
 /** Where it lies. A key of steps was mostly made here, and nobody has typed it. */
-export const liesWhere = (t: Texts['t'], { place, purposes }: Pick<SecretToSee, 'purposes'> & { place: { kind: PlaceKind } }): string => (place.kind === 'stored' && purposes !== null ? t('secrets.place.here') : t(`secrets.place.${place.kind}`))
+export const liesWhere = (t: Texts['t'], { place, purposes }: Pick<SecretToSee, 'purposes'> & { place: { kind: PlaceKind } }): string => (place.kind === 'stored' && purposes !== null && !purposes.includes('files') ? t('secrets.place.here') : t(`secrets.place.${place.kind}`))
 
 const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 /** A role of the Runtime by its name, and one of a package, such as `finance-lead`, read as words. */

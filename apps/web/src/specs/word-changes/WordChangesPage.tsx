@@ -19,6 +19,7 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -57,6 +58,7 @@ export function EarlierChanges({ changes, open, hrefOf }: { changes: readonly Wo
 function WordChangesHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
+  const who = useWhoCan()
   const heading = usePageHeadingFocus()
   const drawer = useAgentDrawer()
   const search = useShellSearch()
@@ -119,7 +121,7 @@ function WordChangesHome({ org, project, client }: { org: CurrentOrg; project: S
               onStale={readAgain}
             />
           ) : (
-            view.enabled && <p className="max-w-3xl text-label" data-words-reader="">{t(changes.length > 0 ? 'specs.wordChanges.reader.some' : 'specs.wordChanges.reader.none')}</p>
+            view.enabled && <p className="max-w-3xl text-label" data-words-reader="">{who(changes.length > 0 ? 'specs.wordChanges.reader.some' : 'specs.wordChanges.reader.none')}</p>
           )}
           <EarlierChanges changes={changes} open={change?.id ?? null} hrefOf={hrefOf} />
         </div>

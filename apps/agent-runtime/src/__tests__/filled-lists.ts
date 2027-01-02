@@ -9,6 +9,8 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
+import { newAsk, newDanger } from './person-request-things.ts'
+import { newPromise } from './promise-things.ts'
 import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
@@ -20,15 +22,17 @@ export function fieldsOf(schema: unknown): Record<string, unknown> {
   while (def && !def.shape && (def.innerType ?? def.in)) def = (def.innerType ?? def.in)._zod.def
   return def?.shape ?? {}
 }
+/** An archive is one file, also when it holds the documents from one name to another (`saved-base.integration.ts`). */
+const isArchive = (answer: Route['answer']): boolean => answer !== null && 'own' in answer && answer.type === 'application/zip'
 /** The lists that come in pages. */
-export const LISTS = ROUTES.filter(({ method, query }) => method === 'GET' && ['after', 'before'].some((name) => name in fieldsOf(query)))
+export const LISTS = ROUTES.filter(({ method, query, answer }) => method === 'GET' && !isArchive(answer) && ['after', 'before'].some((name) => name in fieldsOf(query)))
 
 
 /** The list, where an answer has more than one. */
 const ROWS: Record<string, string> = {
   'secrets.list': 'secrets', 'releases.list': 'releases', 'knowledge_bases.documents': 'documents', 'knowledge_bases.compare': 'documents', 'memory.list': 'memories', 'memory.entries': 'entries', 'my_memory.list': 'entries',
   'memory.proposals': 'proposals', 'kept.list': 'values', 'schedules.history': 'starts', 'inbox.list': 'entries', 'conversations.messages': 'messages', 'visitors.messages': 'messages', 'runs.events': 'events', 'conversations.events': 'events', 'events.follow': 'events',
-  'said_no.list': 'list', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
+  'said_no.list': 'list', 'danger_reports.list': 'reports', 'person_asks.list': 'asks', 'promises.list': 'promises', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
 }
 /** Those without a field `next`: whoever reads goes on behind the last one that they have, as long as a page is full. */
 const byNumber = (rows: Json[], _: Json, limit: number): unknown => (rows.length === limit ? rows.at(-1)!.number : null)
@@ -49,7 +53,7 @@ const NEEDED: Record<string, readonly string[]> = {
   'knowledge_bases.compare': ['limit'], 'knowledge_facts.of_document': ['limit', 'state'], 'memory.findings': [], 'events.follow': [],
 }
 /** Lists of which a page has fifty, whoever asks. */
-const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs'])
+const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs', 'danger_reports', 'person_asks', 'promises', 'start_lists'])
 /** What lies in these is encrypted for the one row alone, and nobody can read the one beside it. */
 const WITH_KEYS = new Set(['conversations', 'person_requests', 'said_no', 'said_no_marks', 'said_no_prints'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */
@@ -67,6 +71,9 @@ const MORE_ROWS = [
   like('area_events', "area_events t, generate_series(1, 5) k where t.type in ('secret.value_given', 'secret.new_put')", "jsonb_build_object('number', 2000000 + t.number * 100 + k)"),
   `insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, kind, chosen_at, ended_at)
     select area_id, id, 'reader', package, date '2026-12-31', '1', 'sample', id, 'judged', 1, true, 'high', 'run', created_at, created_at from runs where area_id = 'finance' order by id limit 5`,
+  // the run that has promised something is over, and nothing was done since
+  `update promises set (case_id, run_id) = (select r.case_id, r.id from runs r where r.area_id = 'finance' and r.ended_at is not null
+    and not exists (select from runs o where o.area_id = r.area_id and o.case_id = r.case_id and o.ended_at is null) order by r.id limit 1)`,
   // nobody has answered these yet, and they were not read for a year
   "update agent_memory_proposals set decision = null, decided_at = null, decided_by = null, expires_at = now() + interval '30 days', text = coalesce(text, 'By mail.'), kind = coalesce(kind, 'preference'), place = coalesce(place, 'person'), sentence = case when access_key is null then 'She said so.' end",
   "update agent_memory_state set idle_since = date_trunc('day', now()) - interval '800 days', until = now() + interval '300 days'",
@@ -142,6 +149,10 @@ export async function fillLists(lists: readonly Route[], more: readonly string[]
       expect((await call(first, people.person!, 'POST', path, body)).status).toBe(201)
     }
   }
+  // those of the good requests are decided at once
+  await newAsk(first)
+  await newPromise(first)
+  await newDanger(first)
   await first.stop()
   await repeatRows(t.owner, (table, rows) => (WITH_KEYS.has(table) ? 0 : LONG.has(table) ? 60 : rows > 200 ? 1 : 4), {
     also: {

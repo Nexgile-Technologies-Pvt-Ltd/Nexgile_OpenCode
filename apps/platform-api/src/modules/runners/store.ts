@@ -10,6 +10,7 @@ import { type CoworkRight, isAgentWorkspace, type MachineKind, type MachineSyste
 import type { Who } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
+import { saidAll } from '../rule-sets/older.ts'
 import { hasMachine } from './has-machine.ts'
 import { isOwnerPlace, ownerIsThereRow } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
@@ -482,6 +483,8 @@ export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
   machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null; emptiesAt: Date | null } | null
   /** MCH-10: the pool of its machine, or, while it has none, the one that it waits for a machine of. */
   pool: { name: string; isGone: boolean } | null
+  /** Its machine said that it holds every rule that there is today (rule-sets/older.ts). */
+  saidAll: boolean
 }
 
 const managesAll = (who: Who): boolean => memberAllows(who, 'workspace.manage')
@@ -501,6 +504,7 @@ type RawView = Omit<RawWorkspace, 'kind'> & {
   project: { id: string; key: string; name: string } | null
   machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null; empties: string | null } | null
   machine_pool: { name: string; gone: boolean } | null
+  said_all: boolean
   us: string
 }
 
@@ -522,6 +526,7 @@ function viewOf(r: RawView, who: Standing): WorkspaceView {
       emptiesAt: r.machine.empties === null ? null : new Date(r.machine.empties),
     },
     pool: r.machine_pool && { name: r.machine_pool.name, isGone: r.machine_pool.gone },
+    saidAll: r.said_all,
   }
 }
 
@@ -570,7 +575,7 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
-      ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
+      ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool, ${saidAll(tx)} as said_all
     from workspaces w left join users u on u.id = w.owner_user_id
     where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread', 'code_index')`
   return rows[0] ? viewOf(rows[0], who) : null
@@ -601,7 +606,7 @@ export async function listWorkspaceViews(
       ${ownerIsThereRow(tx)} as owner_there,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
-      a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
+      a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool, ${saidAll(tx)} as said_all
     from workspaces w
       left join users u on u.id = w.owner_user_id
       left join workspace_access a on a.workspace_id = w.id and a.user_id = ${q.viewerId}

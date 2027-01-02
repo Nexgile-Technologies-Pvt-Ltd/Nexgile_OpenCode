@@ -7,7 +7,7 @@
  */
 import { type CheckedExpression, type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, ofRunPerson } from '../expr/index.ts'
 import { checkPlace, placesOfAction } from '../places/index.ts'
-import { type Action, type AddedUp, addedUpIn, type CountLimit, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
+import { type Action, type AddedUp, addedUpIn, type CountLimit, knownPlaceIn, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
 import { checkData } from '../schema/data-check.ts'
 import { isAddressOfPerson } from '../schema/asks.ts'
 import { compareDecimals, type DataSchema } from '../schema/data.ts'
@@ -35,6 +35,8 @@ class Decider {
   private readonly when: CheckedExpression | 'always' | null
   private readonly limits: { limit: SumLimit; amount: CheckedExpression }[]
   private readonly parts: { said: AddedUp; amount: CheckedExpression; same: CheckedTemplate[] } | null
+  /** Where it goes and for whom (`approval.as_before`). */
+  private readonly place: { asksFirst: boolean; of: CheckedTemplate[] } | null
   private readonly key: CheckedTemplate[]
   private readonly never: CheckedTemplate[]
   readonly expressions: CheckedExpression[]
@@ -57,6 +59,8 @@ class Decider {
     this.never = neverIn(approval).map((_, index) => checked(`approval.never_by.${index}`, 'template'))
     const said = addedUpIn(approval)
     this.parts = said && { said, amount: checked('approval.in_parts.sum_of', 'expression'), same: said.same.map((_, index) => checked(`approval.in_parts.same.${index}`, 'template')) }
+    const before = knownPlaceIn(approval)
+    this.place = before && { asksFirst: before.first !== 'fine', of: (['to', 'for'] as const).flatMap((name) => before[name].map((_, index) => checked(`approval.as_before.${name}.${index}`, 'template'))) }
     // a limit is an edge of the amount as a comparison would be
     this.expressions = [...(typeof this.when === 'object' && this.when ? [this.when] : []), ...this.limits.map(({ limit: { max }, amount }) => atMost(amount, max)), ...(this.parts ? [atMost(this.parts.amount, this.parts.said.over)] : [])]
   }
@@ -90,7 +94,12 @@ class Decider {
   private asks(values: Parameters<typeof evaluateCondition>[1]): boolean {
     if (this.when === null || this.when === 'always') return this.when !== null
     const result = evaluateCondition(this.when, values)
-    return !result.ok || result.value || this.addsUp(values)
+    return !result.ok || result.value || this.addsUp(values) || this.isElsewhere(values)
+  }
+
+  /** Nothing went anywhere before in such a test, so this is the first one. */
+  private isElsewhere(values: Parameters<typeof evaluateCondition>[1]): boolean {
+    return this.place !== null && (this.place.asksFirst || this.place.of.some((template) => isEmpty(template, values)))
   }
 
   /** Whom the package keeps out has to stand there by their address, or nobody is asked. */
@@ -108,11 +117,13 @@ class Decider {
     const { said, amount, same } = this.parts
     const result = evaluate(amount, values)
     if (!result.ok || (result.currency !== undefined && result.currency !== said.currency) || compareDecimals(String(result.value), '0') < 0 || compareDecimals(String(result.value), said.over) > 0) return true
-    return same.some((template) => {
-      const one = evaluateTemplate(template, values)
-      return !one.ok || String(one.value).trim() === ''
-    })
+    return same.some((template) => isEmpty(template, values))
   }
+}
+
+function isEmpty(template: CheckedTemplate, values: Parameters<typeof evaluateCondition>[1]): boolean {
+  const one = evaluateTemplate(template, values)
+  return !one.ok || String(one.value).trim() === ''
 }
 
 const neverIn = (approval: Action['approval']): readonly string[] => (needsApproval(approval) ? (approval.never_by ?? []) : [])
