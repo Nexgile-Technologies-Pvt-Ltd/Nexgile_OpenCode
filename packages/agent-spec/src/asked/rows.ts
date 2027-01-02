@@ -4,7 +4,7 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
-import { allOf, isOpenUnit, looksLikeRate, openUnit, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
+import { allOf, isOpenUnit, looksLikeRate, openUnit, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
@@ -40,6 +40,8 @@ const OTHER_WEEKDAYS = new Set(['dow', 'dayofweek'])
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
 /** TRUE and FALSE, as people write them too. */
 const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
+/** So many days are named to whoever did not say which one is meant. */
+const MOST_DAYS = 6
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
 /** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
 /** What makes another text out of one. */
@@ -184,11 +186,18 @@ export class Rows {
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
     return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
   }
-  /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. */
+  /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. Of a table that no number goes by, every day: whoever hears only of the day on which a machine was bought counts the invoices by it. */
   private daysHere(span: AskedExpr | undefined): string {
     const words = span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'
-    const days = this.scope.used.flatMap(({ table, called }) => [...new Set(this.scope.askable.numbers.flatMap((one) => (one.table === table.id && one.day !== null ? [`${called}.${one.day}`] : [])))])
-    return (days.length === 0 ? ['order_day'] : days.slice(0, 4)).map((one) => `during(${one}, '${words}')`).join(' or ')
+    const { numbers, overThings } = this.scope.askable
+    const counted = [...numbers.map(({ table, day }) => ({ table, day })), ...(overThings?.numbers ?? []).flatMap(({ number }) => (number?.parts ?? []).map(({ day }) => ({ table: day?.object, day: day?.field ?? null })))]
+    const days = this.scope.used.flatMap((used) => {
+      const { id, fields } = used.table
+      const own = counted.flatMap(({ table, day }) => (table === id && day !== null ? [day] : []))
+      const all = own.length > 0 ? own : Object.keys(fields).filter((name) => rightsOf(fields[name]!).length > 0 && typeOf(fields[name]!, used, this.scope)?.is === 'day')
+      return [...new Set(all)].map((name) => `${used.called}.${name}`)
+    })
+    return (days.length === 0 ? ['order_day'] : days.slice(0, MOST_DAYS)).map((one) => `during(${one}, '${words}')`).join(' or ')
   }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {

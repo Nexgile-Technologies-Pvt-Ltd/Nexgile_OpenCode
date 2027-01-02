@@ -7,7 +7,7 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, placeId, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
@@ -625,7 +625,7 @@ class Numbers {
           const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
           // (that a day may be split by its months was looked at with its rights, in mayByTime)
           const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted || by !== undefined)
-          if (why !== null) this.fail('counted_twice', `${why}${this.oneOf(at.object) ?? `${this.linesOf(number, at, known)} Ask for it without "${title}", or split it by something else.`}`, spot)
+          if (why !== null) this.fail('counted_twice', `${why}${this.oneOf(at.object) ?? ` Ask for it without "${title}", or split it by something else.${this.linesOf(number, at, known)}`}`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
         day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
@@ -641,19 +641,38 @@ class Numbers {
    * Turnover by product: an order has several, and each of its lines has one. A small model that hears only "it cannot be split" gives up, though the lines have an amount of their own. Only a table whose
    * key begins with the one that it belongs to is a part of it: a complaint leads to an order too, and its amount is no turnover.
    */
-  private linesOf(number: AcrossNumber, { object, over }: FieldAt, { map, reach }: Ways): string {
+  private linesOf(number: AcrossNumber, { object, field, over }: FieldAt, { map, reach }: Ways): string {
     const [from, ...others] = [...new Set(number.parts.map((part) => part.object))]
     for (const { id, name, fields, title } of from === undefined || others.length > 0 ? [] : this.scope.askable.tables) {
       const [step, ...more] = ((way) => (isWay(way) ? way : []))(reach.to(id, from!))
       const key = map.objects[id]?.key ?? []
       const link = step === undefined || step.link === null || more.length > 0 ? undefined : map.links[step.link]
       const by = [link?.from, link?.to].find((side) => side?.object === id)?.fields ?? []
-      if (by.length === 0 || by.length >= key.length || !by.every((field) => key.includes(field)) || !isWay(reach.to(id, object, over))) continue
+      if (by.length === 0 || by.length >= key.length || !by.every((field) => key.includes(field))) continue
+      const way = reach.to(id, object, over)
+      if (!isWay(way)) continue
       const added = Object.keys(fields).filter((field) => rightsOf(fields[field]!).includes('add_up'))
       const amount = added.find((field) => namesMoney(`${field} ${fields[field]!.title ?? ''}`)) ?? added[0]
-      if (amount !== undefined) return ` Each row of ${name} ("${title}") is a part of one "${map.objects[from!]!.title}" and has one of these. When its own amount is meant, add that up, such as sum(${name}.${amount}), and write out which rows "${this.titleOf(number.id)}" leaves out.`
+      if (amount === undefined) continue
+      const [sum, rows] = [`sum(${name}.${amount})`, this.fromOf(id, [step!, ...way])]
+      const split = `${this.nameOf(object)}.${field}`
+      return ` Or add up the amounts of ${name} ("${title}"): each row there is a part of one "${map.objects[from!]!.title}" and has one of these. Write ${rows === '' ? sum : `SELECT ${split}, ${sum}${rows} GROUP BY ${split}`}, and into WHERE which rows "${this.titleOf(number.id)}" leaves out.`
     }
     return ''
+  }
+
+  private nameOf(id: string): string { return this.scope.askable.tables.find((table) => table.id === id)!.name }
+  /** ` FROM line JOIN bill ON line.no = bill.no …`. Nothing where a step has no two columns that are always equal. */
+  private fromOf(first: string, way: readonly Step[]): string {
+    let text = ` FROM ${this.nameOf(first)}`
+    for (const step of way) {
+      const [here, next] = [placeId(step.from), placeId(step.to)]
+      const link = this.scope.askable.links.find(({ id, from, to }) => id === step.link && [from.table, to.table].includes(here) && [from.table, to.table].includes(next))
+      if (link === undefined || link.when !== null) return ''
+      const { from, to } = link
+      text += ` JOIN ${this.nameOf(next)} ON ${from.fields.map((field, at) => `${this.nameOf(from.table)}.${field} = ${this.nameOf(to.table)}.${to.fields[at]!}`).join(' AND ')}`
+    }
+    return text
   }
 
   /** One that looks back is asked from the last day of each line, so it needs to hear of which days somebody speaks. So many sums are asked beside those that it has anyway. */
