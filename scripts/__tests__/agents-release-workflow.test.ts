@@ -137,7 +137,7 @@ describe('the chart of a release', () => {
         writeFileSync(join(folder, 'release', `digest-${name}-${arch}`), digest(arch === 'amd64' ? 'a' : 'b'))
         writeFileSync(join(folder, 'release', `ref-${name}`), `ghcr.io/acme/${name}@${digest('c')}`)
       }
-      const script = words.slice(0, words.indexOf('cp release/chart')).replace('infra/agent-runtime/release.ts', join(ROOT, 'infra/agent-runtime/release.ts'))
+      const script = words.slice(0, words.indexOf('cp release/chart')).replace('infra/agent-runtime/release.ts', join(ROOT, 'infra/agent-runtime/release.ts').replaceAll('\\', '/'))
       const { status, stderr } = spawnSync('bash', ['-euc', script], { cwd: folder, encoding: 'utf8', env: { ...process.env, VERSION: '1.4.0' } })
       expect([status, stderr]).toEqual([0, ''])
       const list = readFileSync(join(folder, 'release/chart/nexgile-agents/images.txt'), 'utf8')

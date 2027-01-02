@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
 const readers = { ts: new Bun.Transpiler({ loader: 'ts' }), tsx: new Bun.Transpiler({ loader: 'tsx' }) }
@@ -28,7 +28,7 @@ function importsOf(file: string): Import[] {
     if (name.includes('?')) return [{ path: name, isRefused: true }]
     let path: string
     try { path = Bun.resolveSync(name, dirname(file)) } catch { return [] } // a built-in module, or one of Playwright's own
-    if (!path.startsWith('/') || path.includes('/node_modules/')) return []
+    if (!isAbsolute(path) || /[\\/]node_modules[\\/]/.test(path)) return []
     if (CODE.test(path)) return [{ path, isRefused: false }]
     const quoted = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     return [{ path, isRefused: !(path.endsWith('.json') && new RegExp(`from ['"]${quoted}['"] with \\{ type: ['"]json['"] \\}`).test(text)) }]
@@ -63,7 +63,7 @@ describe('the browser tests can be loaded', () => {
     expect(files.length).toBeGreaterThan(300)
     const refused = files.flatMap((file) => {
       const way = wayToRefused(file)
-      return way ? [way.map((path) => (path.startsWith('/') ? relative(ROOT, path) : path)).join(' > ')] : []
+      return way ? [way.map((path) => (isAbsolute(path) ? relative(ROOT, path) : path)).join(' > ')] : []
     })
     expect(refused).toEqual([])
   })
@@ -76,7 +76,7 @@ describe('the browser tests can be loaded', () => {
       write('look.css', '')
       write('words.ts', "import words from './words.json'\nexport const word = (key: string) => (words as Record<string, string>)[key]\n")
       write('helper.ts', "import { word } from './words'\nexport type Word = string\nexport const first = word('first')\n")
-      const wayOf = (name: string, text: string) => wayToRefused(write(name, text))?.map((path) => (path.startsWith('/') ? relative(folder, path) : path)) ?? null
+      const wayOf = (name: string, text: string) => wayToRefused(write(name, text))?.map((path) => (isAbsolute(path) ? relative(folder, path) : path)) ?? null
       expect(wayOf('far.e2e.ts', "import { first } from './helper'\nconsole.log(first)\n")).toEqual(['far.e2e.ts', 'helper.ts', 'words.ts', 'words.json'])
       expect(wayOf('style.e2e.ts', "import './look.css'\n")).toEqual(['style.e2e.ts', 'look.css'])
       expect(wayOf('raw.e2e.ts', "import text from './words.json?raw'\nconsole.log(text)\n")).toEqual(['raw.e2e.ts', './words.json?raw'])

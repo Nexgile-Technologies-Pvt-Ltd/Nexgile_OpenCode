@@ -98,10 +98,13 @@ const run = (program: string, args: readonly string[], input: string | Uint8Arra
   return { out: stdout, says: stderr.toString(), isGood: status === 0 }
 }
 
+/** A path for the gpg that comes with Git for Windows. It is a program of Unix: `C:\a` would be a name below the folder that it runs in. */
+const forGpg = (path: string): string => path.replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`).replaceAll('\\', '/')
+
 describe.skipIf(!has('gpg', '--version'))('gpg reads ours', () => {
   const inGpg = <T>(work: (gpg: (args: readonly string[], input?: string | Uint8Array) => ReturnType<typeof run>, at: (name: string) => string) => T): T =>
     withFolder((at) => {
-      const gpg = (args: readonly string[], input: string | Uint8Array = '') => run('gpg', ['--homedir', at(''), '--batch', '--trust-model', 'always', ...args], input)
+      const gpg = (args: readonly string[], input: string | Uint8Array = '') => run('gpg', ['--homedir', forGpg(at('')), '--batch', '--trust-model', 'always', ...args], input)
       for (const name of ['theirs', 'ours']) expect(gpg(['--import'], madeUpKeyText(name, 'openpgp')).isGood).toBe(true)
       return work(gpg, at)
     })
@@ -126,7 +129,7 @@ describe.skipIf(!has('gpg', '--version'))('gpg reads ours', () => {
     inGpg((gpg, at) => {
       writeFileSync(at('file'), CLEAR)
       writeFileSync(at('file.asc'), signature)
-      const { says, isGood } = gpg(['--status-fd', '2', '--verify', at('file.asc'), at('file')])
+      const { says, isGood } = gpg(['--status-fd', '2', '--verify', forGpg(at('file.asc')), forGpg(at('file'))])
       expect(isGood).toBe(true)
       expect(says.match(/GOODSIG/g)).toHaveLength(2)
     })

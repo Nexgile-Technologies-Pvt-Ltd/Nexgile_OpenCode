@@ -70,7 +70,8 @@ test('the made-up ones are what the runner checks and unpacks, the same bytes ea
   expect((await fetch(`${mirror}${MADE_UP_ANDROID}`)).headers.get('content-type')).toBe('application/json')
 })
 
-test('the made-up emulator starts as the real one does, and keeps what was installed', async () => {
+// Phones of a workspace are for Linux, and the made-up emulator is a script that Linux starts by its first line
+test.skipIf(process.platform === 'win32')('the made-up emulator starts as the real one does, and keeps what was installed', async () => {
   const tools = await madeUpAndroid(mirror)
   const { url, top } = tools.emulator.archives.x64!
   const held = unzipSync(new Uint8Array(await (await fetch(`${mirror}${url.slice(url.lastIndexOf('/') + 1)}`)).arrayBuffer()))

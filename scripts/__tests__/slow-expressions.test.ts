@@ -63,7 +63,8 @@ function wordsOf(source: string): string[] {
   return [...new Set(plain.split(/[()|?*+^$]|\[[^\]]*\]|\{\d+,?\d*\}/).filter((w) => w.trim() !== '' && w.length < 30))].slice(0, 10)
 }
 
-const TOO_LONG_MS = 8
+/** GitHub's computers with Windows and macOS take twice as long for the same. What is really slow takes a hundred times of it. */
+const TOO_LONG_MS = process.platform === 'linux' ? 8 : 16
 
 /** The text on which an expression takes more than its time, and how long. Null: it is quick on all of them. */
 function slowOn(literal: string): { ms: number; size: number; before: string; sign: string } | null {
