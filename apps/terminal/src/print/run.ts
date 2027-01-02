@@ -2,7 +2,7 @@
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { UsageError, type Args } from '../args'
-import { areKeysLocked, choicesOf, findModel, LOCKED, usable, useKeyOfEnv } from '../engine/models'
+import { areKeysLocked, choicesOf, findModel, LOCKED, usable, useKeyOfEnv, withoutTakenKeys } from '../engine/models'
 import { EXIT, type ExitCode } from '../exit-codes'
 import type { Here } from '../here'
 import type { Output } from '../output'
@@ -76,8 +76,9 @@ export async function runPrint(here: Here, args: Args, output: Output): Promise<
     }
     id = (await api.createSession(workspaceId, wanted)).id
   }
-  const giveShell = () => engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, here.env, { endsWithClient: true, ...(args.maxSteps ? { maxSteps: args.maxSteps } : {}) })
-  await giveShell()
+  // The key of the model is for the model. A command that prints its environment would write it into the log of a build server
+  const env = withoutTakenKeys(here.configDir, here.env)
+  await engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, env, { endsWithClient: true, answerReader: output.isTerminal && !args.isJson ? 'person' : 'program', ...(args.maxSteps ? { maxSteps: args.maxSteps } : {}) })
   try {
     return await print({ engine, chatId: id, given, isJson: args.isJson, out: output.out, note, signal: stop.signal })
   } finally {

@@ -13,11 +13,13 @@ function engine(more: Partial<HandlerDeps> = {}, invokeClient: (clientId: string
   const envs: Array<[string, unknown]> = []
   const warned: string[] = []
   const limits: Array<[string, number | null]> = []
+  const readers: Array<[string, string | null]> = []
   const editors = new Map<string, ChatEditor>()
   registerTerminalProgramHandlers({ invokeClient, handle: (channel: string, handler: Handler) => handlers.set(channel, handler) } as unknown as RpcServer, {
     sessionManager: {
       setSessionShellEnv: (id: string, env: unknown) => { envs.push([id, env]); return id !== 'gone' },
       setStepLimit: (id: string, steps: number | null) => { limits.push([id, steps]); return true },
+      setAnswerReader: (id: string, reader: string | null) => { readers.push([id, reader]) },
       setSessionEditor: (id: string, editor: ChatEditor) => { editors.set(id, editor); return true },
       takeSessionEditor: (id: string, editor: ChatEditor) => { if (editors.get(id) === editor) editors.delete(id) },
       cancelProcessing: async (id: string) => { stopped.push(id); if (id === 'stuck') throw new Error('no such chat') },
@@ -26,7 +28,7 @@ function engine(more: Partial<HandlerDeps> = {}, invokeClient: (clientId: string
     ...more,
   } as unknown as HandlerDeps)
   const ask = (channel: string, client: string, ...args: unknown[]) => handlers.get(channel)!({ clientId: client }, ...args)
-  return { stopped, envs, warned, limits, editors, shell: (client: string, ...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.SHELL, client, ...args), handOver: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.HAND_OVER, 'a', ...args), folderParts: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.FOLDER_PARTS, 'a', ...args) }
+  return { stopped, envs, warned, limits, readers, editors, shell: (client: string, ...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.SHELL, client, ...args), handOver: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.HAND_OVER, 'a', ...args), folderParts: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.FOLDER_PARTS, 'a', ...args) }
 }
 
 describe('what the program for the terminal asks of the engine (CLI-1)', () => {
@@ -51,6 +53,17 @@ describe('what the program for the terminal asks of the engine (CLI-1)', () => {
     await shell('a', 'gone', {}, { maxSteps: 3 })
     await shell('b', 'run', {})
     expect(limits).toEqual([['run', 3], ['run', null]])
+  })
+
+  it('says who reads the last message of a run, and no longer when its program is gone: the chat may go on in a window', async () => {
+    const { shell, readers } = engine()
+    await shell('a', 'run', {}, { endsWithClient: true, answerReader: 'program' })
+    await shell('b', 'other', {}, { endsWithClient: true })
+    expect(readers).toEqual([['run', 'program'], ['other', null]])
+    endRunsOfClient('a')
+    endRunsOfClient('b')
+    expect(readers.slice(2)).toEqual([['run', null]])
+    await expect(shell('a', 'run', {}, { answerReader: 'everybody' })).rejects.toThrow()
   })
 
   it('stops the others too when one cannot be stopped, and remembers nothing of a chat that is not there', async () => {

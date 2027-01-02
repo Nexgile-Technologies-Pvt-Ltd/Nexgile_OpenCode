@@ -57,6 +57,7 @@ import { isSandboxForced } from '../sandbox/settings.ts'
 import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
 import { NO_RULES, type ProcessRules, rulesInForce } from '../rule-sets/in-force.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
+import { secretNamesOf } from './secret-names.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 import { afterCallInEditor } from './editor/index.ts'
 
@@ -80,7 +81,9 @@ export function buildPiSubprocessEnv(input: {
   sessionDir?: string;
 }): NodeJS.ProcessEnv {
   const providerEnv = input.providerEnv ?? {};
-  const secretNames = [...Object.keys(getSecretCommandEnv()), input.envOverrides?.[SECRET_ENV_NAMES_ENV]].filter(Boolean).join(',');
+  // Its commands inherit what the provider's sign-in needs (a Bedrock key)
+  const ofConnection = secretNamesOf({ ...input.awsEnv, ...providerEnv });
+  const secretNames = [...Object.keys(getSecretCommandEnv()), input.envOverrides?.[SECRET_ENV_NAMES_ENV], ...ofConnection].filter(Boolean).join(',');
   return {
     // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop. Where people's own
     // secrets are (CTL-8) stays: the subprocess gives them to its commands' sandboxes and keeps them out of what its tools answer

@@ -24,7 +24,9 @@ import { IMAGE_LIMITS } from '../../utils/files.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
-import { maskTexts, sessionSecretMask, showsSecrets } from '../secret-output.ts'
+import { connectionSecretMask, keyVariablesOf } from './connection-secrets.ts'
+import { commandWithVariables, withoutVariables } from '../extra-env.ts'
+import { maskTexts, sessionSecretMask, showsSecrets, together } from '../secret-output.ts'
 import { withoutUnseenWords } from '../unseen-words.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 import { afterCallInEditor, commandBeforeEditor, commandThatShows, type EditorCall, endedInEditor, readFromEditor, shownInEditor } from '../editor/index.ts'
@@ -139,7 +141,7 @@ export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationI
 }> {
   if (input.hook_event_name !== 'PostToolUse') return { continue: true };
   const cwd = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : this.workspaceRootPath;
-  const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : sessionSecretMask(this.config.envOverrides);
+  const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : together(connectionSecretMask(this.connectionEnv), sessionSecretMask(this.config.envOverrides));
   const editor = await readFromEditor(editorCall.call(this, input), input.tool_response);
   const response: unknown = editor?.response ?? input.tool_response;
   let masked = withoutUnseenWords(mask ? maskTexts(response, mask) : response);
@@ -170,6 +172,9 @@ function editorCall(this: ClaudeAgent, input: SdkAutomationInput): EditorCall {
     cwd: folder ? expandPath(folder) : this.workspaceRootPath,
   };
 }
+
+/** The tools of the Claude program that give a command to a shell. */
+const RUNS_A_COMMAND: ReadonlySet<string> = new Set(['Bash', 'Monitor']);
 
 const doesRun = (result: unknown): boolean => {
   const { continue: goesOn, decision } = (result ?? {}) as { continue?: boolean; decision?: string };
@@ -226,16 +231,31 @@ export function withEditorTerminal(this: ClaudeAgent, inner: SdkAutomationCallba
     if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash' || !doesRun(result)) return result;
     const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
     const toolInput = specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {};
-    const folder = shownInEditor({ ...editorCall.call(this, input), input: toolInput }, sessionSecretMask(this.config.envOverrides) !== null);
+    const folder = shownInEditor({ ...editorCall.call(this, input), input: toolInput }, sessionSecretMask(this.config.envOverrides, true) !== null);
     if (folder === null) return result;
     return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: { ...toolInput, command: commandThatShows(folder, toolInput.command as string) } } } as Awaited<ReturnType<SdkAutomationCallback>>;
   };
 }
 
-/** PostToolUse and PostToolUseFailure: everybody sees the command as the model wrote it, and not as `withEditorTerminal` gave it to the shell. */
-export function withModelsCommand(sessionId: string | undefined, hooks: SdkAutomationCallback[]): SdkAutomationCallback[] {
+/** PreToolUse, after everything else: an allowed command begins without the key of the connection, which it would inherit (`connection-secrets.ts`). */
+export function withoutConnectionKey(this: ClaudeAgent, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    const names = keyVariablesOf(this.connectionEnv);
+    if (input.hook_event_name !== 'PreToolUse' || !RUNS_A_COMMAND.has(input.tool_name ?? '') || names.length === 0 || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const toolInput = specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {};
+    if (typeof toolInput.command !== 'string') return result;
+    return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: { ...toolInput, command: withoutVariables(toolInput.command, names) } } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
+}
+
+/** PostToolUse and PostToolUseFailure: everybody sees the command as the model wrote it, and not as the two above gave it to the shell. */
+export function withModelsCommand(sessionId: string | undefined, hooks: SdkAutomationCallback[], keyVariables: () => readonly string[] = () => []): SdkAutomationCallback[] {
   return hooks.map((hook) => (input, toolUseId, options) => {
-    const command = commandBeforeEditor(sessionId, input.tool_use_id);
+    const given = (input.tool_input as { command?: unknown } | undefined)?.command;
+    const command = commandBeforeEditor(sessionId, input.tool_use_id)
+      ?? (RUNS_A_COMMAND.has(input.tool_name ?? '') && typeof given === 'string' ? commandWithVariables(given, keyVariables()) : undefined);
     return hook(command === undefined ? input : { ...input, tool_input: { ...input.tool_input as Record<string, unknown>, command } } as typeof input, toolUseId, options);
   });
 }

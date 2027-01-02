@@ -85,6 +85,12 @@ export function findModel(choices: ModelChoice[], text: string): { found: ModelC
   return { found: names.size === 1 ? near[0]! : null, near }
 }
 
+const fileOfMarks = (configDir: string): string => join(configDir, 'terminal', 'keys-of-env.json')
+const markOf = (key: string): string => createHash('sha256').update(`nexgile key of env:${key}`).digest('hex').slice(0, 16)
+function marksIn(file: string): Record<string, string> {
+  try { return (JSON.parse(readFileSync(file, 'utf8')) ?? {}) as Record<string, string> } catch { return {} /* the first time */ }
+}
+
 /**
  * A run without a person takes a key from the environment by itself: where no model can be used yet, and again when the key that it took
  * before is another one now. The mark of the key (never the key) stands beside the chats, so that a new one is noticed.
@@ -92,25 +98,30 @@ export function findModel(choices: ModelChoice[], text: string): { found: ModelC
 export async function useKeyOfEnv(api: EngineApi, configDir: string, env: Record<string, string>): Promise<KeyInEnv | null> {
   const found = keysInEnv(env)
   if (!found.length) return null
-  const file = join(configDir, 'terminal', 'keys-of-env.json')
-  let marks: Record<string, string> = {}
-  try { marks = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string> } catch { /* the first time */ }
+  const file = fileOfMarks(configDir)
+  const marks = marksIn(file)
   const connections = usable(await api.listLlmConnectionsWithStatus())
   const known = new Set(connections.map((one) => one.slug))
-  const markOf = ({ key }: KeyInEnv) => createHash('sha256').update(`nexgile key of env:${key}`).digest('hex').slice(0, 16)
   const isTaken = (one: KeyInEnv) => known.has(slugOf(one.provider)) && marks[one.provider.id] !== undefined
-  const isStale = (one: KeyInEnv) => isTaken(one) && marks[one.provider.id] !== markOf(one)
+  const isStale = (one: KeyInEnv) => isTaken(one) && marks[one.provider.id] !== markOf(one.key)
   const wanted = connections.length ? found.filter(isStale) : found.slice(0, 1)
   for (const one of wanted) {
     // Without a try: the work itself says at once when the key is wrong, and a run starts faster
     await setUpProvider(api, { ...one, isTried: false })
-    marks[one.provider.id] = markOf(one)
+    marks[one.provider.id] = markOf(one.key)
   }
   if (wanted.length) {
     mkdirSync(join(configDir, 'terminal'), { recursive: true, mode: 0o700 })
     overwriteFileSync(file, JSON.stringify(marks), { mode: 0o600 })
   }
   return wanted[0] ?? null
+}
+
+/** The environment for the agent's commands: without the keys that a run took out of it for the model. Under another name a command can have one all the same. */
+export function withoutTakenKeys(configDir: string, env: Record<string, string>): Record<string, string> {
+  const marks = marksIn(fileOfMarks(configDir))
+  const taken = new Set(PROVIDERS.flatMap((provider) => provider.env.filter((name) => env[name]?.trim() && marks[provider.id] === markOf(env[name]!.trim()))))
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !taken.has(name)))
 }
 
 export const slugOf = (provider: Provider): string => `${provider.id}-terminal`

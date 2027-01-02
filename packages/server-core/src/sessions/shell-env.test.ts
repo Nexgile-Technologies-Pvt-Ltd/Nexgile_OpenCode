@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager'
 import { offerShippedTools } from '../runtime/shipped-tools'
-import { agentShellEnv, beginTurnShell, shellEnvOf } from './session-manager/shell-env'
+import { agentShellEnv, appsSecrets, beginTurnShell, shellEnvOf } from './session-manager/shell-env'
+import { sessionSecretMask } from '@nexgile/shared/agent/secret-output'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -58,6 +59,18 @@ describe('the environment of a chat’s shell', () => {
     expect(await nextTurn({})).toEqual({})
     expect(released).toHaveLength(3)
     expect(released.join()).not.toContain('/one')
+  })
+
+  it('hides a secret of the shell in what the commands print, and gives it to them', () => {
+    const token = 'zq4Kx81mPwV7tL0c' // gitleaks:allow: a made-up value, not a secret (OPS-05)
+    const env = agentShellEnv(chat('a', { shellEnv: { PATH: '/bin', NPM_TOKEN: token } }))
+    expect(env).toMatchObject({ PATH: '/bin', NPM_TOKEN: token })
+    expect(sessionSecretMask(env)!(`NPM_TOKEN=${token}`)).toBe('NPM_TOKEN=[secret NPM_TOKEN]')
+    // The same for what the app was started with; of that only the secrets are named, the rest comes by itself
+    const apps = appsSecrets({ PATH: '/bin', GITHUB_TOKEN: token, LANG: 'C' })
+    expect(apps.GITHUB_TOKEN).toBe(token)
+    expect('PATH' in apps || 'LANG' in apps).toBe(false)
+    expect(sessionSecretMask(apps)!(`a ${token} b`)).toBe('a [secret GITHUB_TOKEN] b')
   })
 
   it('does nothing to a chat that no terminal uses', async () => {

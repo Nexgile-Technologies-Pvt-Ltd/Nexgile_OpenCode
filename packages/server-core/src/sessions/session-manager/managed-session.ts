@@ -40,6 +40,7 @@ import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
 import type { EditorFiles, EditorTerminals } from '@nexgile/shared/agent/editor'
 import type { ChatEditor } from './editor'
+import type { AnswerReader } from './printed-answer'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -448,6 +449,8 @@ export interface ManagedSession {
   shellEnv?: Record<string, string>
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
+  /** `nexgile -p`: who reads the last message of a turn, as long as that program is there (`printed-answer.ts`). */
+  answerReader?: AnswerReader
   /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
   editor?: { given: ChatEditor; files: EditorFiles | null; terminals: EditorTerminals | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */

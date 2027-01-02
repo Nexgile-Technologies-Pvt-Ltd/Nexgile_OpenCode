@@ -92,6 +92,9 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - In a long piece of work, such as a thread that runs for hours, the agent keeps the rules of the folder (`AGENTS.md`, steering files), its skills and its whole task when its chat gets too long and is shortened. Until now it got them back only with your next message.
 - A model that can hold less than 128,000 tokens has room to work again after its chat was shortened. Until now little was free afterwards, so an agent that read long files had its chat shortened with almost every one of them. The same counts where you set **Compact context at** to a small number.
 - What the summaries of a long chat cost counts in the chat, in the budget of its thread and for the organisation. With long files that was up to a third of a thread's cost, and no limit knew of it.
+- Keys of your own shell stay out of the chat. When a command of the agent prints `GITHUB_TOKEN`, `DB_PASSWORD` or another variable that is a secret by its name or its value, the chat and the model get `[secret GITHUB_TOKEN]` in its place. The command itself still has the value.
+- A command of the agent no longer finds the key of a Claude connection in its environment.
+- `nexgile -p` in a script: the key that it takes from the environment for the model is not given to the agent's commands, and its answer is the text that was asked for. Until now it could say around it how it was made, ask a question that nobody could answer, or link files of a computer that was gone.
 
 ## Breaking Changes
 
