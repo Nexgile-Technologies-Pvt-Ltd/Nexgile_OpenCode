@@ -411,9 +411,11 @@ export const SHARED_CHAT_ROUTES = {
   }),
   'sharedChats.give': defineRoute({
     id: 'sharedChats.give', method: 'PUT', path: `${ofChat}/people`, params: OfChat, body: SharedChatGiveRequest, response: SharedChat, maxBodyBytes: HIDES_BYTES, answerSeconds: 60, ...CHANGES,
+    idempotency: 'supported',
   }),
   'sharedChats.hide': defineRoute({
     id: 'sharedChats.hide', method: 'PUT', path: `${ofChat}/hides`, params: OfChat, body: SharedChatHideRequest, response: SharedChat, maxBodyBytes: HIDES_BYTES, ...CHANGES,
+    idempotency: 'supported',
   }),
   'sharedChats.list': defineRoute({
     id: 'sharedChats.list', method: 'GET', path: '/api/v1/orgs/:orgId/shared-chats', params: z.strictObject({ orgId: Id }),
@@ -438,5 +440,6 @@ export const SHARED_CHAT_ROUTES = {
   }),
   'sharedChats.saveRules': defineRoute({
     id: 'sharedChats.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/shared-chat-rules', params: z.strictObject({ orgId: Id }), body: SharedChatRulesRequest, response: SharedChatRules, auth: 'session', scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

@@ -548,6 +548,35 @@ describe('retries', () => {
       expect(await isSame('network', (c) => c.call('things.get', { params: { orgId: ORG, thingId: 't' } }).catch(() => {}))).toBe(true)
     })
 
+    test('holds for a change that names the version it was made on: the service answers what it answered before, and not that somebody else was faster', async () => {
+      const { c, calls } = client((_, n) => (n === 0 ? 'network' : json(THING)), { samePress: true })
+      const change = (version: number) => c.call('things.change', { params: { orgId: ORG, thingId: 't' }, body: { name: 'two', version } })
+      await failure(change(1))
+      expect(await change(1)).toEqual(THING)
+      await change(2)
+      const keys = calls.map((x) => x.headers.get('idempotency-key'))
+      expect(keys[0]).not.toBeNull()
+      expect(keys).toEqual([keys[0]!, keys[0]!, expect.any(String)])
+      expect(keys[2]).not.toBe(keys[0]!)
+    })
+
+    test('of something that deletes is done when nothing is there any more; without a lost answer before it, somebody else was faster', async () => {
+      const thing = { params: { orgId: ORG, thingId: 't' } }
+      const lost = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)), { samePress: true })
+      await failure(lost.c.call('things.delete', thing))
+      expect(await lost.c.call('things.delete', thing)).toBeUndefined()
+      expect(lost.calls.map((x) => x.headers.get('idempotency-key'))).toEqual([null, null])
+      const other = client(() => apiError('not_found', 404), { samePress: true })
+      expect((await failure(other.c.call('things.delete', thing))).code).toBe('not_found')
+      // another thing, or another client: nobody pressed that before
+      const another = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)), { samePress: true })
+      await failure(another.c.call('things.delete', thing))
+      expect((await failure(another.c.call('things.delete', { params: { orgId: ORG, thingId: 'u' } }))).code).toBe('not_found')
+      const off = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+      await failure(off.c.call('things.delete', thing))
+      expect((await failure(off.c.call('things.delete', thing))).code).toBe('not_found')
+    })
+
     test('is forgotten after three minutes', async () => {
       const now = Date.now
       try {

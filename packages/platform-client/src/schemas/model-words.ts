@@ -172,6 +172,7 @@ export const MODEL_WORDS_ROUTES = {
     auth: 'session',
     scope: 'org',
     maxBodyBytes: 4096,
+    idempotency: 'supported',
   }),
   'specs.modelWords.get': defineRoute({
     id: 'specs.modelWords.get',

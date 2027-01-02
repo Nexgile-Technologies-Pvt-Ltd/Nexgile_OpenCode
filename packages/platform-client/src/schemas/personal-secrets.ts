@@ -181,5 +181,5 @@ export const PERSONAL_SECRET_ROUTES = {
   }),
   'personalSecrets.end': defineRoute({ id: 'personalSecrets.end', method: 'DELETE', path: '/api/v1/orgs/:orgId/personal-secrets/:secretId', params: Org.extend({ secretId: Id }), response: z.undefined(), status: 204, ...person }),
   'personalSecrets.rules': defineRoute({ id: 'personalSecrets.rules', method: 'GET', path: '/api/v1/orgs/:orgId/personal-secret-rules', params: Org, response: PersonalSecretRules, ...person }),
-  'personalSecrets.setRules': defineRoute({ id: 'personalSecrets.setRules', method: 'PUT', path: '/api/v1/orgs/:orgId/personal-secret-rules', params: Org, body: SetPersonalSecretRulesBody, response: PersonalSecretRules, ...person }),
+  'personalSecrets.setRules': defineRoute({ id: 'personalSecrets.setRules', method: 'PUT', path: '/api/v1/orgs/:orgId/personal-secret-rules', params: Org, body: SetPersonalSecretRulesBody, response: PersonalSecretRules, ...person, idempotency: 'supported' }),
 } as const

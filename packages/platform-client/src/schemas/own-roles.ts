@@ -169,7 +169,7 @@ const token = { auth: 'session_or_token', scope: 'org', scopes: ['roles:write'] 
 export const OWN_ROLE_ROUTES = {
   'roles.list': defineRoute({ id: 'roles.list', method: 'GET', path: '/api/v1/orgs/:orgId/roles', params: Org, response: OwnRoleList, ...token }),
   'roles.create': defineRoute({ id: 'roles.create', method: 'POST', path: '/api/v1/orgs/:orgId/roles', params: Org, body: CreateRoleBody, response: OwnRole, status: 201, idempotency: 'supported', ...token }),
-  'roles.update': defineRoute({ id: 'roles.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/roles/:roleId', params: One, body: UpdateRoleBody, response: OwnRole, ...token }),
+  'roles.update': defineRoute({ id: 'roles.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/roles/:roleId', params: One, body: UpdateRoleBody, response: OwnRole, ...token, idempotency: 'supported' }),
   'roles.delete': defineRoute({ id: 'roles.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/roles/:roleId', params: One, query: DeleteRoleQuery, response: z.undefined(), status: 204, ...token }),
   'roles.holders': defineRoute({
     id: 'roles.holders',

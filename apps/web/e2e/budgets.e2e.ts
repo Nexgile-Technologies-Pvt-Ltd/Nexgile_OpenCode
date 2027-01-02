@@ -298,6 +298,28 @@ test('an answer that fails says so and can be asked again; a line that is cut wh
   await dialog(page).locator('[data-budget-save]').click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(row(page, b('eachPerson'))).toContainText('33')
+
+  // the other half of such a line: the change is made, and nobody hears of it. Saved once more, it is not somebody else's
+  const lost: (string | undefined)[] = []
+  const isOne = (url: URL) => url.pathname.startsWith(`/api/v1/orgs/${org.id}/budgets/`)
+  await page.route(isOne, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    lost.push((await route.request().allHeaders())['idempotency-key'])
+    expect((await route.fetch()).status()).toBe(200)
+    await route.abort()
+  })
+  await row(page, b('eachPerson')).locator('[data-budget-change]').click()
+  await dialog(page).locator('[data-budget-amount-field]').fill('34')
+  await dialog(page).locator('[data-budget-save]').click()
+  await expect(dialog(page).getByRole('alert')).toBeVisible({ timeout: 20_000 })
+  await expect(dialog(page).locator('[data-budget-amount-field]')).toHaveValue('34')
+  await page.unroute(isOne)
+  const again = page.waitForResponse((one) => one.request().method() === 'PATCH' && isOne(new URL(one.url())))
+  await dialog(page).locator('[data-budget-save]').click()
+  expect((await again).headers()['idempotent-replayed']).toBe('true')
+  expect(lost).toEqual([await (await again).request().headerValue('idempotency-key')])
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(row(page, b('eachPerson'))).toContainText('34')
 })
 
 /** What the platform would answer for `count` people with an exception. */

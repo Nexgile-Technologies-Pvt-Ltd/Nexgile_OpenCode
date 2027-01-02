@@ -218,7 +218,7 @@ export const BUDGET_ROUTES = {
   }),
   'budgets.mine': defineRoute({ id: 'budgets.mine', method: 'GET', path: '/api/v1/orgs/:orgId/budgets/mine', params: Org, response: OwnBudgets, auth: 'session_or_token', scope: 'org', scopes: ['usage:read'] }),
   'budgets.create': defineRoute({ id: 'budgets.create', method: 'POST', path: '/api/v1/orgs/:orgId/budgets', params: Org, body: CreateBudgetBody, response: Answer, auth: 'session', scope: 'org' }),
-  'budgets.update': defineRoute({ id: 'budgets.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/budgets/:budgetId', params: One, body: UpdateBudgetBody, response: Answer, auth: 'session', scope: 'org' }),
+  'budgets.update': defineRoute({ id: 'budgets.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/budgets/:budgetId', params: One, body: UpdateBudgetBody, response: Answer, auth: 'session', scope: 'org', idempotency: 'supported' }),
   'budgets.delete': defineRoute({
     id: 'budgets.delete',
     method: 'DELETE',

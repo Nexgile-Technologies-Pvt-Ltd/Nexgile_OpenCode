@@ -146,6 +146,7 @@ export const ADDRESS_LIST_ROUTES = {
     scope: 'org',
     // a thousand entries with long names
     maxBodyBytes: 512 * 1024,
+    idempotency: 'supported',
   }),
   'addressList.refusals': defineRoute({
     id: 'addressList.refusals',

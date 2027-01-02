@@ -343,7 +343,7 @@ export const INCIDENT_ROUTES = {
   'incidents.say': defineRoute({ id: 'incidents.say', method: 'POST', path: `${PATH}/:incidentId/messages`, params: IncidentParams, body: IncidentMessageBody, response: Incident, status: 202, ...person, idempotency: 'supported' }),
   'incidents.repair': defineRoute({ id: 'incidents.repair', method: 'POST', path: `${PATH}/:incidentId/repair`, params: IncidentParams, response: Incident, status: 202, ...person, idempotency: { refuse: 'one repair of an incident works at a time, however often somebody asks' } }),
   'incidents.draft.make': defineRoute({ id: 'incidents.draft.make', method: 'POST', path: `${PATH}/:incidentId/draft`, params: IncidentParams, response: Incident, ...write }),
-  'incidents.draft.save': defineRoute({ id: 'incidents.draft.save', method: 'PUT', path: `${PATH}/:incidentId/draft`, params: IncidentParams, body: IncidentDraftBody, response: Incident, ...write }),
+  'incidents.draft.save': defineRoute({ id: 'incidents.draft.save', method: 'PUT', path: `${PATH}/:incidentId/draft`, params: IncidentParams, body: IncidentDraftBody, response: Incident, ...write, idempotency: 'supported' }),
 } as const
 
 export type IncidentAgent = z.infer<typeof IncidentAgent>

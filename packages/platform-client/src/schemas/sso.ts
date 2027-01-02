@@ -450,6 +450,7 @@ export const SSO_ROUTES = {
     response: SsoSettings,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'sso.auth.start': defineRoute({
     id: 'sso.auth.start',

@@ -215,6 +215,29 @@ describe('each rule fires and names the route', () => {
     expect(open.map(([id]) => id).sort()).toEqual(Object.keys(twice).sort())
   })
 
+  test('a change of Cowork or the settings that names the version it was made on is not refused as somebody else\'s when its own answer got lost, or says why it is', () => {
+    const PASSWORD = 'the request holds a secret that somebody may have thought of: not even what is left of it in a hash is kept'
+    const ONCE = 'the answer holds a secret that is shown once'
+    const ROWS = 'the answer holds numbers out of a database of the customer, which are kept only with the page'
+    const refused: Readonly<Record<string, string>> = {
+      'data.update': PASSWORD, 'previews.update': PASSWORD, 'personSources.choose': PASSWORD, 'personSources.update': PASSWORD, 'me.secrets.put': PASSWORD, 'security.sources.change': PASSWORD,
+      'incidents.agents.change': PASSWORD, 'publicCode.service': PASSWORD, 'git.signing.add': PASSWORD, 'me.gitSigning.add': PASSWORD,
+      'tasks.address.update': ONCE, 'messageRules.update': ONCE, 'messageRules.newSecret': ONCE,
+      'data.updatePage': ROWS, 'data.updateSchedule': ROWS, 'data.useNumber': ROWS,
+      'publications.page': 'changes nothing', 'publications.linkPage': 'changes nothing',
+    }
+    /** What a change says that it was made on. */
+    const NAMES = /^(?:expected(?:Version|Hosts)?|version|revision|replaces|was)$/
+    const isVersioned = ({ body }: AnyRouteDef) => {
+      const schema = z.toJSONSchema(body as z.ZodType, { unrepresentable: 'any', io: 'input' }) as { properties?: object; anyOf?: { properties?: object }[]; oneOf?: { properties?: object }[] }
+      return [schema, ...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].some(({ properties = {} }) => Object.keys(properties).some((name) => NAMES.test(name)))
+    }
+    // Specs, the company map and what programs send have ways of their own
+    const others = /^(?:specs|studio|companyMap|companySources|companyMapWatched|runner|relay)\./
+    const open = Object.values<AnyRouteDef>(ROUTES).filter((route) => route.method !== 'GET' && route.method !== 'DELETE' && route.body && !others.test(route.id) && route.idempotency !== 'supported' && !route.repeatable && isVersioned(route))
+    expect(open.map(({ id }) => id).sort()).toEqual(Object.keys(refused).sort())
+  })
+
   test('no answer that is kept for a second press holds a secret', () => {
     /** The texts of an answer whose name says that they are one. */
     const secretsIn = (one: unknown): string[] => {

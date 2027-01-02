@@ -161,7 +161,7 @@ export const BUDGET_GROUP_ROUTES = {
   'budgets.groups': defineRoute({ ...read, id: 'budgets.groups', path: GROUPS, query: z.strictObject({ q: Q, cursor: Cursor }), response: GroupBudgetList }),
   'budgets.groups.find': defineRoute({ ...manage, id: 'budgets.groups.find', method: 'GET', path: `${GROUPS}/find`, params: Org, query: z.strictObject({ q: Q }), response: GroupsFound }),
   'budgets.groups.create': defineRoute({ ...manage, id: 'budgets.groups.create', method: 'POST', path: GROUPS, params: Org, body: CreateGroupBudgetBody, response: Answer }),
-  'budgets.groups.update': defineRoute({ ...manage, id: 'budgets.groups.update', method: 'PATCH', path: `${GROUPS}/:budgetId`, params: One, body: UpdateGroupBudgetBody, response: Answer }),
+  'budgets.groups.update': defineRoute({ ...manage, id: 'budgets.groups.update', method: 'PATCH', path: `${GROUPS}/:budgetId`, params: One, body: UpdateGroupBudgetBody, response: Answer, idempotency: 'supported' }),
   'budgets.groups.delete': defineRoute({ ...manage, id: 'budgets.groups.delete', method: 'DELETE', path: `${GROUPS}/:budgetId`, params: One, query: z.strictObject({ expectedVersion: z.coerce.number().int().min(1).max(2_147_483_647) }), response: z.undefined(), status: 204 }),
   'budgets.several': defineRoute({ ...read, id: 'budgets.several', path: SEVERAL, query: z.strictObject({ q: Q, cursor: Cursor }), response: PeopleOfGroups }),
   'budgets.several.choose': defineRoute({

@@ -613,7 +613,8 @@ that no program writes, the answer does not fit either: repair the fixture.
 
 ### Idempotency-Key
 
-A create route a client may retry (workspaces, tasks, work items, exports and similar) declares
+A create route a client may retry (workspaces, tasks, work items, exports and similar), and a `PATCH` or `PUT` that names the
+version it was made on (sent again, it would be refused as if somebody else had been faster), declares
 `idempotency: 'supported'` and accepts an `Idempotency-Key` header of 1 to 255 visible ASCII characters
 (`src/http/middleware/idempotency.ts`, table `idempotency_keys` of `packages/db/migrations/0002_idempotency.sql` and
 `0003_idempotency_org_scope.sql`):
@@ -637,7 +638,8 @@ A create route a client may retry (workspaces, tasks, work items, exports and si
   `idempotency: { byHandler: '<reason>' }`: the step neither stores an answer nor refuses the header, and the handler
   deduplicates by it itself (only `auth: 'webhook'` routes may).
 
-The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request.
+The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request. The web app's client
+(`samePress`) gives every request of such a route a key by itself, and a press that nobody answered keeps it.
 
 ### Versioning
 

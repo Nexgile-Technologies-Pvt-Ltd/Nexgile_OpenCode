@@ -478,5 +478,5 @@ export const SPECS_CHANGE_REQUEST_ROUTES = {
   'specs.changeRequests.ofPhase': defineRoute({ id: 'specs.changeRequests.ofPhase', method: 'GET', path: '/api/v1/orgs/:orgId/specs/:specId/phases/:phase/change-requests', params: PhaseParams, response: PhaseChangeRequests, ...session }),
   'guest.changeRequests.list': defineRoute({ id: 'guest.changeRequests.list', method: 'GET', path: GUEST, params: OrgParams, response: GuestChangeRequestList, ...session }),
   'guest.changeRequests.get': defineRoute({ id: 'guest.changeRequests.get', method: 'GET', path: `${GUEST}/:requestId`, params: GuestParams, response: GuestChangeRequest, ...session }),
-  'guest.changeRequests.decide': defineRoute({ id: 'guest.changeRequests.decide', method: 'POST', path: `${GUEST}/:requestId/decisions`, params: GuestParams, body: DecideChangeRequestBody, response: GuestChangeRequest, ...session }),
+  'guest.changeRequests.decide': defineRoute({ id: 'guest.changeRequests.decide', method: 'POST', path: `${GUEST}/:requestId/decisions`, params: GuestParams, body: DecideChangeRequestBody, response: GuestChangeRequest, ...session, idempotency: 'supported' }),
 } as const

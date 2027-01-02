@@ -500,6 +500,7 @@ export const AI_SETTINGS_ROUTES = {
     response: AiConnectionAnswer,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'ai.connections.rotateKey': defineRoute({
     id: 'ai.connections.rotateKey',
@@ -550,6 +551,7 @@ export const AI_SETTINGS_ROUTES = {
     response: AiPolicyAnswer,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'ai.use.put': defineRoute({
     id: 'ai.use.put',

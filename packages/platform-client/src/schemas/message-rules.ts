@@ -262,7 +262,7 @@ export const MESSAGE_RULE_ROUTES = {
   'messageRules.update': defineRoute({ id: 'messageRules.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, body: UpdateMessageRuleBody, response: MessageRuleMade, maxBodyBytes: RULE_BODY, ...token }),
   'messageRules.delete': defineRoute({ id: 'messageRules.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, query: DeleteMessageRuleQuery, response: z.undefined(), status: 204, ...token }),
   'messageRules.newSecret': defineRoute({ id: 'messageRules.newSecret', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules/:ruleId/new-secret', params: One, body: z.strictObject({ expectedVersion: Version }), response: MessageRuleMade, ...person }),
-  'messageRules.forAll': defineRoute({ id: 'messageRules.forAll', method: 'PUT', path: '/api/v1/orgs/:orgId/message-rules-for-all', params: Org, body: SetMessageRulesForAllBody, response: MessageRulesForAll, maxBodyBytes: RULE_BODY, ...token }),
+  'messageRules.forAll': defineRoute({ id: 'messageRules.forAll', method: 'PUT', path: '/api/v1/orgs/:orgId/message-rules-for-all', params: Org, body: SetMessageRulesForAllBody, response: MessageRulesForAll, maxBodyBytes: RULE_BODY, ...token, idempotency: 'supported' }),
   'messageRules.try': defineRoute({
     id: 'messageRules.try', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules-try', params: Org, body: TryMessageBody, response: TriedMessage, maxBodyBytes: Math.ceil((L.tryFile * 4) / 3) + 256 * 1024, ...person,
   }),

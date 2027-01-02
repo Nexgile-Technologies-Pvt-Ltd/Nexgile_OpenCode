@@ -540,6 +540,7 @@ export const OWN_MACHINE_ROUTES = {
     auth: 'session_or_token',
     scopes: WRITE,
     scope: 'org',
+    idempotency: 'supported',
   }),
   'machines.pools.remove': defineRoute({
     id: 'machines.pools.remove',

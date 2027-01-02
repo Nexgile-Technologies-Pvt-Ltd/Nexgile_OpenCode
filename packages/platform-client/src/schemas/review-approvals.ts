@@ -201,6 +201,7 @@ export const REVIEW_APPROVAL_ROUTES = {
     response: ApprovalRule,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'reviews.approvals.rules.delete': defineRoute({
     id: 'reviews.approvals.rules.delete',

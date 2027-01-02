@@ -228,6 +228,7 @@ export const ORG_ROUTES = {
     response: EgressSettings,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.specsWebSearch.get': defineRoute({
     id: 'orgs.specsWebSearch.get',
@@ -343,6 +344,7 @@ export const ORG_ROUTES = {
     response: OrgLanguage,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.fileLimit.get': defineRoute({
     id: 'orgs.fileLimit.get',
@@ -362,6 +364,7 @@ export const ORG_ROUTES = {
     response: OrgFileLimit,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.refuseSecretFiles.get': defineRoute({
     id: 'orgs.refuseSecretFiles.get',
@@ -457,6 +460,7 @@ export const ORG_ROUTES = {
     response: PersonalDataSettings,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.delete': defineRoute({
     id: 'orgs.delete',

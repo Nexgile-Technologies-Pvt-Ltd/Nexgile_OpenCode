@@ -325,6 +325,7 @@ export const PREVIEW_ROUTES = {
     response: PreviewRulesResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /** For an address that is shared with whoever has its password. */
   'previews.unlock': defineRoute({

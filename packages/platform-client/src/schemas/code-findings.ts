@@ -374,8 +374,8 @@ export const CODE_FINDING_ROUTES = {
   'security.findings.list': defineRoute({ id: 'security.findings.list', method: 'GET', path: `${PATH}/findings`, params: OrgParams, query: CodeFindingsQuery, response: CodeFindingsPage, ...read }),
   'security.findings.get': defineRoute({ id: 'security.findings.get', method: 'GET', path: `${PATH}/findings/:findingId`, params: FindingParams, response: CodeFinding, ...read }),
   'security.findings.state': defineRoute({ id: 'security.findings.state', method: 'POST', path: `${PATH}/findings/state`, params: OrgParams, body: SayCodeFindingStateBody, response: CodeFindingRows, ...write }),
-  'security.findings.assign': defineRoute({ id: 'security.findings.assign', method: 'PUT', path: `${PATH}/findings/:findingId/assignee`, params: FindingParams, body: z.strictObject({ userId: Id.nullable(), version: z.number().int().positive() }), response: CodeFinding, ...write }),
-  'security.findings.severity': defineRoute({ id: 'security.findings.severity', method: 'PUT', path: `${PATH}/findings/:findingId/severity`, params: FindingParams, body: z.strictObject({ severity: Severity, reason: Reason.optional(), version: z.number().int().positive() }), response: CodeFinding, ...write }),
+  'security.findings.assign': defineRoute({ id: 'security.findings.assign', method: 'PUT', path: `${PATH}/findings/:findingId/assignee`, params: FindingParams, body: z.strictObject({ userId: Id.nullable(), version: z.number().int().positive() }), response: CodeFinding, ...write, idempotency: 'supported' }),
+  'security.findings.severity': defineRoute({ id: 'security.findings.severity', method: 'PUT', path: `${PATH}/findings/:findingId/severity`, params: FindingParams, body: z.strictObject({ severity: Severity, reason: Reason.optional(), version: z.number().int().positive() }), response: CodeFinding, ...write, idempotency: 'supported' }),
   'security.repairs.start': defineRoute({
     id: 'security.repairs.start', method: 'POST', path: `${PATH}/repairs`, params: OrgParams, body: StartCodeFindingRepairBody, response: StartedCodeFindingRepair, status: 202,
     auth: 'session', scope: 'org', idempotency: 'supported',
@@ -388,7 +388,7 @@ export const CODE_FINDING_ROUTES = {
     rawBody: { contentTypes: ['application/sarif+json', 'application/json'], timeoutSeconds: 60 }, ...write,
   }),
   'security.settings.get': defineRoute({ id: 'security.settings.get', method: 'GET', path: `${PATH}/settings`, params: OrgParams, response: CodeFindingSettings, ...read }),
-  'security.settings.set': defineRoute({ id: 'security.settings.set', method: 'PUT', path: `${PATH}/settings`, params: OrgParams, body: SetCodeFindingSettingsBody, response: CodeFindingSettings, auth: 'session', scope: 'org' }),
+  'security.settings.set': defineRoute({ id: 'security.settings.set', method: 'PUT', path: `${PATH}/settings`, params: OrgParams, body: SetCodeFindingSettingsBody, response: CodeFindingSettings, auth: 'session', scope: 'org', idempotency: 'supported' }),
 } as const
 
 export type CodeFindingRow = z.infer<typeof CodeFindingRow>

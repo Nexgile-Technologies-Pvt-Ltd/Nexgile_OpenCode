@@ -128,6 +128,7 @@ export const DICTATION_ROUTES = {
     auth: 'session',
     scope: 'org',
     maxBodyBytes: 1024,
+    idempotency: 'supported',
   }),
   'ai.dictation.transcribe': defineRoute({
     id: 'ai.dictation.transcribe',

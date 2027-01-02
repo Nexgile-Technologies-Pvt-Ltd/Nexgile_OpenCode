@@ -73,6 +73,7 @@ export const DATA_ROWS_ROUTES = {
   'data.putPerson': defineRoute({
     id: 'data.putPerson', method: 'PUT', path: `${at}/data-people/:userId`, params: Org.extend({ userId: Id }), body: z.strictObject({ expectedVersion: z.number().int().min(0).max(2_147_483_647), fields: DataPersonFields }),
     response: z.strictObject({ person: DataPerson }), ...people,
+    idempotency: 'supported',
   }),
   'data.tryRows': defineRoute({ id: 'data.tryRows', method: 'POST', path: `${at}/data-connections/:connectionId/row-tries`, params: OfConnection, body: z.strictObject({ personId: Id }), response: z.strictObject({ try: DataRowsTry }), answerSeconds: 110, idempotency: 'supported', ...people }),
   'data.putMyAccount': defineRoute({

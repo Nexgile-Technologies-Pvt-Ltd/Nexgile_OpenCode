@@ -189,6 +189,7 @@ export const BENEFIT_ROUTES = {
     path: `${PATH}/settings`,
     body: BenefitSettings.omit({ version: true }).extend({ expectedVersion: z.number().int().min(1).max(2_147_483_647) }),
     response: z.strictObject({ settings: BenefitSettings }),
+    idempotency: 'supported',
   }),
   'benefit.count': defineRoute({
     ...change,
