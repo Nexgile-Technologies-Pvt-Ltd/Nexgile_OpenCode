@@ -91,7 +91,7 @@ const PLACES: Record<string, { says: keyof typeof RIGHT; asks(): Promise<string 
   },
   'a kept answer': { says: 'lastMonth', asks: async () => valueIn(await askKept(m.x.env, { ...asker(), isAgain: true }, { title: 'Receipts', statement: LAST_MONTH, checkStatement: null, look: LOOK, noteIds: [] }, signal)) },
   'a known answer': { says: 'lastMonth', asks: async () => valueIn(await countAgain(m.x.env, asker(), { connectionId: null, plan: PLAN }, signal)) },
-  'an answer that somebody called wrong': { says: 'lastMonth', asks: async () => valueIn(await countWith(m.x.env as never, asker(), { query: LAST_MONTH, plan: { look: LOOK, isCount: false }, mapAt: undefined }, signal)) },
+  'an answer that somebody called wrong': { says: 'lastMonth', asks: async () => valueIn(await countWith(m.x.env as never, asker(), { query: LAST_MONTH, plan: { look: LOOK }, mapAt: undefined }, signal)) },
   'a number that is tried': {
     says: 'thisYear',
     async asks() {

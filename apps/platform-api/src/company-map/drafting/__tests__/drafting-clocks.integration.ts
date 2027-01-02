@@ -31,7 +31,7 @@ const drafted = async (order: Parameters<DraftWorld['start']>[0] = {}) => {
   return { clocks: openPoints.filter(({ why }) => why === 'clock_unsaid'), others: openPoints.filter(({ why }) => why !== 'clock_unsaid'), numbers: numbers.map(({ title, state, tried }) => ({ title, state, tried })) }
 }
 
-const LAST_MONTH = { title: 'Verkaeufe', state: 'proposed' }
+const LAST_MONTH = { title: 'Verkaeufe', state: 'proposed' as const }
 test('says it once for the source, with the number of its tables, and no more once the source says its clock. A number of it is then the one that its view has', async () => {
   // what it counts is not what the view says, so it does not offer it. The form sends the clock of the browser: by which one a day of the company begins
   const unsaid = await drafted({ timeZone: 'Europe/Berlin' })
