@@ -20,8 +20,10 @@ export function fieldsOf(schema: unknown): Record<string, unknown> {
   while (def && !def.shape && (def.innerType ?? def.in)) def = (def.innerType ?? def.in)._zod.def
   return def?.shape ?? {}
 }
+/** An archive is one file, also when it holds the documents from one name to another (`saved-base.integration.ts`). */
+const isArchive = (answer: Route['answer']): boolean => answer !== null && 'own' in answer && answer.type === 'application/zip'
 /** The lists that come in pages. */
-export const LISTS = ROUTES.filter(({ method, query }) => method === 'GET' && ['after', 'before'].some((name) => name in fieldsOf(query)))
+export const LISTS = ROUTES.filter(({ method, query, answer }) => method === 'GET' && !isArchive(answer) && ['after', 'before'].some((name) => name in fieldsOf(query)))
 
 
 /** The list, where an answer has more than one. */
