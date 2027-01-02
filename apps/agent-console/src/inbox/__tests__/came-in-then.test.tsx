@@ -11,13 +11,14 @@ import { textsOf } from '../pages/ChangeText.tsx'
 import { FarAbove } from '../pages/FarAbove.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2026-12-02T10:00:00.000Z'
 type CameIn = NonNullable<Approval['cameIn']>
 const FIELD: CameIn['says'][number] = { path: ['received_on'], written: null, day: '2026-12-02' }
 const SENTENCE: CameIn['says'][number] = { path: ['text'], written: 'We received your cancellation today.', day: '2026-12-02' }
 const FOUND: CameIn = { says: [FIELD], late: [], came: ['2026-11-30'] }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, standsOtherwise: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { received_on: 'Received on' }, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { ...PLAIN, inputFields: { titles: { received_on: 'Received on' }, forms: {} }, agent: 'writer' }
 
 function markup(language: Language, change: Partial<CameIn> | null = {}): string {
   const memory = createMemory()

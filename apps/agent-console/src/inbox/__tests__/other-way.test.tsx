@@ -9,6 +9,7 @@ import { createMemory } from '../../state/storage.ts'
 import { FarAbove } from '../pages/FarAbove.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 type Asked = NonNullable<Approval['askedOtherwise']>
@@ -16,7 +17,7 @@ type Wish = Asked['wishes'][number]
 const CALL: Wish = { what: 'call', sentence: 'Please do not call me, I am at work.', isForGood: false, hours: null }
 const HOURS: Wish = { what: 'hours', sentence: 'You can call me after 5 pm.', isForGood: false, hours: { from: '17:00', until: '00:00', isNot: false } }
 const ASKED: Asked = { wishes: [CALL], more: 0, isTheirs: false, time: null, notesNo: 'you' }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, standsOtherwise: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], moving: null, answered: [], isAnswer: false, state: 'open', goesAt: null, countsAt: null, until: null, files: [], agent: 'writer', run: { id: 'run-1', mayOpen: true } } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { ...PLAIN, agent: 'writer' }
 
 function markup(language: Language, change: Partial<Asked> | null = {}, state: Approval['state'] = 'open'): string {
   const memory = createMemory()

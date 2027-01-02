@@ -11,6 +11,7 @@ import { otherTimesFree } from '../other-time.ts'
 import { FarAbove } from '../pages/FarAbove.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 type Appointment = NonNullable<Approval['appointment']>
 const at = (from: string, until: string, day = '13') => ({ from: `2027-01-${day}T${from}:00+01:00`, until: `2027-01-${day}T${until}:00+01:00` })
@@ -18,7 +19,7 @@ const FOUND: Appointment = {
   ...at('11:00', '12:00'), isSeries: false, timeZone: 'Europe/Berlin', taken: [{ of: 'mia@acme.test', kind: 'calendar', ...at('11:30', '12:30'), isOurs: false }], more: 0, isPast: false,
   free: [at('09:30', '10:30'), at('12:30', '13:30'), at('15:00', '16:00'), at('11:00', '12:00', '14'), at('11:00', '12:00', '15')],
 }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], speaksFor: null, onlyClaimed: null, standsOtherwise: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = PLAIN
 
 function markup(language: Language, change: Partial<Appointment> | null = {}, zone = 'Europe/Berlin'): string {
   const memory = createMemory()

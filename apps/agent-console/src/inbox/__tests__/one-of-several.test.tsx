@@ -9,6 +9,7 @@ import { createMemory } from '../../state/storage.ts'
 import { OneOfSeveral } from '../pages/OneOfSeveral.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 type One = Approval['oneOf'][number]
@@ -52,6 +53,6 @@ test('only the first one was looked at', () => {
 
 test('a sign that turns the text around does nothing here, and nobody says yes before it stands there', () => {
   expect(read('en', { name: 'Anna\u202e', took: { ...one.took, key: 'K\u202e1', values: { 'city\u202e': '\u202emaH' } } })).not.toContain('\u202e')
-  const view = { checks: [], danger: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, speaksFor: null, onlyClaimed: null, standsOtherwise: null, keepsOtherwise: [], cameAgain: null, wanted: null, twoWays: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [], unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open' } as unknown as Parameters<typeof standsOut>[0]
+  const view = PLAIN
   expect([standsOut({ ...view, oneOf: [one] }), standsOut({ ...view, oneOf: [] })]).toEqual([true, false])
 })

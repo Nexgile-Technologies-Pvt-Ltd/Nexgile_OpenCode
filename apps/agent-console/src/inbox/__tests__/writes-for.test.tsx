@@ -10,11 +10,12 @@ import { textsOf } from '../pages/ChangeText.tsx'
 import { FarAbove } from '../pages/FarAbove.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 type Speaks = NonNullable<Approval['speaksFor']>
 const SAID: Speaks = { sentences: ['I am writing for my mother.'], more: 0, isTheirs: false, proof: null, does: 'tells', gives: ['INV-7', '84.03 EUR'], whose: 'Rosa Lamont (K-1002)' }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, standsOtherwise: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { ...PLAIN, agent: 'writer' }
 
 function markup(language: Language, change: Partial<Speaks> | null = {}): string {
   const memory = createMemory()

@@ -12,6 +12,7 @@ import { textsOf } from '../pages/ChangeText.tsx'
 import { MovedDays } from '../pages/MovedDays.tsx'
 import { MovedThen } from '../pages/MovedThen.tsx'
 import { standsOut } from '../read-first.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2027-01-06T10:00:00.000Z' // a Wednesday
 const inputFields = { titles: { text: 'The letter' }, forms: {} }
@@ -52,7 +53,7 @@ describe('above the buttons', () => {
     expect(read('en', { ...view, goesAt: AT, moving: moving({ written: '5 January', says: 'date', shift: null, reads: null }) })).toStartWith('When it goes out, a day in it is over')
     const same = moving({ isMoved: false, reads: '2027-01-05' })
     expect([read('en', { ...view, moving: same }), read('en', { ...view, moving: null })]).toEqual(['', ''])
-    const first = { checks: [], danger: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', speaksFor: null, onlyClaimed: null, standsOtherwise: null, cameAgain: null, wanted: null, promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [] }
+    const first = PLAIN
     expect([view.moving, same, null].map((one) => standsOut({ ...first, moving: one } as never))).toEqual([true, false, false])
   })
 

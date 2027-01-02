@@ -9,6 +9,7 @@ import { createMemory } from '../../state/storage.ts'
 import { FarAbove } from '../pages/FarAbove.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 type Waits = NonNullable<Approval['letterWaits']>
@@ -16,7 +17,7 @@ type Letter = Waits['letters'][number]
 const LETTER: Letter = { writtenAt: '2027-01-04T09:30:00.000Z', stands: 'open', by: 'writer', run: { id: 'run-1', workflowTitle: 'Returns' } }
 const PAY: Waits['wants'][number] = { what: 'money', sentence: 'Please pay within seven days.' }
 const WAITS: Waits = { wants: [PAY], letters: [LETTER], more: 0 }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, onlyClaimed: null, standsOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, speaksFor: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], moving: null, answered: [], isAnswer: false, state: 'open', goesAt: null, countsAt: null, until: null, files: [], agent: 'writer', run: { id: 'run-1', mayOpen: true } } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { ...PLAIN, agent: 'writer' }
 
 function markup(language: Language, change: Partial<Waits> | null = {}, state: Approval['state'] = 'open'): string {
   const memory = createMemory()

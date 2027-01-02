@@ -10,6 +10,7 @@ import { MixedPapers } from '../pages/MixedPapers.tsx'
 import { PageOfPaper } from '../pages/PageOfPaper.tsx'
 import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { PLAIN } from './plain.ts'
 
 const papers: NonNullable<Approval['papers']> = { file: 'file-1', documents: 5, isMixed: true, parts: [{ from: 1, to: 2, fields: [['number'], ['amount']] }, { from: 3, to: 3, fields: [['account']] }] }
 const view = { papers, files: [{ id: 'file-1', name: 'pile.pdf' }], inputFields: { titles: { amount: 'Amount' }, forms: {} }, agent: 'clerk' } as unknown as Pick<Approval, 'papers' | 'files' | 'inputFields' | 'agent'>
@@ -41,7 +42,7 @@ test('when all of it stands in one of them, its page stands above the files, and
 })
 
 test('a mixed one stands out, and has to be read before the yes', () => {
-  const quiet = { checks: [], danger: [], died: [], askedOtherwise: null, letterWaits: null, farAbove: [], elsewhere: null, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [], unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open', speaksFor: null, onlyClaimed: null, standsOtherwise: null, cameAgain: null, wanted: null } as unknown as Parameters<typeof standsOut>[0]
+  const quiet = PLAIN
   expect([standsOut({ ...quiet, papers }), standsOut({ ...quiet, papers: { ...papers, isMixed: false } }), standsOut({ ...quiet, papers: null })]).toEqual([true, false, false])
 })
 
