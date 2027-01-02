@@ -2,7 +2,7 @@
 import { splitMail } from '@nexgile/agent-spec/mail-text'
 import { describe, expect, test } from 'bun:test'
 import { asText } from '../../calls/html.ts'
-import { inParts, type InParts, noteOlder, saidIn, wholeGiven, wholeText, withoutSeen, writtenIn } from '../texts/mail.ts'
+import { type Apart, foundApart, inParts, type InParts, noteOlder, saidApart, saidIn, wholeGiven, wholeText, withoutSeen, writtenIn } from '../texts/mail.ts'
 
 const ANNA = 'Anna Meier &lt;<a href="mailto:anna@acme.test">anna@acme.test</a>&gt;'
 const NEW = ['Now 7 pieces, please.', 'Ben']
@@ -112,6 +112,8 @@ describe('as an action gives it', () => {
     expect(notes).toEqual([])
     noteOlder(parts, [{ older: [{ head: null, text: 'x' }] }, { older: [{ head: null, text: 'y' }] }])
     expect(notes).toEqual([expect.stringContaining('what was written then, and not what the sender wants now')])
+    noteOlder(parts, [{ older: [], mailWarning: null }, { older: [], mailWarning: '[EXTERNAL]' }, { older: [], mailWarning: '[EXTERNAL]' }])
+    expect(notes.slice(1)).toEqual([expect.stringContaining('The sender has not written it')])
   })
 })
 
@@ -152,10 +154,46 @@ describe('a mail with several texts', () => {
 describe('a mail from a system for customers', () => {
   const page = '<p>We take <s>90</s> 70 euros.</p><div class="gmail_quote"><div class="gmail_attr">On Sun, 3 Jan 2027 at 10:12, Ben &lt;ben@shop.test&gt; wrote:<br></div><blockquote class="gmail_quote"><p>90 euros?</p></blockquote></div>'
   test('has the page that people see, and the text where there is none', () => {
-    expect(saidIn({ plain: 'We take 90 70 euros.', page })).toEqual({ said: 'We take ~~90~~ 70 euros.', older: [{ head: 'On Sun, 3 Jan 2027 at 10:12, Ben <ben@shop.test> wrote:', text: '90 euros?' }], passesOn: false })
+    const { letter, ...before } = saidIn({ plain: 'We take 90 70 euros.', page })
+    expect(before).toEqual({ said: 'We take ~~90~~ 70 euros.', older: [{ head: 'On Sun, 3 Jan 2027 at 10:12, Ben <ben@shop.test> wrote:', text: '90 euros?' }], passesOn: false })
+    expect(letter as unknown).toEqual({ text: before.said, older: before.older, passesOn: false, mailWarning: null, subject: null })
     expect(wholeGiven({ plain: 'Only\r\na text ', page: null })).toBe('Only\na text')
     expect([wholeGiven({}), wholeGiven({ plain: null, page: '' }), wholeGiven({ page: '<p>Only a page</p>' })]).toEqual(['', '', 'Only a page'])
     // nobody's fault: a system gives a number, or a list
     expect(wholeGiven({ plain: 7, page: ['x'] })).toBe('')
+  })
+})
+
+describe('what the mail server writes above a letter from outside', () => {
+  const WARNING = 'CAUTION: This email originated from outside of the organization. Do not click links or open attachments unless you recognize the sender.'
+  const ABOVE = `<table style="background:#ffeb9c"><tr><td>${WARNING}</td></tr></table>`
+  const subject = '[EXTERNAL] Mein Drucker'
+  const letter = (apart: Apart, page: string, of = subject): InParts => inParts({ plain: '', pages: [page] }, of, 10_000, () => {}, 'A mail', apart)
+  test('stands apart in the newest version, and an older one gives it as before', () => {
+    const page = `${ABOVE}<p>Mein Drucker brennt.</p><p>Was tun?</p>`
+    expect(letter(null, page)).toEqual({ text: `${WARNING}\nMein Drucker brennt.\nWas tun?`, older: [], passesOn: false })
+    expect(letter({ own: undefined }, page)).toEqual({ text: 'Mein Drucker brennt.\nWas tun?', older: [], passesOn: false, mailWarning: `[EXTERNAL]\n${WARNING}`, subject: 'Mein Drucker', about: 'Mein Drucker brennt. Was tun?' })
+    expect(letter({ own: undefined }, '<p>Mein Drucker brennt.</p>', 'Mein Drucker')).toEqual({ text: 'Mein Drucker brennt.', older: [], passesOn: false, mailWarning: null, subject: 'Mein Drucker' })
+  })
+  test('in the words of the company, when it has entered them', () => {
+    const page = '<p>Halt! Diese Nachricht hat otto@northwind.test geschickt. Bitte erst denken.</p><p>Ich nehme das Angebot an.</p>'
+    expect(letter({ own: undefined }, page).text).toContain('Halt!')
+    expect(letter({ own: 'Halt! Diese Nachricht hat * geschickt. Bitte erst denken.' }, page)).toMatchObject({ text: 'Ich nehme das Angebot an.', mailWarning: '[EXTERNAL]\nHalt! Diese Nachricht hat otto@northwind.test geschickt. Bitte erst denken.' })
+  })
+  test('does not hide that a later mail quotes the letter', () => {
+    const old = { text: 'Two more chairs, please.', older: [], passesOn: false, mailWarning: WARNING }
+    const answer = { text: 'They leave tomorrow.', older: [{ head: 'On Sun, 3 Jan 2027 at 10:12, Otto wrote:', text: `${WARNING}\n\nTwo more chairs, please.` }], passesOn: false, mailWarning: null }
+    expect(withoutSeen([old, answer], { own: undefined }).map((one) => one.older)).toEqual([[], []])
+  })
+  test('does not fill the first words of a mail in a list', () => {
+    const found = (words: string, apart: NonNullable<Apart> = { own: undefined }) => foundApart({ subject, about: words }, words, apart)
+    expect(found(`${WARNING} Mein Drucker brennt. Was tun?`)).toEqual({ subject: 'Mein Drucker', about: 'Mein Drucker brennt. Was tun?' })
+    expect(found(`${WARNING.slice(0, 120)}`)).toEqual({ subject: 'Mein Drucker', about: '' })
+    expect(found('Mein Drucker brennt. Was tun?')).toEqual({ subject: 'Mein Drucker', about: 'Mein Drucker brennt. Was tun?' })
+  })
+  test('in a case: of a mail only, and never of a note of a colleague', () => {
+    const [mail, note] = saidApart([{ message: 'a', subject, given: { page: `${ABOVE}<p>Danke!</p>`, subject } }, { message: 'b', subject: '[EXTERNAL] what does this mean?', given: { page: '<p>Called him.</p>' } }])
+    expect(mail).toMatchObject({ said: `${WARNING}\nDanke!`, subject, letter: { text: 'Danke!', subject: 'Mein Drucker', mailWarning: `[EXTERNAL]\n${WARNING}` } })
+    expect(note).toMatchObject({ said: 'Called him.', letter: { text: 'Called him.', subject: '[EXTERNAL] what does this mean?', mailWarning: null } })
   })
 })

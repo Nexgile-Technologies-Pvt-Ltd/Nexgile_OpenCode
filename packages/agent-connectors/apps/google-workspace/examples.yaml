@@ -102,6 +102,7 @@ actions:
         fromName: Otto Outside
         sender: proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: Invoice 4711
@@ -115,6 +116,7 @@ actions:
           here is the invoice.
         older: []
         passesOn: false
+        mailWarning: null
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
         pictures: []
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
@@ -166,6 +168,7 @@ actions:
         fromName: Otto Outside
         sender: proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: I cannot pay
@@ -179,6 +182,7 @@ actions:
           What now?
         older: []
         passesOn: false
+        mailWarning: null
         files: []
         pictures: [{name: image.png, type: image/png, size: 168, file: image.png}]
       kept: {image.png: {type: image/png, text: "base64:iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul+vRNVZQUvPNqi6MAAAAAElFTkSuQmCC"}}
@@ -243,6 +247,7 @@ actions:
             here is the invoice.
           older: []
           passesOn: false
+          mailWarning: null
           files: [4711.pdf]
     - input: {conversation: 19e3cf780f998098}
       request: {method: GET, path: /users/me/threads/19e3cf780f998098, query: {format: full}}
@@ -7218,6 +7223,7 @@ starts:
         fromName: Otto Outside
         sender: not_proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: "Re: Order 4712"
@@ -7230,6 +7236,7 @@ starts:
           - head: "On Mon, 29 Mar 2027 at 16:20, Mia Member <member@acme.test> wrote:"
             text: "Your order 4712 is on its way: three chairs."
         passesOn: false
+        mailWarning: null
         files: []
         isAutomatic: false
   document-changed:

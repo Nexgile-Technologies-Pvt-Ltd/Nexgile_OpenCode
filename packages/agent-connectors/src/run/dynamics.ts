@@ -17,6 +17,7 @@
  * - A choice is a number here, and people know its words. Both are taken, and both are given.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { withoutMark } from '@nexgile/agent-spec/mail-text'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
@@ -30,7 +31,7 @@ import type { CameBack, CameBackThere } from './came-back.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlWith } from './texts/below.ts'
 import { htmlIn } from './texts/letter.ts'
-import { saidApart } from './texts/mail.ts'
+import { apartBy, NO_LETTER, saidApart, saidIn as saidInMail } from './texts/mail.ts'
 import { pictureByNumber } from './texts/mail-pictures.ts'
 
 const [PERSON, COMPANY] = ['contacts', 'accounts'] as const
@@ -541,8 +542,20 @@ const readMessages: AppFunction = async (parts) => {
     ...mails.slice(0, MOST_MESSAGES).map((one) => ({ message: one.activityid!, kind: 'mail', subject: one.subject ?? null, text: isText(one.description) ? asText(one.description, { pictureOf: pictureByNumber() }) : '', given: { page: one.description, subject: one.subject, pictureOf: pictureByNumber() }, from: one[`_emailsender_value${WORDS}`] ?? one.sender ?? null, mail: one.sender ?? null, to: addressesIn(one.torecipients).join(', ') || null, isFromCustomer: one.directioncode === false, isPublic: true, hasFiles: Number(one.attachmentcount ?? 0) > 0, at: one.createdon! })),
     ...notes.slice(0, MOST_MESSAGES).map((one) => ({ message: one.annotationid!, kind: 'note', subject: one.subject ?? null, text: isText(one.notetext) ? asText(one.notetext) : '', given: { page: one.notetext }, from: one[`_createdby_value${WORDS}`] ?? null, mail: null, to: null, isFromCustomer: false, isPublic: false, hasFiles: one.isdocument === true, at: one.createdon! })),
   ]
-  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
+  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at))), apartBy(parts)) }
 }
+const CASE_OF = 'regardingobjectid_incident_email'
+/** What customers have written to their cases in this time. */
+const mailsCame: AppFunction = async (parts) => {
+  const all = await rowsOf(parts, {
+    set: 'emails', select: 'subject,description,sender,attachmentcount,createdon', expand: `${CASE_OF}($select=incidentid,ticketnumber,title,_customerid_value,_ownerid_value)`, order: 'createdon asc',
+    filter: `directioncode eq false and ${CASE_OF}/incidentid ne null and createdon ge ${since(parts)} and createdon lt ${moment(parts.run.until!, 'until')}`,
+  }, parts.limit)
+  // when there are more than fit, a shorter time is asked about
+  const isRead = all.length <= parts.limit
+  return { mails: all.map((one) => ({ ...one, letter: isRead ? saidInMail({ page: one.description, subject: one.subject, pictureOf: pictureByNumber() }, apartBy(parts)).letter : NO_LETTER })) }
+}
+
 const addressesIn = (value: Json | undefined): string[] => (isText(value) ? value.split(';').map((one) => one.trim()).filter((one) => one !== '') : [])
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */
@@ -560,7 +573,7 @@ async function customerOf(parts: PrepareParts, id: string): Promise<Customer> {
   const { emailaddress1: mail, donotemail: wantsNone } = found as JsonObject
   if (!isText(mail)) throw new BadInput('The customer of this case has no mail address in Dynamics 365, so nobody knows where an answer would go.')
   if (wantsNone === true) throw new BadInput('The customer of this case does not want any mail. Dynamics 365 would refuse to send one.')
-  return { set, id: who, mail, subject: isText(row.title) ? row.title : 'Your request' }
+  return { set, id: who, mail, subject: isText(row.title) ? withoutMark(row.title).subject : 'Your request' }
 }
 /** The queue from which an answer goes: the one that the input names, or the one to which the customer wrote last. */
 async function queueFor(parts: FunctionParts, id: string): Promise<string> {
@@ -792,7 +805,7 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
 export const RUN: Readonly<Record<string, AppFunction>> = {
   ...each('find-', find), ...each('read-', read), ...each('make-', make), ...each('changed-', changed), ...each('delete-', remove), ...each('deleted-', deleted), 'delete-task': remove(TASK), 'deleted-task': deleted(TASK),
   'case-resolved': closed(CASES, 'case', () => 1), 'opportunity-closed': closed('opportunities', 'opportunity', ({ isWon }) => (isWon === true ? 1 : 2)),
-  'read-case-messages': readMessages, 'merged-into': leftOf, 'records-merged': merges, 'answer-case': answerCase, 'close-opportunity': closeOpportunity, 'write-note': writeNote, 'make-task': task,
+  'read-case-messages': readMessages, 'mails-came': mailsCame, 'merged-into': leftOf, 'records-merged': merges, 'answer-case': answerCase, 'close-opportunity': closeOpportunity, 'write-note': writeNote, 'make-task': task,
   'list-files': listFiles, 'read-file': readFile, 'add-file': addFile, 'list-objects': objects,
 }
 

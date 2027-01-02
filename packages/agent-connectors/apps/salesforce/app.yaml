@@ -13,6 +13,11 @@ settings:
     title: { en: "Name in the address of your Salesforce (acme in acme.my.salesforce.com, acme--test.sandbox for a sandbox)", de: "Name in der Adresse Ihres Salesforce (acme in acme.my.salesforce.com, acme--test.sandbox für eine Sandbox)" }
     pattern: "^[a-z0-9]+(-+[a-z0-9]+)*(\\.[a-z]+)?$"
     example: acme
+  mail_warning:
+    title: { en: "What your mail server writes above each mail from outside, when we do not find it by ourselves. * stands for what changes, such as an address", de: "Was Ihr Mailserver über jede E-Mail von außen schreibt, wenn wir es nicht von selbst finden. * steht für das, was sich ändert, etwa eine Adresse" }
+    example: "Stop and think! This mail is from *"
+    pattern: '^[^\n]{8,500}$'
+    optional: true
 addresses:
   api: https://${settings.site}.my.salesforce.com/services/data/v69.0
   site: https://${settings.site}.my.salesforce.com
@@ -1454,7 +1459,7 @@ actions:
     look: { code: deleted-opportunity, answer: { list: found } }
 
   read-case-messages:
-    version: "2"
+    version: "3"
     part: cases
     title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
     words:
@@ -1482,6 +1487,7 @@ actions:
                 title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
                 items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
               passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+              mailWarning: { type: string, title: "What the mail server of the company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true }
               from: { type: string, title: Name of whoever wrote it, nullable: true }
               mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
               to: { type: string, title: To whom the mail went, nullable: true }
@@ -1489,12 +1495,12 @@ actions:
               isPublic: { type: boolean, title: The customer can see it }
               hasFiles: { type: boolean, title: The mail has files }
               at: { type: string, title: Written at, format: date-time }
-            required: [message, kind, text, older, passesOn, isFromCustomer, isPublic, hasFiles, at]
+            required: [message, kind, text, older, passesOn, mailWarning, isFromCustomer, isPublic, hasFiles, at]
       required: [messages]
     code: read-case-messages
     answer:
       fields:
-        messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: said, older: older, passesOn: passesOn, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
+        messages: { each: messages, fields: { message: message, kind: kind, subject: letter.subject, text: letter.text, older: letter.older, passesOn: letter.passesOn, mailWarning: letter.mailWarning, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
 
   answer-case:
     version: "2"
@@ -3779,7 +3785,7 @@ starts:
     ask: { every: 5m, prepare: case-changed, open_end: true, id: "{case}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   mail-came:
-    version: "2"
+    version: "3"
     part: cases
     title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
     words:
@@ -3804,12 +3810,13 @@ starts:
           title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
           items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
         passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+        mailWarning: { type: string, title: "What the mail server of the company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true }
         mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
         from: { type: string, title: Name of whoever wrote it, nullable: true }
         hasFiles: { type: boolean, title: It has files }
         at: { type: string, title: Came at, format: date-time }
-      required: [message, case, older, passesOn, hasFiles, at]
-    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: said, older: older, passesOn: passesOn, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+      required: [message, case, older, passesOn, mailWarning, hasFiles, at]
+    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: letter.subject, text: letter.text, older: letter.older, passesOn: letter.passesOn, mailWarning: letter.mailWarning, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
     circle: { of: [{ case: case }], by: [answer-case] }
     ask: { every: 5m, code: mails-came, id: "{message}", time: at, answer: { list: mails } }
 
@@ -4064,6 +4071,47 @@ older:
 
   # the first ones gave the old mails below an answer in one text with it
   read-case-messages:
+    - version: "2"
+      part: cases
+      title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
+      words:
+        en: [what did the customer write, history of a case, mails of a case, comments of a case, conversation]
+        de: [was hat der Kunde geschrieben, Verlauf eines Vorgangs, Mails eines Vorgangs, Kommentare eines Vorgangs, Gespräch]
+      docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html
+      changes: false
+      right: api
+      input: { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 18 } }, required: [case] }
+      output:
+        type: object
+        properties:
+          messages:
+            type: array
+            title: "Messages, the oldest first"
+            items:
+              type: object
+              properties:
+                message: { type: string, title: Number of the message }
+                kind: { type: string, title: Mail or comment, enum: [mail, comment] }
+                subject: { type: string, title: Subject of the mail, nullable: true }
+                text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+                older:
+                  type: array
+                  title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+                  items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+                passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+                from: { type: string, title: Name of whoever wrote it, nullable: true }
+                mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+                to: { type: string, title: To whom the mail went, nullable: true }
+                isFromCustomer: { type: boolean, title: The mail came in }
+                isPublic: { type: boolean, title: The customer can see it }
+                hasFiles: { type: boolean, title: The mail has files }
+                at: { type: string, title: Written at, format: date-time }
+              required: [message, kind, text, older, passesOn, isFromCustomer, isPublic, hasFiles, at]
+        required: [messages]
+      code: read-case-messages
+      answer:
+        fields:
+          messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: said, older: older, passesOn: passesOn, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
     - version: "1"
       part: cases
       title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
@@ -4104,6 +4152,39 @@ older:
 older_starts:
   # the first ones gave the old mails below an answer in one text with it
   mail-came:
+    - version: "2"
+      part: cases
+      title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
+      words:
+        en: [when a customer answers, new mail, customer replied]
+        de: [wenn ein Kunde antwortet, neue Mail, Kunde hat geantwortet]
+      docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html
+      right: api
+      input: { type: object, properties: {} }
+      output:
+        type: object
+        properties:
+          message: { type: string, title: Number of the message }
+          case: { type: string, title: Number of the case }
+          number: { type: string, title: Number that people see, nullable: true }
+          caseSubject: { type: string, title: Subject of the case, nullable: true }
+          customer: { type: string, title: Number of the customer (contact), nullable: true }
+          owner: { type: string, title: Number of the person or queue that has the case, nullable: true }
+          subject: { type: string, title: Subject of the mail, nullable: true }
+          text: { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers", nullable: true }
+          older:
+            type: array
+            title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+            items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+          passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+          mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+          from: { type: string, title: Name of whoever wrote it, nullable: true }
+          hasFiles: { type: boolean, title: It has files }
+          at: { type: string, title: Came at, format: date-time }
+        required: [message, case, older, passesOn, hasFiles, at]
+      fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: said, older: older, passesOn: passesOn, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+      circle: { of: [{ case: case }], by: [answer-case] }
+      ask: { every: 5m, code: mails-came, id: "{message}", time: at, answer: { list: mails } }
     - version: "1"
       part: cases
       title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }

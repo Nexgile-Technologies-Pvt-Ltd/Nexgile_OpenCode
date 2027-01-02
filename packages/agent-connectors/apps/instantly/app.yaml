@@ -8,6 +8,12 @@ words:
   de: [Kaltakquise, Mailkampagne, Folge von Mails, Leads, per Mail nachfassen, Vertrieb, wer hat geantwortet, Mailadresse prüfen, Aufwärmen, Akquise per Mail]
 docs: { url: "https://developer.instantly.ai/", read: 2026-12-30 }
 tried_with: made_up_service
+settings:
+  mail_warning:
+    title: { en: "What your mail server writes above each mail from outside, when we do not find it by ourselves. * stands for what changes, such as an address", de: "Was Ihr Mailserver über jede E-Mail von außen schreibt, wenn wir es nicht von selbst finden. * steht für das, was sich ändert, etwa eine Adresse" }
+    example: "Stop and think! This mail is from *"
+    pattern: '^[^\n]{8,500}$'
+    optional: true
 addresses: { api: "https://api.instantly.ai/api/v2", mails: "https://api.instantly.ai/api/v2" }
 # 100 calls in a second and 6,000 in a minute for the whole workspace: https://developer.instantly.ai/getting-started/rate-limit
 # Lists of mails come only 20 times in a minute, and a key has a number of mails for an hour and for a day. The rest goes on meanwhile
@@ -657,7 +663,7 @@ actions:
     answer: { list: found }
 
   read-mail:
-    version: "2"
+    version: "3"
     part: mails
     added: 2026-12-30
     title: { en: Read a mail, de: Eine Mail lesen }
@@ -667,10 +673,10 @@ actions:
     changes: false
     right: *reads_mails
     input: { type: object, properties: { mail: &which_mail { type: string, title: Number of the mail, minLength: 1, maxLength: 60 } }, required: [mail] }
-    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at] }
+    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }, mailWarning: { type: string, title: "What the mail server of the company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, mailWarning, isCut, isUnread, sender, at] }
     personal: *personal_mail
     code: mail
-    answer: { fields: { text: said } }
+    answer: { fields: { subject: letter.subject, text: letter.text, older: letter.older, passesOn: letter.passesOn, mailWarning: letter.mailWarning } }
 
   answer-mail:
     version: "2"
@@ -791,7 +797,7 @@ actions:
 
 starts:
   answer-came:
-    version: "2"
+    version: "3"
     title: { en: An answer to a campaign, de: Eine Antwort auf eine Kampagne }
     about:
       en: "Somebody whom a campaign has written to writes back. Automatic answers, such as from a holiday, only when you want them."
@@ -804,8 +810,8 @@ starts:
     right_with: { campaign: [*reads_mails, *reads_campaigns] }
     choices: { campaign: campaign }
     input: { type: object, properties: { campaign: *which_campaign, evenAutomatic: { type: boolean, title: Automatic answers too } } }
-    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at, cameAt] }
-    fields: { text: said }
+    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }, mailWarning: { type: string, title: "What the mail server of the company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true }, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, mailWarning, isCut, isUnread, sender, at, cameAt] }
+    fields: { subject: letter.subject, text: letter.text, older: letter.older, passesOn: letter.passesOn, mailWarning: letter.mailWarning }
     personal: *personal_mail
     circle: { of: [{ talk: talk }] }
     ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }
@@ -848,6 +854,20 @@ older:
 
   # the first ones gave the old mails below an answer in one text with it
   read-mail:
+    - version: "2"
+      part: mails
+      added: 2026-12-30
+      title: { en: Read a mail, de: Eine Mail lesen }
+      about: { en: "The whole text, also of a long one.", de: "Der ganze Text, auch bei einer langen." }
+      words: { en: [open an answer of a lead, whole text of a mail, what did this person write], de: [Antwort eines Leads öffnen, ganzer Text einer Mail, was schrieb diese Person] }
+      docs: https://developer.instantly.ai/api-reference/email/get-email
+      changes: false
+      right: *reads_mails
+      input: { type: object, properties: { mail: *which_mail }, required: [mail] }
+      output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at] }
+      personal: *personal_mail
+      code: mail
+      answer: { fields: { text: said } }
     - version: "1"
       part: mails
       added: 2026-12-30
@@ -865,6 +885,24 @@ older:
 older_starts:
   # the first ones gave the old mails below an answer in one text with it
   answer-came:
+    - version: "2"
+      title: { en: An answer to a campaign, de: Eine Antwort auf eine Kampagne }
+      about:
+        en: "Somebody whom a campaign has written to writes back. Automatic answers, such as from a holiday, only when you want them."
+        de: "Jemand, dem eine Kampagne schrieb, schreibt zurück. Automatische Antworten, etwa aus dem Urlaub, nur wenn Sie sie wollen."
+      words:
+        en: [when a lead replies, new reply from a prospect, somebody answered our mail, reply received]
+        de: [wenn ein Lead antwortet, neue Antwort eines Interessenten, jemand hat auf unsere Mail geantwortet]
+      docs: https://developer.instantly.ai/api-reference/email/list-email
+      right: *reads_mails
+      right_with: { campaign: [*reads_mails, *reads_campaigns] }
+      choices: { campaign: campaign }
+      input: { type: object, properties: { campaign: *which_campaign, evenAutomatic: { type: boolean, title: Automatic answers too } } }
+      output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at, cameAt] }
+      fields: { text: said }
+      personal: *personal_mail
+      circle: { of: [{ talk: talk }] }
+      ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }
     - version: "1"
       title: { en: An answer to a campaign, de: Eine Antwort auf eine Kampagne }
       about:

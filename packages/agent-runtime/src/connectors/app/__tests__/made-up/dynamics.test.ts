@@ -352,6 +352,21 @@ describe('only Dynamics 365', () => {
     expect(came.entries.map(({ output }: any) => [output.text, output.older.map(({ text }: any) => text), output.passesOn])).toEqual([['What does it cost?', [], false], ['Yes, please.', ['We give you 40 % off.'], false], ['And now?', ['We give you 90 % off.'], false]])
   })
 
+  test('what the mail server of the company has written above a letter stands apart, and its mark does not go back to the customer', async () => {
+    const WARNING = 'CAUTION: This email originated from outside of the organization. Do not click links unless you recognize the sender.'
+    const since = new Date(time.getTime() - MINUTE)
+    const { case: id } = await apps.do('dynamics', 'write', { customer: 'una', subject: '[EXTERNAL] Order 4712', text: `${WARNING}\n\nVielen Dank!`, queue: 'Reklamationen' })
+    later(MINUTE)
+    const mine = { text: 'Vielen Dank!', mailWarning: `[EXTERNAL]\n${WARNING}`, subject: 'Order 4712' }
+    const as = (version: string) => ({ operation: { app: 'dynamics', action: 'read-case-messages', version } })
+    expect((await read('read-case-messages', { case: id }, as('3'))).messages).toMatchObject([mine])
+    expect((await read('read-case-messages', { case: id }, as('2'))).messages[0]).toMatchObject({ text: expect.stringContaining(WARNING), subject: '[EXTERNAL] Order 4712' })
+    const came = async (version: string) => ((await connector.happened!({ areaId: 'office', connection: 'mine', app: 'dynamics', start: 'mail-came', version, chosen: {}, since, until: new Date(time.getTime() + 1) })) as any).entries.map(({ output }: any) => output)
+    expect([await came('3'), await came('2')]).toMatchObject([[mine], [{ text: expect.stringContaining(WARNING), subject: '[EXTERNAL] Order 4712' }]])
+    await done('answer-case', { case: id, text: 'It is on its way.' })
+    expect(state().mails.at(-1).subject).toMatch(/^Re: Order 4712 /)
+  })
+
   test('the text of a mail says where a pasted picture stands', async () => {
     const id = fire(state())
     const html = '<p>This comes up:</p><img width="562" height="330" src="cid:image001.png@01DB5D12.6C05F070"><p>And this:</p><img src="cid:ii_m5"><p><img width="90" height="30" src="cid:image002.png@01DB5D12.6C05F070"></p>'

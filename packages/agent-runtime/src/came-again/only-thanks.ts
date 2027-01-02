@@ -2,6 +2,7 @@
  * What comes says nothing but "Thank you!" (#2215, docs/agents/only-thanks.md). Nobody has to read it before a yes, no run waits for it, and a start can say that it begins none.
  * Strict: whatever comes with the thanks and is not known to be harmless makes it a letter like any other.
  */
+import { withoutMark, withoutWarning } from '@nexgile/agent-spec/mail-text'
 import { asksSomething, saysOnlyThanks } from '@nexgile/agent-spec/only-thanks'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { FILE_ID } from '../files/in-input.ts'
@@ -18,6 +19,10 @@ const WRITER = /^(?:sender|absender|(?:from|sender|person)_?name)$/iu
 const ADDRESSED = /^(?:from|von|to|an|cc|reply_?to)$/iu
 /** What names the letter itself, and not what it is about. */
 const ITSELF = /^(?:id|(?:mail|e_?mail|message|msg|letter|event|conversation|thread|ticket_?message)_?(?:id|number|nr|ref|key|url|link)|in_?reply_?to|references|etag|cursor)$/iu
+/** What the mail server of its reader has written above it, as a ready connection gives it. */
+const WARNING = /^mail_?warning$/iu
+const isWarning = (name: string, text: string): boolean => WARNING.test(name) || withoutWarning(text).text.trim() === ''
+const ofAnAnswer = (subject: string): boolean => ANSWERS.test(withoutMark(subject).subject)
 const MAIL = /^(?:mail|e_?mail|msg)$/iu
 /** When it was written or came, and no day that somebody wishes. */
 const WHEN = /^(?:at|timestamp|(?:sent|written|received|created|updated|modified|came|arrived|mail|message)_?(?:at|on|date|time)|gesendet_?am|empfangen_?am)$/iu
@@ -38,10 +43,11 @@ export function isHarmless(name: string, value: Json): boolean {
   if (typeof value === 'number') return ITSELF.test(name)
   if (typeof value !== 'string' || isFile(value)) return false
   const text = value.trim()
+  if (isWarning(name, text)) return true
   if (TIME.test(text)) return WHEN.test(name) || (DAY.test(name) && text.length > 10)
   if (text.length > MOST_IN_HEAD || /[?\n]/u.test(text)) return false
   if (MAIL.test(name)) return text.length >= 8 && /\d/u.test(text) && !/[\s@]/u.test(text)
-  return (SUBJECT.test(name) && ANSWERS.test(text)) || WRITER.test(name) || (ADDRESSED.test(name) && /\S@\S/u.test(text)) || (ITSELF.test(name) && !/\s/u.test(text))
+  return (SUBJECT.test(name) && ofAnAnswer(text)) || WRITER.test(name) || (ADDRESSED.test(name) && /\S@\S/u.test(text)) || (ITSELF.test(name) && !/\s/u.test(text))
 }
 
 /** The letter to which this one answers: the newest of those below it, or the one before it in the same list. Without a question in it, "Thanks!" answers nothing. */
@@ -55,7 +61,7 @@ function answersAQuestion(all: JsonObject, way: Way): boolean {
 /** They stand there with the newest first. Of one text nobody knows where the first of them ends. */
 const newestIn = (older: Json): Json => (Array.isArray(older) ? (older[0] ?? null) : older)
 const textsOf = (one: Json | undefined): string[] =>
-  typeof one === 'string' ? [one] : Array.isArray(one) ? one.flatMap(textsOf) : isFields(one) ? Object.entries(one).flatMap(([name, value]) => (OLDER.test(name) || SUBJECT.test(name) ? [] : textsOf(value))) : []
+  typeof one === 'string' ? [one] : Array.isArray(one) ? one.flatMap(textsOf) : isFields(one) ? Object.entries(one).flatMap(([name, value]) => (OLDER.test(name) || SUBJECT.test(name) || WARNING.test(name) ? [] : textsOf(value))) : []
 
 /** Every value with its place. What stands in the mails before is none of them. */
 export function* valuesIn(value: Json, way: Way = []): Generator<{ way: Way; value: Json }> {
@@ -91,7 +97,7 @@ export function isLetterOfThanks(entry: JsonObject): boolean {
   const name = WORDS.find((one) => typeof entry[one] === 'string' && entry[one].trim() !== '')
   if (name === undefined || entry.passesOn === true || hasFiles(entry)) return false
   const subject = entry.subject ?? entry.title
-  return saysOnlyThanks(entry[name] as string) && (isNothing(subject) || (typeof subject === 'string' && (ANSWERS.test(subject) || saysOnlyThanks(subject)))) && !answersAQuestion(entry, [name])
+  return saysOnlyThanks(entry[name] as string) && (isNothing(subject) || (typeof subject === 'string' && (ofAnAnswer(subject) || saysOnlyThanks(withoutMark(subject).subject)))) && !answersAQuestion(entry, [name])
 }
 
 const IS_NAME = /(?:^|_|[a-z])name$/iu

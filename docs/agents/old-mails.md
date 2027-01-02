@@ -127,6 +127,7 @@ A block counts only when it has a subject or an address in it. "From: Hamburg, T
 
 - **A page can hide words in ways that only a browser finds.** What is hidden by the styles of the mail itself is found. What a picture shows, or lies over, is not. So a mail can never be a rule for an agent, whatever it says ([content checks](content-checks.md)).
 - **When nothing marks the old mail, all of it is in `text`.** Some old programs and some phones put it there without a sign. Then you have what you had before.
+- **"CAUTION: This email originated from outside" above a letter** is from your own mail server. [It stands apart too](warnings-above-a-letter.md).
 - **The signature stays in `text`.** It is the sender's own, and it often holds a number that somebody needs.
 - **When the new text says nothing but "Thank you!",** the old mail below tells whether you had asked something. So the Runtime knows [a letter that nobody has to answer](only-thanks.md).
 - **An answer with nothing new has an empty `text`.** Somebody pressed Send too early, or wrote only into the subject.

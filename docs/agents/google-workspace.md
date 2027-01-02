@@ -90,6 +90,8 @@ Google leaves out what comes faster than once a second for a mailbox, and someti
 
 **An invitation, and the answer to one,** stand in a line above the text: who wants what, when and where, by the clock of the area. [What it says](invitations.md).
 
+**`mailWarning`.** When your mail server writes "CAUTION: This email originated from outside" above each mail, or `[EXTERNAL]` before its subject, this stands apart, and `text` and `subject` are those of the sender. It is so since version `"6"` of the start and of `read-mail`, and since version `"4"` of `read-conversation`. An answer keeps the mark in its subject, because Google puts it into the conversation only with the same subject. [The warning that your mail server writes above a letter](warnings-above-a-letter.md) has all of it, also how you enter words of your own.
+
 **Pictures in the text.** A screenshot that somebody has pasted into a mail stands in `text` with its name, and since version `"4"` of `read-mail` it comes along in `pictures`. [What comes, and what stays away](old-mails.md#a-picture-that-somebody-has-pasted). `onlyFiles` brings only the files and pictures with these names.
 
 ## What the actions do

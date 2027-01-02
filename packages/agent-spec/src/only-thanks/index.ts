@@ -2,6 +2,7 @@
  * Whether a letter says nothing but thanks (docs/agents/only-thanks.md). Nobody has to answer it, and nobody has to read it before they say yes. It asks no model, and it is strict:
  * one word that it does not know, a question or a number, and the letter is one like any other. To take a letter for thanks that wants something would be worse than the other way round.
  */
+import { withoutWarning } from '../mail-text/warning.ts'
 import { BESIDE_NAMES, IN_NAMES, NO_NAMES, THANKS, type ThanksWords } from './words.ts'
 
 /** Nobody thanks for longer than this, with their address below it. */
@@ -116,8 +117,9 @@ function isBeside(all: readonly Word[], index: number): boolean {
   return isName(all[index]!) && index > 0 && (BESIDE_NAMES.has(all[index - 1]!.word) || (index > 1 && isName(all[index - 1]!) && BESIDE_NAMES.has(all[index - 2]!.word)))
 }
 
-/** `text`: what the sender has written now, without the mails below it. */
-export function saysOnlyThanks(text: string): boolean {
+/** `said`: what the sender has written now, without the mails below it. What their reader's mail server has written above it is none of theirs. */
+export function saysOnlyThanks(said: string): boolean {
+  const { text } = withoutWarning(said)
   if (text.length > MOST_LETTERS || /[?¿؟？]/u.test(text.replaceAll(/https?:\/\/\S+/gu, '')) || ANSWERS.test(text)) return false
   const lines = text.replaceAll(/\r\n?/gu, '\n').replaceAll(/[\u200B\u2060\uFEFF]/gu, '').replaceAll(PICTURES, ' ').split('\n').map((line) => line.trim())
   const words = lines.join(' ')
@@ -142,7 +144,7 @@ const MOST_USUAL = 9
 
 /** Whether a letter asks for an answer. Then a mere "Thanks!" below it is one. */
 export function asksSomething(text: string): boolean {
-  return text.replaceAll(/https?:\/\/\S+/gu, ' ').split(/(?<=[.!?؟？\n])/u).some((question) => {
+  return withoutWarning(text).text.replaceAll(/https?:\/\/\S+/gu, ' ').split(/(?<=[.!?؟？\n])/u).some((question) => {
     if (!/[?؟？]$/u.test(question)) return false
     const count = question.match(/[\p{L}\d]+/gu)?.length ?? 0
     return count > 0 && !(count <= MOST_USUAL && USUAL.test(question))

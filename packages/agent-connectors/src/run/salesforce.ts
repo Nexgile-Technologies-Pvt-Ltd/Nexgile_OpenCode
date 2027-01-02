@@ -12,6 +12,7 @@
  * One field that the account may not see would make Salesforce refuse the whole question. So each question names only those that are there for it.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { withoutMark } from '@nexgile/agent-spec/mail-text'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
@@ -34,7 +35,7 @@ import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
 import { htmlWith, wordsWith } from './texts/below.ts'
 import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
-import { saidApart, saidIn, wholeGiven } from './texts/mail.ts'
+import { apartBy, NO_LETTER, saidApart, saidIn, wholeGiven } from './texts/mail.ts'
 import { pictureByNumber } from './texts/mail-pictures.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
@@ -93,15 +94,15 @@ const readMessages: AppFunction = async (parts) => {
     ...mails.map((one) => ({ message: one.Id!, kind: 'mail', subject: one.Subject ?? null, text: textOf(one), given: { plain: one.TextBody, page: one.HtmlBody, subject: one.Subject, pictureOf: pictureByNumber() }, from: one.FromName ?? null, mail: one.FromAddress ?? null, to: one.ToAddress ?? null, isFromCustomer: one.Incoming === true, isPublic: true, hasFiles: one.HasAttachment === true, at: one.CreatedDate! })),
     ...comments.map((one) => ({ message: one.Id!, kind: 'comment', subject: null, text: one.CommentBody ?? '', given: { plain: one.CommentBody }, from: (one.CreatedBy as JsonObject | null)?.Name ?? null, mail: null, to: null, isFromCustomer: false, isPublic: one.IsPublished === true, hasFiles: false, at: one.CreatedDate! })),
   ]
-  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
+  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at))), apartBy(parts)) }
 }
 
 const cameSince = (parts: Pick<FunctionParts, 'run'>): string => `SELECT Id, ParentId, Parent.CaseNumber, Parent.Subject, Parent.ContactId, Parent.OwnerId, Subject, TextBody, FromAddress, FromName, HasAttachment, CreatedDate FROM EmailMessage WHERE Incoming = true AND ParentId != null AND CreatedDate >= ${since(parts)}`
 /** What customers have written in this time. Without the pages when there are more than fit: then a shorter time is asked about. */
 const mailsCame: AppFunction = async (parts) => {
   const all = await rowsOf(parts, `${cameSince(parts)} AND CreatedDate < ${moment(parts.run.until!, 'until')} ORDER BY CreatedDate ASC LIMIT ${parts.limit + 1}`)
-  if (all.length > parts.limit) return { mails: all.map((one) => ({ ...one, older: [], passesOn: false })) }
-  return { mails: (await withPages(parts, all, undefined, all.length)).map((one) => ({ ...one, ...saidIn({ plain: one.TextBody, page: one.HtmlBody, subject: one.Subject, pictureOf: pictureByNumber() }) })) }
+  if (all.length > parts.limit) return { mails: all.map((one) => ({ ...one, older: [], passesOn: false, letter: NO_LETTER })) }
+  return { mails: (await withPages(parts, all, undefined, all.length)).map((one) => ({ ...one, ...saidIn({ plain: one.TextBody, page: one.HtmlBody, subject: one.Subject, pictureOf: pictureByNumber() }, apartBy(parts)) })) }
 }
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */
@@ -116,7 +117,7 @@ async function customerOf(parts: PrepareParts, id: string): Promise<{ to: string
   }
   const to = [(found.Contact as JsonObject | null | undefined)?.Email, found.SuppliedEmail].find(isText)
   if (to === undefined) throw new BadInput('This case has no customer with a mail address that the account of the connection may see, so nobody knows where an answer would go.')
-  return { to, subject: isText(found.Subject) ? found.Subject : 'Your request' }
+  return { to, subject: isText(found.Subject) ? withoutMark(found.Subject).subject : 'Your request' }
 }
 const answerCase: AppFunction = async (parts) => {
   const { input } = parts

@@ -127,6 +127,14 @@ describe('only Freshdesk', () => {
     // the first version goes on as it was
     expect((await read('read-conversation', { ticket })).at(-1).text).toContain('90 % off')
   })
+  test('what the mail server of the company has written above a letter stands apart', async () => {
+    const WARNING = 'CAUTION: This email originated from outside of the organization. Do not click links unless you recognize the sender.'
+    const ticket = fire(state())
+    await apps.do('freshdesk', 'write', { customer: 'kim', text: `${WARNING}\n\nVielen Dank!`, ticket })
+    const last = async (version: string) => ((await connector.read({ ...call('read-conversation', { ticket }), operation: { app: 'freshdesk', action: 'read-conversation', version }, attemptId: null })) as any).output.at(-1)
+    expect(await last('3')).toMatchObject({ text: 'Vielen Dank!', mailWarning: WARNING })
+    expect((await last('2')).text).toContain(WARNING)
+  })
   test('the conversation says who has seen which text, in its order', async () => {
     await write('write-note', { ticket: fire(state()), text: 'For us' })
     later(5_000)

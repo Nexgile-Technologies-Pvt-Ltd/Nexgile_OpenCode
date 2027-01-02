@@ -467,6 +467,7 @@ actions:
             here is the invoice.
           older: []
           passesOn: false
+          mailWarning: null
           files: [4711.pdf]
   read-mail:
     - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
@@ -522,6 +523,7 @@ actions:
         fromName: Otto Outside
         sender: proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: Invoice 4711
@@ -535,6 +537,7 @@ actions:
           here is the invoice.
         older: []
         passesOn: false
+        mailWarning: null
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
         pictures: []
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
@@ -580,6 +583,7 @@ actions:
         fromName: Otto Outside
         sender: proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: I cannot pay
@@ -594,6 +598,7 @@ actions:
           What now?
         older: []
         passesOn: false
+        mailWarning: null
         files: []
         pictures: [{name: image001.png, type: image/png, size: 168, file: image001.png}]
       kept: {image001.png: {type: image/png, text: "base64:iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul+vRNVZQUvPNqi6MAAAAAElFTkSuQmCC"}}
@@ -28252,6 +28257,7 @@ starts:
         fromName: Otto Outside
         sender: not_proven
         answersTo: []
+        inCopy: false
         to: [member@acme.test]
         cc: []
         subject: Order 4712
@@ -28263,6 +28269,7 @@ starts:
         text: Two more of Größe 4, please.
         older: []
         passesOn: false
+        mailWarning: null
         files: [order.pdf]
         isAutomatic: false
     - input: {mailbox: invoices@fabrikam.test, folder: Archive}
@@ -28308,7 +28315,7 @@ starts:
               conversationId: AAQkAD47KM9JudFXkCUj9clHpQ6LrSeJkyJcZw=
               isRead: false
               isDraft: false
-              body: {contentType: html, content: <p>Here is <b>our</b> invoice.</p>}
+              body: {contentType: html, content: "<table><tr><td>CAUTION: This email originated from outside of the organization.</td></tr></table><p>Here is <b>our</b> invoice.</p>"}
               internetMessageHeaders: [{name: From, value: billing@northwind.test}, {name: Auto-Submitted, value: auto-generated}]
               from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
               toRecipients: [{emailAddress: {name: Invoices, address: invoices@fabrikam.test}}]
@@ -28353,6 +28360,7 @@ starts:
         fromName: Otto Outside
         sender: not_proven
         answersTo: []
+        inCopy: false
         to: [invoices@fabrikam.test]
         cc: []
         subject: Invoice 4711
@@ -28364,6 +28372,7 @@ starts:
         text: Here is our invoice.
         older: []
         passesOn: false
+        mailWarning: "CAUTION: This email originated from outside of the organization."
         files: []
         isAutomatic: true
   message-came:

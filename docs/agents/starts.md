@@ -239,6 +239,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **Whether an email comes from the address in it** says `sender` of a mail, and `onlyProven` leaves all others out. See [An email says that it comes from Anna. Does it?](who-sent-it.md)
 - **Whether an email is written to somebody else**, and this mailbox stands only in its copy, says `inCopy`, and `onlyToUs` leaves these out. See [An email is written to somebody else, and we stand in the copy](only-in-copy.md)
 - **What is new in an email** stands in `text`, and the old mails below an answer in `older`. See [Below the answer stands the old mail](old-mails.md)
+- **"CAUTION: This email originated from outside"** that your mail server writes above each letter stands in `mailWarning`. See [The warning that your mail server writes above a letter](warnings-above-a-letter.md)
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
 

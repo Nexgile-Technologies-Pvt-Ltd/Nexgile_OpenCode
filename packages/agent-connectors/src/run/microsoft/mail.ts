@@ -6,6 +6,7 @@
  * by it whether the mail has gone out. A mark that only programs see says which draft is ours.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { withoutMark } from '@nexgile/agent-spec/mail-text'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
@@ -22,7 +23,7 @@ import { filesAt, type Piece, withAll } from '../mail-files.ts'
 import { htmlWith, wordsWith } from '../texts/below.ts'
 import { invitationOf, isCalendar, MOST_OF_INVITATION } from '../texts/invitation.ts'
 import { letterOf } from '../texts/letter.ts'
-import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
+import { type Apart, apartBy, foundApart, inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, namesPictures, placeIn } from '../texts/mail-pictures.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
@@ -171,7 +172,8 @@ const phrase = (value: string): string => `"${value.replace(/["\\\s]+/g, ' ').tr
 const wordsIn = (value: string): string[] => [...value.matchAll(/"([^"]*)"|[^\s"]+/g)].map(([word, whole]) => phrase(whole ?? word)).filter((one) => one !== '""')
 const dayOf = (time: number): string => new Date(time).toISOString().slice(0, 10)
 
-const findMails: AppFunction = async (parts) => {
+const findMails = (isApart: boolean): AppFunction => async (parts) => {
+  const found = (mail: Mail): JsonObject => (isApart ? foundApart(shown(mail), mail.bodyPreview ?? '', apartBy(parts)) : shown(mail))
   const { words, from, to, subject, folder, since, until, isUnread, hasFile } = parts.input
   const box = boxOf(parts.input)
   const after = isText(since) ? timeIn(since, 'since') : null
@@ -195,7 +197,7 @@ const findMails: AppFunction = async (parts) => {
       `receivedDateTime ge ${instant(after ?? 0)}`, ...(before === null ? [] : [`receivedDateTime lt ${instant(before)}`]), ...(isUnread === true ? ['isRead eq false'] : []), ...(hasFile === true ? ['hasAttachments eq true'] : []),
     ].join(' and ')
     const { all } = await listed<Mail>(parts, path, parts.limit + 1, { values, query: { $select: SHOWN, $filter: filter, $orderby: 'receivedDateTime desc' } }, meets)
-    return { mails: all.map(shown) }
+    return { mails: all.map(found) }
   }
   // the search knows only whole days, in the time zone of the mailbox
   if (after !== null) search.push(`received>=${dayOf(after - DAY)}`)
@@ -203,7 +205,7 @@ const findMails: AppFunction = async (parts) => {
   if (hasFile === true) search.push('hasAttachments:true')
   const { all, seen } = await listed<Mail>(parts, path, parts.limit + 1, { values, query: { $select: SHOWN, $search: `"${search.join(' ').replaceAll('"', '\\"')}"` } }, meets)
   if (seen >= MOST_SEARCHED && all.length <= parts.limit) parts.note(`The search of Outlook looks through the newest ${MOST_SEARCHED.toLocaleString('en')} mails that it finds. Narrow it with a time or a folder to see older ones.`)
-  return { mails: all.map(shown).sort((a, b) => Date.parse(b.at as string) - Date.parse(a.at as string)) }
+  return { mails: all.map(found).sort((a, b) => Date.parse(b.at as string) - Date.parse(a.at as string)) }
 }
 
 const isSigned = (one: Attached): boolean => /^multipart\/signed/i.test(one.contentType ?? '')
@@ -276,11 +278,11 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
   return text.slice(0, most).toWellFormed()
 }
 /** What the sender has written now, and what stood in the mails before. */
-export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail))
+export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number, apart: Apart): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail), apart)
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
-interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean }
-function saidIn(says: Says, parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): JsonObject & { text: string } {
-  if (says.parts) return { ...partsIn(parts, mail, written, most) }
+interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean; /** What the mail server of the company has written above it stands for itself. */ apart?: true }
+function saidIn(says: Says, parts: Pick<FunctionParts, 'note' | 'settings'>, mail: Mail, written: Written, most: number): JsonObject & { text: string } {
+  if (says.parts) return { ...partsIn(parts, mail, written, most, says.apart ? apartBy(parts) : null) }
   const { text, ...hidden } = wholeText(written)
   noteHidden(hidden, parts.note, nameIn(mail))
   return { text: shortened(parts, mail, text, most) }
@@ -293,7 +295,7 @@ const readMail = (says: Says & { pictures: boolean }): AppFunction => async (par
   const box = boxOf(input)
   const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body${says.sender ? `,${PROOF}` : ''}` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
   const { written, all, pictures } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail, says.pictures))
-  const read = (note: (text: string) => void) => saidIn(says, { note }, mail, written, MOST_TEXT)
+  const read = (note: (text: string) => void) => saidIn(says, { note, settings: parts.settings }, mail, written, MOST_TEXT)
   const said = await withAll({ parts, all: says.pictures ? all : filesAt(all), pictures: says.pictures ? pictures : null, most: MOST_SENT * 2 }, read, ({ name, type }, bytes) => (type === 'message/rfc822' ? itemIn(bytes, name) : null))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
@@ -328,7 +330,7 @@ const readConversation = (says: Says): AppFunction => async (parts) => {
   }
   noteSenders(parts, mails)
   if (!says.parts) return { mails }
-  const own = withoutSeen(mails as Array<JsonObject & InParts>)
+  const own = withoutSeen(mails as Array<JsonObject & InParts>, says.apart ? apartBy(parts) : null)
   noteOlder(parts, own)
   return { mails: own }
 }
@@ -401,7 +403,14 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   try {
     // only a mail that goes on as a whole keeps the old one below
     const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(bodyOf(parts), old) as Json }) }
-    if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
+    const change = (values: JsonObject) => sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body: values, how: { ...how, mayRepeat: true } })
+    // "[EXTERNAL]" before the subject is from our own mail server: whoever has written to us has never seen it, and their mailbox looks for the subject that it knows
+    const title = from === null || from.as === 'createForward' ? null : withoutMark(value.subject ?? '')
+    if (from !== null) {
+      const now = (await change({ ...body, ...(title?.mark && { subject: title.subject }) })).value as unknown as Mail | undefined
+      // it stays in its conversation, whatever its subject is
+      if (title?.mark && isText(now?.conversationId) && now.conversationId !== conversationId) await change({ subject: value.subject! })
+    }
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {
     await thrownAway(parts, box, id).catch(() => undefined)
@@ -575,7 +584,7 @@ const markMail: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
+  'find-mails': findMails(false), 'find-mails-apart': findMails(true), 'read-mail-apart': readMail({ sender: true, parts: true, pictures: true, copy: true, apart: true }), 'read-conversation-apart': readConversation({ sender: true, parts: true, apart: true }), 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
   'read-conversation': readConversation({ sender: false, parts: false }), 'read-conversation-and-sender': readConversation({ sender: true, parts: false }), 'read-conversation-in-parts': readConversation({ sender: true, parts: true }),
   'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
   'move-mail': moveMail, 'mark-mail': markMail,

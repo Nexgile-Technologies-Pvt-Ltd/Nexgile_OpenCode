@@ -387,6 +387,16 @@ describe('Instantly', () => {
       later(60 * MINUTE)
       expect(await texts({})).toEqual([])
     })
+    test('what the mail server of the company has written above an answer stands apart', async () => {
+      const WARNING = 'CAUTION: This email originated from outside of the organization. Do not click links unless you recognize the sender.'
+      await does('answer_comes', { from: 'otto@northwind.test', text: `${WARNING}\n\nYes please` })
+      later(MINUTE)
+      const [came] = await world.entries('answer-came', {}, 5)
+      expect(came).toMatchObject({ text: 'Yes please', mailWarning: WARNING })
+      expect(await read('read-mail', { mail: came!.mail! })).toMatchObject({ text: 'Yes please', mailWarning: WARNING })
+      // the version of before goes on as it was
+      expect((await read('read-mail', { mail: came!.mail! }, { operation: { app: 'instantly', action: 'read-mail', version: '2' } })).text).toContain(WARNING)
+    })
     test('the old mail below an answer stands apart, in the start and when it is read', async () => {
       await does('answer_comes', { from: 'otto@northwind.test', text: 'Not now.\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> Shall we send you a lamp?' })
       const parts = { text: 'Not now.', older: [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'Shall we send you a lamp?' }], passesOn: false }

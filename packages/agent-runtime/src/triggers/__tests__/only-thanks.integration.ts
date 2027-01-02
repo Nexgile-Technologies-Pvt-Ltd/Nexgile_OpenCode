@@ -60,6 +60,15 @@ describe('a thank-you for a case that has its run', () => {
     expect([await stand(runId), await unread()]).toEqual([{ came: 4, read: 1, toRead: 4 }, [runId]])
   })
 
+  test('is one also below the warning that the mail server writes above each letter from outside', async () => {
+    const WARNING = 'ACHTUNG: Diese E-Mail kommt von außerhalb Ihrer Organisation. Klicken Sie nicht auf Links, wenn Sie den Absender nicht kennen.'
+    await area.activate(workflow({ triggers: BY_SHOP }))
+    const runId = await begun(ORDER)
+    expect([await comes({ ...THANKS, note: `${WARNING}\n\n${THANKS.note}` }), await stand(runId), await unread()]).toEqual([1, { came: 1, read: 0, toRead: 0 }, []])
+    // the warning takes nothing away from a letter that asks for something
+    expect([await comes({ ...THANKS, note: `${WARNING}\n\nDanke, und noch zwei, bitte.` }), await unread()]).toEqual([2, [runId]])
+  })
+
   test('with more in it than thanks is a letter like any other', async () => {
     await area.activate(workflow({ triggers: BY_SHOP, again: '{ open: wait }' }))
     const runId = await begun(ORDER)

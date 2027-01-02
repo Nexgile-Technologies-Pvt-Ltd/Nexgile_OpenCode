@@ -16,7 +16,7 @@ const SENT = new Set([
   'demande', 'lettre', 'sujet', 'mensaje', 'consulta', 'asunto', 'pregunta', 'messaggio', 'richiesta', 'domanda', 'bericht', 'vraag', 'mensagem', 'pergunta', 'wiadomosc', 'pytanie', 'tresc',
 ])
 /** Written by us, whoever the record is about. */
-const OF_OURS = new Set(['note', 'notes', 'internalnote', 'internal', 'remark', 'remarks', 'notiz', 'notizen', 'bemerkung', 'bemerkungen', 'hinweis', 'task', 'instruction', 'instructions', 'prompt', 'summary', 'zusammenfassung', 'older', 'head', 'quoted', 'reason', 'template', 'draft', 'entwurf', 'aufgabe', 'auftrag'])
+const OF_OURS = new Set(['note', 'notes', 'internalnote', 'internal', 'remark', 'remarks', 'notiz', 'notizen', 'bemerkung', 'bemerkungen', 'hinweis', 'task', 'instruction', 'instructions', 'prompt', 'summary', 'zusammenfassung', 'older', 'head', 'quoted', 'reason', 'template', 'draft', 'entwurf', 'aufgabe', 'auftrag', 'mailwarning'])
 const LANGUAGE = new Set(['language', 'lang', 'locale', 'languagecode', 'preferredlanguage', 'correspondencelanguage', 'sprache', 'sprachcode', 'korrespondenzsprache', 'langue', 'idioma', 'lingua', 'taal', 'jezyk'])
 
 const nameOf = (field: string): string => field.normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase()

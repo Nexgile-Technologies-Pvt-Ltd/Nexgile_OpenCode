@@ -229,7 +229,7 @@ test('the list of systems says it when a system was tried with a real account, a
 })
 
 test('the table of rights says what a program needs, what only a person can have, and which field asks for more', () => {
-  const app = structuredClone(readApp('microsoft-365'))
+  const app = structuredClone(READ.get('microsoft-365')!)
   app.rights['Chat.Create'] = { title: { en: 'Begin a chat | or two', de: 'Einen Chat beginnen' }, of_program: null }
   app.actions['read-mail']!.right = 'Chat.Create'
   delete app.actions['read-mail']!.right_with
@@ -243,7 +243,7 @@ test('the table of rights says what a program needs, what only a person can have
   // a program can have the right, and yet cannot do this one thing with it
   expect(rows['`Tasks.Read`']).toEqual(['Read plans in Planner, and the own to-dos', '`Tasks.Read.All`', expect.stringMatching(/^List plans in Planner, .*, Find to-dos \(only a person\)$/)])
   // a system where nobody signs in as a program has no column for one
-  expect(rightsTable(readApp('google-workspace')).split('\n')[0]).toBe('| Right | What it opens | What needs it |')
+  expect(rightsTable(READ.get('google-workspace')!).split('\n')[0]).toBe('| Right | What it opens | What needs it |')
 })
 
 test('lists have the systems by their names, as people look for one', () => {

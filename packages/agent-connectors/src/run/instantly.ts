@@ -9,6 +9,7 @@ import { asText } from '../calls/html.ts'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { startOf } from '@nexgile/agent-spec/cut'
+import { withoutMark } from '@nexgile/agent-spec/mail-text'
 import type { LeftOut } from '@nexgile/agent-spec/shown-before'
 import { each, got, isAddress, isSameJson, type Query, sent, textsIn, timeIn } from './asking.ts'
 import { type ChoicesOf, eachOnce, meant, nameOrNumber } from './choices.ts'
@@ -18,7 +19,7 @@ import type { AppFunctions, FunctionParts, PrepareParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 import { htmlWith, wordsWith } from './texts/below.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
-import { saidIn, wholeGiven } from './texts/mail.ts'
+import { type Apart, apartBy, saidIn, wholeGiven } from './texts/mail.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
 const PER_PAGE = 100
@@ -451,8 +452,8 @@ const KINDS: Readonly<Record<number, string>> = { 1: 'campaign', 2: 'came_in', 3
 const sameAddress = (one: string | null | undefined, other: string | null | undefined): boolean => isText(one ?? undefined) && one!.trim().toLowerCase() === (other ?? '').trim().toLowerCase()
 const kindOf = ({ ue_type: type, from_address_email: from, eaccount }: Mail): string => KINDS[type ?? 0] ?? (sameAddress(from, eaccount) ? 'by_hand' : 'came_in')
 const wordsOf = ({ body, content_preview: preview }: Mail): string => (isText(body?.text) || isText(body?.html) ? wholeGiven({ plain: body.text, page: body.html }) : (preview ?? '').trim())
-const mailFrom = (one: Mail): JsonObject => ({
-  mail: one.id, talk: textOf(one.thread_id), kind: kindOf(one), isAutomatic: one.is_auto_reply === 1, from: textOf(one.from_address_email), to: addressesOf(one.to_address_email_list), cc: addressesOf(one.cc_address_email_list), subject: one.subject ?? '', text: wordsOf(one), ...saidIn({ plain: isText(one.body?.text) || isText(one.body?.html) ? one.body.text : one.content_preview, page: one.body?.html, subject: one.subject }), isCut: textOf(one.body_fallback_reason) !== null,
+const mailFrom = (one: Mail, apart: NonNullable<Apart>): JsonObject => ({
+  mail: one.id, talk: textOf(one.thread_id), kind: kindOf(one), isAutomatic: one.is_auto_reply === 1, from: textOf(one.from_address_email), to: addressesOf(one.to_address_email_list), cc: addressesOf(one.cc_address_email_list), subject: one.subject ?? '', text: wordsOf(one), ...saidIn({ plain: isText(one.body?.text) || isText(one.body?.html) ? one.body.text : one.content_preview, page: one.body?.html, subject: one.subject }, apart), isCut: textOf(one.body_fallback_reason) !== null,
   files: (one.attachment_json?.files ?? []).flatMap(({ filename }) => (isText(filename) ? [filename] : [])), isUnread: one.is_unread === 1, person: textOf(one.lead), lead: textOf(one.lead_id), sender: one.eaccount, campaign: textOf(one.campaign_id), at: timeOf(one.timestamp_email ?? one.timestamp_created),
 })
 /** Mails that somebody has written by hand in the same talk. What a campaign sends is no answer. */
@@ -475,7 +476,8 @@ async function answerToCome(parts: ShowParts): Promise<ShownBefore> {
   const cc = textsIn(input.cc).map((one) => one.trim())
   const wrong = cc.find((one) => !isAddress(one))
   if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 100)}" is no mail address.`)
-  const subject = isText(input.subject) ? input.subject.trim() : /^\s*(re|aw)\s*:/i.test(mail.subject ?? '') ? mail.subject!.trim() : `Re: ${mail.subject ?? ''}`.trim()
+  const { subject: theirs } = withoutMark(mail.subject ?? '')
+  const subject = isText(input.subject) ? input.subject.trim() : /^\s*(re|aw)\s*:/i.test(theirs) ? theirs.trim() : `Re: ${theirs}`.trim()
   const raw: Reply = { mail: mail.id, talk: textOf(mail.thread_id), to, sender: mail.eaccount, subject }
   return { as: { name: mail.eaccount }, parts: [{ to: [to, ...cc].join(', '), title: subject, text: String(input.text), raw: raw as unknown as JsonObject }], people: 1 + cc.length }
 }
@@ -664,9 +666,9 @@ export const RUN: AppFunctions[string] = {
       // "created after this timestamp": one that came in at this very moment counts too
       min_timestamp_created: since === null ? undefined : new Date(since - 1).toISOString(), max_timestamp_created: until === null ? undefined : new Date(until).toISOString(),
     }, limit)
-    return { found: all.map(mailFrom), more }
+    return { found: all.map((one) => mailFrom(one, apartBy(parts))), more }
   },
-  mail: async (parts) => mailFrom(await mailAt(parts, parts.input.mail)),
+  mail: async (parts) => mailFrom(await mailAt(parts, parts.input.mail), apartBy(parts)),
   async 'answer-mail'(parts) {
     const { input, known: before, writeDown, now } = parts
     const { mail, talk, to, sender, subject } = (parts.agreed ?? (await answerToCome(parts))).parts[0]!.raw as unknown as Reply
@@ -727,7 +729,7 @@ export const RUN: AppFunctions[string] = {
     const [since, until] = [Date.parse(String(run.since)), Date.parse(String(run.until))]
     const { all, more } = await mailsBy(parts, { campaign_id: campaign, email_type: 'received', sort_order: 'asc', min_timestamp_created: new Date(since - 1).toISOString(), max_timestamp_created: new Date(until).toISOString() }, limit)
     const wanted = all.filter((one) => textOf(one.campaign_id) !== null && (input.evenAutomatic === true || one.is_auto_reply !== 1) && Date.parse(one.timestamp_created) >= since && Date.parse(one.timestamp_created) < until)
-    return { found: wanted.map((one) => ({ ...mailFrom(one), cameAt: timeOf(one.timestamp_created) })), more }
+    return { found: wanted.map((one) => ({ ...mailFrom(one, apartBy(parts)), cameAt: timeOf(one.timestamp_created) })), more }
   },
 }
 

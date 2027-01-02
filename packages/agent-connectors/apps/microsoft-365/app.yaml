@@ -36,6 +36,11 @@ settings:
     example: own, team@example.com
     pattern: '^(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)(, ?(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)){0,49}$'
     optional: true
+  mail_warning:
+    title: { en: "What your mail server writes above each mail from outside, when we do not find it by ourselves. * stands for what changes, such as an address", de: "Was Ihr Mailserver über jede E-Mail von außen schreibt, wenn wir es nicht von selbst finden. * steht für das, was sich ändert, etwa eine Adresse" }
+    example: "Stop and think! This mail is from *"
+    pattern: '^[^\n]{8,500}$'
+    optional: true
 own_tokens:
   sites:
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/sharepoint-admin-apis-authentication-and-authorization
@@ -227,7 +232,7 @@ parts:
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────
   find-mails:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Find mails, de: E-Mails finden }
     about:
@@ -271,11 +276,11 @@ actions:
           isDraft: { type: boolean, title: A draft that nobody has sent }
           hasFiles: { type: boolean, title: With files }
         required: [mail, conversation, from, subject, at]
-    code: find-mails
+    code: find-mails-apart
     answer: { list: mails }
 
   read-mail:
-    version: "5"
+    version: "6"
     part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about:
@@ -309,6 +314,7 @@ actions:
           title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
           items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
         passesOn: &mail_passes_on { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+        mailWarning: &mail_warning { type: string, title: "What the mail server of your company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true }
         files:
           type: array
           title: Files at it
@@ -325,11 +331,11 @@ actions:
           type: array
           title: "Pictures in its text, which says [image: name] where one stands. One that stands only in an older mail is named here and does not come with this one, unless you name it"
           items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The picture } }, required: [name] }
-      required: [mail, conversation, from, subject, at, text, older, passesOn, files, pictures]
-    code: read-mail-to-whom
+      required: [mail, conversation, from, subject, at, text, older, passesOn, mailWarning, files, pictures]
+    code: read-mail-apart
 
   read-conversation:
-    version: "3"
+    version: "4"
     part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
@@ -354,9 +360,10 @@ actions:
             <<: *mails_before
             title: "Older mails that this one carries along and that do not stand in this conversation as they are here: somebody else got them, or the sender has changed them"
           passesOn: *mail_passes_on
+          mailWarning: *mail_warning
           files: { type: array, title: Names of its files, items: { type: string } }
-        required: [mail, conversation, from, subject, at, text, older, passesOn]
-    code: read-conversation-in-parts
+        required: [mail, conversation, from, subject, at, text, older, passesOn, mailWarning]
+    code: read-conversation-apart
     answer: { list: mails }
 
   find-folders:
@@ -5900,7 +5907,7 @@ starts:
       time: at
 
   mail-came:
-    version: "5"
+    version: "6"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     about:
@@ -5932,9 +5939,10 @@ starts:
         text: *mail_said
         older: *mails_before
         passesOn: *mail_passes_on
+        mailWarning: *mail_warning
         isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
-      required: [mail, conversation, from, subject, at, text, older, passesOn]
+      required: [mail, conversation, from, subject, at, text, older, passesOn, mailWarning]
     event:
       # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
       secret_in: clientState
@@ -5946,7 +5954,7 @@ starts:
     circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
     ask:
       every: 1m
-      code: mail-came-to-whom
+      code: mail-came-apart
       answer: { list: mails }
       id: "{mail}"
       time: at
@@ -6001,8 +6009,57 @@ starts:
       time: writtenAt
 
 older:
-  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it, the third ones had no pictures of the text, the fourth ones did not say whether the mailbox stands only in the copy
+  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it, the third ones had no pictures of the text, the fourth ones did not say whether the mailbox stands only in the copy, and the fifth ones gave what the mail server of the company writes above it as words of its sender
   read-mail:
+    - version: "5"
+      part: mail
+      title: { en: Read a mail, de: Eine E-Mail lesen }
+      about:
+        en: "What the sender has written, apart from old mails below it, and its files and pictures unless you say no: at most 20 at once. An encrypted mail gives no text."
+        de: "Was der Absender geschrieben hat, ohne alte E-Mails darunter, und, außer du willst sie nicht, Dateien und Bilder: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
+      words:
+        en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail, screenshot in an email]
+        de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail, Bildschirmfoto in einer E-Mail]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-get
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          mail: *mail_number
+          withFiles: { type: boolean, title: Bring its files and pictures too }
+          onlyFiles: { type: array, title: "Only the files and pictures with these names", items: { type: string, maxLength: 500 }, maxItems: 20 }
+          mailbox: *mailbox
+        required: [mail]
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          inCopy: *mail_in_copy
+          text: *mail_said
+          older: *mails_before
+          passesOn: *mail_passes_on
+          files:
+            type: array
+            title: Files at it
+            items:
+              type: object
+              properties:
+                name: { type: string, title: Name }
+                type: { type: string, title: Type, nullable: true }
+                size: { type: integer, title: Size in bytes }
+                isLink: { type: boolean, title: Only a link to a file that lies elsewhere }
+                file: { type: string, format: file, title: The file }
+              required: [name]
+          pictures:
+            type: array
+            title: "Pictures in its text, which says [image: name] where one stands. One that stands only in an older mail is named here and does not come with this one, unless you name it"
+            items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The picture } }, required: [name] }
+        required: [mail, conversation, from, subject, at, text, older, passesOn, files, pictures]
+      code: read-mail-to-whom
     - version: "4"
       part: mail
       title: { en: Read a mail, de: Eine E-Mail lesen }
@@ -6179,6 +6236,35 @@ older:
       code: read-mail
 
   read-conversation:
+    - version: "3"
+      part: mail
+      title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
+      about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
+      words:
+        en: [email thread, history of an email exchange, what was written before]
+        de: [E-Mail-Verlauf, Schriftwechsel, was vorher geschrieben wurde]
+      docs: https://learn.microsoft.com/en-us/graph/api/user-list-messages
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input: { type: object, properties: { conversation: { type: string, title: Number of the conversation, maxLength: 500 }, mailbox: *mailbox }, required: [conversation] }
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            <<: *mail_fields
+            sender: *mail_sender
+            answersTo: *answers_to
+            text: *mail_said
+            older:
+              <<: *mails_before
+              title: "Older mails that this one carries along and that do not stand in this conversation as they are here: somebody else got them, or the sender has changed them"
+            passesOn: *mail_passes_on
+            files: { type: array, title: Names of its files, items: { type: string } }
+          required: [mail, conversation, from, subject, at, text, older, passesOn]
+      code: read-conversation-in-parts
+      answer: { list: mails }
     - version: "2"
       part: mail
       title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
@@ -6512,9 +6598,96 @@ older:
       bounds: { chat: { of: values }, person: { of: mail_domains } }
       code: write-in-chat
 
+  # they gave what the mail server of the company writes above a mail from outside as the first words of its sender
+  find-mails:
+    - version: "1"
+      part: mail
+      title: { en: Find mails, de: E-Mails finden }
+      about:
+        en: "The newest first. Without a folder it looks in all of them but the deleted and the junk mails."
+        de: "Die neuesten zuerst. Ohne Ordner sucht es in allen außer den gelöschten und den Junk-E-Mails."
+      words:
+        en: [search mail, look for an email, unread mails, inbox, shared mailbox, mails from somebody, did somebody write, list emails, latest mails]
+        de: [E-Mail suchen, ungelesene E-Mails, Posteingang, freigegebenes Postfach, E-Mails von jemandem, hat jemand geschrieben, E-Mails auflisten, neueste E-Mails]
+      docs: https://learn.microsoft.com/en-us/graph/api/user-list-messages
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          words: { type: string, title: 'Words in the mail. Several in quotation marks stand together: "paid late"', maxLength: 500 }
+          from: { type: string, title: From whom, maxLength: 320 }
+          to: { type: string, title: To whom, maxLength: 320 }
+          subject: { type: string, title: Words in the subject, maxLength: 255 }
+          folder: { type: string, title: 'Folder, such as "Inbox", "Sent Items" or "Invoices/2026"', maxLength: 500 }
+          since: { type: string, format: date-time, title: Not before }
+          until: { type: string, format: date-time, title: Before }
+          isUnread: { type: boolean, title: Unread ones only }
+          hasFile: { type: boolean, title: With files only }
+          mailbox: *mailbox
+      output:
+        type: array
+        items:
+          type: object
+          properties: *mail_fields
+          required: [mail, conversation, from, subject, at]
+      code: find-mails
+      answer: { list: mails }
+
 older_starts:
-  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven, the third one gave the old mails below an answer in one text with it, and the fourth one did not say whether the mailbox stands only in the copy
+  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven, the third one gave the old mails below an answer in one text with it, the fourth one did not say whether the mailbox stands only in the copy, and the fifth one gave what the mail server of the company writes above it as words of its sender
   mail-came:
+    - version: "5"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      about:
+        en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
+        de: "Es zählt, wann die E-Mail im Postfach angekommen ist. Eine, die jemand später in den Ordner verschiebt, startet nichts."
+      words:
+        en: [new email, on a new mail, when somebody writes, mail from this sender, mail with a file, new mail in a shared mailbox]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail von diesem Absender, E-Mail mit einer Datei, neue E-Mail in einem freigegebenen Postfach]
+      docs: https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          folder: { type: string, title: 'Only in this folder, such as "Invoices/2026". Without it, the inbox', maxLength: 500 }
+          from: { type: string, title: "Only from this address, or from everybody of a domain such as acme.test", maxLength: 320 }
+          subject: { type: string, title: Only with these words in the subject, maxLength: 255 }
+          onlyProven: { type: boolean, title: "Only when the sender is proven. All others stay in the mailbox" }
+          onlyToUs: { type: boolean, title: "Not when this mailbox stands only in the copy. Those stay in the mailbox" }
+          hasFile: { type: boolean, title: With files only }
+          mailbox: *mailbox
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          inCopy: *mail_in_copy
+          text: *mail_said
+          older: *mails_before
+          passesOn: *mail_passes_on
+          isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text, older, passesOn]
+      event:
+        # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
+        secret_in: clientState
+        question: validationToken
+        list: value
+        tells_only: true
+        # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
+        renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
+      ask:
+        every: 1m
+        code: mail-came-to-whom
+        answer: { list: mails }
+        id: "{mail}"
+        time: at
     - version: "4"
       part: mail
       title: { en: A mail came, de: Eine E-Mail ist gekommen }

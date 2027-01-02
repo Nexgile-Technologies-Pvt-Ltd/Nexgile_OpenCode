@@ -168,6 +168,17 @@ describe('only HubSpot', () => {
     // the first version goes on as it was
     expect((await read('read-conversation', { ticket })).at(-1).text).toContain('90 % off')
   })
+  test('what the mail server of the company has written above a letter stands apart, and its mark does not go back to the customer', async () => {
+    const WARNING = 'CAUTION: This email originated from outside of the organization. Do not click links unless you recognize the sender.'
+    const { ticket } = await apps.do('hubspot', 'write', { customer: 'kim', subject: '[EXTERNAL] Order 4712', text: `${WARNING}\n\nVielen Dank!` })
+    const last = async (version: string) => ((await connector.read({ ...call('read-conversation', { ticket }), operation: { app: 'hubspot', action: 'read-conversation', version }, attemptId: null })) as any).output.at(-1)
+    expect(await last('4')).toMatchObject({ text: 'Vielen Dank!', mailWarning: `[EXTERNAL]\n${WARNING}` })
+    expect((await last('3')).text).toContain(WARNING)
+    const [eddie] = await read('find-colleagues', { mail: 'editor@acme.test' })
+    expect(await write('answer-customer', { ticket, text: 'It is on its way.', user: eddie.user })).toMatchObject({ kind: 'done' })
+    expect(state().mails.at(-1).subject).toMatch(/Order 4712/)
+    expect(state().mails.at(-1).subject).not.toContain('EXTERNAL')
+  })
   test('the conversation says which text the customer has seen, and an answer goes to who wrote last', async () => {
     const ticket = fire(state())
     expect(await write('answer-customer', { ticket, text: 'Pull the plug.' })).toMatchObject({ kind: 'done' })

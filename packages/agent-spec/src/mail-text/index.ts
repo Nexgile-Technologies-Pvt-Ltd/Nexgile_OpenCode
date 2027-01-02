@@ -5,8 +5,10 @@
  *
  * It never throws words away: what does not belong to the sender stands in `older`. Where nothing says that it is older, it stays in `text`.
  */
+import { withoutMark, withoutWarning } from './warning.ts'
 import { BEGINS, FORWARDED, HEAD, kindOf, ORIGINAL, WROTE, WROTE_IN } from './words.ts'
 
+export { withoutMark, withoutWarning } from './warning.ts'
 export { kindOf }
 
 export interface OlderMail {
@@ -21,6 +23,8 @@ export interface MailText {
   older: OlderMail[]
   /** It passes another mail on. Then `text` is all of it, because the sender wants that one to be read. */
   passesOn: boolean
+  /** What the mail server of its reader has written above it: "This email originated from outside of the organization". Missing: nothing. */
+  warning?: string
 }
 
 interface Line { text: string; depth: number }
@@ -270,8 +274,18 @@ function withHeadInside(lines: Line[]): { head: string | null; lines: Line[] } {
   return { head: null, lines }
 }
 
-/** The text of a mail, in what the sender has written now and what is older. `subject`: whether it is an answer stands there, or that it passes another mail on. */
-export function splitMail(text: string, subject = ''): MailText {
+/**
+ * The text of a mail, in what the sender has written now and what is older. `subject`: whether it is an answer stands there, or that it passes another mail
+ * on. `own`: the words that the mail server of its reader writes above a letter from outside, where the company has entered them.
+ */
+export function splitMail(text: string, subject = '', own?: string): MailText {
+  const { text: letter, warning } = withoutWarning(text, own)
+  const parts = splitLetter(letter, withoutMark(subject).subject)
+  return warning === null ? parts : { ...parts, warning }
+}
+
+/** The same with a warning that stands above it as a part of the letter. */
+export function splitLetter(text: string, subject = ''): MailText {
   const lines = linesOf(text)
   const whole = (passesOn: boolean): MailText => ({ text: text.replace(/\r\n?/g, '\n').trim(), older: [], passesOn })
   const kind = kindOf(subject)
@@ -309,9 +323,9 @@ export interface PassedMail {
 }
 /** A mail that passes another one on, taken apart. Null: it passes none on, or nothing says who has written the other one. */
 export function passedIn(text: string, subject = ''): PassedMail | null {
-  const lines = linesOf(text)
+  const lines = linesOf(withoutWarning(text).text)
   const { own, cut } = partsOf(lines, false)
-  const kind = kindOf(subject)
+  const kind = kindOf(withoutMark(subject).subject)
   if (cut === null || cut.head === null || cut.kind === 'head' || (cut.kind !== 'forwarded' && kind !== 'passed_on' && (kind === 'answer' || !own.every(isBlank)))) return null
   const head: PassedMail['head'] = {}
   for (const line of cut.head.split('\n')) {
@@ -321,5 +335,5 @@ export function passedIn(text: string, subject = ''): PassedMail | null {
   // Apple's program draws the whole mail as a quote
   const below = lines.slice(cut.body)
   const depth = Math.min(...below.filter((line) => !isBlank(line)).map((line) => line.depth), lines[cut.body - 1]?.depth ?? 0)
-  return head.from === undefined ? null : { note: written(own), head, text: written(below.map((line) => ({ text: line.text, depth: Math.max(0, line.depth - depth) }))) }
+  return head.from === undefined ? null : { note: written(own), head, text: withoutWarning(written(below.map((line) => ({ text: line.text, depth: Math.max(0, line.depth - depth) })))).text }
 }

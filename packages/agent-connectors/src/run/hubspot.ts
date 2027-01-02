@@ -11,6 +11,7 @@
  * attempt. A message is known by its text and by being younger than the attempt.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { withoutMark } from '@nexgile/agent-spec/mail-text'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Answered, answersOf } from './answered.ts'
@@ -31,7 +32,7 @@ import { KINDS } from './hubspot/kinds.ts'
 import { type Attachment, filed, load } from './hubspot/talk-files.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
-import { saidApart, wholeGiven } from './texts/mail.ts'
+import { apartBy, saidApart, wholeGiven } from './texts/mail.ts'
 import { filesOf, listedOf, picturesOf } from './ticket-files.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
@@ -155,7 +156,7 @@ const readConversation: AppFunction = async (parts) => ({
       id, conversationsThreadId, createdAt, text, given: { ...given, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
       files: listedOf(pictures).filter(({ isInText }) => !isInText).map(({ name }) => ({ name })),
     }
-  })),
+  }), apartBy(parts)),
 })
 const readFiles = filesOf(async (parts) => (await talkOf(parts)).map(({ id, createdAt, richText: page = '', attachments }) => ({ message: inAnswer(id, 'the number of a message'), at: createdAt, ...filed(page, attachments) })), load)
 
@@ -178,7 +179,7 @@ const answerCustomer: AppFunction = async (parts) => {
       recipients: [{ actorId: '${input.to}', name: '${input.name}', ...(isMail && { recipientField: 'TO' }), deliveryIdentifiers: [{ type: '${input.kind}', value: '${input.address}' }] }],
     },
   }, {
-    thread: thread.id, text: wordsIn(input), html: htmlIn(input), sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail ? (last.subject ?? null) : null,
+    thread: thread.id, text: wordsIn(input), html: htmlIn(input), sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail && isText(last.subject) ? withoutMark(last.subject).subject : null,
     to: to.actorId, name: to.name ?? null, kind: to.deliveryIdentifier.type, address: to.deliveryIdentifier.value,
   })
   return value!

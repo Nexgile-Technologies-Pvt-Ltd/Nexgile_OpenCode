@@ -12,6 +12,11 @@ settings:
   site:
     title: { en: "Name in the address of your Freshdesk (acme in acme.freshdesk.com)", de: "Name in der Adresse Ihres Freshdesk (acme in acme.freshdesk.com)" }
     example: acme
+  mail_warning:
+    title: { en: "What your mail server writes above each mail from outside, when we do not find it by ourselves. * stands for what changes, such as an address", de: "Was Ihr Mailserver über jede E-Mail von außen schreibt, wenn wir es nicht von selbst finden. * steht für das, was sich ändert, etwa eine Adresse" }
+    example: "Stop and think! This mail is from *"
+    pattern: '^[^\n]{8,500}$'
+    optional: true
 addresses:
   api: "https://${settings.site}.freshdesk.com/api/v2"
   # the files of a ticket: each has an address that holds the right to it for a while, and lies at a region of Freshdesk or in the cloud below it
@@ -177,7 +182,7 @@ actions:
     answer: { fields: { <<: *from, text: said } }
 
   read-conversation:
-    version: "2"
+    version: "3"
     title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
     about:
       en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see. \"Read the files of a ticket\" gives its files and pictures."
@@ -205,12 +210,13 @@ actions:
             title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
             items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
           passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+          mailWarning: { type: string, title: "What the mail server of the company has written above it or before its subject, such as [EXTERNAL]. It is not from the sender, and it proves nothing", nullable: true }
           at: { type: string, title: Written at, format: date-time }
           files:
             type: array
             title: Files
             items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Kind of file }, bytes: { type: integer, title: Size in bytes } }, required: [name] }
-        required: [message, isFromCustomer, isPublic, text, older, passesOn, at]
+        required: [message, isFromCustomer, isPublic, text, older, passesOn, mailWarning, at]
     code: read-conversation
     answer:
       list: messages
@@ -218,7 +224,10 @@ actions:
         message: { text: "{id}" }
         from: { text: "{user_id}" }
         isFromCustomer: incoming
-        text: said
+        text: letter.text
+        older: letter.older
+        passesOn: letter.passesOn
+        mailWarning: letter.mailWarning
         at: { time: created_at }
         files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
 
@@ -1011,6 +1020,50 @@ older:
 
   # the first ones gave the old mails below an answer in one text with it
   read-conversation:
+    - version: "2"
+      title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
+      about:
+        en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see. \"Read the files of a ticket\" gives its files and pictures."
+        de: "Was nach der ersten Nachricht kam, das Älteste zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen. „Die Dateien eines Tickets lesen“ gibt seine Dateien und Bilder."
+      words:
+        en: [messages of a ticket, answers, what has the customer written, history of a request, internal notes]
+        de: [Nachrichten eines Tickets, Antworten, was hat der Kunde geschrieben, Verlauf einer Anfrage, interne Notizen]
+      docs: https://developers.freshdesk.com/api/#list_all_ticket_notes
+      changes: false
+      right: [freshdesk.conversations.view, freshdesk.tickets.view]
+      record: "conversation/{ticket}"
+      input: *one
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            message: { type: string, title: Number of the message }
+            from: { type: string, title: Number of the person who wrote it, nullable: true }
+            isFromCustomer: { type: boolean, title: It came from outside }
+            isPublic: { type: boolean, title: The customer sees it }
+            text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers. [image: name] is a picture that stands there" }
+            older:
+              type: array
+              title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+              items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+            passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
+            at: { type: string, title: Written at, format: date-time }
+            files:
+              type: array
+              title: Files
+              items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Kind of file }, bytes: { type: integer, title: Size in bytes } }, required: [name] }
+          required: [message, isFromCustomer, isPublic, text, older, passesOn, at]
+      code: read-conversation
+      answer:
+        list: messages
+        fields:
+          message: { text: "{id}" }
+          from: { text: "{user_id}" }
+          isFromCustomer: incoming
+          text: said
+          at: { time: created_at }
+          files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
     - version: "1"
       title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
       about:

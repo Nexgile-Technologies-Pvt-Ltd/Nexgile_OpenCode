@@ -70,7 +70,7 @@ export function createHubspot(around: Around): AppService {
   /** Scopes that the plan of this account does not have. */
   let isSmall: boolean
   let threads: Thread[]
-  let mails: Array<{ to: string; ticket: string; text: string; html?: string; at: string }>
+  let mails: Array<{ to: string; ticket: string; subject: string | null; text: string; html?: string; at: string }>
   /** Each time a record changes, how it stood then: the search knows it a moment later. */
   let index: Map<Item, Array<{ at: number; as: Item | null }>>
   let hasMark: boolean
@@ -797,7 +797,7 @@ export function createHubspot(around: Around): AppService {
   }
   function sayTo(thread: Thread, by: Person, words: string, to: readonly string[], subject: string | null, page?: string): Message {
     const message = say(thread, { type: 'MESSAGE', from: `A-${userId(by)}`, name: by.name, address: by.email, text: words, ...(page !== undefined && { html: page }), subject, direction: 'OUTGOING' })
-    for (const address of to) mails.push({ to: address, ticket: thread.ticket, text: words, ...(page !== undefined && { html: page }), at: message.at })
+    for (const address of to) mails.push({ to: address, ticket: thread.ticket, subject: message.subject, text: words, ...(page !== undefined && { html: page }), at: message.at })
     return message
   }
 

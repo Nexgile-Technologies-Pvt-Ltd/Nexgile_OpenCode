@@ -19,7 +19,7 @@ import { type Answered, answersOf } from './answered.ts'
 import { type Attachment, filesAt, load, readTicket, withPictures } from './freshdesk-files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlIn, isOurs } from './texts/letter.ts'
-import { saidIn } from './texts/mail.ts'
+import { apartBy, saidIn } from './texts/mail.ts'
 import { filesOf } from './ticket-files.ts'
 
 /** The field of a ticket with the number of the attempt. An administrator makes it once, as a single line of text that is called "nexgile_attempt". */
@@ -245,7 +245,7 @@ async function conversationOf(parts: Pick<FunctionParts, 'ask' | 'note'>): Promi
 }
 const readConversation: AppFunction = async (parts) => {
   const all = await conversationOf(parts)
-  return { messages: all.map((one) => ({ ...one, ...saidIn({ page: one.body ?? '', pictureOf: withPictures(one.body ?? '', one.attachments).pictureOf }), body_text: one.body_text ?? '', isPublic: !one.private })) as unknown as Json }
+  return { messages: all.map((one) => ({ ...one, ...saidIn({ page: one.body ?? '', pictureOf: withPictures(one.body ?? '', one.attachments).pictureOf }, apartBy(parts)), body_text: one.body_text ?? '', isPublic: !one.private })) as unknown as Json }
 }
 
 const PATHS: Readonly<Record<Kind, string>> = { ticket: '/tickets/{ticket}', contact: '/contacts/{customer}', company: '/companies/{company}' }

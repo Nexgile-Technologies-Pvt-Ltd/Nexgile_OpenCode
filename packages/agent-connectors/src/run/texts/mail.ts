@@ -1,7 +1,7 @@
 /** What a mail says: what its sender has written now, and what it carries along from the mails before. https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/old-mails.md */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type Invitation, invitationInWords } from '@nexgile/agent-spec/invitations'
-import { type MailText, type OlderMail as Found, splitMail } from '@nexgile/agent-spec/mail-text'
+import { type MailText, type OlderMail as Found, splitLetter, splitMail, withoutMark, withoutWarning } from '@nexgile/agent-spec/mail-text'
 import { type PictureSeen, seenIn } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { asHtml } from '../common.ts'
@@ -121,22 +121,49 @@ function beginWith(text: string, letters: string): string | null {
 
 const isOnlyPictures = (text: string): boolean => withoutPictures(text).trim() === ''
 
-function partsOf(written: Written, subject: string): MailText & Omit<Shown, 'text'> {
+/**
+ * What the mail server of the company has written above a letter from outside stands apart (docs/agents/warnings-above-a-letter.md). `own`: its words, when the
+ * company has entered them. Null: an older version of an action, which gives it as a part of the letter.
+ */
+export type Apart = { own: string | undefined } | null
+/** The setting of a connection with these words. */
+export const apartBy = ({ settings }: { settings: Readonly<Record<string, string>> }): NonNullable<Apart> => ({ own: settings.mail_warning })
+
+function partsOf(written: Written, subject: string, apart: Apart): MailText & Omit<Shown, 'text'> {
+  const split = (text: string): MailText => (apart === null ? splitLetter(text, subject) : splitMail(text, subject, apart.own))
   const { text, ...hidden } = ownText(written)
   const plain = plainOf(written)
-  const own = plain === '' ? null : splitMail(plain, subject)
+  const own = plain === '' ? null : split(plain)
   if (own !== null && text.endsWith(plain) && isOnlyPictures(text.slice(0, -plain.length))) return { ...own, text: `${text.slice(0, -plain.length)}${own.text}`, ...hidden }
-  const page = splitMail(shownOn(written, true).text, subject)
+  const page = split(shownOn(written, true).text)
   if (page.older.length > 0) return { ...page, ...hidden }
   // some programs mark the old mail only in the text alone
-  const isNew = own === null || own.older.length === 0 ? null : beginWith(text, lettersIn(own.text))
-  return isNew === null ? { text, older: [], passesOn: page.passesOn, ...hidden } : { text: isNew, older: own!.older, passesOn: false, ...hidden }
+  const { text: letter, warning } = apart === null ? { text, warning: null } : withoutWarning(text, apart.own)
+  const isNew = own === null || own.older.length === 0 ? null : beginWith(letter, lettersIn(own.text))
+  const above = warning === null ? {} : { warning }
+  return isNew === null ? { text: letter, older: [], passesOn: page.passesOn, ...above, ...hidden } : { text: isNew, older: own!.older, passesOn: false, ...above, ...hidden }
 }
 
-export type InParts = { text: string; older: OlderMail[]; passesOn: boolean }
+/** `mailWarning` and `subject`: only for an action that gives them apart. */
+export type InParts = { text: string; older: OlderMail[]; passesOn: boolean; mailWarning?: string | null; subject?: string; about?: string }
+/** What the mail server has written before the subject and above the text, and the subject without it. */
+function warnedOf(apart: Apart, subject: string, warning: string | undefined): Pick<InParts, 'mailWarning' | 'subject'> {
+  if (apart === null) return {}
+  const { subject: own, mark } = withoutMark(subject)
+  return { subject: own, mailWarning: [mark, warning].filter((one) => typeof one === 'string').join('\n') || null }
+}
+const FIRST_WORDS = 200
+const inOneLine = (text: string): string => startOf(text, FIRST_WORDS * 4).replace(/\s+/g, ' ').trim()
+/** A mail in a list of those that were found: its subject without the mark, and its first words without the warning. The system gives only these, so the warning can fill them. `words`: as the system gives them. */
+export function foundApart(mail: JsonObject, words: string, apart: NonNullable<Apart>): JsonObject {
+  const { text, warning } = withoutWarning(words, apart.own)
+  // the last sentence of it is cut off where the words end
+  const isItsRest = warning !== null && text.length < 80 && withoutWarning(`${warning} ${text} links`, apart.own).text === ''
+  return { ...mail, subject: withoutMark(String(mail.subject ?? '')).subject, ...(warning !== null && { about: isItsRest ? '' : inOneLine(text) }) }
+}
 /** Its parts, as the actions of a mailbox give them. `most`: so many signs of the new text, and as many of all older ones together. */
-export function inParts(written: Written, subject: string, most: number, note: (text: string) => void, name: string): InParts {
-  const { text, older, passesOn, ...hidden } = partsOf(written, subject)
+export function inParts(written: Written, subject: string, most: number, note: (text: string) => void, name: string, apart: Apart = null): InParts {
+  const { text, older, passesOn, warning, ...hidden } = partsOf(written, subject, apart)
   noteHidden(hidden, note, name)
   if (text.length > most) note(`${name} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
   const kept: OlderMail[] = []
@@ -150,12 +177,17 @@ export function inParts(written: Written, subject: string, most: number, note: (
   }
   const all = (mails: readonly OlderMail[]): number => mails.reduce((sum, one) => sum + (one.head?.length ?? 0) + one.text.length, 0)
   if (all(kept) < all(older)) note(`${name} carries more of older mails along than stands here.`)
-  return { text: startOf(withInvitation(text, written), most), older: kept, passesOn }
+  // as a person sees it there, with an invitation above the text
+  const shown = withInvitation(text, written)
+  // a list of mails shows its first words
+  const about = warning === undefined ? {} : { about: startOf(inOneLine(shown), FIRST_WORDS) }
+  return { text: startOf(shown, most), older: kept, passesOn, ...warnedOf(apart, subject, warning), ...about }
 }
 
-/** An agent hears once what the older ones are. */
+/** An agent hears once what stands beside the words of the sender: the older mails, and the warning of the mail server. */
 export function noteOlder({ note }: { note(text: string): void }, mails: readonly JsonObject[]): void {
   if (mails.some(({ older }) => Array.isArray(older) && older.length > 0)) note('"older" holds mails from before that came along with this one. They say what was written then, and not what the sender wants now, and the sender can have changed them.')
+  if (mails.some(({ mailWarning }) => typeof mailWarning === 'string')) note('"mailWarning" is what the mail server of the company has written above a mail from outside. The sender has not written it, and it proves nothing about them.')
 }
 
 /** Only letters and numbers: each program breaks the lines of an old mail in its own way. */
@@ -167,12 +199,13 @@ const MOST_LOOKS = 2_000
  * In a conversation the older mails stand there themselves, so each mail names only those that do not: what came to somebody else, and what the sender
  * has changed before it went out again.
  */
-export function withoutSeen(mails: ReadonlyArray<JsonObject & InParts>): JsonObject[] {
+export function withoutSeen(mails: ReadonlyArray<JsonObject & InParts>, apart: Apart = null): JsonObject[] {
   const seen: string[] = []
   let looks = 0
   return mails.map((mail) => {
     const older = mail.older.filter(({ text }) => {
-      const own = squeezed(text)
+      // whoever answers quotes the letter as they have seen it, with the warning above it
+      const own = squeezed(withoutWarning(text, apart?.own).text)
       return own !== '' && !seen.some((one) => ++looks <= MOST_LOOKS && one.includes(own))
     })
     seen.unshift(squeezed(mail.text))
@@ -186,17 +219,28 @@ const has = (one: Json | undefined): one is string => typeof one === 'string' &&
 const writtenAs = ({ plain, page, pictureOf }: Given): Written => ({ plain: has(plain) ? plain.replace(/\r\n?/g, '\n').trim() : '', pages: has(page) ? [page] : [], ...(pictureOf && { pictureOf }) })
 /** All of it in one text, as people see it. */
 export const wholeGiven = (given: Given): string => wholeText(writtenAs(given)).text
-function partsGiven(given: Given): InParts {
-  const { text, older, passesOn } = partsOf(writtenAs(given), has(given.subject) ? given.subject : '')
-  return { text, older: older.map(({ head, text: old }) => ({ head, text: old })), passesOn }
+function partsGiven(given: Given, apart: Apart): InParts {
+  const subject = has(given.subject) ? given.subject : ''
+  const { text, older, passesOn, warning } = partsOf(writtenAs(given), subject, apart)
+  return { text, older: older.map(({ head, text: old }) => ({ head, text: old })), passesOn, ...warnedOf(apart, subject, warning) }
 }
-type Said = JsonObject & { said: string; older: OlderMail[]; passesOn: boolean }
-const named = ({ text: said, older, passesOn }: InParts): Said => ({ said, older, passesOn }) as unknown as Said
+/** `letter`: the same with the warning of the mail server apart, and the subject without its mark. The newest version of an action takes these. */
+export type Said = JsonObject & { said: string; older: OlderMail[]; passesOn: boolean; letter: JsonObject & InParts }
+const named = ({ text: said, older, passesOn }: InParts, letter: InParts, { subject }: Given): Said =>
+  ({ said, older, passesOn, letter: { ...letter, subject: has(subject) ? letter.subject : null } }) as unknown as Said
+
+/** In place of one that is not read here. */
+export const NO_LETTER: Json = { text: '', older: [], passesOn: false, mailWarning: null, subject: null }
 
 /** The fields that a mail has beside all of it in one text. */
-export const saidIn = (given: Given): Said => named(partsGiven(given))
+export const saidIn = (given: Given, apart: NonNullable<Apart> = { own: undefined }): Said => named(partsGiven(given, null), partsGiven(given, apart), given)
 /** The same for the messages of one case or ticket, the oldest first. */
-export function saidApart(messages: ReadonlyArray<Readonly<Record<string, Json | Given | undefined>> & { given: Given }>): JsonObject[] {
-  const parts = withoutSeen(messages.map(({ given }) => partsGiven(given) as unknown as JsonObject & InParts)) as unknown as InParts[]
-  return messages.map(({ given: _, ...one }, index) => ({ ...(one as JsonObject), ...named(parts[index]!) }))
+export function saidApart(messages: ReadonlyArray<Readonly<Record<string, Json | Given | undefined>> & { given: Given }>, apart: NonNullable<Apart> = { own: undefined }): JsonObject[] {
+  const partsBy = (way: Apart): InParts[] => withoutSeen(messages.map(({ given }) => partsGiven(given, way) as unknown as JsonObject & InParts), way) as unknown as InParts[]
+  const [parts, letters] = [partsBy(null), partsBy(apart)]
+  // a note and a comment are no mail: their title stays as it is
+  return messages.map(({ given, ...one }, index) => {
+    const said = named(parts[index]!, letters[index]!, given)
+    return { ...(one as JsonObject), ...said, letter: { ...said.letter, subject: said.letter.subject ?? (one as JsonObject).subject ?? null } }
+  })
 }

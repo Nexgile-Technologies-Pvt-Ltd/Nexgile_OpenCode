@@ -20,7 +20,7 @@ So the Runtime looks whether a letter says anything else. It asks no model for t
 It knows the words in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. It is strict, because to miss a wish would be worse than to answer a thank-you. **One word that it does not know, and the letter is one like any other.** It is one too:
 
 - **with a file**, or when the sender passes the mail of somebody else on,
-- **with a title of its own:** "Cancel my order" above "Thanks!". "Re: Your order" is the title of your letter,
+- **with a title of its own:** "Cancel my order" above "Thanks!". "Re: Your order" is the title of your letter, and "[EXTERNAL]" before it is from [your mail server](warnings-above-a-letter.md),
 - **when your letter asked something.** Below "Shall we send it to your new address?" a mere "Thanks!" can be a yes. That is known where [the old mail comes along](old-mails.md), or where the letters come as a list. "Any questions? Write to us." asks nothing,
 - **when something else comes with it:** another amount, a day, a tick, a word in another field. The number of an order, a name and an address ask nothing.
 

@@ -23,7 +23,7 @@ import { listed } from './common.ts'
 import { htmlWith, wordsWith } from '../texts/below.ts'
 import { invitationOf, isCalendar, MOST_OF_INVITATION } from '../texts/invitation.ts'
 import { letterOf, pageOf } from '../texts/letter.ts'
-import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
+import { apartBy, foundApart, inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, placeIn } from '../texts/mail-pictures.ts'
 import { textFrom } from '../texts/mime.ts'
 import { describedMail, fromBase64, mailOf, peopleIn } from './mime.ts'
@@ -121,7 +121,7 @@ async function numbersOf(parts: Asks, q: string | undefined, labels: ReadonlyArr
   return found
 }
 
-const findMails: AppFunction = async (parts) => {
+const findMails = (isApart: boolean): AppFunction => async (parts) => {
   const { words, from, to, subject, label, since, until, isUnread, hasFile } = parts.input
   const query = [
     isText(from) && `from:${quoted(from)}`, isText(to) && `to:${quoted(to)}`, isText(subject) && `subject:${quoted(subject)}`,
@@ -136,7 +136,8 @@ const findMails: AppFunction = async (parts) => {
   if (isCut) parts.note(`These are the newest ${most} mails, and there are more. Narrow the search to see others.`)
   const mails = there(await each(isCut ? found.all.slice(0, most) : found.all, ({ id }) => mailWith(parts, id, 'metadata')))
   const names = await namesFor(parts, mails)
-  return { mails: mails.map((mail) => shown(mail, names)) }
+  const inOurWords = mails.map((mail) => shown(mail, names))
+  return { mails: isApart ? inOurWords.map((mail) => foundApart(mail, String(mail.about ?? ''), apartBy(parts))) : inOurWords }
 }
 
 /** The bytes of a part. A large one has a number, by which it is asked for. JSON holds it as a text that is longer by a third. */
@@ -165,9 +166,9 @@ async function contentOf(parts: Asks & Pick<FunctionParts, 'zone'>, mail: Mail):
 }
 const nameIn = (mail: Mail): string => `The mail of ${instant(Number(mail.internalDate ?? 0))}`
 /** The text of a mail: in its parts, or in one piece as the older versions say it. */
-function saidIn(says: Pick<Says, 'parts'>, { note }: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most = MOST_TEXT): JsonObject & { text: string } {
+function saidIn(says: Pick<Says, 'parts' | 'apart'>, { note, settings }: Pick<FunctionParts, 'note' | 'settings'>, mail: Mail, written: Written, most = MOST_TEXT): JsonObject & { text: string } {
   // what the sender has written now, and what stood in the mails before
-  if (says.parts) return { ...inParts(written, headOf(mail, 'Subject') ?? '', most, note, nameIn(mail)) }
+  if (says.parts) return { ...inParts(written, headOf(mail, 'Subject') ?? '', most, note, nameIn(mail), says.apart ? apartBy({ settings }) : null) }
   const { text, ...hidden } = wholeText(written)
   noteHidden(hidden, note, nameIn(mail))
   if (text.length <= most) return { text }
@@ -175,12 +176,12 @@ function saidIn(says: Pick<Says, 'parts'>, { note }: Pick<FunctionParts, 'note'>
   return { text: text.slice(0, most).toWellFormed() }
 }
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
-interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean }
+interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean; /** What the mail server of the company has written above it stands for itself. */ apart?: true }
 
 const readMail = (says: Says & { pictures: boolean }): AppFunction => async (parts) => {
   const mail = (await got(parts, '/users/me/messages/{mail}', { values: { mail: parts.input.mail! }, query: { format: 'full' } })) as unknown as Mail
   const { written, all, pictures } = await contentOf(parts, mail)
-  const said = await withAll({ parts, all, pictures: says.pictures ? pictures : null, most: MOST_SENT * 2, isNamed: says.pictures }, (note) => saidIn(says, { note }, mail, written))
+  const said = await withAll({ parts, all, pictures: says.pictures ? pictures : null, most: MOST_SENT * 2, isNamed: says.pictures }, (note) => saidIn(says, { note, settings: parts.settings }, mail, written))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
   const copy = says.copy && copyOf(mail)
@@ -201,7 +202,7 @@ const readConversation = (says: Says): AppFunction => async (parts) => {
   for (const mail of last) mails.push({ ...shown(mail, names), ...(says.sender && proofOf(mail, parts.settings.mail_checked_by)), ...saidIn(says, parts, mail, (await contentOf(parts, mail)).written, most), files: filesIn(mail).map(nameOf) })
   noteSenders(parts, mails)
   if (!says.parts) return { mails }
-  const own = withoutSeen(mails as Array<JsonObject & InParts>)
+  const own = withoutSeen(mails as Array<JsonObject & InParts>, says.apart ? apartBy(parts) : null)
   noteOlder(parts, own)
   return { mails: own }
 }
@@ -391,7 +392,7 @@ const relabel = (add: boolean): AppFunction => async (parts) => {
 // ── A new mail ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Only the numbers when there are more than fit: then a shorter time is asked about. */
-const mailsSince = (says: Pick<Says, 'parts' | 'copy'>): AppFunction => async (parts) => {
+const mailsSince = (says: Pick<Says, 'parts' | 'copy' | 'apart'>): AppFunction => async (parts) => {
   const [since, until] = [timeIn(parts.run.since, 'since'), timeIn(parts.run.until, 'until')]
   const labels = await labelsNamed(parts, [isText(parts.input.label) ? parts.input.label : 'INBOX'])
   const { all } = await numbersOf(parts, `after:${seconds(since)} before:${seconds(until + 1000)}`, labels, parts.limit + 1)
@@ -409,8 +410,8 @@ const mailsSince = (says: Pick<Says, 'parts' | 'copy'>): AppFunction => async (p
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
+  'find-mails': findMails(false), 'find-mails-apart': findMails(true), 'read-mail-apart': readMail({ sender: true, parts: true, pictures: true, copy: true, apart: true }), 'read-conversation-apart': readConversation({ sender: true, parts: true, apart: true }), 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
   'read-conversation': readConversation({ sender: false, parts: false }), 'read-conversation-and-sender': readConversation({ sender: true, parts: false }), 'read-conversation-in-parts': readConversation({ sender: true, parts: true }),
   'draft-mail': draftMail, drafted, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
-  'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince({ parts: false }), 'mail-came-in-parts': mailsSince({ parts: true }), 'mail-came-to-whom': mailsSince({ parts: true, copy: true }),
+  'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince({ parts: false }), 'mail-came-in-parts': mailsSince({ parts: true }), 'mail-came-to-whom': mailsSince({ parts: true, copy: true }), 'mail-came-apart': mailsSince({ parts: true, copy: true, apart: true }),
 }
