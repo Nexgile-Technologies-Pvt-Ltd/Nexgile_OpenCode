@@ -6,14 +6,18 @@
  *
  * A skills folder that does not exist yet is waited for in its parent (`.nexgile`, `.agents`), and
  * where that is missing too in the folder above it, so that the first skill of a repository shows
- * without a restart; once it appears, the next listing watches it.
+ * without a restart; once it appears, the next listing watches it. A watched folder that is taken away, or
+ * replaced by another one of the same name (a checkout of another branch does both), is looked for every two
+ * seconds: Windows and macOS do not tell whoever watches it.
  */
 
-import { existsSync, watch, type FSWatcher } from 'fs'
+import { existsSync, statSync, watch, type FSWatcher, type Stats } from 'fs'
+import { stat } from 'fs/promises'
 import { basename, dirname } from 'path'
 
 const MAX_WATCHED_FOLDERS = 20
 const DEBOUNCE_MS = 200
+const LOOK_MS = 2_000
 
 interface Target {
   path: string
@@ -26,12 +30,14 @@ interface Entry {
   key: string
   watchers: FSWatcher[]
   timer?: ReturnType<typeof setTimeout>
+  look?: ReturnType<typeof setInterval>
 }
 
 const watched = new Map<string, Entry>()
 
 function close(entry: Entry): void {
   if (entry.timer) clearTimeout(entry.timer)
+  clearInterval(entry.look)
   for (const watcher of entry.watchers) {
     try {
       watcher.close()
@@ -68,6 +74,18 @@ export function skillFolderTargets(skillsDirs: readonly string[]): Target[] {
   return list
 }
 
+/** Which folder it is: one that was made anew has another mark, also under the same name. */
+const markOf = ({ ino, birthtimeMs }: Stats): string => `${ino}:${birthtimeMs}`
+const GONE = 'gone'
+
+function markNow(path: string): string {
+  try {
+    return markOf(statSync(path))
+  } catch {
+    return GONE
+  }
+}
+
 /**
  * Watch the skill folders of a workspace's listing (`skillsDirs`: the global ones and the
  * folder's). `notify` runs once per burst of changes. Called again with the same folders, it
@@ -75,7 +93,8 @@ export function skillFolderTargets(skillsDirs: readonly string[]): Target[] {
  */
 export function watchSkillFolders(workspaceId: string, projectRoot: string | null, skillsDirs: readonly string[], notify: () => void): void {
   const list = skillFolderTargets(skillsDirs)
-  const key = list.map(target => `${target.path}:${target.recursive}`).join('\n')
+  let marks = list.map(target => markNow(target.path))
+  const key = list.map((target, i) => `${target.path}:${target.recursive}:${marks[i]}`).join('\n')
   const id = `${workspaceId}\u0000${projectRoot ?? ''}`
   const current = watched.get(id)
   if (current && current.key === key) {
@@ -106,6 +125,14 @@ export function watchSkillFolders(workspaceId: string, projectRoot: string | nul
       // A folder that cannot be watched still updates when the chat's folder changes
     }
   }
+  entry.look = setInterval(() => {
+    void Promise.all(list.map(target => stat(target.path).then(markOf, () => GONE))).then(now => {
+      if (watched.get(id) !== entry || now.every((mark, i) => mark === marks[i])) return
+      marks = now
+      fire()
+    })
+  }, LOOK_MS)
+  entry.look.unref()
   watched.delete(id)
   watched.set(id, entry)
   while (watched.size > MAX_WATCHED_FOLDERS) {

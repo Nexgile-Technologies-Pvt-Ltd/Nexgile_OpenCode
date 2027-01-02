@@ -69,9 +69,10 @@ describe('folders beside the workspace', () => {
     symlinkSync(join(dir, 'desk-private'), join(desk, 'leads-out'))
     const ctx = { projectRoot, isIgnored, alsoIn: [desk] }
     const note = join(desk, 'notes/NOTE.md')
-    expect(verifierRead(ctx, note)).toContain(`${note} lines 1-1 of 1:\n1\teu-north is frozen`)
-    expect(verifierGlob(ctx, `${desk}/**/*.md`)).toBe(`1 file match ${desk}/**/*.md:\n${note}`)
-    expect(await verifierGrep(ctx, 'eu-north', desk)).toBe(`1 line match:\n${note}:1: eu-north is frozen`)
+    const shown = (path: string) => path.replaceAll('\\', '/')
+    expect(verifierRead(ctx, note)).toContain(`${shown(note)} lines 1-1 of 1:\n1\teu-north is frozen`)
+    expect(verifierGlob(ctx, `${desk}/**/*.md`)).toBe(`1 file match ${desk}/**/*.md:\n${shown(note)}`)
+    expect(await verifierGrep(ctx, 'eu-north', desk)).toBe(`1 line match:\n${shown(note)}:1: eu-north is frozen`)
     // Its own files are named as before (an empty last line is a line, the end of one is not), and a search without a path stays in them
     expect(verifierRead(ctx, 'app.ts')).toBe('app.ts lines 1-2 of 2:\n1\texport const a = 1\n2\t')
     expect(await verifierGrep(ctx, 'eu-north')).toBe('No line matches eu-north.')

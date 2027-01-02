@@ -116,7 +116,8 @@ describe('a plugin out of a file', () => {
     expect(Buffer.from(packPluginBundle('ticket-helper', [...files].reverse())).equals(Buffer.from(tar))).toBe(true);
     const read = readPluginBundle(tar);
     const dir = at(read.files);
-    expect(statSync(join(dir, 'hooks', 'run.sh')).mode & 0o111).not.toBe(0);
+    // Windows knows a program by its name
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'hooks', 'run.sh')).mode & 0o111).not.toBe(0);
     expect(computePluginContentHash(dir)).toBe(computePluginContentHash(at(files)));
     expect(readFileSync(join(dir, 'README.md'), 'utf-8')).toContain('only-for-people');
   });

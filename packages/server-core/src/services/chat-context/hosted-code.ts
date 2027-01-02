@@ -41,14 +41,16 @@ export function provideHostedCode(code: HostedCode | null): void {
 
 export const hostedCode = (): HostedCode | null => provided
 
-/** Whether two files say the same; null when the first is not there. */
+/** Without the carriage returns at the ends of lines. Git for Windows adds them to each file that it writes, and an editor or an agent there does not. */
+const asLines = (bytes: Buffer) => bytes.toString('latin1').replaceAll('\r\n', '\n')
+
+/** Whether two files say the same, whatever ends their lines; null when the first is not there. */
 async function sameFile(own: string, hosted: string): Promise<boolean | null> {
   try {
     const [a, b] = await Promise.all([stat(own), stat(hosted)])
     if (!a.isFile()) return null
-    if (a.size !== b.size) return false
     const [x, y] = await Promise.all([readFile(own), readFile(hosted)])
-    return x.equals(y)
+    return a.size === b.size ? x.equals(y) : asLines(x) === asLines(y)
   } catch {
     return null
   }
