@@ -71,7 +71,7 @@ import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
 import { csrfMiddleware } from './middleware/csrf.ts'
 import { idempotencyKeyOf, keyHash, keyScope, REPLAYED_HEADER, requestHash, takeoverSeconds, type BeginResult } from './middleware/idempotency.ts'
 import { originMiddleware } from './middleware/origin.ts'
-import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule } from './middleware/rate-limit.ts'
+import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule, sharedLast } from './middleware/rate-limit.ts'
 
 export type { RateLimitRule } from './middleware/rate-limit.ts'
 
@@ -321,7 +321,7 @@ export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']):
       throw new RouteBindingError(routeId, 'rate limit "eachAddress" must be a whole number below the limit, of the key "global"')
     }
   }
-  return rules
+  return sharedLast(rules)
 }
 
 /** Check one route and its handler. Returns its rate-limit rules. */

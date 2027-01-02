@@ -28,7 +28,7 @@ import { cookieNames } from '../src/modules/identity/cookie.ts'
 import { cleanupOAuth, ensureFirstPartyClient, findClient, FIRST_PARTY_SEED, textArray, upsertDocumentClient } from '../src/modules/oauth/clients.ts'
 import { lookupClient } from '../src/modules/oauth/client-lookup.ts'
 import { deleteOAuthPerson, OAUTH_DELETION_STEP, registerOAuthDeletionStep } from '../src/modules/oauth/deletion.ts'
-import { REGISTRATIONS_PER_DAY, REGISTRATIONS_PER_IP_HOUR } from '../src/modules/oauth/handlers.ts'
+import { REGISTRATIONS_OF_EACH_ADDRESS, REGISTRATIONS_PER_DAY, REGISTRATIONS_PER_IP_HOUR } from '../src/modules/oauth/handlers.ts'
 import { setClientDocumentFetcherForTests, type ClientDocumentResponse } from '../src/modules/oauth/metadata-document.ts'
 import { OAUTH_EXPORT_PART, oauthGrantsPart, registerOAuthExportPart } from '../src/modules/oauth/export.ts'
 import { createOAuthMetrics } from '../src/modules/oauth/metrics.ts'
@@ -251,14 +251,17 @@ describe('POST /api/v1/oauth/register', () => {
     const metrics = createOAuthMetrics(httpMetrics.registry)
     const app = w.app({ deps: { rateLimitStore: store, metrics: httpMetrics } })
     for (let i = 0; i < REGISTRATIONS_PER_DAY - 1; i++) await store.hit('oauth.register|global', REGISTRATIONS_PER_DAY, 86_400)
-    const last = await app.call(null, 'POST', '/api/v1/oauth/register', CLIENT)
-    expect(last.status).toBe(201)
-    const over = await app.call(null, 'POST', '/api/v1/oauth/register', CLIENT)
+    const from = (ip: string) => app.call(null, 'POST', '/api/v1/oauth/register', CLIENT, { 'x-test-ip': ip })
+    // what each address has for itself does not count for all
+    for (let i = 0; i < REGISTRATIONS_OF_EACH_ADDRESS + 1; i++) expect((await from('10.77.9.8')).status).toBe(201)
+    const over = await from('10.77.9.8')
     expect(over.status).toBe(429)
     expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(app.logs().filter((e) => e.event === 'oauth_registration_flood')).toHaveLength(1)
     expect(metrics.registrations.get({ result: 'rate_limited' })).toBe(1)
-    expect(metrics.registrations.get({ result: 'created' })).toBe(1)
+    expect(metrics.registrations.get({ result: 'created' })).toBe(REGISTRATIONS_OF_EACH_ADDRESS + 1)
+    // whoever used all of it up keeps nobody else out
+    expect((await from('10.77.9.9')).status).toBe(201)
   })
 
   test('no cookie is read: a signed-in person from another origin registers as anonymous, without a CSRF token', async () => {

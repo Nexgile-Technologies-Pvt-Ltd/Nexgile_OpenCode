@@ -84,7 +84,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
       authz: { public: "an organisation identity provider's redirect back, before the person has a session" },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { query }) {

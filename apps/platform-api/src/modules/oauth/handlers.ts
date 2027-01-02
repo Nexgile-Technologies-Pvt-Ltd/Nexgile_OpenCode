@@ -40,11 +40,14 @@ import { listGrants, revokeOwnGrant } from './grants.ts'
 import { decideRequest, openRequest, touchClient } from './store.ts'
 import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
 import { networkOf } from '../../http/middleware/client-ip.ts'
+import { ownRoom } from '../../http/middleware/rate-limit.ts'
 
 /** Registrations from one address per hour (the route's rule): each coding agent on each computer of an office registers itself once. */
 export const REGISTRATIONS_PER_IP_HOUR = 200
 /** Registrations from everyone together per day (counted by the handler). */
 export const REGISTRATIONS_PER_DAY = 5_000
+/** So many of them a day each address has for itself: whoever registers thousands does not keep the apps of everybody else out. */
+export const REGISTRATIONS_OF_EACH_ADDRESS = 20
 
 const DOCUMENT_LIMIT = { key: 'ip', limit: 60, windowSeconds: 60 } as const
 const PUBLIC_DOCUMENT = 'an OAuth discovery document (RFC 8414, RFC 9728): clients read it before anyone signs in'
@@ -150,7 +153,8 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           ctx.log.info('Client registration refused: specs.oauth_registration is off', { event: 'oauth_registration_disabled' })
           return oauthError(503, 'temporarily_unavailable', 'Client registration is turned off for now')
         }
-        const overall = await deps.rateLimitStore.hit('oauth.register|global', REGISTRATIONS_PER_DAY, 86_400)
+        const ofAll = { limit: REGISTRATIONS_PER_DAY, windowSeconds: 86_400, eachAddress: REGISTRATIONS_OF_EACH_ADDRESS }
+        const overall = (await ownRoom(deps.rateLimitStore, 'oauth.register', ofAll, ctx.clientIp)) ?? (await deps.rateLimitStore.hit('oauth.register|global', ofAll.limit, ofAll.windowSeconds))
         if (!overall.allowed) {
           metrics.registrations.inc({ result: 'rate_limited' })
           const retryAfter = Math.max(1, Math.ceil((overall.resetAt - deps.now()) / 1000))

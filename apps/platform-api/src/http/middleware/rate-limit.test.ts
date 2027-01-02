@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { publicHandler } from '../../../test/helpers/routes.ts'
 import type { Principal } from '../context.ts'
-import { MemoryRateLimitStore, rateLimitMiddleware, rateLimitSubject, scaledRateLimitStore, type RateLimitRule } from './rate-limit.ts'
+import { MemoryRateLimitStore, rateLimitMiddleware, rateLimitSubject, scaledRateLimitStore, sharedLast, type RateLimitRule } from './rate-limit.ts'
 
 const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
 
@@ -76,6 +76,14 @@ describe('rate limits', () => {
     expect(await send('2001:db8:1:1::1', 2)).toEqual([2, 0])
     expect(await send('2001:db8:1:2::1', 2)).toEqual([0, 2])
     expect(await send('2001:db8:2:1::1', 2)).toEqual([2, 0])
+  })
+
+  test('whoever is refused for a limit of their own takes nothing from what everyone shares', async () => {
+    const t = app({ rules: [{ key: 'ip', limit: 2, windowSeconds: 60 }, { key: 'global', limit: 5, windowSeconds: 60 }] })
+    for (let i = 0; i < 20; i++) await t.request('/api/v1/limited', { socketIp: '1.1.1.1' })
+    for (const socketIp of ['2.2.2.2', '3.3.3.3', '4.4.4.4']) expect((await t.request('/api/v1/limited', { socketIp })).status).toBe(200)
+    expect((await t.request('/api/v1/limited', { socketIp: '5.5.5.5' })).status).toBe(429)
+    expect(sharedLast([{ key: 'global', limit: 1, windowSeconds: 1 }, { key: 'org', limit: 1, windowSeconds: 1 }, { key: 'user', limit: 1, windowSeconds: 1 }]).map(({ key }) => key)).toEqual(['user', 'org', 'global'])
   })
 
   test('the room of all addresses together has an end: ten times what everyone shares', async () => {

@@ -1248,7 +1248,8 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     title: 'Every route',
     intro:
       'The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per ' +
-      'key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the ' +
+      'key; a person signed in through an API token is counted as that person. What is refused for a rule of one address or ' +
+      'person does not count for an organisation or for all callers together. The WebSocket route is counted by the ' +
       'gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits ' +
       'and the next table\'s (the local stack sets 100 for the end-to-end suites).',
     limits,
