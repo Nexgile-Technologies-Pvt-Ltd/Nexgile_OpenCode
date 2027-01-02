@@ -339,6 +339,7 @@ export const ORG_PLUGIN_ROUTES = {
     body: z.strictObject({ plugins: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).min(1).max(ORG_PLUGIN_LIMITS.page) }),
     response: z.strictObject({ taken: Count, left: z.array(z.strictObject({ id: Id, why: z.enum(['gone', 'newer']) })) }),
     ...token,
+    idempotency: 'supported',
   }),
   'orgPlugins.look': defineRoute({ id: 'orgPlugins.look', method: 'POST', path: `${PATH}/plugins/:pluginId/look`, params: One, response: OrgPluginDetail, ...token }),
   'orgPlugins.remove': defineRoute({ id: 'orgPlugins.remove', method: 'DELETE', path: `${PATH}/plugins/:pluginId`, params: One, query: Expected, response: z.undefined(), status: 204, ...token }),

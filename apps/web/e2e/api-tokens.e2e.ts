@@ -171,6 +171,38 @@ test('token_limit and a second active "CI" are worded, and the dialog keeps what
   expect(items.filter(t => t.orgId === org.id && t.revokedAt === null).map(t => t.name)).toEqual(['CI'])
 })
 
+test('a token whose answer never came: the list shows it, and its name is not said to be that of another one', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409|ERR_CONNECTION_RESET/)
+  await openTab(page)
+  const route = /\/api\/v1\/orgs\/[^/]+\/me\/api-tokens$/
+  await page.route(route, async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    await r.fetch()
+    await r.abort('connectionreset')
+  }, { times: 1 })
+  await fillCreate(page, 'Nightly build')
+  await submit(page).click()
+  await expect(createDialog(page).locator('[data-create-token-problem]')).toHaveText(en('cloud.common.offline'))
+  // It was made all the same, and stands in the list behind the dialog
+  await expect(tab(page).locator('[data-api-token]')).toHaveCount(1)
+  await expect(nameField(page)).toHaveValue('Nightly build')
+
+  await submit(page).click()
+  const field = nameField(page)
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(field).toBeFocused()
+  await expect(createDialog(page)).toContainText(en('web.apiTokens.error.nameUnseen'))
+  await expect(createDialog(page)).not.toContainText(en('web.apiTokens.error.nameTaken'))
+  await expectNoSeriousViolations(page)
+
+  // Another name is made at once; the one whose value nobody saw can be revoked
+  await field.fill('Nightly build 2')
+  await submit(page).click()
+  await expect(revealDialog(page).locator('[data-token-reveal-value]')).toHaveValue(TOKEN)
+  const { items } = await platformClient(page.request).call('me.apiTokens.list', { query: { limit: 100 } })
+  expect(items.filter(t => t.orgId === org.id).map(t => t.name).sort()).toEqual(['Nightly build', 'Nightly build 2'])
+})
+
 test('a sign-in older than 15 minutes: reauth_required says why, signs in again and comes back to the tab, with nothing typed kept', async ({ page, org, consoleGuard }) => {
   // The browser reports the one refused creation
   consoleGuard.allow(/status of 401/)

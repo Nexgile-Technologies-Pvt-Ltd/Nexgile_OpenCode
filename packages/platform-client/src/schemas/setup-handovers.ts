@@ -119,7 +119,7 @@ export const SETUP_HANDOVER_ROUTES = {
     ...session,
   }),
   'setupHandovers.lookup': defineRoute({ id: 'setupHandovers.lookup', method: 'POST', path: '/api/v1/setup-handovers/lookup', body: TokenBody, response: SetupHandoverLookup, ...own }),
-  'setupHandovers.accept': defineRoute({ id: 'setupHandovers.accept', method: 'POST', path: '/api/v1/setup-handovers/accept', body: TokenBody, response: MySetupHandover, ...own }),
+  'setupHandovers.accept': defineRoute({ id: 'setupHandovers.accept', method: 'POST', path: '/api/v1/setup-handovers/accept', body: TokenBody, response: MySetupHandover, ...own, idempotency: 'supported' }),
   'setupHandovers.mine': defineRoute({ id: 'setupHandovers.mine', method: 'GET', path: '/api/v1/me/setup-handovers', response: MySetupHandovers, ...own }),
   /** "I'm done": their access to the step ends, and whoever asked is told. */
   'setupHandovers.finish': defineRoute({
@@ -131,5 +131,6 @@ export const SETUP_HANDOVER_ROUTES = {
     response: z.undefined(),
     status: 204,
     ...own,
+    idempotency: 'supported',
   }),
 } as const

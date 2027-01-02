@@ -172,6 +172,7 @@ export const ADDRESS_LIST_ROUTES = {
     response: z.strictObject({ sentTo: z.string().max(320), expiresAt: Timestamp }),
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
   'me.waysBack.use': defineRoute({
     id: 'me.waysBack.use',
@@ -181,5 +182,6 @@ export const ADDRESS_LIST_ROUTES = {
     response: z.strictObject({ org: z.strictObject({ id: Id, slug: Slug, name: z.string() }), until: Timestamp }),
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
 }

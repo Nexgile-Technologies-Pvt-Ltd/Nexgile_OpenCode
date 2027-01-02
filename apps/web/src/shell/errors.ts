@@ -67,6 +67,12 @@ export function isUnanswered(error: unknown): boolean {
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
+/** Nobody answered a press so that it could be read: the line broke, or the platform restarts. What was asked for may have been done all the same. */
+export function wasMaybeDone(error: unknown): boolean {
+  const { code, status } = asError(error)
+  return code === 'network' || code === 'timeout' || code === 'invalid_response' || (status !== undefined && [502, 503, 504].includes(status) && requestIdOf(error) === undefined)
+}
+
 /** Why the service itself changes nothing now, whatever was asked (`details.reason` of 503 `unavailable`): its disk is full, or its database can only be read. */
 const SERVICE_KEYS: Readonly<Record<string, string>> = { disk_full: 'web.common.noRoom', no_changes: 'web.common.noChanges' }
 

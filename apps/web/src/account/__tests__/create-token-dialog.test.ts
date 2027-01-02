@@ -5,9 +5,10 @@
  * form's values are the dialog's own state and a refusal changes none of them.
  */
 import { describe, expect, test } from 'bun:test'
+import { wasMaybeDone } from '../../shell/errors'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
-import { createTokenBody, tokenProblem, type TokenFormValues } from '../tokens/token-form'
+import { createTokenBody, tokenProblem, unseenToken, type TokenFormValues } from '../tokens/token-form'
 
 const NOW = new Date(2026, 11, 1, 12, 0)
 
@@ -64,5 +65,29 @@ describe('tokenProblem', () => {
   test('429 says how long; anything else names the request id', async () => {
     expect((await refusal(errorAnswer(429, 'rate_limited', undefined, { 'retry-after': '120' }))).problem).toEqual({ key: 'web.common.rateLimited', values: { seconds: 120 } })
     expect((await refusal(errorAnswer(500, 'internal'))).problem).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } })
+  })
+})
+
+describe('a token that may have been made although nobody answered', () => {
+  const taken = { key: 'web.apiTokens.error.nameTaken', field: 'name' } as const
+
+  test('its name is not said to be that of another token; another name, and any other refusal, keep their words', () => {
+    expect(unseenToken(taken, 'CI', 'CI')).toEqual({ key: 'web.apiTokens.error.nameUnseen', field: 'name' })
+    expect(unseenToken(taken, 'CI', 'Nightly build')).toEqual(taken)
+    expect(unseenToken(taken, 'CI', null)).toEqual(taken)
+    expect(unseenToken({ key: 'web.apiTokens.error.notAllowed' }, 'CI', 'CI')).toEqual({ key: 'web.apiTokens.error.notAllowed' })
+  })
+
+  test.each([
+    ['the line broke', { status: 0, code: 'network' }, true],
+    ['nobody answered in time', { status: 0, code: 'timeout' }, true],
+    ['an answer that this page cannot read', { status: 201, code: 'invalid_response' }, true],
+    ['the platform restarts', { status: 502, code: 'unavailable' }, true],
+    ['the platform itself refused', { status: 503, code: 'unavailable', requestId: 'req-1' }, false],
+    ['a fault of the platform', { status: 500, code: 'internal', requestId: 'req-1' }, false],
+    ['a name that is taken', { status: 409, code: 'conflict', requestId: 'req-1' }, false],
+    ['a mistake of the page', new Error('x'), false],
+  ])('%s', (_what, error, isMaybe) => {
+    expect(wasMaybeDone(error)).toBe(isMaybe)
   })
 })

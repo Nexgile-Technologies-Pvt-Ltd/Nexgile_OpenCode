@@ -275,6 +275,7 @@ export default function ApiTokensPage() {
           scopeNotAllowed={t('web.settings.apiTokens.scopeAboveRole')}
           title={t('web.settings.apiTokens.createTitle')}
           create={create}
+          onMaybeCreated={() => readAgain('service')}
           describe={serviceTokenProblem}
           usage={{
             href: usage,

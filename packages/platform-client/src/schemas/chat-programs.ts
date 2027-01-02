@@ -326,10 +326,10 @@ export const CHAT_PROGRAM_ROUTES = {
   'chatPrograms.people': defineRoute({ id: 'chatPrograms.people', method: 'GET', path: `${PATH}/chat-people`, params: Org, query: SearchQuery, response: ChatPeopleList, ...session }),
   'chatPrograms.unlink': defineRoute({ id: 'chatPrograms.unlink', method: 'DELETE', path: `${PATH}/chat-accounts/:accountId/link`, params: z.strictObject({ orgId: Id, accountId: Id }), response: Nothing, ...session }),
   'chatPrograms.lookAtLink': defineRoute({ id: 'chatPrograms.lookAtLink', method: 'POST', path: `${PATH}/chat-links/look`, params: Org, body: Token, response: ChatLink, ...session }),
-  'chatPrograms.claimLink': defineRoute({ id: 'chatPrograms.claimLink', method: 'POST', path: `${PATH}/chat-links/claim`, params: Org, body: Token, response: ChatLinkCode, ...session }),
+  'chatPrograms.claimLink': defineRoute({ id: 'chatPrograms.claimLink', method: 'POST', path: `${PATH}/chat-links/claim`, params: Org, body: Token, response: ChatLinkCode, ...session, idempotency: 'supported' }),
   'chatPrograms.homes': defineRoute({ id: 'chatPrograms.homes', method: 'GET', path: `${PATH}/chat-workstreams`, params: Org, response: ChatHomeList, ...session }),
   'chatPrograms.workstreams': defineRoute({ id: 'chatPrograms.workstreams', method: 'GET', path: `${PATH}/chat-workstreams/of/:workspaceId`, params: z.strictObject({ orgId: Id, workspaceId: Id }), response: ChatWorkstreams, ...session }),
-  'chatPrograms.connectHome': defineRoute({ id: 'chatPrograms.connectHome', method: 'POST', path: `${PATH}/chat-workstreams`, params: Org, body: ConnectChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session }),
+  'chatPrograms.connectHome': defineRoute({ id: 'chatPrograms.connectHome', method: 'POST', path: `${PATH}/chat-workstreams`, params: Org, body: ConnectChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session, idempotency: 'supported' }),
   'chatPrograms.updateHome': defineRoute({ id: 'chatPrograms.updateHome', method: 'PATCH', path: `${PATH}/chat-workstreams/:homeId`, params: Home, body: UpdateChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session, idempotency: 'supported' }),
   'chatPrograms.removeHome': defineRoute({ id: 'chatPrograms.removeHome', method: 'DELETE', path: `${PATH}/chat-workstreams/:homeId`, params: Home, response: Nothing, ...session }),
   'chatPrograms.hear': defineRoute({

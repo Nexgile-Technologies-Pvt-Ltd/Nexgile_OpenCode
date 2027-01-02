@@ -62,7 +62,7 @@ export function GuestName({ reason = 'web.guest.name.description', client = plat
         </>
       }
     >
-      <TextField id={`${id}-name`} name="name" label={t('web.welcome.name.label')} value={value} error={error ?? undefined} disabled={busy} autoComplete="name" autoFocus maxLength={200} onChange={event => setValue(event.target.value)} />
+      <TextField id={`${id}-name`} name="name" label={t('web.welcome.name.label')} value={value} error={error ?? undefined} tellsError disabled={busy} autoComplete="name" autoFocus maxLength={200} onChange={event => setValue(event.target.value)} />
     </SettingsDialog>
   )
 }

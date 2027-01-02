@@ -243,5 +243,6 @@ export const REVIEW_APPROVAL_ROUTES = {
     response: ApprovalRecord,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

@@ -245,6 +245,6 @@ export const ORG_PEOPLE_ROUTES = {
   'orgs.people.list': defineRoute({ ...ADMINS, id: 'orgs.people.list', method: 'GET', path: PATH, params: ofOrg, query: PeopleQuery, response: PeoplePage }),
   'orgs.people.file': defineRoute({ ...ADMINS, id: 'orgs.people.file', method: 'GET', path: `${PATH}/file`, params: ofOrg, query: PeopleFileQuery, response: { kind: 'stream', contentTypes: ['text/csv'] } }),
   'orgs.people.get': defineRoute({ ...ADMINS, id: 'orgs.people.get', method: 'GET', path: `${PATH}/:userId`, params: z.strictObject({ orgId: Id, userId: Id }), response: PersonOverTime }),
-  'orgs.people.change': defineRoute({ ...ADMINS, id: 'orgs.people.change', method: 'POST', path: `${PATH}/change`, params: ofOrg, body: PeopleChange, response: PeopleChanged }),
+  'orgs.people.change': defineRoute({ ...ADMINS, id: 'orgs.people.change', method: 'POST', path: `${PATH}/change`, params: ofOrg, body: PeopleChange, response: PeopleChanged, idempotency: 'supported' }),
   'orgs.people.setShown': defineRoute({ auth: 'session', scope: 'org', id: 'orgs.people.setShown', method: 'PUT', path: `${PATH}/shown`, params: ofOrg, body: PeopleShown, response: PeopleShown }),
 } as const

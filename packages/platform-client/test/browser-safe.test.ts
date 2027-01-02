@@ -1247,7 +1247,7 @@
  * The name of whoever is responsible in the filter of the company map (PRV-6), and what somebody hears before a machine is emptied (MCH-11), 1 KB together, make it 2,361 KB and 581 KB.
  * What a colleague changed meanwhile in the same words of Specs (#2523), and an email that never arrives (END-5: who hears of it, and the right address), 3 KB together, make it 2,364 KB and 582 KB.
  * The same for 20 more routes of Specs (what the person saw of the words they change, #2523, 2 KB) makes it 2,366 KB and 582 KB.
- * A key for 73 more changes of Cowork and the settings, so that one whose answer got lost is not refused the second time (#2305, 1 KB), makes it 2,369 KB and 583 KB.
+ * A key for 110 more changes of Cowork and the settings, so that one whose answer got lost is not refused the second time (#2305, 1 KB), makes it 2,369 KB and 583 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

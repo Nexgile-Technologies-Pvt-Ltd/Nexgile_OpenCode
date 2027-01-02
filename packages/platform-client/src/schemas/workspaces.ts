@@ -478,5 +478,6 @@ export const WORKSPACE_ROUTES = {
     response: WorkspaceAnswer,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

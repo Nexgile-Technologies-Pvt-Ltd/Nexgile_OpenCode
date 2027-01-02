@@ -482,5 +482,6 @@ export const ORG_ROUTES = {
     response: TransferOrgResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

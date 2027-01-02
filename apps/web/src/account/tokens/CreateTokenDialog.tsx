@@ -22,6 +22,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { useSetFlag } from '../../shell/flags'
+import { wasMaybeDone } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { spaceWording } from '../../shell/space-wording'
 import {
@@ -36,6 +37,7 @@ import {
   TOKEN_NAME_MAX,
   tokenFormProblems,
   tokenProblem,
+  unseenToken,
   withScopes,
   type CreatedToken,
   type TokenFormProblems,
@@ -75,6 +77,8 @@ export interface CreateTokenDialogProps {
   /** Sends the create; the default makes the person's own token (`me.apiTokens.create`). */
   create?(body: CreateTokenBody): Promise<CreatedToken>
   onCreated(created: CreatedToken): void
+  /** Nobody answered, and the token may have been made all the same: a list of them is read again. */
+  onMaybeCreated?(): void
   onClose(): void
   /** The dialog's title (default: "Create a personal token"). */
   title?: ReactNode
@@ -88,7 +92,7 @@ export interface CreateTokenDialogProps {
 
 export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onMaybeCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const wording = space ? spaceWording(space) : {}
   const id = useId()
@@ -117,6 +121,8 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   const [busy, setBusy] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
   const sending = useRef(false)
+  /** The name of a token that may have been made although nobody answered. */
+  const lost = useRef<string | null>(null)
   const bounds = expiryDateBounds(new Date(serverNow()))
 
   useEffect(() => {
@@ -143,7 +149,11 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
       const created = await send(body)
       onCreated(created)
     } catch (error) {
-      const found = describe(error)
+      const found = unseenToken(describe(error), body.name, lost.current)
+      if (wasMaybeDone(error)) {
+        lost.current = body.name
+        onMaybeCreated?.()
+      }
       setProblem(found)
       setBusy(false)
       if (found.field) errors.show(true)
