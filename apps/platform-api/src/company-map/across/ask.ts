@@ -768,6 +768,12 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   return { question, over, askable, beside, instead, plans, planOf, places, connectionOf: (source) => found.get(source)?.row?.id ?? null, rests, uses, person: { id: userId, email }, manages: who.manages }
 }
 
+/** Whether the map as it is today still has this question for them. It is read and not asked: no source hears of it. */
+export async function stillHas(env: Pick<DataEnv, 'now'>, tx: OrgTx, who: Viewer & { userId: string }, { query, isCount }: { query: string; isCount: boolean }): Promise<boolean> {
+  const { askable } = await openMap(tx, who, env.now())
+  return checkQuestion(query, askable, { today: (zone) => dayIn(env.now(), zone ?? 'UTC'), limit: DATA_DEFAULTS.rows, isCounted: isCount, overLines: MOST_GROUPS }).ok
+}
+
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */
 export async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { userId: string; manages: boolean; readers?: readonly string[] | undefined }): Promise<{ name: string; row: ConnectionRow | null }> {
   const found = await waysTo({ isDataOn: env.isOn, now: env.now }, tx, key, who)
