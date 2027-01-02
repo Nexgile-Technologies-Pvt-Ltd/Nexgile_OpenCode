@@ -269,6 +269,8 @@ export const LATE = [
   'starts.app',
   'starts.form',
   'starts.refused',
+  'stopped',
+  'stopped.version',
   'studio',
   'times',
   'tools',

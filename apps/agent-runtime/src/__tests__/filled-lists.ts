@@ -28,7 +28,7 @@ export const LISTS = ROUTES.filter(({ method, query }) => method === 'GET' && ['
 const ROWS: Record<string, string> = {
   'secrets.list': 'secrets', 'releases.list': 'releases', 'knowledge_bases.documents': 'documents', 'knowledge_bases.compare': 'documents', 'memory.list': 'memories', 'memory.entries': 'entries', 'my_memory.list': 'entries',
   'memory.proposals': 'proposals', 'kept.list': 'values', 'schedules.history': 'starts', 'inbox.list': 'entries', 'conversations.messages': 'messages', 'visitors.messages': 'messages', 'runs.events': 'events', 'conversations.events': 'events', 'events.follow': 'events',
-  'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts',
+  'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
 }
 /** Those without a field `next`: whoever reads goes on behind the last one that they have, as long as a page is full. */
 const byNumber = (rows: Json[], _: Json, limit: number): unknown => (rows.length === limit ? rows.at(-1)!.number : null)
@@ -55,6 +55,9 @@ const WITH_KEYS = new Set(['conversations', 'person_requests'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */
 const like = (table: string, rows: string, changed: string): string => `insert into ${table} overriding system value select (jsonb_populate_record(null::${table}, to_jsonb(t) || ${changed})).* from ${rows}`
 const MORE_ROWS = [
+  // an agent is stopped, and its cases wait
+  `insert into stopped_runs (area_id, run_id, step, stop_id, since) select r.area_id, r.id, 'held', s.id, now() from runs r join stops s on s.area_id = r.area_id and s.target = 'held-for-days'
+    where r.area_id = 'finance' and r.parent_run_id is null and r.ended_at is null and r.workflow not like 'chat:%' on conflict do nothing`,
   // five people leave, and a secret is given again and again
   like('area_events', "(select * from area_events where type = 'role.taken' limit 1) t, (select id, row_number() over () as n from people order by id limit 5) p", "jsonb_build_object('number', 900000 + p.n, 'details', jsonb_build_object('role', 'operator', 'person', p.id, 'hasLeft', true))"),
   like('area_events', "area_events t, generate_series(1, 60) k where t.type = 'connection.secret_stored'", "jsonb_build_object('number', 1000000 + t.number * 100 + k)"),
@@ -65,7 +68,8 @@ const MORE_ROWS = [
   "update agent_memory_proposals set decision = null, decided_at = null, decided_by = null, expires_at = now() + interval '30 days', text = coalesce(text, 'By mail.'), kind = coalesce(kind, 'preference'), place = coalesce(place, 'person'), sentence = case when access_key is null then 'She said so.' end",
   "update agent_memory_state set idle_since = date_trunc('day', now()) - interval '800 days', until = now() + interval '300 days'",
   like('agent_memory_state', "(select * from agent_memory_state where area_id = 'finance' and deletion_id is null limit 1) t, agent_memories m where m.area_id = 'finance' and not exists (select from agent_memory_state s where s.memory_id = m.id)", "jsonb_build_object('memory_id', m.id, 'package', m.package, 'agent', m.agent)"),
-  like('agent_memory_entries', "(select e.* from agent_memory_entries e join agent_memory_state s on s.memory_id = e.memory_id and s.number = e.number and s.version = e.version limit 1) t, agent_memory_state s where not exists (select from agent_memory_entries e where e.memory_id = s.memory_id and e.number = s.number and e.version = s.version)", "jsonb_build_object('memory_id', s.memory_id, 'number', s.number, 'version', s.version)"),
+  // not one that came from a system: an entry of an agent names none
+  like('agent_memory_entries', "(select e.* from agent_memory_entries e join agent_memory_state s on s.memory_id = e.memory_id and s.number = e.number and s.version = e.version where e.source is null order by e.memory_id, e.number limit 1) t, agent_memory_state s where not exists (select from agent_memory_entries e where e.memory_id = s.memory_id and e.number = s.number and e.version = s.version)", "jsonb_build_object('memory_id', s.memory_id, 'number', s.number, 'version', s.version)"),
   `insert into agent_memory_findings (area_id, id, what, memory_id, number, version, other_memory_id, other_number, other_version, state, by_model, look, found_at)
     select a.area_id, gen_random_uuid(), 'same', a.memory_id, a.number, a.version, b.memory_id, b.number, b.version, 'open', false, 1, date_trunc('day', now()) from agent_memory_state a join agent_memory_state b on b.area_id = a.area_id and b.memory_id > a.memory_id
     where a.area_id = 'finance' order by a.memory_id, b.memory_id limit 60`,

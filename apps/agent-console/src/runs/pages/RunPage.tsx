@@ -2,7 +2,7 @@
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
-import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
+import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts, withLateTexts } from '../../i18n/index.ts'
@@ -136,6 +136,8 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   // those of its agents, tools, connections and models hold it only when it comes to them
   const waitsAt = new Set(run?.waitsFor.flatMap(({ about, id: at }) => (about === 'stop' ? [at] : [])))
   const holding = isOpen ? (stops.data?.stops ?? []).filter(({ stopId, covers, id: of }) => covers === 'runtime' || waitsAt.has(stopId) || names.has(`${covers}:${of}`)) : []
+  // somebody took the stop away, and this run began with an older version: it waits until somebody says how it goes on
+  const over = isOpen ? (stops.data?.over ?? []).filter(({ stopId }) => waitsAt.has(stopId)) : []
   const changed = (): void => {
     void stops.refresh()
     void refresh()
@@ -184,6 +186,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
     >
       {run && (
         <>
+          <StopsLeftOver area={area.id} over={over} names={names} />
           {holding.length > 0 && (
             <section aria-label={t('agents.stops.ofAgent')} className="mb-6">
               <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={changed} />

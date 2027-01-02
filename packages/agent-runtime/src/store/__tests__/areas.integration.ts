@@ -112,6 +112,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listRuntimeStops: 'as addRuntimeStop',
   remindRuntimeStop: 'as addRuntimeStop',
   areasWithStops: 'says in which areas a stop has to be carried out',
+  areasWithStoppedRuns: 'as areasWithStops',
   areasWithPausesDue: 'says in which areas a pause begins or ends now',
   putReceivers: 'the settings of the installation name the systems that hear of events, for all areas',
   takeReceiver: 'as putReceivers',
@@ -1526,6 +1527,25 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listFindingsTold: { call: (tx) => store.listFindingsTold(tx), answer: [] },
   untellFindings: { call: (tx) => store.untellFindings(tx, [{ owner: FINDING.owner, messageId: 'there' }]), answer: undefined },
   deleteFinding: { call: (tx) => store.deleteFinding(tx, FINDING), answer: false },
+  // held-runs.ts
+  listHoldingStops: { call: (tx) => store.listHoldingStops(tx), answer: [] },
+  listPassedStops: { call: (tx, ids) => store.listPassedStops(tx, ['over'], [ids.runId]), answer: [] },
+  keepForOldReleases: { call: (tx) => store.keepForOldReleases(tx, 'over'), answer: [] },
+  endOldStops: { call: (tx) => store.endOldStops(tx), answer: undefined },
+  listHeldCases: { call: (tx) => store.listHeldCases(tx, 'over'), answer: [] },
+  listLateCases: { call: (tx) => store.listLateCases(tx, { id: 'over', setAt: new Date(0), endedAt: null }), answer: [] },
+  countHeldCases: { call: (tx) => store.countHeldCases(tx, { id: 'over', setAt: new Date(0), endedAt: null }), answer: { waiting: 0, old: 0, line: 0, talks: 0, firstEndsAt: null, late: 0 } },
+  putHeldRuns: { call: (tx, ids) => store.putHeldRuns(tx, 'over', [ids.runId], { release: 'today', passes: true, by: PERSON, reason: 'r', at }), answer: [] },
+  getHeldRuns: { call: (tx, ids) => store.getHeldRuns(tx, 'over', [ids.runId]), answer: [] },
+  listHeldRunsDue: { call: (tx) => store.listHeldRunsDue(tx, new Date('2099-01-01'), 10), answer: [] },
+  endHeldRun: { call: (tx, ids) => store.endHeldRun(tx, { stopId: 'over', runId: ids.runId, askedAt: at }, { at, asRunId: null }), answer: false },
+  letPass: { call: (tx, ids) => store.letPass(tx, { stopId: 'new', by: PERSON, reason: 'r' }, ids.runId, at), answer: 'refused' },
+  failHeldRun: { call: (tx, ids) => store.failHeldRun(tx, { stopId: 'over', runId: ids.runId, askedAt: at }, { problem: 'steps_differ', step: 'book', nextAt: null }), answer: undefined },
+  listPlacesOfCase: { call: (tx, ids) => store.listPlacesOfCase(tx, 'over', ids.runId), answer: [] },
+  hasDoneNothing: { call: (tx, ids) => store.hasDoneNothing(tx, ids.runId), answer: false },
+  lastStepOf: { call: (tx, ids) => store.lastStepOf(tx, ids.runId), answer: null },
+  noteWarnedOfEnds: { call: (tx) => store.noteWarnedOfEnds(tx, 'over', at, new Date('2099-01-01')), answer: false },
+
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: true },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
@@ -2697,6 +2717,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listApprovalsAlike: { call: (tx) => store.listApprovalsAlike(tx, 'approval'), answer: [] },
   // a notice names no row by a key: the reader of the notice looks for it in the area
   addNotices: { call: (tx) => store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at), answer: undefined },
+  addNoticesAgain: { call: (tx) => store.addNoticesAgain(tx, { about: 'stop', id: 'over' }, 'cases_end', [PERSON], at), answer: undefined },
   takeNotices: { call: (tx) => store.takeNotices(tx, new Date('2030-01-01'), at, new Date('2030-01-02')), answer: null },
   endNotices: { call: (tx) => store.endNotices(tx, ['notice'], 'sent', at), answer: undefined },
   noteNotReached: { call: (tx) => store.noteNotReached(tx, PERSON, { because: 'refused', code: null }, at), answer: undefined },
@@ -3497,6 +3518,7 @@ beforeAll(async () => {
   await owner`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('sales', ${runId}, ${PERSON}, true, ${at})`
   await owner`insert into answers_not_right (area_id, run_id, person_id, package, entry, title, owner, wrong, at) values ('sales', ${runId}, ${PERSON}, 'refunds', 'number/turnover', 'Turnover', 'approver', 'time', ${at})`
   await owner`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values ('sales', ${RECHECK}, 'Letters of sales', 'They named a wrong day', ${PERSON}, ${at}, '{"filter": null, "searched": false, "named": 1}', 1)`
+  await owner`insert into held_runs (area_id, stop_id, run_id, release, passes, by_id, reason, asked_at, next_at) values ('sales', 'over', ${runId}, 'today', true, ${PERSON}, 'r', ${at}, ${at})`
   await owner`insert into recheck_runs (area_id, recheck_id, run_id, place) values ('sales', ${RECHECK}, ${runId}, 1)`
   const inTests = async (id: string, of: string, state: 'draft' | 'asked' | 'agreed') => {
     const [isAsked, isAgreed] = [state !== 'draft', state === 'agreed']

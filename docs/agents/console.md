@@ -438,6 +438,16 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
 
+Did cases that wait begin with an older version than new ones take? Then the dialog asks with which version they go on, and the version of today is chosen ([cases that wait](stops.md#cases-that-wait), `src/agents/pages/Lift.tsx`). It reads that before it opens its button, so nobody presses past it.
+
+**Cases at a stop** (`areas/<area>/runs/stopped/<stop>`, `src/stopped`) opens with the number of cases beside a stop:
+
+- It has the cases that wait, the oldest first, each with since when it waits, until when it has time, its version when this is an older one, and what was decided. **Time was over** has those that ended while they waited.
+- Above the list stands what nobody sees in it: when the time of the first one is over, how many began with an older version, how many stand in line behind them because [only some begin at once](starts.md#limits-and-the-line), and how many messages in conversations wait.
+- Operators tick up to 100, or take all: **Let them go on…**, **Done by hand…**, **Let them begin again…**. Others read the page.
+- No answer to a press? The page asks the Runtime for these cases alone, and says what it knows.
+- A stop that was taken away stays on the page of the agents as long as a case waits there, and says how many need a decision.
+
 **Pauses and maintenance** is the card for the hours in which a system is down and somebody knows it before ([a pause that is planned](stops.md#a-pause-that-is-planned)). It stands on the page of a connection under **More**, with what is planned for it and for the area, and below the list of the agents with everything that is planned in the area. Everybody with a role in the area reads it, operators plan and delete. While something holds a connection back, its page says so on top.
 
 `ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile. Whoever presses such a button while the page has not heard yet what became of the last change gets the dialog as soon as it has, so nobody changes a value that they changed a moment ago from what it was before that.

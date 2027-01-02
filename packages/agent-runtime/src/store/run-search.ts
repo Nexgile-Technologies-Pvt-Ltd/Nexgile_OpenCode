@@ -91,7 +91,7 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.file_id, w.asked_at, w.id)
         union all
         (select distinct on (w.run_id, w.stop_id) w.run_id, 'stop', w.stop_id, nullif(s.target, ''), s.covers, w.since, s.until, null::int, null::int
-          from stopped_runs w join stops s on s.id = w.stop_id and s.ended_at is null where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
+          from stopped_runs w join stops s on s.id = w.stop_id and (s.ended_at is null or s.old_releases is not null) where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
       ) one
     )
     -- a yes for a later time was said: it waits for that time and for no person

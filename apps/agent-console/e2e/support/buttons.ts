@@ -17,6 +17,7 @@ import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type A
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { began, studioOfModels } from './studio-of-models.ts'
+import { atStop } from './stopped.ts'
 import { studioToTry } from './studio-to-try.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
 import { atWork } from './work.ts'
@@ -219,6 +220,17 @@ async function atDesigns(bench: Bench, context: BrowserContext, first?: (send: S
   const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'], { others: areas, ...(first && { first }) })
   await settled(page)
   return { page, name, designs: () => get('mail-designs') }
+}
+
+/** An area of its own: whoever looks at the agents of another one would meet these stops there. */
+const WITH_STOPS = 'reamer'
+/** The page of a stop at which one case waits that began with an older version than new ones take. */
+async function heldCases(bench: Bench, context: BrowserContext) {
+  const { page, pkg, stop, runs: [run], get } = await atStop(bench, context, WITH_STOPS, { waiting: 1, name: unique('Pia'), unique: unique('').toLowerCase(), ofRelease: true })
+  await page.goto(`${bench.address}/areas/${WITH_STOPS}/runs/stopped/${stop}`)
+  await expect(main(page).locator(`[data-run="${run}"]`)).toBeVisible()
+  const isHeld = async (): Promise<boolean> => (await get(`stops/${stop}/cases?run=${run}`)).cases.some(({ said }: { said: unknown }) => said === null)
+  return { page, pkg, stop, get, isHeld, row: () => main(page).locator(`[data-run="${run}"]`) }
 }
 
 /** The page "Studio", for somebody who administers every area. What another administrator does is a request of their own. */
@@ -2400,6 +2412,38 @@ export const BUTTONS: Record<string, PressedButton> = {
       const mine = main(page).getByRole('listitem').filter({ hasText: /^Stopped/ }).filter({ hasText: name })
       const form = await inDialog(page, mine.getByRole('button', { name: 'Let it go on' }), 'Why may it go on?', 'Take the stop away')
       return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('stops')).stops.some(({ by }: { by: string }) => by === id) ? 0 : 1) }
+    },
+  },
+  'the end of a stop at which cases wait that began with an older version': {
+    route: 'stops.lift',
+    hears: /^The stop is taken away: /,
+    async open(bench, context) {
+      const { page, pkg, stop, get } = await heldCases(bench, context)
+      await page.goto(`${bench.address}/areas/${WITH_STOPS}/agents`)
+      const mine = main(page).getByRole('listitem').filter({ hasText: `Stopped: the release “${pkg} 1.` })
+      const form = await inDialog(page, mine.getByRole('button', { name: 'Let it go on' }), 'Why may it go on?', 'Take the stop away')
+      await expect(dialog(page)).toContainText('1 case that waits began with an older version.')
+      return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('stops')).stops.some(({ stopId }: { stopId: string }) => stopId === stop) ? 0 : 1) }
+    },
+  },
+  'a case at a stop that goes before the others': {
+    route: 'stops.cases_go',
+    hears: /^It was decided how 1 case goes on\./,
+    async open(bench, context) {
+      const { page, row, isHeld } = await heldCases(bench, context)
+      await row().getByRole('checkbox').check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Let it go on…' }), 'Why?', 'Do it')
+      return { page, ...form, shows: isGone(row), count: async () => ((await isHeld()) ? 0 : 1) }
+    },
+  },
+  'a case at a stop that somebody has done by hand': {
+    route: 'stops.cases_by_hand',
+    hears: /^1 case has ended, because somebody has done it by hand\./,
+    async open(bench, context) {
+      const { page, row, isHeld } = await heldCases(bench, context)
+      await row().getByRole('checkbox').check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Done by hand…' }), 'What was done, and by whom?', 'End them')
+      return { page, ...form, shows: isGone(row), count: async () => ((await isHeld()) ? 0 : 1) }
     },
   },
   'another end of a pause': {

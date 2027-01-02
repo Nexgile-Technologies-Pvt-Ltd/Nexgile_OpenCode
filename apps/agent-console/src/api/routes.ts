@@ -9917,6 +9917,10 @@ export interface ApiRoutes {
         at: string
         until: string | null
         plan: string | null
+        release: {
+          package: string
+          version: string
+        } | null
         byName: string | null
         openRuns: number | null
         waitingRuns: number | null
@@ -9927,6 +9931,18 @@ export interface ApiRoutes {
           unknown: number
         } | null
         remindedAt: string | null
+      }>
+      over: Array<{
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string | null
+        release: {
+          package: string
+          version: string
+        } | null
+        endedAt: string
+        waiting: number
+        stuck: number
       }>
     }
   }
@@ -9991,7 +10007,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */
+  /** Takes a stop away. What waited goes on by itself, unless another stop covers it: with the release that it began with, or with "waiting": "today" each case as a new run with the release that new runs take, at the step at which it waits. */
   'stops.lift': {
     params: {
       area: string
@@ -10000,6 +10016,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       reason: string
+      waiting?: "same" | "today"
     }
     answer: null
   }
@@ -10112,6 +10129,115 @@ export interface ApiRoutes {
       reason: string
     }
     answer: null
+  }
+  /** The cases that wait at a stop, the oldest first, or with "late" those whose time was over while they waited there, the newest first. Also of a stop that is over: what was late there can still begin again. */
+  'stops.cases': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: {
+      list?: "waiting" | "late"
+      run?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      stop: {
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        release: {
+          package: string
+          version: string
+        } | null
+        form: "pause" | "end"
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        until: string | null
+      }
+      holds: "all" | "old" | null
+      counts: {
+        waiting: number
+        old: number
+        line: number
+        talks: number
+        firstEndsAt: string | null
+        late: number
+      }
+      today: Array<{
+        package: string
+        version: string
+      }>
+      cases: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        version: string
+        isOld: boolean
+        startedAt: string
+        since: string
+        deadline: string | null
+        said: {
+          release: "same" | "today"
+          passes: boolean
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string
+          state: "on_its_way" | "done" | "not_possible"
+          again: string | null
+          problem: string | null
+          step: string | null
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** Cases at a stop go on: these ones, the first ones, or all of them. With "passes" the stop holds them no longer and all others still wait. Without it they wait on with their whole time again. Those of the list "late" begin again at the step at which they stood. A program does it within moments. */
+  'stops.cases_go': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      list: "waiting" | "late"
+      runs?: Array<string>
+      first?: number
+      all?: true
+      release: "same" | "today"
+      passes: boolean
+      reason: string
+    }
+    answer: {
+      asked: number
+    }
+  }
+  /** Somebody has done these cases by hand, so they end, and say so. The agent does not do them a second time. */
+  'stops.cases_by_hand': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      reason: string
+    }
+    answer: {
+      ended: number
+    }
   }
   /** In a Runtime that Nexgile runs for its customer: who of its support asks to look inside, who may at the moment, and who could within the last 30 days. The newest first. Every other Runtime has nothing here. */
   'help_doors.list': {
@@ -37328,6 +37454,9 @@ stops.list 1stops
 planned_pauses.list 1planned-pauses
 .add +2 o
 .delete !2{plan} o
+stops.cases 1stops/{stop}/* bpoua
+.cases_go +4go o
+.cases_by_hand +4by-hand o
 help_doors.list 1help-doors au
 .looks 2{door}/* au
 .open +3* a

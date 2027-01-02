@@ -1,8 +1,9 @@
 /** The switches that stop runs, agents and tools. docs/agents/stops.md says what each of them does. */
-import { type NewPlan, type NewStop, type NoPlan, type NoStop, type OpenStop as HeldStop, type PlannedPause as Plan, type StoppedBy, WEEKS_OF_MONTH } from '@nexgile/agent-runtime/stops'
-import { listRuns } from '@nexgile/agent-runtime/store'
+import { type NewPlan, type NewStop, type NoPlan, type NoStop, type OpenStop as HeldStop, type PlannedPause as Plan, type StoppedBy, toStop, WEEKS_OF_MONTH } from '@nexgile/agent-runtime/stops'
+import { getRelease, listRuns } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
+import { hasFeature } from '../features.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { GivenTime, Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -10,7 +11,7 @@ import type { Runtime } from '../runtime.ts'
 import { runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { coveredNow } from '../stop-names.ts'
 
-const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
+export const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
 const FORMS = ['pause', 'end'] as const
 
 const Stop = z.object({
@@ -32,7 +33,25 @@ const Stop = z.object({
   plan: z.string().nullable(),
 })
 
+/** Of a stop of a release: which one it is, because nobody reads its id. Null: of anything else, or the release was deleted. */
+export const StoppedRelease = z.object({ package: z.string(), version: z.string() }).nullable()
+/** Those of these stops. */
+export async function releasesOfStops({ store }: Runtime, area: string, stops: ReadonlyArray<{ covers: string; id: string | null }>): Promise<(stop: { covers: string; id: string | null }) => z.output<typeof StoppedRelease>> {
+  const ids = [...new Set(stops.flatMap(({ covers, id }) => (covers === 'release' && id !== null ? [id] : [])))]
+  const known = new Map<string, { package: string; version: string }>()
+  if (ids.length > 0) {
+    await store.inArea(area, async (tx) => {
+      for (const id of ids) {
+        const found = await getRelease(tx, id)
+        if (found) known.set(id, { package: found.package, version: found.version })
+      }
+    }, 'stops.releases')
+  }
+  return ({ covers, id }) => (covers === 'release' ? known.get(id ?? '') ?? null : null)
+}
+
 const OpenStop = Stop.extend({
+  release: StoppedRelease,
   /** Null: this person is not here any more. */
   byName: z.string().nullable(),
   /** Open runs that it covers. Null for an agent, a tool, a connection and a model: nobody knows before which runs come to them. Null also for a caller who sees only their own runs. */
@@ -128,13 +147,20 @@ async function holdingOwnRuns({ store }: Runtime, area: string, caller: Caller, 
     return { runs, workflows }
   }, 'stops.own')
   const isTheirs = ({ covers, id }: HeldStop): boolean => covers === 'area' || covers === 'runtime' || (id !== null && (covers === 'run' ? runs.has(id) : covers === 'workflow' && workflows.has(id)))
-  return stops.filter(isTheirs).map((stop) => ({ ...shown(stop), openRuns: null, waitingRuns: null, actions: null }))
+  return stops.filter(isTheirs).map((stop) => ({ ...shown(stop), release: null, openRuns: null, waitingRuns: null, actions: null }))
 }
 
 function notThere(why: 'over' | 'of_the_runtime' | 'not_found'): HttpError {
   if (why === 'over') return new HttpError('conflict', 'This stop is over already.', { reason: 'over' })
   if (why === 'of_the_runtime') return new HttpError('conflict', 'This stop is for the whole Runtime. It was set on the server, and is taken away there.', { reason: 'of_the_runtime' })
   return new HttpError('not_found', 'There is no such stop in this area.')
+}
+
+/** Each of these cases is repeated in the name of whoever says it, with the part that repeats runs. */
+function noteToday({ settings }: Runtime, area: string, caller: Caller): void {
+  const no = (message: string): HttpError => new HttpError('bad_request', message, { fields: [{ field: 'waiting', message }] })
+  if (caller.kind !== 'person') throw no('can only be "today" when a person says it: cases begin again in their name.')
+  if (!hasFeature(settings, area, 'flows')) throw no('can only be "same" in this area: the part "flows" is off, which repeats cases.')
 }
 
 export const stopRoutes = [
@@ -144,10 +170,17 @@ export const stopRoutes = [
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'any_role' },
     summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. Whoever has only a role that a package names gets those that hold their own runs.',
-    answer: z.object({ stops: z.array(OpenStop) }),
+    answer: z.object({
+      stops: z.array(OpenStop),
+      /** Stops that somebody has taken away for the release of today, at which cases still wait. `stuck`: so many of them go on only when a person says something else (`stops.cases`). None for a caller who sees only their own runs. */
+      over: z.array(z.object({ stopId: Id, covers: z.enum(COVERS), id: z.string().nullable(), release: StoppedRelease, endedAt: z.iso.datetime(), waiting: z.int(), stuck: z.int() })),
+    }),
     handle: async ({ runtime, area, caller }) => {
       const stops = await runtime.switches.list(area)
-      return { stops: seesAllRuns(caller, area) ? stops.map(shown) : await holdingOwnRuns(runtime, area, caller, stops) }
+      if (!seesAllRuns(caller, area)) return { stops: await holdingOwnRuns(runtime, area, caller, stops), over: [] }
+      const over = (await runtime.heldCases.leftOver(area)).map(({ stop, waiting, stuck }) => ({ stopId: stop.id, covers: stop.covers as (typeof COVERS)[number], id: toStop(stop).id, endedAt: stop.endedAt!.toISOString(), waiting, stuck }))
+      const releaseOf = await releasesOfStops(runtime, area, [...stops, ...over])
+      return { stops: stops.map((stop) => ({ ...shown(stop), release: releaseOf(stop) })), over: over.map((stop) => ({ ...stop, release: releaseOf(stop) })) }
     },
   }),
   route({
@@ -213,13 +246,18 @@ export const stopRoutes = [
     method: 'DELETE',
     path: '/api/v1/areas/:area/stops/:stop',
     who: { kind: 'roles', roles: ['operator'] },
-    summary: 'Takes a stop away. What waited goes on by itself, unless another stop covers it.',
+    summary: 'Takes a stop away. What waited goes on by itself, unless another stop covers it: with the release that it began with, or with "waiting": "today" each case as a new run with the release that new runs take, at the step at which it waits.',
     params: z.object({ area: z.string(), stop: Id }),
-    body: z.strictObject({ reason: reason('say why it may go on') }),
+    body: z.strictObject({
+      reason: reason('say why it may go on'),
+      /** With which release the cases go on that began before. After the repair of an agent, `same` lets the old one do what waited. Only a person says `today`. */
+      waiting: z.enum(['same', 'today']).optional(),
+    }),
     errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, caller, params, body }) => {
-      const result = await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller))
+      if (body.waiting === 'today') noteToday(runtime, area, caller)
+      const result = await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller), body.waiting)
       if (result !== 'lifted') throw notThere(result)
       runtime.log.info('stop_lifted', { stop: params.stop })
     },

@@ -173,6 +173,7 @@ export { type IndexesMade, MOST_NUMBERS, vectorSizeOf } from './vector-indexes.t
 export * from './sources.ts'
 export * from './starts.ts'
 export * from './stops.ts'
+export * from './held-runs.ts'
 export * from './proofs.ts'
 export * from './public-agents.ts'
 export * from './studio.ts'

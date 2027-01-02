@@ -891,7 +891,7 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look' | 'not_right' | 'over'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'cases_end' | 'not_done' | 'changed' | 'no_look' | 'not_right' | 'over'
 /** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, a knowledge base whose new version waits, or a round of judging that is over. */
 export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base' | 'round' | 'case_set'
 /** `in_chat`: the person has a card for it in their chat program. */
@@ -990,6 +990,12 @@ export async function hurryNotices(tx: AreaTx, now: Date, later: Date): Promise<
     update notices set next_at = ${now}, ended_at = null, result = null
     where area_id = ${tx.area} and (result = 'given_up' or (ended_at is null and tries > 0 and next_at > ${later}))
     returning id`).length
+}
+
+/** They hear it once more: what they were told of this before is days old. */
+export async function addNoticesAgain(tx: AreaTx, on: { about: NoticeAbout; id: string }, kind: NoticeKind, people: readonly string[], at: Date): Promise<void> {
+  await sqlOf(tx)`update notices set next_at = ${at}, created_at = ${at}, ended_at = null, result = null, tries = 0 where area_id = ${tx.area} and about = ${on.about} and about_id = ${on.id} and kind = ${kind} and person_id = any(${[...people]})`
+  await addNotices(tx, on, kind, people, at)
 }
 
 /** To whom each of these messages went. One of which nothing is kept any more is not there. */

@@ -126,6 +126,7 @@ internal static class Api
         planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
         planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
         planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
+        stops.cases GET /api/v1/areas/{area}/stops/{stop}/cases
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
         evidence.get GET /api/v1/areas/{area}/evidence

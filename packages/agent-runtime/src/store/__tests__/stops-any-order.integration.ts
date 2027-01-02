@@ -21,6 +21,7 @@ interface Run {
   area: string
   parent: Run | null
   workflow: string
+  createdAt: Date
   releaseId: string
   isOver: boolean
 }
@@ -101,8 +102,8 @@ class Story {
     const area = random.pick(this.areas)
     const open = this.runs.filter(run => run.area === area && !run.isOver)
     const parent = open.length > 0 && random.below(3) > 0 ? random.pick(open) : null
-    const run: Run = { id: Bun.randomUUIDv7(), area, parent, workflow: random.pick(WORKFLOWS), releaseId: random.pick(this.releases.filter(release => release.area === area)).id, isOver: false }
     const at = this.at()
+    const run: Run = { id: Bun.randomUUIDv7(), area, parent, workflow: random.pick(WORKFLOWS), createdAt: at, releaseId: random.pick(this.releases.filter(release => release.area === area)).id, isOver: false }
     await this.inArea(area, async tx => {
       const { caseId } = await takeCase(tx, { package: 'refunds', workflow: run.workflow, key: run.id, caseId: Bun.randomUUIDv7(), runId: run.id, until: new Date(at.getTime() + 1_000), at })
       await addRun(tx, { id: run.id, caseId, releaseId: run.releaseId, package: 'refunds', workflow: run.workflow, state: 'running', startedBy: { kind: 'person', id: 'mia' }, input: { inline: {} }, at, ...(parent && { parentRunId: parent.id }) })
@@ -283,7 +284,7 @@ class Story {
         const run = random.pick(this.runs)
         const around: Run[] = []
         for (let next: Run | null = run.area === area ? run : null; next; next = next.parent) around.push(next)
-        expect(await listRunsAround(tx, run.id)).toEqual(around.map(({ id, workflow, releaseId }) => ({ runId: id, workflow, releaseId, askedBy: [] })))
+        expect(await listRunsAround(tx, run.id)).toEqual(around.map(({ id, workflow, releaseId, createdAt }) => ({ runId: id, workflow, releaseId, askedBy: [], createdAt })))
         const step = random.pick(STEPS)
         expect(await getStoppedRun(tx, run.id, step)).toBe(this.waits.find(wait => wait.run === run && run.area === area && wait.step === step)?.stopId ?? null)
       })
@@ -292,7 +293,7 @@ class Story {
     const hasWork = (area: string) =>
       this.stops.some(stop => (stop.area === area || stop.area === null) && stop.endedAt === null && (stop.form === 'end' || stop.covers === 'run' || stop.covers === 'release' || (stop.remindedAt === null && stop.setAt <= remindBefore)))
       || this.waits.some(wait => wait.run.area === area && !wait.isTold && this.stopOf(wait).endedAt !== null)
-    const busy = await t.store.asAdministrator(tx => areasWithStops(tx, remindBefore))
+    const busy = await t.store.asAdministrator(tx => areasWithStops(tx, remindBefore, new Date(this.now)))
     expect(busy.filter(area => this.areas.includes(area))).toEqual(this.areas.filter(hasWork))
     count('area without work', this.areas.filter(area => !hasWork(area)).length)
   }
