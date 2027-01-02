@@ -36,4 +36,23 @@ describe('the project chat follows its newest entry (#1115)', () => {
     enter()
     expect(el.scrollTop).toBe(el.scrollHeight)
   })
+
+  it('lets go when the page goes to an entry further up, also when it draws others for it', () => {
+    const el = { ...size, scrollTop: 3786 }
+    const follower = new NewestFollower(el)
+    follower.resized(false)
+    follower.left()
+    // Five hundred entries more, and the page stands at one of the first
+    el.scrollHeight = 60_000
+    el.scrollTop = 900
+    follower.scrolled()
+    follower.resized(false)
+    expect(el.scrollTop).toBe(900)
+    // Back at the end, it follows again
+    el.scrollTop = 60_000 - 716
+    follower.scrolled()
+    el.scrollHeight += 100
+    follower.entered()
+    expect(el.scrollTop).toBe(60_100)
+  })
 })

@@ -2666,14 +2666,17 @@ void machine?.goOn()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
 if (!building && !cfg.copyOf) {
-  const [{ createDiskRoom, readRoom }, { removePackageCaches }, { tidyCodebaseIndexes }] = await Promise.all([import('./disk-room.ts'), import('./package-caches.ts'), import('@nexgile/shared/codebase-index')])
+  const [{ createDiskRoom, readRoom }, { removePackageCaches }, { removeOldRecords }, { tidyCodebaseIndexes }] = await Promise.all([import('./disk-room.ts'), import('./package-caches.ts'), import('@nexgile/shared/agent/engine-records'), import('@nexgile/shared/codebase-index')])
+  const isOwnHome = cfg.homeDir.startsWith(cfg.dataDir + sep)
   makeRoom = createDiskRoom({
     read: () => readRoom(cfg.dataDir),
     steps: [
       { name: 'index_copies', run: async () => (await tidyCodebaseIndexes()).files },
       { name: 'thread_folders', run: threadsBackground.makeDiskRoom },
       // Loaded again with the next install, so only once nobody can start new work. A runner outside of its image may have the home folder of its developer
-      { name: 'package_caches', run: async hasRoom => (disk.isFull() && cfg.homeDir.startsWith(cfg.dataDir + sep) ? removePackageCaches(cfg.homeDir, hasRoom) : 0) },
+      { name: 'package_caches', run: async hasRoom => (disk.isFull() && isOwnHome ? removePackageCaches(cfg.homeDir, hasRoom) : 0) },
+      // A chat of more than a month ago goes on with what was said in it
+      { name: 'engine_records', run: async hasRoom => (disk.isFull() && isOwnHome ? removeOldRecords(hasRoom) : 0) },
     ],
     log: event => {
       logEvent('runner.disk_room', { ...event }, event.failed ? 'warn' : 'info')

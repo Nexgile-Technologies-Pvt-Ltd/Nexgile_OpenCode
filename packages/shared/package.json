@@ -26,6 +26,7 @@
     "./agent/secret-names": "./src/agent/secret-names.ts",
     "./agent/secret-spellings": "./src/agent/secret-spellings.ts",
     "./agent/key-broker": "./src/agent/key-broker.ts",
+    "./agent/engine-records": "./src/agent/claude-agent/own-records.ts",
     "./agent/connection-env-keys": "./src/agent/connection-env-keys.ts",
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",

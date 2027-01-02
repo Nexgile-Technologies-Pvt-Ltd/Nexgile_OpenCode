@@ -49,6 +49,7 @@ import { forgetTurnPersons } from './turn-persons'
 import { stopComputerCalls } from './computers'
 import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
+import { removeRecord } from '@nexgile/shared/agent/engine-records'
 import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -656,6 +657,14 @@ async function switchSessionConnection(this: SessionManager, managed: ManagedSes
   this.sendEvent({ type: 'info', sessionId: managed.id, message: content, level: 'info', timestamp: notice.timestamp }, managed.workspace.id)
 }
 
+/** The engine keeps a record of each chat in a folder of its own, which goes with the chat. Not while a branch of it that was not used yet begins from it. */
+async function forgetEngineRecord(this: SessionManager, id: string | undefined): Promise<void> {
+  if (!id || [...this.sessions.values()].some(other => other.branchFromSdkSessionId === id || other.sdkSessionId === id)) return
+  await removeRecord(id)
+  // A program that is just ending may write its last lines after that
+  setTimeout(() => { void removeRecord(id) }, 5_000).unref()
+}
+
 export async function deleteSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) {
@@ -741,6 +750,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Delete from disk too, once what is being written of it is over
   await sessionPersistenceQueue.drop(sessionId)
   if (!deleteStoredSession(workspaceRootPath, sessionId)) sessionLog.warn(`Files of the deleted session ${sessionId} are left: another program holds them`)
+  await forgetEngineRecord.call(this, managed.sdkSessionId)
 
   // Notify all windows for this workspace that the session was deleted
   this.sendEvent({ type: 'session_deleted', sessionId }, managed.workspace.id)

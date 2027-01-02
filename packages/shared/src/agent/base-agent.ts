@@ -132,6 +132,7 @@ import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
+import { recoveryContextOf, roomForRecovery } from './core/recovery-context.ts';
 import { GoalTurnRecorder, isUnrecoverableTurnError, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
 import { buildGoalDirective, goalConditionOf, goalConditionTooLong } from '../slash-commands/goal.ts';
 import { AgentHooksRuntime, type HooksJsonPreToolUseResult } from './core/hooks-json-runtime.ts';
@@ -1857,40 +1858,19 @@ export abstract class BaseAgent implements AgentBackend {
   // ============================================================
 
   /**
-   * Build recovery context from previous messages when session resume fails.
-   * Called when we detect an empty response or thread not found during resume.
-   * Injects previous conversation context so the agent can continue naturally.
-   *
-   * @returns Formatted string to prepend to the user message, or null if no context available.
+   * What the chat is told when its engine has no record of it any more: what holds for the work, and what was said (`recoveryContextOf`).
+   * To be put before the person's message; null for a chat in which nothing was said yet.
    */
-  protected buildRecoveryContext(): string | null {
-    const messages = this.config.getRecoveryMessages?.();
-    if (!messages || messages.length === 0) {
-      return null;
+  protected async buildRecoveryContext(): Promise<string | null> {
+    const messages = this.config.getRecoveryMessages?.() ?? [];
+    const room = roomForRecovery(getModelContextWindow(this._model) ?? this.lastContextUsage?.limitTokens);
+    let standing: string | null = null;
+    try {
+      standing = (await this.config.getStandingContext?.(Math.floor(room / 2))) ?? null;
+    } catch (error) {
+      this.debug(`[recovery] The host's part failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-
-    // Format messages as a conversation block the agent can understand
-    const formattedMessages = messages
-      .map((m) => {
-        const role = m.type === 'user' ? 'User' : 'Assistant';
-        // Truncate very long messages to avoid bloating context (max ~1000 chars each)
-        const content =
-          m.content.length > 1000
-            ? m.content.slice(0, 1000) + '...[truncated]'
-            : m.content;
-        return `[${role}]: ${content}`;
-      })
-      .join('\n\n');
-
-    return `<conversation_recovery>
-This session was interrupted and is being restored. Here is the recent conversation context:
-
-${formattedMessages}
-
-Please continue the conversation naturally from where we left off.
-</conversation_recovery>
-
-`;
+    return recoveryContextOf(messages, room, standing);
   }
 
   /**

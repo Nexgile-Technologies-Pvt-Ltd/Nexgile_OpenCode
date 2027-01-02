@@ -55,13 +55,21 @@ export class NewestFollower {
     this.goDown()
   }
 
+  /** The page goes to an entry further up, and may draw others for it: a changed size does not take the person down again. */
+  left(): void {
+    this.follows = false
+  }
+
   private goDown(): void {
     this.el.scrollTop = this.el.scrollHeight
   }
 }
 
-/** Keeps `box` at its bottom while the person is there. `newest` changes with each new entry; call the result once a message is sent. */
-export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: string): () => void {
+/**
+ * Keeps `box` at its bottom while the person is there. `newest` changes with each new entry; call `showNewest` once a message is sent, and
+ * `leaveNewest` before the page goes to an entry further up.
+ */
+export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: string): { showNewest: () => void; leaveNewest: () => void } {
   const follower = useRef<NewestFollower | null>(null)
 
   useLayoutEffect(() => {
@@ -87,5 +95,7 @@ export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: stri
 
   useLayoutEffect(() => { follower.current?.entered() }, [newest])
 
-  return useCallback(() => { follower.current?.sent() }, [])
+  const showNewest = useCallback(() => { follower.current?.sent() }, [])
+  const leaveNewest = useCallback(() => { follower.current?.left() }, [])
+  return { showNewest, leaveNewest }
 }

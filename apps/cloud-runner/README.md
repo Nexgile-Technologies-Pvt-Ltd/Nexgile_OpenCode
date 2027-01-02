@@ -2386,7 +2386,8 @@ open threads that nobody has touched for a day and whose app does not run. Nothi
 was not committed, and the next message to the thread brings the folder back. What Git ignores, such as installed packages, is made again by the
 setup command. Pinned threads, those with a merge in progress and those with more than 100 MB of new files keep theirs. Last, and only once the
 disk is full, what package managers keep of their downloads goes (`src/package-caches.ts`), except where something was written in the last half
-hour. When nothing more may go, it is tried again after ten minutes.
+hour, and then the Claude engine's own records of chats that nobody used for 30 days (`removeOldRecords`), the oldest first. Such a chat goes on
+with what the app has of it: what was said, without the tools and their answers (`recoveryContextOf`). When nothing more may go, it is tried again after ten minutes.
 
 `/tmp` is a gigabyte of memory in the container, and every chat and thread of the workspace shares it. The engine writes the whole of a long
 command output there and tells the agent where; it never deletes such a file. So two things keep it small (LST-4):

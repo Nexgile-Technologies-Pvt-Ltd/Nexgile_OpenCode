@@ -22,11 +22,17 @@ export function entriesAbove(kept: number | null, total: number): number {
   return kept === null ? most : Math.min(kept, most)
 }
 
+/** Scrolls to an entry of the chat and gives it back; null without one. */
+export type GoToEntry = (entryId: string, behavior?: ScrollBehavior) => HTMLElement | null
+
 export interface EarlierEntries {
   /** So many entries at the top are not drawn. */
   above: number
-  /** Draws the chat from this entry on, at once. */
-  drawFrom: (index: number) => void
+  /**
+   * Before the page goes to an entry: draws it, and a step of others above it, at once. Whether they were there, so that the page can slide to it.
+   * What is drawn on the way there would stop it from sliding, and the person would not arrive.
+   */
+  drawFor: (index: number) => boolean
 }
 
 /** `chatKey` names the chat: another one starts with its newest entries again. */
@@ -83,9 +89,12 @@ export function useEarlierEntries(box: RefObject<HTMLElement | null>, chatKey: s
     }
   }, [isCut, box, draw])
 
-  const drawFrom = useCallback((index: number) => {
-    if (index >= 0 && index < now.current.above) flushSync(() => draw(index))
+  const drawFor = useCallback((index: number) => {
+    const { above } = now.current
+    if (above === 0 || index >= above + ENTRIES_PER_STEP) return true
+    flushSync(() => draw(Math.min(above, index - ENTRIES_PER_STEP)))
+    return false
   }, [draw])
 
-  return { above, drawFrom }
+  return { above, drawFor }
 }

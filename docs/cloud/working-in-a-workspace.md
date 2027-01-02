@@ -216,7 +216,8 @@ their folders back. Their work is kept in Git, also what was not committed yet, 
 runs the setup command again. Files that Git ignores and that you put there by hand do not come back: pin a thread whose folder has to stay.
 
 When that is not enough and the disk is 95% full, what package managers keep of their downloads goes too; the next install
-loads it again. A notice above the app then says that the disk is full, and the workspace
+loads it again. Last of all goes what the Claude engine keeps of chats that nobody has used for a month: you can go on with
+such a chat, and its agent then knows what was said in it, but not what its tools answered. A notice above the app then says that the disk is full, and the workspace
 starts no new chat, thread or upload until less than 90% is used. Chats that are there go on, so you can ask the agent
 what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and data that
 somebody loaded are often the largest. For more room for good, make a new workspace with a larger size.

@@ -10,7 +10,7 @@
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Hourglass, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
@@ -63,7 +63,7 @@ import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
-import { useEarlierEntries } from './earlier-entries'
+import { useEarlierEntries, type GoToEntry } from './earlier-entries'
 import { updateFromBaseText, updateFromBaseWentWell } from './update-from-base'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
@@ -186,7 +186,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, showEntry, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, goToRef, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -197,8 +197,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   /** AUT-7: the page Goal in place of the messages; the message box stays below it. */
   instead?: React.ReactNode
-  /** Draws the chat from this entry on, for the page around it: of a long chat only the newest entries are drawn. */
-  showEntry?: React.MutableRefObject<((entryId: string) => void) | null>
+  /** For the page around it: goes to an entry of the chat, also to one that is not drawn yet. */
+  goToRef?: React.Ref<GoToEntry>
   onOpenGoal?: (() => void) | undefined
   /** The person sent a message. */
   onSent?: () => void
@@ -212,15 +212,19 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Follows the newest entry while the person is at the bottom, as a chat does
-  const showNewest = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
+  const { showNewest, leaveNewest } = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
   const entries = React.useMemo(() => orderProjectChat(state.chat), [state.chat])
-  const { above, drawFrom } = useEarlierEntries(scrollRef, `${workspaceId}/${projectSlug}`, entries.length)
-  const draw = useCallback((entryId: string) => { drawFrom(entries.findIndex(entry => entry.id === entryId)) }, [entries, drawFrom])
-  useEffect(() => {
-    if (!showEntry) return
-    showEntry.current = draw
-    return () => { showEntry.current = null }
-  }, [showEntry, draw])
+  const { above, drawFor } = useEarlierEntries(scrollRef, `${workspaceId}/${projectSlug}`, entries.length)
+  const goTo = useCallback<GoToEntry>((entryId, behavior = slideThere()) => {
+    const index = entries.findIndex(entry => entry.id === entryId)
+    if (index < 0) return null
+    leaveNewest()
+    const canSlide = drawFor(index)
+    const target = scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) ?? null
+    target?.scrollIntoView({ behavior: canSlide ? behavior : 'instant', block: 'center' })
+    return target
+  }, [entries, drawFor, leaveNewest])
+  useImperativeHandle(goToRef, () => goTo, [goTo])
 
   const restart = async () => {
     try {
@@ -270,20 +274,16 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     reply: (ref) => setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, ref)),
     openOriginal: (messageId) => {
       const original = state.chat.find(entry => entry.id === messageId)
-      if (original) draw(messageId)
-      const target = original && !(original.kind === 'user_message' && original.deletedAt)
-        ? scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(messageId)}"]`)
-        : null
+      const target = original && !(original.kind === 'user_message' && original.deletedAt) ? goTo(messageId) : null
       if (!target) {
         toast.info(t('chat.reply.originalGone'))
         return
       }
-      target.scrollIntoView({ behavior: slideThere(), block: 'center' })
       target.setAttribute('data-reply-flash', 'true')
       setTimeout(() => target.removeAttribute('data-reply-flash'), 2400)
     },
     assistantLabel: t('threads.chat.coordinator'),
-  }), [replyKey, setReplyDrafts, state.chat, draw, t])
+  }), [replyKey, setReplyDrafts, state.chat, goTo, t])
 
   return (
     <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
