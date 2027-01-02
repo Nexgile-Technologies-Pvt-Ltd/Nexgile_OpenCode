@@ -26,6 +26,7 @@ import { CodeRuns } from './CodeRuns'
 import { ComputerBox, computerLine } from './Computer'
 import { WorkbenchBox, workbenchLine } from './Workbench'
 import { FitOfStep } from './FitOfStep'
+import { isAboutWork } from '../sentences/words'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
@@ -115,7 +116,7 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
                 <span>{kindWord(t, step.kind)}</span>
                 {took !== null && <span data-step-time="">{tookWords(t, took)}</span>}
                 {Number(step.costUsd) > 0 && <span data-step-cost="">{dollars(step.costUsd)}</span>}
-                {step.sentences && step.sentences.claims > 0 && <span data-step-held="">{t('studio.sentences.done', { held: formatNumber(step.sentences.held), claims: formatNumber(step.sentences.claims) })}</span>}
+                {step.sentences && step.sentences.claims > 0 && <span data-step-held="">{t(isAboutWork(step.sentences) ? 'studio.sentences.work.share' : 'studio.sentences.done', { held: formatNumber(step.sentences.held), claims: formatNumber(step.sentences.claims) })}</span>}
                 {written !== undefined && written.length > 0 && <span data-step-files="">{t('studio.try.step.written.count', { count: written.length })}</span>}
               </span>
               {line && <span dir="auto" className="truncate text-label-sm font-normal text-secondary" data-step-line="">{line}</span>}
