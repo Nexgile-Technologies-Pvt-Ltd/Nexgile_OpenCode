@@ -12,7 +12,7 @@ import { isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { wholeProjectCondition } from '../../specs/authz.ts'
 import { uuidList } from '../../studio/lists.ts'
-import { askerOf, isVisible, tableOf, type OpenSources, type Viewer } from '../access.ts'
+import { askerOf, asksSources, isVisible, tableOf, type OpenSources, type Viewer } from '../access.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type From = 'note' | 'term'
@@ -201,6 +201,8 @@ const RANKS = { differs: 0, proposed: 1, own: 2, taken_over: 3, none: 4, unread:
 /** Every note and every term that this person may read, with what became of it as far as they may see that. */
 const seen = (tx: OrgTx, { viewer, open }: Seer): SqlFragment => {
   const asker = askerOf(viewer)
+  // a note is for who may ask its database, and whoever may ask none at all reads none, also of one that is open for everybody
+  const mayAsk = asker.manages || asksSources(viewer)
   const stateAnd = tx.fragment`
     case when m.became is null or m.became = 'none' then null when e.state is null or e.state = 'removed' then 'out' when not (${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}) then 'closed'
       when m.became = 'entry' then case when e.counts then 'taken_over' else 'proposed' end when m.became = 'chosen' then 'proposed' else m.became end as known`
@@ -209,7 +211,7 @@ const seen = (tx: OrgTx, { viewer, open }: Seer): SqlFragment => {
       case when s.known = 'out' then 'turned_down' when s.known is not null then null else coalesce(s."whyNot", s.reason) end as why, coalesce(s.word, s.schema || '.' || s."table") as about
     from (
       select ${ofNotes(tx)}, ${ofRow(tx)}, c.name as "placeName", ${stateAnd} from ${notesWith(tx)} join data_connections c on c.org_id = n.org_id and c.id = n.connection_id left ${entryOf(tx)}
-      where n.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} and (${asker.manages} or ${isTableThere(tx)})
+      where n.org_id = ${tx.orgId} and ${mayAsk} and ${isOpenFor(tx, asker)} and (${asker.manages} or ${isTableThere(tx)})
       union all
       select ${ofTerms(tx)}, ${ofRow(tx)}, p.name, ${stateAnd} from ${termsWith(tx)} left join spec_projects p on p.org_id = t.org_id and p.id = t.project_id
         left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid left ${entryOf(tx)}
