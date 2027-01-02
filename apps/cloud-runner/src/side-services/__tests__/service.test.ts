@@ -101,7 +101,7 @@ describe('choosing', () => {
     expect(JSON.stringify([services.state(), services.log('postgres'), services.running(), told])).not.toContain(PGPASSWORD!)
     expect(told).toEqual([['postgres', 'on', '16', 'u-1']])
     // The settings hold them: nobody else on the machine reads the file
-    expect(statSync(join(root, 'data/side-services/settings/services.json')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(join(root, 'data/side-services/settings/services.json')).mode & 0o777).toBe(0o600)
   })
 
   test('a script fills it as a command of the checkout that has it', async () => {

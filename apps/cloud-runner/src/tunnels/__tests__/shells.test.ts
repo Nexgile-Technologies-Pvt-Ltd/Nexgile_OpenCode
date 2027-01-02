@@ -63,7 +63,8 @@ const there = (entered: Entered): Exclude<Entered, { no: unknown }> => {
 }
 const hear = (stream: Duplex): Promise<string> => new Promise((resolve) => stream.once('data', (data) => resolve(String(data))))
 
-describe('a person\'s shells', () => {
+// Nobody reaches a workspace on Windows by SSH: it needs a sandbox for each person (docs/cloud/own-machines-windows-macos.md)
+describe.skipIf(process.platform === 'win32')('a person\'s shells', () => {
   it('start with the first connection, as a command of the workspace\'s terminals in the person\'s name, and take the next ones', async () => {
     const { shells, launched, signedIn, root, homeDir } = place({ startFolder: () => '/w/shop-demo' })
     const one = there(await shells.ssh(EDDIE, KEY))
@@ -367,7 +368,8 @@ describe('a person\'s shells', () => {
   })
 })
 
-describe('the ports of a workspace', () => {
+// The same
+describe.skipIf(process.platform === 'win32')('the ports of a workspace', () => {
   const servers: net.Server[] = []
   afterEach(() => { for (const one of servers.splice(0)) one.close() })
   const listen = async () => {
