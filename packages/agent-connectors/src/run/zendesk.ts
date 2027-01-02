@@ -10,6 +10,7 @@
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { type Answered, answersOf } from './answered.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
 import type { FieldReader, PrepareParts, Prepare } from './index.ts'
 import { markdownForStrangers } from './texts/there.ts'
@@ -135,6 +136,51 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   'macro-inside': macro(false),
   'macro-answer': macro(true),
 }
+
+/** So many pages of a hundred, the newest first. */
+const MOST_PAGES = 5
+interface Comment { id: number; author_id: number; public: boolean; plain_body?: string; created_at: string; audit_id?: number; via?: { channel?: string | number } }
+interface Audit { id: number; metadata?: { custom?: { nexgile_attempt?: string } } }
+interface User { id: number; name?: string; role?: string }
+type Asks = Pick<PrepareParts, 'ask'>
+/** Of a list that begins with the newest: as far back as `from`. */
+async function newestOf<One extends { created_at: string }>({ ask }: Asks, path: string, list: string, query: Record<string, string>, from: number): Promise<{ all: One[]; users: User[] }> {
+  const [all, users]: [One[], User[]] = [[], []]
+  for (let after: string | null = '', page = 0; after !== null && page < MOST_PAGES; page++) {
+    const { value } = await ask({ method: 'GET', path, query: { ...query, sort: '-created_at', 'page[size]': 100, ...(after !== '' && { 'page[after]': after }) } })
+    const { [list]: found, users: people = [], meta } = value as unknown as { [list: string]: One[] } & { users?: User[]; meta?: { has_more?: boolean; after_cursor?: string | null } }
+    if (!Array.isArray(found)) throw new TypeError('no list')
+    all.push(...found)
+    users.push(...people)
+    after = meta?.has_more === true && Date.parse(found.at(-1)?.created_at ?? '') > from ? (meta.after_cursor ?? null) : null
+  }
+  return { all, users }
+}
+/** A trigger and an automation write by themselves that something has come in. That answers nobody: https://developer.zendesk.com/documentation/ticketing/reference-guides/via-types/ */
+const OF_A_RULE: ReadonlyArray<string | number | undefined> = ['rule', 8, 62]
+/**
+ * The comments that the customer sees: https://developer.zendesk.com/api-reference/ticketing/tickets/ticket_comments/#list-comments. Who is a colleague, the list of
+ * the people beside them says. Without it, whoever has neither asked nor stands in copy is one. Our number stands in the audit of a comment.
+ */
+const answeredSince: Answered = async (parts) => {
+  const from = Date.parse(parts.since)
+  const { all, users } = await newestOf<Comment>(parts, '/tickets/{ticket}/comments', 'comments', { include: 'users' }, from)
+  const those = all.filter((one) => one.public && Date.parse(one.created_at) > from && !OF_A_RULE.includes(one.via?.channel))
+  const people = new Map(users.map((one) => [one.id, one]))
+  let customers: number[] = []
+  if (those.some(({ author_id: by }) => people.get(by)?.role === undefined)) {
+    const { ticket } = (await parts.ask({ method: 'GET', path: '/tickets/{ticket}' })).value as unknown as { ticket: { requester_id: number; email_cc_ids?: number[] } }
+    customers = [ticket.requester_id, ...(ticket.email_cc_ids ?? [])]
+  }
+  const isColleague = (by: number) => (people.get(by)?.role === undefined ? !customers.includes(by) : people.get(by)!.role !== 'end-user')
+  const found = those.filter(({ author_id: by }) => isColleague(by))
+  const marks = found.length === 0 || parts.ours.length === 0 ? [] : (await newestOf<Audit & { created_at: string }>(parts, '/tickets/{ticket}/audits', 'audits', {}, from)).all
+  const markOf = new Map(marks.map(({ id, metadata }) => [id, metadata?.custom?.nexgile_attempt]))
+  return answersOf(String(parts.input.ticket), found.map(({ id, author_id: by, plain_body: text = '', created_at: at, audit_id: audit }) => ({
+    message: String(id), by: people.get(by)?.name ?? null, text, at: Date.parse(at), ...(audit !== undefined && markOf.get(audit) !== undefined && { mark: markOf.get(audit)! }),
+  })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
 const TYPES: Readonly<Record<string, FieldType>> = { text: 'text', textarea: 'text', regexp: 'text', integer: 'integer', decimal: 'decimal', checkbox: 'boolean', date: 'date', tagger: 'choice', multiselect: 'choices', lookup: 'record', multi_lookup: 'other', partialcreditcard: 'other' }
 interface TicketField {

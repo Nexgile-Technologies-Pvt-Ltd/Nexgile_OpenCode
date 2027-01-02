@@ -1511,6 +1511,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-case-messages] }
     right: api
     input:
       type: object
@@ -3994,6 +3995,7 @@ older:
   # they knew no text with a form, and every sign stayed as it was typed
   answer-case:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-case-messages] }
       part: cases
       title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
       about:

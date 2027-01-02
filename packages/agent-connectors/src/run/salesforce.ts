@@ -19,6 +19,7 @@ import { asText } from '../calls/html.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
+import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, leftOf, like, made, merges, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
@@ -41,8 +42,8 @@ const COMMENT_FIELDS = ['Id', 'CommentBody', 'IsPublished', 'CreatedDate']
 /** So many of the newest messages are read. */
 const MOST_MESSAGES = 500
 /** The mails of a case, the newest first. One that was sent from somewhere else in Salesforce is only related to it. */
-async function mailsOf(parts: FunctionParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES): Promise<JsonObject[]> {
-  const columns = await seenOf(parts, 'EmailMessage', MAIL_FIELDS)
+async function mailsOf(parts: PrepareParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES, besides: readonly string[] = []): Promise<JsonObject[]> {
+  const columns = [...(await seenOf(parts, 'EmailMessage', [...MAIL_FIELDS, ...besides])), ...(besides.length > 0 ? ['CreatedBy.Name'] : [])]
   const all = await rowsOf(parts, asked(columns, 'EmailMessage', [`(ParentId = ${quoted(id)} OR RelatedToId = ${quoted(id)})`, ...more], ` ORDER BY CreatedDate DESC LIMIT ${most}`))
   // the HTML of a mail is long, and nobody needs it when the text stands beside it
   const bare = all.filter(({ TextBody: text }) => !isText(text)).slice(0, 100)
@@ -50,7 +51,7 @@ async function mailsOf(parts: FunctionParts, id: string, more: readonly string[]
   const pages = new Map((await rowsOf(parts, `SELECT Id, HtmlBody FROM EmailMessage WHERE Id IN (${bare.map((one) => quoted(String(one.Id))).join(', ')}) LIMIT 100`)).map(({ Id: mail, HtmlBody: html }) => [mail, html]))
   return all.map((one) => (pages.has(one.Id) ? { ...one, HtmlBody: pages.get(one.Id) ?? null } : one))
 }
-async function commentsOf(parts: FunctionParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES): Promise<JsonObject[]> {
+async function commentsOf(parts: PrepareParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES): Promise<JsonObject[]> {
   const columns = await seenOf(parts, 'CaseComment', COMMENT_FIELDS)
   return rowsOf(parts, asked([...columns, 'CreatedBy.Name'], 'CaseComment', [`ParentId = ${quoted(id)}`, ...more], ` ORDER BY CreatedDate DESC LIMIT ${most}`))
 }
@@ -77,7 +78,7 @@ const readMessages: AppFunction = async (parts) => {
 }
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */
-async function customerOf(parts: FunctionParts, id: string): Promise<{ to: string; subject: string }> {
+async function customerOf(parts: PrepareParts, id: string): Promise<{ to: string; subject: string }> {
   const there = new Set((await parts.fields('Case')).fields.map(({ name }) => name))
   const hasContact = there.has('ContactId') && (await isSeen(parts, 'Contact', 'Email'))
   const columns = ['Id', ...['Subject', 'SuppliedEmail'].filter((name) => there.has(name)), ...(hasContact ? ['Contact.Email'] : [])]
@@ -115,6 +116,31 @@ const answered: AppFunction = async (parts) => {
   const { found } = await writtenSince(parts, (more) => mailsOf(parts, id, ['Incoming = false', more], 200), (one) => isOurs(parts.input, textOf(one), true)) as { found: JsonObject[] }
   return { found: found.map(({ ToAddress: to }) => ({ to: to ?? null })) }
 }
+/** https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html */
+const DRAFT = '5'
+/** Mails from the case to its customer, and comments that the customer can read and that somebody of the company has written. */
+const answeredSince: Answered = async (parts) => {
+  const id = idOf(parts.input.case, 'case')
+  const from = moment(parts.since, 'since')
+  let mails: JsonObject[] = []
+  try {
+    // somebody can have begun it before, and sent it since
+    mails = await mailsOf(parts, id, ['Incoming = false', `LastModifiedDate >= ${from}`], 200, ['Status'])
+  } catch (error) {
+    // a company without mails for its cases has no such kind of record
+    if (!(error instanceof BadInput)) throw error
+  }
+  const { to } = await customerOf(parts, id)
+  const reaches = ({ ToAddress: one, CcAddress: other }: JsonObject): boolean => [one, other].filter(isText).some((all) => all.toLowerCase().split(/[\s;,<>]+/).includes(to.toLowerCase()))
+  const comments = await commentsOf(parts, id, ['IsPublished = true', "CreatedBy.UserType = 'Standard'", `CreatedDate >= ${from}`], 200)
+  const nameOf = ({ CreatedBy: by, FromName: name }: JsonObject): string | null => [(by as JsonObject | null | undefined)?.Name, name].find(isText) ?? null
+  return answersOf(id, [
+    ...mails.filter((one) => one.Status !== DRAFT && reaches(one)).map((one) => ({ message: String(one.Id), by: nameOf(one), text: textOf(one), at: Date.parse(String(one.MessageDate ?? one.CreatedDate)) })),
+    ...comments.map((one) => ({ message: String(one.Id), by: nameOf(one), text: String(one.CommentBody ?? ''), at: Date.parse(String(one.CreatedDate)) })),
+  ], parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
 const commented = (isPublic: boolean): AppFunction => async (parts) => {
   const text = squeezed(String(parts.input.text))
   const id = idOf(parts.input.case, 'case')

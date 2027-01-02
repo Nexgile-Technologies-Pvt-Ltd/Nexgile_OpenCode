@@ -164,6 +164,23 @@ describe('what stands on a card', () => {
     expect(open(await look(mia, id, { language: 'de' })).saw).toContain('Das können alle sehen, deshalb sagt zuerst ein Mensch Ja.')
   })
 
+  test('whoever is asked reads on the card that a colleague has answered the customer already: who, when and what', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const said = { message: '12', by: 'Kim *Example*', at: '2027-01-02T09:12:00.000Z', text: 'It is\non its way.' }
+    const ask = async (answered: object[]) => askApproval(program, { run: await openRun(program), role, askedBy: 'answered-check', answered } as never)
+    const id = await ask([said])
+    const now = open(await look(mia, id))
+    const [note] = now.card.notes.filter((text) => text.includes('answered the customer'))
+    expect(note).toMatch(/^Kim .*Example.* has answered the customer already, .+: “It is\s+on its way\.”$/)
+    expect(now.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    expect(open(await look(mia, id, { language: 'de' })).saw).toContain('hat dem Kunden schon geantwortet')
+    // what stands in the mailbox of one person is not told to others
+    expect(open(await look(mia, await ask([{ ...said, by: null, text: '' }]))).card.notes).toContainEqual(expect.stringMatching(/^Somebody of the company has answered the customer already, .+ only they read it\.$/))
+    // another answer is another thing to say yes to
+    expect(open(await look(mia, await ask([{ ...said, text: 'It is lost.' }]))).about).not.toBe(now.about)
+  })
+
   test('whoever is asked reads what would come of a yes: the finished text in rows, who gets it and who is left out, and what is too long leads to the Console', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

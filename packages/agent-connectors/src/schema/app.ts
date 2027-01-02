@@ -331,6 +331,13 @@ export const ActionDescriptionSchema = z
     unseen: z.union([z.literal(true), z.strictObject({ without: z.array(IdSchema).min(1).max(5) })]).describe('Nobody can see over there afterwards that it was done, also not with a read of this system, or only with a right that a connection for this action need not have. `{ without: [page] }`: only a call in which none of these fields is given, such as a post in the own name of somebody. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     asks_first: AsksFirstSchema.optional(),
     shows: IdSchema.describe('The function in src/run/<app>.ts that says what a person sees before they say yes: the finished text, who gets it, who is left out. It only reads. What goes out afterwards is exactly that.').optional(),
+    answered: z
+      .strictObject({
+        code: IdSchema.describe('The function in "ANSWERED" of src/run/<app>.ts. It only reads.'),
+        shown_by: z.array(IdSchema).min(1).max(5).describe('The reads that show the conversation. Whoever has read it with one of them has seen what stands there.'),
+      })
+      .describe('For an answer to a customer: who says whether somebody else has written to them since this piece of work began, by hand or with another program. The Runtime asks it right before the answer goes out, and while it waits for a yes.')
+      .optional(),
     fetches: z.array(FieldNameSchema).min(1).max(10).describe('The files of these fields go over as an address, where the system gets them by itself: it takes no bytes. The area has to give such addresses ("files: { links: … }"). Only for one with "code".').optional(),
     told_of: z.record(FieldNameSchema, FieldNameSchema).describe('A field with pictures, and the field that says what they show for people who cannot see them. A package that gives the first one alone gets a warning.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
@@ -714,6 +721,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (action.no_way_back !== undefined && (!changes || typeof undo === 'string')) say(['no_way_back'], 'This is only for an action that changes something and that nothing takes back.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
+  if (!changes && action.answered !== undefined) say(['answered'], 'It writes to nobody, so nobody can have been faster.')
   asksAreRight(action.asks_first ?? [], input, say)
   for (const name of action.fetches ?? []) if (code === undefined || !isFileField(input.properties[name])) say(['fetches'], `"${name}" is no file of an action with "code".`)
   for (const [name, words] of Object.entries(action.told_of ?? {})) if (!isFileField(input.properties[name]) || !Object.hasOwn(input.properties, words)) say(['told_of', name], 'Name a field with "format: file", and the field with its words.')
@@ -900,6 +908,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     requests(path, [action.request, action.answer, action.look])
     for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
     for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && app.stores?.includes(at)) say([...path, 'request', 'at'], `Only a function goes to "${at}", with a link that the system has given.`)
+    for (const read of action.answered?.shown_by ?? []) if (!Object.hasOwn(app.actions, read) || app.actions[read]!.changes) say([...path, 'answered', 'shown_by'], `There is no read "${read}".`)
     if (typeof action.undo !== 'string') continue
     const undo = Object.hasOwn(app.actions, action.undo) ? app.actions[action.undo] : undefined
     if (undo?.changes !== true || action.undo === id) say([...path, 'undo'], `There is no other action "${action.undo}" that changes something.`)

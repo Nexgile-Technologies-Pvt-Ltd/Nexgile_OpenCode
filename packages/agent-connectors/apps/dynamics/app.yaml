@@ -1218,6 +1218,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-case-messages] }
     right: user_impersonation
     input:
       type: object
@@ -1674,6 +1675,7 @@ older:
   # they knew no text with a form, and every sign stayed as it was typed
   answer-case:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-case-messages] }
       title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
       about:
         en: "It goes to the customer of the case, or to the person at the company whom the case names, and to nobody else. The queue that sends it needs a mailbox. An answer to it comes back to the case."

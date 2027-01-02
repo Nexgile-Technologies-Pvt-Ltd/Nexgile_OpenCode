@@ -9,7 +9,7 @@ import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
-import type { CallMemory, Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import type { AnsweredSince, CallMemory, Json, JsonObject, OwnWrite, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { lineTo } from './line.ts'
 import { REFUSALS, refusalsIn } from './refusals.ts'
@@ -172,6 +172,34 @@ export function deskTests(system: DeskSystem): void {
       const [text, before] = ['Guten Tag,\n\nwir prüfen das & melden uns. 🙂 1 < 2', system.sentOut(state())]
       await good(system.answer(state(), text))
       expect(system.sentOut(state())).toEqual([...before, text])
+    })
+    const answers = Object.values(app.actions).filter((one) => one.answered !== undefined)
+    for (const marked of [false, ...(answers.some(({ input }) => 'marked' in input.properties) ? [true] : [])]) test.if(answers.length > 0)(`the system says who else has answered the customer since, in words of its reads, and a note and what we have written do not count${marked ? ', with a form' : ''}`, async () => {
+      const since = time.toISOString()
+      const look = async (ours: readonly OwnWrite[] = []): Promise<AnsweredSince> => {
+        const wants = callOf(system.answer(state(), 'The second answer'))
+        expect(connector.answered!.isFor(wants.operation)).toBe(true)
+        const outcome = await connector.answered!.since(wants, { since, ours: async () => ours })
+        if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
+        return outcome.output as unknown as AnsweredSince
+      }
+      expect((await look()).answers).toEqual([])
+      later(2_000)
+      if (note) await good(note.write(state(), 'Be careful'))
+      expect((await look()).answers).toEqual([])
+      later(2_000)
+      const [action, input] = system.answer(state(), `Guten Tag,\n\nes kommt ${marked ? '**morgen**' : 'morgen'} an & ist bezahlt.`)
+      const wants = callOf([action, { ...input, ...(marked && { marked }) }], { attemptId: attempt(1), key: 'run-1/two' })
+      const at = time.toISOString()
+      const { output } = (await connector.write(wants)) as { output: Json }
+      later(2_000)
+      const { answers: [first, ...others], conversation, shownBy } = await look()
+      expect([first!.text, others]).toEqual([expect.stringContaining('es kommt morgen an & ist bezahlt.'), []])
+      expect(Math.abs(Date.parse(first!.at) - Date.parse(at))).toBeLessThan(2_000)
+      // the read that it names shows the message under the same number
+      const [field] = Object.keys(wants.input)
+      expect(JSON.stringify((await good([shownBy[0]!, { [field!]: conversation }])).output)).toContain(JSON.stringify(first!.message))
+      expect(await look([{ key: wants.key, attemptId: wants.attemptId, input: wants.input, at, output }])).toMatchObject({ answers: [], oursAt: first!.at })
     })
     test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
       const before = system.sentOut(state())

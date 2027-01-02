@@ -288,6 +288,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
     input:
@@ -916,6 +917,7 @@ older:
         answer: { list: found, fields: *made }
   answer-customer:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       title: { en: Answer the customer, de: Dem Kunden antworten }
       about: { en: "The customer gets this text as a mail, or where they have written. It cannot be taken back.", de: "Der Kunde bekommt diesen Text als Mail oder dort, wo er geschrieben hat. Er lässt sich nicht zurücknehmen." }
       words:

@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, thingsDone, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
-import { type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { ANSWERED, type AnsweredParts, type AnsweredThere, type AppAnswered, type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
@@ -18,7 +18,7 @@ import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type DoneThere, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AnsweredSince, type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type DoneThere, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { USUAL_MOST_OF_AN_AREA } from '../../files/rules.ts'
 import { lengthOf } from '../../interpreter/index.ts'
@@ -92,6 +92,7 @@ export interface AppConnectorOptions extends HttpWayOptions {
   functions?: AppFunctions
   prepares?: AppPrepares
   shows?: AppShows
+  answered?: AppAnswered
   places?: PlaceReaders
   fieldReaders?: FieldReaders
   choiceReaders?: ChoiceReaders
@@ -205,7 +206,7 @@ function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | nul
   return every === undefined ? { of, perHour: perHour! } : { of, everyMs: durationMs(every)! }
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, answered = ANSWERED, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options, ({ app: { id }, ...own }) => [id, own])
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -444,6 +445,26 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return shown
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
+      if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
+      throw otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
+    }
+  }
+
+  /** What the description says about an action that answers a customer. */
+  function answeredOf(asked: JsonObject): ActionDescription['answered'] {
+    const { success, data } = WriteOperationSchema.safeParse(asked)
+    return success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data)?.answered : undefined
+  }
+
+  /** Who else has written to the customer, in the words of the function in `answered`. It asks and changes nothing. */
+  async function answeredBy(system: System, call: Asker, name: string, given: Given, own: ObjectData['properties'], asked: Pick<AnsweredParts, 'since' | 'ours'>, notes: Set<string>): Promise<AnsweredThere> {
+    const { app } = system.settings
+    const look = Object.hasOwn(answered, app.id) && Object.hasOwn(answered[app.id]!, name) ? answered[app.id]![name]! : null
+    if (!look) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${name}" for ${app.name}.`)
+    try {
+      return await look({ ...partsFor(system, call, given, own, notes), ...asked, ask: readsOnly(system, given) })
+    } catch (error) {
+      if (error instanceof BadInput) throw badOf('read')(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
       throw otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
     }
@@ -902,6 +923,29 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           return { kind: 'done', output: shown as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
         })
       }, signal))
+    },
+
+    answered: {
+      isFor: (asked) => answeredOf(asked) !== undefined,
+      since(call, { since, ours }, signal) {
+        const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
+        const about = answeredOf(operation)!
+        return withNewFields(call, () => through('read', call, async (opened) => {
+          const { system, action, input, needs } = await prepared('write', operation, call, opened)
+          return telling(system, { needs }, async () => {
+            const notes = new Set<string>()
+            const { own } = openedFor(action, outputSchemaOf(call.outputSchema))
+            const look = (written: AnsweredParts['ours']) => answeredBy(system, call, about.code, { input, run: runOf(call) }, own, { since, ours: written }, notes)
+            let there = await look([])
+            if (there.answers.length > 0) {
+              const written = (await ours()).map((one) => ({ attempt: one.attemptId ?? '', uuid: runOf({ ...one, expectVersion: null }).uuid ?? '', at: one.at, input: one.input, output: one.output }))
+              if (written.length > 0) there = await look(written)
+            }
+            const output: AnsweredSince = { ...there, shownBy: about.shown_by }
+            return { kind: 'done', output: output as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
+          })
+        }, signal))
+      },
     },
 
     /** Only when the change carries the version, and both name the same record in the same words. */

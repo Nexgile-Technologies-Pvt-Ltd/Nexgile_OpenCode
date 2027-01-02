@@ -36,6 +36,7 @@ import {
   countAttemptsForPeople,
   listAttempts,
   listDoneBefore,
+  listWrittenSince,
   memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
@@ -225,6 +226,12 @@ export class PostgresLedger implements Ledger {
   async undoOf(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
     const row = await this.store.inArea(areaId, (tx) => findUndoOf(tx, attemptId), 'ledger.undo_of')
     return row && this.whole(areaId, row)
+  }
+
+  /** What of these actions the run `runId` and those of the same piece of work have sent since, also what nobody knows yet and what takes something back. The newest first. */
+  async writtenSince({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[], since: Date): Promise<LedgerAttempt[]> {
+    const rows = await this.store.inArea(areaId, async (tx) => Promise.all((await listWrittenSince(tx, runId, actions, since)).map((id) => getAttempt(tx, id))), 'ledger.written_since')
+    return Promise.all(rows.filter((row) => row !== null).map((row) => this.whole(areaId, row)))
   }
 
   async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {
