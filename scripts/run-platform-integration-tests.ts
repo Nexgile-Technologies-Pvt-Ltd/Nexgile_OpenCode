@@ -190,6 +190,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/proposed-memory-killed.integration.ts': 102,
   'apps/agent-runtime/security/console.integration.ts': 100,
   'apps/agent-runtime/src/__tests__/every-route-stopped.integration.ts': 90,
+  'apps/platform-api/src/company-map/across/__tests__/middle-by-chance.integration.ts': 90,
   'infra/load/agents/files.integration.ts': 65,
 }
 /** The seconds of a file that is not one of them: 362 of the Runtime took 30 on average, 55 of platform-api 17. */
