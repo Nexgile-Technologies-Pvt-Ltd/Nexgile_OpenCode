@@ -401,7 +401,8 @@ test('one of each kind: the first button of the home opens the exact place, the 
       await page.goBack()
       await expect(read(page, after.length)).toBeVisible(soon)
       await expect(row(page, kind)).toHaveCount(after.filter((other) => other === kind).length)
-      await expect(toastsHere(page)).toHaveCount(0)
+      // one with a button waits for its turn behind those of other tests, and each of them stays some 15 seconds
+      await expect(toastsHere(page)).toHaveCount(0, { timeout: 60_000 })
     })
   }
   await expect(card(page).locator('[data-waits-none]')).toContainText(w('none'))
