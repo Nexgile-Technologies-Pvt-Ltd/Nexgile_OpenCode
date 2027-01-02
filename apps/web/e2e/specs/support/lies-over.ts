@@ -6,13 +6,23 @@
  *
  * - Text over text: two lines of different elements share more than a third of their height and more than 3 pixels of their width. What scrolls
  *   or is cut off counts only as far as it is seen. A bar or a window that stays in its place while the page scrolls is compared with itself alone.
- * - A control is pressed in its middle where it stands in the middle of what scrolls, or else at the upper end of it. The agent that a person
- *   has open lies over the page on purpose where the window is narrower than 1280 pixels (`DRAWER_BESIDE_MIN_PX`), and does not count there.
+ *   What is `inert` is behind something that fills its place, such as the text under the panel of a narrow page.
+ * - A control is pressed in its middle where it stands in the middle of what scrolls, or else at the upper end of it.
+ * - What a person opened and closes again lies over the page on purpose (`ON_TOP`, and the agent where it has no room beside the page). A message
+ *   may lie over the words of the map, but over no button.
  */
 import type { Page } from '@playwright/test'
 
-export const liesOver = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
+const ON_TOP = [
+  '.side-sheet:not([data-sheet-room] *)', // what is open beside a list; a page that makes room for it does not lie under it (`side-sheet.css`)
+  '[data-selection-menu]', // what can be done with the words that are selected
+  '.map-notes', // a tip over the map, which is moved under it
+].join(', ')
+
+/** `inside`: only what stands in this part, such as a window that lies over the page. */
+export const liesOver = (page: Page, inside = 'body'): Promise<string[]> =>
+  page.evaluate(([inside, onTop]) => {
+    const part = document.querySelector(inside) ?? document.body
     interface Box { left: number; top: number; right: number; bottom: number }
     const named = (one: Element) => {
       const text = (one.getAttribute('aria-label') ?? one.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)
@@ -24,9 +34,10 @@ export const liesOver = (page: Page): Promise<string[]> =>
     const messages = [...document.querySelectorAll<HTMLElement>('[data-sonner-toaster]')]
     for (const one of messages) one.style.visibility = 'hidden'
 
+    const isOverThePage = (one: Element | null | undefined) => one?.matches(onTop) || (one?.matches('[data-agent-drawer]') && /absolute|fixed/.test(getComputedStyle(one).position))
     /** The bar or the window that one belongs to, which stays in its place. */
     const placeOf = (one: Element): Element => {
-      for (let up: Element | null = one; up; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position) || up.matches('[role="dialog"]')) return up
+      for (let up: Element | null = one; up; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position) || up.matches('[role="dialog"], .map-said') || isOverThePage(up)) return up
       return document.body
     }
     const seenOf = (line: DOMRect, one: Element): Box | null => {
@@ -41,10 +52,10 @@ export const liesOver = (page: Page): Promise<string[]> =>
       return box.right - box.left > 2 && box.bottom - box.top > 2 ? box : null
     }
     const lines: { of: Element; box: Box; place: Element }[] = []
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
     for (let text = texts.nextNode(); text; text = texts.nextNode()) {
       const of = text.parentElement!
-      if (!text.textContent!.trim() || of.closest('script, style, option, textarea, svg') || !isSeen(of)) continue
+      if (!text.textContent!.trim() || of.closest('script, style, option, textarea, svg, [inert]') || !isSeen(of)) continue
       const range = document.createRange()
       range.selectNodeContents(text)
       for (const line of range.getClientRects()) {
@@ -64,7 +75,7 @@ export const liesOver = (page: Page): Promise<string[]> =>
       }
     }
 
-    const controls = [...document.querySelectorAll<HTMLElement>('a[href], button, select, input:not([type="file"], [type="hidden"]), textarea, summary, [role="button"], [role="tab"], [role="switch"]')]
+    const controls = [...part.querySelectorAll<HTMLElement>('a[href], button, select, input:not([type="file"], [type="hidden"]), textarea, summary, [role="button"], [role="tab"], [role="switch"]')]
     const before = new Map<Element, [number, number]>()
     for (const one of controls) for (let up: Element | null = one; up && !before.has(up); up = up.parentElement) before.set(up, [up.scrollLeft, up.scrollTop])
     for (const one of controls) {
@@ -79,10 +90,10 @@ export const liesOver = (page: Page): Promise<string[]> =>
       }
       const hit = pressed('center')
       if (hit === 'control' || pressed('start') === 'control') continue
-      if (innerWidth < 1280 && hit?.closest('[data-agent-drawer]')) continue
+      if (isOverThePage(hit?.closest(`${onTop}, [data-agent-drawer]`))) continue
       over.push(`${named(one)} cannot be pressed: ${hit === null ? 'it is not in the window' : `${named(hit)} is there`}`)
     }
     for (const one of messages) one.style.visibility = ''
     for (const [up, [left, top]] of before) up.scrollTo({ left, top, behavior: 'instant' })
     return [...new Set(over)]
-  })
+  }, [inside, ON_TOP] as const)

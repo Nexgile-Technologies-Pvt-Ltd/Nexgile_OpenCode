@@ -256,6 +256,8 @@ test('EAS-3: what is decided leaves the list and the next one comes; the count s
   await expect.poll(async () => (await now(said[4]!)).status).toBe('done')
   await holds(() => title(page).textContent(), said[4]!.title, 500, 'the message that was closed')
   await expect(walk(page)).toHaveAttribute('data-walk', 'outside')
+  // and who does not see the page is told so too
+  await expect(walk(page).getByText(en('specs.walk.outsideSays'))).toHaveCount(1)
   await page.locator('[data-opens-next]').click()
 
   // the last one of the list, and then there is nothing to go on to

@@ -266,6 +266,8 @@ test('two people at once; an answer that is slow, that fails, that is lost; with
   await expect(row(page, 'done_twice').getByRole('switch')).not.toBeChecked()
 
   // the switch goes off: the templates are as they were before it, and nothing of the list is lost
+  // the page that is open may ask once more at that moment, and is refused
+  consoleGuard.allow(/\/templates\/feature$/)
   await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   // a page that opens before the service has read the switch again asks for what it is refused a moment later
   await expect.poll(() => isInDepth(team), { timeout: 60_000 }).toBe(false)

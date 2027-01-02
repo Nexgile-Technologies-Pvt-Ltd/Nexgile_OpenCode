@@ -4,14 +4,19 @@
  *
  * - On a computer and on a phone, light and dark: what has no words can be seen (WCAG 1.4.11, `@nexgile/ui/pale-parts`). On a computer, in the light
  *   look, also where the keyboard stands, after each of some presses of Tab, or of the arrow keys in a menu or a list.
+ * - On a computer: nothing lies over something else (`support/lies-over.ts`), no two buttons or fields have one name with nothing that tells them apart
+ *   (`../support/same-names.ts`), and with a contrast theme no mark, edge or line goes away (`@nexgile/ui/high-contrast`).
  * - On a phone: what is in a window answers a thumb on 44 by 44 pixels (`support/thumb.ts`), and neither the page nor a window is wider than the screen.
  *
  * It fails with the whole list. `NEXGILE_PAGES='/design, /skills'` takes these addresses instead.
  */
 import type { Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
+import { sameNames } from '../support/same-names.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
+import { liesOver } from './support/lies-over.ts'
 import { Opened, OVER, whatIsOver, WINDOWS } from './support/opened.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
@@ -48,7 +53,7 @@ const LOOKS = {
 test.describe.configure({ mode: 'parallel' })
 for (const [where, windows] of Object.entries(LOOKS)) {
   test(`what opens on the fullest pages of a project can be seen and pressed ${where}`, async ({ browser, specsTeam }) => {
-    test.setTimeout(900_000)
+    test.setTimeout(1_200_000)
     const shop = await buildBigProject(browser, specsTeam)
     const { page: owner } = shop.team.owner
     const base = new URL(owner.url()).origin + specsPaths.project(shop.team.orgSlug, shop.project.key)
@@ -66,6 +71,11 @@ for (const [where, windows] of Object.entries(LOOKS)) {
         say('wider than the screen', [...await sideways(page), ...await pastTheEdge(page)])
         // what lies under a window is not for a thumb now
         say('too small for a thumb', (await missedByThumb(page, await whatIsOver(page) ? OVER : '#main')).filter((one) => !one.includes('not middle')))
+      } else {
+        const hasWindow = await whatIsOver(page)
+        say('lies over something', await liesOver(page, hasWindow ? OVER : 'body'))
+        say('one name for several', await sameNames(page, hasWindow ? OVER : '#main'))
+        say('with a contrast theme', await lostInHighContrast(page, { stops: 0 }))
       }
       // the keyboard comes last: a press of Tab may close a menu. Its line has one colour for each look, which `specs-every-page.e2e.ts` sees in the dark
       for (const [colorScheme, stops] of [['dark', 0], ['light', 0], ...(isPhone ? [] : [['light', STOPS] as const])] as const) {
