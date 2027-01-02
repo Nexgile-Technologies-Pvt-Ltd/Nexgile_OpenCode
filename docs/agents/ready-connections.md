@@ -530,6 +530,32 @@ The function stands in `ANSWERED` of the system's file in `src/run`. It gets the
 
 [Which systems have it](customer-systems.md#has-somebody-answered-already), and what each counts.
 
+#### Whether the time of an appointment is free
+
+An action that makes or moves an appointment names in `appointment` a function that says when it is and who is busy then, so that [nobody gets the hour of somebody else](appointments.md):
+
+```yaml
+make-event:
+  changes: true
+  appointment: new-time
+```
+
+The function stands in `APPOINTMENTS` of the system's file in `src/run`. It gets the input, `ask` as the one in `prepare`, `now`, and in `ours` what this piece of work has written there itself, so that its own appointment does not stand in its way. It only reads, and gives through `appointmentTimes` (`run/appointments.ts`):
+
+| Field | Says |
+| --- | --- |
+| `dates` | From when until when it is. Of a series the dates of its first eight weeks (`datesOfSeries`) |
+| `before` | When it was until now, for one that is moved |
+| `zone`, `looked` | By which clock people read it, and from when until when the calendars were asked |
+| `invites` | Whether somebody is invited |
+| `calendars` | For each calendar, guest and room that the account may see: when it is `busy`. Never what stands there |
+| `takes` | Every calendar, guest and room that the appointment takes, also one that nobody can see. By these the Runtime tells that two agents want the same hour at the same moment |
+
+- **Null when there is nothing to look at**, such as a change of the title alone, a whole day, or a time that the system itself will refuse.
+- **Who cannot be seen is left out.** When the system does not answer at all, the action waits and is tried again.
+- **It looks some days further**, so that the agent hears when all of them are free.
+- An action that was there without `appointment` can get it at any time, because it takes the same input and gives the same answer. So it holds for releases of before as well.
+
 #### Whether it came back
 
 An action that sends a mail names in `came_back` a function that says later which of them did not arrive ([Mails that came back](came-back.md)):

@@ -125,6 +125,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 A cancellation came in on 30 November, and the agent books it for 2 December, when it has read it. The agent hears the right day first. When it stays with the other one, a person decides, reads both days above the buttons, and gives the agent the right one with one press: "No, take 30 November 2026". How the Runtime knows when something came in, and which fields and sentences it looks at, stands in [It came in on 30 November, and it is booked for 2 December](came-in.md).
 
+## Something else stands in the calendar at this time
+
+Ten o'clock was free when the agent looked, and a colleague has entered somebody else since. Or two customers have asked for the same hour in the same minute. Right before an appointment is made or moved, the calendar is asked once more, and the agent hears what is free instead. When it stays with its time, a person decides, also where the package asks nobody. They read above the buttons who is busy and from when until when, and give the agent a free time with one press. What is looked at, and how you name a calendar in which several appointments may stand at the same time, stands in [Two customers get the same appointment](appointments.md).
+
 ## A text that holds on other days
 
 The new terms hold from 1 January and say 14 days, and the order is of 28 December. The agent hears that beside the document and once more before it writes. When it stays with its "14 days", a person decides and reads both days above the buttons, also where the package asks nobody. How the Runtime knows on which days a document holds and of which day a case is, and what you can do so that nobody has to be asked, stands in [which day counts](which-day-counts.md).

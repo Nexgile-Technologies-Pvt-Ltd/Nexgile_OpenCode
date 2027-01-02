@@ -869,7 +869,8 @@
       "also_by": [88,"list string"],
       "not_attached": [89,".Approval.NotAttached"],
       "came_in": [90,".Approval.CameIn"],
-      "died": [91,"list .Approval.Died"]
+      "died": [91,"list .Approval.Died"],
+      "appointment": [92,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1869,6 +1870,27 @@
       "file": [4,"string"],
       "state": [5,"string"],
       "may_open": [6,"bool"]
+    },
+    "Approval.Appointment": {
+      "from_where": [1,"string"],
+      "until": [2,"string"],
+      "is_series": [3,"bool"],
+      "time_zone": [4,"string"],
+      "taken": [5,"list .Approval.Appointment.Taken"],
+      "more": [6,"int64"],
+      "is_past": [7,"bool"],
+      "free": [8,"list .Approval.Appointment.Free"]
+    },
+    "Approval.Appointment.Taken": {
+      "of": [1,"string"],
+      "kind": [2,"string"],
+      "from_where": [3,"string"],
+      "until": [4,"string"],
+      "is_ours": [5,"bool"]
+    },
+    "Approval.Appointment.Free": {
+      "from_where": [1,"string"],
+      "until": [2,"string"]
     }
   },
   "calls": {

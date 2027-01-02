@@ -40,6 +40,7 @@ import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
 import type { TheirLanguage } from './their-language.ts'
 import type { DaysThatMove } from './days-that-move.ts'
+import type { Appointments } from './appointments.ts'
 import type { WhichDayCounts } from './which-day.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
@@ -445,6 +446,8 @@ export interface GatewayParts {
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
   cameIn?: Pick<DaysOfReceipt, 'look'>
+  /** Whether the time of an appointment is free, right before it is made or moved. Without it, nobody looks. */
+  appointments?: Pick<Appointments, 'odd' | 'isHeard'>
   clock: Clock
   log: GatewayLog
 }

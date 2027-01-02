@@ -1342,6 +1342,7 @@ message Approval {
   NotAttached not_attached = 89;
   CameIn came_in = 90;
   repeated Died died = 91;
+  Appointment appointment = 92;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1752,6 +1753,31 @@ message Approval {
     bool is_theirs = 3;
     // One of: none, unknown, link.
     string why = 4;
+  }
+
+  message Appointment {
+    string from_where = 1 [json_name = "from"];
+    string until = 2;
+    bool is_series = 3;
+    string time_zone = 4;
+    repeated Taken taken = 5;
+    int64 more = 6;
+    bool is_past = 7;
+    repeated Free free = 8;
+
+    message Taken {
+      optional string of = 1;
+      // One of: calendar, guest, room.
+      string kind = 2;
+      string from_where = 3 [json_name = "from"];
+      string until = 4;
+      bool is_ours = 5;
+    }
+
+    message Free {
+      string from_where = 1 [json_name = "from"];
+      string until = 2;
+    }
   }
 
   message Unfinished {

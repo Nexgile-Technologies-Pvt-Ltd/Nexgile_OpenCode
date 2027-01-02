@@ -11,7 +11,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
+const view = { danger: [], died: [], farAbove: [], elsewhere: null, appointment: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
 const behind = (more: Partial<Approval['died'][number]> = {}): Approval => ({ ...view, died: [{ id: 'a-1', came: '2027-01-04', sentence: 'My husband died on 3 December.', file: null, state: 'open', mayOpen: true, ...more }] })
 
 function read(language: Language, of: Approval): string {

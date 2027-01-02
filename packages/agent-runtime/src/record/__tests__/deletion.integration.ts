@@ -472,6 +472,7 @@ const TABLES: Record<string, string> = {
   known_places: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   left_there: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   messages_to_one: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
+  taken_hours: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)
@@ -739,6 +740,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'known_places.*': 'when something went to a place, and which place and for whom only as digests that nobody can make without a secret of the program',
   'left_there.*': 'when something was left at a record of a business system, which fields the package has for it, and what stands in them and at which record only as digests that nobody can make without a secret of the program',
   'messages_to_one.*': 'who got something from an agent, only as a digest with a key of the installation, and when: it goes after two days',
+  'taken_hours.*': 'from when until when an appointment of an agent is, and in whose calendar only as a digest with a key of the installation: it goes after a day',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',

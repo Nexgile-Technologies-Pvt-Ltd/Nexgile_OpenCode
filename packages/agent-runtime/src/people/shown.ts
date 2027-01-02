@@ -12,6 +12,7 @@ import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, OddPho
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
+import { timeWords } from '../work-time/index.ts'
 import { digestOf } from './digest.ts'
 
 /** A question that an approver asked back, with its answer. */
@@ -211,6 +212,17 @@ function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']
   ]
 }
 
+/** What stands in the calendar at the time of the appointment, or that this time is over. */
+function appointmentLines({ from, until, isSeries, timeZone, taken, more, isPast, free }: NonNullable<ApprovalRequest['appointment']>): string[] {
+  const when = (one: { from: string; until: string }): string => timeWords(one, timeZone)
+  return [
+    `The appointment would be on ${when({ from, until })}, by the clock of ${line(timeZone)}${isSeries ? ', and then again' : ''}.${isPast ? ' That is over.' : ''}${taken.length > 0 ? ' Something else stands in the calendar then:' : ''}`,
+    ...taken.map((one) => `  ${one.of === null ? 'This calendar' : line(one.of)}: ${when(one)}${one.isOurs ? ', taken by another agent in the same moment' : ''}`),
+    ...(more > 0 ? [`  ${more} more`] : []),
+    ...(free.length > 0 ? [`All of them are free on ${free.map(when).join('; ')}`] : []),
+  ]
+}
+
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
   const where = paths.map((path) => line(path.slice(1))).join(', ')
   const of = ({ key, name: its, values }: typeof took): string => `${line(key)}${its === null ? '' : `, ${line(its)}`}${values.length === 0 ? '' : ` (${values.map(({ field, value }) => `${line(field)}: ${valueLine(value)}`).join(', ')})`}`
@@ -289,6 +301,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))
+  if (request.appointment) lines.push(...appointmentLines(request.appointment))
   for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
     lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : kind === 'not_attached' ? 'Speaks of a file that did not come' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }

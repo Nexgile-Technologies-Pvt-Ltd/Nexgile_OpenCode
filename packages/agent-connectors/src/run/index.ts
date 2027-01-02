@@ -41,6 +41,7 @@ import * as sap from './sap.ts'
 import * as shopify from './shopify.ts'
 import type { AppAnswered } from './answered.ts'
 import type { AppCameBack } from './came-back.ts'
+import type { AppAppointments } from './appointments.ts'
 import type { AppShows, ShownBefore } from './shown.ts'
 import * as slack from './slack.ts'
 import * as stripe from './stripe.ts'
@@ -59,6 +60,7 @@ export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
 export type { Answered, AnsweredParts, AnsweredThere, AppAnswered, WrittenByUs, WrittenThere } from './answered.ts'
 export { type AppCameBack, CAME_BACK_WHYS, type CameBack, type CameBackParts, type CameBackThere, type CameBackWhy } from './came-back.ts'
+export type { AppAppointments, Appointment, AppointmentParts, AppointmentTimes, CalendarThen, TimeSpan } from './appointments.ts'
 export * from './fields.ts'
 
 export { BadInput, ChangedThere, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
@@ -264,6 +266,8 @@ export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asa
 export const CAME_BACK: AppCameBack = { docusign: docusign.CAME_BACK, dynamics: dynamics.CAME_BACK, 'google-workspace': google.CAME_BACK, hubspot: hubspot.CAME_BACK, 'microsoft-365': microsoft.CAME_BACK, salesforce: salesforce.CAME_BACK }
 /** By the id of the system and the name in `answered`. */
 export const ANSWERED: AppAnswered = { dynamics: dynamics.ANSWERED, freshdesk: freshdesk.ANSWERED, 'google-workspace': google.ANSWERED, hubspot: hubspot.ANSWERED, instagram: instagram.ANSWERED, instantly: instantly.ANSWERED, intercom: intercom.ANSWERED, 'microsoft-365': microsoft.ANSWERED, salesforce: salesforce.ANSWERED, zendesk: zendesk.ANSWERED }
+/** By the id of the system and the name in `appointment`. */
+export const APPOINTMENTS: AppAppointments = { 'google-workspace': google.APPOINTMENTS, 'microsoft-365': microsoft.APPOINTMENTS }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

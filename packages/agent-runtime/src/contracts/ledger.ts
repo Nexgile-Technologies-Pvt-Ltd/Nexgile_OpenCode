@@ -105,6 +105,27 @@ export interface MessagesSent {
   from: Array<{ package: string; count: number }>
 }
 
+/** The time of an appointment, where there is only one of it (docs/agents/appointments.md). The calendar shows it only once it stands there, so the ledger holds it until then. */
+export interface HourUse {
+  /** In whose calendars. `name`: the same for everybody who writes there. Only a digest of it is kept. `isGuest`: this piece of work may invite them twice for the same time. */
+  of: ReadonlyArray<{ name: string; isGuest: boolean }>
+  dates: ReadonlyArray<{ from: Time; until: Time }>
+  /** When it is until now, of one that is moved: what was done for exactly that time is this appointment itself. */
+  before?: ReadonlyArray<{ from: Time; until: Time }>
+  /** When the calendars were asked. What was done long before that, they have shown. */
+  lookedAt: Date
+  /** Attempts that whoever decides here has heard of. */
+  known: readonly string[]
+}
+/** What another action takes of it in this moment. */
+export interface HourTaken {
+  attemptId: string
+  /** `name` of the one of them in whose calendar that is. */
+  name: string
+  from: Time
+  until: Time
+}
+
 export interface Claim {
   scope: RunScope
   requestKey: string
@@ -126,6 +147,8 @@ export interface Claim {
   place?: PlaceUse & { isAgreed?: boolean }
   /** To whom it goes, where a rule counts that over all agents. */
   messages?: MessagesUse
+  /** The time that it takes in a calendar. */
+  hours?: HourUse
   /**
    * What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there.
    * `agreedAt`: a person has said yes to this one although two of ours set it in turns (`InTurns`).
@@ -187,6 +210,8 @@ export type ClaimResult =
   | { kind: 'elsewhere'; found: { kind: 'another'; before: PlacesBefore } | { kind: 'first'; before: null } }
   /** Nothing was claimed: somebody who gets it has had as many messages as the rule lets go out. */
   | { kind: 'many_messages'; before: MessagesSent }
+  /** Nothing was claimed: another action takes the same time in the same calendar in this moment. */
+  | { kind: 'hour_taken'; before: HourTaken[] }
   /** Nothing was claimed: the last one has left the same there, and nobody has looked yet whether it still stands there. */
   | { kind: 'left_before'; before: SameLeft }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */

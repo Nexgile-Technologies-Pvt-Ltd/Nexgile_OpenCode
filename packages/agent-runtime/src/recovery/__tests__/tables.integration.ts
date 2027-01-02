@@ -46,7 +46,7 @@ const AFTER_A_RESTORE = {
     run_marks rechecks recheck_runs held_runs answers_not_right wrong_groups wrong_group_joins wrong_cases cases public_agents`),
   /** It says what was. What was since is not in it, and the signed lists name the gap. */
   'says what was': words(`
-    connection_days connection_day_uses agent_memory_calls schedule_calls action_numbers messages_to_one run_events area_events record_lists record_list_runs decisions observations documents_read files_met case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions answers_seen connection_uses
+    connection_days connection_day_uses agent_memory_calls schedule_calls action_numbers messages_to_one taken_hours run_events area_events record_lists record_list_runs decisions observations documents_read files_met case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions answers_seen connection_uses
     event_messages event_arrivals event_counts usage_areas usage_lines usage_days usage_runs usage_gone budget_areas budget_days budget_times budget_marks model_levels quality_scores quality_days
     quality_day_scores quality_costs quality_piece_scores quality_round_scores quality_round_costs quality_kind_days quality_kind_day_scores quality_kind_costs run_question_costs translation_costs costs_beside_runs costs_by_account knowledge_measured knowledge_group_measured knowledge_choosing_costs knowledge_draft_costs page_reading_costs guard_calls guard_days guard_day_finds rule_finds rule_measures schema_migrations program_versions refused_requests
     public_questions public_counts`),

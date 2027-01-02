@@ -7,9 +7,9 @@ import { visible } from '../../ui/outside.ts'
 import { allIn, type Correction, correctionsOf } from '../corrections.ts'
 import type { Approval } from '../words.ts'
 
-const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', came: 'inbox.decide.other.came', record: 'inbox.decide.other.record' } as const
+const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', came: 'inbox.decide.other.came', record: 'inbox.decide.other.record', time: 'inbox.decide.other.time' } as const
 /** How the field is named in which the right one is chosen. */
-const NAMED = { reading: 'reading', address: 'address', phone: 'address', came: 'record', record: 'record' } as const
+const NAMED = { reading: 'reading', address: 'address', phone: 'address', came: 'record', record: 'record', time: 'time' } as const
 
 export interface PutRightProps {
   view: Approval

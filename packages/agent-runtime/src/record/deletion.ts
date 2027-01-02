@@ -20,6 +20,7 @@ import {
   deleteOldAmountsInParts,
   deleteOldLeft,
   deleteOldPlaces,
+  deleteOldHours,
   deleteOldMessagesToOne,
   deleteOldCaseKeys,
   deleteRunRecords,
@@ -56,6 +57,8 @@ const PLACES_KEPT_MS = (PACKAGE_LIMITS.knownPlaceDays + 31) * 86_400_000
 const LEFT_KEPT_MS = 397 * 86_400_000
 /** That somebody got a message counts for a day, and a clock can go back. */
 const MESSAGES_KEPT_MS = 2 * MESSAGES_WITHIN_MS
+/** Longer than anybody looks for a time that somebody else takes. */
+const HOURS_KEPT_MS = 24 * 60 * 60 * 1000
 
 const RECORDS_DELETED = 'records.deleted'
 /** The database reads this event too: `record_days` in 0032_record_guard.sql. */
@@ -229,6 +232,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
     await deleteOldPlaces(tx, new Date(now.getTime() - PLACES_KEPT_MS))
     await deleteOldLeft(tx, new Date(now.getTime() - LEFT_KEPT_MS))
     await deleteOldMessagesToOne(tx, new Date(now.getTime() - MESSAGES_KEPT_MS))
+    await deleteOldHours(tx, new Date(now.getTime() - HOURS_KEPT_MS))
   }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {

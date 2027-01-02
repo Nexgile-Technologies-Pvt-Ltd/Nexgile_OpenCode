@@ -66,6 +66,7 @@ import { type SameInput, sameInput } from './same-input.ts'
 import { addMessages, tooManyBefore } from './messages.ts'
 import { Left } from './left-there.ts'
 import { isTooMuch, Parts, type RequestOf } from './parts.ts'
+import { TakenHours } from './hours.ts'
 import { type Elsewhere, Places } from './places.ts'
 import { canBeOne, readDigests } from './reads-alike.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
@@ -138,6 +139,7 @@ export class PostgresLedger implements Ledger {
   private readonly parts: Parts
   private readonly readAs: ReturnType<typeof readDigests>
   private readonly places: Places
+  private readonly hours: TakenHours
   readonly left: Left
   readonly inputs: InputDigests
 
@@ -151,6 +153,7 @@ export class PostgresLedger implements Ledger {
     this.parts = new Parts(options.keys)
     this.readAs = readDigests(options.keys)
     this.places = new Places(options.keys)
+    this.hours = new TakenHours(options.keys)
     this.left = new Left(options.keys)
   }
 
@@ -209,6 +212,10 @@ export class PostgresLedger implements Ledger {
     if (claim.place) {
       const found = await this.places.go(tx, mine.id, claim.place, at, claim.place.isAgreed === true)
       if (found) throw new Without({ kind: 'elsewhere', found })
+    }
+    if (claim.hours) {
+      const before = await this.hours.take(tx, mine.id, claim.hours, at, own)
+      if (before.length > 0) throw new Without({ kind: 'hour_taken', before })
     }
     if (claim.messages) {
       const before = await addMessages(tx, mine.id, claim.messages, at, own)
