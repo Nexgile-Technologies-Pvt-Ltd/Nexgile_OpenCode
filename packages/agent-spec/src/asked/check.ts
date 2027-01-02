@@ -628,7 +628,7 @@ class Check {
   }
 
   private choice({ cases, otherwise, from, to }: Extract<AskedExpr, { kind: 'case' }>): CheckedKey {
-    const several = standsInSeveral(cases)
+    const several = standsInSeveral({ cases, otherwise }, this.query.where)
     if (several !== null) this.fail('counted_twice', several, { from, to })
     const label = (expr: AskedExpr): string => (expr.kind === 'text' || expr.kind === 'number' ? expr.value : this.fail('not_allowed', 'Behind THEN and ELSE stands a text that names the group.', expr))
     return { kind: 'choice', cases: cases.map(({ when, then }) => ({ when: this.rows.condition(when), then: label(then) })), otherwise: otherwise === null || otherwise.kind === 'nothing' ? null : label(otherwise) }

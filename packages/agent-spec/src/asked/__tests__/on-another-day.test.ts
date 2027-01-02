@@ -229,3 +229,16 @@ test('now less three months ago: each of the two counts has its own day, and not
   // what is open today and was written by October is another number, also as a part of one
   expect(notes("SELECT count(*) FILTER (WHERE closed_at IS NULL AND written_at < '2026-10-01') - count(*) FILTER (WHERE urgent) AS n FROM claim")).toEqual(['"Claim" goes by "Closed at" as it is today. The time here goes by "Written at".'])
 })
+test('now and three months ago as the two groups of one list: what was open on both days stands in one of them only', () => {
+  const problem = (query: string): string | null => { const a = checkQuestion(query, MAP, { today: TODAY, limit: 100 }); return a.ok ? null : a.problems.map(({ message }) => message).join(' ') }
+  const [label, then] = ["CASE WHEN closed_at IS NULL THEN 'now' ELSE 'before' END", "written_at < '2026-10-01' AND closed_at >= '2026-10-01'"]
+  for (const query of [
+    `SELECT ${label} AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR (${then}) GROUP BY 1`, `SELECT ${label} AS at, count(*) AS n FROM claim WHERE urgent AND ((${then}) OR closed_at IS NULL) GROUP BY 1`,
+    `SELECT CASE WHEN closed_at IS NOT NULL THEN 'before' ELSE 'now' END AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR (${then}) GROUP BY 1`,
+  ]) expect([query, problem(query)]).toEqual([query, expect.stringContaining('what was there on several of these days belongs to each of them')])
+  // which of those that were open then still are, a split by something else, and two names of one day
+  for (const query of [
+    `SELECT ${label} AS at, count(*) AS n FROM claim WHERE written_at < '2026-10-01' AND (closed_at IS NULL OR closed_at >= '2026-10-01') GROUP BY 1`, `SELECT CASE WHEN urgent THEN 'urgent' ELSE 'others' END AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR closed_at >= '2026-10-01' GROUP BY 1`,
+    `SELECT ${label} AS at, count(*) AS n FROM claim GROUP BY 1`,
+  ]) expect([query, problem(query)]).toEqual([query, null])
+})

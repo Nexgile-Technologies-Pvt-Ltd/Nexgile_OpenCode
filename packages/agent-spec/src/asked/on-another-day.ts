@@ -11,6 +11,7 @@ import type { CheckedQuestion } from './check.ts'
 import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
 import type { AskedExpr } from './parse.ts'
 import { columnsNamed, conditionsOf, inAQuestion, usualOf } from './usual.ts'
+import { within } from './walk.ts'
 
 const isDay = (field: ObjectField | undefined): boolean => field?.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 
@@ -336,5 +337,19 @@ const andIn = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr.o
  * "Open claims month by month" as one CASE with a WHEN for the end of each month: 47, 45, 41 in place of 47, 50, 46. A row counts in the first WHEN that fits it, and a claim that was open at the end of
  * three months stands in the first of them only. Null: the rows of this CASE are apart.
  */
-export const standsInSeveral = (cases: ReadonlyArray<{ when: AskedExpr }>): string | null => (cases.filter(({ when }) => wasThere(when)).length < 2 ? null : SEVERAL_DAYS)
-const SEVERAL_DAYS = "A row counts only in the first WHEN that fits it, and what was there on several of these days belongs to each of them. Write one column for each of these days, and no CASE and no GROUP BY for them: the same count or sum as now, with FILTER (WHERE began < '2026-02-01' AND (ended IS NULL OR ended >= '2026-02-01')) AS january, and so on."
+export const standsInSeveral = ({ cases, otherwise }: Pick<Extract<AskedExpr, { kind: 'case' }>, 'cases' | 'otherwise'>, where: AskedExpr | null): string | null => (
+  cases.filter(({ when }) => wasThere(when)).length > 1 || (otherwise !== null && otherwise.kind !== 'nothing' && where !== null && andIn(where).some((one) => isOfTwoDays(one, cases))) ? SEVERAL_DAYS : null
+)
+/**
+ * "More open claims now than three months ago?" as `CASE WHEN closed_at IS NULL THEN 'now' ELSE 'then' END … WHERE closed_at IS NULL OR (written_at < '2026-10-01' AND closed_at >= '2026-10-01')`: what was
+ * open then and still is stands under "now" alone, 38 in place of 47. With the first day outside of OR it is another question and right: which of those that were open then still are.
+ */
+function isOfTwoDays(expr: AskedExpr, cases: ReadonlyArray<{ when: AskedExpr }>): boolean {
+  if (expr.kind !== 'logic' || expr.op !== 'or') return false
+  return [[expr.left, expr.right], [expr.right, expr.left]].some(([now, then]) => {
+    const of = now!.kind === 'missing' && now!.of.kind === 'name' ? now!.of.name.toLowerCase() : null
+    const { begun, notEnded } = daysOf(then!)
+    return of !== null && begun.some(({ name }) => name !== of) && notEnded.some(({ name }) => name === of) && cases.some(({ when }) => within(when).some((one) => one.kind === 'name' && one.name.toLowerCase() === of))
+  })
+}
+const SEVERAL_DAYS = "A row counts only in the first WHEN that fits it, and what was there on several of these days belongs to each of them. Write one column for each of these days, and no CASE and no GROUP BY for them: the same count or sum as now, with FILTER (WHERE began < '2026-02-01' AND (ended IS NULL OR ended >= '2026-02-01')) AS january, and so on. For now it is FILTER (WHERE ended IS NULL)."
