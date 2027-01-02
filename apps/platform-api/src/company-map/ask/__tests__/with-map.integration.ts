@@ -2252,6 +2252,7 @@ test('a code that nobody explained: the model hears once which column has it and
   model.reset(first([north]))
   const alone = (await ask('How many accounts have the number of customer 20?')).answer!.card!
   expect([model.asked.length, alone.says ?? []]).toEqual([1, []])
+  await w.change('object/account', { fields })
 })
 
 test('a code of which the question forgets a value: the model hears once what the map says of it, and whoever stays with the number says it on the card', async () => {
@@ -2350,6 +2351,75 @@ test('values that only fill an empty field: the model hears once which ones stan
   for (const { account_no, email } of addresses.rows) await w.crmShop.admin.query('update sales.accounts set email = $2 where account_no = $1', [account_no, email])
   await w.crmShop.admin.query('delete from sales.complaints where id > 900000')
   await w.change('object/invoice', { fields: before })
+})
+
+test('one value in several ways of writing: the model hears once which ones stand there, and whoever stays with one of them says it on the card', async () => {
+  const [OTHER, SEVERAL] = ['also has the same in other letters', 'has the same in several ways of writing']
+  const [loud, blank] = [["C-000002", 'C-000004'], ['C-000006']]
+  const north = Number((await w.crmShop.admin.query("select count(*) as n from sales.accounts where region = 'North'")).rows[0].n)
+  await inTwoCurrencies()
+  const own = { 'number/billed': { title: 'Bills sent', object: 'invoice', formula: 'count()', unit: 'invoices' }, 'number/up-there': { title: 'Accounts up there', object: 'account', formula: 'count()', where: 'region == "North"', unit: 'accounts' } }
+  for (const [name, content] of Object.entries(own)) {
+    await w.write(name, content)
+    await w.approve(name)
+  }
+  onTestFinished(async () => {
+    await w.crmShop.admin.query("update sales.accounts set region = 'North' where upper(trim(region)) = 'NORTH'")
+    for (const name of Object.keys(own)) {
+      const { revision } = await w.map(w.admin, 'GET', `/entries/${name}`)
+      await w.map(w.admin, 'POST', `/entries/${name}`, { decision: 'stop', revision, note: 'Only for this test.' })
+    }
+  })
+  const counts = (query: string, unit = 'accounts', row = 'last') => withMap({ query, no_check: 'no other table has it', unit, row })
+  const all = async (question: string, query: string, row: string, unit: string) => {
+    model.reset(first(...Array.from({ length: 3 }, () => [counts(query, unit, row)])))
+    const { card } = (await ask(question)).answer!
+    return [model.asked.length, card!.value ?? card!.points, (card!.says ?? []).filter((one) => one.includes(SEVERAL))]
+  }
+  // what the company hears before anybody has typed its regions in several ways. The bills lie in another system than the region, and an average is none of two lines
+  const both = [
+    ['How many bills went to each region', 'SELECT c.region, billed FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region ORDER BY c.region', 'all', 'invoices'],
+    ['How much is on a bill of each region in the mean', "SELECT c.region, avg(i.amount) AS bill FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE i.money = 'EUR' GROUP BY c.region ORDER BY c.region", 'all', 'EUR'],
+    ['Which region has the highest turnover', "SELECT c.region, sum(i.amount) AS turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE i.money = 'EUR' GROUP BY c.region ORDER BY 2 DESC LIMIT 1", 'first', 'EUR'],
+  ] as const
+  const asItWas = new Map<string, Awaited<ReturnType<typeof all>>>()
+  for (const [question, query, row, unit] of both) asItWas.set(question, (await all(`${question}?`, query, row, unit)).slice(0, 2))
+  await w.crmShop.admin.query("update sales.accounts set region = case when account_no = any($1) then 'NORTH' else 'North ' end where account_no = any($1) or account_no = any($2)", [loud, blank])
+  const COUNT = 'SELECT count(*) AS accounts FROM account WHERE region'
+  const left = `"region" of "Account" ${OTHER}, "NORTH" 2 and "North " 1, and these rows do not count here.`
+  model.reset(first([counts(`${COUNT} = 'North'`)], [counts(`${COUNT} IN ('North', 'NORTH', 'North ')`)]))
+  const right = (await ask('How many accounts are in the North?')).answer!.card!
+  expect(told(model.asked[1])).toContain(`${left} People write one thing in several ways`)
+  expect(told(model.asked[1])).toContain("with IN beside what stands there already, 'NORTH', 'North '. Blanks count, so copy them.")
+  expect([model.asked.length, right.value, right.says ?? []]).toEqual([2, String(north), []])
+  const stays = async (question: string, query: string, unit?: string, row?: string) => {
+    model.reset(first([counts(query, unit, row)], [counts(query, unit, row)]))
+    const { value, says } = (await ask(question)).answer!.card!
+    return [model.asked.length, value, (says ?? []).filter((one) => one.includes(OTHER) || one.includes(SEVERAL))]
+  }
+  expect(await stays('How many accounts does the North have?', `${COUNT} = 'North'`)).toEqual([2, String(north - 3), [left]])
+  // capitals do not count for lower(), and a blank at the end does
+  expect(await stays('How many accounts are up North?', `SELECT count(*) AS accounts FROM account WHERE lower(region) = 'north'`)).toEqual([2, String(north - 1), [`"region" of "Account" ${OTHER}, "North " 1, and these rows do not count here.`]])
+  expect(await stays('How many accounts lie in the North?', `SELECT count(*) AS accounts FROM account WHERE lower(trim(region)) = 'north'`)).toEqual([1, String(north), []])
+  expect((await stays('How many accounts are not in the North?', `${COUNT} <> 'North'`))[2]).toEqual([`"region" of "Account" ${OTHER}, "NORTH" 2 and "North " 1, and these rows count here all the same.`])
+  // people have approved the condition inside a number of the company: nobody is told to change it, and the card says what it leaves out
+  expect(await stays('How many accounts up there are ours?', 'SELECT up_there FROM account')).toEqual([1, String(north - 3), [left]])
+  expect((await stays('How many bills went to the North?', "SELECT billed FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'", 'invoices'))[2]).toEqual([`"region" of "Customer" ${OTHER}, "NORTH" 2 and "North " 1, and these rows do not count here.`])
+  const ways = `"region" of "Account" ${SEVERAL}, such as "North", "NORTH" and "North ", and each of them`
+  expect(await stays('In how many regions are our accounts?', 'SELECT count(DISTINCT region) AS regions FROM account', 'regions')).toEqual([2, '4', [`${ways} counts here as one more. Written alike, there are 2.`]])
+  // a list has one line for all of them, and the first place is the right one also when the list was cut
+  const line = `${ways} is in one line with the others here.`
+  const points = (values: string[]) => ({ labels: ['North', "South's"], series: [{ name: '', values }], isCut: false })
+  const most = 'SELECT region, count(*) AS accounts FROM account GROUP BY region ORDER BY 2 DESC LIMIT 1'
+  model.reset(first([counts(most, 'accounts', 'first')], [counts(most, 'accounts', 'first')]))
+  expect([(await ask('Which region has the most accounts?')).answer!.card!.value, told(model.asked[1])]).toEqual([String(north), expect.stringContaining('the same number as the last line')])
+  expect(await all('How many accounts are in each region?', 'SELECT region, count(*) AS accounts FROM account GROUP BY region ORDER BY region', 'all', 'accounts')).toEqual([1, points([String(north), String(north)]), [line]])
+  // a number over two systems, and an average, which two lines do not give
+  const over = line.replace('"Account"', '"Customer"')
+  for (const [question, query, row, unit] of both) {
+    const [heard, value, says] = await all(`${question}, please?`, query, row, unit)
+    expect([question, [heard, value], says]).toEqual([question, asItWas.get(question)!, [over]])
+  }
 })
 
 test('an amount that the source keeps in cents: the model hears once how to get the currency, and the card says cents, whatever the model calls it', async () => {

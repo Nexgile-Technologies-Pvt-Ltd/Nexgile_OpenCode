@@ -93,13 +93,17 @@ export function acrossTests(title: DataSystem, open: () => Promise<{ shop: AnySh
     }, 180_000)
     afterAll(() => end?.(), 60_000)
 
-    test('the deals of each region: with amounts of 33 digits, none, zero and below it, and each spelling for itself', async () => {
-      const rows = await rowsOf('select p.region, sum(d.amount) as total, count(*) as n from deal d join partner p on p.no = d.partner_no group by p.region')
+    test('the deals of each region: with amounts of 33 digits, none, zero and below it, and a region that is typed in capitals too in one line, which the answer says', async () => {
+      const byRegion = 'select p.region, sum(d.amount) as total, count(*) as n from deal d join partner p on p.no = d.partner_no group by p.region'
+      const rows = await rowsOf(byRegion)
       // an empty text says no more than none at all, in every kind of database: there is one line for both
-      const should = [...new Set(REGIONS.map(spelled))].map((region) => { const of = dealsOf((one) => spelled(one.region) === region); return [region, plain(totalOf(of)), String(of.length)] })
+      const one = (region: string | null): string | null => (region?.toLowerCase() === 'north' ? spelled('North') : spelled(region))
+      const should = [...new Set(REGIONS.map(one))].map((region) => { const of = dealsOf((partner) => one(partner.region) === region); return [region, plain(totalOf(of)), String(of.length)] })
       const sorted = (all: ReadonlyArray<ReadonlyArray<string | null>>) => all.map((row) => JSON.stringify(row)).sort()
       expect(sorted(rows.map(([region, total, n]) => [spelled(region!), plain(total!), n!]))).toEqual(sorted(should))
       expect(rows.some(([, total]) => total!.length > 30)).toBe(true)
+      // in a SQL Server they are one already, and nobody hears of it
+      if (title !== 'sqlserver') expect((await a.ask(byRegion)).answer!.notes).toContain('"Region" of "Partner" has the same in several ways of writing, such as "North" and "north", and each of them is in one line with the others here.')
     }, 60_000)
 
     test('a region is a value, whatever stands in it, and a text that holds SQL stays one', async () => {

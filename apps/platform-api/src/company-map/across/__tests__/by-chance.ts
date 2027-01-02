@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
-import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
+import { alikeOf, type Askable, askableOf, checkQuestion, type CheckedQuestion, columnsOfLines, type MapEntries, sayAlike, writtenAlike } from '@nexgile/agent-spec/asked'
 import { answersOfOne, askThree, asShown, columnsKept, dice, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, type OddKind, oddQuestion, pairsSeen, rowsInFull, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
 import { columnIn, endlessStatements, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
@@ -245,7 +245,18 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
         if (checked.ok) found.push({ text, question: checked.question })
       }
       const pairs = known ? pairsSeen(known.pairs, known.matches, askable.tables, rows, 'boss') : {}
-      const right = await answersOfOne(found.map(({ question }) => question), kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(own, rows) : rows, 'boss', anyCapitals, pairs)
+      const inOne = (questions: readonly CheckedQuestion[]) => answersOfOne(questions, kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(own, rows) : rows, 'boss', anyCapitals, pairs)
+      const right = await inOne(found.map(({ question }) => question))
+      // "West" and "west" are one line in an answer, which says so. The one database counts them together too, and the answer has to have its lines and to say the same
+      const ways = found.flatMap(({ question }, at) => (right[at] ? columnsOfLines(question, askable, right[at].rows, right[at].more || right[at].rows.length >= question.limit).map((one) => ({ at, ...one })) : []))
+      const asked = ways.filter(({ asks }) => asks !== null)
+      const values = asked.length === 0 ? [] : await inOne(asked.map(({ asks }) => asks!))
+      for (const [place, one] of asked.entries()) one.values = values[place]!.rows.flatMap(([value]) => (value?.trim() ? [value] : []))
+      const alike = Map.groupBy(ways.flatMap(({ at, asks: _, values: all, ...column }) => { const one = alikeOf(column, all); return one === null ? [] : [{ at, one }] }), ({ at }) => at)
+      const changed = [...alike].map(([at, columns]) => ({ at, columns: columns.map(({ one }) => one) }))
+      const together = changed.length === 0 ? [] : await inOne(changed.map(({ at, columns }) => writtenAlike(found[at]!.question, askable, columns)))
+      for (const [place, { at }] of changed.entries()) right[at] = together[place]!
+      const saysOf = new Map(changed.map(({ at, columns }) => [at, columns.map((column) => sayAlike(column, true))]))
       const wrong: unknown[] = []
       const refused = new Map<string, number>()
       let several = 0
@@ -285,11 +296,13 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
           // of a list without an order that is longer than what may come back, each choice of lines is right
           const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
+          const unsaid = (saysOf.get(at) ?? []).filter((note) => !answer.notes.includes(note))
+          if (unsaid.length > 0) { wrong.push({ text, unsaid, notes: answer.notes }); continue }
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         }
       }
       await Promise.all(Array.from({ length: AT_ONCE }, work))
-      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${known ? `${byMatch} by a match, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
+      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${known ? `${byMatch} by a match, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${changed.length} with several ways of writing in one line, ${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
       expect(wrong.slice(0, 6)).toEqual([])
       expect(several).toBeGreaterThan((questions - closed) / (isHiding ? 4 : 2))
       if (known) expect(byMatch).toBeGreaterThan(questions / 10)

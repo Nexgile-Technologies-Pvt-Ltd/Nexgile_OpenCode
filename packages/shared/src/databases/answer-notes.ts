@@ -144,6 +144,16 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
   },
   {
+    key: ([, , , , as]) => `dataAnswer.says.letters.${as!.startsWith('do') ? 'left' : 'counted'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" also has the same in other letters, (".+" \d+), and these rows (do not count here|count here all the same)\.$/,
+    read: ([, field, of, values], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format([...values!.matchAll(/"(.*?)" (\d+)(?=, "| and "|$)/g)].map(([, value, many]) => t('dataAnswer.says.letters.way', { value: value!, many: number(many!, language) }))) }),
+  },
+  {
+    key: ([, , , , as, all]) => `dataAnswer.says.ways.${as!.startsWith('has') ? 'line' : as!.startsWith('is') ? 'together' : all ? 'differentOf' : 'different'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" has the same in several ways of writing, such as (".+"), and each of them (has a line of its own here|is in one line with the others here|counts here as one more)\.(?: Written alike, there are (\d+)\.)?$/,
+    read: ([, field, of, values, , all], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format(values!.slice(1, -1).split(/", "|" and "/).map((value) => t('dataAnswer.says.ways.way', { value }))), ...(all && { all: number(all, language) }) }),
+  },
+  {
     key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),

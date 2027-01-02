@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
+import { A_LINE, type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -439,6 +439,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfPast = false
     let isToldOfNothing = false
     let isToldOfNamesakes = false
+    let isToldOfWays = false
     let isToldOfCents = false
     let isToldOfLimit = false
     let isToldOfKinds = false
@@ -794,7 +795,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -993,6 +994,19 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (namesakes !== undefined) {
           isToldOfNamesakes = true
           hints.push(`${namesakes} So different ones are added up as if they were one. Group by something more that tells them apart, so that each has a line of its own: by their number (GROUP BY c.customer_no, c.name), or by the town or the postal code where nothing may be grouped by the number. Where it is how many there are, count the number and not the name. When the question means everything with this name together, count again as it is.`)
+        }
+        const waysIn = (one: string): string[] => (one.includes(OTHER_LETTERS) ? [...one.slice(one.indexOf(OTHER_LETTERS)).matchAll(/"([^"]*)" \d+/g)].map(([, way]) => way!) : [])
+        // a condition inside a number of the company stays as people have approved it, and the card says what it leaves out
+        const ofQuery = isOtherWay.filter((one) => !one.includes(OTHER_LETTERS) || waysIn(one).some((way) => hasWords(query, way)))
+        if (!isToldOfWays && ofQuery.length > 0) {
+          isToldOfWays = true
+          const others = ofQuery.flatMap(waysIn).map((way) => `'${way.replaceAll("'", "''")}'`)
+          const hasIn = (part: string): boolean => ofQuery.some((one) => one.includes(part))
+          hints.push(`${ofQuery.join(' ')} People write one thing in several ways, and for the source each is another one. ${[
+            ...(others.length > 0 ? [`Name them in the condition too, also in check_query: with IN beside what stands there already, ${others.join(', ')}. Blanks count, so copy them. Keep all the rest of query as it is, such as the number of the company.`] : []),
+            ...(hasIn(A_LINE) ? ["When the question is about one of them, or which is the first, put its ways together, also in check_query: CASE WHEN town IN ('Berlin', 'BERLIN', 'berlin ') THEN 'Berlin' ELSE 'others' END. When it wants a list of all, count again as it is: the sentence then stands beside the list."] : []),
+            ...(hasIn(ONE_MORE) ? ['Count again as it is: how many there are when they are written alike then stands beside the number.'] : []),
+          ].join(' ')} When they are different things, count again as it is.`)
         }
         if (!isToldOfKinds && (stands.named.length > 0 || stands.open.length > 0)) {
           isToldOfKinds = true

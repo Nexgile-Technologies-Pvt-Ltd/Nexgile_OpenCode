@@ -243,6 +243,9 @@ const numbersIn = (one: Formula): string[] => (one.is === 'number' ? [one.id] : 
 const tablesOf = (fields: readonly Field[]): Table[] => [...new Set(fields.map(({ table }) => table))]
 const dayBefore = (day: string, count: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - count * 86_400_000).toISOString().slice(0, 10)
 
+/** "West", "WEST" and "west " are one. "DE" and "de" are two codes, of which nobody knows whether they are the same. */
+export const togetherOf = (value: string | null): string | null => (value === null ? null : (value.match(/\p{L}/gu) ?? []).length < 3 ? value.trim() : value.trim().toLowerCase())
+
 /** One sum with everything that holds for it. */
 interface Part { call: Call; base: Table; isOnce: boolean; conditions: Condition[]; day: Field | null; back: number | null; rateOn: Field | null }
 
@@ -369,7 +372,8 @@ export class ByHand {
   splitsOf(id: string): Field[] { const parts = this.check(id); return FIELDS.filter(({ table }) => parts.every(({ base }) => leads(base, [table]))) }
 
   /** The value of each group, by its keys. */
-  count(id: string, { by, where, span, months }: Wanted): Map<string, Counted> {
+  /** `isTogether`: texts that differ only in capitals and in blanks around them are one line. */
+  count(id: string, { by, where, span, months }: Wanted, isTogether = false): Map<string, Counted> {
     const parts: Part[] = []
     const made = this.partsOf(id, [], parts)
     const groups = new Map<string, Counted[]>()
@@ -387,7 +391,7 @@ export class ByHand {
         const words = spans === null ? [null] : spans.filter(({ from, to }) => typeof on === 'string' && from <= on && on <= to).map(({ word }) => word)
         const values = (call.value?.fields ?? []).map((field) => (words.length > 0 && field.kind === 'money' ? this.inEuros(value(field), value(CURRENCY), value(rateOn!)) : value(field)))
         for (const word of words) {
-          const key = JSON.stringify([...by.map(value), ...(months ? [word ?? on?.slice(0, 7) ?? null] : [])])
+          const key = JSON.stringify([...by.map((field) => (isTogether ? togetherOf(value(field)) : value(field))), ...(months ? [word ?? on?.slice(0, 7) ?? null] : [])])
           const group = all.get(key) ?? []
           all.set(key, group)
           group.push(values.some((one) => one === null) ? [] : (values as string[]))

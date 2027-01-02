@@ -111,7 +111,7 @@ const ask = (question: string, who: Person = x.P.editor): Promise<AskedAcross> =
 
 /** Each in the words of the map, and as it would be asked if all rows were in one database. */
 const QUESTIONS: ReadonlyArray<readonly [about: string, map: (system: DataApp) => string, whole: string]> = [
-  ['a sum by a field of the other source', (s) => `select c.region, sum(i.amount) as turnover from "invoice-${s}" i join "customer-${s}" c on c.customer_no = i.customer_no group by c.region`, 'select c.Region__c, sum(i.amount) from Invoice i join Account c on c.Id = i.customer group by c.Region__c'],
+  ['a sum by a field of the other source', (s) => `select c.region, sum(i.amount) as turnover from "invoice-${s}" i join "customer-${s}" c on c.customer_no = i.customer_no group by c.region`, 'select min(c.Region__c), sum(i.amount) from Invoice i join Account c on c.Id = i.customer group by lower(c.Region__c)'],
   [
     'a sum of those of whom the system says something', (s) => `select sum(i.amount) as turnover from "invoice-${s}" i join "customer-${s}" c on c.customer_no = i.customer_no where exists (select 1 from "deal-${s}" d where d.account = c.number and d.stage = 'Won')`,
     "select sum(i.amount) from Invoice i join Account c on c.Id = i.customer where exists (select 1 from Opportunity d where d.AccountId = c.Id and d.StageName = 'Won')",
@@ -131,7 +131,11 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
     expect([question.state, question.message]).toEqual(['ok', null])
     expect(seen().length).toBeGreaterThan(before)
     const inOrder = / order by /.test(same)
-    expect(shownRows(answer!.rows, made.ignoresCase, inOrder)).toEqual(shownRows((await asked(all, same)).rows, made.ignoresCase, inOrder))
+    // "Berlin" and "BERLIN" are one line. In most of these systems they are one region anyway, and where they are not the answer says that they were put together
+    const isByRegion = / group by /.test(same)
+    const ignoresCase = made.ignoresCase || isByRegion
+    expect(shownRows(answer!.rows, ignoresCase, inOrder)).toEqual(shownRows((await asked(all, same)).rows, ignoresCase, inOrder))
+    expect(answer!.notes.filter((note) => note.endsWith('such as "Berlin" and "BERLIN", and each of them is in one line with the others here.'))).toHaveLength(isByRegion && !made.ignoresCase ? 1 : 0)
   }, 60_000)
 
   test('the calls stand in the record, at most 20 for each question to the system, and no key and no row', async () => {
@@ -141,7 +145,7 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
     expect([ours.length > 0, theirs.length > 0, sent.every(({ state }) => state === 'ok')]).toEqual([true, true, true])
     for (const { calls } of ours) { expect(calls).toBeGreaterThan(0); expect(calls).toBeLessThanOrEqual(20) }
     expect(theirs.map(({ calls }) => calls)).toEqual(theirs.map(() => null))
-    expect(question.parts.find(({ name }) => name === system)!.calls).toBe(ours.reduce((sum, { calls }) => sum + calls!, 0))
+    expect(question.parts.flatMap(({ name, calls }) => (name === system ? [calls!] : [])).reduce((sum, calls) => sum + calls, 0)).toBe(ours.reduce((sum, { calls }) => sum + calls!, 0))
     const kept = JSON.stringify([sent, question])
     for (const [turnover] of answer!.rows.map((row) => row.slice(1))) expect(kept).not.toContain(`"${turnover}"`)
     for (const [id] of worlds[system].made.tables.find(({ name }) => name === 'Account')!.rows.slice(0, 33)) expect(kept).not.toContain(`'${id}'`)
