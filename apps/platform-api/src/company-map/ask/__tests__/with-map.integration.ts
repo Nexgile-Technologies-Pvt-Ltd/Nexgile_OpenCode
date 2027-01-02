@@ -1394,6 +1394,27 @@ test('what a query leaves out and no row has is still in the number: the model l
   }
 })
 
+test('a day of a list without a row is named beside the others: between two lines, and where the time that was asked for begins and ends', async () => {
+  // in 2024 somebody wrote a bill on two days of a week
+  await w.erpShop.admin.query(`insert into sales.invoices (no, customer_no, amount, sent_on) values (7001, '${debtorNo(3)}', 10, '2024-11-28'), (7002, '${debtorNo(3)}', 20, '2024-11-30'), (7003, '${debtorNo(3)}', 5, '2024-08-01')`)
+  const DAYS = '2024-11-27 to 2024-12-01'
+  let part = 0
+  const says = async (query: string, value: string) => {
+    const count = withMap({ query, row: 'all', label_column: 'day', value_column: value, no_check: 'One way.' })
+    model.reset(first([count], [count]))
+    const card = (await ask(`How many bills were there on each day of that week, part ${++part}?`)).answer?.card
+    if (!card) throw new Error(JSON.stringify(model.asked.map((one) => told(one))).slice(0, 2_000))
+    return [card.points?.labels, (card.says ?? []).filter((one) => one.startsWith('Nothing was found for'))]
+  }
+  const gone = ['Nothing was found for "2024-11-27", "2024-11-29", "2024-12-01".']
+  expect(await says(`SELECT date_trunc('day', i.sent_on) AS day, count(*) AS n FROM invoice i WHERE during(i.sent_on, '${DAYS}') GROUP BY 1`, 'n')).toEqual([['2024-11-28', '2024-11-30'], gone])
+  // a number of the company over two sources
+  expect(await says(`SELECT date_trunc('day') AS day, turnover FROM customer WHERE during('${DAYS}') GROUP BY 1`, 'turnover')).toEqual([['2024-11-28', '2024-11-30'], gone])
+  // whoever takes days out of the middle does not hear of them
+  expect(await says(`SELECT date_trunc('day', i.sent_on) AS day, count(*) AS n FROM invoice i WHERE during(i.sent_on, '${DAYS}') AND weekday(i.sent_on) <> 5 GROUP BY 1`, 'n')).toEqual([['2024-11-28', '2024-11-30'], []])
+  await w.erpShop.admin.query('delete from sales.invoices where no between 7001 and 7003')
+})
+
 test('of several names that a question lists, the one without a line is named beside the others', async () => {
   let part = 0
   const says = async (query: string, more: object = {}) => {

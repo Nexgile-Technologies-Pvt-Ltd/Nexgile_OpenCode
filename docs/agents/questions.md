@@ -485,6 +485,12 @@ wrong for the person. So when a question asks for days up to today, or for days 
 
 Nothing tells the Runtime what a job has written at night: it sees only the rows. If one branch of ten was not filled, the table still has rows of today, and nothing is said.
 
+### A day, a week or a month without a line
+
+"Orders for each day of last week", and on Sunday nobody ordered: six lines come, and a chart puts Monday beside Saturday. So the facts of the answer say `Nothing was found for "2026-12-27".`, for each day, week, month,
+quarter or year between the first line and the last one. More than twelve are counted and not named. Nothing is said when the question leaves lines out on purpose, such as the weekends or what is under an amount, or when there
+are more lines than the answer holds.
+
 ### What the person sees
 
 In a [conversation](conversations.md) of the Console the answer stands there in these parts:

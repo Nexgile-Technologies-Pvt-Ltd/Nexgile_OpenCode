@@ -66,6 +66,19 @@ export const dayMoved = (day: string, unit: PeriodUnit, by: number): string | nu
 /** The first and the last day of the unit in which this day lies. */
 export const unitAround = (day: string, unit: PeriodUnit): Days | null => within(() => ({ from: beginOfUnit(day, unit), to: endOfUnit(day, unit) }))
 
+/** What an answer calls the unit that begins with this day: `2026-11-30`, `2026-W49`, `2026-11`, `2026-Q4`, `2026`. */
+export function nameOfUnit(from: string, unit: PeriodUnit): string {
+  const year = from.slice(0, 4)
+  switch (unit) {
+    case 'day': return from
+    // the year of a week is the one of its Thursday
+    case 'week': { const thursday = writeDay(parseDay(from)! + 3); return `${thursday.slice(0, 4)}-W${String(Math.floor((parseDay(thursday)! - parseDay(`${thursday.slice(0, 4)}-01-01`)!) / 7) + 1).padStart(2, '0')}` }
+    case 'month': return from.slice(0, 7)
+    case 'quarter': return `${year}-Q${Math.ceil(Number(from.slice(5, 7)) / 3)}`
+    case 'year': return year
+  }
+}
+
 /** So many units of which this day is the last. A month up to the 28th of February is that February, and a year up to it begins on the first of March also where the 29th is still to come. */
 export const daysUpTo = (to: string, unit: PeriodUnit, count: number): Days | null => within(() => {
   // months are not all as long: the two ways to count differ at their ends, and the shorter one has no day twice

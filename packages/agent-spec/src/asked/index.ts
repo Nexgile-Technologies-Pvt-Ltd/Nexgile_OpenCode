@@ -10,6 +10,7 @@ export { checkQuestion, COUNTS_FEWER, everyTableOf, FIRST_MONDAY, OWN_NUMBER, wi
 export type { AskedAcross, CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, ColumnKind, DayPart, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 export { columnsFor, type AskedOnce } from './columns.ts'
 export { factsOf, type AnswerLine } from './facts.ts'
+export { timesWithoutLine } from './no-lines.ts'
 export { OWN_DAY } from './outside.ts'
 export { calledIn } from './numbers.ts'
 export { type AskedExpr, type AskedQuery, parseQuery } from './parse.ts'

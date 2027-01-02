@@ -110,10 +110,12 @@ function beside(columns: readonly CheckedColumn[], row: ReadonlyArray<string | n
   return values.length === 0 ? [] : [`What belongs to no ${listed(names)} is in none of these lines: ${listed(values)}. Say so.`]
 }
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+/** So begins the note that says since when a number is known. */
+export const KNOWN_SINCE = 'The first row of "'
 function about({ begins, changed }: Worked, titles: Titles): string[] {
   const known = new Set<string>()
   return [
-    ...begins.map(({ number, first }) => `The first row of "${titles.number(number)}" is of ${first}. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.`),
+    ...begins.map(({ number, first }) => `${KNOWN_SINCE}${titles.number(number)}" is of ${first}. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.`),
     ...changed.map(({ from, into, with: object }) => `Amounts in ${listed(from)} were changed into ${into} with the rates of "${titles.object(object)}".`),
   ].filter((note) => !known.has(note) && known.add(note))
 }

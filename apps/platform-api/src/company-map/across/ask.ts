@@ -14,9 +14,9 @@
  *
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
-import { NoNumber } from '@nexgile/agent-ontology/numbers'
+import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
+import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -287,7 +287,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
     const [said, until] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun)])
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes] }
+    const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes, ...gone] }
   } catch (error) {
     no = await whyNot(error)
   } finally {

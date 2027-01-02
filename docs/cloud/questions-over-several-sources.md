@@ -119,6 +119,11 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   [the same as in a Runtime](../agents/questions.md#up-to-when-a-table-goes). The small question goes to the source in the name of the person, with the limits of its connection, and stands in the
   record of the source and not among the steps of the plan. It has five seconds. When it gives nothing, the answer stands without the sentence. What it gave is kept: up to an hour for a table that is
   up to date, and a minute for one that is not. Of an app, such as Salesforce, nobody asks it: it is asked as it is at this moment.
+- **Which days have no line.** "Claims for each day from 28 November to 2 December", and on the first of December nobody wrote one: four lines come, and a chart puts the second beside the thirtieth. The
+  card says "Nothing was found for 2026-12-01." The same holds for weeks, months, quarters and years, between two lines and where the time that was asked for begins and ends. More than twelve of them
+  are counted: "From 2026-01-01 to 2026-12-31, 104 of 365 have no line, because nothing was found for them." It is not said of a day that is still to come, of a week or a month of which only a part was asked for, and of an
+  answer that leaves lines out on purpose, such as the weekends. Where the card says already up to when the table goes, nothing is said of the days after that
+  (`packages/agent-spec/src/asked/no-lines.ts`).
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

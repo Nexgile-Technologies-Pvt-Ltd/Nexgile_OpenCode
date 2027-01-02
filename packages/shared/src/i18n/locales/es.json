@@ -9882,6 +9882,7 @@
   "dataAnswer.says.matched": "Registros sin un número en común, o con uno erróneo: {{count}}. La coincidencia «{{match}}» dice cuál del otro sistema es cada uno.",
   "dataAnswer.says.neverThere": "Nada en «{{of}}» tiene «{{text}}» como «{{field}}». Por eso cuenta como 0.",
   "dataAnswer.says.noLineFor": "No se encontró nada para {{names}}.",
+  "dataAnswer.says.noLineMany": "De {{from}} a {{to}}, {{number}} de {{all}} no tienen línea, porque no se encontró nada para ellos.",
   "dataAnswer.says.noMatch": "La coincidencia «{{match}}» no se puede usar ahora, así que faltan aquí los registros que solo ella encuentra, o están sin pareja.",
   "dataAnswer.says.noNumber.divided": "«{{of}}» no tiene número, porque se divide por algo que es 0.",
   "dataAnswer.says.noNumber.notBegun": "«{{of}}» no tiene número, porque uno de sus sistemas aún no tiene nada de ese tiempo. Eso no es 0.",
