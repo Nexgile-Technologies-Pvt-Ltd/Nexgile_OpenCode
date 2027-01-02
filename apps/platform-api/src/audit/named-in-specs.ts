@@ -9,7 +9,8 @@
  * asked here: a thing of a private project has a name for those who have a role in it, and for who looks after all projects.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { memberMay } from '../authz/own-roles.ts'
+import { memberMay, type Who } from '../authz/own-roles.ts'
+import { memberAllows } from '../authz/policy.ts'
 import { hiddenFolders, untoldDeletions } from '../knowledge/readers/folders.ts'
 import { NAMED, READER, type Named } from '../specs/activity-about.ts'
 
@@ -72,17 +73,20 @@ export const KINDS_OF_SPECS: readonly string[] = Object.keys(NAMED_IN_SPECS)
 
 const NAME_CHARS = 500
 
+/** The role of a service token that reads the log: it counts with that, whoever made it and whether or not they are still here. Left out for a person, of whom the database knows what they may. */
+export type OfAToken = Who | undefined
+
 /**
  * The projects that the reader may open, private areas of theirs among them: `combineRoles` of specs/authz.ts says the same of one project. Nobody in particular opens those of everybody.
  * A role on a part of a project counts on the pages that are made for it (specs/areas/), and not here: the log names nothing of that project to them.
  */
-export const openProjects = (tx: OrgTx): SqlFragment => tx.fragment`
+export const openProjects = (tx: OrgTx, token?: OfAToken): SqlFragment => tx.fragment`
   select p.id from spec_projects p where p.org_id = ${tx.orgId} and (p.visibility = 'organisation' or p.kind in ('org_knowledge', 'private')
     or exists (select 1 from spec_project_members pm where pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${READER(tx)})
-    or exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id = ${READER(tx)} and ${memberMay(tx, 'specs.manage')}))`
+    or ${token ? tx.fragment`${memberAllows(token, 'specs.manage')}::boolean` : tx.fragment`exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id = ${READER(tx)} and ${memberMay(tx, 'specs.manage')})`})`
 
 /** What the things of Specs are called now: those with these ids, or all that the reader may see. What is in the bin has its name, and is gone. */
-export function calledInSpecs(tx: OrgTx, ids: readonly string[] | null): SqlFragment {
+export function calledInSpecs(tx: OrgTx, ids: readonly string[] | null, token?: OfAToken): SqlFragment {
   let all: SqlFragment | null = null
   for (const kind of KINDS_OF_SPECS) {
     const { from, name, number, isGone, only, project } = NAMED_IN_SPECS[kind]!(tx, '')
@@ -92,7 +96,7 @@ export function calledInSpecs(tx: OrgTx, ids: readonly string[] | null): SqlFrag
       from ${from} t where t.org_id = ${tx.orgId}${ids === null ? tx.fragment`` : tx.fragment` and t.id = any(${`{${ids.join(',')}}`}::uuid[])`} and ${only ?? tx.fragment`true`}`
     all = all ? tx.fragment`${all} union all ${one}` : one
   }
-  return tx.fragment`select s.id, s.name, s.is_gone, s.project_id, s.kind from (${all!}) s where s.project_id in (${openProjects(tx)}) or s.project_id is null and s.is_for_all`
+  return tx.fragment`select s.id, s.name, s.is_gone, s.project_id, s.kind from (${all!}) s where s.project_id in (${openProjects(tx, token)}) or s.project_id is null and s.is_for_all`
 }
 
 /** Of these rows the ones of Knowledge that the reader is not told of, although they read the row: a folder below a page that is closed to them, and what was deleted there. */

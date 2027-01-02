@@ -34,7 +34,8 @@ export interface Named {
 }
 
 /** Whose transaction it is. */
-export const READER = (tx: OrgTx) => tx.fragment`coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid`
+export const READER = (tx: OrgTx) =>
+  tx.fragment`case when current_setting('app.service_token', true) = 'on' then null else coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid end`
 
 /** By the object types of the feed; `t` is the row. The audit log of the organisation reads the names from here too (audit/named-in-specs.ts). */
 export const NAMED: Readonly<Record<string, (tx: OrgTx, projectId: string) => Named>> = {

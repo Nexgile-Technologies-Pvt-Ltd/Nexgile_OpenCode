@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { AuditEventsPage, AuditThings } from '@nexgile/platform-client'
 import { callWith, mintToken, type MintedToken } from '../../../test/helpers/api-tokens.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
+import { OWN_ROLES_FLAG } from '../../authz/own-roles.ts'
 import { Filler, type FillOptions, madeWhole, readCatalogue, type Row, type Table, type Word, withoutChecks } from '../../privacy/__tests__/fill-every-table.ts'
 import { sweepPrivateAreas } from '../../specs/private-areas/leaving.ts'
 import { accessWorld, type AccessWorld } from '../../studio/access/__tests__/access-world.ts'
@@ -253,6 +254,37 @@ describe('Specs', () => {
     const kinds = kindsOf(all, all.keys())
     expect(await eachDoor(all, adam, [olivia, ada, tokenOfNobody])).toEqual({ withoutName: [], staysAsItIs: DECIDED, withoutNameOfBefore: kinds, withoutNameWhenGone: kinds.filter((kind) => kind !== 'change_requests') })
     expect(await s.w.t.admin`select name from audit_names where id::text = any(${s.w.t.admin.array([...all.keys()], 'TEXT')})`).toHaveLength(0)
+  })
+
+  test('a service token counts with its own role, also when whoever made it may more, may less or has left', async () => {
+    const maker = await s.member('maker', 'admin')
+    const ofAnAdmin = await mintToken(s.w, s.A, maker, ['audit:read'], { service: 'admin' })
+    // one that reads the log through a role of the organisation's own, and looks after nothing
+    const readsOnly = await mintToken(s.w, s.A, maker, ['audit:read'], { service: 'viewer' })
+    const role = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into org_roles ${s.w.t.admin({ id: role, org_id: s.A, name: 'Reads the log', rights: ['audit.read'], known: ['audit.read'] })}`
+    await s.w.t.admin`insert into org_role_grants (org_id, id, role_id, token_id) values (${s.A}, ${Bun.randomUUIDv7()}, ${role}, ${readsOnly.id})`
+    await s.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+    await s.w.app().deps.flags.refresh()
+
+    const shut = await project('OFTOKENS', 'private', [maker])
+    // a view and a drawing that whoever made the tokens keeps for themselves
+    const own = (table: string): Row | null => (table === 'spec_saved_views' ? { shared: false, owner_user_id: maker.userId } : table === 'spec_drawings' ? { created_by: maker.userId } : fixed(table))
+    const all = await things(['specs', 'test_cases', 'spec_saved_views', 'spec_drawings'], (_from, { table }) => (table === 'spec_projects' ? { id: shut } : null), { fixed: own, userId: maker.userId }, isIn(shut))
+    const reads = async (who: Reader) => {
+      const pages = await onPages(who, all)
+      const found = await Promise.all([...all.keys()].map((id) => byWord(who, id)))
+      expect(new Set(found.flat())).toEqual(new Set(pages.keys()))
+      expect(await inFile(who)).toEqual(new Set([...pages.values()].flatMap((words) => [...words])))
+      return kindsOf(all, pages.keys())
+    }
+    const ofEverybody = ['specs', 'test_cases']
+    expect(await reads(maker)).toEqual(['spec_drawings', 'spec_saved_views', ...ofEverybody])
+    expect([await reads(ofAnAdmin), await reads(readsOnly)]).toEqual([ofEverybody, []])
+    await s.w.t.admin`update memberships set role = 'viewer' where org_id = ${s.A} and user_id = ${maker.userId}`
+    expect([await reads(ofAnAdmin), await reads(readsOnly)]).toEqual([ofEverybody, []])
+    await s.w.t.admin`delete from memberships where org_id = ${s.A} and user_id = ${maker.userId}`
+    expect([await reads(ofAnAdmin), await reads(readsOnly)]).toEqual([ofEverybody, []])
   })
 
   test('an account that is deleted: nobody reads the name of the person any more, nor one of what they kept for themselves', async () => {
