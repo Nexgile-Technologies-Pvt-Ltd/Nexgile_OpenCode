@@ -69,6 +69,7 @@ key or an address which the rules hold back is told once which set it is, so tha
 
 - An agent that is refused often tries again, and one page can ask for a hundred addresses. So the same thing stands there once an hour for a chat and its person, and at
   most 20 things of one chat in an hour.
+- Somebody who has left is named too, if they had worked in the workspace within the last 30 days.
 - `threadsAtOnce` refuses nothing: the others wait, and the chat of the workstream says so. `mode`, `approvals`, `secrets` and `size` hold before the work begins or ask a person first.
 - What a rule for messages finds has [a list of its own](message-rules.md). What the platform refuses at a door has rows of its own ([threads-from-other-tools.md](threads-from-other-tools.md)).
 - A size or a sharing that the platform itself refuses because of a set stands there as `authz.denied`, with the person, the action `rule_set.size` or `rule_set.sharing`

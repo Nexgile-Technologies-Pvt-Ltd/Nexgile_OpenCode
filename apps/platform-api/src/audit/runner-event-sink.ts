@@ -33,6 +33,8 @@ export interface RunnerEventContext {
   orgId: string
   workspaceId: string
   runnerInstanceId: string
+  /** Of `work.refused`: whom the event named, if they have left and worked in this workspace before. The event's `userId` is null then. */
+  left?: string | null
   tx: OrgTx
 }
 
