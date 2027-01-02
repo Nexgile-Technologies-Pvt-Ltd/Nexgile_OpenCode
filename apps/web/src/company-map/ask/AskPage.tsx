@@ -2,7 +2,7 @@
  * Ask, `/o/:orgSlug/map/ask` (USE-10, docs/cloud/company-map-ask.md): one line for everybody, without a workspace. A question stands in the address by its id alone, so
  * Back, Forward and a page that was loaded again show it, counted again with the numbers of now.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MapAskStart } from '@nexgile/platform-client'
 import { canCreateWorkspace } from '../../cloud/agents/agents-model'
@@ -73,7 +73,8 @@ export default function AskPage({ rest }: MapTabProps) {
     else if (linked.words !== null) navigateShell(`${window.location.pathname}${window.location.search}`, { replace: true })
   }, [id, isWrong, book, slug, linked])
   const mayAsk = start.value !== null && start.value.waits !== 'right' && start.value.waits !== 'off'
-  useEffect(() => {
+  // before the page is drawn: what stands below the question waits for its answer then, and is not pushed away by it
+  useLayoutEffect(() => {
     if (id === null) return
     book.last = id
     if (mayAsk) book.open(id, id === linked.id ? linked.words : null)

@@ -40,7 +40,7 @@ export function PaperPicker({ client, orgId, picked, busy, onPick }: { client: D
   const isEmpty = found.value !== null && !found.isOther && found.value.choices.length === 0
   if (isEmpty && search === '' && words === '' && picked.length === 0) return <p className="text-label-sm text-secondary" data-no-papers="">{t('companyMap.agent.papers.choose.nothing')}</p>
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-draft-papers={picked.length}>
+    <div className="flex min-w-0 flex-col gap-2" data-draft-papers={picked.length} data-answer-waits={found.value === null && found.error === null ? '' : undefined}>
       <input type="search" dir="auto" value={words} maxLength={200} disabled={busy} onChange={({ target }) => setWords(target.value)} aria-label={t('companyMap.agent.papers.choose.find')} placeholder={t('companyMap.agent.papers.choose.find')} className={`${FIELD} h-9 max-w-sm`} data-find-paper="" />
       <p role="status" className="sr-only">{found.reading || found.value === null ? '' : t('companyMap.agent.papers.choose.found', { count: others.length, number: formatNumber(others.length) })}</p>
       {found.error !== null ? <NotRead error={found.error} reading={found.reading} onRetry={found.again} describe={draftProblem} /> : (

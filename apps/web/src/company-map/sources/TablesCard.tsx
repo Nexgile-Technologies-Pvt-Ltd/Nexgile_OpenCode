@@ -67,7 +67,7 @@ export function TablesCard({ source }: { source: CompanySource }) {
         )}
       </div>
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
-      {!rows.items && rows.error === null && <p role="status" className="text-label text-secondary">{t('companyMap.sources.loading')}</p>}
+      {!rows.items && rows.error === null && <p role="status" className="text-label text-secondary" data-answer-waits="">{t('companyMap.sources.loading')}</p>}
       {rows.items?.length === 0 && <ListEmpty icon={Table2} title={t(isNothing ? 'companyMap.sources.inside.none' : 'web.data.tables.noneFound')}>{isNothing ? t('companyMap.sources.inside.noneAbout') : null}</ListEmpty>}
       {rows.items && rows.items.length > 0 && (
         <ul className={`flex min-w-0 flex-col divide-y divide-border ${rows.isOther ? 'opacity-60' : ''}`} aria-busy={rows.isOther || undefined} data-tables={rows.items.length}>
@@ -109,7 +109,7 @@ function TableDialog({ sourceKey, table, onClose }: { sourceKey: string; table: 
   return (
     <SettingsDialog name="source-table" wide="lg" scrollBody title={<span {...nameProps(title, 120)} />} onClose={onClose} onSubmit={onClose} actions={<PrimaryButton type="submit" data-done="">{t('web.data.table.done')}</PrimaryButton>}>
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} />}
-      {!read.value && read.error === null && <p role="status" className="text-label text-secondary">{t('companyMap.sources.loading')}</p>}
+      {!read.value && read.error === null && <p role="status" className="text-label text-secondary" data-answer-waits="">{t('companyMap.sources.loading')}</p>}
       {read.value && <Columns table={read.value} />}
     </SettingsDialog>
   )

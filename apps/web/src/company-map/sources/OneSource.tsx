@@ -144,7 +144,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           <p className="pt-2 text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
         </section>
       </div>
-      {manage && isInCowork(source) && <Suspense fallback={null}><SourceRows source={source} /></Suspense>}
+      {manage && isInCowork(source) && <Suspense fallback={<div data-answer-waits="" />}><SourceRows source={source} /></Suspense>}
       <TablesCard source={source} />
       {dialog === 'change' && <ChangeDialog source={source} onClose={close} onSave={save} />}
       {dialog === 'join' && (

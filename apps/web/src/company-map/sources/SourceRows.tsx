@@ -19,7 +19,7 @@ export default function SourceRows({ source }: { source: CompanySource }) {
   const read = useAnswer(orgId, (signal) => platform.call('data.list', { params: { orgId } }, { signal }))
   const { value } = read
   usePeriodicRefresh(() => { if (!read.reading) read.again() }, REREAD_MS)
-  if (!value) return read.error !== null && !dataProblem(read.error).isOff ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} /> : null
+  if (!value) return read.error !== null && !dataProblem(read.error).isOff ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} /> : read.error === null ? <div data-answer-waits="" /> : null
   // alone in their space nobody has to tell people apart. A rule that is there can be changed all the same
   const own = source.ways.flatMap(({ connectionId }) => value.items.filter((one) => one.id === connectionId && one.may.manage && (!personal || one.rows.by !== 'everyone')))
   const save = async ({ id, version }: DataConnection, body: Omit<DataConnectionPatch, 'expectedVersion'>) => {

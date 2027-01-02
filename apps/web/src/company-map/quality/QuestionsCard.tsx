@@ -65,7 +65,7 @@ export function QuestionsCard({ client, org, value, stamp, only, onOnly, onChang
         </div>
       )}
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} />}
-      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.loading')}</p>}
+      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary" data-answer-waits="">{t('companyMap.loading')}</p>}
       {items?.length === 0 && !rows.isOther && <p className="text-label text-secondary" data-no-questions="">{t(isSearch ? 'companyMap.quality.questions.noneFound' : value.may.write ? 'companyMap.quality.questions.none' : 'companyMap.quality.questions.noneView')}</p>}
       {items !== null && items.length > 0 && (
         <div className={rows.isOther ? 'opacity-60' : ''} aria-busy={rows.isOther || undefined}>

@@ -72,7 +72,7 @@ export function AskedBefore({ orgId, slug, shown, stamp, onForgotten }: {
       <p role="status" className="sr-only">{said}</p>
       {(text !== '' || (items?.length ?? 0) >= SEARCH_FROM) && <div className="flex min-w-0"><ListSearch label={t('companyMap.ask.before.find')} value={text} onChange={setText} /></div>}
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={again} />}
-      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.ask.before.reading')}</p>}
+      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary" data-answer-waits="">{t('companyMap.ask.before.reading')}</p>}
       {items?.length === 0 && <p className="text-label-sm text-secondary" data-nothing-found="">{t('companyMap.ask.before.nothing')}</p>}
       {items && items.length > 0 && (
         <ul role="list" aria-busy={rows.isOther || undefined} className={`-mx-2 flex max-h-[26rem] min-w-0 flex-col overflow-y-auto ${rows.isOther ? 'opacity-60' : ''}`}>

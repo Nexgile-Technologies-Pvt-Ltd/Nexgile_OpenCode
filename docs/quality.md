@@ -568,7 +568,7 @@ hundreds of files of its own is better asked for from a file of its area.
 
 Each part of a page asks for its own answer, and one that comes late would push down what
 stands below it: the button that somebody is about to press would be somewhere else. In
-Studio, in Specs, in the Console and on an open entry of the company map, what comes together with a part that
+Studio, in Specs, in the Console and on every page of the company map, what comes together with a part that
 waits and stands below it is therefore not seen yet, for two seconds at the most and until the person does something
 (`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
 A part that shows with a switch has nothing in its place before the switches have come: give

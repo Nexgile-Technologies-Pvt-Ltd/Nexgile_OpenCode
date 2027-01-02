@@ -15,7 +15,6 @@ import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
-import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import { whenIdle } from '../shell/when-idle'
 import { EmptyState } from '../studio/EmptyState'
 import type { StudioClient } from '../studio/home-store'
@@ -170,8 +169,6 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   const used = useUses(versions ?? null, org.orgId, isThere ? [openText] : [])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
-  /** Each part of an entry has an answer of its own, and it fills from the top down. */
-  const pane = useFillsFromAbove()
   const noted = useNotesOf(notes ?? null, org.orgId, asksAbout)
   const notesAgain = useRef(noted.again)
   notesAgain.current = noted.again
@@ -221,7 +218,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
           />
         </MapWords.Provider>
       </div>
-      <div ref={pane} className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">

@@ -57,7 +57,7 @@ export function Values({ client, orgId, id, before, after, second, isWanted, isS
     <div className="flex min-w-0 flex-col gap-2" data-values={isAsking ? 'asking' : error !== null ? 'failed' : 'said'} aria-busy={isAsking || undefined}>
       {shown?.periods.map((period) => <Period key={period.period} period={period} second={second} />)}
       {shown?.known && <Known known={shown.known} />}
-      <div role="status" className="text-label-sm text-secondary empty:hidden">
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-answer-waits={isAsking && !shown ? '' : undefined}>
         {isAsking && !shown ? t('companyMap.values.asking') : shown ? [shown.isOwnRows ? t('companyMap.values.ownRows') : null, t('companyMap.values.askedNow')].filter(Boolean).join(' ') : null}
       </div>
       {error !== null && codeOf(error) !== 'rate_limited' && <Problem error={error} onRetry={again} reading={reading} />}

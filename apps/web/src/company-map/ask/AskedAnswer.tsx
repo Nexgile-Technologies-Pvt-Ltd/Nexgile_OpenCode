@@ -12,15 +12,18 @@ import { ANSWER_BUTTON, DataAnswerCard, DataAnswerEntryContext, DataAnswerWorked
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { withCoworkStrings } from '../../app-strings'
 import { WhyNot } from '../../cloud/data/kept-parts'
+import { wrongCode } from '../../cloud/data/this-is-wrong'
 import { LINK } from '../../cloud/looks'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ButtonWaits } from '../../shell/LoadingState'
 import { platform } from '../../shell/platform'
 import type { Asked, AskBook } from './ask-book'
 import { cannotWords, exampleLabel, exampleQuestion, stepWords } from './ask-words'
 
 // with the parts of the app that it stands on, which nobody needs for a question that no rule stops
 const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
-const AnswerActions = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions')))
+const actionsCode = withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions'))
+const AnswerActions = lazy(actionsCode)
 const WorkedOutBelow = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/WorkedOut')))
 const WrongDialog = lazy(() => import('./WrongDialog'))
 const FromTheMap = lazy(() => import('../chat/FromTheMap'))
@@ -91,12 +94,15 @@ const Again = ({ book, id }: { book: AskBook; id: string }) => {
 
 function Working({ book, asked: { id, step } }: { book: AskBook; asked: Asked }) {
   const { t } = useTranslation()
+  // the buttons under the answer come with it, and not after it
+  useEffect(() => { void Promise.allSettled([actionsCode(), wrongCode()]) }, [])
   return (
-    <div className={`${QUIET} !flex-row flex-wrap items-center justify-between`} data-asked-step={step?.do ?? 'begin'}>
-      <p role="status" className="flex min-w-0 items-center gap-2 text-label text-secondary">
+    // the words change with each step: a long one takes two lines, and "Stop" stays where it is
+    <div className={`${QUIET} !flex-row items-center`} data-asked-step={step?.do ?? 'begin'} data-answer-waits="">
+      <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-label text-secondary">
         <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" /><span className="min-w-0 wrap-anywhere">{stepWords(step, t)}</span>
       </p>
-      <SecondaryButton onClick={() => book.stop(id)} data-stop="">{t('companyMap.ask.stop')}</SecondaryButton>
+      <SecondaryButton className="shrink-0" onClick={() => book.stop(id)} data-stop="">{t('companyMap.ask.stop')}</SecondaryButton>
     </div>
   )
 }
@@ -128,7 +134,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
           said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} wrong={{ about: { kind: 'asked', id }, note: connection && { source: connection.name, onNote: () => { onWrong(); setWrong(true) } } }} /></Suspense>
+              <Suspense fallback={<ButtonWaits />}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} wrong={{ about: { kind: 'asked', id }, note: connection && { source: connection.name, onNote: () => { onWrong(); setWrong(true) } } }} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
             </>
           }
