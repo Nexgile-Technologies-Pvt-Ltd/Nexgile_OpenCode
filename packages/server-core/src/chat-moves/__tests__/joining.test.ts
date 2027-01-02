@@ -8,9 +8,9 @@ import { join } from 'node:path'
 import type { ChatMoveMark, StoredMessage } from '@nexgile/core/types'
 import type { TakenChat } from '@nexgile/shared/chat-moves/types'
 import { KEY_FILE, signed } from '../../sessions/own-answers'
-import { commit, env, files, git, put, says, setUp, tearDown, world, type World } from './move-lib'
+import { commit, env, files, git, patient, put, says, setUp, tearDown, world, type World } from './move-lib'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(patient(180_000))
 beforeAll(setUp)
 afterAll(tearDown)
 
@@ -29,7 +29,7 @@ class Trips {
   settings(side: Side, more: Record<string, unknown> = {}) { return { base: this.base(side), side, checkout: side === 'computer' ? this.w.computer : this.w.cloud, ...more } }
 
   start(mode: string, settings: { base: string }) {
-    return Bun.spawn(['bun', PROGRAM, mode, JSON.stringify(settings)], { env: { ...env, NEXGILE_CONFIG_DIR: join(settings.base, 'settings') }, stdout: 'pipe', stderr: 'pipe' })
+    return Bun.spawn(['bun', PROGRAM, mode, JSON.stringify(settings)], { env: { ...env, NEXGILE_CONFIG_DIR: join(settings.base, 'settings') }, stdout: 'pipe', stderr: 'pipe', detached: process.platform !== 'win32' })
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async run(mode: string, side: Side, more: Record<string, unknown> = {}): Promise<any> {
@@ -345,7 +345,9 @@ describe('killed', () => {
         const pause = Math.random() * 60 * 1.25 ** i
         await Promise.race([Bun.sleep(pause), program.exited])
         if (program.exitCode === null) kills++
-        program.kill('SIGKILL')
+        // Every second time its Git ends with it, as it does on Windows and when a whole computer goes off
+        if (i % 2 === 0 || process.platform === 'win32') program.kill('SIGKILL')
+        else try { process.kill(-program.pid, 'SIGKILL') } catch { /* it has ended by itself */ }
         await program.exited
         lasted.push(performance.now() - at)
         const now = await t.show('computer', t.chatId)
@@ -370,5 +372,5 @@ describe('killed', () => {
     }
     console.log(`killed ${kills} times, after ${Math.round(Math.min(...lasted))} to ${Math.round(Math.max(...lasted))} ms`)
     expect(kills).toBeGreaterThanOrEqual(10)
-  })
+  }, patient(300_000))
 })

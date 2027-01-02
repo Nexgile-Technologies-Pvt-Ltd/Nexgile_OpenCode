@@ -301,7 +301,7 @@ async function writeFiles(reader: PackReader, packed: PackedFolder, folder: stri
 }
 
 /** Takes one path away, and the folders that are empty without it. */
-async function removePath(folder: string, path: string): Promise<void> {
+export async function removePath(folder: string, path: string): Promise<void> {
   if (await linkAbove(folder, path)) return
   await rm(inFolder(folder, path), { recursive: true, force: true })
   const parts = path.split('/')
