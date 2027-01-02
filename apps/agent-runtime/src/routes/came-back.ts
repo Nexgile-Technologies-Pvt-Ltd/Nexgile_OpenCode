@@ -117,7 +117,7 @@ export const cameBackRoutes = [
     async handle({ runtime, area, caller, params: { letter }, body: { state } }) {
       const became = await runtime.lettersOut.decide(area, letter, state, personOf(caller))
       if (became === 'not_there') throw new HttpError('not_found', NOT_THERE)
-      if (became === 'is_late') throw new HttpError('conflict', 'Its system still tries to deliver it, so nobody has to see to it yet.')
+      if (became === 'is_late') throw new HttpError('conflict', 'Its system still tries to deliver it, so nobody has to see to it yet.', { reason: 'still_tried' })
     },
   }),
 ]
