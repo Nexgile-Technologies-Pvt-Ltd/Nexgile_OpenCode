@@ -672,7 +672,7 @@ export type RunnerEvent = z.infer<typeof RunnerEvent>
 export const RunnerEventsRequest = z.strictObject({ events: z.array(RunnerEvent).min(1).max(RUNNER_EVENTS_PER_CALL) })
 
 /**
- * The body the route takes: 1 to 100 events, each checked on its own by the platform (`runnerEventRejection`), so a
+ * The body the route takes: 1 to 100 events, each checked on its own by the platform (`knownOfRunnerEvent`, then `runnerEventRejection`), so a
  * bad event is answered in `rejected` instead of failing the batch. A runner builds `RunnerEventsRequest`.
  */
 export const RunnerEventsBody = z.strictObject({ events: z.array(z.unknown()).min(1).max(RUNNER_EVENTS_PER_CALL) })
@@ -695,7 +695,7 @@ export function runnerEventDataBytes(data: unknown): number {
   return new TextEncoder().encode(JSON.stringify(data) ?? '').length
 }
 
-/** What the platform answers for one event (PLT-15 step 2): null when accepted, else the reason it is rejected. */
+/** What the platform answers for one event (PLT-15 step 2), once it is without what a later release added to it: null when accepted, else the reason it is rejected. */
 export function runnerEventRejection(event: unknown): RunnerEventRejectReason | null {
   const envelope = RunnerEvent.safeParse(event)
   if (!envelope.success) return 'invalid_data'
@@ -703,4 +703,34 @@ export function runnerEventRejection(event: unknown): RunnerEventRejectReason | 
   if (!isRunnerEventType(type)) return 'unknown_type'
   if (runnerEventDataBytes(data) > RUNNER_EVENT_DATA_MAX_BYTES) return 'too_large'
   return RUNNER_EVENT_TYPES[type].safeParse(data).success ? null : 'invalid_data'
+}
+
+/** An event is about the workspace of the token that brings it: one that names another is refused, and not read without it. */
+const NEVER_ON_AN_EVENT = new Set(['orgId', 'workspaceId'])
+
+/**
+ * An event without the fields that this release does not know, and their names. While one release follows another, and after one was taken back, a runner speaks
+ * with a platform that is older than itself. Refused whole, its event would be gone: a thread that somebody began from Slack would work for ever there. What else is
+ * wrong with an event stays in it, for `runnerEventRejection`.
+ */
+export function knownOfRunnerEvent(raw: unknown): { event: unknown; leftOut: string[] } {
+  const leftOut: string[] = []
+  const known = (schema: z.ZodType, value: unknown, place: string): unknown => {
+    const issues = schema.safeParse(value).error?.issues ?? []
+    if (issues.length === 0 || !issues.every((issue) => issue.code === 'unrecognized_keys' && !(place === '' && issue.keys.some((key) => NEVER_ON_AN_EVENT.has(key))))) return value
+    const copy = structuredClone(value)
+    for (const issue of issues) {
+      if (issue.code !== 'unrecognized_keys') continue
+      const at = issue.path.reduce<unknown>((part, step) => (part as Record<PropertyKey, unknown>)[step], copy) as Record<string, unknown>
+      for (const key of issue.keys) {
+        delete at[key]
+        leftOut.push([...(place ? [place] : []), ...issue.path, key].join('.'))
+      }
+    }
+    return copy
+  }
+  const event = known(RunnerEvent, raw, '')
+  const envelope = RunnerEvent.safeParse(event)
+  if (!envelope.success || !isRunnerEventType(envelope.data.type) || runnerEventDataBytes(envelope.data.data) > RUNNER_EVENT_DATA_MAX_BYTES) return { event, leftOut }
+  return { event: { ...envelope.data, data: known(RUNNER_EVENT_TYPES[envelope.data.type], envelope.data.data, 'data') }, leftOut }
 }

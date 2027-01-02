@@ -47,8 +47,8 @@ sequenceDiagram
   session token of the instance may refresh (a runner that lost a refresh answer refreshes again with the old token
   within its 60 s); a second refresh never extends the old token.
 - **Binding.** Every token belongs to one runner instance, and through it to one workspace and organisation. The
-  request never names them: a query string, header or body field that does is ignored or refused. PLT-07's stop, delete and crash handling revoke every token of the instance (`stopInstance`), so a token
-  of instance I1 answers 401 `instance_stopped` once the workspace runs as I2.
+  request never names them: a query string, header or body field that does is ignored or refused. PLT-07's stop,
+  delete and crash handling revoke every token of the instance (`stopInstance`), so a token of instance I1 answers 401 `instance_stopped` once the workspace runs as I2.
 - **Storage.** Only SHA-256 hashes are stored (`runner_credentials.token_hash`). A token arrives before its
   organisation is known, so its hash is looked up with the system task `runner.auth`
   ([database.md](database.md#cross-organisation-access)); everything else runs in `Db.withOrg` of the organisation
@@ -87,7 +87,7 @@ anonymous actor) and counts `runner_register_total{outcome=<reason>}`. RUN-01's 
 ## Routes
 
 All runner routes are `auth: 'runner'`, `scope: 'none'`, on the internal listener only, with `POST` bodies strict and
-at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Only the heartbeat takes a field that this release does not know, and leaves
+at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Only the heartbeat and [events](#events) take a field that this release does not know, and leave
 it out: while one release follows another, and after one was taken back, a runner speaks with a platform that is older
 than itself, and a runner whose heartbeats are refused counts as lost. Where the release before refuses a field, the
 runner sends the same beat again without it. Limits are counted per runner instance. Answers that carry a token, a key
@@ -367,8 +367,12 @@ and such a field is `invalid_data`). Each event is judged on its own:
 |---|---|
 | `unknown_type` | `type` is not in `RUNNER_EVENT_TYPES` (a runner newer than the platform) |
 | `too_large` | `data` is over 8 KiB as JSON (`RUNNER_EVENT_DATA_MAX_BYTES`) |
-| `invalid_data` | the envelope or `data` does not match its schema (every `data` schema is strict: an unknown field, such as message or tool content, is refused), or a sink failed |
+| `invalid_data` | the envelope or `data` does not match its schema, the event names an organisation or a workspace, or a sink failed |
 
+- A field that this release does not know, in the envelope or in `data`, is left out before anything stores or reads the event
+  (`knownOfRunnerEvent`, log `runner_event_later_fields` with the names of the fields alone). A runner never sends a rejected
+  event again, and one that is newer than the platform would lose each change of its threads otherwise. The schemas stay
+  strict, so a field that nobody declared, such as message or tool content, is never kept.
 - `id` (a UUID) is the event's idempotency key in its workspace: sending it again is accepted and stores nothing new;
   the same id in another workspace is another event. Accepted events are stored in `runner_events` (`{ sessionId,
   threadId, title, data }` as `payload`, kept 30 days) and handed to the sinks of their type, each event in its own

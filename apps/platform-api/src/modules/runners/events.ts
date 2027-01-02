@@ -4,7 +4,8 @@
  * Each event is checked on its own against the envelope and the schema of its type in `RUNNER_EVENT_TYPES`
  * (`@nexgile/platform-client/internal`, `runnerEventRejection`), so one bad event never drops the others: it is
  * answered in `rejected` with `unknown_type`, `too_large` (more than 8 KiB of `data`) or `invalid_data` (anything
- * else, an extra `orgId` or `workspaceId` field included, since the envelope is strict).
+ * else, an extra `orgId` or `workspaceId` field included). Other fields that this release does not know are left out first
+ * (`knownOfRunnerEvent`): a runner may be newer than the platform.
  *
  * A good event is stored in `runner_events` and handed to the sinks of its type (event-sinks.ts) in one
  * `Db.withOrg` transaction of the credential's organisation; its workspace and runner instance are the credential's.
@@ -28,7 +29,7 @@
  * is counted as `unknown`, so a runner cannot add label values.
  */
 import { isDbUnavailable, sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
+import { isRunnerEventType, knownOfRunnerEvent, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -145,12 +146,14 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
     }
 
     for (const raw of events) {
-      const reason = runnerEventRejection(raw)
+      const { event: known, leftOut } = knownOfRunnerEvent(raw)
+      const reason = runnerEventRejection(known)
       if (reason) {
         reject(raw, reason)
         continue
       }
-      const ev = RunnerEvent.parse(raw)
+      const ev = RunnerEvent.parse(known)
+      if (leftOut.length > 0) log.info('A runner event was taken without what this release does not know of it', { event: 'runner_event_later_fields', type: ev.type, fields: leftOut.slice(0, 5).map((name) => name.slice(0, 60)), runner_instance_id: p.runnerInstanceId })
       const receivedAt = new Date(o.now())
       const take = () =>
         o.db.withOrg(
