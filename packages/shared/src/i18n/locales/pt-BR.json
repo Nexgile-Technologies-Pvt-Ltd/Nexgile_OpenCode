@@ -9931,6 +9931,7 @@
   "dataAnswer.says.byCalendar": "A pergunta fala de um exercício, e aqui a contagem seguiu o calendário. O mapa da empresa não diz quando o exercício começa.",
   "dataAnswer.says.byWayOf": "Não contadas aqui: as linhas de “{{of}}” sem uma entrada em “{{by}}”, porque são procuradas passando por ela.",
   "dataAnswer.says.calendarQuarter": "O trimestre aqui é o do calendário. O exercício começa em {{month}}, e por isso seria de {{from}} a {{to}}.",
+  "dataAnswer.says.cameThen": "Aqui só conta aquilo cujo “{{by}}” está neste período: {{time}}. Falta o que já existia antes e ainda não tinha terminado naquele momento.",
   "dataAnswer.says.changed": "Valores em {{from}} foram convertidos para {{into}} com as taxas de “{{rates}}”.",
   "dataAnswer.says.chosenBy": "O que conta aqui é decidido pelo número “{{number}}” da empresa.",
   "dataAnswer.says.closedInPlace": "Ninguém tem permissão para ver {{closed}} em uma resposta, então esta resposta é agrupada por “{{by}}”.",

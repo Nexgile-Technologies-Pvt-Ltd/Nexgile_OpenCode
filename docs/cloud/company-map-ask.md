@@ -282,6 +282,17 @@ What the numbers of each month leave out too, such as orders that were cancelled
 closed_at >= '2026-02-01')) AS january`. A split by the month in which a claim was written is another question: what of each month is still open today. The model hears this once, and the card says it. "Open claims" itself with
 these conditions beside it stays what is open today, so the model is told to count the rows in its place.
 
+**What a small model writes in place of it**, and what happens then:
+
+| What it writes | What came | Now |
+| --- | --- | --- |
+| `paid_on IS NULL OR paid_on >= '2026-12-02' AND due_on < '2026-12-01'`, without brackets. AND binds before OR, so each invoice without a payment counts, due or not | 3.5 million EUR overdue in place of 1.4 | Refused, here and in every other question: a column that stands on both sides of OR needs brackets when something else is joined with AND (`packages/agent-spec/src/asked/brackets.ts`). Nobody guesses which of the two readings is meant |
+| Only what came on that one day: `during(written_at, '2026-11-30') AND (closed_at IS NULL OR …)` | 4 open claims in place of 70 | The model hears once that what was there before is missing. The card says it when the model stays with it |
+| One `CASE` with a `WHEN` for the end of each month. A row counts in the first one that fits, and a claim that was open through three months belongs to all of them | 47, 45, 41 in place of 47, 50, 46 | Refused, with the columns that count it |
+| One number for "more than three months ago?" | 47 | The model hears once that this day is held against now, and gives both |
+| "It exists only for today. What shall I compare instead?" | No number | The model hears once that both days stand in the map |
+| A state with everything after that day: `closes_on > '2026-09-30'` for "at the end of September" | What is open today | Nobody knows it, as with any state. For "that close after September" it is right, and nothing is said |
+
 "How much is overdue for more than 30 days?" moves the first of the two days, and is about today all the same. Nothing is said about it, because the question names no time.
 
 The card says what in a number is as of today, when somebody wants it with a time that is over:
@@ -289,6 +300,7 @@ The card says what in a number is as of today, when somebody wants it with a tim
 - "“Open claims” goes by what “Closed at” says today. Only the time in this question goes by “Written at”, so what has changed since then is missing." For "How many claims of November are still open?" this is the right number.
 - "“Key account” is taken as it is today", beside both days of something: how many of the customers of a year ago are key accounts today.
 - "“Claim” goes by what “Closed at” said on January 1, 2026, in every line", when the lines are months and one day stands for all of them.
+- "Only what has a “Written at” in this time counts here: Nov 30, 2026. What was there before and had not ended by then is left out." For "How many claims of November were still open at its end?" this is the right number.
 - "The question names “a year ago”, and this number is not of that time. It counts what is there now", also for "last month" and for a month by its name.
 
 ## How right it is

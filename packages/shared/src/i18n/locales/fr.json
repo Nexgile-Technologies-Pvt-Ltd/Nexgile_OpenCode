@@ -9931,6 +9931,7 @@
   "dataAnswer.says.byCalendar": "La question parle d’un exercice, et ici le calcul suit le calendrier. La carte de l’entreprise ne dit pas quand l’exercice commence.",
   "dataAnswer.says.byWayOf": "Non comptées ici : les lignes de « {{of}} » sans entrée dans « {{by}} », car elles sont cherchées en passant par elle.",
   "dataAnswer.says.calendarQuarter": "Le trimestre est ici celui du calendrier. L’exercice commence en {{month}}, et ce serait alors du {{from}} au {{to}}.",
+  "dataAnswer.says.cameThen": "Seul ce dont « {{by}} » se situe dans cette période est compté ici : {{time}}. Ce qui existait déjà avant et n’était pas encore terminé à ce moment-là n’est pas compté.",
   "dataAnswer.says.changed": "Les montants en {{from}} ont été convertis en {{into}} avec les taux de « {{rates}} ».",
   "dataAnswer.says.chosenBy": "Ce qui compte ici est décidé par le nombre « {{number}} » de l’entreprise.",
   "dataAnswer.says.closedInPlace": "Personne n’est autorisé à voir {{closed}} dans une réponse : elle est donc regroupée par « {{by}} » à la place.",

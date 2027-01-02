@@ -32,6 +32,7 @@ import { atLastDays, sayLastDay } from './standings.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, sharesOfAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { standsInSeveral } from './on-another-day.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
@@ -623,7 +624,9 @@ class Check {
     return { used, name, field: used.table.fields[name]!, path }
   }
 
-  private choice({ cases, otherwise }: Extract<AskedExpr, { kind: 'case' }>): CheckedKey {
+  private choice({ cases, otherwise, from, to }: Extract<AskedExpr, { kind: 'case' }>): CheckedKey {
+    const several = standsInSeveral(cases)
+    if (several !== null) this.fail('counted_twice', several, { from, to })
     const label = (expr: AskedExpr): string => (expr.kind === 'text' || expr.kind === 'number' ? expr.value : this.fail('not_allowed', 'Behind THEN and ELSE stands a text that names the group.', expr))
     return { kind: 'choice', cases: cases.map(({ when, then }) => ({ when: this.rows.condition(when), then: label(then) })), otherwise: otherwise === null || otherwise.kind === 'nothing' ? null : label(otherwise) }
   }

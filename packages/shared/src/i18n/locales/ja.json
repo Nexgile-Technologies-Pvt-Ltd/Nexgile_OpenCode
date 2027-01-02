@@ -8991,6 +8991,7 @@
   "dataAnswer.says.byCalendar": "質問は事業年度についてですが、ここでは暦に従って数えています。会社マップには、事業年度がいつ始まるか書かれていません。",
   "dataAnswer.says.byWayOf": "「{{of}}」のうち「{{by}}」に登録がない行は、そこを経由して探しているため、ここでは数えていません。",
   "dataAnswer.says.calendarQuarter": "ここでの四半期は暦の四半期です。事業年度は{{month}}に始まるため、それに従うと{{from}}から{{to}}までになります。",
+  "dataAnswer.says.cameThen": "ここで数えているのは、「{{by}}」がこの期間にあるものだけです：{{time}}。それ以前からあり、その時点でまだ終わっていなかったものは含まれません。",
   "dataAnswer.says.changed": "{{from}} の金額は「{{rates}}」のレートで {{into}} に換算されました。",
   "dataAnswer.says.chosenBy": "ここで何を数えるかは、会社の数値「{{number}}」で決まります。",
   "dataAnswer.says.closedInPlace": "回答では{{closed}}を表示できないため、この回答は「{{by}}」でグループ化しています。",

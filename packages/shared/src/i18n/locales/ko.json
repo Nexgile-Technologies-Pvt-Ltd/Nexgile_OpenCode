@@ -8991,6 +8991,7 @@
   "dataAnswer.says.byCalendar": "질문은 회계연도에 관한 것인데, 여기서는 달력 기준으로 계산했습니다. 회사 지도에는 회계연도가 언제 시작하는지 적혀 있지 않습니다.",
   "dataAnswer.says.byWayOf": "“{{of}}”에서 “{{by}}”에 항목이 없는 행은, 그것을 거쳐서 찾기 때문에 여기에서 집계하지 않았습니다.",
   "dataAnswer.says.calendarQuarter": "여기서 분기는 달력상의 분기입니다. 회계연도는 {{month}}에 시작하므로, 그 기준으로는 {{from}}부터 {{to}}까지입니다.",
+  "dataAnswer.says.cameThen": "여기에는 “{{by}}”이(가) 이 기간에 있는 것만 포함됩니다: {{time}}. 그 전부터 있었고 그때 아직 끝나지 않은 것은 빠져 있습니다.",
   "dataAnswer.says.changed": "{{from}}의 금액을 “{{rates}}”의 환율로 {{into}}로 바꿨습니다.",
   "dataAnswer.says.chosenBy": "여기에서 무엇을 집계할지는 회사의 숫자 “{{number}}”에 따라 정해집니다.",
   "dataAnswer.says.closedInPlace": "답변에서 {{closed}}는 아무도 볼 수 없으므로, 이 답변은 대신 “{{by}}” 기준으로 묶었습니다.",

@@ -182,7 +182,8 @@ describe('a question', () => {
   })
 
   test('0 for a time before the first row of a table is no answer, and 0 of a time that it knows is one', async () => {
-    const year = new Date(w.w.clock.now).getUTCFullYear()
+    // the year after the one of the first order (`data-world.ts`), and not the one of today: this test has to hold in 2028 too
+    const year = 2027
     const orders = (where: string, period: string) => count({ sql: `select count(*) as n from sales.orders where ${where}`, check_sql: null, no_check: 'one table', unit: 'orders', period })
     // the first order of this source is of December of the year before
     for (const where of [`paid_at >= date '${year - 2}-01-01' and paid_at < '${year - 1}-01-01'`, `extract(year from paid_at) = ${year - 2}`]) {

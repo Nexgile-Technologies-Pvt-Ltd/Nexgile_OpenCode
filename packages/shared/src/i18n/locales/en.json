@@ -9499,6 +9499,7 @@
   "dataAnswer.says.byCalendar": "The question speaks of a business year, and this is counted by the calendar. The company map does not say when the business year begins.",
   "dataAnswer.says.byWayOf": "Not counted here: rows of “{{of}}” without an entry in “{{by}}”, because they are looked for by way of it.",
   "dataAnswer.says.calendarQuarter": "The quarter here is one of the calendar. The business year begins in {{month}}, and by that it would be {{from}} to {{to}}.",
+  "dataAnswer.says.cameThen": "Only what has a “{{by}}” in this time counts here: {{time}}. What was there before and had not ended by then is left out.",
   "dataAnswer.says.changed": "Amounts in {{from}} were changed into {{into}} with the rates of “{{rates}}”.",
   "dataAnswer.says.chosenBy": "What counts here is decided by the company’s number “{{number}}”.",
   "dataAnswer.says.closedInPlace": "Nobody is allowed to see {{closed}} in an answer, so this answer is grouped by “{{by}}” instead.",

@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { sayTorn, tornApart } from './brackets.ts'
 import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
@@ -396,13 +397,19 @@ class Reader {
     return this.deeper(() => this.either())
   }
   private either(): AskedExpr {
-    let left = this.both()
-    while (this.word('or')) { const right = this.both(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
+    /** What AND holds together on each side of OR, without brackets. */
+    const sides: AskedExpr[][] = []
+    const side = (): AskedExpr => this.both(sides[sides.push([]) - 1]!)
+    let left = side()
+    while (this.word('or')) { const right = side(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
+    const torn = tornApart(sides)
+    if (torn !== null) this.fail('unexpected', sayTorn(torn), left)
     return withoutEmpty(left)
   }
-  private both(): AskedExpr {
+  private both(parts: AskedExpr[]): AskedExpr {
     let left = this.negated()
-    while (this.word('and')) { const right = this.negated(); left = { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to } }
+    parts.push(left)
+    while (this.word('and')) { const right = this.negated(); parts.push(right); left = { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to } }
     return left
   }
   private negated(): AskedExpr {

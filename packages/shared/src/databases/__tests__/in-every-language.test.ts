@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { halfIn, judgedIn, monthsIn, quarterIn, saidAsToday, thisOneIn, timeIn, timesIn } from '../asked-in.ts'
-import { asksForAverage, asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, notWorkedOut, splitNotIn, turnedAround } from '../model-words.ts'
+import { asksForAverage, asksForOne, asksForShare, asksHowMany, asksMoreThanAt, asksWhichIsMore, asksWhichOnes, notWorkedOut, splitNotIn, turnedAround } from '../model-words.ts'
 
 const LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'pt', 'ja', 'zh', 'ko', 'hi', 'ar']
 const time = (question: string): boolean => timeIn(question) !== null
@@ -175,6 +175,17 @@ describe('what a question wants', () => {
       'How many parcels came over the web?', 'कितने ग्राहक हैं', 'كم بلغ حجم المبيعات', 'كم طلبًا وصلنا', 'أكبر عميل', 'सबसे बड़े ग्राहक', '对比表', 'plus tard', 'il più grande cliente', 'el más caro', 'Umsatz als PDF',
       'मुझसे कम से कम',
     ]) expect([question, asksWhichIsMore(question)]).toEqual([question, false])
+  })
+  test('a time right behind "than" is held against now, and a time beside another comparison is not', () => {
+    for (const question of [
+      'Do we have more open claims now than three months ago?', 'Is our stock higher than at the end of November?', 'Is turnover higher than last year?', 'Haben wir jetzt mehr offene Reklamationen als vor drei Monaten?',
+      'Haben wir mehr offene Reklamationen als im Oktober?', 'Haben wir mehr Kunden als Ende 2025?', 'Avons-nous plus de réclamations ouvertes maintenant qu’il y a trois mois ?', '¿Tenemos ahora más reclamaciones abiertas que hace tres meses?',
+      'Abbiamo più reclami aperti adesso che tre mesi fa?', 'Temos mais reclamações abertas agora do que há três meses?', '今、未解決のクレームは3か月前より多いですか？', '지금 미해결 클레임이 3개월 전보다 많나요?', '现在未处理的投诉比三个月前多吗？',
+    ]) expect([question, asksMoreThanAt(question)]).toEqual([question, true])
+    for (const question of [
+      'Did we sell more lamps than chairs in December 2026?', 'How many orders of more than 100 EUR came in 2026?', 'Did more than 10 customers leave in 2026?', 'Which customers bought more than 1000 EUR last year?',
+      'Wie viele Aufträge über 100 Euro kamen 2026?', 'How many invoices are open for more than three months?', 'Which invoices are older than three months?', 'How many open claims did we have three months ago?', '',
+    ]) expect([question, asksMoreThanAt(question)]).toEqual([question, false])
   })
   test('an average, where its word is also one for a way and for a size', () => {
     for (const question of [

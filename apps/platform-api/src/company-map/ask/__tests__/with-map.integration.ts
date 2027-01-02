@@ -2047,6 +2047,8 @@ describe('how something stood on a day that is over (#2481)', () => {
     expect([card!.points!.series[0]!.values.map(Number), card!.says ?? []]).toEqual([[held('2026-07-01'), held('2026-09-01')], []])
     expect(told()).toContain('"Invoice" goes by "Held until" as it is today. The time here goes by "Sent on". So each line is of what began in that time, and not of how many there were at its end.')
     expect(told()).toContain('held takes only what has not ended until today, also with these conditions beside it')
+    // what is counted stays what it was: a model that read `count(*)` here counted the letters about claims in place of the claims
+    expect(told()).toContain("no GROUP BY: the same count or sum with FILTER (WHERE began < '2026-02-01'")
     // and nobody who counts so is sent back to the number of this name
     expect(told()).not.toContain('the company has a number of this name')
   })
@@ -2079,6 +2081,52 @@ describe('how something stood on a day that is over (#2481)', () => {
     expect((await ask('How many waiting tickets did we have a year ago?')).answer!.result).toBe('none')
     expect(told()).toContain('No day says since when "state" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number. When the question asks how many there were at that time, nobody knows it: end with cannot_answer, missing.')
     await stop('number/waiting-now')
+  })
+  test('who asks back what to compare instead, because nothing of that day stands there, hears once that both days do', async () => {
+    const back = ['ask_back', { question: 'Held exists only for today. What should I compare instead?', options: ['Held today', 'Invoices of June 2026'] }] as Call
+    model.reset(first([back], [byHand(AT_JUNE)]))
+    expect(Number((await ask('How many held invoices did we have as June 2026 ended?')).answer!.card!.value)).toBe(held('2026-07-01'))
+    expect(told()).toContain('So nobody has to be asked how it was on another day. When the question can mean two things for another reason, ask that.')
+    model.reset(first([back], [back]))
+    expect((await ask('How many held invoices did we have when June 2026 was over?')).answer!.result).toBe('which')
+  })
+  test('a pair of brackets is forgotten, and everything that is held would count: the model is asked for them before the source is', async () => {
+    const torn = "WHERE held_until IS NULL OR held_until >= '2026-07-01' AND sent_on < '2026-07-01'"
+    model.reset(first([byHand(torn)], [byHand(AT_JUNE)]))
+    const { answer, steps } = await ask('How many held invoices were there at the end of June 2026, all in all?')
+    expect([Number(answer!.card!.value), answer!.card!.says ?? []]).toEqual([held('2026-07-01'), []])
+    expect(told()).toContain('AND binds before OR, and here "held_until" stands on both sides of OR without brackets')
+    expect(steps).toBeDefined()
+    // whoever never writes them gets no number
+    model.reset(first([byHand(torn)], [byHand(torn)], [byHand(torn)], [byHand(torn)], [byHand(torn)], [byHand(torn)]))
+    expect((await ask('How many held invoices were there by the end of June 2026?')).answer!.card).toBeNull()
+  })
+  test('only what came on that one day: the model hears that what was there before is missing, and the card says so when it stays', async () => {
+    const [of, upTo] = ["WHERE during(sent_on, '2026-06-15') AND (held_until IS NULL OR held_until >= '2026-06-16')", "WHERE sent_on < '2026-06-16' AND (held_until IS NULL OR held_until >= '2026-06-16')"]
+    const note = 'Only what has a "Sent on" from 2026-06-15 to 2026-06-15 counts here. What was there before is left out, also when it had not ended by then.'
+    model.reset(first([byHand(of)], [byHand(upTo)]))
+    const { card } = (await ask('How many held invoices did we have on 15 June 2026?')).answer!
+    expect([Number(card!.value), card!.says ?? []]).toEqual([held('2026-06-16'), []])
+    expect(told()).toContain(`${note} When the question asks how many there were on that day, take all that had begun by then`)
+    model.reset(first([byHand(of)], [byHand(of)]))
+    expect((await ask('How many invoices of 15 June 2026 were held that evening?')).answer!.card!.says).toEqual([note])
+    for (const language of ['en', 'de', 'ja']) expect(noteInWords(note, language, (key, values) => `${key} ${JSON.stringify(values)}`)).toContain('dataAnswer.says.cameThen {"by":"Sent on","time":"')
+  })
+  test('one CASE for the end of each month: an invoice that was held through several of them stood in the first one alone', async () => {
+    const at = (day: string) => `sent_on < '${day}' AND (held_until IS NULL OR held_until >= '${day}')`
+    const inOne = withMap({ query: `SELECT CASE WHEN ${at('2026-07-01')} THEN '2026-06' WHEN ${at('2026-09-01')} THEN '2026-08' END AS month, count(*) AS held FROM invoice GROUP BY 1`, unit: 'invoices', no_check: 'One way.' })
+    const each = withMap({ query: `SELECT count(*) FILTER (WHERE ${at('2026-07-01')}) AS june, count(*) FILTER (WHERE ${at('2026-09-01')}) AS august FROM invoice`, unit: 'invoices', no_check: 'One way.' })
+    model.reset(first([inOne], [each]))
+    const { card } = (await ask('How many held invoices were there at the end of June and of August 2026?')).answer!
+    expect(card!.points!.series[0]!.values.map(Number)).toEqual([held('2026-07-01'), held('2026-09-01')])
+    expect(told()).toContain('A row counts only in the first WHEN that fits it, and what was there on several of these days belongs to each of them.')
+  })
+  test('"more than at the end of August" is held against now: one number of the two is no answer', async () => {
+    const both = withMap({ query: "SELECT count(*) FILTER (WHERE held_until IS NULL) AS now, count(*) FILTER (WHERE sent_on < '2026-09-01' AND (held_until IS NULL OR held_until >= '2026-09-01')) AS august FROM invoice", unit: 'invoices', row: 'all', no_check: 'One way.' })
+    model.reset(first([byHand(AT_JUNE.replaceAll('2026-07-01', '2026-09-01'))], [both]))
+    const { card } = (await ask('Do we have more held invoices now than at the end of August 2026?')).answer!
+    expect(card!.points!.series[0]!.values.map(Number)).toEqual([INVOICES.filter(({ no }) => no % 3 === 0).length, held('2026-09-01')])
+    expect(told()).toContain('"Than three months ago" holds that day against now')
   })
 })
 test('a list of as many names as a question may have is asked of its source', async () => {

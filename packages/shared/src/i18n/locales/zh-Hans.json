@@ -8991,6 +8991,7 @@
   "dataAnswer.says.byCalendar": "问题问的是财年，而这里是按日历计算的。公司地图没有写明财年从何时开始。",
   "dataAnswer.says.byWayOf": "“{{of}}”中在“{{by}}”里没有条目的行未计入此处，因为查找时要经过后者。",
   "dataAnswer.says.calendarQuarter": "这里的季度是日历季度。财年从{{month}}开始，按财年算应为{{from}}至{{to}}。",
+  "dataAnswer.says.cameThen": "这里只统计“{{by}}”在此期间的内容：{{time}}。在此之前已有、当时尚未结束的内容不在其中。",
   "dataAnswer.says.changed": "{{from}} 中的金额已按“{{rates}}”的汇率换算为 {{into}}。",
   "dataAnswer.says.chosenBy": "这里计入什么由公司的数字“{{number}}”决定。",
   "dataAnswer.says.closedInPlace": "答案中不允许显示 {{closed}}，因此这条答案改为按“{{by}}”分组。",

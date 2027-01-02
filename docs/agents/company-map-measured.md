@@ -441,7 +441,21 @@ Written by hand: what was built or repaired between two measurements, and what i
 | | Right, of 9 | Wrong without a word, of 12 | Refused, though it can be counted | What nobody can know, of 3 |
 | --- | --- | --- | --- | --- |
 | Before | 3 | 4 | 4 | 1 refused |
-| After | 9 | 0 | 0 | 2 refused, and 1 with a sentence on the card |
+| After, in one run | 9 | 0 | 0 | 2 refused, and 1 with a sentence on the card |
+
+One run of twelve questions says little. Three more on the same code gave fewer right ones, and three wrong numbers without a word. After a repair of each of them, three runs again:
+
+| Three runs of the twelve | Right, of 27 | Wrong without a word | A wrong one with a sentence | No number, though it can be counted | What nobody can know, of 9 |
+| --- | --- | --- | --- | --- | --- |
+| `7a6fab12db` | 22 | 3 | 1 | 1 | 8 refused, and 1 with a sentence |
+| With the six repairs below | @R | @W | @S | @N | @U |
+
+- **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now such a query is refused before a source is asked, in every question.
+- **Only what came on that one day**: 4 open claims in place of 70, and 56 customers in place of 9,063.
+- **One CASE for all months**: a claim that was open through three months stood in the first one only.
+- **"More than three months ago?"** came as one number, or the model asked what it should compare instead.
+- **`count(*)` in our own hint** became the letters about claims, and not the claims: 52 in place of 47 in January. The hint names what the number counts now.
+- **A state after that day**: the open opportunities that close after September, for what was open at its end.
 
 - **"Open claims" is how things are today.** With the end of June beside it, 0 came, where 52 had been open. The line of such a number says now how it reads for another day: what had begun by then and had not ended.
 - **A stage and a mark have no day.** What the open opportunities were worth in September stands in no source, and 0 EUR came for it. Now it is refused. "How many key accounts did we have a year ago?" gets those of today, and the card says that this is the mark of today.

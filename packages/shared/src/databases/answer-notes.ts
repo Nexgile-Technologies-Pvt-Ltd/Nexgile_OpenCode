@@ -111,8 +111,12 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, currency, of, , number, into]) => ({ currency: currency!, of: of!, ...(number !== undefined && { number, into: into! }) }),
   },
   {
-    key: ([, , , day]) => (day === undefined ? 'dataAnswer.says.asOfToday' : 'dataAnswer.says.asOfDay'), isBeside: true, is: /^"(.+?)" goes by (".+") as it (?:is today|was on (\d{4}-\d\d-\d\d))\. The time here goes by "(.+)"\.$/,
+    key: ([, , , day]) => (day === undefined ? 'dataAnswer.says.asOfToday' : 'dataAnswer.says.asOfDay'), isBeside: true, is: /^"(.+?)" goes by (".+") as it (?:is today|was on (\d{4}-\d\d-\d\d))\. The time here goes by "(.+?)"(?:, from there on)?\.$/,
     read: ([, of, by, day, time], language) => ({ of: of!, by: withinMarks(by!, language), time: time!, ...(day !== undefined && { day: dayOf(day, language) }) }),
+  },
+  {
+    key: 'dataAnswer.says.cameThen', isBeside: true, is: /^Only what has a "(.+)" from (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d) counts here\. What was there before is left out, also when it had not ended by then\.$/,
+    read: ([, by, from, to], language) => ({ by: by!, time: from === to ? dayOf(from!, language) : `${dayOf(from!, language)} – ${dayOf(to!, language)}` }),
   },
   { key: 'dataAnswer.says.markOfToday', isBeside: true, is: /^"(.+)" is as it is today here, and no day says since when\.$/, read: ([, of]) => ({ of: of! }) },
   {

@@ -1,13 +1,13 @@
 /** "How many open claims did we have at the end of June?" (#2481): numbers that say how things are today, and how they read for another day. */
 import { describe, expect, test } from 'bun:test'
-import { type Askable, askableOf, checkQuestion, isOnlyOfToday, type MapEntries, tellTables, TOLD_OF_TODAY } from '../index.ts'
+import { type Askable, askableOf, CAME_THEN, checkQuestion, isOnlyOfToday, type MapEntries, tellTables, TOLD_OF_TODAY } from '../index.ts'
 import { ofToday } from '../on-another-day.ts'
 
 const may = { agents_may: ['show', 'group', 'add_up', 'join'] }
 const [text, day, time] = [{ type: 'string', ...may }, { type: 'string', format: 'date', ...may }, { type: 'string', format: 'date-time', ...may }]
 const table = (title: string, key: string, fields: object) => ({ title, table: title.toLowerCase(), key: [key], fields: { [key]: text, ...fields }, questions: { connection: 'support', time_zone: 'Europe/Berlin' } })
 type Of = Record<string, string | undefined>
-function over(more: Record<string, Of> = {}, fields: object = {}): Askable {
+function over(more: Record<string, Of> = {}, fields: object = {}, links: object = {}): Askable {
   const numbers: Record<string, Of> = {
     'open-claims': { object: 'claim', formula: 'count()', where: 'is_missing(closed_at)' },
     claims: { object: 'claim', formula: 'count()', day: 'written_at' },
@@ -23,7 +23,7 @@ function over(more: Record<string, Of> = {}, fields: object = {}): Askable {
       contract: table('Contract', 'contract_no', { begins_on: { ...day, title: 'First day' }, ends_on: { ...day, nullable: true, title: 'Last day' }, fee: { type: 'string', format: 'decimal', currency: 'EUR', ...may } }),
       deal: table('Deal', 'deal_no', { stage: { ...text, title: 'Stage', enum: ['new', 'won', 'lost'] }, closes_on: { ...day, title: 'Closes on' }, worth: { type: 'string', format: 'decimal', currency: 'EUR', ...may } }),
     },
-    links: {}, examples: {}, numbers: Object.fromEntries(Object.entries(numbers).map(([id, one]) => [id, { id, title: titleOf(id), state: 'approved', ...one }])),
+    links, examples: {}, numbers: Object.fromEntries(Object.entries(numbers).map(([id, one]) => [id, { id, title: titleOf(id), state: 'approved', ...one }])),
   }
   return askableOf(entries as unknown as MapEntries, Object.keys(entries.objects), () => true)
 }
@@ -122,5 +122,71 @@ describe('the same number with a time that is over', () => {
     const isOnly = (query: string): boolean => isOnlyOfToday(query, asked(query), MAP)
     for (const query of ['SELECT open_claims FROM claim', 'SELECT pipeline FROM deal', 'SELECT count(*) AS n FROM claim WHERE urgent']) expect([query, isOnly(query)]).toEqual([query, true])
     for (const query of ["SELECT open_claims FROM claim WHERE during(written_at, '2026')", 'SELECT claims FROM claim', 'SELECT count(*) AS n FROM claim WHERE days_between(written_at, today()) > 30']) expect([query, isOnly(query)]).toEqual([query, false])
+  })
+})
+
+describe('a state with a time that has no end (#2481)', () => {
+  test('"open at the end of September" as what closes after it is open today, and the answer says so', () => {
+    const says = ['"Pipeline" goes by "Stage" as it is today. The time here goes by "Closes on", from there on.']
+    expect(notes("SELECT pipeline FROM deal WHERE closes_on > '2026-09-30'")).toEqual(says)
+    expect(notes("SELECT pipeline FILTER (WHERE closes_on >= '2026-10-01') AS worth FROM deal")).toEqual(says)
+  })
+  test('nothing is said of days that come, of a whole month, and of a number that has both days', () => {
+    for (const query of [
+      "SELECT pipeline FROM deal WHERE closes_on > '2027-01-31'", "SELECT pipeline FROM deal WHERE during(closes_on, '2026-09')", "SELECT deals_won FROM deal WHERE closes_on > '2026-09-30'",
+      // the open ones of today that were written since October
+      "SELECT open_claims FROM claim WHERE written_at >= '2026-10-01'",
+    ]) expect([query, notes(query)]).toEqual([query, []])
+  })
+})
+
+describe('what had not ended by a day, of those that began in some time (#2481)', () => {
+  const came = (query: string, askable = MAP): string[] => asked(query, askable).notes.filter((note) => note.endsWith(CAME_THEN))
+  const open = "(closed_at IS NULL OR closed_at >= '2026-12-01')"
+  test('the answer says that what was there before is left out', () => {
+    const ofOneDay = [`Only what has a "Written at" from 2026-11-30 to 2026-11-30 counts here. ${CAME_THEN}`]
+    for (const where of [
+      `during(written_at, '2026-11-30') AND ${open}`, "during(written_at, '2026-11-30') AND (closed_at IS NULL OR NOT during(closed_at, '2026-11-30'))",
+      `written_at >= '2026-11-30' AND written_at < '2026-12-01' AND ${open}`, `written_at > '2026-11-29' AND written_at <= '2026-11-30' AND (closed_at > '2026-11-30' OR closed_at IS NULL)`,
+    ]) {
+      expect([where, came(`SELECT count(*) AS n FROM claim WHERE ${where}`)]).toEqual([where, ofOneDay])
+      expect([where, came(`SELECT count(*) FILTER (WHERE ${where}) AS n FROM claim`)]).toEqual([where, ofOneDay])
+    }
+    expect(came(`SELECT count(*) AS n FROM claim WHERE during('2026-11') AND ${open}`)).toEqual([`Only what has a "Written at" from 2026-11-01 to 2026-11-30 counts here. ${CAME_THEN}`])
+  })
+  test('the day on which something began stands in another table: one day of it is no answer either, and a year of it is a question of its own', () => {
+    const both = over({}, { contract_no: { ...text, title: 'Contract' } }, { 'claim-contract': { title: 'is for', from: { object: 'claim', fields: ['contract_no'] }, to: { object: 'contract', fields: ['contract_no'] }, many: 'from' } })
+    const query = (days: string): string => `SELECT count(DISTINCT contract.contract_no) AS n FROM claim JOIN contract ON claim.contract_no = contract.contract_no WHERE during(claim.written_at, '${days}') AND (contract.ends_on IS NULL OR contract.ends_on >= '2026-01-02')`
+    expect(came(query('2026-01-01'), both)).toEqual([`Only what has a "Written at" from 2026-01-01 to 2026-01-01 counts here. ${CAME_THEN}`])
+    expect(came(query('2025'), both)).toEqual([])
+  })
+  test('nothing is said of a right query, of today, or of a time that has nothing to do with it', () => {
+    for (const where of [
+      `written_at < '2026-12-01' AND ${open}`, 'closed_at IS NULL', "during('2026-11')", "during('2026-11') AND closed_at IS NULL", "closed_at >= '2026-11-01' AND closed_at < '2026-12-01'",
+      // nothing has ended after today, so this is how it stands now, and another sentence says so
+      "during('2026-11') AND (closed_at IS NULL OR closed_at >= '2027-01-01')",
+      // since some day, without an end
+      `written_at >= '2026-01-01' AND ${open}`,
+    ]) expect([where, came(`SELECT count(*) AS n FROM claim WHERE ${where}`)]).toEqual([where, []])
+  })
+})
+
+describe('one CASE for the end of each month (#2481)', () => {
+  const problem = (query: string): string => { const found = checkQuestion(query, MAP, { today: TODAY, limit: 100 }); return found.ok ? '' : found.problems.map(({ message }) => message).join(' ') }
+  const upTo = (day: string): string => `written_at < '${day}' AND (closed_at IS NULL OR closed_at >= '${day}')`
+  test('a row that was there in several of them counts in the first one only, so it is refused', () => {
+    for (const query of [
+      `SELECT CASE WHEN ${upTo('2026-02-01')} THEN '2026-01' WHEN ${upTo('2026-03-01')} THEN '2026-02' END AS month, count(*) AS n FROM claim GROUP BY 1`,
+      `SELECT CASE WHEN ${upTo('2026-02-01')} THEN '2026-01' WHEN ${upTo('2026-03-01')} THEN '2026-02' END AS month, count(*) AS n FROM claim WHERE (${upTo('2026-02-01')}) OR (${upTo('2026-03-01')}) GROUP BY 1`,
+      "SELECT CASE WHEN begins_on <= '2026-01-31' AND ends_on >= '2026-01-31' THEN 'a' WHEN begins_on <= '2026-02-28' AND ends_on >= '2026-02-28' THEN 'b' END AS month, count(*) AS n FROM contract GROUP BY 1",
+    ]) expect([query, problem(query)]).toEqual([query, expect.stringContaining('A row counts only in the first WHEN that fits it')])
+  })
+  test('one column for each of them, a CASE of times that lie apart, and one WHEN alone are taken', () => {
+    for (const query of [
+      `SELECT count(*) FILTER (WHERE ${upTo('2026-02-01')}) AS january, count(*) FILTER (WHERE ${upTo('2026-03-01')}) AS february FROM claim`,
+      `SELECT CASE WHEN ${upTo('2026-02-01')} THEN 'open' ELSE 'not open' END AS how, count(*) AS n FROM claim GROUP BY 1`,
+      "SELECT CASE WHEN written_at < '2026-02-01' THEN 'a' WHEN written_at < '2026-03-01' THEN 'b' END AS month, count(*) AS n FROM claim GROUP BY 1",
+      "SELECT CASE WHEN written_at >= '2026-01-01' AND written_at < '2026-02-01' THEN 'a' WHEN written_at >= '2026-02-01' AND written_at < '2026-03-01' THEN 'b' END AS month, count(*) AS n FROM claim GROUP BY 1",
+    ]) expect([query, problem(query)]).toEqual([query, ''])
   })
 })

@@ -4,7 +4,7 @@
  * something up must not have it printed beside a checked number. What does not pass is left out, and never corrected.
  */
 
-import { languageOf, timeAsAsked } from './asked-in.ts'
+import { languageOf, monthsIn, timeAsAsked, timesIn } from './asked-in.ts'
 import { GivenNumbers, plainDigits } from './given-numbers.ts'
 
 export { otherTimeIn, thisOneIn, timeIn, timesIn, saidAsToday } from './asked-in.ts'
@@ -182,6 +182,14 @@ const COMPARES = new RegExp([
 ].join('|'), 'iu')
 /** Whether a question holds one number against another one: "is that more than the target?". One of the two alone is no answer to it. */
 export const asksWhichIsMore = (question: string): boolean => COMPARES.test(question.normalize('NFC'))
+
+const THAN = /(?<!\p{L})(?:(?:than|als|que|che|di|dan)|qu['’]|dell['’])(?: ?(?<!\p{L})(?:in|at|on|the|end|beginning|start|of|im|am|zum|zu|ende|anfang|von|en|a|al|el|final|finales|de|fin|du|nel|alla|fine|di|em|no|na|au|à|la|het|einde|van))* ?$|比$/iu
+const THAN_BEHIND = /^(?:の?(?:時点|末))?(?:より|と比べ)|^(?:\s?(?:말|시점))?보다/u
+/** "Do we have more open claims than three months ago?": the time behind "than" is held against now, which nobody has to say. One number of the two is no answer. */
+export function asksMoreThanAt(question: string): boolean {
+  const plain = plainDigits(question).normalize('NFC').replace(/\s+/g, ' ')
+  return asksWhichIsMore(plain) && [...timesIn(plain), ...monthsIn(plain).map(({ said }) => said)].some((time) => { const at = plain.indexOf(time); return at >= 0 && (THAN.test(plain.slice(0, at)) || THAN_BEHIND.test(plain.slice(at + time.length))) })
+}
 
 const ONE_NUMBER = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${[
   '(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was|were|are|did|do|does))', '(?:für |mit |in )?(?:wie ?viele?n?|wie hoch|was)', '(?:(?:pour|avec|dans|de) )?(?:combien|quel(?:le)? (?:est|était|a été|fut))', '(?:(?:para|con|en|de|a) )?(?:cu[áa]nt[oa]s?|cu[áa]l (?:es|fue|era))',
