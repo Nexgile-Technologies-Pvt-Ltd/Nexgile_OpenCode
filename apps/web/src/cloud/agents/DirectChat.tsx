@@ -267,7 +267,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />
       {looksInCode && <LookIn key={orgId} orgId={orgId} slug={slug} look={look} onChange={next => book.chooseLook(next)} onReady={setHasCode} isBusy={busy} />}
-      <div className="relative flex min-h-0 flex-1 flex-col [@media(max-height:32rem)]:min-h-40 in-[.has-keyboard]:min-h-0!">
+      {/* An open choice needs the room itself: with room kept here its title lay above the page */}
+      <div className={`relative flex min-h-0 flex-1 flex-col ${panel ? '' : '[@media(max-height:32rem)]:min-h-40'} in-[.has-keyboard]:min-h-0!`}>
         <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
           onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
           {!thread && !busy && <div className="relative h-full min-h-52">
