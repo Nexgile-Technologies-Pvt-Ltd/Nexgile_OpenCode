@@ -1,21 +1,27 @@
 /** The stream of changes of the company map (CMP-4). */
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import type { CompanyMapEvent } from '@nexgile/platform-client'
+import { StreamWay } from '../../notifications/stream-way'
 import { MapLive } from '../live'
 
-/** A server whose streams a test writes into and ends. */
-function server(answers: (() => never)[] = []) {
-  const opened: { lastEventId: string | null; window: string; signal: AbortSignal; send(text: string): void; end(): void }[] = []
-  const open = async ({ lastEventId, window }: { lastEventId: string | null; window: string }, signal: AbortSignal) => {
+/** A server whose streams a test writes into and ends. `isHeld`: something on the way keeps to itself what it says. */
+function server(answers: (() => never)[] = [], { isHeld = false } = {}) {
+  const opened: { lastEventId: string | null; window: string; page: string | null; signal: AbortSignal; send(text: string): void; end(): void }[] = []
+  const asked: (string | null)[] = []
+  const open = async ({ lastEventId, window, page }: { lastEventId: string | null; window: string; page: string | null }, signal: AbortSignal) => {
+    asked.push(page)
     const no = answers.shift()
     if (no) no()
     let out!: ReadableStreamDefaultController<Uint8Array>
     const body = new ReadableStream<Uint8Array>({ start: (controller) => { out = controller } })
-    opened.push({ lastEventId, window, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
+    opened.push({ lastEventId, window, page, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
+    // as the service greets each stream
+    if (!isHeld) opened.at(-1)!.send('retry: 3000\n: connected\n\n')
     return new Response(body)
   }
-  return { opened, live: new MapLive(open) }
+  return { opened, asked, live: new MapLive(open, new StreamWay()) }
 }
+const no = (status: number) => () => { throw Object.assign(new Error('no'), { status }) }
 const changed = (id: string, revision = 2): CompanyMapEvent => ({ type: 'entry', kind: 'number', id, change: 'written', revision, by: null })
 const line = (event: unknown, id?: number) => `${id === undefined ? '' : `id: ${id}\n`}data: ${JSON.stringify(event)}\n\n`
 /** What is already done, without waiting for a timer. */
@@ -72,7 +78,6 @@ describe('the stream of the map', () => {
   })
 
   test('waits longer after each failure, and asks no more when the right is gone', async () => {
-    const no = (status: number) => () => { throw Object.assign(new Error('no'), { status }) }
     const { opened, live } = server([no(503), no(503), no(403)])
     live.subscribe(() => {})
     await settle()
@@ -135,6 +140,87 @@ describe('the stream of the map', () => {
     } finally {
       browser.window = was
     }
+  })
+
+  test('names its page each time, so that the service ends the one it had before; a platform that does not know the word is asked without it', async () => {
+    const { opened, live } = server()
+    live.subscribe(() => {})
+    for (let drop = 0; drop < 4; drop++) {
+      await settle()
+      opened.at(-1)!.end()
+      await settle()
+      jest.advanceTimersByTime(3_000)
+    }
+    await settle()
+    expect([opened.length, new Set(opened.map(({ page }) => page)).size, opened[0]!.page]).toEqual([5, 1, expect.any(String)])
+
+    const older = server([no(400)])
+    older.live.subscribe(() => {})
+    await settle()
+    expect([older.asked, older.opened.length]).toEqual([[expect.any(String), null], 1])
+    older.opened[0]!.end()
+    await settle()
+    jest.advanceTimersByTime(3_000)
+    await settle()
+    expect(older.asked.slice(2)).toEqual([null])
+    const other = server()
+    other.live.subscribe(() => {})
+    await settle()
+    expect(other.opened[0]!.page).not.toBe(opened[0]!.page)
+  })
+
+  test('without a stream everything is read again each half minute, for as long as somebody looks, and no more once there is one (#2563)', async () => {
+    // there is no place for one more, for two minutes
+    const { opened, live } = server(Array.from({ length: 6 }, () => no(429)))
+    const heard: string[] = []
+    const end = live.subscribe((event) => heard.push(event.type))
+    const pass = async (seconds: number) => { for (let at = 0; at < seconds; at++) { jest.advanceTimersByTime(1_000); await settle() } }
+    await settle()
+    await pass(29)
+    expect(heard).toEqual([])
+    await pass(1)
+    expect(heard).toEqual(['map'])
+    await pass(60)
+    expect([heard.length, opened.length]).toEqual([3, 0])
+    page.visibilityState = 'hidden'
+    await pass(60)
+    expect(heard).toHaveLength(3)
+    page.visibilityState = 'visible'
+    await pass(60)
+    expect(opened).toHaveLength(1)
+    const before = heard.length
+    for (let at = 0; at < 4; at++) { opened[0]!.send(': heartbeat\n\n'); await settle(); await pass(25) }
+    expect(heard).toHaveLength(before)
+    end()
+    await pass(120)
+    expect([heard.length, opened.length]).toEqual([before, 1])
+  })
+
+  test('where something on the way holds streams back it reads again in the same way, and opens one more stream only after some minutes', async () => {
+    const { opened, live } = server([], { isHeld: true })
+    const heard: string[] = []
+    const lines: unknown[] = []
+    live.hearLine({ onLine: (window) => lines.push(window), onPeople: () => {} })
+    live.subscribe((event) => heard.push(event.type))
+    await settle()
+    for (let at = 0; at < 120; at++) { jest.advanceTimersByTime(1_000); await settle() }
+    expect([opened.length, opened[0]!.signal.aborted, heard, lines]).toEqual([1, true, ['map', 'map', 'map', 'map'], []])
+    // somebody was away and looks again: they do not wait for the next half minute
+    jest.advanceTimersByTime(5_000)
+    page.visibilityState = 'hidden'
+    page.dispatchEvent(new Event('visibilitychange'))
+    page.visibilityState = 'visible'
+    page.dispatchEvent(new Event('visibilitychange'))
+    expect(heard).toHaveLength(5)
+  })
+
+  test('nobody who may not read the map any more is asked to read it again', async () => {
+    const { live } = server([no(403)])
+    const heard: string[] = []
+    live.subscribe((event) => heard.push(event.type))
+    await settle()
+    jest.advanceTimersByTime(120_000)
+    expect(heard).toEqual([])
   })
 
   test('has a name for each stream, and tells who looks only to whoever asks for it', async () => {

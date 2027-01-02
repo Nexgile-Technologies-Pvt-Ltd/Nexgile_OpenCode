@@ -7,7 +7,7 @@ import type {
 } from '@nexgile/platform-client'
 import { restUnseen, type Rest, type RestOptions } from '../../notifications/out-of-sight'
 import type { SseEvent } from '../../notifications/sse'
-import { streamWay } from '../../notifications/stream-way'
+import { FULL_MS, isFull, StreamWay, streamWay } from '../../notifications/stream-way'
 import { codeOf, isHandledBySession, statusOf } from '../../shell/errors'
 import { makeOnce } from '../once'
 import { untilGone } from '../studio-errors'
@@ -59,6 +59,8 @@ export class AssistantStore {
   private isOpen = true
   /** A tab that nobody sees holds no stream. */
   private rest: Rest | null = null
+  /** The platform has no place for one more stream of this person. */
+  private readonly full = new StreamWay({ againMs: FULL_MS })
 
   /** `onMissed`: what the person pressed did not work, and its chat is not shown any more. */
   constructor(
@@ -170,6 +172,11 @@ export class AssistantStore {
 
   // --- The answer while it is written ----------------------------------------------------------------------------------------------------
 
+  /** No stream comes through, or the platform has no place for one: the page asks. */
+  private asks(): boolean {
+    return this.way.isHeld() || this.full.isHeld()
+  }
+
   private follow(): void {
     const { chatId, chat } = this.snapshot
     const answer = chat && writtenNow(chat.messages)
@@ -181,7 +188,7 @@ export class AssistantStore {
     void (async () => {
       let over = false
       try {
-        if (this.way.isHeld()) await this.look(mine)
+        if (this.asks()) await this.look(mine)
         else {
           await this.way.read(async (signal) => {
             const stream = await this.client.events('studio.assistant.events', { params: this.paramsOf(chatId) }, { signal, lastEventId: `${answer.id}:${answer.seq}` })
@@ -192,6 +199,8 @@ export class AssistantStore {
       } catch (chatError) {
         over = isOver(chatError)
         this.way.free()
+        this.full.free()
+        if (isFull(chatError)) this.full.held()
         if (over && this.stream === mine) this.set({ chatError })
       }
       if (this.stream !== mine) return
@@ -201,7 +210,7 @@ export class AssistantStore {
       this.retry = setTimeout(() => {
         this.retry = null
         this.follow()
-      }, this.way.isHeld() ? this.way.times.askEveryMs : this.wait)
+      }, this.asks() ? this.way.times.askEveryMs : this.wait)
       this.wait = Math.min(this.wait * 2, MOST_RETRY_MS)
     })()
   }

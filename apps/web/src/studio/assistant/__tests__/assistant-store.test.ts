@@ -202,6 +202,21 @@ describe('the answer while it is written', () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(calls).toEqual([])
   })
+  test('when dead streams have taken every place of the person, the page asks, and the end of the answer is there all the same (#2563)', async () => {
+    const full = Object.assign(new Error('Too many open answer streams.'), { status: 429, code: 'rate_limited', details: { limit: 'agent_chat_streams', max: 5 } })
+    const { world, streams, now, text } = await open({ events: full }, { askEveryMs: 5 })
+    world.chat = { chat: summary({ busy: true }), messages: [message(1, 'person'), writing(2, { text: 'The order', seq: 9 })] }
+    await until(() => text() === 'The order')
+    world.chat = { chat: summary(), messages: [message(1, 'person'), message(2, 'assistant', { text: 'The order is paid.', seq: 12 })] }
+    await until(() => text() === 'The order is paid.')
+    expect([now().chat?.chat.busy, now().chatError, streams.length]).toEqual([false, null, 0])
+  })
+  test('somebody who asks too often is refused too, and that is no reason to ask each second', async () => {
+    const { calls } = await open({ events: Object.assign(new Error('Too many requests.'), { status: 429, code: 'rate_limited', details: { retryAfterSeconds: 20 } }) }, { askEveryMs: 5 })
+    calls.length = 0
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(calls).toEqual([])
+  })
   test('a stream that says nothing any more is dead, and another one is opened from where the page is', async () => {
     const { streams } = await open({}, { silentMs: 30 })
     streams[0]!.send('delta', { messageId: idOf(2), seq: 5, offset: 3, text: ' order' })
