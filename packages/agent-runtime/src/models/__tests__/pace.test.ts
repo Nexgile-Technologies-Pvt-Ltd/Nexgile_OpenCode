@@ -307,13 +307,13 @@ describe('whose turn it is', () => {
   test('with less patience than the line is long, it hears when to come back, and counts as waiting until then', async () => {
     const time = new MadeUpTime()
     const pace = await lineOf(time)
-    const waiting = Array.from({ length: 90 }, (_, index) => workFor('bulk', () => pace.turn({ run: nameOf(index), isWatched: false, patienceMs: HOUR })))
+    const waiting = Array.from({ length: 1_000 }, (_, index) => workFor('bulk', () => pace.turn({ run: nameOf(index), isWatched: false, patienceMs: HOUR })))
     await time.through(time.sleep(1_500))
-    const late = workFor('bulk', () => pace.comesBackIn({ run: nameOf(99), isWatched: false, patienceMs: 20 * SECOND }))!
+    const late = workFor('bulk', () => pace.comesBackIn({ run: nameOf(1_500), isWatched: false, patienceMs: 20 * SECOND }))!
     expect(late).toBeGreaterThan(5 * SECOND)
     expect(late).toBeLessThanOrEqual(20 * SECOND)
     // one has had its turn, and this one is counted though it does not stand here
-    expect(pace.state()).toMatchObject({ waiting: 90 })
+    expect(pace.state()).toMatchObject({ waiting: 1_000 })
     // somebody in front of a screen stands before all of them
     expect(workFor('chat', () => pace.comesBackIn({ run: 'chat', isWatched: true, patienceMs: 20 * SECOND }))).toBeNull()
     await time.through(Promise.all(waiting))

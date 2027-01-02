@@ -30,7 +30,7 @@ const FASTEST = 1_000
 /** Nobody has asked for so many seconds: then so many of their questions may go at once. */
 const SAVED_S = 5
 /** While the speed is looked for, it doubles in so many seconds, and with no less than some questions. After the first no there, it looks once more, slowly. */
-const DOUBLES_S = { fast: 5, slow: 40 }
+const DOUBLES_S = { fast: 3, slow: 30 }
 const DOUBLES_WITH = 2
 /** How much the speed rises in a second, by how long nothing was refused. An account that takes more than before is found out in some minutes. */
 const RISES = [{ afterMs: 300_000, by: 0.02 }, { afterMs: 120_000, by: 0.005 }, { afterMs: 0, by: 0.0005 }]
@@ -452,7 +452,7 @@ export class Pace {
       for (const [at, one] of things.entries()) {
         if (one.isGone) continue
         const before = index === 0 ? at : lines.reduce((sum, [, { length }], other) => sum + (other === 0 ? length : other === index ? 0 : Math.min(at + 1, length)), at)
-        const ms = open + (before / speed) * 1000
+        const ms = open + this.lasts(before, speed)
         if (open > one.patienceMs || now - one.at + ms > 2 * one.patienceMs) others.push([whom, one, ms])
       }
     }
@@ -488,7 +488,13 @@ export class Pace {
       for (const theirs of lines.values()) before += Math.min(older + 1, theirs)
     }
     const saved = open > 0 ? 1 : Math.min(Math.max(1, speed * SAVED_S), this.saved + (Math.max(0, now - this.savedAt) / 1000) * speed)
-    return open + (Math.max(0, before + 1 - saved) / speed) * 1000
+    return open + this.lasts(Math.max(0, before + 1 - saved), speed)
+  }
+
+  /** So many turns take about so long. While the speed is looked for, it rises meanwhile. */
+  private lasts(turns: number, speed: number): number {
+    const rise = this.looks === 'fast' && this.isMeasured ? Math.LN2 / DOUBLES_S.fast : 0
+    return (rise === 0 ? turns / speed : Math.log1p((turns * rise) / speed) / rise) * 1000
   }
 
   private later(asks: Asks, whom: string, ms: number, now: number): Turn {
