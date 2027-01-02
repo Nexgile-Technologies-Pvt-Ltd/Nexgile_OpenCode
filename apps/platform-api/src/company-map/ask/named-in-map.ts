@@ -260,6 +260,21 @@ export function countsOthers(tables: readonly TableNames[], said: string | null,
   return { said, wanted: (wanted.find(({ parts }) => parts.length > 0) ?? wanted[0]!).name, counted }
 }
 
+const ROWS = /^\s*select\s+count\(\s*(?:\*|1)\s*\)(?:\s+(?:as\s+)?(?!from\b)"?[\p{L}\p{M}\p{N}_]+"?)?\s+from\s+(?:"?[\p{L}\p{N}_]+"?\.)?"?([\p{L}\p{N}_]+)"?/iu
+/**
+ * "How many customers have a running service contract?" counted as the rows of the contracts: the model wrote the query by itself and called them customers, so nothing held one against the other, and 498
+ * contracts stood there as 498 customers (#2481). `unit`: what the answer says that it counts. Null: these are its rows, or the query counts something else than rows.
+ */
+export function countsRows(tables: readonly TableNames[], unit: string | null, query: string): { said: string; wanted: string; counted: string } | null {
+  const outside = withoutLooks(query)
+  const name = ROWS.exec(outside)?.[1]?.toLowerCase()
+  const table = name === undefined || /\bgroup\s+by\b/i.test(outside) ? undefined : tables.find((one) => one.name.toLowerCase() === name)
+  if (table === undefined) return null
+  // whoever reads it knows the title "Contracts", and not the name `contract`
+  const found = table.words.flatMap((own) => countsOthers(tables, unit, own) ?? [])[0]
+  return found === undefined ? null : { ...found, counted: table.words[1] ?? table.name }
+}
+
 /** What stands right behind it is what is counted: "how many active contracts do we have?". */
 const HOW_MANY = /(?<![\p{L}\p{M}])(?:how many|(?:the )?number of|wie ?viele?n?|(?:die )?anzahl(?: der| von)?|combien d(?:e |es |['’])|(?:le )?nombre d(?:e |es |['’])|cu[áa]nt[oa]s|(?:el )?número de|quant[ei]|(?:il )?numero d(?:i |ei |egli |elle )|quant[oa]s|(?:o )?número d(?:e|os|as)|hoeveel|(?:het )?aantal)\s*((?:[\p{L}\p{M}\p{N}-]+\s*){1,4})/iu
 /** A small model took "Active customers" for "How many active contracts do we have?": 986 in place of 1,175, and nothing was said (#2481). `unit`: what the number counts. Null: it counts what is asked for, or one of the two is no table of the map. */

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsRows, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -156,6 +156,20 @@ test('sees that claims are counted where the model says customers', () => {
   // the thing, and not one of its tables
   expect(countsOthers([...TABLES].reverse(), 'customers', 'orders')?.wanted).toBe('customer')
   for (const [said, counted] of [['customers', 'customers'], ['customers', 'clients'], ['client', 'Customers'], ['customers', null], [null, 'claims'], ['customers', 'EUR'], ['%', 'claims'], ['active customers', 'claims'], ['', ''], ['people', 'claims']] as const) expect([said, counted, countsOthers(TABLES, said, counted)]).toEqual([said, counted, null])
+})
+test('sees that the rows of the claims are counted and called customers', () => {
+  const of = (query: string, unit: string | null = 'customers') => countsRows(TABLES, unit, query)
+  for (const query of [
+    "SELECT count(*) FROM claim c JOIN customer cu ON cu.id = c.client_id WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM order o WHERE o.customer_no = cu.no GROUP BY o.no)", 'select COUNT( 1 ) as how_many from "claim"', 'SELECT count(*) "n" FROM support.claim',
+  ]) expect([query, of(query)]).toEqual([query, { said: 'customers', wanted: 'customer', counted: 'Claim' }])
+  for (const [query, unit] of [
+    // these are its rows, of the thing or of one of its tables
+    ['SELECT count(*) FROM claim', 'claims'], ['SELECT count(*) FROM customer WHERE EXISTS (SELECT 1 FROM claim WHERE claim.client_id = customer.id)', 'customers'], ['SELECT count(*) FROM client', 'customers'],
+    // each customer once, or other lines than rows
+    ['SELECT count(DISTINCT client_id) FROM claim', 'customers'], ['SELECT count(*) FROM claim GROUP BY client_id', 'customers'], ['SELECT count(*) FROM (SELECT client_id FROM claim GROUP BY client_id)', 'customers'], ['SELECT open_claims FROM claim', 'customers'],
+    // no table of the map is called so
+    ['SELECT count(*) FROM claim', 'people'], ['SELECT count(*) FROM claim', 'active customers'], ['SELECT count(*) FROM claim', null], ['SELECT count(*) FROM parcel', 'customers'], ['', 'customers'],
+  ] as const) expect([query, unit, of(query, unit)]).toEqual([query, unit, null])
 })
 test('sees which word of the question the company has explained, and the query does not say', () => {
   const word = (term: string, more: object = {}) => ({ term, note: `What ${term} means.`, entry: `word/${term.toLowerCase().replaceAll(' ', '-')}`, ...more })

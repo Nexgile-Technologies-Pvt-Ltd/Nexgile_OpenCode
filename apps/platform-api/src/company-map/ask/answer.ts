@@ -47,7 +47,7 @@ import { averageOfOther, endOfPlace, firstOfAll, linesOf, oneForEach } from './o
 import { goesOn, notYetCome, speaksOfThat, takesSome, timeOfCard, timeOfNobody, withoutAnswered, yearOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsRows, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked, takesThoseThatHave } from './not-written.ts'
 import { asksForAnotherDay, canBeCounted, goesByToday, isForAnotherDay, takesItTwice, withoutToday } from './on-another-day.ts'
 import * as asked from './store.ts'
@@ -354,7 +354,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
     // "November 2026" was said of the days of then
-    const isOther = counted.card.kind === 'number' && !counted.card.points ? countsOtherThan(names, plan.look.question, counted.card.unit) : null
+    const isOther = counted.card.kind === 'number' && !counted.card.points ? countsOtherThan(names, plan.look.question, counted.card.unit) ?? countsRows(names, counted.card.unit, plan.statement) : null
     const card = isOther === null ? counted.card : { ...counted.card, says: [countsOther(isOther.counted, isOther.said), ...(counted.card.says ?? [])].slice(0, 20) }
     return { ...counted, isOther, card: oneNumber(plan.days === undefined || plan.days === counted.days ? card : { ...card, period: null }) }
   }
@@ -982,7 +982,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfChosenBy = true
           hints.push(`${isChosenBy} The question does not call it so. When it means just these rows, count again as it is.`)
         }
-        const others = isToldOfOthers ? null : countsOthers(map!.names, look.unit, card.unit)
+        const others = isToldOfOthers ? null : countsOthers(map!.names, look.unit, card.unit) ?? countsRows(map!.names, look.unit, query)
         if (others !== null) {
           isToldOfOthers = true
           hints.push(`unit says "${others.said}", and query counts ${others.counted}: one of ${others.wanted} can have several of them. When ${others.said} are asked for, count these: SELECT count(*) FROM ${others.wanted} WHERE EXISTS (…). When ${others.counted} are, count again as it is, with that unit.`)
