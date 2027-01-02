@@ -154,3 +154,23 @@ test('an entry without words that holds another list stays an entry, and becomes
     }
   }
 })
+
+describe('lines that end with the tag of HTML', () => {
+  const meant = (text: string): string => markdownOf(meantTree(text))
+  test.each([
+    ['Two parts:<br>- one<br>- two', 'Two parts:\n\n- one\n- two'],
+    ['Parts:<br/>1. one<BR />2. two<br>', 'Parts:\n\n1. one\n2. two'],
+    ['• one<br>• two', '- one\n- two'],
+    ['1. one\n2. two<br>3. three', '1. one\n2. two\n3. three'],
+    ['- a\n  - b<br>- c\n- d', '- a\n  - b\n  - c\n- d'],
+    ['> - a<br>- b', '> - a\n> - b'],
+  ])('%j is a list', (text, list) => { expect(meantTree(text)).toEqual(treeOf(list)) })
+  test('one dash alone stands before a name, and code and cells keep the tag', () => {
+    expect(meantTree('Kind regards<br>- Mia')).toEqual([{ kind: 'paragraph', inside: [{ kind: 'text', text: 'Kind regards' }, { kind: 'break' }, { kind: 'text', text: '- Mia' }] }])
+    expect(meantTree('a\\<br>- b\\<br>- c')).toEqual([{ kind: 'paragraph', inside: [{ kind: 'text', text: 'a<br>- b<br>- c' }] }])
+    expect(meantTree('`a<br>- b<br>- c`')).toEqual([{ kind: 'paragraph', inside: [{ kind: 'text', text: 'a<br>- b<br>- c', code: true }] }])
+    expect(meantTree('```\na<br>- b<br>- c\n```')).toMatchObject([{ kind: 'code', text: 'a<br>- b<br>- c' }])
+    expect(meantTree('| a | b |\n|---|---|\n| x<br>- y<br>- z | 1 |')).toHaveLength(1)
+    expect(meant('| a | b |\n|---|---|\n| x<br>- y<br>- z | 1 |')).toMatch(/^\| a/)
+  })
+})

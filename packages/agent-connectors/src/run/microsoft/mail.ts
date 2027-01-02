@@ -14,6 +14,7 @@ import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
+import { letterOf } from '../texts/letter.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
@@ -308,11 +309,17 @@ async function attach(parts: FunctionParts, box: Box, draft: string, file: AppFi
 
 /** What this mail comes from. Null: it is a new one. */
 export interface From { mail: Json; as: 'createReply' | 'createReplyAll' | 'createForward' }
+type Body = NonNullable<Mail['body']>
+/** Outlook itself writes the words alone beside a page, for whoever reads no HTML. */
+const bodyOf = ({ text, marked }: JsonObject): Body =>
+  marked === true ? { contentType: 'html', content: letterOf(String(text ?? '')).html } : { contentType: 'text', content: String(text ?? '') }
 /** Our text above the mail that goes on, as Outlook writes it. */
-const above = (text: string, { contentType = 'text', content = '' }: NonNullable<Mail['body']>): Mail['body'] =>
-  contentType.toLowerCase() === 'html'
-    ? { contentType: 'html', content: /<body[^>]*>/i.test(content) ? content.replace(/<body[^>]*>/i, (tag) => `${tag}<div>${asHtml(text)}</div><br>`) : `<div>${asHtml(text)}</div><br>${content}` }
-    : { contentType: 'text', content: `${text}\n\n${content}` }
+function above(ours: Body, { contentType = 'text', content = '' }: Body): Body {
+  const isPage = contentType.toLowerCase() === 'html'
+  if (!isPage && ours.contentType === 'text') return { contentType: 'text', content: `${ours.content}\n\n${content}` }
+  const [first, old] = [`<div>${ours.contentType === 'html' ? ours.content : asHtml(ours.content!)}</div><br>`, isPage ? content : `<div>${asHtml(content)}</div>`]
+  return { contentType: 'html', content: /<body[^>]*>/i.test(old) ? old.replace(/<body[^>]*>/i, (tag) => `${tag}${first}`) : `${first}${old}` }
+}
 /** Nobody but its owner sees a draft, so when something goes wrong here, nothing has happened. */
 async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Promise<Made> {
   const { input } = parts
@@ -320,7 +327,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   const files = await filesFor(parts)
   const marks = { singleValueExtendedProperties: [{ id: MARK, value: parts.run.uuid! }] }
   const content = {
-    body: { contentType: 'text', content: String(input.text ?? '') }, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
+    body: bodyOf(input) as Json, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
     ...(isText(input.mailbox) && { from: somebody(input.mailbox) }), ...marks,
   }
   // Graph takes only names with x-, and only in a new mail. An answer has it as the property that Exchange makes such a line from.
@@ -343,7 +350,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {
     // only a mail that goes on as a whole keeps the old one below
-    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(String(input.text ?? ''), old) as Json }) }
+    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(bodyOf(input), old) as Json }) }
     if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {

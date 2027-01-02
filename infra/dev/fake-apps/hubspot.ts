@@ -28,7 +28,7 @@ const DAY_CALLS = 250_000
 /** Labels, options and lists of a page that many tests read. */
 const SHOWN = ['contacts', 'companies', 'deals', 'tickets', 'notes'] as const
 
-interface Message { id: string; thread: string; type: 'MESSAGE' | 'COMMENT' | 'WELCOME_MESSAGE'; at: string; from: string; name: string; address: string | null; text: string; subject: string | null; direction: 'INCOMING' | 'OUTGOING' | null }
+interface Message { id: string; thread: string; type: 'MESSAGE' | 'COMMENT' | 'WELCOME_MESSAGE'; at: string; from: string; name: string; address: string | null; text: string; /** With its form, when whoever sent it gave one. */ html?: string; subject: string | null; direction: 'INCOMING' | 'OUTGOING' | null }
 interface Thread { id: string; ticket: string; contact: string; channel: '1000' | '1002'; assigned: string | null; spam: boolean; messages: Message[] }
 
 const agentsOf = () => PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test'))
@@ -67,7 +67,7 @@ export function createHubspot(around: Around): AppService {
   /** Scopes that the plan of this account does not have. */
   let isSmall: boolean
   let threads: Thread[]
-  let mails: Array<{ to: string; ticket: string; text: string; at: string }>
+  let mails: Array<{ to: string; ticket: string; text: string; html?: string; at: string }>
   /** Each time a record changes, how it stood then: the search knows it a moment later. */
   let index: Map<Item, Array<{ at: number; as: Item | null }>>
   let hasMark: boolean
@@ -745,9 +745,9 @@ export function createHubspot(around: Around): AppService {
     id: thread.id, createdAt: thread.messages[0]!.at, status: 'OPEN', originalChannelId: thread.channel, originalChannelAccountId: '148662', latestMessageTimestamp: thread.messages.at(-1)!.at,
     spam: thread.spam, inboxId: '481939', associatedContactId: thread.contact, archived: false, ...(thread.assigned !== null && { assignedTo: thread.assigned }),
   })
-  const shownMessage = ({ channel }: Thread, { id, thread, type, at, from, name, address, text: said, subject, direction }: Message) => ({
+  const shownMessage = ({ channel }: Thread, { id, thread, type, at, from, name, address, text: said, html: page, subject, direction }: Message) => ({
     id, conversationsThreadId: thread, createdAt: at, createdBy: from, client: { clientType: 'HUBSPOT' }, senders: [{ actorId: from, name, senderField: 'FROM', ...(address !== null && { deliveryIdentifier: { type: 'HS_EMAIL_ADDRESS', value: address } }) }],
-    recipients: [], archived: false, text: said, richText: `<div>${said.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</div>`, attachments: [], ...(subject !== null && { subject }), truncationStatus: 'NOT_TRUNCATED', inReplyToId: null, channelId: channel, channelAccountId: '148662', type, ...(direction !== null && { direction }),
+    recipients: [], archived: false, text: said, richText: page ?? `<div>${said.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</div>`, attachments: [], ...(subject !== null && { subject }), truncationStatus: 'NOT_TRUNCATED', inReplyToId: null, channelId: channel, channelAccountId: '148662', type, ...(direction !== null && { direction }),
   })
   function talks(call: AppCall): Answer {
     const { method, query } = call
@@ -768,20 +768,21 @@ export function createHubspot(around: Around): AppService {
       if (Number.isNaN(from) || Number.isNaN(size) || size > 500) throw invalid('limit is at most 500', 'INVALID_PAGE')
       return { status: 200, body: { results: all.slice(from, from + size).map(one => shownMessage(thread, one)), ...(from + size < all.length && { paging: { next: { after: String(from + size) } } }) } }
     }
-    const { type, text: said, senderActorId, channelId, channelAccountId, recipients, subject } = bodyOf(call)
+    const { type, text: said, richText, senderActorId, channelId, channelAccountId, recipients, subject } = bodyOf(call)
     const by = agentsOf().find(person => `A-${userId(person)}` === senderActorId)
     if (!by) throw invalid('senderActorId is not a user of this account', 'INVALID_SENDER')
     if (typeof said !== 'string' || said.trim() === '') throw invalid('A message needs a text', 'REQUIRED_FIELD', 'text')
+    if (richText !== undefined && typeof richText !== 'string') throw invalid('richText is a text', 'INVALID_JSON')
     if (type === 'COMMENT') return { status: 201, body: shownMessage(thread, say(thread, { type, from: senderActorId as string, name: by.name, address: by.email, text: said, subject: null, direction: null })) }
     if (type !== 'MESSAGE') throw invalid('type is MESSAGE or COMMENT', 'INVALID_JSON')
     if (channelId !== thread.channel || channelAccountId !== '148662') throw invalid('channelId and channelAccountId are those of the conversation', 'INVALID_CHANNEL')
     const to = Array.isArray(recipients) ? recipients.flatMap((one: unknown) => (isRecord(one) && Array.isArray(one.deliveryIdentifiers) ? one.deliveryIdentifiers.filter(isRecord).map(({ value }) => String(value)) : [])) : []
     if (to.length === 0 || to.some(address => !/^[^\s@]+@[^\s@]+$/.test(address))) throw invalid('A message needs a recipient with a deliveryIdentifier', 'REQUIRED_FIELD', 'recipients')
-    return { status: 201, body: shownMessage(thread, sayTo(thread, by, said, to, typeof subject === 'string' ? subject : null)) }
+    return { status: 201, body: shownMessage(thread, sayTo(thread, by, said, to, typeof subject === 'string' ? subject : null, richText)) }
   }
-  function sayTo(thread: Thread, by: Person, words: string, to: readonly string[], subject: string | null): Message {
-    const message = say(thread, { type: 'MESSAGE', from: `A-${userId(by)}`, name: by.name, address: by.email, text: words, subject, direction: 'OUTGOING' })
-    for (const address of to) mails.push({ to: address, ticket: thread.ticket, text: words, at: message.at })
+  function sayTo(thread: Thread, by: Person, words: string, to: readonly string[], subject: string | null, page?: string): Message {
+    const message = say(thread, { type: 'MESSAGE', from: `A-${userId(by)}`, name: by.name, address: by.email, text: words, ...(page !== undefined && { html: page }), subject, direction: 'OUTGOING' })
+    for (const address of to) mails.push({ to: address, ticket: thread.ticket, text: words, ...(page !== undefined && { html: page }), at: message.at })
     return message
   }
 

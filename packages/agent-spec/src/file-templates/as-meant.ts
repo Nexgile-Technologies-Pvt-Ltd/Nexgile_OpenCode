@@ -21,6 +21,17 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 /** A model that hangs writes the same sign until it has no room left. No reader gets through thousands of quotes in each other, and nobody sees more than these. */
 export const TOO_DEEP = /^((?:[ \t]{0,4}(?:>|[-*+](?=[ \t]))){30})(?:[ \t]{0,4}(?:>|[-*+](?=[ \t])))+/m
 
+/** `Two parts:<br>- one<br>- two`: a list in which each line ends with the tag. One dash alone can stand before a name, and `\\<br>` is no tag. */
+const BROKEN_POINT = /(?<![ \t\\]|<br[ \t]{0,9}\/?>)(?:[ \t]*<br[ \t]*\/?>)+[ \t]*(?=([-*+•▪‣◦∙⁃●]|\d{1,3}[.)])[ \t]+\S)/gi
+function inLines(line: string): string {
+  // a cell has no other way to end a line
+  if (line.includes('|') || line.includes('`')) return line
+  const signs = [...line.matchAll(BROKEN_POINT)].map(([, sign]) => sign!)
+  // the next entry stands as far in as this line does, and in the same quote
+  const [, room, isEntry] = /^((?:[ \t]*>)*[ \t]*)((?:[-*+•▪‣◦∙⁃●]|\d{1,3}[.)])[ \t])?/.exec(line)!
+  return signs.length > 1 || (signs.length > 0 && isEntry) || signs.some((sign) => sign > '~') ? line.replace(BROKEN_POINT, `\n${room}`) : line
+}
+
 /** What stands between two fences is left alone. `rewrite` gets each other line, with the lines around it. */
 export function outsideOfCode(lines: readonly string[], rewrite: (line: string, at: number) => string | null): string[] {
   const written: string[] = []
@@ -42,7 +53,8 @@ export function outsideOfCode(lines: readonly string[], rewrite: (line: string, 
 
 /** The text without what a model puts around it, and with the signs of Markdown where it has used others. */
 export function asMeant(text: string): string {
-  const lines = withoutHead(withoutFence(text)).split('\n')
+  const typed = withoutHead(withoutFence(text)).split('\n')
+  const lines = /<br/i.test(text) ? outsideOfCode(typed, inLines).join('\n').split('\n') : typed
   const isPoint = (line: string | undefined, sign: string) => line !== undefined && POINT.exec(line)?.[2] === sign
   // the empty and the full circle say what is done
   const hasCircles = /^[ \t]*[○◯]/m.test(text)

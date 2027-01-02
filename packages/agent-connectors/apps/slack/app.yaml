@@ -81,7 +81,7 @@ refusals:
 
 actions:
   send-message:
-    version: "1"
+    version: "2"
     title: { en: Send a message to a channel, de: Eine Nachricht in einen Kanal senden }
     about:
       en: "Everybody in the channel can read it. It calls only the people in \"call\": \"@channel\" in the text stays plain text. The account has to be in the channel."
@@ -100,6 +100,7 @@ actions:
       properties:
         channel: &channel { type: string, title: "Number of the channel, such as C0123456789", maxLength: 21 }
         text: &text { type: string, title: Text, minLength: 1, maxLength: 40000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         call: &call { type: array, title: Numbers of the people whom it calls, items: { type: string, maxLength: 21 }, maxItems: 20 }
       required: [channel, text]
     output: &sent
@@ -114,7 +115,7 @@ actions:
     look: &look { code: said, answer: { list: found, fields: { message: ts, channel: channel } } }
 
   answer-in-thread:
-    version: "1"
+    version: "2"
     title: { en: Answer in a thread, de: In einem Thread antworten }
     about:
       en: "The answer stands below the message with which the thread begins. Those who wrote there before hear of it."
@@ -130,7 +131,7 @@ actions:
     right: ["chat:write", "channels:history", "groups:history"]
     input:
       type: object
-      properties: { channel: *channel, thread: &thread { type: string, title: Number of the message with which the thread begins, maxLength: 20 }, text: *text, call: *call }
+      properties: { channel: *channel, thread: &thread { type: string, title: Number of the message with which the thread begins, maxLength: 20 }, text: *text, marked: *marked_text, call: *call }
       required: [channel, thread, text]
     output: *sent
     bounds: *channels
@@ -139,7 +140,7 @@ actions:
     look: *look
 
   message-person:
-    version: "1"
+    version: "2"
     title: { en: Write to one person, de: Einer Person schreiben }
     about:
       en: "A direct message that only this person reads. \"find-person\" gives the number for a mail address."
@@ -155,7 +156,7 @@ actions:
     right: ["chat:write", "im:write", "im:history"]
     input:
       type: object
-      properties: { person: { type: string, title: "Number of the person, such as U0123456789", maxLength: 21 }, text: *text }
+      properties: { person: { type: string, title: "Number of the person, such as U0123456789", maxLength: 21 }, text: *text, marked: *marked_text }
       required: [person, text]
     output: *sent
     bounds: { person: { of: values, needed: true } }
@@ -300,3 +301,81 @@ actions:
       required: [person, name]
     request: { method: GET, path: /users.lookupByEmail, query: { email: "${input.mail}" } }
     answer: { value: user, fields: { person: id, name: real_name, timezone: tz, isGuest: is_restricted, hasLeft: deleted } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  send-message:
+    - version: "1"
+      title: { en: Send a message to a channel, de: Eine Nachricht in einen Kanal senden }
+      about:
+        en: "Everybody in the channel can read it. It calls only the people in \"call\": \"@channel\" in the text stays plain text. The account has to be in the channel."
+        de: "Alle im Kanal können sie lesen. Sie ruft nur die Personen in „call“: „@channel“ im Text bleibt einfacher Text. Das Konto muss im Kanal sein."
+      words:
+        en: [post in a channel, write in a channel, tell the team, announce something, notify colleagues]
+        de: [in einen Kanal schreiben, im Kanal posten, dem Team Bescheid geben, etwas ankündigen, Kollegen benachrichtigen]
+      docs: *post
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: ["chat:write", "channels:history", "groups:history"]
+      input:
+        type: object
+        properties:
+          channel: *channel
+          text: *text
+          call: *call
+        required: [channel, text]
+      output: *sent
+      bounds: *channels
+      code: say
+      answer: *sent_from
+      look: *look
+  answer-in-thread:
+    - version: "1"
+      title: { en: Answer in a thread, de: In einem Thread antworten }
+      about:
+        en: "The answer stands below the message with which the thread begins. Those who wrote there before hear of it."
+        de: "Die Antwort steht unter der Nachricht, mit der der Thread beginnt. Wer dort schon geschrieben hat, erfährt davon."
+      words:
+        en: [reply to a message, write in a thread, react to a question in the channel]
+        de: [auf eine Nachricht antworten, im Thread schreiben, eine Frage im Kanal beantworten]
+      docs: *post
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: ["chat:write", "channels:history", "groups:history"]
+      input:
+        type: object
+        properties: { channel: *channel, thread: *thread, text: *text, call: *call }
+        required: [channel, thread, text]
+      output: *sent
+      bounds: *channels
+      code: say
+      answer: *sent_from
+      look: *look
+  message-person:
+    - version: "1"
+      title: { en: Write to one person, de: Einer Person schreiben }
+      about:
+        en: "A direct message that only this person reads. \"find-person\" gives the number for a mail address."
+        de: "Eine Direktnachricht, die nur diese Person liest. „find-person“ gibt die Nummer zu einer Mail-Adresse."
+      words:
+        en: [direct message, dm, tell a colleague, ping somebody, private message]
+        de: [Direktnachricht, DM, einem Kollegen Bescheid geben, jemanden anschreiben, private Nachricht]
+      docs: https://docs.slack.dev/reference/methods/conversations.open
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: ["chat:write", "im:write", "im:history"]
+      input:
+        type: object
+        properties: { person: { type: string, title: "Number of the person, such as U0123456789", maxLength: 21 }, text: *text }
+        required: [person, text]
+      output: *sent
+      bounds: { person: { of: values, needed: true } }
+      code: say
+      answer: *sent_from
+      look: *look

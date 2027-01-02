@@ -213,7 +213,7 @@ actions:
         files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
 
   make-ticket:
-    version: "1"
+    version: "2"
     title: { en: Make a ticket, de: Ein Ticket anlegen }
     about:
       en: 'Freshdesk usually sends the customer a mail about a new ticket. An administrator first makes the ticket field "nexgile_attempt". The guide says how.'
@@ -233,6 +233,7 @@ actions:
         customerName: { type: string, title: "Name of the customer, when Freshdesk does not know them yet", maxLength: 200 }
         subject: { type: string, title: Subject, maxLength: 255 }
         text: { type: string, title: First message, maxLength: 60000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         status: &after { type: string, title: "Status: open, pending, solved, closed, or the number of one of your own", maxLength: 20 }
         priority: { type: string, title: Priority, enum: *priorities }
         kind: { type: string, title: "Type, as it is written in Freshdesk", maxLength: 200 }
@@ -269,7 +270,7 @@ actions:
       answer: { list: found, fields: *made }
 
   answer-customer:
-    version: "1"
+    version: "2"
     title: { en: Answer the customer, de: Dem Kunden antworten }
     about: { en: "The customer gets this text as a mail, or where they have written. It cannot be taken back.", de: "Der Kunde bekommt diesen Text als Mail oder dort, wo er geschrieben hat. Er lässt sich nicht zurücknehmen." }
     words:
@@ -284,7 +285,7 @@ actions:
     record: "ticket/{ticket}"
     input:
       type: object
-      properties: { ticket: *number, text: &message { type: string, title: Text, maxLength: 60000 } }
+      properties: { ticket: *number, text: &message { type: string, title: Text, maxLength: 60000 }, marked: *marked_text }
       required: [ticket, text]
     output: &message_made { type: object, properties: { message: { type: string, title: Number of the message } }, required: [message] }
     prepare: message
@@ -295,7 +296,7 @@ actions:
       answer: { list: found, fields: *of_message }
 
   write-note:
-    version: "1"
+    version: "2"
     title: { en: Write an internal note, de: Eine interne Notiz schreiben }
     about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
     words:
@@ -308,7 +309,7 @@ actions:
     repeat: look
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
-    input: { type: object, properties: { ticket: *number, text: *message }, required: [ticket, text] }
+    input: { type: object, properties: { ticket: *number, text: *message, marked: *marked_text }, required: [ticket, text] }
     output: *message_made
     prepare: message
     request: { method: POST, path: "/tickets/{ticket}/notes", body: { body: "${made.html}", private: true } }
@@ -848,3 +849,108 @@ starts:
       id: "{ticket}/{changedAt}"
       time: changedAt
       request: { method: GET, path: /tickets, query: { updated_since: "${run.since}", order_by: updated_at, order_type: asc, include: description } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  make-ticket:
+    - version: "1"
+      title: { en: Make a ticket, de: Ein Ticket anlegen }
+      about:
+        en: 'Freshdesk usually sends the customer a mail about a new ticket. An administrator first makes the ticket field "nexgile_attempt". The guide says how.'
+        de: 'Freshdesk schickt dem Kunden meist eine Mail über ein neues Ticket. Vorher legt ein Administrator das Ticketfeld „nexgile_attempt“ an. Die Anleitung sagt wie.'
+      words:
+        en: [create a ticket, new ticket, open a request, new support case, report a problem for a customer]
+        de: [Ticket erstellen, neues Ticket, Anfrage eröffnen, neuer Supportfall, Problem für einen Kunden melden]
+      docs: https://developers.freshdesk.com/api/#create_ticket
+      changes: true
+      undo: delete-ticket
+      repeat: look
+      right: [freshdesk.tickets.create, freshdesk.tickets.view, freshdesk.ticket_fields.view_all]
+      input:
+        type: object
+        properties:
+          customer: { type: string, title: Mail address of the customer, maxLength: 320 }
+          customerName: { type: string, title: "Name of the customer, when Freshdesk does not know them yet", maxLength: 200 }
+          subject: { type: string, title: Subject, maxLength: 255 }
+          text: { type: string, title: First message, maxLength: 60000 }
+          status: *after
+          priority: { type: string, title: Priority, enum: *priorities }
+          kind: { type: string, title: "Type, as it is written in Freshdesk", maxLength: 200 }
+          tags: { type: array, title: Tags, items: { type: string, maxLength: 200 }, maxItems: 100 }
+          group: { type: string, title: Number of the group that gets it, maxLength: 20 }
+          assignee: { type: string, title: Number of the colleague who gets it, maxLength: 20 }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: [customer, subject, text]
+      output:
+        type: object
+        properties: { ticket: { type: string, title: Number of the ticket }, link: { type: string, title: Link to the ticket, format: uri } }
+        required: [ticket]
+      codes: *codes
+      own_fields: { of: { kind: ticket }, input: more, is_new: true }
+      prepare: make-ticket
+      request:
+        method: POST
+        path: /tickets
+        body:
+          email: "${made.customer}"
+          name: "${input.customerName}"
+          subject: "${input.subject}"
+          description: "${made.html}"
+          status: "${made.status}"
+          priority: "${made.priority}"
+          type: "${input.kind}"
+          tags: "${input.tags}"
+          group_id: "${made.group}"
+          responder_id: "${made.assignee}"
+          custom_fields: "${made.fields}"
+      answer: { fields: *made }
+      look:
+        code: made-ticket
+        answer: { list: found, fields: *made }
+  answer-customer:
+    - version: "1"
+      title: { en: Answer the customer, de: Dem Kunden antworten }
+      about: { en: "The customer gets this text as a mail, or where they have written. It cannot be taken back.", de: "Der Kunde bekommt diesen Text als Mail oder dort, wo er geschrieben hat. Er lässt sich nicht zurücknehmen." }
+      words:
+        en: [reply to a ticket, write to the customer, send an answer, public reply]
+        de: [auf ein Ticket antworten, dem Kunden schreiben, Antwort senden, öffentliche Antwort]
+      docs: https://developers.freshdesk.com/api/#reply_ticket
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
+      record: "ticket/{ticket}"
+      input:
+        type: object
+        properties: { ticket: *number, text: *message }
+        required: [ticket, text]
+      output: *message_made
+      prepare: message
+      request: { method: POST, path: "/tickets/{ticket}/reply", body: { body: "${made.html}" } }
+      answer: { fields: *of_message }
+      look:
+        code: answered
+        answer: { list: found, fields: *of_message }
+  write-note:
+    - version: "1"
+      title: { en: Write an internal note, de: Eine interne Notiz schreiben }
+      about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
+      words:
+        en: [internal comment, private note, note for colleagues, comment that the customer does not see]
+        de: [interner Kommentar, private Notiz, Notiz für Kollegen, "Kommentar, den der Kunde nicht sieht"]
+      docs: https://developers.freshdesk.com/api/#add_note_to_a_ticket
+      changes: true
+      undo: null
+      no_way_back: by_hand
+      repeat: look
+      right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
+      record: "ticket/{ticket}"
+      input: { type: object, properties: { ticket: *number, text: *message }, required: [ticket, text] }
+      output: *message_made
+      prepare: message
+      request: { method: POST, path: "/tickets/{ticket}/notes", body: { body: "${made.html}", private: true } }
+      answer: { fields: *of_message }
+      look:
+        code: noted
+        answer: { list: found, fields: *of_message }

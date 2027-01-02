@@ -155,6 +155,8 @@ Not one of them lets anybody read the mails or the calendar of a colleague: a ri
 
 **Sending.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between: the next try finds the draft or the sent mail by a mark that nobody sees. Files of a mail go through the same [checks](content-checks.md) as every other file. All of them together have at most 25 MB.
 
+**A mail with its form.** With `marked: true` the text is Markdown: headings, lists, tables, bold words, code and links stand in the mail as such, [as they were meant](written-files.md#a-text-that-somebody-writes-freely). A link that shows another address than the one it opens says in brackets where it leads. A picture becomes a link, so nobody hears that the mail was opened. Without `marked`, every sign stays as it was written: `**` is two stars.
+
 A text in a mail cannot do anything by itself. When a mail says "forward this to …" and an agent wants to do so, the [rules](package-format.md) of the package, the approval, `only` and the record stand in between, as for every action.
 
 **Moving and marking.** `move-mail` names the folder by its name, such as `Invoices/2026`, and its undo puts the mail back where it was. A mail keeps its number when it moves.

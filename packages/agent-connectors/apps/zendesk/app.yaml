@@ -267,7 +267,7 @@ actions:
         ticket:
           external_id: "${run.attempt}"
           subject: "${input.subject}"
-          comment: { body: "${input.text}", public: "${made.isPublic}" }
+          comment: { body: "${made.text}", public: "${made.isPublic}" }
           requester: "${made.requester}"
           status: "${input.status}"
           priority: "${input.priority}"
@@ -309,7 +309,7 @@ actions:
       path: "/tickets/{ticket}"
       body:
         ticket:
-          comment: { body: "${input.text}", public: true }
+          comment: { body: "${made.text}", public: true }
           status: "${input.status}"
           updated_stamp: &stamp "${run.version}"
           safe_update: &safe "${made.isSafe}"
@@ -341,7 +341,7 @@ actions:
     request:
       method: PUT
       path: "/tickets/{ticket}"
-      body: { ticket: { comment: { body: "${input.text}", public: false }, status: "${input.status}", updated_stamp: *stamp, safe_update: *safe, metadata: *mark } }
+      body: { ticket: { comment: { body: "${made.text}", public: false }, status: "${input.status}", updated_stamp: *stamp, safe_update: *safe, metadata: *mark } }
     answer: *none
     look: *look
 

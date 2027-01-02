@@ -10,6 +10,8 @@ export interface NewMail {
   bcc: readonly string[]
   subject: string
   text: string
+  /** The same text with its form. A mail program shows this one, and the words alone to whoever wants no HTML. */
+  html?: string
   /** More lines of the head, such as `In-Reply-To`. */
   head?: ReadonlyArray<readonly [name: string, value: string]>
   files: ReadonlyArray<{ name: string; type: string; bytes: Uint8Array }>
@@ -18,8 +20,14 @@ export interface NewMail {
 const encoder = new TextEncoder()
 
 /** `line`: what stands between two parts. It is the same for the same mail, and has a sign in it that Base64 does not have. */
-export function mailOf({ to, cc, bcc, subject, text, head = [], files }: NewMail, line: string): Uint8Array {
-  const words: Uint8Array[] = [encoder.encode('Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n'), inBase64(encoder.encode(text.replace(/\r\n?|\n/g, '\r\n')))]
+export function mailOf({ to, cc, bcc, subject, text, html, head = [], files }: NewMail, line: string): Uint8Array {
+  const said = (type: 'plain' | 'html', words: string): Uint8Array[] =>
+    [encoder.encode(`Content-Type: text/${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`), inBase64(encoder.encode(words.replace(/\r\n?|\n/g, '\r\n')))]
+  // the last one is the one that a program shows when it can (RFC 2046, 5.1.4). No line between parts begins like another one
+  const both = `both_${line}`
+  const words: Uint8Array[] = html === undefined ? said('plain', text) : [
+    encoder.encode(`Content-Type: multipart/alternative; boundary="${both}"\r\n\r\n--${both}\r\n`), ...said('plain', text), encoder.encode(`\r\n--${both}\r\n`), ...said('html', html), encoder.encode(`\r\n--${both}--\r\n`),
+  ]
   const lines = [
     ...([['To', to], ['Cc', cc], ['Bcc', bcc]] as const).flatMap(([name, all]) => (all.length === 0 ? [] : [`${name}: ${all.join(',\r\n ')}`])),
     `Subject: ${inWords(subject)}`,

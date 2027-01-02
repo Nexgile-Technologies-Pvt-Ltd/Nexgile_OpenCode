@@ -383,6 +383,7 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 const withSoap = (a: Record<string, any>): Record<string, any> => {
   a.soap = { docs: 'https://developer.example.com/soap', space: 'urn:partner.example.com', session: ['SessionHeader', 'sessionId'] }
   a.actions['make-task'].repeat = 'never'
+  delete a.actions['make-task'].prepare
   return (a.actions['make-task'].request = { method: 'POST', path: '/x', as: 'soap', body: { make: { title: '${input.title}' } } })
 }
 const inParts = (a: Record<string, any>): void => {

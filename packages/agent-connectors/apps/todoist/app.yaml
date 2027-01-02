@@ -143,6 +143,7 @@ actions:
       required: [task]
     codes: *codes
     bounds: { project: { of: values } }
+    prepare: written
     request:
       method: POST
       path: /sync
@@ -154,7 +155,7 @@ actions:
             temp_id: "${run.uuid}"
             args:
               content: "${input.title}"
-              description: "${input.text}"
+              description: "${made.text}"
               due: { string: "${input.due}" }
               priority: "${input.priority}"
               labels: "${input.labels}"
@@ -190,6 +191,7 @@ actions:
       required: [task]
     output: &nothing { type: object, properties: {} }
     codes: *codes
+    prepare: written
     request:
       method: POST
       path: /sync
@@ -201,7 +203,7 @@ actions:
             args:
               id: "${input.task}"
               content: "${input.title}"
-              description: "${input.text}"
+              description: "${made.text}"
               due: { string: "${input.due}" }
               priority: "${input.priority}"
               labels: "${input.labels}"
@@ -278,11 +280,12 @@ actions:
       properties: { task: { type: string, title: Number of the task }, text: { type: string, title: Text, maxLength: 15000 } }
       required: [task, text]
     output: { type: object, properties: { comment: { type: string, title: Number of the comment } }, required: [comment] }
+    prepare: written
     request:
       method: POST
       path: /sync
       as: form_with_json
-      body: { commands: [{ type: note_add, uuid: "${run.uuid}", temp_id: "${run.uuid}", args: { item_id: "${input.task}", content: "${input.text}" } }] }
+      body: { commands: [{ type: note_add, uuid: "${run.uuid}", temp_id: "${run.uuid}", args: { item_id: "${input.task}", content: "${made.text}" } }] }
     answer: { says_no: *no, fields: { comment: [temp_id_mapping, "${run.uuid}"] } }
 
 starts:
