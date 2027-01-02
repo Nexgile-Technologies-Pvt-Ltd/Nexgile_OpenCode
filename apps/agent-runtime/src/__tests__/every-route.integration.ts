@@ -48,7 +48,7 @@ async function open(): Promise<void> {
 }
 
 // For what a person asks about their data the program looks through every run of the area, again for each of these calls: they come before the others make runs.
-const isAboutPerson = (id: string): boolean => /^person_(?:asks|requests)\./.test(id)
+const isAboutPerson = (id: string): boolean => /^(?:danger_reports|person_(?:asks|requests))\./.test(id)
 const inOrder = [...ROUTES.filter(({ id }) => isAboutPerson(id)), ...ROUTES.filter(({ id }) => !isAboutPerson(id))]
 /** Each part has a database of its own. All routes in one left thousands of runs behind, and what goes through all of them took a minute and more for one route. */
 const PARTS = 5

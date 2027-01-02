@@ -2,6 +2,7 @@
 import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
+import type { DangerDesk } from '@nexgile/agent-runtime/danger'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
 import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
@@ -198,6 +199,8 @@ export interface Runtime {
   readonly personAsks: AskDesk
   /** What agents have promised in letters and answers, for whoever sees to it. */
   readonly promises: PromiseDesk
+  /** Letters that may say that somebody was hurt, or can be. */
+  readonly dangers: DangerDesk
   /** Who has said no to what agents do with them. */
   readonly saidNo: SaidNoDesk
   /** Whether an agent may make a telephone ring at this hour. */

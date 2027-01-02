@@ -7,9 +7,11 @@
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
+import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { tellOfDanger } from '../danger/told.ts'
 import { toldToAgent } from '../person-requests/told.ts'
 import { promisesForAgent, type PromisedInWork } from '../promises/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -271,8 +273,9 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
     isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
   ].join('\n\n')
 
-/** Somebody asks about their own data in the middle of something else, and people of the company have it before them. */
-export const aboutOwnData = (asked: readonly OwnDataAsk[]): string => `# What people of the company look after\n\n${toldToAgent(asked)}`
+/** Somebody was hurt, or can be, or asks about their own data in the middle of something else, and people of the company have it before them. Null: neither. */
+export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Danger[] | undefined; ownData?: readonly OwnDataAsk[] | undefined }): string | null =>
+  danger.length + ownData.length === 0 ? null : ['# What people of the company look after', ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : [])].join('\n\n')
 
 /** The company has promised something to this person, and nobody has done it yet. */
 export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What was promised before\n\n${promisesForAgent(promised, today)}`

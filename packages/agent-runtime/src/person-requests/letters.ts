@@ -63,18 +63,19 @@ const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, labels 
 const isLetter = (fields: Fields): boolean =>
   wordsOf(fields) !== null && !isOurs(fields) && (Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false)
 
-/** Every group of fields with the same one of `raw`, in which nothing is hidden. */
-function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST): Generator<{ shown: Fields; raw: Fields }> {
+/** Every group of fields with the same one of `raw`, in which nothing is hidden, and with those around it. */
+function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: readonly Fields[] = []): Generator<{ shown: Fields; raw: Fields; around: readonly Fields[] }> {
   if (shown === null || typeof shown !== 'object' || depth === 0) return
   if (Array.isArray(shown)) {
-    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, depth - 1)
+    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, depth - 1, around)
     return
   }
-  yield { shown, raw: isFields(raw) ? raw : {} }
-  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, isFields(raw) ? raw[key] : undefined, depth - 1)
+  const inside = isFields(raw) ? raw : {}
+  yield { shown, raw: inside, around }
+  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, inside[key], depth - 1, [...around, inside])
 }
 
-function* upTo(letters: Iterable<Letter>): Generator<Letter> {
+function* upTo<One extends Letter>(letters: Iterable<One>): Generator<One> {
   let [count, left] = [0, MOST_READ]
   for (const one of letters) {
     if (++count > MOST_LETTERS || left <= 0) return
@@ -83,17 +84,27 @@ function* upTo(letters: Iterable<Letter>): Generator<Letter> {
   }
 }
 
-/** The letters in the answer of a ready connection, which says of each who has written it. What the company has written itself is none of them. */
-export const lettersOfAnswer = (shown: Json, raw: Json = shown): Letter[] => [...upTo((function* () {
-  for (const { shown: fields, raw: true_ } of groupsIn(shown, raw)) {
+/** What a group of fields can be called by: a number, an id, an address. In small letters, and never a text or a day. */
+const MOST_NAMES = 40
+const namesIn = (groups: readonly Fields[]): string[] => groups.flatMap((fields) => Object.values(fields).flatMap((one) => {
+  if (typeof one === 'number') return [String(one)]
+  const text = textOf(one)
+  return text === null || text.length > 200 || /\s/u.test(text) || /^\d{4}-\d{2}-\d{2}(?:T|$)/u.test(text) ? [] : [text.toLowerCase()]
+})).slice(0, MOST_NAMES)
+
+/** With `names`: by what something else can name it, such as the number of its ticket. */
+export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): Array<Letter & { names: string[] }> => [...upTo((function* () {
+  for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
     if (!isLetter(fields)) continue
     const contact = addressIn(fields.from)
     yield {
       text: titled(textOf(fields.subject), wordsOf(fields)!), at: timeIn(fields), by: 'email', sender: (addressIn(true_.from) ?? textOf(true_.person) ?? textOf(true_.from))?.toLowerCase() ?? null,
-      name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact,
+      name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact, names: namesIn([true_, ...around]),
     }
   }
 })())]
+/** The letters in the answer of a ready connection, which says of each who has written it. What the company has written itself is none of them. */
+export const lettersOfAnswer = (shown: Json, raw: Json = shown): Letter[] => namedLettersOfAnswer(shown, raw).map(({ names: _, ...letter }) => letter)
 
 const SENDERS = /^(?:from|sender|absender|von|reply_?to)$/iu
 /** Without a field for the sender, the only address there is theirs. Of two nobody knows which. */
@@ -102,8 +113,8 @@ const senderIn = (fields: Fields): Json | undefined => {
   return (all.find(([key]) => SENDERS.test(key)) ?? (all.length === 1 ? all[0] : undefined))?.[1]
 }
 /** What a run begins with: the fields of a mail as its package calls them, a form of a page, a message of another system. So every text counts. */
-export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => [...upTo((function* () {
-  for (const { shown: fields, raw: true_ } of groupsIn(shown, raw)) {
+export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Array<Letter & { names: string[] }> => [...upTo((function* () {
+  for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
     // a word, a number or an address asks nothing
     const texts = Object.entries(fields).flatMap(([key, one]) => (!NOT_NEW.has(key) && typeof one === 'string' && /\S\s+\S/u.test(one) && !(/^(?:subject|title|betreff)$/iu.test(key) && ANSWERS.test(one)) ? [one] : []))
     if (texts.length === 0) continue
@@ -111,10 +122,11 @@ export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: D
     const contact = addressIn(senderIn(fields))
     yield {
       text: texts.join('\n\n'), at: timeIn(fields) ?? at, by: addressIn(sender) === null ? 'page' : 'email', sender: addressIn(sender)?.toLowerCase() ?? null,
-      name: nameIn(fields, ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde']), contact,
+      name: nameIn(fields, ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde']), contact, names: namesIn([true_, ...around]),
     }
   }
 })())]
+export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => namedLettersOfInput(shown, raw, at).map(({ names: _, ...letter }) => letter)
 
 /** Every text in what an agent gets to work on, without the letters before. */
 export function textsIn(value: Json): string[] {

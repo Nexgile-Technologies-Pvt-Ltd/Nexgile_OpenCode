@@ -60,6 +60,9 @@ const queue = (more: number): Deed => async (at) => {
   }
 }
 
+/** The letters of `danger_reported`. */
+const HURT = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0003', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0004'] as const
+
 const REFUNDS = { package: 'refunds', agent: 'clerk' }
 const MONTH: Record<AlertKind, Month> = {
   runs_failed: {
@@ -248,6 +251,11 @@ const MONTH: Record<AlertKind, Month> = {
     ],
     told: [[{ due: '2026-12-10' }, '8 23:00', '11 08:00'], [{ due: '2026-12-13' }, '12 09:00', '27 23:00']],
   },
+  danger_reported: {
+    when: {},
+    // each letter by itself, until somebody looks after it
+    does: [['6 10:00', (at) => w.mayBeHurt(HURT[0], at)], ['6 11:00', (at) => w.mayBeHurt(HURT[1], at)], ['6 12:00', (at) => w.looksAfter(HURT[0], at)]],
+    told: [[{ report: HURT[0] }, '6 10:00', '6 12:00'], [{ report: HURT[1] }, '6 11:00', null]],
   tries_over: {
     when: {},
     does: [

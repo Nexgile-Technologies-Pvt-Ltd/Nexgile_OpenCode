@@ -20,7 +20,7 @@ export interface WordsOfLanguage {
 }
 
 /** Any of these words stands in the sentence, in front of what follows or behind it. */
-const both = (one: string, other: string, most = 6): string => `(?:${one}) <${most}> (?:${other})|(?:${other}) <${most}> (?:${one})`
+export const both = (one: string, other: string, most = 6): string => `(?:${one}) <${most}> (?:${other})|(?:${other}) <${most}> (?:${one})`
 
 // ── English ──
 const EN = (() => {

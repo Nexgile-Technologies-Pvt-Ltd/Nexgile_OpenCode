@@ -92,7 +92,7 @@ import { madeUpBoxes } from './made-up-boxes.ts'
 import { PLACE_AREAS, PLACE_PARTS, PlacesBench, SEARCH_AREAS } from './places-bench.ts'
 import { activate } from './orders.ts'
 import { SOCIAL_FILES, SOCIAL_KEYS, socialLines, SYSTEM_OF } from './social-office.ts'
-import { letterCame } from './person-request-things.ts'
+import { dangerCame, letterCame } from './person-request-things.ts'
 import { answerPromised } from './promise-things.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
 import { Nights } from './nights.ts'
@@ -327,7 +327,7 @@ SETTING_AREAS.parish = ''
 const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake', 'handedon']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The next two are for those who have said no to agents, and the last ones for what stands in the middle of a letter
-const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth']
+const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'jeopardy']
 for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
 // and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
 const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']
@@ -2872,6 +2872,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const run = await recordedRun(program!, { area, isOver: !isOpen })
     return { run, id: await answerPromised(program!, area, run, answer) }
   },
+  /** A letter that may say that somebody was hurt, or can be: `{ area, text, name, contact, daysAgo, by }`, in a run of its own. */
+  async dangerCame({ area, ...letter }) {
+    const run = await recordedRun(program!, { area })
+    return { run, id: await dangerCame(program!, area, run, letter) }
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
     await program!.runtime.store.inArea(area, (tx) => addTrouble(tx, { ...trouble, at: new Date() }))

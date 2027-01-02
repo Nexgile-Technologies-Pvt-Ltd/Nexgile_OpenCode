@@ -66,6 +66,8 @@ const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & P
   ['score-falls', { when: { kind: 'score', under: ALERT_NUMBERS.scoreUnder }, tell: [{ by: 'email', owner: true }] }],
   ['connection-away', { when: { kind: 'connection_away' }, forMinutes: ALERT_NUMBERS.connectionMinutes }],
   ['approval-waits', { when: { kind: 'approval_waits' }, forMinutes: ALERT_NUMBERS.approvalMinutes, tell: [{ by: 'email', group: true }] }],
+  // the next lamp is sold in the minute in which nobody reads that the last one has burnt somebody
+  ['danger-in-a-letter', { when: { kind: 'danger_reported' }, againMinutes: 60 }],
   // a law gives days for it, and nobody who forgets it hears of it from a run
   ['request-due', { when: { kind: 'request_due', days: ALERT_NUMBERS.requestDays.before }, againMinutes: 1440 }],
   // only the person who got the letter knows of it

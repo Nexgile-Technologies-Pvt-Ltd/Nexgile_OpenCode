@@ -43,6 +43,7 @@ import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprTy
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
+import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { sayRate } from '@nexgile/agent-spec/meanings'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
@@ -119,6 +120,8 @@ export interface AgentRequestInput {
   ownData?: readonly OwnDataAsk[]
   /** `AgentStepRequest.promised`. Not for helpers. */
   promised?: PromisedInWork
+  /** `AgentStepRequest.danger`. Not for helpers. */
+  danger?: readonly Danger[]
 }
 
 export interface AgentRequestOptions {
@@ -163,6 +166,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.fitRules && { fit: input.fitRules }),
     ...(input.ownData && { ownData: input.ownData }),
     ...(input.promised && { promised: input.promised }),
+    ...(input.danger && { danger: input.danger }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -209,7 +213,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

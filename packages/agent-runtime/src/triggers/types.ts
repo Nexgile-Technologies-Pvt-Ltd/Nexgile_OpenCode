@@ -11,6 +11,7 @@ import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { SeenAnswers } from '../gateway/parts.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
+import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
@@ -229,6 +230,8 @@ export interface StartsOptions {
   harm?: HarmDesk
   /** Reads what a run begins with for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
   ownData?: Pick<LetterAsks, 'find' | 'write'>
+  /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
+  dangers?: Pick<LetterDangers, 'find' | 'write'>
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>

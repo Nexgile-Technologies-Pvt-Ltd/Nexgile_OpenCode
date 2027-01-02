@@ -395,6 +395,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'answered-check', because: null }) }))).toContain('Somebody else has answered the customer already, so a person decides')
     expect(words(show({ ask: approval({ askedBy: 'reads-alike-check', because: null }) }))).toContain('The same was done for a number that reads like this one')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
+    expect(words(show({ ask: approval({ askedBy: 'danger-check', because: null }) }))).toContain('Somebody may have been hurt, or can be, as a letter behind it says')
     expect(words(show({ ask: approval({ askedBy: 'letter-check', because: null }) }))).toContain('Something in its text is open or does not add up: a gap such as [Customer Name]')
     expect(words(show({ ask: approval({ askedBy: 'address-check', because: null }) }))).toContain('An address in it stands in nothing that the agent has read.')
     expect(words(show({ ask: approval({ askedBy: 'one-of-several-check', because: null }) }))).toContain('Several records fit what was said, and this names one of them.')

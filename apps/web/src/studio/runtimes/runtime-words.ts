@@ -60,6 +60,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'connection.share_used_up': 'studio.runtimes.trouble.connection.share_used_up',
   'content.harm': 'studio.runtimes.trouble.content.harm',
   'content.rule': 'studio.runtimes.trouble.content.rule',
+  'danger.may_have_come': 'studio.runtimes.trouble.danger.may_have_come',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'event_address.certificate_ends': 'studio.runtimes.trouble.event_address.certificate_ends',
   'event_address.workflow_gone': 'studio.runtimes.trouble.event_address.workflow_gone',

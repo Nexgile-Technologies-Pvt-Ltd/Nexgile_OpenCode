@@ -130,6 +130,8 @@ export interface OutOfPapers {
   parts: Array<{ from: number; to: number; paths: string[] }>
 }
 
+/** What a letter may say of a danger. `could`: nothing has happened yet. `dangersIn` of `@nexgile/agent-spec/danger` finds it. */
+export type LetterDanger = 'hurt' | 'gas' | 'fire' | 'shock' | 'could'
 /** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
 export interface UnfinishedText {
   /**
@@ -276,6 +278,11 @@ export interface ApprovalRequest {
   unfinished?: UnfinishedText[]
   /** Its values stand in the scan of a pile. `askedBy` is `papers-check` when a person is asked because of it alone, and they are out of several papers. */
   papers?: OutOfPapers
+  /**
+   * Letters that may say that somebody was hurt, or can be, and that this rests on (`../danger/reports.ts`): the number of each on the page "Danger in letters", and what it
+   * may say. `askedBy` is `danger-check` when a person is asked because of it alone.
+   */
+  danger?: Array<{ id: string; what: LetterDanger[] }>
   /**
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */
