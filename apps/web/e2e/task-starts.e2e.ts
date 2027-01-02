@@ -196,7 +196,8 @@ test('two tabs: the second one that makes an address is told that there is one, 
   consoleGuard.allow(/ERR_FAILED|status of 409/)
   const id = await makeTask(page, ws, `Two tabs ${hex()}`, 'Take note.')
   await openTask(page, ws, id)
-  // this tab does not hear of the address that is made meanwhile
+  // the page has read the task, and then this tab does not hear of the address that is made meanwhile
+  await expect(addressPart(page).locator('[data-task-address-make]')).toBeEnabled()
   let isDeaf = false
   await page.route(`**/tasks/${id}`, async (route) => (isDeaf ? route.abort() : route.continue()))
   isDeaf = true

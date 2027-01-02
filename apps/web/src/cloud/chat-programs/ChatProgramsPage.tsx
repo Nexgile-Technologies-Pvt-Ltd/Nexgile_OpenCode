@@ -246,7 +246,9 @@ function Rooms({ orgId, personal, programs, mayChange, onTold }: { orgId: string
   const [text, setText] = useState('')
   const search = useSettled(text.trim(), SEARCH_MS)
   const [snapshot, list] = usePagedList<ChatRoom, ChatRoomList>(`chat-rooms:${orgId}:${search}`, (cursor) =>
-    platform.call('chatPrograms.rooms', { params: { orgId }, query: { limit: PAGE, ...(search && { q: search }), ...(cursor && { cursor }) } }), { keyOf: (row) => row.id })
+    platform.call('chatPrograms.rooms', { params: { orgId }, query: { limit: PAGE, ...(search && { q: search }), ...(cursor && { cursor }) } }), { keyOf: (row) => row.id, quiet: true })
+  // the program is invited into a channel over there, while this page is open here
+  usePeriodicRefresh(() => void list.refresh(), REREAD_MS)
   const said = useSaidBeside(snapshot)
   const [changing, setChanging] = useState<ChatRoom | null>(null)
   const isEmpty = snapshot.status === 'ready' && snapshot.items.length === 0
@@ -354,7 +356,8 @@ function People({ orgId, programs, onUnlinked }: { orgId: string; programs: read
   const [text, setText] = useState('')
   const search = useSettled(text.trim(), SEARCH_MS)
   const [snapshot, list] = usePagedList<ChatPerson, ChatPeopleList>(`chat-people:${orgId}:${search}`, (cursor) =>
-    platform.call('chatPrograms.people', { params: { orgId }, query: { limit: PAGE, ...(search && { q: search }), ...(cursor && { cursor }) } }), { keyOf: rowOf })
+    platform.call('chatPrograms.people', { params: { orgId }, query: { limit: PAGE, ...(search && { q: search }), ...(cursor && { cursor }) } }), { keyOf: rowOf, quiet: true })
+  usePeriodicRefresh(() => void list.refresh(), REREAD_MS)
   const said = useSaidBeside(snapshot)
   const [ends, setEnds] = useState<Ends | null>(null)
   const latest = useRef(setEnds)
