@@ -37,6 +37,8 @@ describe('a path that an agent writes as code', () => {
   it('keeps its look, and is no link where a click opens no file, or inside another link', () => {
     expect(links('See `src/main.rs:49` and `npm run build`.')).toEqual(['src/main.rs:49 -> src/main.rs:49'])
     expect(renderToStaticMarkup(React.createElement(Markdown, { mode: 'full', onFileClick: () => {}, children: 'See `all/c d.xlsx`.' }))).toMatch(/<a href="all\/c%20d.xlsx"[^>]*><code[^>]*>all\/c d.xlsx<\/code><\/a>/)
+    // `copied-part.ts` leaves this address out: in a mail it leads nowhere
+    expect(renderToStaticMarkup(React.createElement(Markdown, { mode: 'full', onFileClick: () => {}, children: '[a](b/c.md) [d](https://x.test/c.md)' })).match(/data-opens-file/g)).toHaveLength(1)
     expect(links('See `src/main.rs`.', false)).toEqual([])
     expect(links('[`src/main.rs`](docs/other.md)')).toEqual(['src/main.rs -> docs/other.md'])
     expect(links('| File | |\n|---|---|\n| `a/b.ts` | `c/d.ts` |')).toEqual(['a/b.ts -> a/b.ts', 'c/d.ts -> c/d.ts'])

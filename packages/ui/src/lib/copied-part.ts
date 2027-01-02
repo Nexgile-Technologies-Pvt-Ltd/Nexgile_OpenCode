@@ -60,10 +60,10 @@ function asDrawn(page: Document, words: string): Node[] {
   return spaced.split('\n').flatMap((line, i) => [...(i === 0 ? [] : [page.createElement('br')]), ...(line === '' ? [] : [page.createTextNode(line)])])
 }
 
-/** The address of a link for somebody who is not on this page; null when it leads nowhere there. */
+/** The address of a link for somebody who is not on this page; null when it leads nowhere there, as that of a file of the workspace (`Markdown`). */
 function addressOf(link: Element): string | null {
   const href = link.getAttribute('href')
-  if (!href || href.startsWith('#')) return null
+  if (!href || href.startsWith('#') || link.hasAttribute('data-opens-file')) return null
   try {
     const url = new URL(href, link.ownerDocument.location.href)
     return /^(?:https?|mailto|tel):$/.test(url.protocol) ? url.href : null

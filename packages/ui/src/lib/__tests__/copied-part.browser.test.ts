@@ -29,7 +29,7 @@ const ANSWER = `
   <div class="markdown-content" id="answer">
     <h2>What was wrong</h2>
     <p>The <strong>bill</strong> had <em>two</em> faults, see <a href="https://example.test/guide?a=1&amp;b=2" class="link">the guide</a>,
-      <a href="/o/acme/specs">our spec</a> and <button class="code-link" style="display:inline-flex">src/total.ts</button>.</p>
+      <a href="/o/acme/specs">our spec</a> and <button class="code-link" style="display:inline-flex">src/total.ts</button>, and take <a href="made/Q1.xlsx" data-opens-file><code>made/Q1.xlsx</code></a>.</p>
     <div class="box"><div class="wide"><table class="t"><thead><tr><th>Article</th><th style="text-align:right">Number</th><th>Price</th></tr></thead>
       <tbody><tr><td>Screws, 5 mm</td><td style="text-align:right">007</td><td>1,234.50</td></tr><tr><td>Nuts</td><td style="text-align:right">1/2</td><td>12</td></tr></tbody></table></div></div>
     <ol start="3"><li>First the order<ul><li>with a line</li></ul></li><li><p>Then the bill</p></li><li>Then the money</li></ol>
@@ -120,7 +120,7 @@ describe.skipIf(typeof browser === 'string')('what another program gets', () => 
       expect(html).toContain('The <strong>bill</strong> had <em>two</em> faults')
       expect(html).toContain('<a href="https://example.test/guide?a=1&amp;b=2">the guide</a>')
       // our own pages too: whoever reads the mail is not on this page
-      expect(html).toContain('<a href="https://app.example.test/o/acme/specs">our spec</a> and src/total.ts.')
+      expect(html).toContain('<a href="https://app.example.test/o/acme/specs">our spec</a> and src/total.ts, and take <code>made/Q1.xlsx</code>.')
       expect(html).toMatch(/<ol start="3"><li>First the order<ul><li>with a line<\/li><\/ul><\/li><li><p>Then the bill<\/p><\/li>/)
       expect(html).toMatch(/☑ tests written/)
       expect(html).toMatch(/☐ guide written/)
@@ -129,7 +129,7 @@ describe.skipIf(typeof browser === 'string')('what another program gets', () => 
       expect(html).toContain('<p>Line one<br>line two</p>')
       // one empty line between two parts, and none where the page has none
       expect(text).toBe([
-        'What was wrong', 'The bill had two faults, see the guide, our spec and src/total.ts.',
+        'What was wrong', 'The bill had two faults, see the guide, our spec and src/total.ts, and take made/Q1.xlsx.',
         'Article\tNumber\tPrice\nScrews, 5 mm\t007\t1,234.50\nNuts\t1/2\t12',
         '3. First the order\n   - with a line\n4. Then the bill\n5. Then the money', '- [x] tests written\n- [ ] guide written',
         'if (a < b) {\n  run()\n}', 'graph LR\n  A --> B', 'Line one\nline two',

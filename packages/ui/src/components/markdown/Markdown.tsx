@@ -287,7 +287,7 @@ function createComponents(
       const sanitized = trimmedHref ? defaultUrlTransform(trimmedHref) : ''
       const safeHref = sanitized ? sanitized : undefined
       // The words of a document that this statement comes from, not a page to go to
-      const target = trimmedHref.includes('#') ? resolveMarkdownLinkTarget(trimmedHref) : null
+      const target = trimmedHref ? resolveMarkdownLinkTarget(trimmedHref) : null
       const passageOf = target?.kind === 'file' && target.quote ? fileNameOfPath(target.path) : null
 
       const handleClick = (e: React.MouseEvent<HTMLAnchorElement> | React.KeyboardEvent<HTMLAnchorElement>) => {
@@ -335,6 +335,7 @@ function createComponents(
           {...linkWithoutHref}
           onClick={handleClick}
           {...(passageOf ? { title: passageOf, 'data-passage': '' } : {})}
+          {...(target?.kind === 'file' ? { 'data-opens-file': '' } : {})}
           className={cn('cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current', passageOf && 'decoration-dotted decoration-accent')}
         >
           {children}
