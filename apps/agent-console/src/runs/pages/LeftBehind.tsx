@@ -96,7 +96,7 @@ export function LeftBehind({ area, run, times, isPrint, refresh, onKnown }: Left
         </>
       )}
       {settled && <SaidOfIt settled={settled} times={times} />}
-      {note !== null && <p role="status" className="mt-3 font-medium">{note}</p>}
+      {note !== null && <p className="mt-3 font-medium">{note}</p>}
       {!goesOn && !settled && !isPrint && maySee({ needs: 'runs.settle' }, area.roles) && (
         <div className="mt-4">
           <Settle
