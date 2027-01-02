@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { objectOfTable } from '@nexgile/agent-ontology/from-table'
-import type { DataConnection } from '@nexgile/platform-client'
+import type { CompanyMapEntry, DataConnection } from '@nexgile/platform-client'
 import { type AcrossWorld, acrossWorld } from './across-world.ts'
 import { untidy } from './untidy-world.ts'
 
@@ -189,5 +189,25 @@ describe('times without a zone', () => {
     const { sign_in: _, ...rest } = settings as Record<string, string | number>
     const { error } = await a.x.call(a.x.P.admin, 'PATCH', `/api/v1/orgs/${a.x.A}/data-connections/${a.crm.id}`, { expectedVersion: version, place: { way: 'password', settings: { ...rest, time_zone: 'Berlin' }, relaySystemId: null } }, 400)
     expect(error.details).toEqual([expect.objectContaining({ path: 'body.place.settings.time_zone' })])
+  })
+})
+
+// the last ones here: they change what the database can hold
+describe('the company needs one more state', () => {
+  const kinds = async () => (await a.map(a.editor, 'GET', '/entries/object/shop-order')) as unknown as CompanyMapEntry
+  const readAgain = async () => { a.x.w.clock.now += 60_000; await a.x.call(a.x.P.admin, 'POST', `${a.x.at(a.crm.id)}/check`, {}, 202); await a.x.work() }
+
+  test('whoever asks for it gets its rows, and the page of the entry says that it does not name it', async () => {
+    await a.crmShop.admin.query(`alter type grown.order_kind add value 'phone'; alter type grown.order_kind add value 'it''s "new"'`)
+    await a.crmShop.admin.query(`insert into grown."order" ("Order No", kind, state, net) values ('Z-999', 'phone', 'open', 5)`)
+    await readAgain()
+    expect((await tableOf('crm', 'order')).columns.find(({ name }: Row) => name === 'kind').type).toBe(`enum('web', 'shop', 'It''s a gift', 'phone', 'it''s "new"')`)
+    expect(await answerTo(`select count(*) from shop_order where kind = 'phone'`)).toEqual({ rows: [['1']], notes: [] })
+    expect((await answerTo(`select kind, count(*) from shop_order group by kind order by 1`)).rows).toEqual(await shopSays(`select kind::text, count(*) from grown."order" group by 1 order by 1`))
+    await expect(answerTo(`select count(*) from shop_order where kind = 'fax'`)).rejects.toThrow(`It has web, shop, It's a gift, phone`)
+    const { open, content, counts } = await kinds()
+    expect(open.filter(({ code }) => code === 'new_words')).toEqual([expect.objectContaining({ kind: 'warning', risk: 'low', text: expect.stringContaining(`"phone" and "it's "new""`) })])
+    // nobody has changed what somebody approved
+    expect([counts, (content.fields as Row).kind.enum]).toEqual([true, ['web', 'shop', `It's a gift`]])
   })
 })

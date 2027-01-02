@@ -15,6 +15,8 @@ The names and types of the tables of a [source](company-map-sources.md) are read
 | It holds something else now: a number is a text, a day is a text | the entry is outdated at once |
 | A moment has a time zone now and had none before, or the other way round | the entry is outdated at once, because each day begins at another hour |
 | A whole table is gone | the source is read again half an hour later, because a new release can take a table away for some minutes. Is it still gone, its entries are outdated |
+| A column that can hold only some words, such as the state of an order, can hold one more | nothing is outdated. Questions know the new word at once, and the page of the entry says that the entry does not name it yet |
+| One of these words is gone, or has another name | somebody is asked, because whoever asks for the old word gets 0. The entries stay in use for 7 days, and then they are outdated |
 | A type that the company made itself, which nobody can judge | somebody is asked. The entries stay in use for 7 days, and then they are outdated |
 | Fewer keys than before find their partner in another source | with 5 to 20 percentage points less somebody is asked, and the entry stays in use for 7 days. With more it is outdated at once ([below](#when-keys-find-no-partner-any-more)) |
 | The source is away, asleep or slow | nothing: that is no change |

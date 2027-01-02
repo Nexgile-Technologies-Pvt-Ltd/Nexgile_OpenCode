@@ -219,3 +219,19 @@ describe('a system that is no database', () => {
     expect(look([{ ...account(columns), name: 'Customer' }], at)).toMatchObject([{ code: 'gone', column: null, isWhole: true, fits: [{ table: { name: 'Customer' } }] }])
   })
 })
+
+describe('a column that can hold only some words', () => {
+  const orders = (type: string): SourceTable[] => [table('shop.orders', { no: 'integer', state: type })]
+  const entry = { table: 'shop.orders', key: ['no'], source: { kind: 'database', ref: 'erp' }, fields: { no: { type: 'integer' }, state: { type: 'string', enum: ['new', 'paid'] } } }
+  const from = (before: string, now: string, engine: SourceNow['engine'] = 'postgresql') => look(orders(now), { before: orders(before), entry, engine })
+
+  test.each([
+    ['one more of them', `enum('new', 'paid', 'sent')`], ['another order', `enum('paid', 'new')`], ['any text from now on', 'text'], ['a list that is too long to be kept', `enum('new', …)`],
+  ])('%s makes no answer wrong', (_, now) => { expect(from(`enum('new', 'paid')`, now)).toEqual([]) })
+  test('a text that can hold only some from now on', () => { expect(from('text', `enum('new', 'paid')`)).toEqual([]) })
+  test.each(['postgresql', 'mysql'] as const)('one that has another name now is asked about, because whoever asks for the old one gets 0 (%s)', (engine) => {
+    expect(from(`enum('new', 'paid')`, `enum('new', 'settled', 'it''s sent')`, engine)).toEqual([expect.objectContaining({
+      effect: 'maybe', code: 'type', column: 'state', was: `enum('new', 'paid')`, is: `enum('new', 'settled', 'it''s sent')`, fits: [], text: 'The column "state" of the table "shop.orders" cannot hold "paid" any more.',
+    })])
+  })
+})
