@@ -53,7 +53,13 @@ function listensTo(page: Page): { all: Array<{ url: string; text: string }>; isQ
   const counts = (request: Request): boolean => { const { pathname } = new URL(request.url()); return pathname.startsWith('/api/') && !/\/(events|live|stream)$/.test(pathname) }
   const ends = (request: Request) => { if (open.delete(request)) last = Date.now() }
   // on a slow computer a page whose program is still on its way has asked for nothing yet
-  page.on('request', (request) => { if (counts(request) || request.resourceType() === 'script') { open.add(request); last = Date.now() } })
+  let isLeaving = false
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isLeaving = true
+    if (counts(request) || request.resourceType() === 'script') { open.add(request); last = Date.now() }
+  })
+  // what the page before had asked for ends with it, and the browser does not always say so
+  page.on('framenavigated', (frame) => { if (isLeaving && frame === page.mainFrame()) { isLeaving = false; open.clear(); last = Date.now() } })
   page.on('requestfinished', (request) => { if (!counts(request)) ends(request) })
   page.on('requestfailed', ends)
   page.on('response', async (answer) => {
