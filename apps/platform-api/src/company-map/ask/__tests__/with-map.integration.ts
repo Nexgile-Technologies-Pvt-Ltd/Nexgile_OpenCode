@@ -1102,6 +1102,28 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('What is our turnover with all these bills?')).answer!.card).toMatchObject({ value: ALL })
     expect(model.asked).toHaveLength(1)
   })
+  test('hears once that two months together are no answer to which one is more', async () => {
+    const together = withMap({ query: "SELECT turnover FILTER (WHERE during('2026-01', '2026-02')) AS turnover FROM invoice" })
+    const between = withMap({ query: "SELECT turnover FILTER (WHERE during('2026-02')) - turnover FILTER (WHERE during('2026-01')) AS more FROM invoice" })
+    const inMonth = (month: number) => INVOICES.filter(({ no }) => no % 12 === month - 1).reduce((sum, { cents }) => sum + cents, 0)
+    model.reset(first([together], [between]))
+    expect((await ask('Did we sell more in February 2026 than in January 2026?')).answer!.card!.value).toBe(euros(inMonth(2) - inMonth(1)))
+    expect(told()).toContain('The question holds two times against each other, and the card would show one number alone.')
+    // what lies between them is right at once, and so is the number of one time
+    model.reset(first([between]))
+    expect((await ask('Was the turnover of February 2026 better than that of January 2026?')).answer!.card).not.toBeNull()
+    expect(model.asked).toHaveLength(1)
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-01')" })]))
+    expect((await ask('Did we sell more than usual in January 2026?')).answer!.card!.value).toBe(euros(inMonth(1)))
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that the number of the month is not what was sold in it', async () => {
+    const query = 'SELECT month(sent_on) AS of_month, turnover FROM invoice GROUP BY month(sent_on) ORDER BY turnover DESC LIMIT 1'
+    const [wrong, right] = [withMap({ query, value_column: 'of_month', label_column: 'of_month', unit: 'month' }), withMap({ query, value_column: 'turnover', label_column: 'of_month' })]
+    model.reset(first([wrong], [right]))
+    const { card } = (await ask('In which month of the year do we usually sell the most?')).answer!
+    expect([card!.unit, told().includes('value_column names "of month", and that says which line it is: query groups by it. Name "Turnover" there, and "of month" in label_column.')]).toEqual(['EUR', true])
+  })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
     await w.write('number/received', { title: 'Received', object: 'complaint', formula: 'count()', unit: 'complaints' })
     await w.approve('number/received')
@@ -1275,6 +1297,17 @@ describe('a model that gives up before it has tried', () => {
     expect(told()).toContain('The question says "90,000,000", and query never uses it')
     expect(told()).toContain('Write it into WHERE too, or into HAVING when a number of each line is held against it.')
     expect(told()).toMatch(/The question names what stands in the sources: \w+ is in the map/)
+    // "which of them has none?", and each of them has one
+    const without = 'SELECT c.name FROM customer c WHERE NOT EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no) AND EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no)'
+    const none = withMap({ query: without, row: 'how_many', unit: 'customers', no_check: 'One way.' })
+    model.reset(first([withMap({ query: without, row: 'all', no_check: 'One way.' })], [none], [none]))
+    expect((await ask('Which of our customers never got an invoice?')).answer!.card).toMatchObject({ kind: 'number', value: '0', unit: 'customers' })
+    expect(told()).toContain('No line passes NOT EXISTS, and that can be the answer: there is none.')
+    // and who shows those that have some hears it once
+    const have = withMap({ query: 'SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region', row: 'all' })
+    model.reset(first([have], [have]))
+    expect((await ask('Which regions never bought anything?')).answer!.card).toMatchObject({ kind: 'rows' })
+    expect([model.asked.length, told().includes('The question asks for those that have none or did not, and query shows those that have or did.')]).toEqual([2, true])
     // a query that chooses nothing among its lines, and has none, says what it said before
     model.reset(first([withMap({ query: "SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no WHERE region = 'Nowhere' GROUP BY region", row: 'all' })], [cannot('missing')]))
     await ask('What is the turnover of each region that is called Nowhere?')

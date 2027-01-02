@@ -394,6 +394,10 @@ describe('the first and the last day of many rows, in HAVING', () => {
     for (const good of ["'2026-01-01' <= min(order_day)", "max(order_day) < today() - 90", 'min(order_day) <> max(order_day)', "count(*) > 2 and not max(order_day) >= '2026-06-01'"]) expect([good, said(first(good))]).toEqual([good, []])
     expect(said("select region, min(order_day) as first from order group by region having first >= '2026-01-01'")).toEqual([])
   })
+  test('a sum and a count of nothing are 0, and what has no value is nothing else', () => {
+    for (const of of ['sum(net_amount)', 'count(*)', "sum(net_amount) FILTER (WHERE state = 'open')"]) expect([of, having(first(`${of} is null`)), having(first(`${of} is not null`))]).toEqual([of, having(first(`${of} = 0`)), having(first(`not ${of} = 0`))])
+    for (const wrong of ['avg(net_amount) is null', 'max(order_day) is null', 'sum(net_amount) / count(*) is null', 'region is null']) expect([wrong, said(first(wrong))]).toEqual([wrong, [expect.stringContaining('HAVING needs a comparison')]])
+  })
   test('and with nothing else', () => {
     for (const wrong of ['min(order_day) > 3', 'max(order_day) = count(*)']) expect([wrong, said(first(wrong))]).toEqual([wrong, ["not_allowed: A day is compared with a day here: HAVING min(order_day) >= '2026-01-01'."]])
     expect(said(first("count(*) > '2026-01-01'"))).toEqual(['wrong_type: A sum, a count or a number has to stand here.'])

@@ -854,6 +854,12 @@ class Check {
         if (days === null) return this.fail('wrong_type', `${NO_COMPARISON}${ofTime(expr)}`, expr)
         return this.having({ kind: 'between', of: of!, low: { ...words!, kind: 'text', value: days.from }, high: { ...words!, kind: 'text', value: days.to }, from, to })
       }
+      case 'missing': {
+        // a sum of nothing is 0 here
+        const of = this.isOutside(expr.of) ? this.outside(expr.of).expr : null
+        if (of?.kind === 'call' && ['sum', 'count', 'count_different'].includes(of.name)) return this.having({ kind: 'compare', op: '=', left: expr.of, right: { kind: 'number', value: '0', from, to }, from, to })
+        return choiceIn(expr) ? this.fail('not_allowed', CHOOSES_ROWS, expr) : this.fail('wrong_type', NO_COMPARISON, expr)
+      }
       default: return choiceIn(expr) ? this.fail('not_allowed', CHOOSES_ROWS, expr) : this.fail('wrong_type', NO_COMPARISON, expr)
     }
   }

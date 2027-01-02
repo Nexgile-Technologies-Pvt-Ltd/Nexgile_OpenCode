@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { noneFits, notWritten, restAsked } from '../not-written.ts'
+import { noneFits, notWritten, restAsked, takesThoseThatHave } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -101,7 +101,27 @@ test('no line that fits is an answer, where the statement chooses among its line
   const told = noneFits('SELECT region, turnover FROM customer GROUP BY region\nhaving turnover > 1000000', 'count them')
   expect(told).toStartWith(' No line passes HAVING')
   expect(told).toContain('of its number, count them, and say in unit')
-  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+  expect(noneFits("SELECT name FROM product_group g WHERE NOT\n EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)", 'count them')).toStartWith(' No line passes NOT EXISTS, and that can be the answer: there is none.')
+  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', "SELECT name FROM g WHERE EXISTS (SELECT 1 FROM p WHERE p.says = 'not exists')", '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+})
+
+describe('which ones did not, and the query shows those that did', () => {
+  const sold = "SELECT g.name, turnover FROM product_group g WHERE during('2026-12') GROUP BY g.name"
+  test('in every language', () => {
+    for (const question of [
+      'Which product groups did we not sell at all?', "Which customers haven't ordered?", 'Who never complained?', 'Which regions have no open orders?', 'Welche Produktgruppen haben wir gar nicht verkauft?', 'Welche Kunden haben keine Aufträge?', 'Wer hat nie bestellt?',
+      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
+      '注文がないのはどの顧客ですか？', '哪些客户没有下单？', '어떤 고객이 주문하지 않았나요?', 'किन ग्राहकों ने ऑर्डर नहीं दिया?', 'أي العملاء لم يطلبوا شيئا؟',
+    ]) expect([question, takesThoseThatHave(question, sold)]).toEqual([question, true])
+  })
+  test('and not when the query leaves out, or the question wants a number, or those that did', () => {
+    for (const [question, query] of [
+      ['Which product groups did we not sell?', 'SELECT name FROM product_group g WHERE NOT EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)'], ['Which product groups did we not sell?', 'SELECT name, turnover FROM product_group GROUP BY name HAVING turnover = 0'],
+      ['Which bills are not paid?', "SELECT no FROM bill WHERE state <> 'paid'"], ['Which bills are not paid?', 'SELECT no FROM bill WHERE paid_on IS NULL'], ['Which customers have no more than three orders?', 'SELECT name FROM customer GROUP BY name HAVING orders <= 3'],
+      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
+    ] as const) expect([question, query, takesThoseThatHave(question, query)]).toEqual([question, query, false])
+    expect(takesThoseThatHave('Which ones did not?', "SELECT name FROM t WHERE says = 'is not < here'")).toBe(true)
+  })
 })
 
 describe('a country and a month that the query leaves out', () => {

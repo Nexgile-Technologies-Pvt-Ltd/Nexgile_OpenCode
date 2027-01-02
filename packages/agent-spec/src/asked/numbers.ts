@@ -622,6 +622,7 @@ class Numbers {
     return callOf(number.values.at(-1)?.formula)
   }
 
+  private noComparison(expr: AskedExpr): never { return this.fail('wrong_type', `HAVING needs a comparison: HAVING turnover > 1000.${ofTime(expr)}`, expr) }
   private having(expr: AskedExpr): Expr {
     const { from, to } = expr
     switch (expr.kind) {
@@ -635,7 +636,10 @@ class Numbers {
         this.scope.unit('compare', inUnits(left), inUnits(right), expr, false)
         return compare(({ '=': '==', '<>': '!=' } as Record<string, '==' | '!='>)[expr.op] ?? (expr.op as '<'), left.expr, right.expr, expr)
       }
-      default: return this.fail('wrong_type', `HAVING needs a comparison: HAVING turnover > 1000.${ofTime(expr)}`, expr)
+      // a sum of nothing is 0 here, and a share of nothing stays empty
+      case 'missing': if (this.isOutside(expr.of) && ['sum', 'count', 'count_different'].includes(this.howMade(this.outside(expr.of).expr) ?? '')) return this.having({ kind: 'compare', op: '=', left: expr.of, right: { kind: 'number', value: '0', from, to }, from, to })
+        return this.noComparison(expr)
+      default: return this.noComparison(expr)
     }
   }
   /** Also by the name that a number has behind AS. */

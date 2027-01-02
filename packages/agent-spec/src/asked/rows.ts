@@ -536,6 +536,9 @@ export class Rows {
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
     if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
     if (MAKES_TEXT.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Ask for the column itself. ${AS_THEY_STAND}`, expr)
+    // `EXISTS (SELECT 1 FROM product p WHERE turnover FILTER (WHERE during('2026-12')) > 0)`
+    const own = this.scope.numberInPlace(null, name, expr)
+    if (own !== null) return this.fail('not_allowed', `"${own.name}" is a number of the company: it is worked out over many rows, and in WHERE and EXISTS stands a value of one of them. To choose lines by it, write GROUP BY … HAVING ${own.name} > 0. Who or what has none in a time is found by its rows: NOT EXISTS (SELECT 1 FROM … WHERE …), with the table of these rows and with their own day in during(…).`, expr)
     return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }

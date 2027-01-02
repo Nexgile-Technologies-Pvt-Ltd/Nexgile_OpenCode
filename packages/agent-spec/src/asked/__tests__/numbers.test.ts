@@ -94,6 +94,12 @@ describe('a query about a number over several sources', () => {
     expect([question.across.places, question.used.periods]).toEqual([[1, 0], [{ words: 'this year', field: OWN_DAY, from: '2026-01-01', to: '2026-12-31' }]])
   })
 
+  test('a line with nothing of it has 0, however a query writes that', () => {
+    const made = (having: string) => JSON.stringify(asked(`SELECT region, orders FROM customer GROUP BY region HAVING ${having}`).having, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value))
+    const then = "orders FILTER (WHERE during('2026-12'))"
+    expect([made(`${then} IS NULL`), made(`${then} IS NULL OR ${then} = 0`), made('turnover IS NOT NULL')]).toEqual([made(`${then} = 0`), made(`${then} = 0 OR ${then} = 0`), made('NOT turnover = 0')])
+  })
+
   test('asks the same number for other rows beside each other', () => {
     expect(wanted("SELECT orders FILTER (WHERE during('2026')) AS now, orders() FILTER (WHERE during('2025')) AS before, 100 * now / before AS share, now - before FROM order WHERE channel = 'web'")).toEqual([
       { id: 'orders', days: ['2026-01-01/2026-12-31'], where: ['p0:order'] }, { id: 'orders', days: ['2025-01-01/2025-12-31'], where: ['p0:order'] },
@@ -315,6 +321,8 @@ describe('refused, with the reason', () => {
     'a 0 in place of nothing': ['SELECT coalesce(claims_per_thousand, 0) FROM customer', 'What cannot be worked out stays empty, and is not 0.'],
     'amounts of two kinds': ['SELECT turnover * turnover FROM order', 'Two amounts of money are never multiplied.'],
     'a number among the conditions of the rows': ['SELECT orders FROM order WHERE orders > 5', 'It is worked out for each line of GROUP BY, as in GROUP BY name HAVING orders > 1000. A condition over it stands in HAVING.'],
+    'a number of a time among the conditions of the rows': ["SELECT c.region FROM customer c WHERE NOT EXISTS (SELECT 1 FROM order o WHERE o.buyer_no = c.buyer_no AND orders FILTER (WHERE during('2026')) > 0)", 'NOT EXISTS (SELECT 1 FROM … WHERE …), with the table of these rows and with their own day in during(…).'],
+    'a share of nothing': ['SELECT region, orders FROM customer GROUP BY region HAVING claims_per_thousand IS NULL', 'HAVING needs a comparison'],
     'DISTINCT': ['SELECT DISTINCT region, orders FROM customer', 'SELECT DISTINCT and the numbers of the company do not go together.'],
     'a number that nobody knows': ['SELECT measure(margin), orders FROM order', 'The company has no number of this name.'],
     'names that stand for each other': ['SELECT orders + b AS a, orders + a AS b FROM order', 'is made of itself here'],
