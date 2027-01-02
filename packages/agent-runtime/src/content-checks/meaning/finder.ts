@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { freeMemoryBytes, residentBytes } from '@nexgile/text-vectors/memory'
 import { NotNow } from '../../contracts/index.ts'
 import type { FoundMeaning } from './find-meanings.ts'
+import { writeTo } from '../../own-process/write.ts'
 import type { HarmCounts } from '../harm/find-harms.ts'
 import type { FoundPlace } from '../places/find-places.ts'
 import { type FinderAnswer, type FinderRequest, fromNumbers, type LooksFor, placesFromNumbers } from './protocol.ts'
@@ -231,8 +232,7 @@ export function processMeaningFinder(options: MeaningFinderOptions = {}): Meanin
       const id = ++lastId
       waiting.set(id, one)
       listen()
-      to.stdin.write(`${JSON.stringify({ id, for: one.sought, texts: one.texts } satisfies FinderRequest)}\n`)
-      await to.stdin.flush()
+      await writeTo(to.stdin, `${JSON.stringify({ id, for: one.sought, texts: one.texts } satisfies FinderRequest)}\n`)
     } catch (err) {
       // a process that ends while it is written to is seen by `ended`
       if (err instanceof MeaningsAway) one.reject(new MeaningsAway(err.why, one.sought))

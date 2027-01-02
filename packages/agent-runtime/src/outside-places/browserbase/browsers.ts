@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { type HeldBox } from '../../box/keeper.ts'
 import type { BoxCall, BoxEnd, BoxTrial } from '../../contracts/index.ts'
 import { isOf } from '../../box/sites.ts'
+import { writeTo } from '../../own-process/write.ts'
 import { PlaceProblem, whyOf } from '../ask.ts'
 import type { SessionsOfPlace } from '../sessions.ts'
 import type { BrowserbaseSettings } from '../settings.ts'
@@ -89,7 +90,8 @@ export class RemoteBrowsers {
       env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), NEXGILE_BROWSER_LINE: wall.line, NEXGILE_BROWSER_FOLDER: home },
     })
     void wall.over.then(() => child.kill(9))
-    void child.stdin.write(`${program}\n`)
+    // whether it is gone is seen by `over`
+    void writeTo(child.stdin, `${program}\n`).catch(() => {})
     const over = (async () => {
       try {
         for await (const piece of child.stdout as unknown as AsyncIterable<Uint8Array>) output(piece)
@@ -104,8 +106,7 @@ export class RemoteBrowsers {
     })()
     return {
       input: (bytes) => {
-        void child.stdin.write(bytes)
-        void child.stdin.flush()
+        void writeTo(child.stdin, bytes).catch(() => {})
       },
       end: async () => {
         child.kill(9)

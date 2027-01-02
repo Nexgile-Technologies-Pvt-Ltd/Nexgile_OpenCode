@@ -362,6 +362,23 @@ export {}
     await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(readable(), { signal: stop.signal })).rejects.toThrow('stopped')
   }, 20_000)
 
+  test('one that dies while a large piece is fetched for it, and nobody has heard yet that it is gone', async () => {
+    const [child, pid] = [join(folder, 'dies.ts'), join(folder, 'dies.pid')]
+    writeFileSync(child, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(pid)}, String(process.pid))\nconsole.log('?0 ${MB}')\nawait Bun.sleep(60_000)\nexport {}\n`)
+    const answer = await ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run({
+      size: 4 * MB,
+      async read(from, to) {
+        process.kill(Number(readFileSync(pid, 'utf8')), 'SIGKILL')
+        // it is gone, and this program has not looked yet
+        Bun.sleepSync(50)
+        return new Uint8Array(to - from)
+      },
+    })
+    expect(answer).toMatchObject({ ok: false })
+    // a write that failed and that nobody hears makes this test fail here, and ends a whole Runtime
+    await Bun.sleep(10)
+  }, 20_000)
+
   test('something can stand before the file', async () => {
     const both = new Uint8Array(Buffer.concat([new Uint8Array([1, 2, 3]), file]))
     for (const given of [file, readable()]) {

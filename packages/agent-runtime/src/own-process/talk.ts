@@ -7,6 +7,7 @@ import { dirname } from 'node:path'
 import type { FileSink, Subprocess } from 'bun'
 import { comesSecond, endFirst, roomInContainer } from './memory.ts'
 import { atRest, atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STOP, WorkTime } from './watch.ts'
+import { writeTo } from './write.ts'
 
 export interface TalkOptions {
   /** The program. It says a line when it is ready, and then hears its work over the standard input. */
@@ -186,9 +187,7 @@ export function talkingProcess({ child, atOnce, ready, readyMs = READY_MS, mostM
         gone,
         send: (bytes) => atItsTurn(async () => {
           try {
-            // what does not go into the pipe at once is a promise, whatever its type says. When the process has just died it fails, `flush` knows nothing of it, and a promise that fails unheard ends a program
-            void Promise.resolve(into.write(bytes)).catch(() => {})
-            await Promise.race([into.flush(), gone])
+            await Promise.race([writeTo(into, bytes), gone])
           } catch {
             // it has ended, and `gone` says so
             await gone
