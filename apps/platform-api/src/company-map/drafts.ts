@@ -5,7 +5,7 @@
  * Nobody puts in something about a source that they may not ask: such a find is counted and not taken, as one about a source that nobody has.
  */
 import type { OrgTx } from '@nexgile/db'
-import { addToEntry, compareDrafts, diffContents, entryKey, keyOf, mergeByName, mergeDrafts, originOf, takeProposal, type Added, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
+import { addToEntry, compareDrafts, diffContents, entryKey, keyOf, mergeByName, mergeDrafts, originOf, type Added, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCompared, type CompanyMapDrafted, type CompanyMapKey } from '@nexgile/platform-client'
 import { digestOf } from '../studio/ontology/store.ts'
@@ -16,7 +16,7 @@ import { asNodes, nameOf, namesIn, ownNeeds, tablesBehind } from './needs.ts'
 import { withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
-import { mapIsFull, record, type Doer, type MapEnv } from './service.ts'
+import { mapIsFull, record, takenOver, type Doer, type MapEnv } from './service.ts'
 import { asEntry, beginWrite, endWrite, entriesNaming, fromEntry, insertDecisions, lockMap, readEntries, stateOf, writeEntries, type CompanyEntry, type MapRow, type NewRow } from './store.ts'
 
 /** One entry as a program found it. Its kind can be one of those that go across sources. */
@@ -116,7 +116,8 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
     const written = JSON.stringify(content)
     if (Buffer.byteLength(written) > FIND_BYTES || !noBidiControls(written) || !(await digestOf({ kind: find.kind as MapEntry['kind'], content: { ...content, id: 'x' } }))) { result.notReadable++; result.left.set(place, { why: 'not_readable' }); continue }
     const asked = { ...content, id: 'x' }
-    if (!isOpen(open, ownNeeds(find.kind, asked, seen))) { result.noSuchSource++; result.left.set(place, { why: 'no_such_source' }); continue }
+    // a thing is there for whoever may ask one of its sources, and nobody writes about one that they may not ask, as by hand (`onlyOpen`)
+    if (!isOpen(open, ownNeeds(find.kind, asked, seen).flatMap((condition) => condition.split('|')))) { result.noSuchSource++; result.left.set(place, { why: 'no_such_source' }); continue }
     const named: CompanyMapKey[] = [...namesIn(find.kind, asked, known), ...(open.all ? [] : tablesBehind(find.kind, asked, known))]
     names.set(place, named.map(nameOf).filter((name) => !seen.has(name)))
     result.finds.push({ ...find, content } as Find)
@@ -228,20 +229,20 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
       const waited = new Set(row.entry.proposals?.map(({ digest }) => digest))
       const waits = taking.get(keyOf(merged)) ?? null
       const proposal = merged.proposals?.find(({ digest }) => (waits === null ? !waited.has(digest) : digest === waits))
-      entry = (proposal && takeProposal(merged, proposal.digest, { kind: 'person', id: `person:${takes!.userId}`, roles: [] }, at)) ?? merged
+      entry = (proposal && takenOver(merged, proposal.digest, { kind: 'person', id: `person:${takes!.userId}`, roles: [] }, at)) ?? merged
       const digestAfter = (await digestOf(entry))!
       if (digestAfter !== row.digest) decided.push({ key: { kind: row.entry.kind, id: row.entry.content.id }, before: row, digestAfter })
     }
     const read = documentsOf(entry, row, documents)
     // the same find again changes nothing, so nobody who has this entry open is told that it changed
-    if (row && (asEntry(row.entry) === entry || JSON.stringify(row.entry) === JSON.stringify(entry)) && Bun.deepEquals(read.documents, row.documents)) continue
+    if (row && (asEntry(row.entry) === entry || JSON.stringify(row.entry) === JSON.stringify(entry)) && Bun.deepEquals(read.documents ?? {}, row.documents ?? {})) continue
     const isNews = (await digestOf(entry)) !== row?.digest
     // whoever takes the words of somebody else as their draft is a writer beside them, as with every proposal
     const by = [writer, ...(taking.has(keyOf(merged)) ? [takes!.userId] : [])].filter((one) => one !== null)
     const before = new Set(row?.entry.proposals?.map(({ digest }) => digest))
     const put = (entry.proposals ?? []).filter(({ digest }) => !before.has(digest))
     written.push({
-      entry: fromEntry(entry), area: row?.area ?? areas.get(keyOf(entry)) ?? null, ...read, ...(row?.approvers && { approvers: row.approvers }),
+      entry: fromEntry(entry), area: (named && row ? row.area : row?.area ?? areas.get(keyOf(entry))) ?? null, ...read, ...(row?.approvers && { approvers: row.approvers }),
       // who had put something in before stays, because the owner and the days that they said can stay in it
       ...(row?.writers || (isNews && by.length > 0) ? { writers: [...(row?.writers ?? []), ...(isNews ? by : [])] } : {}),
       ...(row?.putBy || (put.length > 0 && writer) ? { putBy: { ...row?.putBy, ...(writer && Object.fromEntries(put.map(({ digest }) => [digest, writer]))) } } : {}),

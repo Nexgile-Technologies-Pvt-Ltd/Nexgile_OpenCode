@@ -19,7 +19,7 @@ import { forFile, withoutPapers, withPapers, withQuotes } from '../papers/hide.t
 import { withoutClosedParts } from '../parts.ts'
 import { memberNamed, personIdIn } from '../people.ts'
 import { putInAreas, type Decider, type Doer, type MapEnv } from '../service.ts'
-import { asEntry, keyOfRow, knownContents, lockMap, readHead, type CompanyEntry, type MapRow } from '../store.ts'
+import { asEntry, keyOfRow, knownContents, lockMap, readHead, readTexts, type CompanyEntry, type MapRow } from '../store.ts'
 import { problemsBeside } from '../view.ts'
 import { keyOfFile, type FileMistake, type ReadFile, type ReadMap } from './format.ts'
 import type { MapFiles } from './thread.ts'
@@ -67,9 +67,9 @@ const mistakeOf = ({ file }: Pick<ReadFile, 'file'>, message: string, path: stri
 
 // ── which entry a file is ────────────────────────────────────────────────────
 
-/** An entry that this person does not see has this id. That is not told: their entry of this name is the next one that is free, as when they write it by hand. */
-function otherNames(files: readonly ReadFile[], { open, rows }: WholeMap): Map<string, string> {
-  const hidden = open.all ? [] : rows.filter((row) => !isOpen(open, row.needs)).map(({ entry }) => entry)
+/** An entry that this person does not see has this id. That is not told: their entry of this name is the next one that is free, as when they write it by hand. `cut`: those of which they see something. */
+function otherNames(files: readonly ReadFile[], { open, rows }: WholeMap, cut: ReadonlyMap<MapRow, unknown>): Map<string, string> {
+  const hidden = open.all ? [] : rows.filter((row) => !isOpen(open, row.needs) && !cut.has(row)).map(({ entry }) => entry)
   const isHidden = new Set(hidden.map(({ kind, content }) => nameOf({ kind, id: content.id })))
   const others = new Map<string, string>()
   const sent = new Set(files.map(nameOf))
@@ -119,17 +119,25 @@ function turns(): () => Promise<void> {
   }
 }
 
-/** What somebody sees of entries that have parts which are not for them, by the digests of what their files say. */
+/**
+ * What somebody sees of entries of which something is not for them, by the digests of what their files say: a thing with a part in another source, and an entry that counts while somebody writes
+ * something about it that is not for them. Their files have that one too, and it stays the same entry.
+ */
 async function cutOnes(tx: OrgTx, { open, rows, own }: WholeMap): Promise<ReadonlyMap<MapRow, ReadonlySet<string>>> {
   const cut = new Map<MapRow, ReadonlySet<string>>()
   for (const row of rows) {
     if (own.has(row) || !isOpen(open, row.needs)) continue
     const texts = [row.entry.content, ...(approvedIn(row) ? [approvedIn(row)!] : [])].map((content) => ({ kind: row.entry.kind, content }))
     const shown = [...(await withoutClosedParts(tx, open, 'entries', texts)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-    cut.set(row, new Set(await Promise.all(shown.map(async ({ content }) => (await digestOf(asEntry({ ...row.entry, content: forFile(content) }))) ?? ''))))
+    cut.set(row, await digestsOf(row, shown))
   }
+  const closed = new Map(rows.filter((row) => !isOpen(open, row.needs) && !row.removed).map((row) => [nameOf(keyOfRow(row)), row]))
+  const texts = closed.size === 0 ? [] : await readTexts(tx, open, { keys: [...closed.values()].map(keyOfRow) })
+  for (const [index, one] of (await withoutClosedParts(tx, open, 'texts', texts)).entries()) { const row = closed.get(nameOf({ kind: texts[index]!.kind, id: texts[index]!.content.id }))!; cut.set(row, await digestsOf(row, [one])) }
   return cut
 }
+const digestsOf = async ({ entry }: MapRow, shown: ReadonlyArray<{ content: EntryContent }>): Promise<ReadonlySet<string>> =>
+  new Set(await Promise.all(shown.map(async ({ content }) => (await digestOf(asEntry({ ...entry, content: forFile(content) }))) ?? '')))
 
 const WAITS_BESIDE: ReadonlySet<string> = new Set(['draft', 'tested'])
 /** Whether a change of this entry waits beside it. Of a person who compared the two it takes the place of what was approved, of a find, and of their own draft, and never of the draft of somebody else. */
@@ -145,9 +153,9 @@ export async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: bool
   const whole = await readWhole(tx, viewer)
   const { open, rows } = whole
   const byName = new Map(rows.map((row) => [nameOf(keyOfRow(row)), row]))
-  const others = otherNames(read.entries, whole)
-  const owners = await ownersOf(tx, read.entries)
   const cut = await cutOnes(tx, whole)
+  const others = otherNames(read.entries, whole, cut)
+  const owners = await ownersOf(tx, read.entries)
   const mistakes: Found['mistakes'] = []
   const filed: Filed[] = []
   const turn = turns()
@@ -190,7 +198,7 @@ export async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: bool
     else if (known.rejected.has(`${nameOf(one)} ${one.digest}`) || entry.turnedDown?.includes(text)) one.becomes = 'refused'
     if (again && (one.becomes === 'older' || one.becomes === 'refused')) one.again = true
   }
-  const moves = by.decider === null ? [] : filed.filter(({ row, area }) => row !== undefined && !row.removed && area !== null && row.area !== area)
+  const moves = by.decider === null ? [] : filed.filter(({ row, area }) => row !== undefined && !row.removed && !cut.has(row) && area !== null && row.area !== area)
   const sent = new Set(filed.map(nameOf))
   const missing = rows.filter((row) => !row.removed && approvedIn(row) !== null && isOpen(open, row.needs) && !sent.has(nameOf(keyOfRow(row)))).length
   return { whole, filed, changes, moves, missing, mistakes }
@@ -235,7 +243,7 @@ export async function mistakesIn(found: Found, read: ReadMap): Promise<Found['mi
     const left = drafts.taken.left.get(place)
     if (left?.why === 'not_readable') mistakes.push(mistakeOf(one, 'This is no entry that the map could keep.'))
     if (left?.why === 'no_such_source') {
-      const closed = ownNeeds(one.kind, one.content, nodes).filter((condition) => !isOpen(found.whole.open, [condition])).flatMap((condition) => condition.split('|'))
+      const closed = ownNeeds(one.kind, one.content, nodes).flatMap((condition) => condition.split('|')).filter((source) => !isOpen(found.whole.open, [source]))
       mistakes.push(mistakeOf(one, `There is no source "${closed[0] ?? ''}" that you can ask. Leave this file out, or let somebody bring it in who can.`))
     }
     // where the other file is the one with the mistake, that one says it

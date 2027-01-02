@@ -31,6 +31,12 @@ export interface Entry {
   /** The approved text beside which a change waits, or waited when somebody took it out. */
   inUse: Content | null
   writers: ReadonlySet<string>
+  /** The person who put this text there last. Null: it came in a file, and nobody has touched it since. */
+  hand: string | null
+  /** What waits beside it until somebody takes it over or turns it down, and who sent it. */
+  beside: ReadonlyArray<{ content: Content; by: string }>
+  /** What somebody turned down. It does not come again. */
+  turnedDown: readonly Content[]
   /** Who approved this text so far, while somebody else still has to. */
   given: ReadonlySet<string>
   leaving: boolean
@@ -38,6 +44,8 @@ export interface Entry {
   revision: number
   text: Text | null
 }
+export interface Filed { key: string; content: Content; area: string | null }
+export const NOTHING = { new: 0, changed: 0, same: 0, waits: 0, older: 0, refused: 0, out: 0, areas: 0, missing: 0 }
 interface Version { at: string; texts: ReadonlyMap<string, Text> }
 
 export type Act =
@@ -50,6 +58,9 @@ export type Act =
   /** `isOld`: something changed since then that they see. Left out: nobody knows here. */
   | { do: 'back'; to: string; seen: string; isOld?: boolean; keys: readonly string[] | null }
   | { do: 'people'; people: number }
+  | { do: 'take' | 'turn_down'; key: string; revision: number; content: Content }
+  /** The map as files. `again`: also what counted once, or was refused. `asToken`: a program sends them in the name of this person, and nobody has compared them. */
+  | { do: 'files'; files: readonly Filed[]; again: boolean; asToken: boolean }
   /** The daily look at the sources found that these are not right any more. */
   | { do: 'program'; keys: readonly string[] }
 
@@ -70,6 +81,16 @@ const namesIn = (key: string, content: Content): string[] => {
   return [...objects.map((id) => `object/${String(id)}`), ...(key.startsWith('action/') ? [`read/${String(at(content, 'check', 'read'))}`] : [])]
 }
 
+/** The same content, where the entries that it names are called otherwise. */
+const withNames = (key: string, content: Content, called: ReadonlyMap<string, string>): Content => {
+  if (called.size === 0) return content
+  const idOf = (id: unknown, kind = 'object') => (called.get(`${kind}/${String(id)}`) ?? `/${String(id)}`).split('/')[1]
+  const end = (one: unknown) => (one === undefined ? {} : { ...(one as Content), object: idOf((one as Content).object) })
+  if (key.startsWith('thing/')) return { ...content, in: Object.fromEntries(Object.entries((content.in ?? {}) as Content).map(([source, one]) => [source, end(one)])) }
+  if (key.startsWith('link/')) return { ...content, from: end(content.from), to: end(content.to) }
+  return { ...content, ...(content.object !== undefined && { object: idOf(content.object) }), ...(content.check !== undefined && { check: { ...(content.check as Content), read: idOf(at(content, 'check', 'read'), 'read') } }) }
+}
+
 /** Why something is not done. `gone`: the map has no such entry for this person. */
 export class No extends Error {}
 const no = (why: string): never => { throw new No(why) }
@@ -82,6 +103,11 @@ export class MapByRules {
   entries = new Map<string, Entry>()
   versions: Version[] = []
   peopleForFinal = 2
+  /** What the last files did. */
+  compared = NOTHING
+  /** Every text of an entry that ever counted, and every one that somebody refused. */
+  private counted = new Map<string, Content[]>()
+  private refused = new Map<string, Content[]>()
 
   /** Everything that counts now. */
   texts = (): Map<string, Text> => new Map([...this.entries].flatMap(([key, { text }]) => (text ? [[key, text] as const] : [])))
@@ -109,6 +135,7 @@ export class MapByRules {
   /** The parts of a thing that they see, by the names of the sources. */
   partsFor = (who: Somebody, content: Content, counting: boolean): string[] => this.parts(content, counting).filter(({ needs }) => this.mayAsk(who, needs)).map(({ source }) => source)
   private isWhole = (who: Somebody, contents: readonly Content[], counting: boolean): boolean => contents.every((content) => this.partsFor(who, content, counting).length === partsOf(content).length)
+  isWholeFor = (who: Somebody, key: string): boolean => this.isWhole(who, this.contentsOf(this.entries.get(key)!, false), false)
   seesEntry = (who: Somebody, key: string): boolean => (who.writes || who.approves) && this.entries.has(key) && this.isOpen(who, key, false)
   seesText = (who: Somebody, key: string): boolean => this.entries.get(key)?.text != null && this.isOpen(who, key, true)
 
@@ -116,13 +143,18 @@ export class MapByRules {
   private needed = (key: string): number => (key.startsWith('action/') ? this.peopleForFinal : 1)
   private isComplete = (who: Somebody, key: string, content: Content): boolean => namesIn(key, content).every((name) => this.seesEntry(who, name) && !this.entries.get(name)!.isOut)
 
-  /** What somebody reads of a text that counts, or that counted once. */
-  private cutFor(who: Somebody, text: Text | undefined): unknown {
-    if (!text || !this.mayRead(who, text)) return null
-    const seen = this.partsFor(who, text.content, true)
-    const { in: parts, leading, ...rest } = text.content
-    return [text.state, rest, Object.entries((parts ?? {}) as Content).filter(([name]) => seen.includes(name)), seen.includes(String(leading)) ? leading : null]
+  /** What somebody reads of a content: of a thing only the parts that they see. */
+  private cut(who: Somebody, content: Content, counting: boolean): Content {
+    if (content.in === undefined) return content
+    const seen = this.partsFor(who, content, counting)
+    const { in: parts, leading, ...rest } = content
+    return { ...rest, in: Object.fromEntries(Object.entries(parts as Content).filter(([name]) => seen.includes(name))), ...(seen.includes(String(leading)) && { leading }) }
   }
+  /** What somebody reads of a text that counts, or that counted once. */
+  private cutFor = (who: Somebody, text: Text | undefined): unknown => (!text || !this.mayRead(who, text) ? null : [text.state, this.cut(who, text.content, true)])
+  /** What waits beside an entry, and is for them: they may ask everything that it rests on. */
+  besideFor = (who: Somebody, key: string): Content[] => (this.entries.get(key)?.beside ?? []).map(({ content }) => content)
+    .filter((content) => who.all || (ownSources(content).every((one) => who.sources.includes(one)) && this.isWhole(who, [content], false) && namesIn(key, content).every((name) => !this.entries.has(name) || this.seesEntry(who, name))))
   /** The versions in which something changed that they see, the last one first. */
   versionsFor = (who: Somebody): string[] => this.versions.filter(({ texts }, index) => {
     const before = this.versions[index - 1]?.texts ?? new Map<string, Text>()
@@ -135,10 +167,15 @@ export class MapByRules {
     const words = (text: Text | undefined) => text && `${text.state} ${written(text.content).slice(0, 200)} for ${[...text.needs].join(' ')}`
     return [...new Set([...now.keys(), ...before.keys()])].filter((key) => now.get(key) !== before.get(key)).map((key) => `${key}: ${words(before.get(key))} → ${words(now.get(key))}`).join('; ')
   }
+  /** These entries, for whoever looks for a mistake. */
+  about = (who: Somebody, keys: readonly string[]): string[] => keys.map((key) => {
+    const entry = this.entries.get(key)
+    return entry ? `${key} is ${entry.isOut ? 'out' : entry.state} as ${written(entry.content).slice(0, 300)}, and ${written(entry.text?.content)?.slice(0, 300)} counts, seen: ${this.seesEntry(who, key)} ${this.seesText(who, key)}` : `${key} is new`
+  })
   /** What somebody reads of an entry as it is written now, and whether there is more. */
   page = (who: Somebody, key: string): { parts: string[]; more: boolean } => {
     const entry = this.entries.get(key)!
-    return { parts: this.partsFor(who, entry.content, false).sort(), more: !this.isWhole(who, this.contentsOf(entry, false), false) }
+    return { parts: this.partsFor(who, entry.content, false).sort(), more: !this.isWhole(who, this.contentsOf(entry, false), false) || this.besideFor(who, key).length < entry.beside.length }
   }
 
   private opened(who: Somebody, key: string, revision: number): Entry {
@@ -157,6 +194,7 @@ export class MapByRules {
     /** What was written is another revision. `texts`: what counts after it. */
     const write = (key: string, entry: Entry, change: Partial<Entry>) => { next.set(key, { ...entry, ...change, revision: entry.revision + 1 }) }
     const before = this.texts()
+    const refused: Array<[string, Content]> = []
     switch (act.do) {
       case 'add': {
         if (!who.writes) no('no right')
@@ -164,7 +202,7 @@ export class MapByRules {
         // an id that is taken by something which they do not see is given with a number behind it, and nothing is said
         const behind = this.entries.has(act.key) ? Array.from({ length: this.entries.size + 1 }, (_, n) => `-${n + 2}`).find((one) => !this.entries.has(act.key + one))! : ''
         this.onlyOpen(who, act.key, act.content, null)
-        next.set(act.key + behind, { content: { ...act.content, id: `${String(act.content.id)}${behind}` }, state: 'draft', isOut: false, inUse: null, writers: new Set([who.id]), given: new Set(), leaving: false, area: null, revision: 1, text: null })
+        next.set(act.key + behind, { content: { ...act.content, id: `${String(act.content.id)}${behind}` }, state: 'draft', isOut: false, inUse: null, writers: new Set([who.id]), hand: who.id, beside: [], turnedDown: [], given: new Set(), leaving: false, area: null, revision: 1, text: null })
         break
       }
       case 'change': {
@@ -173,12 +211,22 @@ export class MapByRules {
         if (entry.isOut) no('taken_out')
         if (same(entry.content, act.content)) return false
         this.onlyOpen(who, act.key, act.content, entry.content)
-        const inUse = entry.state === 'approved' ? entry.content : entry.inUse
-        // somebody wrote again what counts: no change waits any more
-        if (inUse && same(inUse, act.content)) write(act.key, entry, { content: act.content, state: 'approved', inUse: null, writers: new Set(), given: new Set() })
-        else write(act.key, entry, { content: act.content, state: 'draft', inUse, writers: new Set([...entry.writers, who.id]), given: new Set() })
+        write(act.key, entry, this.over(entry, act.content, who, []))
         break
       }
+      case 'take': case 'turn_down': {
+        const entry = this.opened(who, act.key, act.revision)
+        if (!who.writes) no('no right')
+        if (entry.isOut) no('taken_out')
+        const taken = this.besideFor(who, act.key).some((one) => same(one, act.content)) ? entry.beside.find(({ content }) => same(content, act.content)) : undefined
+        if (!taken) return no('no_such_proposal')
+        const beside = entry.beside.filter((one) => one !== taken)
+        write(act.key, entry, act.do === 'take' ? { ...this.over(entry, act.content, who, [taken.by]), beside } : { beside, turnedDown: [...entry.turnedDown, act.content] })
+        break
+      }
+      case 'files':
+        this.bringIn(who, act, next, write)
+        break
       case 'approve':
         if (!who.approves) no('no right')
         for (const { key, revision } of act.keys) {
@@ -201,9 +249,10 @@ export class MapByRules {
           if (entry.isOut) no('taken_out')
           if (entry.state === 'approved') no('nothing_to_reject')
           if (means !== (entry.inUse ? 'back' : 'out')) no('changed')
+          refused.push([key, entry.content])
           const isOwn = entry.writers.size === 1 && entry.writers.has(who.id) && entry.state === 'draft'
           if (!isOwn && !who.approves) no('no right')
-          if (entry.inUse) write(key, entry, { content: entry.inUse, state: 'approved', inUse: null, writers: new Set(), given: new Set() })
+          if (entry.inUse) write(key, entry, { content: entry.inUse, state: 'approved', inUse: null, writers: new Set(), hand: who.id, given: new Set() })
           else this.out(entry, (change) => write(key, entry, change))
         }
         break
@@ -260,12 +309,83 @@ export class MapByRules {
         this.goBack(who, act, write)
         break
     }
-    for (const [key, entry] of next) this.entries.set(key, entry)
+    // what waits beside an entry and says the same as it is nothing that somebody has to decide
+    for (const [key, entry] of next) this.entries.set(key, { ...entry, beside: entry.beside.filter(({ content }) => !same(content, entry.content)) })
+    const remember = (all: Map<string, Content[]>, key: string, content: Content) => { all.set(key, [...(all.get(key) ?? []), content]) }
+    for (const [key, content] of refused) remember(this.refused, key, content)
     const now = this.texts()
+    for (const [key, { content }] of now) if (next.has(key)) remember(this.counted, key, content)
     for (const [key, text] of now) text.needs = this.needs(key, true)
     const isNew = now.size !== before.size || [...now].some(([key, text]) => before.get(key) !== text)
     if (isNew) this.versions.push({ at: when, texts: now })
     return isNew
+  }
+
+  /** Somebody writes this over what is there. */
+  private over(entry: Entry, content: Content, who: Somebody, others: readonly string[]): Partial<Entry> {
+    const inUse = entry.state === 'approved' ? entry.content : entry.inUse
+    // somebody wrote again what counts: no change waits any more
+    if (inUse && same(inUse, content)) return { content, state: 'approved', inUse: null, writers: new Set(), hand: who.id, given: new Set() }
+    return { content, state: 'draft', inUse, writers: new Set([...entry.writers, who.id, ...others]), hand: who.id, given: new Set() }
+  }
+
+  /** The map as files (company-map-as-code.md): all of them come in, or nothing does. Nobody overwrites anybody, and what was decided before does not come again by itself. */
+  private bringIn(who: Somebody, { files, again, asToken }: Extract<Act, { do: 'files' }>, next: Map<string, Entry>, write: (key: string, entry: Entry, change: Partial<Entry>) => void): void {
+    if (!who.writes) no('no right')
+    const counts = { ...NOTHING }
+    // an id that is taken by something which they do not see: theirs is the one with a number behind it
+    const called = new Map<string, string>()
+    const sent = new Set(files.map(({ key }) => key))
+    for (const { key } of files) {
+      if (!this.entries.has(key) || this.seesEntry(who, key) || this.seesText(who, key)) continue
+      const theirs = [...this.entries.keys()].sort().find((one) => one !== key && one.replace(/-\d+$/, '') === key && this.seesEntry(who, one) && !sent.has(one))
+      const taken = (one: string) => this.entries.has(one) || sent.has(one) || [...called.values()].includes(one)
+      called.set(key, theirs ?? Array.from({ length: this.entries.size + files.length + 1 }, (_, n) => `${key}-${n + 2}`).find((one) => !taken(one))!)
+    }
+    const coming: Array<{ key: string; content: Content; area: string | null; entry: Entry | undefined }> = []
+    const added = new Set(files.map(({ key }) => called.get(key) ?? key).filter((key) => !this.entries.has(key)))
+    const moves: Array<[string, string]> = []
+    for (const { key: name, content: said, area } of files) {
+      const key = called.get(name) ?? name
+      const content = { ...withNames(key, said, called), id: key.split('/')[1] }
+      const entry = this.entries.get(key)
+      if (!entry) { counts.new++; coming.push({ key, content, area, entry }); continue }
+      if (!this.seesEntry(who, key)) {
+        // they read what counts, and somebody writes something about it that is not for them
+        if (!same(content, this.cut(who, entry.text!.content, true))) no('more')
+        counts.same++
+        continue
+      }
+      if (entry.isOut) { counts.out++; continue }
+      const approved = entry.state === 'draft' ? entry.inUse : entry.content
+      const known = [entry.content, ...(approved ? [approved] : [])]
+      if (!this.isWhole(who, this.contentsOf(entry, false), false)) {
+        if (!known.some((one) => same(content, this.cut(who, one, false)) || same(content, this.cut(who, one, true)))) no('more')
+        counts.same++
+        continue
+      }
+      if (!asToken && area !== null && area !== entry.area) moves.push([key, area])
+      if (known.some((one) => same(content, one))) { counts.same++; continue }
+      const among = (all: readonly Content[] | undefined) => all?.some((one) => same(one, content)) === true
+      const becomes = among(entry.beside.map((one) => one.content)) ? 'waits' : among(this.counted.get(key)) ? 'older' : among(this.refused.get(key)) || among(entry.turnedDown) ? 'refused' : 'changed'
+      counts[becomes]++
+      if (becomes === 'changed' || (again && becomes !== 'waits')) coming.push({ key, content, area, entry })
+    }
+    for (const { key, content } of coming) {
+      if (!who.all && [...ownSources(content), ...partsOf(content).map(({ source }) => source)].some((one) => !who.sources.includes(one))) no('no such source')
+      if (namesIn(key, content).some((name) => !added.has(name) && (!this.seesEntry(who, name) || this.entries.get(name)!.isOut))) no('not_complete')
+    }
+    for (const { key, content, area, entry } of coming) {
+      if (!entry) { next.set(key, { content, state: 'draft', isOut: false, inUse: null, writers: new Set([who.id]), hand: null, beside: [], turnedDown: [], given: new Set(), leaving: false, area, revision: 1, text: null }); continue }
+      const isDraft = entry.state === 'draft'
+      if (isDraft && entry.hand === null) write(key, entry, { content, writers: new Set([...entry.writers, who.id]), given: new Set() })
+      else if (asToken || (isDraft && entry.hand !== who.id)) write(key, entry, { beside: [...entry.beside, { content, by: who.id }] })
+      else write(key, entry, this.over(entry, content, who, []))
+    }
+    for (const [key, area] of moves) next.set(key, { ...(next.get(key) ?? this.entries.get(key)!), area })
+    counts.areas = moves.length
+    counts.missing = [...this.entries].filter(([key, entry]) => !entry.isOut && (entry.state !== 'draft' || entry.inUse !== null) && this.seesEntry(who, key) && ![...sent].some((one) => (called.get(one) ?? one) === key)).length
+    this.compared = counts
   }
 
   private out = ({ text, writers }: Entry, write: (change: Partial<Entry>) => void): void => write({ isOut: true, writers: new Set([...writers, ...(text?.writers ?? [])]), given: new Set(), leaving: false, text: null })

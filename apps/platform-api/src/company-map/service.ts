@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
+  ANSWERED_BY_A_LOOK, approve, contentText, contentTextOrNull, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type Actor, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -627,7 +627,7 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
       if (body.decision === 'turn_down') {
         return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(turnDown(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
       }
-      const taken = takeProposal(asEntry(row.entry), body.proposal, me(now), at.toISOString())
+      const taken = takenOver(asEntry(row.entry), body.proposal, me(now), at.toISOString())
       if (!taken) return refuse('no_such_proposal')
       const digestAfter = await digestOf(taken)
       const from = row.given?.[body.proposal]
@@ -635,6 +635,12 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
     }
     case 'area': throw new Error('the area is no part of the text')
   }
+}
+
+/** Somebody takes over what waits beside an entry. When it says what counts, that goes on as if nothing had been, as when they write it by hand. Null: nothing of this kind waits. */
+export function takenOver(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
+  const taken = takeProposal(entry, digest, by, at)
+  return taken?.inUse && contentTextOrNull(taken.content) === contentTextOrNull(taken.inUse.content) ? writtenAs(taken, taken.content, by, at) : taken
 }
 
 /** The area of these entries. It is no part of what they say, so nobody has to approve it, and whoever has one of them open can still decide. */
