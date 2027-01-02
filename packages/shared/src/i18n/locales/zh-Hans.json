@@ -26631,7 +26631,6 @@
   "web.oauth.consent.scopesHeading": "它将能够：",
   "web.oauth.consent.signedInAs": "当前登录账号：{{email}}",
   "web.oauth.consent.title": "允许 {{client}} 使用你的 Nexgile 账号？",
-  "web.oauth.consent.unexpected": "出错了。重新加载页面以重试。如果问题持续出现，请向支持人员提供此参考编号：{{requestId}}",
   "web.oauth.consent.unverified": "此应用自行注册。Nexgile 未核实其开发者。",
   "web.oauth.consent.verified": "已由 Nexgile 验证",
   "web.oauth.device.allowed": "几秒后会自动继续。你可以关闭此标签页。",

@@ -31661,7 +31661,6 @@
   "web.oauth.consent.scopesHeading": "Sie kann dann:",
   "web.oauth.consent.signedInAs": "Angemeldet als {{email}}",
   "web.oauth.consent.title": "{{client}} erlauben, dein Nexgile-Konto zu nutzen?",
-  "web.oauth.consent.unexpected": "Etwas ist schiefgelaufen. Lade die Seite neu, um es erneut zu versuchen. Wenn es weiterhin passiert, gib dem Support diese Referenz: {{requestId}}",
   "web.oauth.consent.unverified": "Diese App hat sich selbst registriert. Nexgile hat nicht geprüft, wer sie erstellt hat.",
   "web.oauth.consent.verified": "Von Nexgile verifiziert",
   "web.oauth.device.allowed": "Es geht in ein paar Sekunden von selbst weiter. Du kannst diesen Tab schließen.",

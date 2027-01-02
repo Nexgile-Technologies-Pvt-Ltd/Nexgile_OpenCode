@@ -26630,7 +26630,6 @@
   "web.oauth.consent.scopesHeading": "다음 작업을 할 수 있습니다:",
   "web.oauth.consent.signedInAs": "로그인 계정: {{email}}",
   "web.oauth.consent.title": "{{client}}이 내 Nexgile 계정을 사용하도록 허용할까요?",
-  "web.oauth.consent.unexpected": "문제가 발생했습니다. 페이지를 새로고침해 다시 시도하세요. 계속 발생하면 지원팀에 이 참조를 알려주세요: {{requestId}}",
   "web.oauth.consent.unverified": "이 앱은 스스로 등록했습니다. Nexgile은 누가 만들었는지 확인하지 않았습니다.",
   "web.oauth.consent.verified": "Nexgile 확인 완료",
   "web.oauth.device.allowed": "몇 초 후 자동으로 진행됩니다. 이 탭을 닫아도 됩니다.",

@@ -32970,7 +32970,6 @@
   "web.oauth.consent.scopesHeading": "Il pourra :",
   "web.oauth.consent.signedInAs": "Connecté en tant que {{email}}",
   "web.oauth.consent.title": "Autoriser {{client}} à utiliser votre compte Nexgile ?",
-  "web.oauth.consent.unexpected": "Une erreur est survenue. Rechargez la page pour réessayer. Si le problème persiste, communiquez cette référence au support : {{requestId}}",
   "web.oauth.consent.unverified": "Cette application s’est enregistrée elle-même. Nexgile n’a pas vérifié qui l’a créée.",
   "web.oauth.consent.verified": "Vérifié par Nexgile",
   "web.oauth.device.allowed": "La connexion se termine d’elle-même dans quelques secondes. Vous pouvez fermer cet onglet.",

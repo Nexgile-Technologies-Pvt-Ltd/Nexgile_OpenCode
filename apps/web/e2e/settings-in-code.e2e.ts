@@ -170,10 +170,16 @@ test('what a token can set stands on the page of the API tokens', async ({ page,
   await expect(page.locator('[data-can-set]')).toHaveCount(0)
   const code = await program(org, org.owner.email)
   await turn(org, code, true)
-  await page.reload()
 
   const table = page.locator('[data-can-set]')
-  await expect(table.locator('[data-can-set-area]')).toHaveCount(SETTINGS_AREAS.length)
+  // the company map has a switch of its own, and nobody is told that there is one while it is off (#2481)
+  for (const isOn of [false, true]) {
+    await setFlag('cloud.company_map', ...(isOn ? ['--enabled', 'true', '--allow-org', org.slug] : ['--deny-org', org.slug]))
+    await expect.poll(async () => (await code.ask<SettingsCatalogue>('GET', '')).body.kinds.some((k) => k.area === 'company_map'), { timeout: 30_000 }).toBe(isOn)
+    await page.reload()
+    await expect(table.locator('[data-can-set-area]')).toHaveCount(SETTINGS_AREAS.length - (isOn ? 0 : 1))
+    await expect(table.getByText(words('apiTokens.canSet.area.companyMap'))).toHaveCount(isOn ? 1 : 0)
+  }
   const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
   const cells = async (name: string) => (await row(name).getByRole('cell').allInnerTexts()).slice(0, 2)
   expect(await cells(words('apiTokens.canSet.area.people'))).toEqual(['Yes', 'Yes'])

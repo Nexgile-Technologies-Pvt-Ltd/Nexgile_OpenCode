@@ -26629,7 +26629,6 @@
   "web.oauth.consent.scopesHeading": "次のことが可能になります:",
   "web.oauth.consent.signedInAs": "{{email}} としてサインイン中",
   "web.oauth.consent.title": "{{client}} に Nexgile アカウントの使用を許可しますか？",
-  "web.oauth.consent.unexpected": "問題が発生しました。ページを再読み込みして再試行してください。繰り返し発生する場合は、サポートにこの参照情報を伝えてください: {{requestId}}",
   "web.oauth.consent.unverified": "このアプリは自身を登録しました。Nexgile は作成元を確認していません。",
   "web.oauth.consent.verified": "Nexgile により確認済み",
   "web.oauth.device.allowed": "数秒で自動的に進みます。このタブを閉じてかまいません。",

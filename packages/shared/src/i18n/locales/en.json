@@ -83223,7 +83223,6 @@
   "web.oauth.consent.scopesHeading": "It will be able to:",
   "web.oauth.consent.signedInAs": "Signed in as {{email}}",
   "web.oauth.consent.title": "Allow {{client}} to use your Nexgile account?",
-  "web.oauth.consent.unexpected": "Something went wrong. Reload the page to try again. If it keeps happening, give support this reference: {{requestId}}",
   "web.oauth.consent.unverified": "This app registered itself. Nexgile has not checked who made it.",
   "web.oauth.consent.verified": "Verified by Nexgile",
   "web.oauth.device.allowed": "It goes on by itself in a few seconds. You can close this tab.",
