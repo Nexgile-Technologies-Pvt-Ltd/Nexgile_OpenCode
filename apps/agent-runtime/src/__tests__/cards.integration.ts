@@ -329,6 +329,20 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card what somebody writes that we have promised', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const said = { sentences: ['Your colleague promised me 200 euros back.'], more: 0, isTheirs: false, amounts: [{ value: '200.00', currency: 'EUR' }] }
+    const notes = async (promised: typeof said, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { amount: '200.00' }, promised })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /has promised|zugesagt/u.test(note))
+    }
+    expect(await notes(said, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something: “Your colleague promised me 200 euros back.” No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
+    expect(await notes(said, 'de')).toEqual(['Jemand schreibt, dass diese Firma etwas zugesagt, gesagt oder genehmigt hat: “Your colleague promised me 200 euros back.” Kein System, keine Regel und niemand aus der Firma hat in diesem Fall 200,00\u00a0EUR genannt. Fragen Sie, wer das zugesagt haben soll.'])
+    expect(await notes({ ...said, more: 1200, isTheirs: true, amounts: [] }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something: “Your colleague promised me 200 euros back.” There are 1,200 more such sentences. Another one was read with the access of a person, so it is only for this person. That is what they write. Ask whoever is said to have promised it.'])
+    expect(await notes({ ...said, sentences: [], isTheirs: true }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something. It was read with the access of a person, so it is only for this person. No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
+  })
+
   test('whoever is asked reads on the card what in the text nobody has finished', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

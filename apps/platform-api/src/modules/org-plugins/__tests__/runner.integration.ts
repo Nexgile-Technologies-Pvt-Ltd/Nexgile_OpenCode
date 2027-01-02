@@ -122,10 +122,11 @@ describe('a runner', () => {
     expect(await behind()).toEqual([['a', 'not_yet'], ['b', 'not_yet']])
     expect((await held(a)).status).toBe(204)
     expect(await behind()).toEqual([['b', 'not_yet']])
-    // an older runner takes the answer over, and says nothing of plugins
-    w.clock.now += 180_000
+    // an older runner takes the answer over at once, and says nothing of plugins: two minutes after the change that is its last word
     const { version } = await b.rules()
     await b.ask('POST', 'rules/held', { version })
+    expect(await behind()).toEqual([['b', 'not_yet']])
+    w.clock.now += 121_000
     expect(await behind()).toEqual([['b', 'too_old']])
     await allow('none')
     expect(await behind()).toEqual([['a', 'not_yet'], ['b', 'not_yet']])

@@ -14,6 +14,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
+import { OlderWorkspaces } from './workspaces.ts'
 
 /**
  * The kinds of work that cost money, each with its own name in a budget and in a report:
@@ -115,6 +116,8 @@ export const BudgetList = z.strictObject({
   unreportedUsd: Usd,
   /** IANA name of the time zone in which days, weeks and months begin. */
   timeZone: z.string().max(100),
+  /** Workspaces in which an older version runs, which goes on at the end of a budget; none without a budget. Absent from a platform of before. */
+  older: OlderWorkspaces.optional(),
 })
 export type BudgetList = z.infer<typeof BudgetList>
 

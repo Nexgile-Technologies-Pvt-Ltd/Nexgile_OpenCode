@@ -11,7 +11,7 @@ import { comeIn, type Tree } from './come-in.ts'
 import type { HomeEnv } from './env.ts'
 import { isPassing, NotMine, problemOf, Stopped } from './out-of-step.ts'
 import { bringRequest } from './request.ts'
-import { finishLook, LEASE_MS, stillMine, takeHome, type HomeProblem, type HomeRow } from './store.ts'
+import { finishLook, LEASE_MS, stillMine, takeHome, unheardFiles, type HomeProblem, type HomeRow } from './store.ts'
 
 export interface Head {
   commitSha: string
@@ -100,8 +100,9 @@ async function rounds(at: Look): Promise<number> {
       await at.host.assertReadable?.(at.ref)
       throw new Stopped({ code: 'no_branch' })
     }
-    if (head.commitSha !== at.home.commit) {
-      await comeIn(at, head)
+    const unheard = await at.inOrg('company_map_home.unheard', unheardFiles)
+    if (head.commitSha !== at.home.commit || unheard.length > 0) {
+      await comeIn(at, head, new Set(unheard))
       at.home.commit = head.commitSha
     }
     try {

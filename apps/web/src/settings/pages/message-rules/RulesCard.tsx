@@ -6,11 +6,12 @@ import type { MessageRule, MessageRuleList, MessageRuleMade } from '@nexgile/pla
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber, startSentence } from '../../../format'
 import { guidePath } from '../../../guides/guides'
-import { Notice, SecondaryButton } from '../../../pages/page-parts'
+import { SecondaryButton } from '../../../pages/page-parts'
 import { shortName } from '../../../shell/display'
 import { ShellLink } from '../../../shell/ShellLink'
 import { platform } from '../../../shell/platform'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { OlderWorkspaces } from '../../components/OlderWorkspaces'
 import { SettingsCard } from '../../components/SettingsCard'
 import { SettingsDialog } from '../../components/SettingsDialog'
 import { ListEmpty, ListSearch } from '../../components/SettingsList'
@@ -45,9 +46,11 @@ export interface RulesCardProps {
   onShowHits(rule: MessageRule): void
   /** Where the card stands on another page: the page with the record and what counts for all rules. */
   wholeHref?: string
+  /** The page says already which workspaces run an older version. */
+  isOlderSaid?: boolean
 }
 
-export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, wholeHref }: RulesCardProps) {
+export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, wholeHref, isOlderSaid = false }: RulesCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [open, setOpen] = useState<Open | null>(null)
@@ -123,7 +126,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
   return (
     <SettingsCard id="settings-messages" icon={ShieldCheck} title={t('web.settings.messages.cardTitle')} subtitle={t('web.settings.messages.cardHint')} toolbar={count > 0 ? adding : undefined}>
       <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-rules-said="">{said}</span>
-      {list.notHeld.count > 0 && <NotHeld list={list} locale={locale} />}
+      {!isOlderSaid && <OlderWorkspaces older={list.notHeld} says={(about) => t('web.settings.messages.notHeld', about)} />}
       {count >= SEARCH_FROM && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <ListSearch label={t('web.settings.messages.search')} value={text} onChange={(next) => { setText(next); setShown(ROWS_SHOWN) }} />
@@ -243,20 +246,5 @@ function Week({ rule, onShow }: { rule: MessageRule; onShow(): void }) {
     <button type="button" className={NUMBER_BUTTON} aria-label={t('web.settings.messages.week.show', { name: rule.name, count: rule.week, number: formatNumber(rule.week) })} onClick={onShow} data-rule-week={rule.week}>
       {words}
     </button>
-  )
-}
-
-function NotHeld({ list: { notHeld }, locale }: { list: MessageRuleList; locale: string }) {
-  const { t } = useTranslation()
-  const names = notHeld.first.map(({ name }) => shortName(name, 60))
-  const more = notHeld.count - names.length
-  return (
-    <Notice tone="info">
-      <span data-rules-not-held={notHeld.count}>
-        {t('web.settings.messages.notHeld', {
-          count: notHeld.count, number: formatNumber(notHeld.count), names: formatList(more > 0 ? [...names, t('web.settings.messages.notHeldMore', { count: more, number: formatNumber(more) })] : names, { locale }),
-        })}
-      </span>
-    </Notice>
   )
 }

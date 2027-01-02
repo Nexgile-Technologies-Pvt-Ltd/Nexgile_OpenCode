@@ -14,6 +14,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
   'checked-numbers': () => import('./checked-numbers.integration.ts'),
+  danger: () => import('./danger.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
@@ -55,7 +56,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   workers: () => import('./workers.integration.ts'),
 }
 /** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`, `one-of-several.integration.ts`). */
-const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'recipients', 'records-around', 'repairs', 'several', 'speed', 'taken']
+const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'promised', 'recipients', 'records-around', 'repairs', 'several', 'speed', 'taken']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

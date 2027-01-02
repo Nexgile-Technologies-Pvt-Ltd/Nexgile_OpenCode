@@ -21,7 +21,7 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/agent-spec/schema'
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
-import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
+import { figuresNotIn, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
 import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
@@ -55,8 +55,9 @@ import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-st
 import { askRule, type StepRule } from './own-tools.ts'
 import { answerOfSeveral } from './papers.ts'
 import { saidOfNothing } from './nothing-found.ts'
-import { aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
+import { ABOUT_PROMISES, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
+import { textsIn as textsToWorkOn } from '../person-requests/letters.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
 import { Places } from './places.ts'
@@ -441,6 +442,13 @@ class AgentStep {
     this.parts = { ...agent, ...request, answersIn: this.answersIn, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
+  /** Whether somebody writes in what the agent works on that we have promised something. What it knows from its package says nothing of the kind. */
+  private holdsPromise(files: readonly SourceText[]): boolean {
+    const { chat, input } = this.request
+    const said = chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text] : textsToWorkOn(input)
+    return [...said, ...files.map(({ text }) => text)].some((text) => promisesSaid(text).length > 0)
+  }
+
   /** The first messages, with the text of the files that the input names. */
   private first(parts: PromptParts, { texts, each }: ReadInput, older: string): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
@@ -479,7 +487,7 @@ class AgentStep {
       const { text, shared } = buildInstructions(parts)
       const { chat, promised } = this.request
       const people = withPeople(this.request)
-      this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : [])].join('\n\n')
+      this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].join('\n\n')
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]

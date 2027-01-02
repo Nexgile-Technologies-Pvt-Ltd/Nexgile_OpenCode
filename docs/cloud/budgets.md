@@ -204,7 +204,7 @@ may open the workspace; it is never written into files of a project or a reposit
 **An older image of the runner** knows nothing of this. Its use is counted from its reports, and at the end the platform
 refuses the calls of its own that would begin new work there (a run in the cloud, a job, a scheduled task). Chats that
 people write in go on, and are counted, until the workspace starts with the new image: on the page of the budgets such a
-person can stand over the end. A new image with an older platform counts nothing and stops nothing.
+person can stand over the end, and the page [names these workspaces](rule-sets.md#a-workspace-that-runs-an-older-version). A new image with an older platform counts nothing and stops nothing.
 
 ## The pages
 

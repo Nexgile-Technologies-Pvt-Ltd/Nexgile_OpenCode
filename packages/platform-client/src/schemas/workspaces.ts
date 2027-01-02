@@ -216,7 +216,13 @@ export const Workspace = z.strictObject({
   runsOn: WorkspaceMachine.optional(),
   /** MCH-11: absent: Linux. */
   system: z.enum(MACHINE_SYSTEMS).optional(),
+  /** It runs with an older version, which does not hold all rules of the organisation: it does after its next start. */
+  isOlder: z.literal(true).optional(),
 })
+
+/** Workspaces that run with an older version and so do not hold everything that the organisation says: how many, and the first ones by name. */
+export const OlderWorkspaces = z.strictObject({ count: z.number().int().min(0), first: z.array(z.strictObject({ id: Id, name: z.string().max(WORKSPACE_NAME_MAX) })).max(5) })
+export type OlderWorkspaces = z.infer<typeof OlderWorkspaces>
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
 

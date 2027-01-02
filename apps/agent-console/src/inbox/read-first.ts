@@ -5,10 +5,10 @@
 import { useRef, useState } from 'react'
 import type { Approval } from './words.ts'
 
-type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'papers' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
+type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
 /** There is a notice at the top of it, or there can be one in a moment. */
-export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, twoWays, oneOf, unfinished, papers, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
-  danger.length > 0 || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || unfinished.length > 0 || papers?.isMixed === true || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
+export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, twoWays, oneOf, promised, unfinished, papers, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
+  danger.length > 0 || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || promised !== null || unfinished.length > 0 || papers?.isMixed === true || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
 
 export function useReadFirst(view: (StandsOut & Pick<Approval, 'shows' | 'push' | 'values'>) | null | undefined) {
   const [read, setRead] = useState({ far: false, text: false, change: false })

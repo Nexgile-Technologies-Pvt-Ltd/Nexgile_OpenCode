@@ -59,8 +59,8 @@ const nameIn = (fields: Fields, keys: readonly string[]): string | null => {
 }
 
 /** What the company or a program has written is no letter of a person. */
-const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, labels }: Fields): boolean => ours === true || isAutomatic === true || isFromCustomer === false || isIncoming === false || (Array.isArray(labels) && labels.includes('SENT'))
-const isLetter = (fields: Fields): boolean =>
+export const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, labels }: Fields): boolean => ours === true || isAutomatic === true || isFromCustomer === false || isIncoming === false || (Array.isArray(labels) && labels.includes('SENT'))
+export const isLetter = (fields: Fields): boolean =>
   wordsOf(fields) !== null && !isOurs(fields) && (Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false)
 
 /** Every group of fields with the same one of `raw`, in which nothing is hidden, and with those around it. */

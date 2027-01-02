@@ -7,21 +7,36 @@ import type { DatedText } from '@nexgile/agent-spec/claims'
 import { addressesInText, togetherIn } from '@nexgile/agent-spec/mail-addresses'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/index.ts'
-import type { Json, Observations, RunScope } from '../contracts/index.ts'
+import type { Json, Observations, RunScope, SeenThrough } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, startOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
 import { datedIn, datedText, dayOf, isOfProgram, momentsSaidIn } from './written-when.ts'
 
-/** The amounts of money in an input, as their schema says it, each in its shortest form. */
-export function moneyIn(schema: DataSchema, value: Json | undefined): string[] {
-  if (value === undefined || value === null) return []
-  if (schema.type === 'string') return (schema.currency !== undefined || schema.currency_field !== undefined) && typeof value === 'string' ? [sizeOf(value)] : []
-  if (schema.type === 'array') return Array.isArray(value) ? value.flatMap((one) => moneyIn(schema.items, one)) : []
-  if (schema.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return []
-  return Object.entries(schema.properties).flatMap(([name, field]) => (Object.hasOwn(value, name) ? moneyIn(field, value[name]) : []))
+/** An amount of money in an input. `size`: in its shortest form, by which it is compared. */
+export interface AmountGiven {
+  /** The field of the input in which it stands, or in whose record. */
+  field: string
+  size: string
+  value: string
+  /** Null: the input does not say it. */
+  currency: string | null
 }
+
+/** The amounts of money in an input, as their schema says it. */
+export function amountsIn(schema: DataSchema, value: Json | undefined, field = '', beside: Readonly<Record<string, Json>> = {}): AmountGiven[] {
+  if (value === undefined || value === null) return []
+  if (schema.type === 'string') {
+    if ((schema.currency === undefined && schema.currency_field === undefined) || typeof value !== 'string') return []
+    const currency = schema.currency ?? beside[schema.currency_field!]
+    return [{ field, size: sizeOf(value), value, currency: typeof currency === 'string' ? currency : null }]
+  }
+  if (schema.type === 'array') return Array.isArray(value) ? value.flatMap((one) => amountsIn(schema.items, one, field, beside)) : []
+  if (schema.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return []
+  return Object.entries(schema.properties).flatMap(([name, one]) => (Object.hasOwn(value, name) ? amountsIn(one, value[name], field === '' ? name : field, value) : []))
+}
+export const moneyIn = (schema: DataSchema, value: Json | undefined): string[] => amountsIn(schema, value).map(({ size }) => size)
 
 /** Whoever refunds 5 says so with 5 or with -5. */
 const sizeOf = (amount: string): string => plain(withoutZeros(amount.replace(/^[-+]/, '')))
@@ -67,12 +82,17 @@ export interface SaidAmountsParts {
   files: Pick<CaseFiles, 'read'>
 }
 
-/** What somebody has said in a case. `value` is there when it came as one, and `at` when somebody knows when it was written. */
-interface Said {
+/**
+ * What somebody has said in a case. `value` is there when it came as one, and `at` when somebody knows when it was written. `read`: the answer of a system,
+ * and with whose access. `isOutside`: nobody of the company has given this answer.
+ */
+export interface Said {
   by: 'system' | 'rule' | 'person' | 'agent' | 'answer' | 'others'
   texts: string[]
   value?: Json
   at?: Date
+  read?: { tool: SeenThrough; forPerson: string | null }
+  isOutside?: true
 }
 /**
  * `texts`: each by itself, since each has a writer of its own. `dated`: with the day on which it was written. `times`: where a time of day can stand, and the
@@ -110,8 +130,7 @@ export class SaidAmounts {
    * the agent answered there is another one: the person has read it before they wrote again. What a rule has worked out is no text of anybody.
    */
   async inCase(scope: RunScope, observationIds: readonly string[]): Promise<SaidInCase> {
-    const all: Said[] = []
-    for await (const one of this.said(scope, observationIds)) all.push(one)
+    const all = await this.each(scope, observationIds)
     const said = all.filter(({ by }) => by !== 'rule')
     const of = (wanted: (by: Said['by']) => boolean) => said.flatMap(({ by, texts }) => (wanted(by) ? texts.filter((text) => text !== '') : []))
     const ofPerson = of((by) => by === 'person')
@@ -143,6 +162,13 @@ export class SaidAmounts {
     return groups
   }
 
+  /** Each thing that was said, with who has said it. */
+  async each(scope: RunScope, observationIds: readonly string[]): Promise<Said[]> {
+    const all: Said[] = []
+    for await (const one of this.said(scope, observationIds)) all.push(one)
+    return all
+  }
+
   /** The same without what systems have answered. */
   async besidesSystems(scope: RunScope): Promise<string[]> {
     return (await this.inCase(scope, [])).texts
@@ -166,7 +192,7 @@ export class SaidAmounts {
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts
     const { areaId, runId, caseId } = scope
-    for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), ...(answer.output !== undefined && { value: answer.output }) }
+    for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), read: { tool: answer.tool, forPerson: answer.forPerson }, ...(answer.output !== undefined && { value: answer.output }) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
       const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.answered'])
@@ -182,7 +208,7 @@ export class SaidAmounts {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output), value: event.output }
-      if (event.type === 'question.answered') yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at }
+      if (event.type === 'question.answered') yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at, ...(event.person === null && { isOutside: true as const }) }
     }
     for (const { input, at } of first) {
       const value = await store.load(areaId, input)

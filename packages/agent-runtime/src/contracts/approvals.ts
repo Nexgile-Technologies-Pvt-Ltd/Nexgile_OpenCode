@@ -212,6 +212,20 @@ export interface OneOfSeveral {
   from: { observationId: string; list: string }
 }
 
+/**
+ * Somebody writes to us that somebody of ours has promised, said or approved something (`promisesSaid` of `@nexgile/agent-spec/claims`). It can be so, and it is
+ * the word of whoever wants something.
+ */
+export interface SaidToBePromised {
+  /** The sentences themselves, at most five, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** The amounts of this action that stand in nothing that a system, a rule or a colleague has said. */
+  amounts: Array<{ value: Decimal; currency: string | null }>
+}
+
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
 export interface AnsweredMeanwhile {
   /** Its number in that system. */
@@ -287,6 +301,8 @@ export interface ApprovalRequest {
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */
   oneOf?: OneOfSeveral[]
+  /** What somebody says that we have promised. `askedBy` is `promise-check` when a person is asked because of it alone. */
+  promised?: SaidToBePromised
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

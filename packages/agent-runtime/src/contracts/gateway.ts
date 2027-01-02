@@ -197,6 +197,7 @@ export const REFUSALS = {
   data_changed: 'What the decision rests on has changed since it was read',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
+  only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',
   unavailable: 'A check could not be made, so nothing is allowed',

@@ -16,6 +16,7 @@ import { Chips, Segments } from '../../components/Segments'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { LoadFailed } from '../../components/LoadFailed'
 import { ProblemNotice } from '../../components/ProblemNotice'
+import { ToWorkspaces } from '../../components/OlderWorkspaces'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ListEmpty, ListSearch } from '../../components/SettingsList'
 import { SettingsLoading } from '../../components/SettingsLoading'
@@ -257,13 +258,15 @@ function Row({ plugin, locale, onOpen, onTake }: { plugin: OrgPlugin; locale: st
 function NotHeld({ workspaces: { running, behind }, locale }: { workspaces: OrgPluginRules['workspaces']; locale: string }) {
   const { t } = useTranslation()
   if (behind.length === 0) return null
-  const named = (why: 'too_old' | 'not_yet') => behind.filter((one) => one.why === why).map(({ name }) => name)
-  const line = (key: string, names: string[]) => names.length > 0 && <span>{t(key, { count: names.length, names: formatList(names, { locale }) })}</span>
+  const about = (why: 'too_old' | 'not_yet') => {
+    const names = behind.filter((one) => one.why === why).map(({ name }) => name)
+    return { count: names.length, names: formatList(names, { locale }) }
+  }
   return (
     <Notice tone="info">
       <span className="flex flex-col gap-1 wrap-anywhere" data-plugins-behind={behind.length} data-running={running}>
-        {line('web.settings.plugins.behind.tooOld', named('too_old'))}
-        {line('web.settings.plugins.behind.notYet', named('not_yet'))}
+        {behind.some((one) => one.why === 'too_old') && <span>{t('web.settings.plugins.behind.tooOld', about('too_old'))} <ToWorkspaces /></span>}
+        {behind.some((one) => one.why === 'not_yet') && <span>{t('web.settings.plugins.behind.notYet', about('not_yet'))}</span>}
       </span>
     </Notice>
   )

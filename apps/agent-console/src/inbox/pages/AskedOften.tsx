@@ -14,7 +14,6 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { askerOf } from '../asker.ts'
 import { hintOf } from '../asked-often.ts'
-import type { PackageNames } from '../words.ts'
 import { Section, type InboxPlace } from './parts.tsx'
 
 type Rule = Answer<'approvals.asked_often'>['rules'][number]
@@ -45,14 +44,13 @@ export function AskedOften({ place: { area } }: { place: InboxPlace }) {
   )
 }
 
-function OneRule({ rule }: { rule: Rule }) {
+export function OneRule({ rule }: { rule: Rule }) {
   const texts = useTexts()
   const { t, language } = texts
   const { asked, yes, no, wanted, nobody, withdrawn, waiting, amounts } = rule
   const [, id = ''] = rule.rule.split(/:(.*)/s)
-  const named = rule.title === null ? {} : { title: rule.title }
   // the sentence of the page of an approval, with the one name that it needs
-  const names = { tools: rule.title === null ? {} : { [rule.rule]: named }, rules: rule.title === null ? {} : { [id]: named } } as unknown as PackageNames
+  const names = rule.title === null ? { tools: {}, rules: {} } : { tools: { [rule.rule]: rule.title }, rules: { [id]: { title: rule.title, notes: {} } } }
   const hint = hintOf(rule)
   const rest = [
     wanted > 0 && t('inbox.often.wanted', { count: wanted }),

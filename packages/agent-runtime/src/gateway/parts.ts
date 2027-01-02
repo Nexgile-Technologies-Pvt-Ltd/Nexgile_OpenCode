@@ -25,6 +25,7 @@ import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersOfOthers } from './of-others.ts'
+import type { PromisedByUs } from './promised.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
@@ -402,6 +403,8 @@ export interface GatewayParts {
   ofOthers?: Pick<LettersOfOthers, 'look'>
   /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
   papers?: Pick<ValuesOfPapers, 'look'>
+  /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */
+  promised?: Pick<PromisedByUs, 'look'>
   clock: Clock
   log: GatewayLog
 }

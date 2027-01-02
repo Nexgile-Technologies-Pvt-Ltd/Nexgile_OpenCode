@@ -78,6 +78,7 @@ import {
 import { secretsOf } from '../rule-sets/hold.ts'
 import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
 import { personalSecretsVersion } from '../personal-secrets/delivery.ts'
+import { forgetHeld } from '../rule-sets/older.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
 import { whoLeft } from './who-left.ts'
@@ -385,6 +386,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const ws = await workspaceRecord(tx, row.workspaceId, provider, o.config, at)
         if (!ws) return { refused: 'instance_stopped', row }
         await markCredentialUsed(tx, row.id, at)
+        await forgetHeld(tx, row.workspaceId)
         const sessionToken = newRunnerToken('session')
         const session = await insertCredential(tx, { workspaceId: row.workspaceId, runnerInstanceId: row.runnerInstanceId, kind: 'session', token: sessionToken, at })
         const runnerVersion = SAFE_VERSION.test(body.runnerVersion) ? body.runnerVersion : 'unknown'

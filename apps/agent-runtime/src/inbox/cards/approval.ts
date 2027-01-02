@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, papers, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ])
 }
 
@@ -173,6 +173,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
       ...view.oneOf.map((one) => severalOnCard(one, writer)),
+      ...(view.promised === null ? [] : [promisedOnCard(view.promised, writer)]),
       ...view.unfinished.map(({ path, kind, written: there, read, is }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
@@ -211,6 +212,17 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     fields: [],
   }
+}
+
+/** Somebody writes that this was promised to them. */
+function promisedOnCard({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalView['promised']>, writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  return [
+    ...(sentences.length > 0 ? [say('promised', { said: sentences.map((one) => `“${written(one)}”`).join(' ') })] : [say('promised_hidden')]),
+    ...(more > 0 ? [say('promised_more', { count: writer.number(String(more)) })] : []),
+    ...(isTheirs && sentences.length > 0 ? [say('promised_theirs')] : []),
+    say(amounts.length > 0 ? 'promised_amount' : 'promised_look', { amounts: writer.list(amounts.map(({ value, currency }) => (currency === null ? writer.number(value) : writer.money({ value, currency })))) }),
+  ].join(' ')
 }
 
 /** It names one of several that fit just as well. */

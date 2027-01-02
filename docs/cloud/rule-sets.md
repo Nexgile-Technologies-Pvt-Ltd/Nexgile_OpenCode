@@ -94,6 +94,22 @@ own that no command of an agent can reach.
 - A runner that is too old for a kind of rule holds the others and says so. **What holds here?** names the workspace and the rule that does not hold there yet: it does
   once the workspace has started with the new version.
 
+## A workspace that runs an older version
+
+A workspace keeps the program that it started with until it stops and starts again, by itself when nobody worked in it for a while (30 minutes, unless somebody set another
+time). A program of before a rule cannot hold it, and nobody stops a workspace for that: it may be in the middle of somebody's work. So the pages say where a rule does not hold yet.
+
+- A runner says which rules it holds seconds after its start and after each change. What the one before it said is forgotten at each start, because an update can be taken back, or be
+  tried with some workspaces first.
+- A workspace that runs for two minutes and said nothing has a program from before the sets of rules. Nothing that came with them or later holds there: no set, no list of plugins, no
+  rule for messages; a chat goes on behind the end of a [budget in money](budgets.md), and an agent merges for a person whose [role](roles.md) no longer allows it. What the platform checks itself holds all the
+  same: who may open the workspace and start work there, which secrets it gets, its size, and how far something is shared.
+- The pages of the sets of rules, the roles and the budgets name these workspaces, and so do those of the [plugins](plugin-rules.md) and the [messages](message-rules.md).
+  **Settings, Workspaces** marks them in the list, where an administrator stops them; after the next start everything holds. **What holds here?** names each rule of a set that does not hold.
+- The same is said of a runner that names a kind of rule that it does not know, or that does not look at messages where the organisation can have rules for them.
+- In the code: `apps/platform-api/src/modules/rule-sets/older.ts`. Whoever adds a rule that a runner holds needs nothing more when it travels with the sets. A rule that goes another way is
+  not held by older programs either, and needs its page to name them (`OlderWorkspaces` in `apps/web/src/settings/components/`).
+
 ## The API
 
 | Route | What it does |

@@ -26,7 +26,8 @@ import { cut } from '../identity/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { BUDGETS_FLAG } from '../usage/budgets.ts'
 import { organizationRules, rulesHere } from './here.ts'
-import { answerFor, noteHeld, runnersGetRules } from './runner.ts'
+import { olderWorkspaces, runnersGetRules } from './older.ts'
+import { answerFor, noteHeld } from './runner.ts'
 import { createSet, deleteSet, giveSet, takeSet, updateSet, type RuleActor, type RuleSetsEnv } from './service.ts'
 import { findPlaces, getSet, listPlaces, listSets } from './store.ts'
 
@@ -72,7 +73,8 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       async handle(ctx) {
         noStore(ctx)
         const { tx } = orgScope(ctx)
-        return { items: await listSets(tx), organization: await organizationRules(tx, { quotas: deps.usage.quotas, config: deps.config }), limit: RULE_SET_LIMITS.sets }
+        const items = await listSets(tx)
+        return { items, organization: await organizationRules(tx, { quotas: deps.usage.quotas, config: deps.config }), limit: RULE_SET_LIMITS.sets, older: items.length > 0 ? await olderWorkspaces(tx, new Date(deps.now())) : { count: 0, first: [] } }
       },
     },
     'ruleSets.create': {
@@ -150,7 +152,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
         if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
         const manages = memberAllows(scope.standing, 'rules.manage')
         if (!manages && query.userId !== undefined && query.userId !== ctx.principal.userId) throw new AuthzRefusal('rules.manage', 'rule_set', 'forbidden')
-        return rulesHere(scope.tx, { ...query, userId: query.userId ?? (manages ? undefined : ctx.principal.userId) }, { quotas: deps.usage.quotas, config: deps.config, onlyOwn: !manages, budgetsOn: deps.flags.isEnabled(BUDGETS_FLAG, { orgId: scope.orgId }) })
+        return rulesHere(scope.tx, { ...query, userId: query.userId ?? (manages ? undefined : ctx.principal.userId) }, { quotas: deps.usage.quotas, config: deps.config, now: deps.now(), onlyOwn: !manages, budgetsOn: deps.flags.isEnabled(BUDGETS_FLAG, { orgId: scope.orgId }) })
       },
     },
     'runner.rules': {

@@ -1281,7 +1281,8 @@ message Approval {
   repeated OneOf one_of = 76;
   NotNow not_now = 77;
   Papers papers = 78;
-  repeated Danger danger = 79;
+  Promised promised = 79;
+  repeated Danger danger = 80;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1592,6 +1593,18 @@ message Approval {
       message PutsList {
         repeated Put items = 1;
       }
+    }
+  }
+
+  message Promised {
+    repeated string sentences = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    repeated Amount amounts = 4;
+
+    message Amount {
+      string value = 1;
+      optional string currency = 2;
     }
   }
 

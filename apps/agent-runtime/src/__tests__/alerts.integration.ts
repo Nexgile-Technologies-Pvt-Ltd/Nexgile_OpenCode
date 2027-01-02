@@ -398,7 +398,7 @@ test('an installation without a mail server asks where the proposed alerts go, a
     expect((await press({})).body.error.fields).toEqual([{ field: 'instead', message: expect.stringContaining('no emails') }])
     expect((await press({ instead: { way: HOOK(), secret: 'whsec_c2hvcnQ=' } })).body.error).toMatchObject({ reason: 'wrong_secret', fields: [{ field: 'secrets.0' }] })
     expect((await call(own, eve, 'GET', at('/alerts'))).body.alerts).toEqual([])
-    expect((await press({ instead: { way: HOOK(), secret: SECRET } })).body.made).toHaveLength(10)
+    expect((await press({ instead: { way: HOOK(), secret: SECRET } })).body.made).toHaveLength(8)
     expect((await call(own, eve, 'GET', at('/alerts'))).body.alerts.every(({ rule, secrets }: { rule: { tell: unknown[] }; secrets: Array<{ state: string }> }) => rule.tell.length === 1 && secrets[0]!.state === 'kept')).toBe(true)
   } finally {
     await bare.drop()

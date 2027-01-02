@@ -20,6 +20,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
 import { RIGHT_IDS } from './rights.ts'
 import { OrgRoleSchema } from './roles.ts'
+import { OlderWorkspaces } from './workspaces.ts'
 
 export const OWN_ROLE_LIMITS = {
   /** Roles of an organisation. */
@@ -77,6 +78,8 @@ export const OwnRoleList = z.strictObject({
   /** The rights that whoever asks has, and so can give to others. */
   mine: GivenRights,
   limit: z.number().int().min(1),
+  /** Workspaces in which an older version runs, whose agents do not ask for every right; none without an own role. Absent from a platform of before. */
+  older: OlderWorkspaces.optional(),
 })
 export type OwnRoleList = z.infer<typeof OwnRoleList>
 
