@@ -2,11 +2,11 @@
 
 /* A button that names what it opens ("Open Basket: Requirements") can be as wide as the notice. Beside it the words had room for two letters in a line:
    it stands below them, and what does not fit there is cut off, because the words name it too. */
-[data-sonner-toast]:has([data-action], [data-cancel]) {
+[data-sonner-toast]:has(button[data-action], button[data-cancel]) {
   flex-wrap: wrap !important;
 }
 
-[data-sonner-toast]:has([data-action], [data-cancel]) [data-content] {
+[data-sonner-toast]:has(button[data-action], button[data-cancel]) [data-content] {
   flex: 1 1 10rem !important;
 }
 
