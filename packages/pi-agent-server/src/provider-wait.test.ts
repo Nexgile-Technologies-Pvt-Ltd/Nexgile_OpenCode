@@ -11,14 +11,15 @@ import { NEXGILE_PI_RETRY_SETTINGS } from './session-settings.ts'
 
 type Handler = (event: Record<string, unknown>) => unknown
 
-function started(limits: { maxRetries: number; maxRetryDelayMs: number } = NEXGILE_PI_RETRY_SETTINGS.provider) {
+function started(limits: { maxRetries: number; maxRetryDelayMs: number } = NEXGILE_PI_RETRY_SETTINGS.provider, silenceMs?: number) {
   const said: ProviderWaitEvent[] = []
   const handlers: Record<string, Handler> = {}
-  createProviderWaitExtension((event) => said.push(event), limits)
+  createProviderWaitExtension((event) => said.push(event), limits, silenceMs)
     .factory({ on: (name: string, handler: Handler) => { handlers[name] = handler } } as never)
   return {
     said,
     request: () => handlers.before_provider_request!({ type: 'before_provider_request', payload: {} }),
+    event: (name: 'message_start' | 'message_end' | 'agent_end') => handlers[name]!({ type: name }),
     response: (status: number, headers: Record<string, string> = {}) => handlers.after_provider_response!({ type: 'after_provider_response', status, headers }),
   }
 }
@@ -74,6 +75,35 @@ describe('createProviderWaitExtension', () => {
     chat.request()
     chat.response(429, { 'retry-after': '20' })
     expect(chat.said.at(-1)).toEqual({ type: 'provider_wait', status: 429, delayMs: 20_000 })
+  })
+
+  it('#2305: says once that a provider has not begun to answer, and when that is over', async () => {
+    const silent = [{ type: 'provider_silent' }, { type: 'provider_wait_end' }] as ProviderWaitEvent[]
+    for (const end of ['response', 'message_start', 'message_end', 'agent_end'] as const) {
+      const chat = started(undefined, 20)
+      chat.request()
+      await Bun.sleep(60)
+      expect(chat.said).toEqual(silent.slice(0, 1))
+      if (end === 'response') chat.response(200)
+      else chat.event(end)
+      await Bun.sleep(40)
+      expect(chat.said).toEqual(silent)
+    }
+  })
+
+  it('#2305: an answer that begins in time, and a turn that ended, say nothing; a time to wait comes first', async () => {
+    const chat = started(undefined, 40)
+    chat.request()
+    chat.response(200)
+    chat.request()
+    chat.event('agent_end')
+    await Bun.sleep(80)
+    expect(chat.said).toEqual([])
+    chat.request()
+    chat.response(429, { 'retry-after-ms': '3000' })
+    await Bun.sleep(80)
+    expect(chat.said).toEqual([{ type: 'provider_wait', status: 429, delayMs: 3_000 }])
+    chat.event('agent_end')
   })
 
   it('a real request that is refused once says it before it waits', async () => {

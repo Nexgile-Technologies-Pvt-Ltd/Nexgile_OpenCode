@@ -97,7 +97,7 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { ModelPricing } from '@nexgile/shared/config/models'
-import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type GoalRef, type PlannedAttempt, type PlannedThread, type ThreadGoal } from '@nexgile/shared/threads/types'
+import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type GoalRef, type PlannedAttempt, type PlannedThread, type ThreadGoal, type ThreadRetry } from '@nexgile/shared/threads/types'
 import { goalWakeLine, WORK_A_ROUND } from '@nexgile/shared/threads/goals'
 import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
 import { threadWorksOnSchema, type ThreadMachinesOffer, type ThreadWorksOn } from '@nexgile/shared/threads/machines'
@@ -105,7 +105,8 @@ import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } 
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import { threadFolderWait, threadFolderWaitText, threadRepositories } from '@nexgile/shared/threads/folders'
-import { attemptsOverDailyCap } from '@nexgile/shared/threads/limits'
+import { aiTroubleOf } from '@nexgile/shared/threads/ai-trouble'
+import { attemptsOverDailyCap, nextRetry } from '@nexgile/shared/threads/limits'
 import {
   SETUP_RECOMMENDATIONS_MAX,
   SETUP_UPDATED_EVENT,
@@ -205,6 +206,13 @@ class BudgetEnded extends Error {
   }
 }
 
+/** A turn of the coordinator whose request failed; `code`: what a chat calls the error. */
+class TurnFailed extends Error {
+  constructor(message: string, readonly code: string | undefined) {
+    super(message)
+  }
+}
+
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'setWork'>>
   // The coordinator's emoji reaction to the person's message: one small request to its utility model
@@ -219,6 +227,8 @@ export interface CoordinatorHost {
   settings(): ThreadsSettings
   /** The project's chat or threads changed. */
   changed(workspaceId: string, projectId: string): void
+  /** #2305: its provider had taken no request, and answers again. */
+  providerAnswers?(): void
   /** THR-03: the project's own settings changed (its instructions or folder): the app reloads it. */
   projectChanged?(workspaceId: string): void
   /** AUT-8: it read what somebody wrote in a channel, and has nothing to say to it. */
@@ -253,6 +263,8 @@ export interface CoordinatorHost {
   idleMs?: number
   /** THR-09: a turn running this long shows "hasn't responded in over 5 minutes" with Restart (default 5 min). */
   silentMs?: number
+  /** #2305: the waits before what its provider did not answer is asked again (tests); default `nextRetry`'s. */
+  retryDelays?: Parameters<typeof nextRetry>[3]
   /** How often the chat hears that the model of a running turn is at work (tests). */
   heardEveryMs?: number
   /** A turn runs at most this long (default 30 min). */
@@ -434,6 +446,8 @@ export class ProjectCoordinator {
       // deleted meanwhile
     }
   })
+  /** #2305: the projects whose coordinator waits because its provider takes no request (`timer`), and the tries of those that have asked again. */
+  private readonly providerWaits = new Map<string, { retry: ThreadRetry; timer?: ReturnType<typeof setTimeout>; project: LoadedProject; workspaceId: string }>()
   /** The projects whose messages an earlier process left unanswered were looked for already. */
   private readonly takenUp = new Set<string>()
   /** A full disk is asked again this often for a line of the chat that it did not take (`append` is for tests). */
@@ -717,6 +731,8 @@ export class ProjectCoordinator {
     const { workspaceRootPath: root, config } = project
     const key = `${workspaceId}:${config.id}`
     if (this.running.has(key)) return
+    // It waits to ask again by itself: then now
+    if (this.endProviderWait(key)) return this.run(workspaceId, project)
     const carried = this.failed.get(key)
     this.failed.delete(key)
     const chat = readProjectChat(root, config.slug)
@@ -912,6 +928,7 @@ export class ProjectCoordinator {
   resume(workspaceId: string, projectIdOrSlug: string): void {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     this.takeUpOwed(workspaceId, project)
+    this.endProviderWait(`${workspaceId}:${project.config.id}`)
     this.run(workspaceId, project)
   }
 
@@ -1059,6 +1076,64 @@ export class ProjectCoordinator {
     this.budgetHolds.lookNow()
   }
 
+  /** #2305: a connection was changed, or a thread has an answer again: what waits for the provider asks it now. */
+  providerMayAnswer(): void {
+    for (const [key, { project, workspaceId, retry, timer }] of [...this.providerWaits]) {
+      if (!timer || retry.trouble === 'limit') continue
+      try {
+        const now = this.resolve(workspaceId, project.config.id)
+        this.endProviderWait(key)
+        this.run(workspaceId, now)
+      } catch {
+        // deleted meanwhile
+      }
+    }
+  }
+
+  /** True when it waited. What it has tried so far counts on. */
+  private endProviderWait(key: string): boolean {
+    const wait = this.providerWaits.get(key)
+    if (!wait?.timer) return false
+    clearTimeout(wait.timer)
+    wait.timer = undefined
+    this.noteBudgetWait(key, wait.project, undefined)
+    return true
+  }
+
+  /**
+   * #2305: its provider takes no request. What the turn carried waits, and is asked again by itself, as a thread does. The chat says so once, below
+   * each message that waits. False: that is no failure of the provider, or it has waited long enough.
+   */
+  private waitForProvider(workspaceId: string, project: LoadedProject, events: readonly CoordinatorWakeEvent[], error: TurnFailed, replyTo: string | undefined): boolean {
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    const failure = { text: error.message, code: error.code }
+    const trouble = aiTroubleOf(failure)
+    const retry = trouble ? nextRetry(this.providerWaits.get(key)?.retry, failure, Date.now(), this.host.retryDelays) : null
+    this.providerWaits.delete(key)
+    if (!trouble || !retry) return false
+    this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+    const timer = setTimeout(() => {
+      try {
+        const now = this.resolve(workspaceId, config.id)
+        this.endProviderWait(key)
+        this.run(workspaceId, now)
+      } catch {
+        // deleted meanwhile
+      }
+    }, Math.max(0, Date.parse(retry.until) - Date.now()))
+    this.providerWaits.set(key, { retry, timer, project, workspaceId })
+    this.noteBudgetWait(key, project, retry.until)
+    this.host.log?.info(`[threads] coordinator of ${config.slug} asks again (${trouble} ${retry.attempt}) at ${retry.until}: ${error.message.slice(0, 300)}`)
+    const chat = readProjectChat(root, config.slug)
+    const isSaid = chat.slice(chat.findLastIndex(entry => entry.kind === 'coordinator_message') + 1)
+      .some(entry => entry.kind === 'event' && entry.event === 'coordinator_failed' && !!entry.trouble && (entry.trouble === 'account') === (trouble === 'account') && (!replyTo || entry.replyTo === replyTo))
+    if (!isSaid) this.sayOnceThereIsRoom(workspaceId, project, {
+      id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'coordinator_failed', detail: error.message, trouble, ...(replyTo ? { replyTo } : {}),
+    })
+    return true
+  }
+
   /** Whose budget an event counts for. */
   private payerOf(project: LoadedProject, event: CoordinatorWakeEvent): string {
     return this.personsBehind(project, [event])?.[0] ?? ''
@@ -1068,7 +1143,7 @@ export class ProjectCoordinator {
 
   /** Whether an event waits until there is money again. */
   private isHeld(key: string, project: LoadedProject, event: CoordinatorWakeEvent): boolean {
-    return this.budgetHolds.has(this.holdKey(key, '*')) || this.budgetHolds.has(this.holdKey(key, this.payerOf(project, event)))
+    return !!this.providerWaits.get(key)?.timer || this.budgetHolds.has(this.holdKey(key, '*')) || this.budgetHolds.has(this.holdKey(key, this.payerOf(project, event)))
   }
 
   /** When a workspace that sleeps is woken to go on. */
@@ -1102,6 +1177,7 @@ export class ProjectCoordinator {
     const key = `${workspaceId}:${project.config.id}`
     // Whoever writes asks again: the budget may have been raised, or the project has a model that costs nothing now
     for (const event of events) if (event.kind === 'person') for (const payer of ['*', this.payerOf(project, event)]) this.budgetHolds.clear(this.holdKey(key, payer))
+    if (events.some(event => event.kind === 'person')) this.endProviderWait(key)
     this.takeUpOwed(workspaceId, project)
     const queue = this.pending.get(key) ?? []
     queue.push(...events)
@@ -1242,6 +1318,8 @@ export class ProjectCoordinator {
     }
     const answeredMessage = () => persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
     this.current.set(key, turn)
+    // what a turn before this one could not answer: when this one cannot either, Retry sends both (#2305)
+    const leftOver = this.failed.get(key) ?? []
     this.failed.delete(key)
     this.noteOwed(key, project)
     // THR-09: over 5 minutes on one turn, the chat offers Restart.
@@ -1331,6 +1409,8 @@ export class ProjectCoordinator {
         aboutGoal = report.aboutGoal
       } else if (goal) this.host.goals!.turnEnds(project, goal.id, cost)
       goalUsd = undefined
+      // #2305: it answers again
+      if (this.providerWaits.delete(key)) this.host.providerAnswers?.()
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
         const answers = answeredMessage()
@@ -1354,6 +1434,9 @@ export class ProjectCoordinator {
         const read = persons.findLast(event => event.entry.channel && !turn.deleted.has(event.entry.id))
         if (read) this.host.nothingToSay?.(workspaceId, config.id, read.entry)
       }
+      // #2305: the answer to a thread's report is none to the person whose message failed before it: Retry still sends that one
+      const unanswered = persons.length > 0 ? [] : leftOver.filter(event => event.kind === 'person')
+      if (unanswered.length > 0) this.failed.set(key, unanswered)
     } catch (error) {
       const message = answeredMessage()
       const under = message ? { replyTo: message } : {}
@@ -1386,10 +1469,24 @@ export class ProjectCoordinator {
       }
       const cause = error instanceof Error ? error.message : String(error)
       this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${cause}`)
+      if (error instanceof TurnFailed && this.waitForProvider(workspaceId, project, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))), error, message)) {
+        this.host.changed(workspaceId, config.id)
+        return
+      }
       // "ENOSPC: no space left on device, write" tells nobody what to do; the cloud workspace has words for its full disk
       const detail = NO_ROOM.test(cause) ? newWorkRefusal('thread')?.message ?? cause : cause
       // THR-09: Retry sends what it carried again.
-      this.failed.set(key, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
+      this.failed.set(key, [...leftOver.filter(e => !events.includes(e)), ...events].filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
+      // A thread's report and a message at the same moment: the same words twice, one below the other, say nothing more. The line of the message stays
+      const entries = leftOver.length > 0 ? readProjectChat(root, config.slug) : []
+      const newest = entries.at(-1)
+      if (newest?.kind === 'event' && newest.event === 'coordinator_failed' && newest.detail === detail && !newest.trouble) {
+        if (!message) {
+          this.host.changed(workspaceId, config.id)
+          return
+        }
+        if (!newest.replyTo) writeProjectChat(root, config.slug, entries.slice(0, -1))
+      }
       this.sayOnceThereIsRoom(workspaceId, project, {
         id: newThreadsId('msg'),
         at: new Date().toISOString(),
@@ -1605,6 +1702,7 @@ export class ProjectCoordinator {
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
         if (evt.budgetEnd) return finish(() => reject(new BudgetEnded(evt.budgetEnd!)))
+        if (evt.reason === 'error' && !evt.refused) return finish(() => reject(new TurnFailed(evt.errorText || 'the turn failed', evt.errorCode)))
         if (evt.reason !== 'complete') {
           finish(() => reject(new Error((evt.refused && evt.finalText) || evt.errorText || (evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped'))))
           return

@@ -28,7 +28,7 @@ import { INCIDENT_RULE, type IncidentReport } from './incident-report.ts'
 import { SHARED_CHAT_DOOR } from './shared-chat.ts'
 import { openThreadQuestion, stateToTell, type ThreadState } from './state.ts'
 import { THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord } from './types.ts'
-import { NO_PULL_REQUEST_RULE, readOnlyRules, WORK_ITEM_WAIT_REASONS } from './work-items.ts'
+import { NO_PULL_REQUEST_RULE, readOnlyRules, waitReasonOf } from './work-items.ts'
 
 /** Where a thread came from. The platform may know more doors than a runner of before does, so a runner takes any name of this form. */
 export const OUTSIDE_DOOR_PATTERN = /^[a-z][a-z0-9_]{0,29}$/
@@ -492,7 +492,7 @@ export function threadNow(project: { id: string; slug: string }, thread: Thread,
     state,
     ...(question ? { question } : {}),
     ...(report ? { report: outsideText(report, OUTSIDE_REPORT_MAX) } : {}),
-    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: WORK_ITEM_WAIT_REASONS[waits.kind] } : {}),
+    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: waitReasonOf(waits) } : {}),
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state, checks: thread.pr.checks } } : {}),
     ...(thread.landsOn?.commit ? { landed: { branch: thread.landsOn.branch, commit: thread.landsOn.commit } } : {}),
     ...(state === 'finished' && !thread.pr && !thread.landsOn?.commit && thread.lastReport?.report.appChecks?.some((check) => check.kind === 'no_change') ? { changedNothing: true as const } : {}),

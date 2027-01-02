@@ -11,8 +11,9 @@
 
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Hourglass, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -27,6 +28,7 @@ import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
+import { lineToRetry } from '@nexgile/shared/threads/chat-edits'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
@@ -444,9 +446,7 @@ const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, 
   const startedFor = new Map<string, number>()
   for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
   // THR-09: Retry on the coordinator's latest failed turn, while nothing has answered since.
-  const lastFailed = [...state.chat].reverse().find(e => e.kind === 'event' && e.event === 'coordinator_failed')
-  const answeredSince = lastFailed ? state.chat.slice(state.chat.indexOf(lastFailed) + 1).some(e => e.kind === 'coordinator_message' || e.kind === 'thread_card') : true
-  const retryId = !state.coordinatorWorking && lastFailed && !answeredSince ? lastFailed.id : undefined
+  const retryId = state.coordinatorWorking ? undefined : lineToRetry(state.chat)
   const retry = async () => {
     try {
       await window.electronAPI.threads.retryCoordinator(workspaceId, projectSlug)
@@ -773,9 +773,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         )
       }
       return (
-        <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '', t) })}</span>
+        <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed" data-ai-trouble={entry.trouble}>
+          {entry.trouble ? <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />}
+          <span className="flex-1">{coordinatorFailedWords(t, entry)}</span>
           {/* THR-09: Retry sends what the failed turn carried again. */}
           {retryable && (
             <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">
@@ -786,6 +786,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         </li>
       )
   }
+}
+
+/** Why the coordinator gave no answer. Where it is the provider, it asks again by itself (#2305). */
+function coordinatorFailedWords(t: TFunction, entry: Extract<ProjectChatEntry, { kind: 'event' }>): string {
+  const detail = builtInLine(entry.detail ?? '', t)
+  if (entry.trouble === 'account') return [detail, t('threads.chat.coordinatorAccount')].filter(Boolean).join(' ')
+  if (entry.trouble) return t(entry.trouble === 'limit' ? 'threads.chat.coordinatorLimit' : 'threads.chat.coordinatorAway')
+  return t('threads.chat.coordinatorFailed', { detail })
 }
 
 /** THR-05: how Update from base went, in the project chat. */

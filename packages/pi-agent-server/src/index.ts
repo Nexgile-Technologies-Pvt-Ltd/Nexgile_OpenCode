@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { atPriceNow, countAtPriceNow } from './billed-price.ts';
+import { askAgainAfterPassingFaults } from './worth-asking-again.ts';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
 import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool, isWrittenByCommand, mayReplace, mayReplaceByCommand } from './tools/text-files.ts';
@@ -645,6 +646,7 @@ async function createAuthenticatedRuntime(): Promise<{
       });
       hideBlockedProviders(modelRuntime, credentials);
       countAtPriceNow(modelRuntime, () => initConfig?.providerOptions?.bedrock?.serviceTier);
+      askAgainAfterPassingFaults(modelRuntime);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
       keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null), (model, { input, output, cacheRead, cacheWrite, cost }) => {
         if (input + output + cacheRead + cacheWrite > 0) send({ type: 'side_usage', model, tokens: { input, output, cacheRead, cacheWrite }, costUsd: cost.total, isOfTurn: true });

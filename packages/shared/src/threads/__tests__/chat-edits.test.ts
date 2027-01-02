@@ -3,7 +3,7 @@
  * project snapshot a `/btw` side question reads.
  */
 import { describe, expect, it } from 'bun:test'
-import { deleteChatMessage, editChatMessage, parseBtwQuestion, projectChatReplyRef, unansweredMessages } from '../chat-edits.ts'
+import { deleteChatMessage, editChatMessage, lineToRetry, parseBtwQuestion, projectChatReplyRef, unansweredMessages } from '../chat-edits.ts'
 import { buildProjectSnapshot } from '../wake.ts'
 import type { ProjectChatEntry } from '../types.ts'
 
@@ -60,6 +60,28 @@ describe('editing and deleting (THR-09)', () => {
     ]
     expect(unansweredMessages(entries).map(e => e.id)).toEqual(['m1', 'm3'])
     expect(unansweredMessages([person('m1', '2026-11-10T10:00:00.000Z', 'first')]).map(e => e.id)).toEqual(['m1'])
+  })
+})
+
+describe('Retry on a turn that failed (THR-09)', () => {
+  const at = '2026-11-10T10:00:00.000Z'
+  const message = person('m1', at, 'And the cake.')
+  const failed = (id: string, replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'event', event: 'coordinator_failed', detail: 'No answer.', ...(replyTo ? { replyTo } : {}) })
+  const about: ProjectChatEntry = { id: 'c2', at, kind: 'coordinator_message', text: 'Coffee is there.', aboutThread: 'thr_1' }
+
+  it('stands on the newest failed turn until something answers it', () => {
+    expect(lineToRetry([message])).toBeUndefined()
+    expect(lineToRetry([message, failed('f1', 'm1')])).toBe('f1')
+    expect(lineToRetry([message, failed('f1', 'm1'), failed('f2')])).toBe('f2')
+    expect(lineToRetry([message, failed('f1', 'm1'), reply('c1', at)])).toBeUndefined()
+    expect(lineToRetry([failed('f1'), about])).toBeUndefined()
+    expect(lineToRetry([message, failed('f1', 'm1'), { id: 'k1', at, kind: 'thread_card', threadId: 'thr_2', title: 'Cake' }])).toBeUndefined()
+  })
+
+  it("#2305: a post about a thread's report is no answer to the person whose message failed before it", () => {
+    expect(lineToRetry([message, failed('f1', 'm1'), about])).toBe('f1')
+    expect(unansweredMessages([message, failed('f1', 'm1'), about]).map(e => e.id)).toEqual(['m1'])
+    expect(unansweredMessages([message, reply('c1', at), about])).toEqual([])
   })
 })
 

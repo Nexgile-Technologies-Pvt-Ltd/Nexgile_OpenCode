@@ -435,6 +435,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, project, threadId) => this.runner.resolveThread(workspaceId, project.config.id, threadId, 'coordinator'),
           reopenThread: (workspaceId, project, threadId) => this.runner.reopenThread(workspaceId, project.config.id, threadId),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
+          providerAnswers: () => this.runner.providerMayAnswer(),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: from => this.dailyCapRefusal(from),
           machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
@@ -511,6 +512,7 @@ export class ThreadsService {
           },
           sharePreview: (app) => threadPreviewHost()?.(app),
           keepAwake: (on) => this.host.keepAwake?.(on),
+          providerAnswers: () => this.coordinatorIfStarted?.providerMayAnswer(),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
           checks: (project) => threadChecksOf(project.config),

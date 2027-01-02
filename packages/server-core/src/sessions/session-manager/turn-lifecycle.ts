@@ -26,7 +26,7 @@ import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
 import { noteTurnEnded } from './unfinished-turn'
-import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
+import { lastErrorCode, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { closeTextAsks } from './message-rules'
@@ -582,7 +582,7 @@ export async function onProcessingStopped(
         finalText: completionResult ?? (turnFinalMessageId
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
-        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
+        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastErrorCode(managed.messages) } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
         ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
         ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),

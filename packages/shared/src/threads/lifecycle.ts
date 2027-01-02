@@ -10,7 +10,7 @@
 
 import type { ProjectNotifications } from './project-settings.ts'
 import { needsYouKeys } from './overview.ts'
-import { threadState, type ThreadState } from './state.ts'
+import { threadState, type ThreadState, waitsForRepair } from './state.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadStopReason } from './types.ts'
 
 // ─── Resume ─────────────────────────────────────────────────────────────────
@@ -131,8 +131,8 @@ export function allNotificationsOff(settings: ProjectNotifications): boolean {
 
 /** What the notifier remembers of a project between two looks. */
 export interface NoticeSnapshot {
-  /** `quiet`: its last report is a scheduled run's Nothing new (THR-20), which no one is told about. */
-  threads: Record<string, { title: string; state: ThreadState; reportAt?: string; keys: string[]; quiet?: true }>
+  /** `quiet`: its last report is a scheduled run's Nothing new (THR-20), which no one is told about. `repair`: it waits for a key or an account (#2305). */
+  threads: Record<string, { title: string; state: ThreadState; reportAt?: string; keys: string[]; quiet?: true; repair?: true }>
   /** The coordinator's posts seen so far. */
   posts: string[]
 }
@@ -151,6 +151,7 @@ export function noticeSnapshot(threads: readonly ThreadRecord[], chat: readonly 
       ...(th.lastReport ? { reportAt: th.lastReport.at } : {}),
       ...(th.lastReport?.report.nothingNew ? { quiet: true as const } : {}),
       keys: needsYouKeys(th).filter(key => WAIT_KEY.test(key)),
+      ...(waitsForRepair(th) ? { repair: true as const } : {}),
     }
   }
   for (const entry of chat) if (entry.kind === 'coordinator_message') out.posts.push(entry.id)
@@ -181,6 +182,12 @@ export function projectNotices(
   if (!before) return []
   const notices: ThreadNotice[] = []
   const away = !view.onScreen
+  // #2305: twenty threads may wait for the same key: the first one says it for all
+  const waiting = Object.entries(after.threads).find(([, now]) => now.repair)
+  if (waiting && settings.needsYou && away && !Object.values(before.threads).some(was => was.repair)) {
+    const [threadId, { title: thread }] = waiting
+    notices.push({ kind: 'needs_you', key: 'threads.notify.repair', values: { thread }, english: `"${thread}" waits: the AI provider refuses the key or the account`, threadId })
+  }
   for (const [threadId, now] of Object.entries(after.threads)) {
     const was = before.threads[threadId]
     const thread = now.title

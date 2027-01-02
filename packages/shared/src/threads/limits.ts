@@ -4,17 +4,19 @@
  *
  * - **Daily cap** (`threads.dailyCap`, 1000): new threads of every project together from local
  *   midnight. A start over it is refused with the reason; it resets at midnight.
- * - **Provider limits**: a thread whose request hit the provider's rate or usage limit waits
- *   ("Waiting for the provider limit to reset") and tries again by itself, each wait longer, for
- *   about a day.
- * - **Failed requests**: any other failed request is tried again by itself up to three times
- *   ("Retrying automatically (n/3)"), each wait longer; then the thread is Failed.
+ * - **The AI provider has a bad day** (`ai-trouble.ts`): a thread whose request hit the provider's rate or
+ *   usage limit, whose provider does not answer any more, or whose key or account it refuses, waits and
+ *   tries again by itself, each wait longer, for about a day (a key or an account: for three).
+ * - **Failed requests**: any failed request but one over a limit or with a refused key is tried again by
+ *   itself up to three times ("Retrying automatically (n/3)"), each wait longer; then the thread is
+ *   Failed, unless it is the provider that does not answer: then it waits, as above.
  * - **A thread idle for a long time**: running it again after an hour or more reads its whole
  *   conversation again; the project chat says how long and about how many tokens.
  *
  * Browser-safe.
  */
 
+import { type AiTrouble, aiTroubleOf, aiWaitMs, spreadOut } from './ai-trouble.ts'
 import type { ThreadRecord, ThreadRetry } from './types.ts'
 import { THREADS_TITLE_MAX } from './types.ts'
 
@@ -58,20 +60,6 @@ export function attemptsOverDailyCap(of: number, left: number, cap: number): str
 export const THREAD_RETRY_ATTEMPTS = 3
 /** Waits before each try of a failed request: each longer than the last. */
 export const THREAD_RETRY_DELAYS_MS = [15_000, 60_000, 4 * 60_000] as const
-/** The first wait for a provider limit; each next one doubles, up to `PROVIDER_WAIT_MAX_STEP_MS`. */
-export const PROVIDER_WAIT_FIRST_MS = 60_000
-export const PROVIDER_WAIT_MAX_STEP_MS = 60 * 60_000
-/** A thread waits for a provider limit for about a day; then it fails. */
-export const PROVIDER_WAIT_TOTAL_MS = 24 * 60 * 60_000
-
-/**
- * Whether a failure says a rate or usage limit of the provider was reached (HTTP 429, "rate
- * limit", "usage limit", "quota", "too many requests", "overloaded" (529)).
- */
-export function isProviderLimitError(text: string | undefined): boolean {
-  if (!text) return false
-  return /\b429\b|\b529\b|rate[ _-]?limit|usage[ _-]?limit|too many requests|quota|overloaded|resource[ _-]?exhausted/i.test(text)
-}
 
 /**
  * What a failed turn leads to: another try (with the record to keep and when), or none (the
@@ -80,24 +68,33 @@ export function isProviderLimitError(text: string | undefined): boolean {
  */
 export function nextRetry(
   previous: ThreadRetry | undefined,
-  detail: string | undefined,
+  failure: { text?: string; code?: string },
   now: number,
   delays: { failed?: (attempt: number) => number; providerLimit?: (attempt: number) => number } = {},
+  random?: () => number,
 ): ThreadRetry | null {
-  const kind: Exclude<ThreadRetry['kind'], 'budget'> = isProviderLimitError(detail) ? 'provider_limit' : 'failed'
-  const same = previous?.kind === kind ? previous : undefined
-  const attempt = (same?.attempt ?? 0) + 1
-  const since = same?.since ?? new Date(now).toISOString()
-  let wait: number
-  if (kind === 'failed') {
-    if (attempt > THREAD_RETRY_ATTEMPTS) return null
-    wait = delays.failed?.(attempt) ?? THREAD_RETRY_DELAYS_MS[Math.min(attempt, THREAD_RETRY_DELAYS_MS.length) - 1] ?? 60_000
-  } else {
-    if (now - Date.parse(since) >= PROVIDER_WAIT_TOTAL_MS) return null
-    wait = delays.providerLimit?.(attempt) ?? Math.min(PROVIDER_WAIT_FIRST_MS * 2 ** (attempt - 1), PROVIDER_WAIT_MAX_STEP_MS)
+  const trouble = aiTroubleOf(failure)
+  const cut = failure.text?.replace(/\s+/g, ' ').trim().slice(0, 300)
+  const detail = cut ? { detail: cut } : {}
+  const until = (wait: number) => new Date(now + wait).toISOString()
+  // Most often it is over after some seconds: three quick tries first. One that waits already goes on waiting
+  const isQuick = !trouble || (trouble === 'away' && previous?.kind !== 'provider_limit')
+  if (isQuick) {
+    const same = previous?.kind === 'failed' ? previous : undefined
+    const attempt = (same?.attempt ?? 0) + 1
+    if (attempt <= THREAD_RETRY_ATTEMPTS) {
+      const wait = delays.failed?.(attempt) ?? THREAD_RETRY_DELAYS_MS[attempt - 1] ?? 60_000
+      return { kind: 'failed', attempt, since: same?.since ?? new Date(now).toISOString(), until: until(wait), ...detail }
+    }
+    if (!trouble) return null
   }
-  const cut = detail?.replace(/\s+/g, ' ').trim().slice(0, 300)
-  return { kind, attempt, since, until: new Date(now + wait).toISOString(), ...(cut ? { detail: cut } : {}) }
+  // A limit of an hour and a provider that is away are one bad day; a key that somebody has to repair has a time of its own
+  const isOneWait = previous?.kind === 'provider_limit' && (previous.trouble === 'account') === (trouble === 'account')
+  const attempt = isOneWait ? previous.attempt + 1 : 1
+  const since = isOneWait ? previous.since : new Date(now).toISOString()
+  const wait = aiWaitMs(trouble!, attempt, Date.parse(since), now)
+  if (wait === null) return null
+  return { kind: 'provider_limit', trouble, attempt, since, until: until(delays.providerLimit?.(attempt) ?? spreadOut(wait, random)), ...detail }
 }
 
 /** How `retryMessage` begins, by why it is sent. */
@@ -105,13 +102,15 @@ export const RETRY_TEXT_STARTS = {
   provider_limit: 'Your last request stopped because the model provider\'s rate or usage limit was reached.',
   failed: 'Your last request failed, and the app tries it again by itself',
   budget: 'Your last turn stopped because a budget for AI models was used up.',
-} as const satisfies Record<ThreadRetry['kind'], string>
+  away: 'Your last request stopped because the model provider gave no answer.',
+  account: 'Your last request stopped because the model provider did not accept the key or the account.',
+} as const satisfies Record<ThreadRetry['kind'] | Exclude<AiTrouble, 'limit'>, string>
 
 /** What the thread reads when it tries again (sent hidden: the person did not write it). */
-export function retryMessage(retry: Pick<ThreadRetry, 'kind' | 'attempt'>): string {
+export function retryMessage(retry: Pick<ThreadRetry, 'kind' | 'attempt' | 'trouble'>): string {
   if (retry.kind === 'budget') return `${RETRY_TEXT_STARTS.budget} There is money again: carry on where you stopped.`
   return retry.kind === 'provider_limit'
-    ? `${RETRY_TEXT_STARTS.provider_limit} The wait is over: carry on where you stopped.`
+    ? `${RETRY_TEXT_STARTS[!retry.trouble || retry.trouble === 'limit' ? 'provider_limit' : retry.trouble]} The wait is over: carry on where you stopped.`
     : `${RETRY_TEXT_STARTS.failed} (${retry.attempt}/${THREAD_RETRY_ATTEMPTS}). Carry on where you stopped.`
 }
 

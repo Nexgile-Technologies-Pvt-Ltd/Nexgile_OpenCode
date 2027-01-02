@@ -82,7 +82,7 @@ const RETRYABLE_PROVIDER_SIDE_PATTERN =
 type PiEvent = (PiAgentEvent | AgentSessionEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
 
 /** Craft's own events of pi-agent-server (`provider-wait.ts` there): a request waits as long as the provider asked. */
-type ProviderWaitEvent = { type: 'provider_wait'; status: number; delayMs: number } | { type: 'provider_wait_end' };
+type ProviderWaitEvent = { type: 'provider_wait'; status: number; delayMs: number } | { type: 'provider_silent' } | { type: 'provider_wait_end' };
 
 /** Why a provider that answered `status` makes a request wait. */
 function providerWaitReason(status: number): string {
@@ -388,6 +388,8 @@ export class PiEventAdapter extends BaseEventAdapter {
    * connection/service errors so the UI offers Retry instead of a raw string.
    */
   private classifyAssistantError(message: AssistantMessage, errorMessage: string): CraftAgentEvent {
+    // #2305: Anthropic explains a refusal in words of its own; only the reason says what it is
+    if (message.rawStopReason === 'refusal') return { type: 'typed_error', error: createAgentError('model_refusal', errorMessage) };
     const parsed = parseError(new Error(errorMessage));
     if (parsed.code !== 'unknown_error') {
       return { type: 'typed_error', error: parsed };
@@ -497,6 +499,11 @@ export class PiEventAdapter extends BaseEventAdapter {
     if (event.type === 'provider_wait') {
       const seconds = Math.max(1, Math.round(event.delayMs / 1000));
       yield { type: 'retry', phase: 'backoff', message: `${providerWaitReason(event.status)}. Retrying in ${seconds}s...` };
+      return;
+    }
+    // #2305: a provider that takes the request and says nothing: five minutes until the request is given up
+    if (event.type === 'provider_silent') {
+      yield { type: 'retry', phase: 'backoff', message: 'The AI provider has not begun to answer. Still waiting...' };
       return;
     }
     if (event.type === 'provider_wait_end') {

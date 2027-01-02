@@ -100,7 +100,7 @@ import {
   type ThreadDeliveredCopy,
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
-import { takesPlace, threadState, waitsForBudget } from '@nexgile/shared/threads/state'
+import { takesPlace, threadState, waitsForBudget, waitsForProvider } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
@@ -352,6 +352,10 @@ export interface ThreadRunnerHost {
   retryDelays?: { failed?(attempt: number): number; providerLimit?(attempt: number): number }
   /** THR-24: false fails a thread on its first failed request, without trying again (tests). */
   retries?: boolean
+  /** #2305: its provider had taken no request, and answers again. */
+  providerAnswers?(): void
+  /** #2305: threads that waited for their provider ask it again within this time, once it answers again (tests). */
+  providerBackMs?: number
   /** THR-14: runs threads' apps (default: none, so Run and `run_app` refuse). */
   apps?: ThreadApps
   /** PRQ-10: whether there are stacks of pull requests here. Absent: there are, as in the desktop app. */
@@ -466,6 +470,8 @@ const STOP_SETTLE_MS = 7000
 const OPEN_IDLE_MS = 24 * 60 * 60_000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
+/** #2305: once their provider answers again, the threads that waited for it ask within this time. */
+const PROVIDER_BACK_MS = 20_000
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
 const SUBTASK_CHECK_MS = 5000
 /**
@@ -796,6 +802,8 @@ export class ThreadRunner {
   private readonly shownCommits = new Map<string, string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** #2305: of these, the ones whose provider is away or refuses the key: they try now when there is a sign that it answers again (`providerMayAnswer`). */
+  private readonly providerWaits = new Map<string, () => void>()
   /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
   private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId), THREAD_LOOKS_MS)
   /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
@@ -2719,6 +2727,12 @@ export class ThreadRunner {
         this.setAwake(th.sessionId, false)
         continue
       }
+      // So does one whose provider takes no request
+      if (waitsForProvider(th) && th.sessionId && this.host.retries !== false && !this.isPaused(project)) {
+        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.armRetry(workspaceId, project, th.id, th.sessionId, th.retry!)
+        continue
+      }
       this.finish(workspaceId, project, th.id, {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
@@ -4617,7 +4631,9 @@ export class ThreadRunner {
     let project: LoadedProject
     try {
       project = this.resolve(live.workspaceId, live.projectId)
-      if (!this.threadOf(project, live.threadId).retry) return
+      const { retry } = this.threadOf(project, live.threadId)
+      if (!retry) return
+      if (retry.trouble) this.providerAnswered()
     } catch {
       return
     }
@@ -5191,6 +5207,7 @@ export class ThreadRunner {
       return
     }
     if (live.checking) return
+    if (evt.reason === 'complete' && thread.retry?.trouble) this.providerAnswered()
     // CWK-4: nobody waits any more for what this turn wanted tried out
     this.tryOuts.cancel(thread.id)
     // CTL-6: a set of rules does not allow its model now: it stops with the reason, and goes on by itself once it is allowed again.
@@ -5245,7 +5262,7 @@ export class ThreadRunner {
     // it would be refused again until the person changes something.
     if (evt.reason === 'error' && !evt.refused && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
       // What the provider said is the turn's error row; the last words of the agent say nothing of a limit
-      const retry = nextRetry(thread.retry, evt.errorText || evt.finalText, Date.now(), this.host.retryDelays)
+      const retry = nextRetry(thread.retry, { text: evt.errorText || evt.finalText, code: evt.errorCode }, Date.now(), this.host.retryDelays)
       if (retry) {
         this.waitToRetry(live.workspaceId, project, thread.id, evt.sessionId, retry)
         return
@@ -5625,12 +5642,13 @@ export class ThreadRunner {
     if (!timer) return false
     clearTimeout(timer)
     this.retryTimers.delete(key)
+    this.providerWaits.delete(key)
     return true
   }
 
   /**
    * A thread whose request failed waits, Working, and then tries again by itself: the record says
-   * so (Retrying automatically (n/3), or Waiting for the provider limit to reset).
+   * so (Retrying automatically (n/3), or what is wrong with the provider).
    */
   private waitToRetry(workspaceId: string, project: LoadedProject, threadId: string, sessionId: string, retry: NonNullable<ThreadRecord['retry']>): void {
     const { workspaceRootPath: root, config } = project
@@ -5639,21 +5657,46 @@ export class ThreadRunner {
       th.running = true
       th.lastActivityAt = new Date().toISOString()
     })
-    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} tries again (${retry.kind} ${retry.attempt}) at ${retry.until}`)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} tries again (${retry.trouble ?? retry.kind} ${retry.attempt}) at ${retry.until}`)
     this.host.changed(workspaceId, config.id)
+    this.armRetry(workspaceId, project, threadId, sessionId, retry)
+  }
+
+  private armRetry(workspaceId: string, project: LoadedProject, threadId: string, sessionId: string, retry: NonNullable<ThreadRecord['retry']>): void {
+    const { workspaceRootPath: root, config } = project
     this.clearRetry(config.id, threadId)
     const key = `${config.id}/${threadId}`
-    const timer = setTimeout(() => {
+    // Somebody has to repair something first: nothing keeps the computer awake for that
+    const isRepair = retry.trouble === 'account'
+    if (isRepair) this.setAwake(sessionId, false)
+    const again = () => {
       this.retryTimers.delete(key)
+      this.providerWaits.delete(key)
       const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
       if (!now || now.resolvedAt || !now.running || now.sessionId !== sessionId || !this.bySession.has(sessionId)) return
       this.sentAgain.add(sessionId)
+      if (isRepair) this.setAwake(sessionId, projectThreadSettings(config).keepAwake)
       void this.sendToThread(root, config.slug, threadId, sessionId, retryMessage(retry), { hidden: true, ...FROM_THE_APP }).catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })
-    }, Math.max(0, Date.parse(retry.until) - Date.now()))
-    this.retryTimers.set(key, timer)
+    }
+    this.retryTimers.set(key, setTimeout(again, Math.max(0, Date.parse(retry.until) - Date.now())))
+    if (retry.trouble && retry.trouble !== 'limit') this.providerWaits.set(key, () => {
+      clearTimeout(this.retryTimers.get(key))
+      // Not all at the same moment: whoever comes back from a fault is not met by everybody at once
+      this.retryTimers.set(key, setTimeout(again, Math.random() * (this.host.providerBackMs ?? PROVIDER_BACK_MS)))
+      this.providerWaits.delete(key)
+    })
+  }
+
+  /** #2305: a connection was changed, or one thread has an answer again: those that wait for their provider, or for somebody to repair their connection, try now. */
+  private providerAnswered(): void {
+    this.providerMayAnswer()
+    this.host.providerAnswers?.()
+  }
+  providerMayAnswer(): void {
+    for (const tryNow of [...this.providerWaits.values()]) tryNow()
   }
 
   /**

@@ -1976,6 +1976,8 @@ if (platformApi && session && orgPolicyFile) {
         await sm.reinitializeAuth().catch(() => {})
         await sm.refreshDefaultSessionModels().catch(() => {})
         sm.broadcastLlmConnectionsChanged()
+        // #2305: what waited for a key or an account that somebody had to repair goes on
+        if (changed.length > 0) threadsBackground.connectionsChanged()
       })
     },
   })
