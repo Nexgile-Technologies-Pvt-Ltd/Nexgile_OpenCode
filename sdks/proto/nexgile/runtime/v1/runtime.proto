@@ -247,6 +247,7 @@ message Run {
   map<string, string> bases = 38;
   optional int64 more_children = 39;
   CameCount came_again = 40;
+  optional string held_at = 41;
 
   message Connection {
     string name = 1;

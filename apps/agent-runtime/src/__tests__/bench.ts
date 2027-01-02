@@ -210,6 +210,8 @@ BOOKING_AREAS.push('fort')
 // and those in which a run begins for each line of a table (#2215)
 const TABLE_AREAS = ['seedbed', 'rockery', 'hedgerow', 'compost', 'windbreak', 'espalier']
 BOOKING_AREAS.push(...TABLE_AREAS)
+// and those in which one sender sends very many (#2215)
+BOOKING_AREAS.push('millpond', 'tidepool')
 // and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
@@ -2154,12 +2156,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changedTool(options) {
     await changedTool(program!, options)
   },
-  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. `testInput`: that of the test of its package, when it needs more than an order. `asPerson`: the workflow reads from Ledgerly with the access of a person. `steps`: what it does before it is done. The rest: `workflow` of triggers/testing. */
+  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `senders`: and one from each of these, which a program has started. `heldSince`: since when a stop of the area holds its schedule. `testInput`: that of the test of its package, when it needs more than an order. `asPerson`: the workflow reads from Ledgerly with the access of a person. `steps`: what it does before it is done. The rest: `workflow` of triggers/testing. */
   /** A file of Excel with these sheets, for a browser to choose it. */
   async workbook(book) {
     return { base64: Buffer.from(excelFile(book)).toString('base64') }
   },
-  async starts({ area = 'finance', triggers, runs = 0, heldSince, testInput, examples = [], asPerson = false, steps, ...more }) {
+  async starts({ area = 'finance', triggers, runs = 0, senders = [], heldSince, testInput, examples = [], asPerson = false, steps, ...more }) {
     const test: Record<string, string> = testInput ? { 'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: returns\ninput: ${JSON.stringify(testInput)}\nmust: true\nexpect: { result: taken }\n` } : {}
     const files = workflow({ triggers, ...more })
     if (steps) files['workflows/returns.yaml'] = files['workflows/returns.yaml']!.replace('steps:\n', `$&${steps}`)
@@ -2167,6 +2169,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (asPerson) Object.assign(files, { 'workflows/returns.yaml': files['workflows/returns.yaml']!.replace('steps:\n', '$&  - { id: look, title: Look at the order, kind: read, read: own-order, with: { order: "${input.order}" } }\n'), ...READ_AS_PERSON })
     await activate(program!, { ...files, ...test }, area)
     for (let number = 1; number <= runs; number++) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}` }, by: { kind: 'person', id: 'person-1' } })
+    for (const email of senders) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}`, email }, by: { kind: 'api', id: 'key-of-shop' } })
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`

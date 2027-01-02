@@ -77,6 +77,68 @@ test('among many starts a person finds one by its name or by its workflow, and t
   await expect(page).toHaveURL(/\/areas\/fort\/starts$/)
 })
 
+const MANY = `- { id: from-shop, kind: api, title: From the shop, from: "\${input.email}", limit: { at_once: 5, per_sender: 2 } }
+  - { id: by-event, kind: event, proof: access_key, title: From the other shop, from: "\${input.email}", limit: { per_sender: 2 } }`
+const [CAMERA, PRINTER] = ['camera@warehouse.test', 'printer@office.test']
+
+test('one sender with very many waits for a person, who lets them go on or cancels them all (#2215)', async ({ browser, bench }) => {
+  await bench.asWritten('millpond')
+  await bench.tell('starts', { area: 'millpond', triggers: MANY, more: '    email: { type: string, maxLength: 200 }\n', senders: [...Array<string>(6).fill(CAMERA), 'anna@example.test', ...Array<string>(3).fill(PRINTER)] })
+  const context = await browser.newContext()
+  await bench.signInAs(context, 'Olga', { millpond: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/millpond/problems`)
+  const entry = page.getByRole('main').getByRole('listitem').filter({ hasText: 'One sender has sent very many, and what else comes from there waits until somebody has looked' })
+  await entry.getByRole('link', { name: 'To what starts runs' }).click()
+  const start = page.getByRole('region', { name: 'Take back an order · orders' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'From the shop', exact: true }) })
+  await expect(start).toContainText('At most 5 runs at once, 2 in an hour from the same sender.')
+  const [camera, printer] = [start.getByRole('listitem').filter({ hasText: '4 runs wait' }), start.getByRole('listitem').filter({ hasText: 'one run waits' })]
+  await expect(camera).toContainText(/One sender has sent very many: 4 runs wait until somebody has looked, the first since \d+ \w+ \d{4} at \d+:\d+\./)
+  await expect(printer).toBeVisible()
+  // nobody decides about a sender whom they do not see
+  for (const [line, sender] of [[camera, CAMERA], [printer, PRINTER]] as const) await expect(line.getByRole('figure', { name: 'What the last one was started with' })).toContainText(sender)
+  await expectAccessible(page)
+  await camera.getByRole('link', { name: 'Open the last one' }).click()
+  await expect(page.getByRole('figure', { name: 'What it was started with' })).toContainText(CAMERA)
+  await expect(page.getByText('It waits until somebody has looked at what its sender sends')).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Let it go on, or cancel it, on the page of the starts' }).click()
+
+  await camera.getByRole('button', { name: 'Cancel them all' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Cancel 4 runs of this sender?' })
+  await expect(dialog).toContainText('None of them begins, and this cannot be taken back.')
+  await expectAccessible(page)
+  await dialog.getByLabel('Why are they canceled?').fill('The camera reports the same fault every minute')
+  await dialog.getByRole('button', { name: 'Cancel all of them' }).click()
+  await expect(page.getByRole('status')).toContainText('They are canceled.')
+  await expect(camera).toHaveCount(0)
+  await printer.getByRole('button', { name: 'Let them go on' }).click()
+  const second = page.getByRole('dialog', { name: 'Let one run of this sender go on?' })
+  await second.getByLabel('Why may they go on?').fill('All three are real')
+  await second.getByRole('button', { name: 'Let all of them go on' }).click()
+  await expect(start.getByRole('listitem')).toHaveCount(0)
+  const states = async () => (await (await context.request.get(`${bench.address}/api/v1/areas/millpond/runs`)).json()).runs.map(({ state }: { state: string }) => state).sort()
+  await expect.poll(states).toEqual([...Array<string>(4).fill('canceled'), ...Array<string>(6).fill('done')])
+  await page.goto(`${bench.address}/areas/millpond/problems`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(entry).toHaveCount(0)
+  await context.close()
+})
+
+test('an auditor sees what waits because of one sender and decides nothing, on a phone in German too', async ({ browser, bench }) => {
+  await bench.asWritten('tidepool')
+  await bench.tell('starts', { area: 'tidepool', triggers: MANY, more: '    email: { type: string, maxLength: 200 }\n', senders: Array<string>(4).fill(CAMERA) })
+  const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
+  await bench.signInAs(context, 'Arno', { tidepool: ['auditor'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/tidepool/starts`)
+  await expect(page.getByRole('main')).toContainText('Ein Absender hat sehr viel geschickt: 2 Läufe warten, bis jemand nachgesehen hat, der erste seit')
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+  await fits(page)
+  await expectAccessible(page)
+  await context.close()
+})
+
 test('a schedule that something holds says since when, on a phone and in German too', async ({ browser, bench }) => {
   await bench.asWritten('legal')
   await bench.tell('starts', { area: 'legal', heldSince: '2026-12-24T01:30:00Z', triggers: `- { id: ${'very-long-name-'.repeat(3)}nightly, kind: schedule, cron: "30 2 * * *", case_key: today(), input: { order: "\${run.startedAt}" } }` })

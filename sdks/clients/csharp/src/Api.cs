@@ -374,6 +374,7 @@ internal static class Api
         runs.left GET /api/v1/areas/{area}/runs/{run}/left
         stops.would_end GET /api/v1/areas/{area}/stops/would-end
         stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+        runs.brought GET /api/v1/areas/{area}/runs/{run}/brought
         runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
@@ -720,12 +721,21 @@ public sealed record StartInfoLimit
 {
     [JsonPropertyName("atOnce")] public long? AtOnce { get; init; }
     [JsonPropertyName("perHour")] public long? PerHour { get; init; }
+    [JsonPropertyName("perSender")] public long? PerSender { get; init; }
 }
 
 /// <summary>Of <c>starts.list</c>.</summary>
 public sealed record StartInfoLine
 {
     [JsonPropertyName("waiting")] public long Waiting { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoHeld
+{
+    [JsonPropertyName("runId")] public string RunId { get; init; } = null!;
+    [JsonPropertyName("runs")] public long Runs { get; init; }
     [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
 }
 
@@ -805,6 +815,7 @@ public sealed record StartInfo
     [JsonPropertyName("isForYou")] public bool IsForYou { get; init; }
     [JsonPropertyName("limit")] public StartInfoLimit Limit { get; init; } = null!;
     [JsonPropertyName("line")] public StartInfoLine? Line { get; init; }
+    [JsonPropertyName("held")] public IReadOnlyList<StartInfoHeld> Held { get; init; } = null!;
     [JsonPropertyName("event")] public StartInfoEvent? Event { get; init; }
     [JsonPropertyName("schedule")] public StartInfoSchedule? Schedule { get; init; }
     [JsonPropertyName("app")] public StartInfoApp? App { get; init; }
@@ -1787,6 +1798,7 @@ public sealed record RunInfo
     [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }
+    [JsonPropertyName("heldAt")] public string? HeldAt { get; init; }
 }
 
 /// <summary>Of <c>webhooks.list</c>.</summary>

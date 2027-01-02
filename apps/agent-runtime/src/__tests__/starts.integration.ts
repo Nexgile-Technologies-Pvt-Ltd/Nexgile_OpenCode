@@ -98,11 +98,11 @@ test('the list shows what starts runs, with the address of its events, its next 
   await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
   const { status, body } = await list()
   expect(status).toBe(200)
-  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, app: null, event: null, schedule: null }
+  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null, perSender: null }, line: null, held: [], app: null, event: null, schedule: null }
   const { address } = program.runtime.settings
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([
-    { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', isForYou: true, limit: { atOnce: null, perHour: 1 }, line: { waiting: 2, since: expect.any(String) } },
+    { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', isForYou: true, limit: { atOnce: null, perHour: 1, perSender: null }, line: { waiting: 2, since: expect.any(String) } },
     { ...none, id: 'orders.returns.from-app', package: 'orders', workflow: 'returns', name: 'from-app', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-app`, proof: 'access_key', form: null, hasSecret: true } },
     // The settings of this Runtime name no secret for it
     { ...none, id: 'orders.returns.from-shop', package: 'orders', workflow: 'returns', name: 'from-shop', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-shop`, proof: 'signature', form: null, hasSecret: false } },

@@ -55,6 +55,7 @@ import { CAME_LATER } from '../../came/opens.ts'
 import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
 import type { HeldByBudgetProps } from './HeldByBudget.tsx'
+import type { NotBegunProps } from './NotBegun.tsx'
 import type { ProofProps } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import type { RunTagsProps } from './RunTags.tsx'
@@ -94,6 +95,7 @@ const LET_OUT = { path: 'runs/let-out', load: async () => (await withLateTexts(i
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
 /** Only while a run waits for a budget. */
+const NOT_BEGUN = { path: 'runs/not-begun', load: async () => (await withLateTexts(import('./NotBegun.tsx'), 'files', 'inbox.files', 'inbox.values', 'runs.brought')).NotBegun }
 const HELD = { path: 'runs/held-by-budget', load: async () => (await withLateTexts(import('./HeldByBudget.tsx'), 'runs.budget', 'runs.head')).HeldByBudget }
 /** Only where somebody has looked at it again, or is about to. */
 const LISTS = { path: 'runs/start-lists', load: async () => (await withLateTexts(import('../../start-lists/ListsOfRun.tsx'), 'lists')).ListsOfRun }
@@ -513,7 +515,13 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   // the files are there before the first step
   if (depth === 'files') return <div className="mt-4">{shown}</div>
   if (!followed.isComplete && events.length === 0) return <Waiting />
-  if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>
+  if (events.length === 0)
+    return (
+      <>
+        {run.heldAt === undefined && <Notice>{texts.t('runs.noEvents')}</Notice>}
+        {run.state === 'queued' && <OpenPage<NotBegunProps> page={NOT_BEGUN} area={area.id} run={run.id} heldAt={run.heldAt} times={times} isQuiet />}
+      </>
+    )
   return (
     <div className="mt-4">
       {(depth === '' || depth === 'print') && hasAcross(events) && <OpenPage<AcrossSourcesProps> page={ACROSS} area={area.id} run={run.id} events={events} isGoing={run.endedAt === null} words={words} times={times} isPrint={depth === 'print'} />}

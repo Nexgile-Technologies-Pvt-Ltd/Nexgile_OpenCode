@@ -246,6 +246,8 @@ describe('more is riskier, less is safer', () => {
     // how often programs may answer each other before a person looks: 20 when nothing is written
     says(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 50']], ['riskier trigger.limit.in_a_row changed from-mailbox'])
     expect(between(refund, edited(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 20']])).changes).toEqual([])
+    // how often one sender may begin it in an hour before a person looks: no limit when nothing is written
+    says(WORKFLOW, [['limit: { at_once: 10 }', 'limit: { at_once: 10, per_sender: 30 }\n    from: ${input.invoiceNumber}']], ['safer trigger.limit.per_sender added from-mailbox', 'unclear trigger.from added from-mailbox'])
     // a start of another kind, and its limit is still a change of its own
     says(WORKFLOW, [['kind: api\n    limit: { at_once: 10 }', 'kind: manual\n    limit: { at_once: 20 }']], ['unclear trigger.kind changed from-mailbox', 'riskier trigger.limit.at_once changed from-mailbox'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])

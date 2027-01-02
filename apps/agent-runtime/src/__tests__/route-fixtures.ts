@@ -34,6 +34,7 @@ import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
 import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts'
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
+import { FROM_SHOP, heldIn } from './sender-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 import { wrongAnswer } from './wrong-answer.ts'
@@ -1125,6 +1126,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: '/api/v1/areas/finance/starts/orders.returns.by-hand/form' }
     },
   },
+  'starts.sender_goes_on': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/starts/${FROM_SHOP}/held/${await heldIn(program)}/go-on`, body: { reason: 'The camera is repaired' } }) },
+  'starts.sender_cancel': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/starts/${FROM_SHOP}/held/${await heldIn(program)}/cancel`, body: { reason: 'The camera is broken' } }) },
   'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.settle': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/runs/settled', body: { runs: [await failedTestRun(program)], reason: 'Mia has booked it by hand' } }) },
@@ -1154,6 +1157,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.give_workbench_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/give-back`, body: { step: 'book' } }) },
   'runs.use_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/hand`, body: { step: 'book', act: { do: 'run', command: 'ls' } } }) },
   // nothing else came for the case of this run. What they do with one is in came-again.integration.ts
+  'runs.brought': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/brought` }) },
   'runs.came_again': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/came-again` }) },
   'runs.read_came_again': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/came-again/read`, body: { upTo: 1 } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },

@@ -477,7 +477,7 @@ export class BudgetDesk implements CallRoom {
     const { store, clock } = this.options
     const { lines, turns, held, unknown } = await store.inArea(areaId, async (tx) => ({ lines: await listLines(tx), turns: await countWaitingTurns(tx), held: await listBudgetLines(tx), unknown: await listUnknownRuns(tx, most) }), 'budgets.lines')
     const waiting = lines.reduce((sum, line) => sum + line.waiting, turns)
-    if (waiting === 0) return { letIn: [], waiting }
+    if (lines.length === 0 && turns === 0) return { letIn: [], waiting }
     if (unknown.length > 0) await this.learn(areaId, unknown)
     const now = clock.now()
     const closed = held.length === 0 ? [] : await store.inArea(areaId, (tx) => this.closedOf(tx, there, held, now), 'budgets.closed')
@@ -500,7 +500,7 @@ export class BudgetDesk implements CallRoom {
       return this.letInOf(tx, there, { over, next, now })
     }, 'budgets.let_in')
     if (letIn.length === 0) this.lookedThrough.set(areaId, now.getTime())
-    return { letIn, waiting: waiting - letIn.length }
+    return { letIn, waiting: Math.max(0, waiting - letIn.length) }
   }
 
   /** Of runs that were asked for before the area had budgets: what each may use. */

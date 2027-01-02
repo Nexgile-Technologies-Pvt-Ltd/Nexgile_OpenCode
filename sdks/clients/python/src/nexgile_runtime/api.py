@@ -368,6 +368,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.brought GET /api/v1/areas/{area}/runs/{run}/brought
 runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
@@ -708,12 +709,21 @@ class StartInfoLimit(TypedDict):
 
     atOnce: int | None
     perHour: int | None
+    perSender: int | None
 
 
 class StartInfoLine(TypedDict):
     """Of `starts.list`."""
 
     waiting: int
+    since: str
+
+
+class StartInfoHeld(TypedDict):
+    """Of `starts.list`."""
+
+    runId: str
+    runs: int
     since: str
 
 
@@ -790,6 +800,7 @@ class StartInfo(TypedDict):
     isForYou: bool
     limit: StartInfoLimit
     line: StartInfoLine | None
+    held: list[StartInfoHeld]
     event: StartInfoEvent | None
     schedule: StartInfoSchedule | None
     app: StartInfoApp | None
@@ -1715,6 +1726,7 @@ class _RunInfo(TypedDict, total=False):
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None
+    heldAt: str
 
 
 class RunInfo(_RunInfo):

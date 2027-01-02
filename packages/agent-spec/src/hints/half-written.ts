@@ -207,7 +207,7 @@ export function workflowOf(value: unknown): Workflow {
   return {
     ...rest,
     case: { key: textOf(fieldsOf(found).key) },
-    triggers: listOf(triggers).map(fieldsOf).map((trigger) => ({ ...trigger, ...(typeof trigger.case_key !== 'string' && { case_key: undefined }), ...(typeof trigger.about !== 'string' && { about: undefined }), ...(!isFields(trigger.input) && { input: undefined }) })),
+    triggers: listOf(triggers).map(fieldsOf).map((trigger) => ({ ...trigger, ...(typeof trigger.case_key !== 'string' && { case_key: undefined }), ...(typeof trigger.about !== 'string' && { about: undefined }), ...(typeof trigger.from !== 'string' && { from: undefined }), ...(!isFields(trigger.input) && { input: undefined }) })),
     input: objectOf(input),
     ...(isFields(kept) && { kept: keptOf(kept) }),
     ...(isFields(output) && { output }),

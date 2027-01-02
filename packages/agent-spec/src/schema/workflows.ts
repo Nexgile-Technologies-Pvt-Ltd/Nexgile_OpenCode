@@ -945,10 +945,14 @@ const byPrograms = {
   about: ExpressionSchema
     .describe('What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself.')
     .optional(),
+  from: ExpressionSchema
+    .describe('Who has sent what begins the run: "${input.email}". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself.')
+    .optional(),
   limit: z
     .strictObject({
       ...limitFields,
       in_a_row: z.int().min(1).max(100_000).describe('The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written.').optional(),
+      per_sender: z.int().min(1).max(100_000).describe('The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this.').optional(),
     })
     .describe('Above it, starts wait in line, or for a person.')
     .optional(),

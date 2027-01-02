@@ -23911,11 +23911,17 @@ export interface ApiRoutes {
         limit: {
           atOnce: number | null
           perHour: number | null
+          perSender: number | null
         }
         line: {
           waiting: number
           since: string
         } | null
+        held: Array<{
+          runId: string
+          runs: number
+          since: string
+        }>
         event: {
           address: string
           proof: "signature" | "access_key"
@@ -23955,6 +23961,37 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+    }
+  }
+  /** One sender has begun more runs within an hour than the package allows, and what came after them waits for a person. All of it goes on: it stands in the line with the others, and what else comes from this sender is counted anew. */
+  'starts.sender_goes_on': {
+    params: {
+      area: string
+      start: string
+      run: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      runs: number
+    }
+  }
+  /** Everything that waits for a person because one sender has sent so much is canceled, and never begins. At most 1000 runs with one request. What else comes from this sender is held as before, for as long as it comes this fast. */
+  'starts.sender_cancel': {
+    params: {
+      area: string
+      start: string
+      run: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      ended: number
+      left: number
     }
   }
   /** What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. For an operator, a builder, and who has a role that the start is open to. */
@@ -30104,6 +30141,7 @@ export interface ApiRoutes {
         seconds?: number
         message: string
       } | null
+      heldAt?: string
     }
   }
   /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers. */
@@ -32504,6 +32542,27 @@ export interface ApiRoutes {
     answer: {
       runs: number
       left: number
+    }
+  }
+  /** What a run has been started with, also before it begins: until then its events say nothing of it. For whoever decides whether what waits in a line may begin. */
+  'runs.brought': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      input: unknown | null
+      fields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+        people?: Record<string, string>
+      }
     }
   }
   /** What came for the case of a run after it had begun, such as a second letter about the same invoice: the last 20, the newest first, each with what it says otherwise than the run has, and who has read them. The same thing once more is none of them. */
@@ -41637,7 +41696,9 @@ tools.list_changes 1tool-changes
 .get_change 2{package}/{kind}/{entry}
 .confirm_change +5confirm
 starts.list 1starts
-.form 2{start}/*
+.sender_goes_on +2{start}/held/{run}/go-on o
+.sender_cancel +5cancel o
+.form 3*
 runs.start +1workflows/{workflow}/runs
 events.follow 1events
 schedules.list 1schedules bpoua
@@ -41781,7 +41842,8 @@ runs.picture 1runs/{run}/*
 .settle +2settled o
 stops.would_end 1stops/* o
 .ended 2{stop}/* ou
-runs.came_again 1runs/{run}/*
+runs.brought 1runs/{run}/*
+.came_again 3*
 .read_came_again +4read o
 .times 3*
 models.times 1models/* boua

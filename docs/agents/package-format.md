@@ -750,7 +750,9 @@ For `api`, `event`, `app`:
 | --- | --- | --- | --- |
 | `limit` |  | fields | Above it, starts wait in line, or for a person. |
 | `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `limit.per_sender` |  | whole number | The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this. |
 | `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
+| `from` |  | text | Who has sent what begins the run: "${input.email}". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself. |
 
 For `event`, `app`, `schedule`:
 

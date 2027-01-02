@@ -200,6 +200,7 @@ class WorkflowPlaces {
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })
       if ('about' in trigger && trigger.about !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'about'], text: trigger.about, types, result: ONE_VALUE })
+      if ('from' in trigger && trigger.from !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'from'], text: trigger.from, types, result: ONE_VALUE })
       if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: { hasRunPerson: false }, into: this.workflow.input })
       if (trigger.kind === 'app') this.appStart(trigger, index)
     })

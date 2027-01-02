@@ -97,6 +97,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `release.refused`, `release.taken_back` | A release was not installed, or was taken back in Studio |
 | `schedule.same_case` | A schedule gave the same case twice |
 | `start.in_circles` | A workflow starts again because of its own work, and its next run waits for an operator |
+| `start.one_sender` | [One sender](starts.md#one-sender-with-very-many) has begun more runs in an hour than the package allows, and what came after that waits for you |
 | `start.refused` | A run could not be started |
 
 ## For developers

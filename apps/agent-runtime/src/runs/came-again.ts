@@ -70,7 +70,7 @@ const namesOf = (tx: AreaTx, things: readonly CameLater[], people: readonly stri
 }
 
 /** What the package says of the fields with which the run began that has the case. */
-async function inputOfCase(runtime: Runtime, area: string, runId: string): Promise<DataSchema | undefined> {
+export async function inputOfCase(runtime: Runtime, area: string, runId: string): Promise<DataSchema | undefined> {
   const found = await runtime.store.inArea(area, async (tx) => ({ run: (await listRuns(tx, { ids: [runId], limit: 1 }))[0], facts: await getRunFacts(tx, runId) }), 'runs.came_again')
   const pack = found.facts && (await packageOf(runtime, area, found.facts.release.digest))
   return pack && found.run && Object.hasOwn(pack.workflows, found.run.workflow) ? pack.workflows[found.run.workflow]!.input : undefined
