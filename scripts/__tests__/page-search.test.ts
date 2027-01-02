@@ -21,13 +21,14 @@ const OTHERS: Record<string, string> = {
   'packages/app-ui/src/renderer/hooks/useInView.ts': 'small pictures are fetched when they come near',
   'packages/ui/src/components/code-viewer/LongCode.tsx': 'all its lines are in the page, only their colours come later',
 }
-/** Folds whose content is read from the service when somebody opens them, or that are a form. */
+/** Folds whose content is read from the service when somebody opens them, that are a form, or that say once more, as the text of a file, what stands on the page (`AsFile.tsx`). */
 const READ_WHEN_OPENED = [
   'apps/agent-console/src/chat/pages/ToolLines.tsx',
   'apps/agent-console/src/files/WrittenLook.tsx',
   'apps/agent-console/src/help/pages/Looks.tsx',
   'apps/agent-console/src/inbox/pages/OnWorkbench.tsx',
   'apps/web/src/budgets/GroupsCard.tsx',
+  'apps/web/src/company-map/AsFile.tsx',
   'apps/web/src/company-map/versions/ChangedEntry.tsx',
   'apps/web/src/specs/approvals/PolicyFields.tsx',
   'apps/web/src/specs/lost-programs/parts.tsx',
