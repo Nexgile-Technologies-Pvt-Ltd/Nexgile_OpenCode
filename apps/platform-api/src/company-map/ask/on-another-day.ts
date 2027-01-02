@@ -75,12 +75,14 @@ export function isAboutToday(note: string, question: string): boolean {
 }
 /** `GROUP BY 1` with the month in front, or the month itself behind it: each line is of what began in it. */
 const SPLIT_BY_TIME = new RegExp(String.raw`\bgroup\s+by\b[^)]*${BY_TIME.source}|${BY_TIME.source}.*\bgroup\s+by\s+\d`, 'is')
+/** Without `written_at < '2026-10-01'` what came after that day counts too. */
+const HAS_BEGUN = /<=?\s*(?:date\s*)?'\d{4}-/i
 /**
  * "How many claims were open on 1 October?" came as the claims that were written on that day, and "open claims month by month" as those of each month that were closed in a later one. Neither has anything in
  * it that says how things are today, so no note of the query tells it: the question does. Null: query looks at both days, or the question is about no time, or about none of these numbers.
  */
 export function notCountedThen(told: string, things: readonly TableNames[], question: string, query: string, today: string): string | null {
-  if (saidAsToday(question, today) !== null || (NOT_ENDED.test(query) && !SPLIT_BY_TIME.test(query))) return null
+  if (saidAsToday(question, today) !== null || (NOT_ENDED.test(query) && HAS_BEGUN.test(query) && !SPLIT_BY_TIME.test(query))) return null
   if (isOfOthersUntilToday(query, today)) return null
   // "open claims" and "overdue" say how it stood, and "customers" stand in "how many customers ordered in 2025" too
   const how = canBeCounted(told, question, things)

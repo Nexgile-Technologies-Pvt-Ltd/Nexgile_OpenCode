@@ -44,6 +44,8 @@ describe('a question that calls a number of today for a day that is over, and a 
       ['How many claims were open on 1 October 2026?', "SELECT claims AS open_claims FROM claim WHERE during('2026-10-01')"],
       ['How has the number of open claims developed since January 2026, month by month?', "SELECT date_trunc('month', written_at) AS month, count(DISTINCT claim_no) AS n FROM claim_letter WHERE closed_at IS NULL OR closed_at >= written_at GROUP BY date_trunc('month', written_at) ORDER BY 1"],
       ['How has the number of open claims developed since January 2026, month by month?', "SELECT month(written_at) AS month, count(DISTINCT claim_no) FILTER (WHERE month(closed_at) > month(written_at) OR closed_at IS NULL) AS n FROM claim_letter GROUP BY 1"],
+      ['How many claims were open on 1 October 2026?', "SELECT count(DISTINCT claim_no) AS n FROM claim_letter WHERE closed_at IS NULL OR closed_at >= '2026-10-02'"],
+      ['How many claims were open on 1 October 2026?', "SELECT open_claims FROM claim WHERE during(closed_at, '2026-10-01') OR closed_at IS NULL"],
     ] as const) expect([query, told(question, query)]).toEqual([query, true])
   })
   test('nobody is told so who counts it for that day, who asks about now, or about another number', () => {

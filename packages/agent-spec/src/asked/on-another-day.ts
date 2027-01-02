@@ -203,10 +203,16 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
       return found === null ? [] : [{ title: number.title, by: found.by, isMark: found.then === null, on: null, isOne: false }]
     }), ...byHand(question, askable, all, new Set(numbers.flatMap(({ written }) => [...columnsNamed(written.where ?? '')]))), ...statesByHand(question, askable, all)]
     const times = ofNow.length === 0 ? [] : [...own, ...timesOver(question, askable, all)]
+    // "products on sale" with `last_day >= '2025-12-31' OR last_day IS NULL` beside it: 8,893 that are on sale today, and 9,234 were
+    const twice = (by: readonly string[]): TimeOver | undefined => all.flatMap((one) => {
+      const end = endsAfter(one)
+      const field = end === null || end.day >= question.today ? undefined : columnAt(question, askable, [end.path])?.field
+      return field?.title !== undefined && by.includes(field.title) ? [{ title: field.title, isMoment: false, isUntil: true }] : []
+    })[0]
     return ofNow.flatMap(({ title, by, isMark, on, isOne }) => {
       // "the cancelled ones of June" are right by the mark of today, and "how many were open on 30 June" is not
       // "open opportunities at the end of September" as those that close after it: each of them is open today. What is open today and was written since October is right by the day on which it ends
-      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : times.find((one) => one.isUntil && by.includes(one.title)))
+      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : (times.find((one) => one.isUntil && by.includes(one.title)) ?? (on === null ? twice(by) : undefined)))
       return time === undefined ? [] : [{ by, note: `"${title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it ${on === null ? 'is today' : `was on ${on}`}. The time here goes by "${time.title}"${time.isSince ? FROM_THERE_ON : ''}.` }]
     })
   })

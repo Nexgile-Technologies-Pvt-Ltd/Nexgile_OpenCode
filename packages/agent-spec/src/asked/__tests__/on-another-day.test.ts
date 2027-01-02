@@ -265,3 +265,11 @@ describe('looked for among what runs today, for a question about a year (#2558)'
     for (const query of [whom(''), whom(begun), whom(" AND (r.ends_on IS NULL OR r.ends_on >= '2026-06-01')"), whom(' AND r.ends_on IS NULL'), whom(open, '1 = 1'), whom(open, "i.sent_on >= '2026-06-01'"), whom(open, undefined, 'NOT EXISTS')]) expect([query, notes(query, askable)]).toEqual([query, []])
   })
 })
+test('a number of today with its own last day beside it, and without the day on which anything began, is still the one of today', () => {
+  const says = ['"Open claims" goes by "Closed at" as it is today. The time here goes by "Closed at".']
+  for (const where of ["closed_at >= '2025-12-31' OR closed_at IS NULL", "closed_at IS NULL OR closed_at >= '2026-10-01'", "during(closed_at, '2025-12-31') OR closed_at IS NULL"]) {
+    expect([where, notes(`SELECT open_claims FROM claim WHERE ${where}`), notes(`SELECT open_claims FILTER (WHERE ${where}) AS n FROM claim`)]).toEqual([where, says, says])
+  }
+  // of today after all, and without the number nothing is as of today
+  for (const query of ['SELECT open_claims FROM claim', "SELECT open_claims FROM claim WHERE closed_at IS NULL OR closed_at >= '2027-01-01'", "SELECT count(*) AS n FROM claim WHERE closed_at IS NULL OR closed_at >= '2026-10-01'"]) expect([query, notes(query)]).toEqual([query, []])
+})
