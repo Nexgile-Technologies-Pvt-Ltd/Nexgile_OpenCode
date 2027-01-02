@@ -2876,6 +2876,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async dangerCame({ area, ...letter }) {
     const run = await recordedRun(program!, { area })
     return { run, id: await dangerCame(program!, area, run, letter) }
+  },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
     await program!.runtime.store.inArea(area, (tx) => addTrouble(tx, { ...trouble, at: new Date() }))

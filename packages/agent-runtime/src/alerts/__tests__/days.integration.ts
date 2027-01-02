@@ -256,6 +256,7 @@ const MONTH: Record<AlertKind, Month> = {
     // each letter by itself, until somebody looks after it
     does: [['6 10:00', (at) => w.mayBeHurt(HURT[0], at)], ['6 11:00', (at) => w.mayBeHurt(HURT[1], at)], ['6 12:00', (at) => w.looksAfter(HURT[0], at)]],
     told: [[{ report: HURT[0] }, '6 10:00', '6 12:00'], [{ report: HURT[1] }, '6 11:00', null]],
+  },
   tries_over: {
     when: {},
     does: [

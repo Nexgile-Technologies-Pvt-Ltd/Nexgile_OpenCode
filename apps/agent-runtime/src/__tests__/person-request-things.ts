@@ -62,7 +62,7 @@ export async function letterCame(program: Program, area: string, run: string, { 
 export const DANGER_REPORTS = '/api/v1/areas/finance/danger-reports'
 /** A letter of somebody else each time that says that a lamp has burnt somebody, in a case of its own. */
 export async function newDanger(program: Program): Promise<string> {
-  const run = await startTestRun(program, 'finance', 'books@test')
+  const run = await recordedRun(program)
   return `${DANGER_REPORTS}/${await dangerCame(program, 'finance', run, { text: "I want to send the lamp back. It has burnt my daughter's hand." })}`
 }
 

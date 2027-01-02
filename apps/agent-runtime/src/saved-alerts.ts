@@ -53,7 +53,7 @@ export interface SavedAlertsOptions {
 }
 
 /** So many are proposed for a new area. */
-const PROPOSED = 9
+const PROPOSED = 10
 const BY_EMAIL: AlertWay = { by: 'email', roles: ['operator', 'administrator'] }
 /** The most useful first. Those whose part is off in the area are left out, and the next ones take their place. */
 const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & Partial<Pick<AlertRule, 'forMinutes' | 'tell' | 'againMinutes'>>]> = [
