@@ -41,11 +41,14 @@ const plain = (text: string): string => text.normalize('NFKC').replace(/\s+/gu, 
 const spelledOut = (text: string): string => text.replace(/[äöüßÄÖÜẞ]/gu, (one) => UMLAUTS[one]!)
 /** Without the signs over Latin letters. Those of other scripts make another letter of it. */
 const unsigned = (text: string): string => text.normalize('NFD').replace(/(?<=\p{Script=Latin})[\u0300-\u036f]+/gu, '').normalize('NFC')
+/** "0015g00000ABCde" and "0015g00000ABCDe" are the keys of two customers, in which capitals count. "Kranbau24" and "KRANBAU24" are one name. */
+const isKey = (word: string): boolean => /\p{N}/u.test(word) && word !== word.toLowerCase() && word !== word.toUpperCase() && !/^\P{L}*\p{Lu}\P{Lu}*$/u.test(word)
+const inSmall = (text: string): string => text.replace(/[\p{L}\p{M}\p{N}]+/gu, (word) => (isKey(word) ? word : word.toLowerCase()))
 /** What two ways of writing one thing have in common: capitals, blanks, umlauts, accents, and a hyphen or a point between two words do not count. */
 export function alike(text: string): string {
   const one = plain(text)
   if ((one.match(/\p{L}/gu)?.length ?? 0) < SHORT) return one
-  return unsigned(spelledOut(one.toLowerCase())).replace(/(?<=\p{L})(?:\s*[-–.'’/]\s*|\s+)(?=\p{L})/gu, ' ')
+  return unsigned(spelledOut(inSmall(one))).replace(/(?<=\p{L})(?:\s*[-–.'’/]\s*|\s+)(?=\p{L})/gu, ' ')
 }
 const capitals = (text: string): string[] => {
   const small = text.toLowerCase()

@@ -2487,7 +2487,7 @@ test('one value in several ways of writing: the model hears once which ones stan
     await w.approve(name)
   }
   onTestFinished(async () => {
-    await w.crmShop.admin.query("update sales.accounts set region = 'North' where upper(trim(region)) = 'NORTH'")
+    await w.crmShop.admin.query("update sales.accounts set region = 'North' where account_no = any($1)", [[...loud, ...blank]])
     for (const name of Object.keys(own)) {
       const { revision } = await w.map(w.admin, 'GET', `/entries/${name}`)
       await w.map(w.admin, 'POST', `/entries/${name}`, { decision: 'stop', revision, note: 'Only for this test.' })
@@ -2543,6 +2543,14 @@ test('one value in several ways of writing: the model hears once which ones stan
     const [heard, value, says] = await all(`${question}, please?`, query, row, unit)
     expect([question, [heard, value], says]).toEqual([question, asItWas.get(question)!, [over]])
   }
+  // two keys of a CRM, in which capitals count, stay two lines, and two different ones
+  const [KEY, OTHER_KEY] = ['0015g00000ABCde', '0015g00000ABCDe']
+  await w.crmShop.admin.query("update sales.accounts set region = case when account_no = $1 then $2 else $3 end where account_no = any($4)", [loud[0], KEY, OTHER_KEY, loud])
+  await w.crmShop.admin.query("update sales.accounts set region = 'North' where account_no = any($1)", [blank])
+  const [asked, lines, said] = await all('How many accounts has each region?', 'SELECT region, count(*) AS accounts FROM account GROUP BY region ORDER BY 2, 1', 'all', 'accounts')
+  expect([asked, lines, said]).toEqual([1, { ...points(['1', '1', String(north - 2), String(north)]), labels: [OTHER_KEY, KEY, 'North', "South's"] }, []])
+  expect((await stays('How many different regions are there?', 'SELECT count(DISTINCT region) AS regions FROM account', 'regions'))).toEqual([1, '4', []])
+  expect((await stays(`How many accounts are in ${KEY}?`, `${COUNT} = '${KEY}'`))).toEqual([1, '1', []])
 })
 
 test('an amount that the source keeps in cents: the model hears once how to get the currency, and the card says cents, whatever the model calls it', async () => {
