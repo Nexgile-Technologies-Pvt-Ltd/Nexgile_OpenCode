@@ -79,7 +79,7 @@ import { lockOrgAgentJobs, needRoomToday } from '../agent-jobs/limits.ts'
 import { agentReadiness, refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
 import { addServerPicture, readyAttachmentsOf } from '../attachments.ts'
-import { allowedSpecsActions, findOpenProject } from '../authz.ts'
+import { allowedSpecsActions, findOpenProject, isReadOnly } from '../authz.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { refused, requireProgram, record } from './common.ts'
 import { endLive, onProduction, productionOf, recordEnd, requireTestSystem } from './service.ts'
@@ -217,6 +217,8 @@ async function runSession(payload: Record<string, unknown>, ctx: JobContext): Pr
       const startedBy = session.startedBy
       if (!startedBy) return end('failed', 'not_allowed')
       if (!isOn(env, orgId, startedBy)) return end('stopped', 'feature_disabled')
+      // before the person's rights, which are a Viewer's there too: they are not why it stops
+      if (await isReadOnly(tx, session.projectId)) return end('stopped', 'project_read_only')
       const project = await findOpenProject(tx, session.projectId)
       if (!project || !(await allowedSpecsActions(tx, { userId: startedBy }, project)).allowed.includes('document.edit')) return end('failed', 'not_allowed')
       if (!program.testAddress || !program.testAt) return end('stopped', 'program_changed')
@@ -461,16 +463,22 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
         continue
       }
       if (canceled) continue
-      let row: SessionRow | null
+      let over: boolean
       try {
-        row = await env.db.withOrg(session.orgId, (tx) => store.findSession(tx, session.id), { name: 'specs.lost_programs.status' })
+        over = await env.db.withOrg(
+          session.orgId,
+          async (tx) => {
+            const row = await store.findSession(tx, session.id)
+            return row === null || !store.isLive(row) || (await isReadOnly(tx, session.projectId))
+          },
+          { name: 'specs.lost_programs.status' },
+        )
       } catch (err) {
         if (!isDbUnavailable(err)) throw err
         // the agent works on, and its result must find somebody who waits for it (#1288)
         logAway(env, session, err)
         continue
       }
-      let over = row === null || !store.isLive(row)
       if (!over && Date.now() - flagsAt >= flagEvery) {
         flagsAt = Date.now()
         if (!isOn(env, session.orgId, turn.startedBy)) over = true
@@ -489,7 +497,8 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
 }
 
 /** How a session ends whose turn ended this way. */
-function endOf(result: SpecTestExecutionResult, on: boolean): End {
+function endOf(result: SpecTestExecutionResult, { on, readOnly }: { on: boolean; readOnly: boolean }): End {
+  if (readOnly) return { status: 'stopped', error: 'project_read_only' }
   if (!on) return { status: 'stopped', error: 'feature_disabled' }
   if (result.kind === 'done') return { status: 'done', error: null }
   switch (result.error) {
@@ -531,7 +540,9 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
       { name: 'specs.lost_programs.compare' },
     ),
   )
-  const pictures = await storePictures(env, turn, rt, files)
+  // RPL-9: nothing new comes into a project whose system was switched off
+  const readOnly = await asked(env, session, () => env.db.withOrg(session.orgId, (tx) => isReadOnly(tx, session.projectId), { name: 'specs.lost_programs.read_only' }))
+  const pictures = readOnly ? 0 : await storePictures(env, turn, rt, files)
   env.logger.info('Lost program session turn ended', {
     event: 'specs.lost_program.turn_ended',
     session_id: session.id,
@@ -541,7 +552,7 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
     pictures,
     tool_calls: Number.isFinite(result.usage?.toolCalls) ? result.usage.toolCalls : 0,
   })
-  await finish(env, session, endOf(result, isOn(env, session.orgId, turn.startedBy)))
+  await finish(env, session, endOf(result, { on: isOn(env, session.orgId, turn.startedBy), readOnly }))
   await releaseAndClose(env, session, rt, session.id, true)
 }
 

@@ -343,6 +343,9 @@ export async function refuseReadOnly(tx: OrgTx, projectId: string): Promise<void
   if (await isReadOnly(tx, projectId)) throw new ApiError('forbidden', 'The system of this project was switched off. The project can only be read.', { details: { reason: 'project_read_only' } })
 }
 
+/** Whether it is that refusal: nobody's rights are missing, and nothing else can be written there either. */
+export const isReadOnlyRefusal = (err: unknown): boolean => err instanceof ApiError && (err.details as { reason?: unknown } | undefined)?.reason === 'project_read_only'
+
 /** RPL-9: what a role keeps on a project that is read only, besides a Viewer's actions. */
 const heldWhileReadOnly = (held: SpecsRole): SpecsAction[] => (['members.manage', 'project.delete'] as const).filter((a) => roleAllowsSpecs(held, a))
 

@@ -1173,7 +1173,8 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     if (current) await keepJobUsage(env, job, usage)
     return
   }
-  if (!(await asked(env, job, () => env.db.withOrg(job.orgId, (tx) => worksOn(tx, job), { name: 'specs.agent_jobs.works' })))) {
+  const works = () => asked(env, job, () => env.db.withOrg(job.orgId, (tx) => worksOn(tx, job), { name: 'specs.agent_jobs.works' }))
+  if (!(await works())) {
     const ended = await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: 'project_read_only', usage })
     if (!ended) await keepJobUsage(env, job, usage)
     return
@@ -1193,6 +1194,8 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
+  // the system was switched off while the answer was stored: what was not stored by then was refused, and the job says why
+  if (!outcome.suggestionCount && !(await works())) outcome = { error: 'project_read_only', status: 'canceled' }
   const ended = await endJob(env, job.orgId, job.id, { ...endOf(outcome), usage })
   if (!ended) await keepJobUsage(env, job, usage)
   if (!ended && outcome.suggestionCount) {

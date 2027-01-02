@@ -136,7 +136,7 @@ import { createSpecsNotifier, type SpecsNotifier } from '../notifications/produc
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from './activity.ts'
-import { peopleToTell, specsResolver } from './authz.ts'
+import { peopleToTell, refuseReadOnly, specsResolver } from './authz.ts'
 import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
 import { onlyChangedBy } from './collab/authors.ts'
@@ -680,7 +680,7 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
 
 /**
  * The checks before a new suggestion's marks are written: the kill switch for agents, a program's rate, the document,
- * its pending limit, the thread it answers (SYNC-4) and a program source's hourly pause (whose deciders hear of it
+ * whether its project can be written, its pending limit, the thread it answers (SYNC-4) and a program source's hourly pause (whose deciders hear of it
  * once).
  */
 async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, answersThreadId?: string): Promise<DocumentInfo> {
@@ -700,6 +700,8 @@ async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
     async (tx) => {
       const found = await readDocument(tx, documentId)
       if (!found) throw new ApiError('not_found')
+      // RPL-9: an answer with many suggestions may still be at it when the system is switched off
+      await refuseReadOnly(tx, found.projectId)
       if (answersThreadId !== undefined) await checkAnsweredThread(tx, documentId, answersThreadId)
       await checkPending(env, tx, documentId)
       if (pressed || actor.source === 'person') return { doc: found, paused: null }

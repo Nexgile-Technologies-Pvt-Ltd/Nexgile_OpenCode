@@ -27,6 +27,7 @@ import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { RunnersConfig, SpecsTestAgentConfig } from '../../config.ts'
@@ -1266,6 +1267,68 @@ describe('Stop', () => {
     await settle()
     expect(await agentRow(agent.id)).toMatchObject({ status: 'stopped', errorCode: 'run_not_in_progress' })
     expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+  })
+})
+
+// ── RPL-9: the system of the project is switched off ────────────────────────
+
+describe('a project whose system is switched off (#2548)', () => {
+  test('the turn at work ends, nothing is recorded, no next case begins, and the run says why', async () => {
+    const { p, run, executions } = await aRun(3)
+    plan = () => ({ files: [recording()], finish: null })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    await until(async () => (await agentRow(agent.id)).status === 'running', 'the turn to run')
+    const on = await switchOff(w.t.admin, A, p.id)
+    await settle()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'stopped', errorCode: 'project_read_only' })
+    expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+    expect(callsOf('specs:closeTestRun').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+    expect(await drive()).toBe(0)
+    expect(requests.filter((r) => r.runId === agent.id)).toHaveLength(1)
+    expect((await call(P.viewer, 'GET', agentPath(run.id))).body).toMatchObject({ agentRun: { status: 'stopped', errorCode: 'project_read_only', stoppedBy: null, done: 0 }, mayStart: false, mayStop: false })
+    await on()
+    expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['untested', 'untested', 'untested'])
+    expect(await evidenceOf(executions[0]!.id)).toEqual([])
+    // opened again, somebody starts it again
+    plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done' } })
+    const again = await started(P.editor, run.id)
+    await drive()
+    expect(await agentRow(again.id)).toMatchObject({ status: 'finished', errorCode: null })
+    expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['pass', 'pass', 'pass'])
+  })
+
+  test('one that waits for its turn does not begin', async () => {
+    const { p, run } = await aRun(1)
+    const agent = await started(P.editor, run.id)
+    const on = await switchOff(w.t.admin, A, p.id)
+    try {
+      await runQueued()
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'stopped', errorCode: 'project_read_only' })
+      expect(requests.filter((r) => r.runId === agent.id)).toHaveLength(0)
+    } finally {
+      await on()
+    }
+  })
+
+  test('a result that was recorded just before stays, without the files that come afterwards', async () => {
+    const { p, run, executions } = await aRun(2)
+    plan = () => ({ files: [recording()], record: { result: 'pass' }, finish: null })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    await until(async () => (await getExec(executions[0]!.id)).result === 'pass', 'the result')
+    const on = await switchOff(w.t.admin, A, p.id)
+    try {
+      finishTurn(agent.id, { kind: 'done' })
+      await settle()
+      await drive()
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'stopped', errorCode: 'project_read_only' })
+      expect(requests.filter((r) => r.runId === agent.id)).toHaveLength(1)
+      expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['pass', 'untested'])
+      expect(await evidenceOf(executions[0]!.id)).toEqual([])
+    } finally {
+      await on()
+    }
   })
 })
 

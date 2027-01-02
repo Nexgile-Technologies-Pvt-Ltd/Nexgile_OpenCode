@@ -79,6 +79,7 @@ From then on
   them off there. They go on when the system is opened again;
 - **its agents stop**: one that is at work ends within seconds and writes nothing more, one that waits for its turn does not begin, and work that goes
   on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too, and what the agent did so far stays on its branch.
+  An agent that [runs test cases](tests.md#running-cases-with-the-agent) or goes through a [lost program](lost-programs.md) stops within seconds as well: what it recorded stays, and no picture comes afterwards.
   What they wrote before stays, and what an agent is asked in [Ask the agent](ask-the-agent.md) about the project is answered as before. An answer that
   waits until its person [lets it through](restricted-sources.md) waits on. When the system is opened again, whoever needs them starts them again;
 - the later dates are planned.

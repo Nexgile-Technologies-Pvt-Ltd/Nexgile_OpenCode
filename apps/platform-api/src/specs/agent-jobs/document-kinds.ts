@@ -74,7 +74,7 @@ import { keptSentence } from '../../knowledge/labels/kept.ts'
 import { readNote, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
-import { authorizeSpecs, findLiveProject } from '../authz.ts'
+import { authorizeSpecs, findLiveProject, isReadOnlyRefusal } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
 import { checkNamedPoint, checkNamedSources, sourcesByPart, type CheckedSource, type RefusedSource } from '../requirement-sources.ts'
@@ -723,6 +723,7 @@ export function endedBy(err: unknown, so: { suggestionCount: number; skippedCoun
   const code = err instanceof ApiError ? err.code : null
   if (code === 'limit_reached' || code === 'suggestions_paused') return so
   if (code === 'feature_disabled') return { error: 'feature_disabled', status: 'canceled', ...so }
+  if (isReadOnlyRefusal(err)) return { error: 'project_read_only', status: 'canceled', ...so }
   if (code === 'not_found') return { error: 'target_gone', detail: 'document_deleted', ...so }
   return null
 }
