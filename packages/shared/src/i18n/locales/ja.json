@@ -19299,6 +19299,7 @@
   "terminal.taskRunning": "実行中",
   "terminal.title": "ターミナル",
   "terminal.togglePane": "ターミナル",
+  "terminal.typedNotSent": "接続が切れている間に入力した内容はターミナルに届きませんでした。もう一度入力してください。",
   "terminal.unavailable": "ターミナルはデスクトップアプリで利用できます。",
   "thinking.extendedDesc": "拡張推論の深さ",
   "thinking.high": "高",

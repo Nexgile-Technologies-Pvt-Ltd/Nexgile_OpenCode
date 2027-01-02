@@ -19300,6 +19300,7 @@
   "terminal.taskRunning": "运行中",
   "terminal.title": "终端",
   "terminal.togglePane": "终端",
+  "terminal.typedNotSent": "连接断开期间输入的内容没有到达终端。请重新输入。",
   "terminal.unavailable": "终端可在桌面应用中使用。",
   "thinking.extendedDesc": "扩展推理深度",
   "thinking.high": "高",

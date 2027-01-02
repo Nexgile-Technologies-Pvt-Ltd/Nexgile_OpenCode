@@ -21061,6 +21061,7 @@
   "terminal.taskRunning": "Em execução",
   "terminal.title": "Terminal",
   "terminal.togglePane": "Terminal",
+  "terminal.typedNotSent": "O que você digitou enquanto a conexão estava fora não chegou ao terminal. Digite novamente.",
   "terminal.unavailable": "O terminal está disponível no app para desktop.",
   "thinking.extendedDesc": "Profundidade de raciocínio estendida",
   "thinking.high": "Alto",

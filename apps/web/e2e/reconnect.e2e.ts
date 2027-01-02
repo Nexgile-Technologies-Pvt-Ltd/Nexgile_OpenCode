@@ -49,6 +49,7 @@ import { isDevelopmentVersion } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { openTerminal } from './support/terminal.ts'
 import { holds, steady } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand, THREADS_ON_OWN_MACHINES } from './support/workspace.ts'
 
@@ -59,7 +60,7 @@ const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
  * closes before it opens (what a refused upgrade looks like to a page). `attempts` counts them all.
  */
 async function routeRunnerSockets(page: Page) {
-  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, cutAt: null as string | null, attempts: 0, open: [] as WebSocketRoute[] }
+  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, cutAt: null as string | null, isCutLate: false, attempts: 0, open: [] as WebSocketRoute[] }
   await page.routeWebSocket(RPC, (ws) => {
     state.attempts++
     if (state.refuse !== null) {
@@ -74,6 +75,7 @@ async function routeRunnerSockets(page: Page) {
       const text = String(message)
       if (state.cutAt !== null && text.includes(`"channel":"${state.cutAt}"`)) {
         state.cutAt = null
+        if (state.isCutLate) server.send(message)
         void ws.close({ code: 4108, reason: 'gateway_restarting' })
         void server.close()
       } else if (state.swallow !== null && text.includes(state.swallow)) state.swallowed++
@@ -99,9 +101,10 @@ async function routeRunnerSockets(page: Page) {
     get swallowed() {
       return state.swallowed
     },
-    /** The connection breaks when the page asks this the next time, and the question is lost with it. */
-    cutAt(channel: string) {
+    /** The connection breaks when the page asks this the next time, and the question is lost with it, or `late` arrives and only its answer is lost. */
+    cutAt(channel: string, when: 'early' | 'late' = 'early') {
       state.cutAt = channel
+      state.isCutLate = when === 'late'
     },
     /** Whether it still waits for that question. */
     get waitsToCut() {
@@ -821,6 +824,26 @@ test.describe('coming back', () => {
     await expect(page.getByText(/^Read: /)).toHaveCount(3, { timeout: 60_000 })
     await page.reload()
     await expect(sent).toHaveCount(3, { timeout: 60_000 })
+  })
+
+  test('a command that somebody types into a terminal while the connection breaks runs whole, and once', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    consoleGuard.allow(CONNECTION_LOST)
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const terminal = await openTerminal(page)
+    const screen = page.locator('[data-terminal-view] .xterm-rows')
+    for (const when of ['early', 'late', 'early'] as const) {
+      const attempts = sockets.attempts
+      await terminal.run('clear', /\$\s*$/)
+      await page.keyboard.type('printf "%s-%s\\n" $((40 + 2)) ', { delay: 20 })
+      sockets.cutAt('terminal:write', when)
+      await page.keyboard.type('"typed while the connection broke" ; echo "$((50 + 3)) at the end"', { delay: 20 })
+      await page.keyboard.press('Enter')
+      await expect(screen).toContainText('53 at the end', { timeout: 30_000 })
+      await expect(screen).toContainText('42-typed while the connection broke')
+      expect((await screen.textContent())!.split('53 at the end').length, when).toBe(2)
+      expect([when, sockets.waitsToCut, sockets.attempts > attempts]).toEqual([when, false, true])
+    }
   })
 
   test('a message that is lost on its way while the page loads again is back in the box, also when the first question whether it arrived gets no answer', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {

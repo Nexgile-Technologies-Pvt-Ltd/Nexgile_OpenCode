@@ -264,13 +264,20 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
 
     // Opens (or reattaches to) the terminal, and again after a reconnect (terminal-attachment.ts)
     setStatus({ state: 'starting' })
+    const view = crypto.randomUUID()
+    let startedAt: number | undefined
     const attachment = attachTerminal({
       api,
       terminalId,
+      by: view,
       screen: { reset: () => term.reset(), write: data => term.write(data), size: () => ({ cols: term.cols, rows: term.rows }) },
       onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
       events: {
         attached: (info: TerminalInfo, { again }) => {
+          // What was typed while the connection was gone: for this process it goes out now (terminal-input.ts)
+          const isAllTyped = again && info.running && info.startedAt === startedAt ? input.resume(info.typed) : input.forget()
+          if (!isAllTyped && again) toast.error(t('terminal.typedNotSent'), { id: 'terminal-typed' })
+          startedAt = info.startedAt
           // Stopped by OPS-16's switch, which is on again: it starts again by itself
           if (!info.running && resumeAfterSwitch(terminalId)) {
             restartRef.current()
@@ -307,7 +314,13 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
 
     // Keys go out under the web gateway's message limit (terminal-input.ts); on the desktop each as it comes
     const input = createTerminalInput({
-      send: data => { void Promise.resolve(api.write(terminalId, data)).catch(refused) },
+      send: async (data, n) => {
+        try {
+          await api.write(terminalId, data, { by: view, n })
+        } catch (error) {
+          if (!refused(error)) throw error
+        }
+      },
       intervalMs: inWebApp ? WEB_TERMINAL_INPUT_INTERVAL_MS : 0,
     })
     const inputSub = term.onData((data) => {

@@ -2,7 +2,7 @@
  * WEB-08: the terminal's keys are sent under the gateway's message limit (PLT-08: 50 a second, a burst of 200).
  */
 import { describe, expect, test } from 'bun:test'
-import { WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from '../terminal-input'
+import { TYPED_KEPT_MS, WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from '../terminal-input'
 
 function setup(intervalMs = WEB_TERMINAL_INPUT_INTERVAL_MS, maxBytes?: number) {
   let clock = 1_000
@@ -127,5 +127,194 @@ describe('terminal input', () => {
     for (const key of 'abc') t.input.write(key)
     expect(t.sent.map(s => s.data)).toEqual(['a', 'b', 'c'])
     expect(t.timers.size).toBe(0)
+  })
+})
+
+/** A terminal behind a connection that can break: what its process got, as the runner counts it (`TypedPart`). */
+function line({ intervalMs = WEB_TERMINAL_INPUT_INTERVAL_MS, counts = true } = {}) {
+  let clock = 1_000
+  let got = ''
+  let last = 0
+  let state: 'up' | 'down' = 'up'
+  /** Parts on their way: whether the process gets them is decided when the connection breaks */
+  const onTheirWay: Array<{ data: string; n: number; answer: () => void; fail: (error: Error) => void }> = []
+  const timers = new Map<number, { at: number; callback: () => void }>()
+  let next = 1
+  let sends = 0
+  const take = (data: string, n: number) => {
+    if (counts && n <= last) return
+    last = n
+    got += data
+  }
+  const input = createTerminalInput({
+    send: (data, n) => {
+      sends++
+      if (state === 'down') return Promise.reject(new Error('Not connected (channel: terminal:write)'))
+      return new Promise<void>((resolve, reject) => { onTheirWay.push({ data, n, answer: resolve, fail: reject }) })
+    },
+    intervalMs,
+    now: () => clock,
+    setTimer: (callback, ms) => { const id = next++; timers.set(id, { at: clock + ms, callback }); return id },
+    clearTimer: id => { timers.delete(id as number) },
+  })
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+  return {
+    input,
+    settle,
+    get got() { return got },
+    get sends() { return sends },
+    get waiting() { return onTheirWay.length },
+    async advance(ms: number) {
+      const end = clock + ms
+      for (;;) {
+        const due = [...timers.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+        if (!due) break
+        timers.delete(due[0])
+        clock = Math.max(clock, due[1].at)
+        due[1].callback()
+        await settle()
+      }
+      clock = end
+      await settle()
+    },
+    /** Everything on its way arrives and is answered */
+    async answer() {
+      for (const one of onTheirWay.splice(0)) { take(one.data, one.n); one.answer() }
+      await settle()
+    },
+    /** The connection breaks: the first `arrived` parts had reached the process, and no answer comes back */
+    async breaks(arrived: number) {
+      state = 'down'
+      for (const [i, one] of onTheirWay.splice(0).entries()) {
+        if (i < arrived) take(one.data, one.n)
+        one.fail(new Error('Connection lost'))
+      }
+      await settle()
+    },
+    /** There is a connection again, and the terminal was opened again on it */
+    back() {
+      state = 'up'
+      return input.resume(counts ? last : undefined)
+    },
+    late(data: string, n: number) { take(data, n) },
+  }
+}
+
+describe('a connection that breaks while somebody types', () => {
+  const COMMAND = "for i in $(seq 1 300); do printf 't%d ' $i; sleep 0.5; done; echo\r"
+
+  test.each([0, 1, 2, 3, 4])('the process gets every key once, in order, however many parts had arrived (%d of 4)', async (arrived) => {
+    const t = line()
+    for (const [i, key] of [...COMMAND].entries()) {
+      if (i === 30) {
+        expect(t.waiting).toBe(4)
+        await t.breaks(arrived)
+      }
+      if (i === 50) expect(t.back()).toBe(true)
+      t.input.write(key)
+      await t.advance(5)
+      if (i > 55) await t.answer()
+    }
+    await t.advance(200)
+    await t.answer()
+    expect(t.got).toBe(COMMAND)
+  })
+
+  test('while it is gone nothing goes out, and a part that comes late all the same is not typed twice', async () => {
+    const t = line()
+    t.input.write('a')
+    await t.breaks(0)
+    const sends = t.sends
+    for (const key of 'bcd') { t.input.write(key); await t.advance(100) }
+    expect(t.sends).toBe(sends)
+    t.back()
+    await t.answer()
+    t.late('a', 1)
+    await t.advance(100)
+    await t.answer()
+    expect(t.got).toBe('abcd')
+  })
+
+  test('it breaks again before the answers came: still every key once', async () => {
+    const t = line()
+    t.input.write('a')
+    await t.advance(60)
+    t.input.write('b')
+    await t.breaks(1)
+    t.input.write('c')
+    t.back()
+    await t.breaks(0)
+    t.input.write('d')
+    t.back()
+    await t.advance(60)
+    await t.answer()
+    await t.advance(60)
+    await t.answer()
+    expect(t.got).toBe('abcd')
+  })
+
+  test('a runner that does not count: what certainly never left goes out, what may have arrived is not typed twice', async () => {
+    const t = line({ counts: false })
+    t.input.write('a')
+    await t.advance(60)
+    await t.breaks(1)
+    expect(t.back()).toBe(true)
+    await t.advance(60)
+    expect(t.got).toBe('a')
+    t.input.write('b')
+    await t.advance(60)
+    await t.answer()
+    expect(t.got).toBe('ab')
+    // gone before it was sent
+    await t.breaks(0)
+    t.input.write('c')
+    await t.advance(60)
+    t.input.write('d')
+    t.back()
+    await t.advance(60)
+    await t.answer()
+    expect(t.got).toBe('abcd')
+  })
+
+  test('what was typed more than a minute ago is thrown away, and the view is told; so is what was for another process', async () => {
+    const t = line()
+    t.input.write('a')
+    await t.breaks(0)
+    t.input.write('rm -r build\r')
+    await t.advance(TYPED_KEPT_MS + 1)
+    expect(t.back()).toBe(false)
+    t.input.write('x')
+    await t.answer()
+    await t.breaks(0)
+    t.input.write('y')
+    expect(t.input.forget()).toBe(false)
+    expect(t.input.forget()).toBe(true)
+    await t.advance(100)
+    expect(t.got).toBe('x')
+  })
+
+  test('a break without typing is nothing; a refusal keeps nothing and holds nothing up', async () => {
+    const t = line()
+    t.input.write('a')
+    await t.answer()
+    await t.breaks(0)
+    expect(t.back()).toBe(true)
+    let sent = ''
+    const input = createTerminalInput({ send: async (data) => { sent += data; throw new Error('Input too large for one write') }, intervalMs: 0 })
+    input.write('a')
+    await t.settle()
+    input.write('b')
+    await t.settle()
+    expect(sent).toBe('ab')
+  })
+
+  test('at most 40 parts wait for their answer: what is typed meanwhile goes together once one came', async () => {
+    const t = line()
+    for (let i = 0; i < 60; i++) { t.input.write(String(i % 10)); await t.advance(50) }
+    expect(t.waiting).toBe(40)
+    await t.answer()
+    await t.advance(50)
+    await t.answer()
+    expect(t.got).toBe(Array.from({ length: 60 }, (_, i) => String(i % 10)).join(''))
   })
 })

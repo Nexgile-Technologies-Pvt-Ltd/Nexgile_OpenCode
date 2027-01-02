@@ -1934,6 +1934,8 @@ export interface TerminalInfo {
   /** Shell executable, e.g. /bin/zsh or powershell.exe */
   shell: string
   pid: number
+  /** When its process started; each start has another moment. Absent from a runner of before */
+  startedAt?: number
   /** False once the shell has exited (the output is kept until the terminal is restarted or closed) */
   running: boolean
   exitCode: number | null
@@ -1944,6 +1946,19 @@ export interface TerminalInfo {
    * and use it too, so that it has nobody's. Absent everywhere else
    */
   secrets?: 'own' | 'shared'
+  /** To a view that says who it is when it opens the terminal: the number of the last part of its typing that the process got (`TypedPart`), 0 for none. */
+  typed?: number
+}
+
+/**
+ * Which part of a view's typing a write is. The view counts its parts, and the terminal remembers the last one of each view: a connection that breaks leaves the
+ * view without an answer, and it sends the parts again that the process did not get, none of them twice.
+ */
+export interface TypedPart {
+  /** The view, by a name that it makes up for itself. */
+  by: string
+  /** 1 for its first part, and higher with each. */
+  n: number
 }
 
 /** Recent terminal output as plain text, for the #terminal prompt context */

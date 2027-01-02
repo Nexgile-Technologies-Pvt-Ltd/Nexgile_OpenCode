@@ -461,8 +461,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   /** The manager as the handlers see it: their events go through the runner's first. */
   const handlerManager: TerminalHandlerManager = {
     setEvents: events => { forward = events },
-    open: (terminalId, size) => manager.open(terminalId, size),
-    write: (terminalId, data) => manager.write(terminalId, data),
+    open: (terminalId, size, by) => manager.open(terminalId, size, by),
+    write: (terminalId, data, part) => manager.write(terminalId, data, part),
     resize: (terminalId, cols, rows) => manager.resize(terminalId, cols, rows),
     restart: (terminalId, size) => manager.restart(terminalId, size),
     close: terminalId => manager.close(terminalId),

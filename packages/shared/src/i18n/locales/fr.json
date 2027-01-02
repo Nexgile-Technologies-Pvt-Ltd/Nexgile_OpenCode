@@ -24829,6 +24829,7 @@
   "terminal.taskRunning": "En cours",
   "terminal.title": "Terminal",
   "terminal.togglePane": "Terminal",
+  "terminal.typedNotSent": "Ce que vous avez saisi pendant la coupure de connexion n’a pas atteint le terminal. Saisissez-le à nouveau.",
   "terminal.unavailable": "Le terminal est disponible dans l’application de bureau.",
   "thinking.extendedDesc": "Profondeur de raisonnement étendue",
   "thinking.high": "Élevé",

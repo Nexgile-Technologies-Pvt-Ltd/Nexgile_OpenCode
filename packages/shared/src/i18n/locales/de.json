@@ -23924,6 +23924,7 @@
   "terminal.taskRunning": "Läuft",
   "terminal.title": "Terminal",
   "terminal.togglePane": "Terminal",
+  "terminal.typedNotSent": "Was du getippt hast, während die Verbindung weg war, ist nicht im Terminal angekommen. Tippe es erneut.",
   "terminal.unavailable": "Das Terminal ist in der Desktop-App verfügbar.",
   "thinking.extendedDesc": "Erweiterte Denktiefe",
   "thinking.high": "Hoch",

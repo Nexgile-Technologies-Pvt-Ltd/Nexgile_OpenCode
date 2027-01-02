@@ -340,6 +340,7 @@ import type {
   TerminalOutput,
   TerminalSummary,
   TerminalSize,
+  TypedPart,
   DebugBreakpointResult,
   DebugEvaluateResult,
   DebugLaunchConfigsResult,
@@ -1826,9 +1827,9 @@ export interface ElectronAPI {
   // Integrated terminal (desktop only): each session's shell (terminal id = the session id) and
   // the dev servers the agent starts, each in a terminal named "Nexgile: <command>" (issue #30)
   terminal: {
-    /** Open a terminal, or reattach to the running one (its output so far is in `buffer`). The session's shell starts on first open. */
-    open(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
-    write(terminalId: string, data: string): Promise<void>
+    /** Open a terminal, or reattach to the running one (its output so far is in `buffer`). The session's shell starts on first open. `by`: the view, when it types (`TypedPart`). */
+    open(terminalId: string, size: TerminalSize, by?: string): Promise<TerminalInfo>
+    write(terminalId: string, data: string, part?: TypedPart): Promise<void>
     resize(terminalId: string, cols: number, rows: number): Promise<void>
     /** Stop the process and start it again: a fresh shell in the same folder, or the same dev server command */
     restart(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
