@@ -9,18 +9,16 @@
  *
  * The bridge in a sandbox follows a folder with a file for each open port, and brings its connections to a socket there (`bridge-script.ts`).
  */
-import { readdirSync, rmSync, writeFileSync } from 'node:fs'
-import net from 'node:net'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
+import type net from 'node:net'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
 import { PHONE_LIMITS } from '@nexgile/shared/protocol'
+import { joinBoth, servePorts, writePorts } from '../port-folder.ts'
 import { ADB_PORT } from './adb.ts'
 import type { PhoneFiles } from './folder.ts'
 import { phonePorts } from './program.ts'
 
-const LINE_BYTES = 32
-const LINE_MS = 1_000
 /** A command that has forwarded a port uses it at once: until then the bridges in the sandboxes have seen the file. */
 const SEEN_MS = 60
 /** What a request to forward a port says to the server of the bridge. */
@@ -45,45 +43,6 @@ export interface PhonePortsOptions {
   forwarded: () => Promise<number[]>
 }
 
-function join2(a: Duplex, b: Duplex): void {
-  a.pipe(b)
-  b.pipe(a)
-  a.on('error', () => b.destroy()).on('close', () => b.destroy())
-  b.on('error', () => a.destroy()).on('close', () => a.destroy())
-}
-
-/** A socket at which `PORT <n>\n` is answered with `OK\n` and the bytes of a connection to that port. */
-function serve(path: string, connect: (port: number) => Promise<Duplex | null>, join: (client: net.Socket, port: number, upstream: Duplex, rest: Buffer) => void): net.Server {
-  const server = net.createServer({ allowHalfOpen: true }, (client) => {
-    client.on('error', () => client.destroy())
-    let head = Buffer.alloc(0)
-    const timer = setTimeout(() => client.destroy(), LINE_MS)
-    const onData = (chunk: Buffer) => {
-      head = Buffer.concat([head, chunk])
-      const end = head.indexOf(10)
-      if (end === -1 && head.length < LINE_BYTES) return
-      clearTimeout(timer)
-      client.off('data', onData).pause()
-      const port = Number(/^PORT (\d{1,5})$/.exec(head.toString('latin1', 0, Math.max(0, end)))?.[1])
-      const rest = head.subarray(end + 1)
-      void (port > 0 ? connect(port) : Promise.resolve(null)).catch(() => null).then((upstream) => {
-        if (!upstream || client.destroyed) {
-          upstream?.destroy()
-          client.end('ERR\n')
-          return
-        }
-        client.write('OK\n')
-        join(client, port, upstream, rest)
-      })
-    }
-    client.on('data', onData)
-  })
-  rmSync(path, { force: true })
-  server.on('error', () => undefined)
-  server.listen(path)
-  return server
-}
-
 export class PhonePorts {
   private servers: net.Server[] = []
   private own = new Set<number>()
@@ -95,16 +54,16 @@ export class PhonePorts {
     if (this.servers.length > 0) return
     const { files, toPhones, toWorkspace } = this.o
     this.servers = [
-      serve(files.portsSocket, port => (this.phones.has(port) ? toPhones(port) : Promise.resolve(null)), (client, port, upstream, rest) => {
+      servePorts(files.portsSocket, port => (this.phones.has(port) ? toPhones(port) : Promise.resolve(null)), (client, port, upstream, rest) => {
         if (port === ADB_PORT) this.joinBridge(client, upstream, rest)
         else {
           if (rest.length > 0) upstream.write(rest)
-          join2(client, upstream)
+          joinBoth(client, upstream)
         }
       }),
-      serve(files.ownPortsSocket, port => (this.own.has(port) ? toWorkspace(port) : Promise.resolve(null)), (client, _port, upstream, rest) => {
+      servePorts(files.ownPortsSocket, port => (this.own.has(port) ? toWorkspace(port) : Promise.resolve(null)), (client, _port, upstream, rest) => {
         if (rest.length > 0) upstream.write(rest)
-        join2(client, upstream)
+        joinBoth(client, upstream)
       }),
     ]
   }
@@ -119,12 +78,12 @@ export class PhonePorts {
 
   /** The ports of the phones themselves; those that tests forward come with `look`. */
   setPhones(ports: readonly number[]): void {
-    this.phones = write(this.o.files.ports, ports)
+    this.phones = writePorts(this.o.files.ports, ports)
   }
 
   /** Among the workspace's ports are those of the phones, which its commands have: they go no way back. */
   setOwn(ports: readonly number[]): void {
-    this.own = write(this.o.files.ownPorts, ports.filter(port => !OF_PHONES.has(port) && !this.phones.has(port)))
+    this.own = writePorts(this.o.files.ownPorts, ports.filter(port => !OF_PHONES.has(port) && !this.phones.has(port)))
   }
 
   /** A command's connection to the bridge's server. An answer to a request that opens a port waits until the commands have that port. */
@@ -176,12 +135,4 @@ export class PhonePorts {
     this.fixed = ports
     this.setPhones(ports)
   }
-}
-
-/** A file for each port, and no other. */
-function write(folder: string, ports: readonly number[]): Set<number> {
-  const wanted = new Set(ports.filter(port => port > 0 && port < 65536))
-  for (const name of readdirSync(folder)) if (/^\d+$/.test(name) && !wanted.has(Number(name))) rmSync(join(folder, name), { force: true })
-  for (const port of wanted) writeFileSync(join(folder, String(port)), '', { flag: 'a' })
-  return wanted
 }

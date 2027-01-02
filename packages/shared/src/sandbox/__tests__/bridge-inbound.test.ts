@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { BRIDGE_SCRIPT_SOURCE } from '../bridge-script.ts'
 import { detectSandboxBackend, SANDBOX_INBOUND_DIR, SANDBOX_INBOUND_ENV } from '../backends.ts'
 import { SessionSandbox } from '../session-sandbox.ts'
+import { SANDBOX_CHAT_PORTS_ENV } from '../chat-ports.ts'
 import { normalizeSandboxSettings } from '../settings.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'nx-inbound-'))
@@ -58,7 +59,7 @@ async function waitFor(check: () => boolean, ms = 5000, what = 'the condition'):
 }
 
 /** Starts the bridge with `command` as its command, the inbound socket in a new folder (unless `inbound` is given). */
-async function startBridge(runtime: string, command: string[], options: { source?: string; inbound?: string; waitForSocket?: boolean; proxyPort?: number } = {}): Promise<Bridge> {
+async function startBridge(runtime: string, command: string[], options: { source?: string; inbound?: string; waitForSocket?: boolean; proxyPort?: number; chatPorts?: string } = {}): Promise<Bridge> {
   counter += 1
   const dir = join(work, `b${counter}`)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -67,7 +68,7 @@ async function startBridge(runtime: string, command: string[], options: { source
   const inbound = options.inbound ?? join(dir, 'in.sock')
   // The egress socket is used only where a test connects to the bridge's proxy port (0: any free one)
   const child = spawn(runtime, [script, join(dir, 'egress.sock'), String(options.proxyPort ?? 0), ...command], {
-    env: { ...process.env, [SANDBOX_INBOUND_ENV]: inbound },
+    env: { ...process.env, [SANDBOX_INBOUND_ENV]: inbound, ...(options.chatPorts ? { [SANDBOX_CHAT_PORTS_ENV]: options.chatPorts } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   children.add(child)
@@ -244,6 +245,62 @@ for (const [name, runtime] of runtimes) {
       expect(await listed()).not.toContain(inner!.port)
       other!.close()
       for (const line of ['list', 'LIST 1', ' LIST', 'LISTEN']) expect((await talk(bridge.inbound, [`${line}\n`], { waitMs: 1500 })).data).toBe('')
+    })
+
+    it('a port that it listens on for another server of the chat is not its own: it neither lists nor reaches it from outside', async () => {
+      const folder = join(work, `chat-${++counter}`)
+      mkdirSync(folder)
+      const elsewhere = net.createServer((socket) => {
+        socket.on('error', () => socket.destroy())
+        socket.on('data', d => socket.write(d.toString().startsWith('PORT ') ? 'OK\n' : `elsewhere:${d.toString()}`))
+      })
+      await new Promise<void>(resolve => elsewhere.listen(join(folder, 'ports.sock'), resolve))
+      const [free, mine] = [await innerServer(), await innerServer()]
+      const port = free!.port
+      free!.close()
+      const bridge = await startBridge(runtime, SLEEP, { chatPorts: folder })
+      const listed = async () => (await talk(bridge.inbound, ['LIST\n'], { waitMs: 1500 })).data.trim().split(' ').slice(1).map(Number)
+      const inside = () => new Promise<string>((resolve) => {
+        const socket = net.connect(port, '127.0.0.1', () => socket.write('hello'))
+        socket.on('data', (d) => { resolve(d.toString()); socket.destroy() })
+        socket.on('error', () => resolve('closed'))
+      })
+      try {
+        // The second one is a port that a program in here has itself
+        for (const one of [port, mine!.port]) writeFileSync(join(folder, String(one)), '')
+        for (let i = 0; i < 200 && await inside() === 'closed'; i++) await Bun.sleep(20)
+        expect(await inside()).toBe('elsewhere:hello')
+        expect(await listed()).not.toContain(port)
+        expect((await talk(bridge.inbound, [`PORT ${port}\n`], { waitMs: 1500 })).data).toBe('ERR\n')
+        expect((await talk(bridge.inbound, [`KEEP ${port}\n`], { waitMs: 1500 })).data).toBe('ERR\n')
+        expect(await listed()).toContain(mine!.port)
+        expect(await roundTrip(await openPiped(bridge.inbound, mine!.port), 'here')).toBe('echo:here')
+        // The one elsewhere ends, and a program in here takes the port
+        rmSync(join(folder, String(port)))
+        for (let i = 0; i < 200 && await inside() !== 'closed'; i++) await Bun.sleep(20)
+        const taken = net.createServer(socket => socket.end('mine now'))
+        await new Promise<void>(resolve => taken.listen(port, '127.0.0.1', resolve))
+        expect(await listed()).toContain(port)
+        expect((await talk(bridge.inbound, [`PORT ${port}\n`], { waitMs: 1500 })).data).toBe('OK\nmine now')
+        taken.close()
+      } finally {
+        mine!.close()
+        elsewhere.close()
+      }
+    })
+
+    it('a chat\'s own commands have more connections than the browser, and take none of its', async () => {
+      const inner = await innerServer()
+      const bridge = await startBridge(runtime, SLEEP)
+      const kept = await Promise.all(Array.from({ length: 200 }, () => new Promise<net.Socket>((resolve, reject) => {
+        const socket = net.connect(bridge.inbound, () => socket.write(`KEEP ${inner!.port}\n`))
+        socket.once('data', d => (d.toString() === 'OK\n' ? resolve(socket) : reject(new Error(d.toString()))))
+        socket.once('error', reject)
+        socket.once('close', () => reject(new Error('closed')))
+      })))
+      expect(await roundTrip(await openPiped(bridge.inbound, inner!.port), 'browser')).toBe('echo:browser')
+      for (const socket of kept) socket.destroy()
+      inner!.close()
     })
 
     it('RUN-22: answers ERR for its own proxy port, so the egress proxy is never reached through the inbound socket', async () => {

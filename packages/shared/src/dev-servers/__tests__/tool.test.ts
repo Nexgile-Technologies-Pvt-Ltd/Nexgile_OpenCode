@@ -146,7 +146,7 @@ describe('runDevServerTool', () => {
     const separate = { ...fns, separateNetworks: () => true }
     const none = await runDevServerTool({ input: { action: 'list' }, fns: separate })
     expect(none.text).toBe(`No dev servers in this session.\n\n${SEPARATE_NETWORKS_NOTE}`)
-    expect(none.text).toContain('nor one that the user started in the terminal')
+    expect(none.text).toContain('those that the user started in this chat\'s terminal, which are not in this list')
     expect((await runDevServerTool({ input: { action: 'list' }, fns: { ...fakeFns([server()]).fns, separateNetworks: () => true } })).text).toEndWith(SEPARATE_NETWORKS_NOTE)
     expect((await runDevServerTool({ input: { action: 'start', command: 'npm run dev' }, fns: separate })).text).toEndWith(SEPARATE_NETWORKS_NOTE)
     // On the desktop, and in a runner without a sandbox, the commands and the servers share the machine's network

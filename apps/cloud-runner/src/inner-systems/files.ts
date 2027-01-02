@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
+import { SANDBOX_CHAT_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
 import { DOCKER_PORTS_SOCKET, SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV, SERVICES_VARIABLES_FILE } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
 import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
@@ -151,7 +152,7 @@ export class SystemsFolder {
   /**
    * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
    * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), its phones (MCH-8), its graphics card (MCH-10) and its
-   * databases (MCH-6; `SANDBOX_DATABASE_ENV` comes with the CLI's own environment, `cliEnvOverrides`).
+   * databases (MCH-6), and the ports of the chat's servers (`SANDBOX_DATABASE_ENV` and `SANDBOX_CHAT_PORTS_ENV` come with the CLI's own environment, `cliEnvOverrides`).
    * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
    */
   private wrapper(): void {
@@ -165,7 +166,7 @@ export class SystemsFolder {
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-systems= ports= phones= system= card= services=
+systems= ports= phones= system= card= services= chat=
 [ -f ${q(list)} ] && systems=1
 if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
@@ -173,8 +174,10 @@ if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -f ${q(join(services || '/', SERVICES_VARIABLES_FILE))} ] && services=1
   [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
   card=${devices.length > 0 ? 1 : ''}
+  chat=\${${SANDBOX_CHAT_PORTS_ENV}:-}
+  [ -d "$chat" ] || chat=
 fi
-[ -n "$systems$ports$phones$system$card$services" ] || exec "$real" "$@"
+[ -n "$systems$ports$phones$system$card$services$chat" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -194,7 +197,7 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
   options+=("$1")
   shift
 done
-[ -n "$systems$ports$phones$services" ] || exec "$real" "\${options[@]}" "$@"
+[ -n "$systems$ports$phones$services$chat" ] || exec "$real" "\${options[@]}" "$@"
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
 options+=(--ro-bind ${q(shared)} ${q(shared)})
@@ -205,6 +208,7 @@ fi
 [ -n "$ports" ] && options+=(--ro-bind ${q(ports)} ${q(ports)} --setenv ${SANDBOX_DOCKER_PORTS_ENV} ${q(ports)})
 [ -n "$phones" ] && options+=(--ro-bind ${q(phones)} ${q(phones)} --setenv ${SANDBOX_PHONE_PORTS_ENV} ${q(phones)})
 [ -n "$services" ] && options+=(--ro-bind ${q(services)} ${q(services)} --setenv ${SANDBOX_SERVICES_ENV} ${q(services)} --setenv ${SANDBOX_DATABASE_ENV} "\${${SANDBOX_DATABASE_ENV}:-app}")
+[ -n "$chat" ] && options+=(--ro-bind "$chat" "$chat" --setenv ${SANDBOX_CHAT_PORTS_ENV} "$chat")
 exec "$real" "\${options[@]}" -- ${q(this.o.runtime)} ${q(bridgeScript)} ${CLAUDE_PROXY_PORT} ${FRONT_PORT} "$@"
 `, 0o755)
   }

@@ -131,6 +131,19 @@ opens its own chat's server first; a tab you open in the Browser panel opens the
 browser reaches them: not the public network, not another workspace, and not the runner itself. When a port has
 nothing listening, the Browser panel says that nothing listens on it.
 
+Within one chat, commands, servers and the terminal reach each other at `localhost`, as on your own computer:
+
+- The agent starts your API and asks it with `curl`, or runs tests against it. A web server that it starts next finds the API,
+  for example when it passes `/api` on.
+- The agent's commands reach what you started in the chat's terminal, and you reach there what the agent started. They also
+  reach the running app of the chat's workstream.
+- A port that one of them has is taken for the others. A command or server that wants it says so ("address already in use").
+- Each chat is on its own. Ten chats can each have a server on port 3000, and `curl localhost:3000` reaches the one of the same
+  chat.
+- What you start in a [terminal of your own](personal-secrets.md) stays yours: no command of the agent reaches it. Where the workspace
+  has no network, there are no ports either.
+- A process that a command leaves in the background ends with that command. The agent starts what others need as a dev server.
+
 People without a place in the workspace, and your own browser, reach such an app at a [preview address](previews.md), where
 that is switched on: whoever may change the workspace makes one for the app, and everybody signs in before they see it.
 

@@ -156,6 +156,7 @@
     "./sandbox/own-files": "./src/sandbox/own-files.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
+    "./sandbox/chat-ports": "./src/sandbox/chat-ports.ts",
     "./sandbox/own-system": "./src/sandbox/own-system.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
