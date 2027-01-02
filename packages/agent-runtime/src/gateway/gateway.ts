@@ -72,6 +72,7 @@ import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { lettersOfAnswer } from '../person-requests/letters.ts'
 import { toldToAgent } from '../person-requests/told.ts'
+import { promisesForAgent } from '../promises/told.ts'
 import { isDown, NO_WORKER, senderDoubtIn, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
@@ -507,10 +508,11 @@ export class Gateway implements ActionGateway {
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     // a page of a base is no letter
-    const asks = this.parts.ownData?.find(request.scope.areaId, () => (tool.use ? [] : lettersOfAnswer(output, seen.output))) ?? []
-    const withPeople = (await this.parts.ownData?.keep(request.scope, asks)) ?? []
+    const letters = tool.use || !(this.parts.ownData || this.parts.promises) ? [] : lettersOfAnswer(output, seen.output)
+    const withPeople = (await this.parts.ownData?.keep(request.scope, this.parts.ownData.find(request.scope.areaId, () => letters))) ?? []
+    const before = await this.parts.promises?.inLetters(request.scope, [...new Set(letters.flatMap(({ sender }) => sender ?? []))])
     const { sources, used = null, leaves = null } = seen
-    const notes = withPeople.length > 0 ? [...seen.notes, toldToAgent(withPeople)] : seen.notes
+    const notes = [...seen.notes, ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before ? [promisesForAgent(before.promised, before.today)] : [])]
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 6, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
   }
@@ -822,7 +824,9 @@ export class Gateway implements ActionGateway {
       const { part: _, readsAlike, place, ...rest } = claim
       const others: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
       const agreed = counted?.rule.over === 'refuse' ? others : withoutMost(others) // and what does not go out does not go out with a yes for something else
-      const taken = await this.parts.ledger.claim(approval ? agreed : claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor)) // 10
+      // whoever tries a draft promises nothing to anybody, and whoever takes something back writes to nobody
+      const also = p.undoes === null && !p.run.isTry ? await this.parts.promises?.ofAction(request.scope, { id: tool.id, title: tool.title, description: tool.action.description, schema: tool.input, input: input.value, shown: input.shown }) : null
+      const taken = await this.parts.ledger.claim(approval ? agreed : claim, { ...this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor), ...(also && { also }) }) // 10
       if (taken.kind === 'adds_up') { // somebody else was faster, and with theirs it is too much
         inParts = { before: taken.before, ...this.aboutParts(p, tool, input, who.timeZone)! }
         isHeld = true

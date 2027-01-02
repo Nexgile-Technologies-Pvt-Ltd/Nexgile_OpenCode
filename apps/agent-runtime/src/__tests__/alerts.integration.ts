@@ -76,25 +76,25 @@ async function tablesWith(text: string): Promise<string[]> {
 }
 
 /** In an area whose people can ask about their data, somebody hears when the day of an answer comes near. */
-const EIGHTH = ALL_ON ? 'request-due' : 'action-unknown'
+const LAST = ALL_ON ? ['request-due', 'promise-due'] : ['action-unknown', 'schedule-late']
 
 describe('an administrator', () => {
-  test('of a new area turns on eight useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
+  test('of a new area turns on nine useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
-    expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits', EIGHTH])
-    expect(fresh.kinds).toHaveLength(ALL_ON ? 18 : 14)
+    expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits', ...LAST])
+    expect(fresh.kinds).toHaveLength(ALL_ON ? 19 : 14)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
-    const eight = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls', EIGHTH].toSorted()
-    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(eight)
-    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(eight.map((name) => `alerts.${name}`))
+    const nine = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls', ...LAST].toSorted()
+    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(nine)
+    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(nine.map((name) => `alerts.${name}`))
     const now = await listed()
     expect(now.proposals).toEqual([])
     expect(now.alerts.map(({ alert, rule, secrets, from }: { alert: string; rule: { when: { kind: string }; tell: unknown; forMinutes: number; on: boolean }; secrets: unknown; from: string }) => [alert, rule.when.kind, rule.forMinutes, rule.on, secrets, from])).toEqual([
       ...(ALL_ON ? [] : [['action-unknown', 'action_unknown', 10, true, [null], 'page']]),
       ['approval-waits', 'approval_waits', 1440, true, [null], 'page'], ['bad-finding', 'finding', 0, true, [null], 'page'], ['budget-nearly-used', 'budget', 0, true, [null], 'page'],
-      ['connection-away', 'connection_away', 10, true, [null], 'page'], ['model-away', 'model_away', 5, true, [null], 'page'], ...(ALL_ON ? [['request-due', 'request_due', 0, true, [null], 'page']] : []), ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ['score-falls', 'score', 0, true, [null], 'page'],
+      ['connection-away', 'connection_away', 10, true, [null], 'page'], ['model-away', 'model_away', 5, true, [null], 'page'], ...(ALL_ON ? [['promise-due', 'promise_due', 0, true, [null], 'page'], ['request-due', 'request_due', 0, true, [null], 'page']] : []), ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ...(ALL_ON ? [] : [['schedule-late', 'schedule_late', 15, true, [null], 'page']]), ['score-falls', 'score', 0, true, [null], 'page'],
     ])
     // one that was taken away is proposed again
     await ask('POST', '/settings/alerts.score-falls/back', { to: 0, replaces: (await one('score-falls')).change, reason: 'Not now' })

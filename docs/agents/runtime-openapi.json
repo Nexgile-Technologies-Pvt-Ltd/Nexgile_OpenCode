@@ -220,6 +220,9 @@
       "name": "planned_pauses"
     },
     {
+      "name": "promises"
+    },
+    {
       "name": "proofs"
     },
     {
@@ -39344,6 +39347,7 @@
                           "queue_long",
                           "ends_soon",
                           "request_due",
+                          "promise_due",
                           "action_unknown",
                           "tries_over",
                           "calls_wrong"
@@ -91197,6 +91201,795 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises": {
+      "get": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.list",
+        "summary": "What agents have promised by a day, in letters and answers: \"A colleague will call you on Friday\". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "nobody",
+              "type": "string",
+              "enum": [
+                "nobody",
+                "held",
+                "over"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "promises": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "answer",
+                              "money",
+                              "send",
+                              "do"
+                            ]
+                          },
+                          "sentence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "words": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "hidden",
+                              "others_data"
+                            ]
+                          },
+                          "person": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "due": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "saysDay": {
+                            "type": "boolean"
+                          },
+                          "isLate": {
+                            "type": "boolean"
+                          },
+                          "madeAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "action": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "package": {
+                                "type": "string"
+                              },
+                              "workflow": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "package",
+                              "workflow"
+                            ]
+                          },
+                          "done": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "run": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "run",
+                              "at"
+                            ]
+                          },
+                          "openRun": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "kept",
+                              "none",
+                              "elsewhere"
+                            ]
+                          },
+                          "decidedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "what",
+                          "sentence",
+                          "words",
+                          "person",
+                          "due",
+                          "saysDay",
+                          "isLate",
+                          "madeAt",
+                          "action",
+                          "run",
+                          "done",
+                          "openRun",
+                          "state",
+                          "decidedBy",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "nobody": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "late": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    }
+                  },
+                  "required": [
+                    "promises",
+                    "next",
+                    "nobody",
+                    "late",
+                    "today"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises/{promise}": {
+      "get": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.get",
+        "summary": "One of these promises.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promise",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "what": {
+                      "type": "string",
+                      "enum": [
+                        "answer",
+                        "money",
+                        "send",
+                        "do"
+                      ]
+                    },
+                    "sentence": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "words": {
+                      "type": "string",
+                      "enum": [
+                        "shown",
+                        "hidden",
+                        "others_data"
+                      ]
+                    },
+                    "person": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "due": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "saysDay": {
+                      "type": "boolean"
+                    },
+                    "isLate": {
+                      "type": "boolean"
+                    },
+                    "madeAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "workflow": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "package",
+                        "workflow"
+                      ]
+                    },
+                    "done": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "run": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "run",
+                        "at"
+                      ]
+                    },
+                    "openRun": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "kept",
+                        "none",
+                        "elsewhere"
+                      ]
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "decidedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "what",
+                    "sentence",
+                    "words",
+                    "person",
+                    "due",
+                    "saysDay",
+                    "isLate",
+                    "madeAt",
+                    "action",
+                    "run",
+                    "done",
+                    "openRun",
+                    "state",
+                    "decidedBy",
+                    "decidedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises/{promise}/state": {
+      "put": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.decide",
+        "summary": "Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promise",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "kept",
+                      "none",
+                      "elsewhere"
+                    ]
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {

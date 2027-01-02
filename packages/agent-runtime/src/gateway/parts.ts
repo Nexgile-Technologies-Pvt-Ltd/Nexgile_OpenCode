@@ -14,6 +14,7 @@ import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { Promises } from '../promises/keeper.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
@@ -311,6 +312,8 @@ export interface GatewayParts {
   observations: Observations
   /** Reads the letters in an answer for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
   ownData?: Pick<LetterAsks, 'find' | 'keep'>
+  /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
+  promises?: Pick<Promises, 'ofAction' | 'inLetters'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.

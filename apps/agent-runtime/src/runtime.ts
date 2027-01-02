@@ -4,6 +4,7 @@ import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, Progr
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
+import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
@@ -195,6 +196,8 @@ export interface Runtime {
   readonly personRequests: RequestDesk
   /** What somebody may have asked about their own data in the middle of a letter. */
   readonly personAsks: AskDesk
+  /** What agents have promised in letters and answers, for whoever sees to it. */
+  readonly promises: PromiseDesk
   /** Who has said no to what agents do with them. */
   readonly saidNo: SaidNoDesk
   /** Whether an agent may make a telephone ring at this hour. */

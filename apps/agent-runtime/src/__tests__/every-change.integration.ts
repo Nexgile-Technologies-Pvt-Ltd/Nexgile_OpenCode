@@ -83,6 +83,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'page_reading.stop_test': 'page_reading.test_stopped',
   'person_asks.decide': 'request.none',
   'person_requests.decide': 'request.decided',
+  'promises.decide': 'promise.none',
   'proofs.begin': 'connection.check_started',
   'proofs.stop': 'connection.check_stopped',
   'public_agents.change': 'public_agent.changed',

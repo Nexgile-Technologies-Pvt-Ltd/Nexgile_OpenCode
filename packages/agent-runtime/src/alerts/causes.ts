@@ -15,7 +15,7 @@ import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listPromisesDue, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -77,6 +77,8 @@ export const TOLD_AT_HOUR = 8
 const MOST_DAYS_TOLD = 7
 /** That message names so many of them, and counts the others. */
 const MOST_NAMED = 5
+/** So long a promise whose day is over is told again. After that it stands on its page alone. */
+const PROMISES_LATE_DAYS = 14
 
 const nothing: Causes = { there: [], unknown: [] }
 const known = (there: Cause[]): Causes => ({ there, unknown: [] })
@@ -202,6 +204,12 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
         ...(open === 0 ? [] : [{ about: { what: 'may_have_come' }, found: { asks: open, came: oldestOn ?? dayOf(oldest!, timeZone) }, since }]),
         ...(await listRequestsDue(tx, until)).map(({ number, what, dueOn }): Cause => ({ about: { what: 'noted', request: String(number) }, found: { asked: what, due: dueOn }, since: null })),
       ])
+    }
+    case 'promise_due': {
+      const today = dayOf(now, timeZone)
+      const days = await listPromisesDue(tx, { from: dayAfter(today, -PROMISES_LATE_DAYS), until: dayAfter(today, when.days), today })
+      // all of one day in one message: whoever gets it opens the page, and there is each of them
+      return known(days.map(({ dueOn, count }): Cause => ({ about: { due: dueOn }, found: { promises: count }, since: null })))
     }
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)

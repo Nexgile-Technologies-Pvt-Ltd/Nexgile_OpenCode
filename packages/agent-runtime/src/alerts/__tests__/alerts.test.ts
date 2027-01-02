@@ -111,6 +111,8 @@ describe('the words', () => {
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'may_have_come' }, found: { asks: 1, came: '2026-12-01' } }, 'Somebody may have asked about their data on 2026-12-01, and nobody has looked at it yet'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'may_have_come' }, found: { asks: 3, came: '2026-12-01' } }, '3 people may have asked about their data, the first one on 2026-12-01, and nobody has looked at it yet'],
+      [{ kind: 'promise_due', days: 1 }, { about: { due: '2027-01-02' }, found: { promises: 1 } }, 'A promise of agents to people outside wants to be kept by 2027-01-02, and nobody has it'],
+      [{ kind: 'promise_due', days: 1 }, { about: { due: '2026-11-30' }, found: { promises: 3 } }, '3 promises of agents to people outside should have been kept by 2026-11-30, and nobody has them'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'noted', request: '12' }, found: { asked: 'delete', due: '2027-01-02' } }, 'The request 12 of a person about their data wants an answer by 2027-01-02'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'noted', request: '12' }, found: { asked: 'delete', due: '2026-11-30' } }, 'The request 12 of a person about their data should have been answered by 2026-11-30'],
       [{ kind: 'model_changed' }, { about: { connection: 'main', model: 'large', version: 'large-2026-11-20' }, found: { before: 'large-2026-08-01' } }, 'Another model answers behind the name "large" of the connection "main": "large-2026-11-20", and "large-2026-08-01" before'],

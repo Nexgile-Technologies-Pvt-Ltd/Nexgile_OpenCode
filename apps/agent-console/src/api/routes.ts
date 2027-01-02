@@ -4665,7 +4665,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "promise_due" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -11298,6 +11298,108 @@ export interface ApiRoutes {
     query: undefined
     body: {
       state: "none" | "open"
+    }
+    answer: null
+  }
+  /** What agents have promised by a day, in letters and answers: "A colleague will call you on Friday". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time. */
+  'promises.list': {
+    params: {
+      area: string
+    }
+    query: {
+      list?: "nobody" | "held" | "over"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      promises: Array<{
+        id: string
+        what: "answer" | "money" | "send" | "do"
+        sentence: string | null
+        words: "shown" | "hidden" | "others_data"
+        person: {
+          id: string
+          name: string | null
+        } | null
+        due: string
+        saysDay: boolean
+        isLate: boolean
+        madeAt: string
+        action: string | null
+        run: {
+          id: string
+          package: string
+          workflow: string
+        }
+        done: {
+          action: string
+          run: string
+          at: string
+        } | null
+        openRun: string | null
+        state: "open" | "kept" | "none" | "elsewhere"
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string | null
+      }>
+      next: string | null
+      nobody: number
+      late: number
+      today: string
+    }
+  }
+  /** One of these promises. */
+  'promises.get': {
+    params: {
+      area: string
+      promise: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      what: "answer" | "money" | "send" | "do"
+      sentence: string | null
+      words: "shown" | "hidden" | "others_data"
+      person: {
+        id: string
+        name: string | null
+      } | null
+      due: string
+      saysDay: boolean
+      isLate: boolean
+      madeAt: string
+      action: string | null
+      run: {
+        id: string
+        package: string
+        workflow: string
+      }
+      done: {
+        action: string
+        run: string
+        at: string
+      } | null
+      openRun: string | null
+      state: "open" | "kept" | "none" | "elsewhere"
+      decidedBy: {
+        id: string
+        name: string | null
+      } | null
+      decidedAt: string | null
+    }
+  }
+  /** Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence. */
+  'promises.decide': {
+    params: {
+      area: string
+      promise: string
+    }
+    query: undefined
+    body: {
+      state: "open" | "kept" | "none" | "elsewhere"
     }
     answer: null
   }
@@ -39267,6 +39369,9 @@ person_requests.list 1person-requests ou
 .copy 3* o
 person_asks.list 1person-asks ou
 .get 2{ask} ou
+.decide =3state o
+promises.list 1promises ou
+.get 2{promise} ou
 .decide =3state o
 said_no.list 1said-no ou
 .add +2 o

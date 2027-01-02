@@ -186,6 +186,7 @@ export class PostgresLedger implements Ledger {
     const hasMemory = await endLooksAtFailures(tx, claim.actionId, digests.key)
     const attempt = (hasMemory ? await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0])) : null) ?? mine
     await this.onChange(tx, { what: 'claimed', attempt })
+    await options.also?.(tx, mine.id)
     // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
       const taken = await reserveAmount(tx, { attemptId: mine.id, counterId, limit: use.counter, window: window.key, windowEndsAt: window.end, currency: use.currency ?? '', amount: use.amount, max: use.max, at })

@@ -386,7 +386,7 @@ export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string;
  * Writes the answer of the run, once: what is there already stays. `rest`: what nobody has read of it while it was written. Null: nobody wants it
  * any more, because the person has stopped it or deleted the conversation.
  */
-export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], tokens, at }: { runId: string; answered: Uint8Array | null; rest?: readonly NewTalkEvent[]; tokens: number; at: Date }): Promise<Uint8Array | null> {
+export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], tokens, at, also }: { runId: string; answered: Uint8Array | null; rest?: readonly NewTalkEvent[]; tokens: number; at: Date; /** When this answer is the one that stays. */ also?: () => Promise<void> }): Promise<Uint8Array | null> {
   const sql = sqlOf(tx)
   // the conversation before its turn, as everywhere
   const held = await holdTurnOfRun(tx, runId)
@@ -400,6 +400,7 @@ export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], token
     await sql`
       update conversations set last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${held.conversationId}`
     await addTalkEvents(tx, held, [...rest, { type: 'turn.ended', facts: { state: 'answered' } }], at)
+    await also?.()
   }
   if (held.isNotWanted) return null
   return turn?.answered ? new Uint8Array(turn.answered) : new Uint8Array()

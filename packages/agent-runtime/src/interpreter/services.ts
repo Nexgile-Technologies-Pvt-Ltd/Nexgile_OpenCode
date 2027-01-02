@@ -8,6 +8,7 @@ import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { ProtectedFiles, ProtectKeys } from '../protect/index.ts'
+import type { Promises } from '../promises/keeper.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
@@ -435,6 +436,8 @@ export interface InterpreterServices {
   deeds?: DeedsDone
   /** Knows what somebody asks about their own data in what a run works on (`../person-requests/asks.ts`). Left out: nobody looks for it. */
   ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> }
+  /** Knows what was promised before in the case of a run, or to whoever writes in it (`../promises`). Left out: nobody looks for it. */
+  promises?: Pick<Promises, 'before'>
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

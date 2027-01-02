@@ -4,7 +4,7 @@ import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAY
 import { newSecret } from '../shared.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'request_due', 'action_unknown', 'tries_over']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'request_due', 'promise_due', 'action_unknown', 'tries_over']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -47,6 +47,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'rule_found', package: 'refunds', from: 'low', rule: 'Discounts, large ones', withinMinutes: 1440, atLeast: 25 }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
     { when: { kind: 'request_due', days: 10 }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 1440 },
+    { when: { kind: 'promise_due', days: 3 }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 1440 },
     { when: { kind: 'model_changed' }, tell: [{ by: 'teams', name: 'Agents' }], againMinutes: null },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
@@ -153,6 +154,10 @@ test('of a person who waits for an answer is told seven days before and once a d
   expect(ruleFrom(draft).rule).toMatchObject({ when: { kind: 'request_due', days: 7 }, forMinutes: 0, againMinutes: 1440 })
   expect(problemsOf({ ...draft, days: '30' })).toEqual([])
   expect(problemsOf({ ...draft, days: '31' })).toEqual([['days', 'alerts.form.number.whole']])
+  const promised = withKind(draft, 'promise_due')
+  expect(ruleFrom(promised).rule).toMatchObject({ when: { kind: 'promise_due', days: 1 }, forMinutes: 0, againMinutes: 1440 })
+  expect([problemsOf({ ...promised, days: '14' }), problemsOf({ ...promised, days: '15' })]).toEqual([[], [['days', 'alerts.form.number.whole']]])
+  expect(ruleFrom(withKind(promised, 'ends_soon')).rule).toMatchObject({ when: { days: 14 }, againMinutes: 240 })
   expect(ruleFrom(withKind(draft, 'ends_soon')).rule).toMatchObject({ when: { kind: 'ends_soon', days: 14 }, againMinutes: 240 })
 })
 

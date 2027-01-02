@@ -7,7 +7,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { addPersonAsk, addPersonRequest, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addPersonAsk, addPersonRequest, addPromise, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -73,7 +73,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'model_versions', 'person_asks', 'person_requests', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'model_versions', 'promises', 'person_asks', 'person_requests', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -219,6 +219,17 @@ export class AlertsWorld {
     const run = await this.begun(at)
     await this.over(run, at, 1)
     await this.inFinance((tx) => addPersonAsk(tx, { id, what: 'delete', cameAt: at, cameOn, cameBy: 'email', caseId: run, runId: run, said: new Uint8Array(1), marks: [id], words: [id], hasSender: true, foundAt: at }))
+  }
+
+  /** An answer of an agent has promised something by this day. */
+  async promised(id: string, dueOn: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addPromise(tx, { id, what: 'answer', madeAt: at, dueOn, saysDay: true, caseId: run, runId: run, attemptId: null, plannedBy: null, prints: [], said: new Uint8Array(1) }))
+  }
+
+  async keptPromise(id: string, at: Date): Promise<void> {
+    await this.sql`update promises set state = 'kept', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
   }
 
   /** Somebody has looked at it, and nobody asked for anything. */

@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. The page proposes eight that are useful in most areas, and **Turn on all 8** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes nine that are useful in most areas, and **Turn on all 9** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -47,6 +47,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `calls_wrong` | A schedule that [calls a web address](schedules.md#call-a-web-address) went wrong as often in a row as it says itself, or a call took longer than it says. It is told once until a call goes well again. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
 | `request_due` | A person waits for an answer about their data. [Somebody may have asked in the middle of a letter](requests-of-people.md#what-stands-in-the-middle-of-a-letter) and nobody has looked at it yet: that is told at once. Or the day of a request that was noted is `days` away or less, at most 30, or over. It says the number and never a name. In an area with the part `organization_rules` | |
+| `promise_due` | An agent [has promised something by a day](promises.md), such as "a colleague will call you on Friday", and nobody has it in hand. It is told `days` before, at most 14, and when the day is over, and once for each day, with how many there are and no word of them. In an area with the part `organization_rules` | |
 | `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) and of [one of the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file) you hear 30, 7 and 1 days before, whatever `days` says. [What ends by itself](change-secrets.md#what-ends-by-itself) has the list | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 

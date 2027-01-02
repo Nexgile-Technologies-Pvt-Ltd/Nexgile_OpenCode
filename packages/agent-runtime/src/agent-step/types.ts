@@ -36,6 +36,7 @@ import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule } from './own-tools.ts'
@@ -282,6 +283,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   fit?: FitRules
   /** What somebody asks about their own data in what the agent works on, and people of the company have it before them (`../person-requests/asks.ts`). Left out: nothing. */
   ownData?: readonly OwnDataAsk[]
+  /** What was promised before in the matter that the agent works on, and nothing was done since (`../promises`). Left out: nothing. */
+  promised?: PromisedInWork
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */

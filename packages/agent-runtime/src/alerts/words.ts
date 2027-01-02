@@ -114,6 +114,10 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       if (about.what === 'may_have_come') return `${number('asks') === 1 ? 'Somebody' : `${number('asks')} people`} may have asked about their data${number('asks') === 1 ? '' : ', the first one'} on ${text('came')}, and nobody has looked at it yet`
       return `The request ${about.request} of a person about their data ${text('due') < dayOf(at, timeZone) ? 'should have been answered by' : 'wants an answer by'} ${text('due')}`
     }
+    case 'promise_due': {
+      const [isMany, isLate] = [number('promises') !== 1, about.due! < dayOf(at, timeZone)]
+      return `${isMany ? `${number('promises')} promises` : 'A promise'} of agents to people outside ${isLate ? 'should have been kept by' : isMany ? 'want to be kept by' : 'wants to be kept by'} ${about.due}, and nobody has ${isMany ? 'them' : 'it'}`
+    }
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
     case 'tries_over': {
       const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`

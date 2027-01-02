@@ -157,7 +157,7 @@ export class HelpdeskWorld {
 }
 
 /** An action with a text that goes to somebody outside. */
-const LETTER_ACTION = `id: write-to-customer
+export const LETTER_ACTION = `id: write-to-customer
 title: Write to the customer
 object: invoice
 connection: ledgerly

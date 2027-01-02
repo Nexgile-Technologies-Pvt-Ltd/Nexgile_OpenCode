@@ -21,6 +21,7 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   conversations: OF_THE_CASE,
   page_pieces: OF_THE_CASE,
   person_asks: OF_THE_CASE,
+  promises: OF_THE_CASE,
   quality_piece_scores: OF_THE_CASE,
   quality_round_scores: OF_THE_CASE,
   quality_scores: OF_THE_CASE,

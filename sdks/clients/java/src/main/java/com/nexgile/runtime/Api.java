@@ -143,6 +143,8 @@ public final class Api {
         person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
         person_asks.list GET /api/v1/areas/{area}/person-asks
         person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
+        promises.list GET /api/v1/areas/{area}/promises
+        promises.get GET /api/v1/areas/{area}/promises/{promise}
         said_no.list GET /api/v1/areas/{area}/said-no
         said_no.add POST /api/v1/areas/{area}/said-no
         studio.page GET /api/v1/areas/{area}/studio

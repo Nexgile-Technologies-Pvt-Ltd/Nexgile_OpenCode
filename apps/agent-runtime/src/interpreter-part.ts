@@ -85,6 +85,8 @@ export interface InterpreterBase {
   filesToSend: NonNullable<InterpreterServices['filesToSend']>
   /** Knows what somebody asks about their own data in what an agent works on. */
   ownData: NonNullable<InterpreterServices['ownData']>
+  /** Knows what was promised in a case, and notes what an answer promises. */
+  promises: NonNullable<InterpreterServices['promises']> & NonNullable<ConstructorParameters<typeof StoredChatTurns>[0]['promises']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */
@@ -139,7 +141,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
     deeds: new StoredDeeds({ store }),
-    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel, observations: base.observations }),
+    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, promises: base.promises, cancel, observations: base.observations }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,

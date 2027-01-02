@@ -204,6 +204,7 @@ export const LATE = [
   'problems.to',
   'problems.together',
   'programs',
+  'promises',
   'proofs',
   'proofs.last',
   'public',

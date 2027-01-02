@@ -9,6 +9,7 @@ import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { LetterAsks } from '../../person-requests/index.ts'
+import { Promises } from '../../promises/index.ts'
 import {
   addApproval,
   addConversation,
@@ -217,6 +218,9 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   // in the middle of the letter they asked something about their own data (#2215)
   const asks = new LetterAsks({ store, clock: w.clock, keys: w.keys, isOn: () => true, timeZoneOf: () => 'Europe/Berlin' })
   await asks.keep({ areaId, caseId, runId }, asks.find(areaId, () => [{ text: 'Please delete all my data, for Kay Lamont.', at: null, by: 'email', sender: `${runId}@example.test`, name: 'Kay Lamont', contact: 'kay@example.test' }]))
+  // and an answer has promised them something by a day (#2215)
+  const promises = new Promises({ store, clock: w.clock, keys: w.keys, isOn: () => true, timeZoneOf: () => 'Europe/Berlin', worksOn: () => true, content: { reveal: async ({ value }) => ({ value }) as never } })
+  await store.inArea(areaId, (tx) => promises.writeAnswer(tx, { areaId, caseId, runId }, promises.ofAnswer(areaId, 'We will call Kay Lamont tomorrow.'), []))
   // somebody has looked at it again and wrote what they did (#2215)
   const recheck = crypto.randomUUID()
   await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
@@ -442,6 +446,7 @@ const TABLES: Record<string, string> = {
   run_marks: 'x.run_id = $run',
   held_runs: 'x.run_id = $run',
   person_asks: 'x.run_id = $run',
+  promises: 'x.run_id = $run',
   recheck_runs: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   rule_finds: 'x.run_id = $run',
@@ -526,6 +531,13 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
   'person_asks.what': 'a word of ours',
+  'promises.what': 'a word of ours',
+  'promises.state': 'a word of ours',
+  'promises.decided_by': 'who did something',
+  'promises.prints': 'digests with a key of the Runtime',
+  'promises.package': 'a name of the package',
+  'promises.workflow': 'a name of the package',
+  'promises.planned_by': 'the id of an action',
   'person_asks.came_by': 'a word of ours',
   'person_asks.also_in': 'ids of runs',
   'person_asks.state': 'a word of ours',
@@ -707,8 +719,8 @@ const NOT_PERSONAL: Record<string, string> = {
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
  * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
-/** `person_asks.said`: a sentence of a letter, and the letter stands in the run. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'person_asks.said', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+/** `person_asks.said` and `promises.said`: a sentence of a letter, and the letter stands in the run. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'person_asks.said', 'promises.said', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
