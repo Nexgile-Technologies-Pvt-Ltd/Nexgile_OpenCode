@@ -49,8 +49,10 @@ export interface HeartbeatOptions {
   diskFull?: () => boolean
   /** RUN-08's busy and idle fields (neutral when not given). */
   report?: () => HeartbeatReport
-  /** Called with each answer, one at a time (a slow handler delays the next beat's handler, not the beat). */
-  onAnswer: (answer: RunnerHeartbeatResponse) => Promise<void> | void
+  /** For whom something is done here, where the platform can be asked who of them left (`workspace-people.ts`). */
+  doneFor?: () => string[] | undefined
+  /** Called with each answer and what was sent, one at a time (a slow handler delays the next beat's handler, not the beat). */
+  onAnswer: (answer: RunnerHeartbeatResponse, sent: RunnerHeartbeat) => Promise<void> | void
   startedAt?: number
   /** The first retry's delay (tests shorten it). */
   retryBaseMs?: number
@@ -89,6 +91,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
 
   const body = (): RunnerHeartbeat => {
     const report = opts.report?.() ?? NEUTRAL_REPORT
+    const doneFor = opts.doneFor?.()
     return RunnerHeartbeat.parse({
       state: opts.state(),
       busy: report.busy,
@@ -104,6 +107,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
       diskFull: opts.diskFull?.() ?? false,
       credentialKeyId: opts.credentialKeyId(),
       version: opts.version.slice(0, 64),
+      ...(doneFor && { doneFor }),
     })
   }
 
@@ -138,7 +142,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
       lastDesired = answer.desiredState
       if (answer.desiredState === 'stopped') logEvent('runner.heartbeat', { result: 'ok', desiredState: 'stopped', ...(answer.stopBy ? { stopBy: answer.stopBy } : {}) }, 'warn')
     }
-    handling = handling.then(() => opts.onAnswer(answer)).catch(error => {
+    handling = handling.then(() => opts.onAnswer(answer, sent)).catch(error => {
       logEvent('runner.heartbeat', { result: 'answer_failed', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     })
     await handling

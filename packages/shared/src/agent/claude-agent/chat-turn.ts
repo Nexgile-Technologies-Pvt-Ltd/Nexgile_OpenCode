@@ -645,7 +645,7 @@ export async function* chatTurn(
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
-            const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
+            const rights = beforeToolChecks(preToolUseInput.sessionId, preToolUseInput.toolName, preToolUseInput.input);
             if (rights) await rights;
             let baseResult = asJudged(runPreToolUseChecks(preToolUseInput), toolInput === givenInput ? null : toolInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card

@@ -214,7 +214,7 @@ export async function handlePreToolUseRequest(
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 
-  const rights = beforeToolChecks(toolName, input);
+  const rights = beforeToolChecks(sessionId, toolName, input);
   if (rights) await rights;
   let checkResult = runPreToolUseChecks(buildCheckInput());
 

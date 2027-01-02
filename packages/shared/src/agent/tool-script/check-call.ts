@@ -57,7 +57,7 @@ export async function checkScriptedToolCall(
     if (hooksJson.updatedInput) input = hooksJson.updatedInput
 
     const checkInput = deps.buildCheckInput(toolName, input)
-    await beforeToolChecks(toolName, input)
+    await beforeToolChecks(checkInput.sessionId, toolName, input)
     let result = runPreToolUseChecks(checkInput)
     if (result.type === 'source_activation_needed') {
       return {

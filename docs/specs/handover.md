@@ -93,6 +93,22 @@ Whoever they **stood in for while away** is told at once that nobody stands in a
 It leaves the list when somebody else stands in on those days, or when the days are over. Back in the organisation, they stand in
 for nobody until somebody asks them again.
 
+### What they had started in Cowork
+
+In **a workspace of a colleague** their work goes on, because it is the colleague's workspace:
+
+| What they had there | What becomes of it |
+| --- | --- |
+| A chat or a thread that is working, and what they had written behind it | Goes on to its end. It keeps their name over their messages, and everybody in the workspace reads and continues it |
+| A question of the agent, or something to allow | Waits for anybody else who may answer there |
+| A merge that the agent does for them, **Merge when ready**, a connected source, a saved sign-in of the browser | Nothing of it is done for them any more, and the chat says so. Somebody else turns **Merge when ready** on again, or writes to the thread, and it goes on for them ([roles.md](../cloud/roles.md#what-the-agent-may-do-for-somebody)) |
+| A scheduled task | Goes on. It works for the owner of the workspace |
+| A thread that they started from a chat program, over the API or from a ticket | Stops, and its page says why |
+| Their terminals, their SSH connections, their own secrets and sign-ins | End at once |
+
+**A workspace of their own** stops at once, for everybody in it, and is in the list above under *Workspaces*. Its threads wait. As soon as it has a new owner, anybody who works there starts it, and they go on
+where they stood.
+
 ### When somebody deletes their account
 
 They cannot sign in any more, and stay a member for the 7 days in which support can bring the account back

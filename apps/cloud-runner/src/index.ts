@@ -743,7 +743,7 @@ setPersonRights({
   behind: askersOf,
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
-  askNow: () => people.askNow(),
+  askNow: asked => people.askNow(asked),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
@@ -817,9 +817,9 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
 // MCH-11: a company's Windows or Mac has no sandbox in which each session would see only its own: commits there stand in the app's name
 const personGit = platformApi && session && github && !building && !cfg.system
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: async (id, who) => {
-      await people.askNow()
       const isPerson = who !== 'idle' && who.kind === 'person'
       const asked = isPerson ? [who.id] : askersOf(id)
+      await people.askNow(asked)
       // a shell in which several people typed is no session: nobody knows whose command it is
       const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
       if (refusal) noteRefusedWork(refusedMerge(id, asked))
@@ -2650,10 +2650,11 @@ if (platformApi && session) {
     credentialKeyId: () => credentials.fileKeyId(),
     diskFull: () => disk.isFull(),
     report: () => reporter.report(),
-    onAnswer: async answer => {
+    doneFor: () => people.doneFor(),
+    onAnswer: async (answer, sent) => {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
-      people.onHeartbeat(answer)
+      people.onHeartbeat(answer, sent)
       // LST-6: a review, a comment or a check came in for the PR of a thread
       if (answer.changedPullRequests) void threadsBackground.readChangedPullRequests(answer.changedPullRequests).catch(error => logEvent('runner.heartbeat', { result: 'pull_requests_not_read', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
       void rules?.onHeartbeat(answer.rulesVersion)

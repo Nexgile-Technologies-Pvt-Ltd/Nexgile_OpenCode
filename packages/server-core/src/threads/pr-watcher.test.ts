@@ -515,7 +515,7 @@ describe('Merge when ready', () => {
         await runner.settled()
       }
       expect(github.merges).toHaveLength(0)
-      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here.' }])
+      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here, or has left. Somebody who may merge can turn it on again.' }])
       expect(new Set(asked)).toEqual(new Set(['mia:merge']))
       expect(told).toMatchObject([{ by: 'right', what: 'merge', from: ['person:mia'] }])
       // somebody with the right turns it on
