@@ -1,7 +1,7 @@
 /** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
-import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject, OneOfSeveral } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
@@ -307,12 +307,12 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card that the record is one of several, with what tells them apart', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    const one = {
+    const one: OneOfSeveral = {
       paths: ['/customerId'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { observationId: 'obs-none', list: 'customers' },
       took: { key: 'K-1', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Hamburg' }] },
       others: [{ key: 'K-2', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Berlin' }, { field: 'orders', value: 3 }], puts: { '/customerId': 'K-2' } }],
     }
-    const theirs = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
+    const theirs: OneOfSeveral = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
     const id = await askApproval(program, { run: await openRun(program), role, input: { customerId: 'K-1' }, oneOf: [one, { ...one, tells: 'both', said: 'Berlin', more: 1200 }, theirs, { ...one, isCut: true, others: [] }] })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /records fit|in a list|more than one|Datens/u.test(note))
     expect(await notes('en')).toEqual([
