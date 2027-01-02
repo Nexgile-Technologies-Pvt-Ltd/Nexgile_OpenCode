@@ -211,7 +211,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       const today = dayOf(now, timeZone)
       const days = await listPromisesDue(tx, { from: dayAfter(today, -PROMISES_LATE_DAYS), until: dayAfter(today, when.days), today })
       // all of one day in one message: whoever gets it opens the page, and there is each of them
-      return known(days.map(({ dueOn, count }): Cause => ({ about: { due: dueOn }, found: { promises: count }, since: null })))
+      return known(days.map(({ dueOn, fromThem, count }): Cause => ({ about: { due: dueOn, ...(fromThem && { of: 'them' }) }, found: { promises: count }, since: null })))
     }
     case 'danger_reported':
       // each letter by itself, and never a word of it

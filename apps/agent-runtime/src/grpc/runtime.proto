@@ -854,12 +854,22 @@ message Inbox {
     optional string mail_sender = 19;
     bool has_came_again = 20;
     optional string counts_at = 21;
+    WantedDay wanted = 22;
 
     message Amount {
       string value = 1;
       string currency = 2;
     }
   }
+}
+
+message WantedDay {
+  // One of: answer, money, send, do, offer.
+  string what = 1;
+  string day = 2;
+  bool is_over = 3;
+  bool in_talk = 4;
+  bool is_last = 5;
 }
 
 message GetQuestionRequest {
@@ -910,6 +920,7 @@ message Question {
   repeated string never_by = 33;
   CameAgain came_again = 34;
   NeedsPassword needs_password = 35;
+  WantedDay wanted = 36;
 
   message Detail {
     map<string, string> options = 1;
@@ -1308,6 +1319,7 @@ message Approval {
   optional string counts_at = 82;
   int64 take_back_seconds = 83;
   PutsBack puts_back = 84;
+  WantedDay wanted = 85;
 
   message InputFields {
     map<string, string> titles = 1;

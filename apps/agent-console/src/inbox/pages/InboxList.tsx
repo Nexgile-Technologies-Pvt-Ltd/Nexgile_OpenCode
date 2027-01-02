@@ -25,6 +25,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { nearDayIn } from '../../ui/time.ts'
 import { EVERYTHING, filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
 import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
@@ -185,12 +186,13 @@ function Entries({ place, known, nothing, filter, after, go }: { place: Pick<Inb
 
 function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; to: string; children: React.ReactNode }) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   const id = useId()
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, wanted, isTest } = entry
   const isDecided = goesAt !== null || countsAt !== null
   const marks = [
     isGone && t('inbox.list.gone'),
+    wanted !== null && t(wanted.isOver ? 'inbox.list.wanted.over' : `inbox.list.wanted.${wanted.what}`, { day: nearDayIn(language, wanted.day) }),
     hasCameAgain && t('inbox.list.came'),
     mailSender !== null && t(`inbox.list.mail.${mailSender}`),
     isFarAbove && t('inbox.list.far'),

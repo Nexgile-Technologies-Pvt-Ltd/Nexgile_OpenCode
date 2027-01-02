@@ -8,7 +8,7 @@
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { isForTests } from '../../for-tests/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, listWantedOfRuns, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -242,7 +242,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'isUnreached' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'wantedBy' | 'isUnreached' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -304,7 +304,8 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
   if (due?.nextAt === null) return null
   const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
   const isUnreached = notice.kind === 'nobody' && (await isTooFewReached({ classes }, tx, row, now))
-  return { caseId: row.caseId, ...(isUnreached && { isUnreached }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
+  const [wanted] = await listWantedOfRuns(tx, [row.runId], person.id)
+  return { caseId: row.caseId, ...(isUnreached && { isUnreached }), ...(wanted && { wantedBy: wanted.dueOn }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

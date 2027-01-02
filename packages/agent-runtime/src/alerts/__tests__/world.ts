@@ -7,7 +7,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { addDangerReport, addPersonAsk, addPersonRequest, addPromise, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addDangerReport, addPersonAsk, addPersonRequest, addPromise, addWanted, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -226,6 +226,13 @@ export class AlertsWorld {
     const run = await this.begun(at)
     await this.over(run, at, 1)
     await this.inFinance((tx) => addPromise(tx, { id, what: 'answer', madeAt: at, dueOn, saysDay: true, caseId: run, runId: run, attemptId: null, plannedBy: null, prints: [], said: new Uint8Array(1) }))
+  }
+
+  /** A letter wants something by this day. */
+  async setDay(id: string, dueOn: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addWanted(tx, { id, what: 'answer', madeAt: at, dueOn, isLast: true, caseId: run, runId: run, prints: [], said: new Uint8Array(1) }))
   }
 
   async keptPromise(id: string, at: Date): Promise<void> {

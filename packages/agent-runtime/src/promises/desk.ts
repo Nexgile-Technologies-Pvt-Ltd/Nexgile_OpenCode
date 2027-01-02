@@ -1,4 +1,4 @@
-/** What agents have promised, for the people who see to it that it is kept (docs/agents/promises.md). */
+/** What agents have promised and what letters want by a day, for the people who see to it (docs/agents/promises.md). */
 import { addAreaEvent, CannotDecrypt, decrypt, unwrapUnlessLost } from '../record/index.ts'
 import { todayIn, type Day } from '../person-requests/times.ts'
 import { type AreaActor, countPromises, decidePromise, forgetPromise, getPromise, listCaseKeys, listPromises, type PromiseList, type PromiseRow, type PromiseState } from '../store/index.ts'
@@ -15,7 +15,7 @@ const EVENTS: Readonly<Record<PromiseState, string>> = { kept: 'promise.kept', n
 export class PromiseDesk {
   constructor(private readonly options: Pick<PromisesOptions, 'store' | 'clock' | 'keys' | 'timeZoneOf'>) {}
 
-  async list(areaId: string, asked: { list: PromiseList; after: { at: string; id: string } | null; limit: number }): Promise<{ promises: ShownPromise[]; nobody: number; late: number }> {
+  async list(areaId: string, asked: { list: PromiseList; fromThem?: boolean | undefined; after: { at: string; id: string } | null; limit: number }): Promise<{ promises: ShownPromise[]; nobody: number; late: number }> {
     const today = this.today(areaId)
     return this.options.store.inArea(areaId, async (tx) => {
       const rows = await listPromises(tx, { ...asked, today, limit: asked.limit + 1 })
@@ -36,7 +36,7 @@ export class PromiseDesk {
     }, 'promises.get')
   }
 
-  /** A person says that it is kept, that it promises nothing, or that another system sees to all of its kind. Or takes that back. `same`: it stands so. */
+  /** A person says that it is kept or done, that the sentence says nothing of the kind, or that another system sees to all of its kind. Or takes that back. `same`: it stands so. */
   decide(areaId: string, id: string, is: PromiseState, actor: AreaActor & { id: string }): Promise<'done' | 'same' | 'not_there'> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
@@ -46,7 +46,7 @@ export class PromiseDesk {
       // what said that another system sees to it can be without its words by now: nobody can keep that one any more
       if (row.said === null) await forgetPromise(tx, id)
       else await decidePromise(tx, id, { state: is, by: actor.id }, clock.now())
-      await addAreaEvent(tx, clock, { type: EVENTS[is], v: 1, actor, details: { promise: id, what: row.what, due: row.dueOn, run: row.runId, ...(is === 'elsewhere' || row.state === 'elsewhere' ? { package: row.package, workflow: row.workflow } : {}) } })
+      await addAreaEvent(tx, clock, { type: EVENTS[is], v: 1, actor, details: { promise: id, what: row.what, ...(row.fromThem && { of: 'them' }), due: row.dueOn, run: row.runId, ...(is === 'elsewhere' || row.state === 'elsewhere' ? { package: row.package, workflow: row.workflow } : {}) } })
       return 'done'
     }, 'promises.decide')
   }

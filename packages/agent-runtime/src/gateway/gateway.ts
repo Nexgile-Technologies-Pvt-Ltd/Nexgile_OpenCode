@@ -533,13 +533,14 @@ export class Gateway implements ActionGateway {
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     // a page of a base is no letter
-    const letters = tool.use || !(this.parts.ownData || this.parts.promises) ? [] : lettersOfAnswer(output, seen.output)
+    const letters = tool.use || !(this.parts.ownData || this.parts.promises || this.parts.wanted) ? [] : lettersOfAnswer(output, seen.output)
     const withPeople = (await this.parts.ownData?.keep(request.scope, this.parts.ownData.find(request.scope.areaId, () => letters))) ?? []
+    const wanted = (await this.parts.wanted?.keep(request.scope, this.parts.wanted.find(request.scope.areaId, () => letters))) ?? null
     const before = await this.parts.promises?.inLetters(request.scope, [...new Set(letters.flatMap(({ sender }) => sender ?? []))])
     const dangers = this.parts.dangers?.find(request.scope.areaId, () => (tool.use ? [] : namedLettersOfAnswer(output, seen.output))) ?? []
     const danger = (await this.parts.dangers?.keep(request.scope, dangers, observationId)) ?? []
     const { sources, used = null, leaves = null } = seen
-    const notes = [...seen.notes, ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before ? [promisesForAgent(before.promised, before.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : [])]
+    const notes = [...seen.notes, ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : [])]
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 6, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
   }

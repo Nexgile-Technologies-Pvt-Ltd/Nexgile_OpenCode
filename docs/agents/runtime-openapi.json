@@ -92337,7 +92337,7 @@
           "promises"
         ],
         "operationId": "promises.list",
-        "summary": "What agents have promised by a day, in letters and answers: \"A colleague will call you on Friday\". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.",
+        "summary": "The days that somebody outside counts on: what agents have promised (\"A colleague will call you on Friday\"), and what letters want of us (\"If we do not hear from you by 12 January\"). `nobody`: nothing was done since in the same case, or the case waits for a person. `held`: a run of the case is at work, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.",
         "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -92359,6 +92359,18 @@
                 "nobody",
                 "held",
                 "over"
+              ]
+            }
+          },
+          {
+            "name": "of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us",
+                "them"
               ]
             }
           },
@@ -92389,14 +92401,24 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "isWanted": {
+                            "type": "boolean"
+                          },
                           "what": {
                             "type": "string",
                             "enum": [
                               "answer",
                               "money",
                               "send",
-                              "do"
+                              "do",
+                              "offer"
                             ]
+                          },
+                          "inTalk": {
+                            "type": "boolean"
+                          },
+                          "isLast": {
+                            "type": "boolean"
                           },
                           "sentence": {
                             "type": [
@@ -92501,6 +92523,17 @@
                               "null"
                             ]
                           },
+                          "waitsFor": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "approval",
+                              "question",
+                              null
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -92541,7 +92574,10 @@
                         },
                         "required": [
                           "id",
+                          "isWanted",
                           "what",
+                          "inTalk",
+                          "isLast",
                           "sentence",
                           "words",
                           "person",
@@ -92553,6 +92589,7 @@
                           "run",
                           "done",
                           "openRun",
+                          "waitsFor",
                           "state",
                           "decidedBy",
                           "decidedAt"
@@ -92681,7 +92718,7 @@
           "promises"
         ],
         "operationId": "promises.get",
-        "summary": "One of these promises.",
+        "summary": "One of these days, with its sentence.",
         "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -92714,14 +92751,24 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "isWanted": {
+                      "type": "boolean"
+                    },
                     "what": {
                       "type": "string",
                       "enum": [
                         "answer",
                         "money",
                         "send",
-                        "do"
+                        "do",
+                        "offer"
                       ]
+                    },
+                    "inTalk": {
+                      "type": "boolean"
+                    },
+                    "isLast": {
+                      "type": "boolean"
                     },
                     "sentence": {
                       "type": [
@@ -92826,6 +92873,17 @@
                         "null"
                       ]
                     },
+                    "waitsFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "approval",
+                        "question",
+                        null
+                      ]
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -92866,7 +92924,10 @@
                   },
                   "required": [
                     "id",
+                    "isWanted",
                     "what",
+                    "inTalk",
+                    "isLast",
                     "sentence",
                     "words",
                     "person",
@@ -92878,6 +92939,7 @@
                     "run",
                     "done",
                     "openRun",
+                    "waitsFor",
                     "state",
                     "decidedBy",
                     "decidedAt"
@@ -92978,7 +93040,7 @@
           "promises"
         ],
         "operationId": "promises.decide",
-        "summary": "Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.",
+        "summary": "Says that it is kept or done (`kept`), that the sentence says nothing of the kind (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -253860,7 +253922,7 @@
           "inbox"
         ],
         "operationId": "inbox.list",
-        "summary": "What waits for the person who asks, the next deadline first. `for`: `me` for what names the person, `role` for what waits for one of their roles.",
+        "summary": "What waits for the person who asks, the next deadline first, or the next day by which somebody outside waits for it. `for`: `me` for what names the person, `role` for what waits for one of their roles.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
         "parameters": [
           {
@@ -254032,6 +254094,44 @@
                             "type": "string",
                             "format": "date-time"
                           },
+                          "wanted": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "answer",
+                                  "money",
+                                  "send",
+                                  "do",
+                                  "offer"
+                                ]
+                              },
+                              "day": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "isOver": {
+                                "type": "boolean"
+                              },
+                              "inTalk": {
+                                "type": "boolean"
+                              },
+                              "isLast": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "day",
+                              "isOver",
+                              "inTalk",
+                              "isLast"
+                            ]
+                          },
                           "isOwn": {
                             "type": "boolean"
                           },
@@ -254100,6 +254200,7 @@
                           "standInAsked",
                           "askedAt",
                           "until",
+                          "wanted",
                           "isOwn",
                           "hasSaidYes",
                           "goesAt",
@@ -256808,6 +256909,44 @@
                         "fields"
                       ]
                     },
+                    "wanted": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "what": {
+                          "type": "string",
+                          "enum": [
+                            "answer",
+                            "money",
+                            "send",
+                            "do",
+                            "offer"
+                          ]
+                        },
+                        "day": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "isOver": {
+                          "type": "boolean"
+                        },
+                        "inTalk": {
+                          "type": "boolean"
+                        },
+                        "isLast": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "what",
+                        "day",
+                        "isOver",
+                        "inTalk",
+                        "isLast"
+                      ]
+                    },
                     "oneOf": {
                       "type": "array",
                       "items": {
@@ -258624,6 +258763,7 @@
                     "notNow",
                     "twoWays",
                     "cameAgain",
+                    "wanted",
                     "oneOf",
                     "promised",
                     "unfinished",
@@ -262249,6 +262389,44 @@
                             "fields"
                           ]
                         },
+                        "wanted": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "answer",
+                                "money",
+                                "send",
+                                "do",
+                                "offer"
+                              ]
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "isOver": {
+                              "type": "boolean"
+                            },
+                            "inTalk": {
+                              "type": "boolean"
+                            },
+                            "isLast": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "day",
+                            "isOver",
+                            "inTalk",
+                            "isLast"
+                          ]
+                        },
                         "oneOf": {
                           "type": "array",
                           "items": {
@@ -264065,6 +264243,7 @@
                         "notNow",
                         "twoWays",
                         "cameAgain",
+                        "wanted",
                         "oneOf",
                         "promised",
                         "unfinished",
@@ -266676,6 +266855,44 @@
                             "fields"
                           ]
                         },
+                        "wanted": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "answer",
+                                "money",
+                                "send",
+                                "do",
+                                "offer"
+                              ]
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "isOver": {
+                              "type": "boolean"
+                            },
+                            "inTalk": {
+                              "type": "boolean"
+                            },
+                            "isLast": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "day",
+                            "isOver",
+                            "inTalk",
+                            "isLast"
+                          ]
+                        },
                         "oneOf": {
                           "type": "array",
                           "items": {
@@ -268492,6 +268709,7 @@
                         "notNow",
                         "twoWays",
                         "cameAgain",
+                        "wanted",
                         "oneOf",
                         "promised",
                         "unfinished",
@@ -271102,6 +271320,44 @@
                             "fields"
                           ]
                         },
+                        "wanted": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "answer",
+                                "money",
+                                "send",
+                                "do",
+                                "offer"
+                              ]
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "isOver": {
+                              "type": "boolean"
+                            },
+                            "inTalk": {
+                              "type": "boolean"
+                            },
+                            "isLast": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "day",
+                            "isOver",
+                            "inTalk",
+                            "isLast"
+                          ]
+                        },
                         "oneOf": {
                           "type": "array",
                           "items": {
@@ -272918,6 +273174,7 @@
                         "notNow",
                         "twoWays",
                         "cameAgain",
+                        "wanted",
                         "oneOf",
                         "promised",
                         "unfinished",
@@ -275529,6 +275786,44 @@
                             "fields"
                           ]
                         },
+                        "wanted": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "answer",
+                                "money",
+                                "send",
+                                "do",
+                                "offer"
+                              ]
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "isOver": {
+                              "type": "boolean"
+                            },
+                            "inTalk": {
+                              "type": "boolean"
+                            },
+                            "isLast": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "day",
+                            "isOver",
+                            "inTalk",
+                            "isLast"
+                          ]
+                        },
                         "oneOf": {
                           "type": "array",
                           "items": {
@@ -277345,6 +277640,7 @@
                         "notNow",
                         "twoWays",
                         "cameAgain",
+                        "wanted",
                         "oneOf",
                         "promised",
                         "unfinished",
@@ -279713,6 +280009,44 @@
                         "fields"
                       ]
                     },
+                    "wanted": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "what": {
+                          "type": "string",
+                          "enum": [
+                            "answer",
+                            "money",
+                            "send",
+                            "do",
+                            "offer"
+                          ]
+                        },
+                        "day": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "isOver": {
+                          "type": "boolean"
+                        },
+                        "inTalk": {
+                          "type": "boolean"
+                        },
+                        "isLast": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "what",
+                        "day",
+                        "isOver",
+                        "inTalk",
+                        "isLast"
+                      ]
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -279878,6 +280212,7 @@
                     "neverBy",
                     "sentences",
                     "cameAgain",
+                    "wanted",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -281598,6 +281933,44 @@
                             "fields"
                           ]
                         },
+                        "wanted": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "answer",
+                                "money",
+                                "send",
+                                "do",
+                                "offer"
+                              ]
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "isOver": {
+                              "type": "boolean"
+                            },
+                            "inTalk": {
+                              "type": "boolean"
+                            },
+                            "isLast": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "day",
+                            "isOver",
+                            "inTalk",
+                            "isLast"
+                          ]
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time"
@@ -281763,6 +282136,7 @@
                         "neverBy",
                         "sentences",
                         "cameAgain",
+                        "wanted",
                         "askedAt",
                         "until",
                         "endsAt",

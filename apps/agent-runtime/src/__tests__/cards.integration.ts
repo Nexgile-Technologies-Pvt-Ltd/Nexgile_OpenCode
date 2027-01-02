@@ -11,6 +11,7 @@ import { addPerson, call, type TestCaller } from './callers.ts'
 import { askApproval, askQuestion, comesLater, openRun, readBefore } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
+import { letterWants } from './promise-things.ts'
 import { scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -270,6 +271,22 @@ describe('what stands on a card', () => {
     const same = open(await look(mia, id))
     expect([same.came, same.card.rows.filter(({ name }) => name.startsWith('Came later')).length]).toEqual([2, 0])
     expect(same.card.notes).toContainEqual(expect.stringMatching(/The last one \(.+\) says again what stands here\.$/))
+  })
+
+  test('whoever is asked reads on the card by which day a letter wants something, also with a question, and another day is another card', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const [id, question] = [await askApproval(program, { run, role }), await askQuestion(program, { run, role })]
+    const day = (more: number, language = 'en-GB', dateStyle: 'long' | 'medium' = 'medium'): string => new Date(program.runtime.clock.now().getTime() + more * 86_400_000).toLocaleDateString(language, { timeZone: 'Europe/Berlin', dateStyle })
+    const before = open(await look(mia, id))
+    expect(before.card.rows.filter(({ name }) => name.includes('wanted'))).toEqual([])
+    await letterWants(program, 'finance', run, { text: `If we do not hear from you by ${day(3, 'en-GB', 'long')}, we will hand the matter to our lawyer.`, daysAgo: 1 })
+    const now = open(await look(mia, id))
+    expect(rowOf(now.card, 'An answer is wanted by')).toBe(day(3))
+    // who has the card of before is not answered with this one
+    expect(now.about).not.toBe(before.about)
+    expect(rowOf(open(await look(mia, question, { about: 'question', language: 'de' })).card, 'Eine Antwort wird verlangt bis')).toBe(day(3, 'de-DE'))
   })
 
   test('whoever is asked reads on the card which day and which number can be two, and what speaks for the other one', async () => {

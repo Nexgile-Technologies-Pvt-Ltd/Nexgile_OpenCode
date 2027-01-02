@@ -118,6 +118,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     }
     case 'promise_due': {
       const [isMany, isLate] = [number('promises') !== 1, about.due! < dayOf(at, timeZone)]
+      if (about.of === 'them') return `${isMany ? `${number('promises')} things` : 'Something'} ${isLate ? (isMany ? 'were' : 'was') : isMany ? 'are' : 'is'} wanted by ${about.due}, and nothing was done for ${isMany ? 'them' : 'it'}${isLate ? '' : ' yet'}`
       return `${isMany ? `${number('promises')} promises` : 'A promise'} of agents to people outside ${isLate ? 'should have been kept by' : isMany ? 'want to be kept by' : 'wants to be kept by'} ${about.due}, and nobody has ${isMany ? 'them' : 'it'}`
     }
     case 'danger_reported': return `A letter of ${text('came')} may say ${DANGER[found.says as LetterDanger]}, and nobody looks after it yet`

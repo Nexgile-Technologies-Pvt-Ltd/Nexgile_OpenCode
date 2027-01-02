@@ -134,7 +134,7 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   const waitsFor = (area: string, person: PersonInArea, most: number): Promise<WaitsForPerson> => {
     const asked = { personId: person.id, who: namesOf(person) }
     return asViewer({ hidden: hiddenClasses([[area, base.classes.hiddenFrom(area, new Set(person.roles))]]) }, () => store.inArea(area, async (tx) => {
-      const [entries, count] = [await listInbox(tx, { ...asked, limit: most }), await countInbox(tx, asked)]
+      const [entries, count] = [await listInbox(tx, { ...asked, timeZone: settings.areas.find(({ id }) => id === area)!.timeZone, limit: most }), await countInbox(tx, asked)]
       return { entries: entries.map(({ id, title, until }) => ({ title, until, link: inboxLink(address, area, id) })), more: Math.max(0, count - entries.length), link: inboxLink(address, area) }
     }, 'channels.waits_for'))
   }

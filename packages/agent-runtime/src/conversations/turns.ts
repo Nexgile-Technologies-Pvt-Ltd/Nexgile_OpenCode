@@ -275,7 +275,7 @@ export class StoredChatTurns implements ChatTurns {
     const { promises } = this.options
     const promised = isOpen && promises ? promises.ofAnswer(areaId, answer!.text) : []
     const done = promised.length > 0 ? await promises!.doneFor(scope, promised) : []
-    const kept = await store.inArea(areaId, (tx) => answerTurn(tx, { runId, answered, rest, tokens, at: clock.now(), ...(promised.length > 0 && { also: () => promises!.writeAnswer(tx, scope, promised, done) }) }), 'conversations.answer')
+    const kept = await store.inArea(areaId, (tx) => answerTurn(tx, { runId, answered, rest, tokens, at: clock.now(), ...(isOpen && promises && { also: () => promises.writeAnswer(tx, scope, promised, done) }) }), 'conversations.answer')
     return { conversation, turn, answered: kept && kept.length > 0 ? sha256(kept) : null }
   }
 

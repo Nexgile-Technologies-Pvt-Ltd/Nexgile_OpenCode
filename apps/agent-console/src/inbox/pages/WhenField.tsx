@@ -51,9 +51,7 @@ export function WhenField({ when, onChange, view, times, wrong, isMoved = false 
           {(shared) => <input {...shared} type="datetime-local" min={wallOf(now, zone)} max={wallOf(Date.parse(latest), zone)} value={when.wall} onChange={(event) => onChange({ ...when, wall: event.target.value })} />}
         </Field>
       )}
-      <div role="status" className="text-label sm:col-span-2">
-        {view.moving !== null && goesAt !== null && <OpenPage<MovedThenProps> page={MOVED_THEN} isQuiet view={view} goesAt={goesAt} times={times} />}
-      </div>
+      {view.moving !== null && goesAt !== null && <OpenPage<MovedThenProps> page={MOVED_THEN} isQuiet view={view} goesAt={goesAt} times={times} />}
     </div>
   )
 }

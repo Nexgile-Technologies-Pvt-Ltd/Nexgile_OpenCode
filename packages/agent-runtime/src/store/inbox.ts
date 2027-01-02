@@ -7,6 +7,7 @@
  */
 import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { AnswerClock, ReadingLevel } from '@nexgile/agent-spec/schema'
+import type { WantedKind } from '@nexgile/agent-spec/set-days'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
@@ -19,6 +20,7 @@ import type { SenderDoubt } from './mail-sender.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
+import { wantedRuns } from './promises.ts'
 import { isGivenOn, isHeldBack } from './away.ts'
 import { arrayOf, isApprovalFor, isKeptOut, isLastWord, isQuestionFor } from './inbox-for.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
@@ -869,8 +871,12 @@ export interface InboxEntry {
   amount: string | null
   currency: string | null
   askedAt: Date
-  /** The time that the list is in order of: the deadline, or the last end once the stand-in is asked. */
+  /** The deadline, or the last end once the stand-in is asked. */
   until: Date
+  /** The time that the list is in order of: this one, or the end of the day by which somebody outside wants something in this matter when that comes first. */
+  orderedBy: Date
+  /** That day. Null: nobody has set one. */
+  wanted: { what: WantedKind; dueOn: string; inTalk: boolean; isLast: boolean } | null
   endsAt: Date
   standInAsked: boolean
   /** The person started it, or wanted exactly this: they see it and cannot approve it. */
@@ -898,17 +904,22 @@ export interface InboxQuestion {
   kinds?: readonly InboxKind[]
   /** What people have said yes to for a later time, or decided a moment ago and can take back, in place of what waits for somebody. */
   goesOut?: boolean
-  /** Only what ends before this time. */
+  /** Only what ends, or is wanted by somebody outside, before this time. */
   until?: Date
+  /** Where the area is, for the days that somebody outside has set. Left out: UTC. */
+  timeZone?: string
   /** A part of the key of the case or of what its run is about, in any letters, or the id of the run. */
   search?: string
   /** The last entry of the page before. */
-  after?: { until: Date; id: string }
+  after?: { orderedBy: Date; id: string }
   limit?: number
 }
 
+type RawEntry = Omit<InboxEntry, 'wanted'> & { wantedWhat: WantedKind | null; wantedBy: string | null; wantedInTalk: boolean | null; wantedLast: boolean | null }
+const toEntry = ({ wantedWhat, wantedBy, wantedInTalk, wantedLast, ...row }: RawEntry): InboxEntry => ({ ...row, wanted: wantedWhat === null ? null : { what: wantedWhat, dueOn: wantedBy!, inTalk: wantedInTalk!, isLast: wantedLast! } })
+
 /**
- * What waits for a person, the next deadline first. It reads the open rows of the person's roles alone, however many are closed: about 12 ms
+ * What waits for a person, the next deadline first, or the next day by which somebody outside waits for it (`promises.from_them`). It reads the open rows of the person's roles alone, however many are closed: about 12 ms
  * with 5,000 open ones (`people/__tests__/many.integration.ts`). Those with the same deadline stand in the order in which this program compares two
  * ids, because it puts the two lists together: in a Danish database "aa" comes after "z", and the next page would leave one out.
  */
@@ -916,7 +927,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const sql = sqlOf(tx)
   const limit = pageSize(q.limit)
   const who = JSON.stringify(q.who)
-  const [untilTime, afterTime, afterId] = [q.until ?? null, q.after?.until ?? null, q.after?.id ?? '']
+  const [untilTime, afterTime, afterId] = [q.until ?? null, q.after?.orderedBy ?? null, q.after?.id ?? '']
   const askedBack = q.withAskedBack === false ? null : q.personId
   const part = partOf(tx)
   // One look for each open entry: they are few, so this finds the letters in the middle too, and the search of all runs only the beginning.
@@ -929,33 +940,40 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const hasCame = (runId: SqlFragment): SqlFragment =>
     part`coalesce((select c.came_again > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}), false)`
   const until = part`case when coalesce(goes_at, counts_at) is not null then coalesce(goes_at, counts_at) when stand_in_asked_at is null then due_at else ends_at end`
-  const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`
-    select 'approval' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt",
-      ${until} as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
+  // once for the area, because few letters set a day: nothing is looked up for each open entry
+  const wanted = part`with wanted as materialized (${wantedRuns(tx, q.personId)})`
+  const dayIsOver = part`((w.due_on + 1)::timestamp at time zone ${q.timeZone ?? 'UTC'})`
+  const orderedBy = part`case when coalesce(goes_at, counts_at) is not null then coalesce(goes_at, counts_at) else least(${until}, ${dayIsOver}) end`
+  const questionUntil = part`case when stand_in_asked_at is null then due_at else ends_at end`
+  const questionBy = part`least(${questionUntil}, ${dayIsOver})`
+  const wantedColumns = part`w.what as "wantedWhat", to_char(w.due_on, 'YYYY-MM-DD') as "wantedBy", w.in_talk as "wantedInTalk", w.is_last as "wantedLast"`
+  const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<RawEntry>`
+    ${wanted} select 'approval' as kind, id, title, a.run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt",
+      ${until} as until, ${orderedBy} as "orderedBy", ${wantedColumns}, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
       ${q.personId} = any(wanted_by) or (own_allowed is null and ${q.personId} = any(not_by)) as "isOwn",
       coalesce((select true from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes' and ${isLastWord(part)} limit 1), false) as "hasSaidYes", goes_at as "goesAt", counts_at as "countsAt",
       far_above is not null as "isFarAbove", mail_sender as "mailSender", ${hasCame(part`a.run_id`)} as "hasCameAgain"
-    from approvals a
+    from approvals a left join wanted w on w.run_id = a.run_id
     where area_id = ${tx.area} and state = 'open' and (goes_at is not null or counts_at is not null) = ${q.goesOut === true}
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and not ${isKeptOut(part, { personId: q.personId, neverBy: part`a.never_by` })}
-      and (${untilTime}::timestamptz is null or ${until} < ${untilTime}::timestamptz)
-      and (${afterTime}::timestamptz is null or (${until}, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
+      and (${untilTime}::timestamptz is null or ${orderedBy} < ${untilTime}::timestamptz)
+      and (${afterTime}::timestamptz is null or (${orderedBy}, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`a.run_id`)}
-    order by until, id collate "C" limit ${limit}`
-  const questions = q.goesOut || (q.kinds !== undefined && !q.kinds.includes('question')) ? [] : await sql<InboxEntry>`
-    select 'question' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
-      case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", null::timestamptz as "countsAt", false as "isFarAbove", null as "mailSender", ${hasCame(part`q.run_id`)} as "hasCameAgain"
-    from questions q
+    order by "orderedBy", id collate "C" limit ${limit}`
+  const questions = q.goesOut || (q.kinds !== undefined && !q.kinds.includes('question')) ? [] : await sql<RawEntry>`
+    ${wanted} select 'question' as kind, id, title, q.run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
+      ${questionUntil} as until, ${questionBy} as "orderedBy", ${wantedColumns}, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", null::timestamptz as "countsAt", false as "isFarAbove", null as "mailSender", ${hasCame(part`q.run_id`)} as "hasCameAgain"
+    from questions q left join wanted w on w.run_id = q.run_id
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)
         or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and not ${isKeptOut(part, { personId: q.personId, neverBy: part`q.never_by` })}
-      and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
-      and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
+      and (${untilTime}::timestamptz is null or ${questionBy} < ${untilTime}::timestamptz)
+      and (${afterTime}::timestamptz is null or (${questionBy}, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`q.run_id`)}
-    order by until, id collate "C" limit ${limit}`
-  return [...approvals, ...questions].sort((a, b) => a.until.getTime() - b.until.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit)
+    order by "orderedBy", id collate "C" limit ${limit}`
+  return [...approvals, ...questions].map(toEntry).sort((a, b) => a.orderedBy.getTime() - b.orderedBy.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit)
 }
 
 /**

@@ -16,6 +16,7 @@ import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import type { Promises } from '../promises/keeper.ts'
+import type { WantedDays } from '../promises/wanted.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
@@ -325,6 +326,8 @@ export interface GatewayParts {
   observations: Observations
   /** Reads the letters in an answer for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
   ownData?: Pick<LetterAsks, 'find' | 'keep'>
+  /** And for the day by which their writers want something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'keep'>
   /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
   promises?: Pick<Promises, 'ofAction' | 'inLetters'>
   /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */

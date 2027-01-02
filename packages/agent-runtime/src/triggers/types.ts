@@ -13,6 +13,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { WantedDays } from '../promises/wanted.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
 import type { StoppedForNow } from '../stops/for-new.ts'
@@ -232,6 +233,8 @@ export interface StartsOptions {
   ownData?: Pick<LetterAsks, 'find' | 'write'>
   /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'write'>
+  /** And for the day by which its writer wants something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'write'>
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>

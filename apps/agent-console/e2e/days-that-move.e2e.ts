@@ -74,6 +74,7 @@ test('beside a later time stands what is no longer right by then, and after the 
   await when.selectOption('at')
   await expect(warning).toHaveCount(0)
   await main.getByLabel('Day and time').fill(`${day(3)}T10:00`)
+  await expect(page.getByRole('status').first()).toContainText('At this time, something in it is not right any more:')
   await expect(warning).toBeVisible()
   await expect(main.getByText(`text: “tomorrow” was written on ${long(0)} and meant ${long(1)}. Whoever reads it on ${long(3)} takes it for ${long(4)}.`)).toBeVisible()
   await expectAccessible(page)

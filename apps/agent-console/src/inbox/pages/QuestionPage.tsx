@@ -20,6 +20,8 @@ import { ANSWERED, CONNECT } from '../after-answer.ts'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
 import { NOT_REACHED } from '../not-reached.ts'
 import type { CameNoticeProps } from '../../came/pages/CameNotice.tsx'
+import { WANTED_BY } from '../far-above.ts'
+import type { WantedByProps } from './WantedBy.tsx'
 import { CAME } from '../../came/opens.ts'
 import { oftenFor } from '../often.ts'
 import type { Question } from '../words.ts'
@@ -60,6 +62,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
               <OpenPage<OpenLockedProps> page={OPEN_LOCKED} area={place.area.id} file={{ id: view.needsPassword.file, name: view.needsPassword.name, isPartly: view.needsPassword.isPartly }} onOpened={() => void known.refresh()} />
             )}
             {view.values === 'shown' && place.area.features?.includes('translations') && <OpenPage<ReadInProps> page={READ_IN} isQuiet area={place.area.id} about={{ kind: 'question', id }} title={words!.own ? undefined : view.title} reading={reading} onRead={setReading} />}
+            {view.wanted !== null && <OpenPage<WantedByProps> page={WANTED_BY} isQuiet wanted={view.wanted} until={view.until} times={times} />}
             {view.cameAgain !== null && <OpenPage<CameNoticeProps> page={CAME} area={place.area.id} came={view.cameAgain} isForYes={false} mayOpen={view.run.mayOpen} times={times} />}
             {view.sentences ? (
               <Sentences view={view.sentences} isOver={view.state !== 'open'} />

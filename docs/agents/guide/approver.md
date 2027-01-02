@@ -6,7 +6,7 @@ An agent wants to do something that it may not do alone, such as pay back more t
 
 ## The way
 
-1. You get an email with a link. The link opens the request after you have signed in. An email never holds the values, so nobody can decide in your name with a forwarded one. Or open the **Inbox**: it lists everything that waits for you, the most urgent first.
+1. You get an email with a link. The link opens the request after you have signed in. An email never holds the values, so nobody can decide in your name with a forwarded one. Or open the **Inbox**: it lists everything that waits for you, the most urgent first. When a letter in the same matter sets a day, such as "please reply by 12 January", the entry says so and stands where that day puts it.
 2. Read what will happen. The top says what is done and for how much: after a yes, this happens once, with exactly the values that stand there.
 3. Look at why you are asked, at the data behind it, and at what the agent did before. The Console asks the system again whether everything still holds, and says when something is different now.
 4. Say **Yes**, or **No, with a reason**.

@@ -11428,20 +11428,24 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** What agents have promised by a day, in letters and answers: "A colleague will call you on Friday". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time. */
+  /** The days that somebody outside counts on: what agents have promised ("A colleague will call you on Friday"), and what letters want of us ("If we do not hear from you by 12 January"). `nobody`: nothing was done since in the same case, or the case waits for a person. `held`: a run of the case is at work, or something was done. `over`: a person has decided. The nearest day first, 50 at a time. */
   'promises.list': {
     params: {
       area: string
     }
     query: {
       list?: "nobody" | "held" | "over"
+      of?: "us" | "them"
       after?: string
     }
     body: undefined
     answer: {
       promises: Array<{
         id: string
-        what: "answer" | "money" | "send" | "do"
+        isWanted: boolean
+        what: "answer" | "money" | "send" | "do" | "offer"
+        inTalk: boolean
+        isLast: boolean
         sentence: string | null
         words: "shown" | "hidden" | "others_data"
         person: {
@@ -11464,6 +11468,7 @@ export interface ApiRoutes {
           at: string
         } | null
         openRun: string | null
+        waitsFor: "approval" | "question" | null
         state: "open" | "kept" | "none" | "elsewhere"
         decidedBy: {
           id: string
@@ -11477,7 +11482,7 @@ export interface ApiRoutes {
       today: string
     }
   }
-  /** One of these promises. */
+  /** One of these days, with its sentence. */
   'promises.get': {
     params: {
       area: string
@@ -11487,7 +11492,10 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       id: string
-      what: "answer" | "money" | "send" | "do"
+      isWanted: boolean
+      what: "answer" | "money" | "send" | "do" | "offer"
+      inTalk: boolean
+      isLast: boolean
       sentence: string | null
       words: "shown" | "hidden" | "others_data"
       person: {
@@ -11510,6 +11518,7 @@ export interface ApiRoutes {
         at: string
       } | null
       openRun: string | null
+      waitsFor: "approval" | "question" | null
       state: "open" | "kept" | "none" | "elsewhere"
       decidedBy: {
         id: string
@@ -11518,7 +11527,7 @@ export interface ApiRoutes {
       decidedAt: string | null
     }
   }
-  /** Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence. */
+  /** Says that it is kept or done (`kept`), that the sentence says nothing of the kind (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence. */
   'promises.decide': {
     params: {
       area: string
@@ -32511,7 +32520,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** What waits for the person who asks, the next deadline first. `for`: `me` for what names the person, `role` for what waits for one of their roles. */
+  /** What waits for the person who asks, the next deadline first, or the next day by which somebody outside waits for it. `for`: `me` for what names the person, `role` for what waits for one of their roles. */
   'inbox.list': {
     params: {
       area: string
@@ -32541,6 +32550,13 @@ export interface ApiRoutes {
         standInAsked: boolean
         askedAt: string
         until: string
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
+        } | null
         isOwn: boolean
         hasSaidYes: boolean
         goesAt: string | null
@@ -32994,6 +33010,13 @@ export interface ApiRoutes {
           }>
           people?: Record<string, string>
         }
+      } | null
+      wanted: {
+        what: "answer" | "money" | "send" | "do" | "offer"
+        day: string
+        isOver: boolean
+        inTalk: boolean
+        isLast: boolean
       } | null
       oneOf: Array<{
         paths: Array<Array<string>>
@@ -33854,6 +33877,13 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
+        } | null
         oneOf: Array<{
           paths: Array<Array<string>>
           by: "name" | "list"
@@ -34577,6 +34607,13 @@ export interface ApiRoutes {
             }>
             people?: Record<string, string>
           }
+        } | null
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -35304,6 +35341,13 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
+        } | null
         oneOf: Array<{
           paths: Array<Array<string>>
           by: "name" | "list"
@@ -36028,6 +36072,13 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
+        } | null
         oneOf: Array<{
           paths: Array<Array<string>>
           by: "name" | "list"
@@ -36678,6 +36729,13 @@ export interface ApiRoutes {
           people?: Record<string, string>
         }
       } | null
+      wanted: {
+        what: "answer" | "money" | "send" | "do" | "offer"
+        day: string
+        isOver: boolean
+        inTalk: boolean
+        isLast: boolean
+      } | null
       askedAt: string
       until: string
       endsAt: string
@@ -36961,6 +37019,13 @@ export interface ApiRoutes {
             }>
             people?: Record<string, string>
           }
+        } | null
+        wanted: {
+          what: "answer" | "money" | "send" | "do" | "offer"
+          day: string
+          isOver: boolean
+          inTalk: boolean
+          isLast: boolean
         } | null
         askedAt: string
         until: string

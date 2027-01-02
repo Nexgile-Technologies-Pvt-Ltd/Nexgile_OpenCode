@@ -23,6 +23,7 @@ import { InLanguage, inLanguage, languageOf, WHY_NOT_TRANSLATED } from '../inbox
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
+import { timeZoneOf, WantedDay, wantedView } from '../runs/wanted.ts'
 import { wordsAbout } from '../runs/words-about.ts'
 import { assertPerson, personOf } from './people.ts'
 
@@ -61,8 +62,10 @@ const Entry = z.object({
   /** The deadline of the role is over, and the stand-in is asked. */
   standInAsked: z.boolean(),
   askedAt: Time,
-  /** The list is in the order of this time: the deadline, or the last end once the stand-in is asked. */
+  /** The deadline, or the last end once the stand-in is asked. */
   until: Time,
+  /** The day by which somebody outside wants something in this matter. The list is in the order of the end of this day when it comes before `until`. */
+  wanted: WantedDay.nullable(),
   /** The person started it, or wanted exactly this: another person decides. */
   isOwn: z.boolean(),
   /** The person said yes, and a second one is needed. */
@@ -140,7 +143,7 @@ export const inboxRoutes = [
     method: 'GET',
     path: `${AREA}/inbox`,
     who: PEOPLE,
-    summary: 'What waits for the person who asks, the next deadline first. `for`: `me` for what names the person, `role` for what waits for one of their roles.',
+    summary: 'What waits for the person who asks, the next deadline first, or the next day by which somebody outside waits for it. `for`: `me` for what names the person, `role` for what waits for one of their roles.',
     query: z.object({
       for: z.enum(['me', 'role']).optional(),
       /** One of the person's roles alone. */
@@ -148,12 +151,12 @@ export const inboxRoutes = [
       kind: z.enum(['approval', 'question']).optional(),
       /** `yes`: what people have said yes to for a later time, in place of what waits for somebody. */
       later: z.enum(['yes', 'no']).default('no'),
-      /** Only what ends before this time. */
+      /** Only what ends, or is wanted by somebody outside, before this time. */
       until: z.iso.datetime().transform((text) => new Date(text)).optional(),
       /** A part of the key of the case or of what its run is about, in any letters, or the id of the run. */
       search: Search.optional(),
       /** `next` of the page before. */
-      after: Cursor.transform(({ at, id }) => ({ until: at, id })).optional(),
+      after: Cursor.transform(({ at, id }) => ({ orderedBy: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(50),
     }),
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable(), roles: z.array(z.string()) }),
@@ -166,14 +169,14 @@ export const inboxRoutes = [
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
-        const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), goesOut: query.later === 'yes', until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
+        const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), goesOut: query.later === 'yes', timeZone: timeZoneOf(runtime, area), until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))] })).map((run) => [run.id, run]))
         return {
           entries: entries.map((entry) => {
             const run = runs.get(entry.runId)
-            return { ...entryView(entry), ...runNames(run), isTest: run?.isTest ?? false, isTalk: run?.workflow.startsWith('chat:') ?? false }
+            return { ...entryView(entry), wanted: entry.wanted && wantedView(runtime, area, entry.wanted), ...runNames(run), isTest: run?.isTest ?? false, isTalk: run?.workflow.startsWith('chat:') ?? false }
           }),
-          next: last ? `${last.until.toISOString()}~${last.id}` : null,
+          next: last ? `${last.orderedBy.toISOString()}~${last.id}` : null,
           roles: person.roles,
         }
       }, 'inbox.list')

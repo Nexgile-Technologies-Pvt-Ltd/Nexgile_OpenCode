@@ -524,7 +524,7 @@ A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in ea
 
 ## Inbox
 
-The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The search and the filters stand in the address: a part of the case or of what a run is about, asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows), [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
+The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, or [the day that a letter has set](promises.md#where-you-see-it) where that is nearer, 50 at a time. The search and the filters stand in the address: a part of the case or of what a run is about, asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows), [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
 
 **I am away…** above the list asks for the first and the last day. What waits goes to those who are here, and nothing is sent to the person until they are back ([when somebody is away](approvals.md#when-somebody-is-away)). Then the days stand there, with **Change the days** and **I am back**.
 
@@ -775,7 +775,7 @@ With the part `changes_overview` too, the page begins with the [overview](audit-
 The page **Requests of people** (`areas/<area>/requests`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area). Operators note there what somebody asks about their own data, see where something of
 them is, delete it, and say what the person was told. Auditors read it. [How it works](requests-of-people.md).
 
-**Promises** (`areas/<area>/promises`) has what agents have promised by a day, such as "a colleague will call you on Friday", and nobody has in hand. [How it works](promises.md).
+**Promises and deadlines** (`areas/<area>/promises`) has what agents have promised by a day, such as "a colleague will call you on Friday", and what letters want by one, and nobody has in hand. [How it works](promises.md).
 
 **Who has said no to agents** (`areas/<area>/requests/said-no`) is the list that agents ask before each action: who does not want that a program decides about them alone, that an agent writes to them, or that an agent does anything about them. It
 shows no name and no address, and finds somebody by their whole address or number. [How it works](said-no.md).

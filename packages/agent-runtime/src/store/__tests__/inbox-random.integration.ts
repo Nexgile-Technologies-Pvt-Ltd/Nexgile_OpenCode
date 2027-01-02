@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import {
-  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, cameAgainOf, countCameAgain, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, holdApproval, giveApprovalBack, holdLiveInbox,
+  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, addWanted, type ApprovalRow, type AreaTx, cameAgainOf, countCameAgain, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, holdApproval, getRun, giveApprovalBack, holdLiveInbox,
   type InboxQuestion, listApprovalsAlike, listApprovalsOfRequest, listDue, listInbox, listLiveApprovals, listOpenQuestions, listQuestionFiles, listQuestionsAbout,
   listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, openAgain, putApprovalForward, putApprovalOff, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
 } from '../index.ts'
@@ -27,6 +27,10 @@ beforeAll(async () => {
 afterAll(() => t?.drop())
 
 /** Two workflows. No two runs have the same id, also not in two areas. Something else came for the case of the second one. */
+/** Where the next day begins at 09:30 UTC, in the middle of the times here. */
+const TIME_ZONE = 'Pacific/Marquesas'
+/** The days by which a letter wants something, by the place of the run. */
+const WANTED = [{ dueOn: '2027-01-03', isLast: true, endsAt: at(30) }, { dueOn: '2027-01-09', isLast: false, endsAt: new Date('2027-01-10T09:30:00Z') }, null]
 const runsOf = (area: string) => ['refund', 'refund', 'delivery'].map((workflow, index) => ({ id: `run-${index + 1}-${area}`, workflow }))
 const hasCame = (runId: string) => runId.startsWith('run-2-')
 async function addArea(area: string): Promise<void> {
@@ -81,20 +85,22 @@ class Plain {
   inbox({ personId, who, withAskedBack = true, kinds, goesOut = false, until, search, after, limit = 100 }: InboxQuestion) {
     const goesAtOf = (row: Row) => (isApproval(row) ? row.goesAt : null)
     const countsAtOf = (row: Row) => (isApproval(row) ? row.countsAt : null)
+    const wantedOf = (row: Row) => WANTED[this.runs.findIndex(({ id }) => id === row.runId)]!
+    const orderedBy = (row: Row) => goesAtOf(row) ?? countsAtOf(row) ?? new Date(Math.min(untilOf(row).getTime(), wantedOf(row)?.endsAt.getTime() ?? Infinity))
     const untilOf = (row: Row) => goesAtOf(row) ?? countsAtOf(row) ?? (row.standInAskedAt === null ? row.deadlineAt : row.endsAt)
     const found = this.all().filter((row) => {
       const isAsked = (row.role !== null && who.includes(row.role)) || (row.standInAskedAt !== null && row.standIn !== null && who.includes(row.standIn))
       if (row.state !== 'open' || !(isAsked || (!isApproval(row) && withAskedBack && row.toPeople?.includes(personId)))) return false
       if (((goesAtOf(row) ?? countsAtOf(row)) !== null) !== goesOut) return false
       if (kinds && !kinds.includes(isApproval(row) ? 'approval' : 'question')) return false
-      if (until && untilOf(row) >= until) return false
-      if (after && !(untilOf(row) > after.until || (untilOf(row).getTime() === after.until.getTime() && row.id > after.id))) return false
+      if (until && orderedBy(row) >= until) return false
+      if (after && !(orderedBy(row) > after.orderedBy || (orderedBy(row).getTime() === after.orderedBy.getTime() && row.id > after.id))) return false
       return search === undefined || row.runId === search || `case of ${row.runId}`.includes(search.toLowerCase())
     })
-    return Plain.order(found, untilOf).slice(0, limit).map((row) => ({
+    return Plain.order(found, orderedBy).slice(0, limit).map((row) => ({
       kind: isApproval(row) ? 'approval' as const : 'question' as const, id: row.id, title: row.title, runId: row.runId, role: row.role, standIn: row.standIn,
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
-      askedAt: row.askedAt, until: untilOf(row), endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
+      askedAt: row.askedAt, until: untilOf(row), orderedBy: orderedBy(row), wanted: wantedOf(row) && { what: 'answer' as const, dueOn: wantedOf(row)!.dueOn, inTalk: false, isLast: wantedOf(row)!.isLast }, endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
       hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), countsAt: countsAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, hasCameAgain: hasCame(row.runId),
     }))
@@ -298,7 +304,7 @@ class World {
         const personId = random.pick(PEOPLE)
         const q: InboxQuestion = {
           personId, who: random.shuffle(['lead', 'head', `person:${personId}`]).slice(random.below(3)), withAskedBack: random.pick([undefined, true, false]), goesOut: random.pick([undefined, false, true]), kinds: random.pick([undefined, ['approval'], ['question'], ['approval', 'question']]),
-          until: this.maybe(this.time()) ?? undefined, search: random.pick([undefined, undefined, 'of RUN-2', this.runs[0]!.id, 'Run', 'nothing']), limit: random.pick([1, 2, 5, undefined]),
+          until: this.maybe(this.time()) ?? undefined, timeZone: TIME_ZONE, search: random.pick([undefined, undefined, 'of RUN-2', this.runs[0]!.id, 'Run', 'nothing']), limit: random.pick([1, 2, 5, undefined]),
         }
         const { limit: most, ...whole } = q
         const expected = plain.inbox(whole)
@@ -321,7 +327,15 @@ test('every query finds what a filter over a plain list finds', async () => {
   for (let round = FIRST; round <= LAST; round++) {
     const areas = [`finance-${round}`, `sales-${round}`]
     const worlds = areas.map((area, index) => new World(area, round * 10 + index))
-    for (const area of areas) await addArea(area)
+    for (const area of areas) {
+      await addArea(area)
+      await t.store.inArea(area, async (tx) => {
+        for (const [index, { id: runId }] of runsOf(area).entries()) {
+          const day = WANTED[index]
+          if (day) await addWanted(tx, { id: Bun.randomUUIDv7(), what: 'answer', madeAt: at(0), dueOn: day.dueOn, isLast: day.isLast, caseId: (await getRun(tx, runId))!.caseId, runId, prints: [], said: new Uint8Array([1]) }, { countsTests: true })
+        }
+      })
+    }
     for (let step = 1; step <= 150; step++) {
       for (const world of worlds) await world.step()
       if (step % 15 === 0) for (const world of worlds) await world.look()

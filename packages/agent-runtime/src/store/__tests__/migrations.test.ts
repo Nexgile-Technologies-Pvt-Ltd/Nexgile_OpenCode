@@ -69,3 +69,26 @@ test('the rule finds the migrations that made programs wait, and lets the others
   expect(shutAndGoneThrough(`create table a (id text); insert into a select id from a; alter table a add b text; create function f() returns void language sql as $$ update runs set x = 1; $$;`)).toEqual({ shut: [], through: [] })
   expect(shutAndGoneThrough(`alter table runs add b text default 'update files set x'; -- update files\n`)).toEqual({ shut: ['runs'], through: [] })
 })
+
+/** A function that hands over what it did itself: by its name, and to which ones. */
+const HANDS_OVER: Record<string, string> = { forget_case: '`forget_run_rows` and `forget_rest_of_runs`' }
+
+/** The tables of which the body of a function changes or deletes rows. */
+const changedBy = (body: string): Set<string> => new Set([...body.replace(/--[^\n]*/g, ' ').matchAll(/\b(?:delete from|update|insert into) (?:only )?(\w+)/gi)].map(([, table]) => table!.toLowerCase()))
+
+test('a function that is written anew forgets nothing that it did before', () => {
+  const before = new Map<string, { file: string; tables: Set<string> }>()
+  const lost: string[] = []
+  for (const file of files) {
+    for (const [, name, , body] of readFileSync(join(FOLDER, file), 'utf8').matchAll(/create (?:or replace )?function (\w+)\s*\([^$]*?(\$\w*\$)([\s\S]*?)\2/gi)) {
+      const tables = changedBy(body!)
+      const last = before.get(name!)
+      const gone = [...(last?.tables ?? [])].filter((table) => !tables.has(table))
+      if (gone.length > 0 && !HANDS_OVER[name!]) lost.push(`${file} writes ${name} anew, as it was before ${last!.file}: nothing changes ${gone.join(', ')} any more. Begin with the newest one, or say in HANDS_OVER who does it now`)
+      before.set(name!, { file, tables })
+    }
+  }
+  // what 0337 has brought back
+  expect(lost).toEqual(lost.filter((one) => one.startsWith('0333_danger_reports.sql writes forget_rest_of_runs anew')))
+  expect(before.size).toBeGreaterThan(20)
+})

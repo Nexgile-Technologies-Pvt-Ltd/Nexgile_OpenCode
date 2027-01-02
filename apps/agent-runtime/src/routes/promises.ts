@@ -1,5 +1,8 @@
-/** What agents have promised in letters and answers, and nobody has it (#2215, docs/agents/promises.md). The sentence is for whoever may read the run that wrote it. */
-import { PROMISE_KINDS } from '@nexgile/agent-spec/promises'
+/**
+ * The days that somebody outside counts on, and nobody has them (#2215, docs/agents/promises.md): what agents have promised in letters and answers, and what a letter
+ * wants of us by a day. The sentence is for whoever may read the run that wrote or read it.
+ */
+import { WANTED_KINDS } from '@nexgile/agent-spec/set-days'
 import { todayIn } from '@nexgile/agent-runtime/person-requests'
 import type { ShownPromise } from '@nexgile/agent-runtime/promises'
 import { PROMISE_LISTS, PROMISE_STATES, talkersOfRuns } from '@nexgile/agent-runtime/store'
@@ -22,9 +25,15 @@ const params = z.object({ area: z.string(), promise: z.uuid() })
 
 const Promised = {
   id: z.uuid(),
-  /** `answer`: somebody calls or writes. `money`: they get money. `send`: something is sent to them. `do`: something else is done for them. */
-  what: z.enum(PROMISE_KINDS),
-  /** The sentence, as it went out. Null: `words` says why, or the data of its case is deleted. */
+  /** They have set the day in a letter of theirs. False: an agent of ours has promised it. */
+  isWanted: z.boolean(),
+  /** `answer`: somebody calls or writes. `money`: they get money. `send`: something is sent to them. `do`: something else is done for them. `offer`: until then we can take what they offer. */
+  what: z.enum(WANTED_KINDS),
+  /** They have said so to an agent, in their conversation, and in no letter. */
+  inTalk: z.boolean(),
+  /** They say what happens otherwise. */
+  isLast: z.boolean(),
+  /** The sentence, as it went out or came in. Null: `words` says why, or the data of its case is deleted. */
   sentence: z.string().nullable(),
   words: z.enum(WORDS),
   /** In whose conversation it was said, when the sentence is for them alone. */
@@ -34,14 +43,17 @@ const Promised = {
   /** False: nobody has named a day, and this is the third working day. */
   saysDay: z.boolean(),
   isLate: z.boolean(),
+  /** When it went out, or when their letter came. */
   madeAt: Time,
-  /** The action with which it went out. Null: it was the answer of a conversation. */
+  /** The action with which it went out. Null: it was the answer of a conversation, or they have set the day. */
   action: z.string().nullable(),
   run: z.object({ id: z.string(), package: z.string(), workflow: z.string() }),
   /** An action in the same case that has to do with it. Null: there is none. */
   done: z.object({ action: z.string(), run: z.string(), at: Time }).nullable(),
   /** A run of the same case that is not over. */
   openRun: z.string().nullable(),
+  /** And it waits for a person: then nobody has what a letter wants. Null: it does not wait for one. */
+  waitsFor: z.enum(['approval', 'question']).nullable(),
   /** `elsewhere`: another system sees to it, and nothing of this kind from this workflow is noted any more. */
   state: z.enum(PROMISE_STATES),
   decidedBy: ChangedBy.nullable(),
@@ -54,11 +66,11 @@ async function shown(runtime: Runtime, area: string, caller: Caller, promises: r
   const names = await namesIn(runtime, area, promises.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
   const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
   return promises.map((one) => {
-    const { id, what, said, dueOn: due, saysDay, isLate, madeAt, action, runId, package: pkg, workflow, done, openRun, state, decidedBy, decidedAt } = one
+    const { id, fromThem: isWanted, what, inTalk, isLast, said, dueOn: due, saysDay, isLate, madeAt, action, runId, package: pkg, workflow, done, openRun, waitsFor, state, decidedBy, decidedAt } = one
     const may = words.get(runId)!
     return {
-      id, what, sentence: may === 'shown' ? said : null, words: may, person: personOfId(whose(one)), due, saysDay, isLate, madeAt, action, run: { id: runId, package: pkg, workflow },
-      done: done && { action: done.action, run: done.runId, at: done.at }, openRun, state, decidedBy: personOfId(decidedBy), decidedAt,
+      id, isWanted, what, inTalk, isLast, sentence: may === 'shown' ? said : null, words: may, person: personOfId(whose(one)), due, saysDay, isLate, madeAt, action, run: { id: runId, package: pkg, workflow },
+      done: done && { action: done.action, run: done.runId, at: done.at }, openRun, waitsFor, state, decidedBy: personOfId(decidedBy), decidedAt,
     }
   })
 }
@@ -70,8 +82,8 @@ export const promiseRoutes = [
     path: ALL,
     who: READERS,
     feature: FEATURE,
-    summary: 'What agents have promised by a day, in letters and answers: "A colleague will call you on Friday". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.',
-    query: z.object({ list: z.enum(PROMISE_LISTS).default('nobody'), after: Cursor.optional() }),
+    summary: 'The days that somebody outside counts on: what agents have promised ("A colleague will call you on Friday"), and what letters want of us ("If we do not hear from you by 12 January"). `nobody`: nothing was done since in the same case, or the case waits for a person. `held`: a run of the case is at work, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.',
+    query: z.object({ list: z.enum(PROMISE_LISTS).default('nobody'), /** `us`: what agents have promised. `them`: what a letter wants by a day. Left out: both. */ of: z.enum(['us', 'them']).optional(), after: Cursor.optional() }),
     answer: z.object({
       promises: z.array(z.object(Promised)),
       next: z.string().nullable(),
@@ -81,8 +93,8 @@ export const promiseRoutes = [
       late: z.number().int(),
       today: Day,
     }),
-    async handle({ runtime, area, caller, query: { list, after } }) {
-      const found = await runtime.promises.list(area, { list, after: after ? { at: after.at.toISOString().slice(0, list === 'over' ? undefined : 10), id: after.id } : null, limit: LIMIT })
+    async handle({ runtime, area, caller, query: { list, of, after } }) {
+      const found = await runtime.promises.list(area, { list, fromThem: of && of === 'them', after: after ? { at: after.at.toISOString().slice(0, list === 'over' ? undefined : 10), id: after.id } : null, limit: LIMIT })
       const page = found.promises.slice(0, LIMIT)
       const last = page.at(-1)
       const at = last && (list === 'over' ? last.decidedAt! : new Date(`${last.dueOn}T00:00:00Z`))
@@ -96,7 +108,7 @@ export const promiseRoutes = [
     path: `${ALL}/:promise`,
     who: READERS,
     feature: FEATURE,
-    summary: 'One of these promises.',
+    summary: 'One of these days, with its sentence.',
     params,
     answer: z.object(Promised),
     async handle({ runtime, area, caller, params: { promise } }) {
@@ -111,7 +123,7 @@ export const promiseRoutes = [
     path: `${ALL}/:promise/state`,
     who: CHANGERS,
     feature: FEATURE,
-    summary: 'Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.',
+    summary: 'Says that it is kept or done (`kept`), that the sentence says nothing of the kind (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.',
     params,
     body: z.strictObject({ state: z.enum(PROMISE_STATES) }),
     answer: null,

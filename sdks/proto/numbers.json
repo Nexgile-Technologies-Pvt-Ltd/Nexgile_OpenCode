@@ -537,7 +537,8 @@
       "is_far_above": [18,"bool"],
       "mail_sender": [19,"string"],
       "has_came_again": [20,"bool"],
-      "counts_at": [21,"string"]
+      "counts_at": [21,"string"],
+      "wanted": [22,".WantedDay"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -582,7 +583,8 @@
       "passed_on": [32,"bool"],
       "never_by": [33,"list string"],
       "came_again": [34,".CameAgain"],
-      "needs_password": [35,".Question.NeedsPassword"]
+      "needs_password": [35,".Question.NeedsPassword"],
+      "wanted": [36,".WantedDay"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -856,7 +858,8 @@
       "moving": [81,".Approval.Moving"],
       "counts_at": [82,"string"],
       "take_back_seconds": [83,"int64"],
-      "puts_back": [84,".Approval.PutsBack"]
+      "puts_back": [84,".Approval.PutsBack"],
+      "wanted": [85,".WantedDay"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1759,6 +1762,13 @@
     "Approval.PutsBack.SaidNo": {
       "approval_id": [1,"string"],
       "at": [2,"string"]
+    },
+    "WantedDay": {
+      "what": [1,"string"],
+      "day": [2,"string"],
+      "is_over": [3,"bool"],
+      "in_talk": [4,"bool"],
+      "is_last": [5,"bool"]
     }
   },
   "calls": {

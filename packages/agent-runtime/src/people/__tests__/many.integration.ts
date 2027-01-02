@@ -55,7 +55,7 @@ test('page after page shows each one once, the next deadline first', async () =>
   const all: InboxEntry[] = []
   for (;;) {
     const last = all.at(-1)
-    const page = await w.t.store.inArea('finance', tx => listInbox(tx, { ...ada, limit: 200, ...(last ? { after: { until: last.until, id: last.id } } : {}) }))
+    const page = await w.t.store.inArea('finance', tx => listInbox(tx, { ...ada, limit: 200, ...(last ? { after: { orderedBy: last.orderedBy, id: last.id } } : {}) }))
     if (page.length === 0) break
     all.push(...page)
   }

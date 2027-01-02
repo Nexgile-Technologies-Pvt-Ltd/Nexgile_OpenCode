@@ -8,6 +8,7 @@ import { askedOnComputer, connectionAskedFor, getApproval, getFile, getPersonInA
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
+import { WantedDay, wantedFor } from '../runs/wanted.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
@@ -74,6 +75,8 @@ export const QuestionView = z.object({
   sentences: SentencesView.nullable(),
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Null: nothing came, or the question is not open any more. */
   cameAgain: CameAgain.nullable(),
+  /** The day by which somebody outside wants something in this matter, as their letter says it. Null: none has set one, or what they want was done since. Only while it is open. */
+  wanted: WantedDay.nullable(),
   askedAt: Time,
   until: Time,
   endsAt: Time,
@@ -144,6 +147,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, needsPassword: shows ? await lockedFileOf(runtime, area, row.requestKey) : null, system: request?.system ?? null, neverBy: request?.people?.never ?? [],
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
     cameAgain: isOpen ? await cameAgainFor(runtime, area, row.runId, { shows }) : null,
+    wanted: isOpen ? await wantedFor(runtime, area, row.runId, personId) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }

@@ -8,10 +8,10 @@ import type { Approval } from './words.ts'
 /** The words of its texts that mean another day when it goes out than when they were written. */
 export const movedIn = (moving: Approval['moving']): NonNullable<Approval['moving']>['words'] => moving?.words.filter((word) => word.isMoved) ?? []
 
-type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'moving' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
+type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'moving' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain' | 'wanted'>
 /** There is a notice at the top of it, or there can be one in a moment. */
-export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, unfinished, papers, moving, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
-  danger.length > 0 || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || putsBack !== null || twoWays.length > 0 || oneOf.length > 0 || promised !== null || unfinished.length > 0 || papers?.isMixed === true || movedIn(moving).length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
+export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, unfinished, papers, moving, unread, answered, isAnswer, state, cameAgain, wanted }: StandsOut): boolean =>
+  danger.length > 0 || wanted !== null || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || putsBack !== null || twoWays.length > 0 || oneOf.length > 0 || promised !== null || unfinished.length > 0 || papers?.isMixed === true || movedIn(moving).length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
 
 export function useReadFirst(view: (StandsOut & Pick<Approval, 'shows' | 'push' | 'values'>) | null | undefined) {
   const [read, setRead] = useState({ far: false, text: false, change: false })

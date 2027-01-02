@@ -477,6 +477,7 @@ export class Starts {
     const isNobodys = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic
     const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => lettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
+    const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
@@ -512,6 +513,7 @@ export class Starts {
         await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         await this.options.ownData?.write(tx, { areaId, caseId, runId }, asksOwn)
         await this.options.dangers?.write(tx, { areaId, caseId, runId }, dangers)
+        await this.options.wanted?.write(tx, { areaId, caseId, runId }, wanted)
         if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: (this.options.harm ?? harmDesk()).tells(areaId), at })
         if (standing) await this.keepStanding(tx, row, { runId, at }, standing)
         await asked.alsoWrite?.(tx, runId)
@@ -526,6 +528,7 @@ export class Starts {
       if (isJoined && news) {
         await this.options.ownData?.write(tx, { areaId, caseId, runId: taken.runId }, asksOwn)
         await this.options.dangers?.write(tx, { areaId, caseId, runId: taken.runId }, dangers)
+        await this.options.wanted?.write(tx, { areaId, caseId, runId: taken.runId }, wanted)
       }
       const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked }) : null
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })

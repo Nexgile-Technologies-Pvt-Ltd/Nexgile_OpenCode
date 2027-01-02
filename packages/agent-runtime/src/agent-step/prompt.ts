@@ -297,8 +297,8 @@ export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Da
 /** Somebody writes that we have promised something. */
 export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
 
-/** The company has promised something to this person, and nobody has done it yet. */
-export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What was promised before\n\n${promisesForAgent(promised, today)}`
+/** The company has promised something to this person, or they have set a day, and nobody has done it yet. */
+export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What is wanted by a day\n\n${promisesForAgent(promised, today)}`
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))
