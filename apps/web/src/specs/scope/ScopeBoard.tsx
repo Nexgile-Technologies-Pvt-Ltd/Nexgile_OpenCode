@@ -69,7 +69,7 @@ export function CardFace({ card, names, href }: { card: ScopeCard; names: ScopeC
       <div className="flex min-w-0 flex-col gap-0.5">
         {own?.spec && <span className="truncate text-caption text-foreground/70" dir="auto">{own.spec}</span>}
         <span className="min-w-0 text-label-sm wrap-anywhere">
-          {href ? <ShellLink href={href} className="rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-link="">{name}</ShellLink> : <span className="font-medium">{name}</span>}
+          {href ? <ShellLink href={href} className="rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-description={own?.spec || undefined} data-scope-link="">{name}</ShellLink> : <span className="font-medium">{name}</span>}
           {title && <>: <span dir="auto">{title}</span></>}
         </span>
       </div>

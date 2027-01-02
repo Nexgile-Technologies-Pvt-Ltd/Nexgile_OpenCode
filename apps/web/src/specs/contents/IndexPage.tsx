@@ -174,16 +174,19 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           if (words !== '' && list.length === 0) return null
           const least = Math.min(...list.map((h) => h.level))
           return (
-            <div key={d.id} className="flex min-w-0 flex-col ps-3 text-label-sm sm:ps-6" data-index-document={d.id}>
+            // "Requirements" is a page of each spec, and "Overview" a heading of each page
+            <div key={d.id} role="group" aria-label={row.title} className="flex min-w-0 flex-col ps-3 text-label-sm sm:ps-6" data-index-document={d.id}>
               {d.label && <ShellLink href={d.href} className={`${TAP} w-fit font-medium text-foreground/80 underline-offset-2 hover:text-accent hover:underline`}>{d.label}</ShellLink>}
               {list.length > 0 && (
-                <ul className="flex min-w-0 flex-col border-s border-border ps-3">
-                  {list.map((h) => (
-                    <li key={h.block} style={{ paddingInlineStart: `${(h.level - least) * 1}rem` }}>
-                      <ShellLink href={`${d.href}?block=${h.block}`} className={`${TAP} wrap-anywhere text-foreground/70 underline-offset-2 hover:text-accent hover:underline`}>{h.text}</ShellLink>
-                    </li>
-                  ))}
-                </ul>
+                <div role="group" aria-label={[row.title, d.label].filter(Boolean).join(' › ')}>
+                  <ul className="flex min-w-0 flex-col border-s border-border ps-3">
+                    {list.map((h) => (
+                      <li key={h.block} style={{ paddingInlineStart: `${(h.level - least) * 1}rem` }}>
+                        <ShellLink href={`${d.href}?block=${h.block}`} className={`${TAP} wrap-anywhere text-foreground/70 underline-offset-2 hover:text-accent hover:underline`}>{h.text}</ShellLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {depth === 'all' && words === '' && (headings.of(d.id)?.more ?? 0) > 0 && <p className="ps-3 text-muted-foreground">{t('specs.contents.index.moreHeadings', { count: headings.of(d.id)!.more })}</p>}
             </div>

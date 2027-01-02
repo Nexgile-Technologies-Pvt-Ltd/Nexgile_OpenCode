@@ -16,6 +16,10 @@ describe('what a line is about, under its sentence', () => {
     expect(line(null)).toBe('')
   })
 
+  test('five lines about one page: each link says which sentence it stands under', () => {
+    expect(render(<ActivityPlaceLine place={{ label: 'Basket', href: `${BASE}/s/basket` }} saidBy="said-1" />)).toContain('aria-describedby="said-1"')
+  })
+
   test('a name that is cut has the whole one as its title', () => {
     expect(line({ label: 'Spri…', whole: 'Spring 2027', href: null })).toContain('title="Spring 2027"')
   })

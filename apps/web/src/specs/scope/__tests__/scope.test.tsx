@@ -160,6 +160,10 @@ describe('the board', () => {
     const two = board([requirement(['1', 'must', 1, 1]), requirement(['1', 'must', 1, 1], { key: key('1', id(8)), documentId: id(8), specId: id(9) })], 5, { specs: [{ id: SPEC, slug: 'a', title: 'Alpha' }, { id: id(9), slug: 'b', title: 'Beta' }] })
     expect([...names(two).values()].map((n) => n.spec)).toEqual(['Alpha', 'Beta'])
     expect(names(board(ROWS)).get(key('1'))!.spec).toBeNull()
+    // "Requirement 1, link. Requirement 1, link"
+    const drawn = (b: typeof two) => render(<ScopeColumns columns={columnsOf(b)} names={names(b)} editable={false} saving={new Set()} hrefOf={() => '/r'} onMove={noop} onMoveTo={noop} onChange={noop} />)
+    expect([...drawn(two).matchAll(/aria-description="([^"]*)"[^>]*data-scope-link/g)].map(([, said]) => said)).toEqual(['Alpha', 'Beta'])
+    expect(drawn(board(ROWS))).not.toContain('aria-description')
   })
 })
 
