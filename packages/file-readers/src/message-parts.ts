@@ -97,6 +97,9 @@ function readEml(given: FileBytes, options: ReadingOptions): Promise<Message> {
   return readEntity(file, options)
 }
 
+/** Gmail sends 👍 a second time for programs, beside the text: https://developers.google.com/workspace/gmail/reactions/format */
+const OF_SIGN = /^text\/vnd\.google\.email-reaction\+json\b/i
+
 /** A message, or what was signed of one: that begins with the type of its text. */
 async function readEntity(file: FileBytes, options: ReadingOptions, isLight = true): Promise<Message> {
   const light = isLight ? withoutLargeFiles(file) : null
@@ -113,7 +116,7 @@ async function readEntity(file: FileBytes, options: ReadingOptions, isLight = tr
     cc: peopleOf(mail.cc),
     html: mail.html ?? null,
     text: mail.text ?? null,
-    attachments: mail.attachments.map((a) => ({
+    attachments: mail.attachments.filter(({ mimeType }) => !OF_SIGN.test(mimeType)).map((a) => ({
       name: a.filename ?? '',
       contentType: a.mimeType,
       isInText: a.disposition !== 'attachment' && Boolean(a.contentId) && a.mimeType.startsWith('image/'),

@@ -2,6 +2,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type Invitation, invitationInWords } from '@nexgile/agent-spec/invitations'
 import { type MailText, type OlderMail as Found, splitLetter, splitMail, withoutMark, withoutWarning } from '@nexgile/agent-spec/mail-text'
+import { signIn } from '@nexgile/agent-spec/only-a-sign'
 import { type PictureSeen, seenIn } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { asHtml } from '../common.ts'
@@ -18,6 +19,8 @@ export interface Written {
   pictureOf?: (one: PictureSeen) => string | null
   /** What a mail program shows above the text as a box with buttons: an invitation, or an answer to one. `zone`: of whoever reads it. */
   invitation?: { of: Invitation; zone: string | null } | null
+  /** Its sender has only pressed this below a mail of ours (`pressedIn`). */
+  sign?: string | null
 }
 /** In front of the text, because a person sees it there. What the invitation tells is the text of a mail that has none. */
 const withInvitation = (text: string, { invitation }: Written): string =>
@@ -129,14 +132,18 @@ export type Apart = { own: string | undefined } | null
 /** The setting of a connection with these words. */
 export const apartBy = ({ settings }: { settings: Readonly<Record<string, string>> }): NonNullable<Apart> => ({ own: settings.mail_warning })
 
-function partsOf(written: Written, subject: string, apart: Apart): MailText & Omit<Shown, 'text'> {
+export function partsOf(written: Written, subject: string, apart: Apart): MailText & Omit<Shown, 'text'> {
+  const parts = inTheirParts(written, subject, apart)
+  return written.sign ? { ...parts, text: written.sign } : parts
+}
+function inTheirParts(written: Written, subject: string, apart: Apart): MailText & Omit<Shown, 'text'> {
   const split = (text: string): MailText => (apart === null ? splitLetter(text, subject) : splitMail(text, subject, apart.own))
   const { text, ...hidden } = ownText(written)
   const plain = plainOf(written)
   const own = plain === '' ? null : split(plain)
   if (own !== null && text.endsWith(plain) && isOnlyPictures(text.slice(0, -plain.length))) return { ...own, text: `${text.slice(0, -plain.length)}${own.text}`, ...hidden }
   const page = split(shownOn(written, true).text)
-  if (page.older.length > 0) return { ...page, ...hidden }
+  if (page.older.length > 0 || signIn(page.text) !== null) return { ...page, ...hidden }
   // some programs mark the old mail only in the text alone
   const { text: letter, warning } = apart === null ? { text, warning: null } : withoutWarning(text, apart.own)
   const isNew = own === null || own.older.length === 0 ? null : beginWith(letter, lettersIn(own.text))

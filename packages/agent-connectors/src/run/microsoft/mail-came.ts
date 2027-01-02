@@ -13,8 +13,9 @@ import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { filesAt } from '../mail-files.ts'
 import { apartBy, wholeText } from '../texts/mail.ts'
+import { isPressed } from '../texts/pressed.ts'
 import { boxOf, listed, quoted } from './common.ts'
-import { attachedTo, contentOf, copiesIn, folderNamed, type Mail, MOST_PAGE, partsIn, PROOF, proofOf, SHOWN, shown } from './mail.ts'
+import { attachedTo, contentOf, copiesIn, folderNamed, type Mail, MOST_PAGE, partsIn, PROOF, proofOf, SHOWN, shown, withBelow } from './mail.ts'
 
 const MOST_TEXT = 20_000
 
@@ -49,9 +50,12 @@ const mailsSince = ({ inParts, saysCopy, isApart }: { inParts: boolean; saysCopy
       if (parts.input.onlyProven === true && proof.sender !== 'proven') return null
       const copy = (saysCopy || parts.input.onlyToUs === true) && (await copyOf(mail))
       if (copy && copy.inCopy === true && parts.input.onlyToUs === true) return null
-      const { written, all: beside } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
+      const attached = await attachedTo(parts, box, mail)
+      const { written, all: beside } = await contentOf(quiet, box, mail, attached)
       const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
-      return { ...shown(mail), ...proof, ...(saysCopy && copy), isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT, isApart ? apartBy(parts) : null) : { text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }), files: filesAt(beside).map(({ name }) => name) }
+      // the sign of Gmail beside the text is no file
+      const hasNoFile = attached.length > 0 && attached.every(({ contentType }) => isPressed({ type: contentType }))
+      return { ...shown(mail), ...(hasNoFile && { hasFiles: false }), ...proof, ...(saysCopy && copy), isAutomatic: isByProgram(headOf), ...(inParts ? await withBelow(quiet, box, mail, partsIn(quiet, mail, written, MOST_TEXT, isApart ? apartBy(parts) : null)) : { text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }), files: filesAt(beside).map(({ name }) => name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null

@@ -4,7 +4,8 @@ import { unpackRich } from './rich-text-packed.ts'
 import { type PlacedFile, wordsOfRich } from './rich-text-words.ts'
 import { isRich } from './rich-text.ts'
 
-export const isEmptyText = (text: string | null): boolean => !text || !/[\p{L}\p{N}]/u.test(text)
+/** 👍 can be all that somebody says. */
+export const isEmptyText = (text: string | null): boolean => !text || !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)
 /** Whether a page shows no word. */
 export const isEmptyPage = (html: string | null): boolean => isEmptyText(html?.replace(/<style[\s\S]*?<\/style>|<[^>]*>|&nbsp;/gi, '') ?? null)
 

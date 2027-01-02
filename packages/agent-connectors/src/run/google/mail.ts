@@ -26,6 +26,7 @@ import { letterOf, pageOf } from '../texts/letter.ts'
 import { apartBy, foundApart, inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, placeIn } from '../texts/mail-pictures.ts'
 import { textFrom } from '../texts/mime.ts'
+import { isPressed, noteSign, pressedIn, withLetterBelow } from '../texts/pressed.ts'
 import { describedMail, fromBase64, mailOf, peopleIn } from './mime.ts'
 
 interface Part { mimeType?: string; filename?: string; headers?: Array<{ name: string; value: string }>; body?: { size?: number; data?: string; attachmentId?: string }; parts?: Part[] }
@@ -44,7 +45,7 @@ const HEAD = ['From', 'To', 'Cc', 'Subject', 'Reply-To', 'Message-ID', 'Referenc
 
 const headOf = ({ payload }: Mail, name: string): string | undefined => payload?.headers?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
 const everyPart = (part: Part): Part[] => [part, ...(part.mimeType === 'message/rfc822' ? [] : (part.parts ?? []).flatMap(everyPart))]
-const isFile = ({ filename, mimeType = '', body }: Part): boolean => isText(filename) || mimeType === 'message/rfc822' || (body?.attachmentId !== undefined && !mimeType.startsWith('text/') && !mimeType.startsWith('multipart/'))
+const isFile = ({ filename, mimeType = '', body }: Part): boolean => !isPressed({ type: mimeType }) && (isText(filename) || mimeType === 'message/rfc822' || (body?.attachmentId !== undefined && !mimeType.startsWith('text/') && !mimeType.startsWith('multipart/')))
 const filesIn = (mail: Mail): Part[] => everyPart(mail.payload ?? {}).filter(isFile)
 const nameOf = (part: Part): string => (isText(part.filename) ? part.filename : nameFor(part.mimeType ?? ''))
 
@@ -162,7 +163,8 @@ async function contentOf(parts: Asks & Pick<FunctionParts, 'zone'>, mail: Mail):
   })
   const written = await writtenIn<Part>(mail.payload ?? {}, everyPart(mail.payload ?? {}), look, async (part) => textFrom(await bytesOf(parts, mail.id, part, 5 * MB), head(part, 'content-type')))
   const calendars = everyPart(mail.payload ?? {}).filter((part) => isCalendar({ type: part.mimeType, name: part.filename }) && (part.body?.size ?? 0) <= MOST_OF_INVITATION)
-  return { written: { ...written, pictureOf: pictures.nameOf, invitation: await invitationOf(parts, calendars, async (part) => textFrom(await bytesOf(parts, mail.id, part, MOST_OF_INVITATION), head(part, 'content-type'))) }, all, pictures }
+  const sign = await pressedIn(everyPart(mail.payload ?? {}).filter(({ mimeType }) => isPressed({ type: mimeType })), async (part) => textFrom(await bytesOf(parts, mail.id, part, MB), head(part, 'content-type')))
+  return { written: { ...written, sign, pictureOf: pictures.nameOf, invitation: await invitationOf(parts, calendars, async (part) => textFrom(await bytesOf(parts, mail.id, part, MOST_OF_INVITATION), head(part, 'content-type'))) }, all, pictures }
 }
 const nameIn = (mail: Mail): string => `The mail of ${instant(Number(mail.internalDate ?? 0))}`
 /** The text of a mail: in its parts, or in one piece as the older versions say it. */
@@ -175,18 +177,26 @@ function saidIn(says: Pick<Says, 'parts' | 'apart'>, { note, settings }: Pick<Fu
   note(`${nameIn(mail)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
   return { text: text.slice(0, most).toWellFormed() }
 }
+/** The same, and the message below which its sender has only pressed a sign. */
+const withBelow = <Said extends JsonObject & { text: string }>(parts: Asks & Pick<FunctionParts, 'zone'>, mail: Mail, said: Said): Promise<Said> =>
+  withLetterBelow(said, headOf(mail, 'In-Reply-To'), async (number) => {
+    const [found] = (await numbersOf(parts, `rfc822msgid:${number}`, [], 1)).all
+    const below = found ? await mailWith(parts, found.id, 'full') : null
+    return below === null || below.threadId !== mail.threadId ? null : { from: peopleIn(headOf(below, 'From'))[0]?.mail ?? '', at: instant(Number(below.internalDate ?? 0)), written: (await contentOf(parts, below)).written }
+  })
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
 interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean; /** What the mail server of the company has written above it stands for itself. */ apart?: true }
 
 const readMail = (says: Says & { pictures: boolean }): AppFunction => async (parts) => {
   const mail = (await got(parts, '/users/me/messages/{mail}', { values: { mail: parts.input.mail! }, query: { format: 'full' } })) as unknown as Mail
   const { written, all, pictures } = await contentOf(parts, mail)
-  const said = await withAll({ parts, all, pictures: says.pictures ? pictures : null, most: MOST_SENT * 2, isNamed: says.pictures }, (note) => saidIn(says, { note, settings: parts.settings }, mail, written))
+  const said = await withBelow(parts, mail, await withAll({ parts, all, pictures: says.pictures ? pictures : null, most: MOST_SENT * 2, isNamed: says.pictures }, (note) => saidIn(says, { note, settings: parts.settings }, mail, written)))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
   const copy = says.copy && copyOf(mail)
   if (copy) noteInCopy(parts, copy)
   noteOlder(parts, [said])
+  noteSign(parts, said)
   return { ...shown(mail, await namesFor(parts, [mail])), ...proof, ...copy, ...said }
 }
 
@@ -406,7 +416,7 @@ const mailsSince = (says: Pick<Says, 'parts' | 'copy' | 'apart'>): AppFunction =
   })
   const names = await namesFor(parts, mails)
   const quiet = { ...parts, note: () => undefined }
-  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), ...proofs.get(mail.id), ...(says.copy && copyOf(mail)), isAutomatic: isByProgram((name) => headOf(mail, name)), ...saidIn(says, quiet, mail, (await contentOf(quiet, mail)).written, MOST_CAME), files: filesIn(mail).map(nameOf) }), 1) }
+  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), ...proofs.get(mail.id), ...(says.copy && copyOf(mail)), isAutomatic: isByProgram((name) => headOf(mail, name)), ...(await withBelow(quiet, mail, saidIn(says, quiet, mail, (await contentOf(quiet, mail)).written, MOST_CAME))), files: filesIn(mail).map(nameOf) }), 1) }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

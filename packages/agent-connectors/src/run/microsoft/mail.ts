@@ -26,6 +26,7 @@ import { letterOf } from '../texts/letter.ts'
 import { type Apart, apartBy, foundApart, inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, namesPictures, placeIn } from '../texts/mail-pictures.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
+import { isPressed, noteSign, pressedIn, withLetterBelow } from '../texts/pressed.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
 import { invitationOfMail } from './invitations.ts'
 
@@ -248,16 +249,19 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note' | 'zon
     parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is signed. Nobody has checked the signature here.`)
     const whole = partsOf(await bytesOf(parts, box, mail.id, first.id, MOST_SENT * 2))
     const every = everyPart(whole)
-    const pieces = new Map(every.filter((one) => !isText_(one) && !isSignature(one)).map((one, at): [MimePart, Piece] =>
+    const pieces = new Map(every.filter((one) => !isText_(one) && !isSignature(one) && !isPressed(one)).map((one, at): [MimePart, Piece] =>
       [one, { id: one.id ?? `part-${at}`, name: one.name ?? nameFor(one.type), type: one.type, size: one.bytes.length, isInline: one.isInline, bytes: async () => one.bytes }]))
     const all = [...pieces.values()]
     const pictures = new MailPictures(all)
     const look = (one: MimePart) => ({ type: one.type, parts: one.parts, isText: isText_(one), picture: placeIn(pieces.get(one)) })
     const invitation = await invitationOf(parts, every.filter((one) => isCalendar(one) && one.bytes.length <= MOST_OF_INVITATION), async (one) => textFrom(one.bytes, one.line))
-    return { written: { ...(await writtenIn(whole, every, look, (one) => textFrom(one.bytes, one.line))), pictureOf: pictures.nameOf, invitation }, all, pictures }
+    const sign = await pressedIn(every.filter(isPressed), async (one) => textFrom(one.bytes, one.line))
+    return { written: { ...(await writtenIn(whole, every, look, (one) => textFrom(one.bytes, one.line))), sign, pictureOf: pictures.nameOf, invitation }, all, pictures }
   }
   const { contentType = 'text', content = '' } = mail.body ?? {}
-  const all = attached.map((one): Piece => {
+  const isSign = (one: Attached): boolean => isPressed({ type: one.contentType })
+  const sign = await pressedIn(attached.filter(isSign), async (one) => textFrom(await bytesOf(parts, box, mail.id, one.id, MB), one.contentType ?? undefined))
+  const all = attached.filter((one) => !isSign(one)).map((one): Piece => {
     // a mail, an event or a person that was attached. Its name is the subject of it.
     const isItem = typeOf(one) === 'itemAttachment'
     const isLink = typeOf(one) === 'referenceAttachment'
@@ -268,7 +272,7 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note' | 'zon
     }
   })
   const pictures = new MailPictures(all)
-  return { written: { ...(contentType.toLowerCase() === 'html' ? { plain: '', pages: [content] } : { plain: plain(content), pages: [] }), pictureOf: pictures.nameOf, invitation: await invitationOfMail(parts, box, mail) }, all, pictures }
+  return { written: { ...(contentType.toLowerCase() === 'html' ? { plain: '', pages: [content] } : { plain: plain(content), pages: [] }), sign, pictureOf: pictures.nameOf, invitation: await invitationOfMail(parts, box, mail) }, all, pictures }
 }
 
 const nameIn = (mail: Mail): string => `The mail of ${timeOf(mail.receivedDateTime)}`
@@ -277,6 +281,13 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
   parts.note(`${nameIn(mail)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
   return text.slice(0, most).toWellFormed()
 }
+/** The same, and the message below which its sender has only pressed a sign. Graph gives its number only to an action that asks for the head of a mail (`PROOF`). */
+export const withBelow = <Said extends JsonObject & { text: string }>(parts: Pick<FunctionParts, 'ask' | 'note' | 'zone'>, box: Box, mail: Mail, said: Said): Promise<Said> =>
+  withLetterBelow(said, mail.internetMessageHeaders?.find(({ name }) => name.toLowerCase() === 'in-reply-to')?.value, async (number) => {
+    const query = { $select: `${SHOWN},body`, $filter: `internetMessageId eq ${quoted(`<${number}>`)}` }
+    const below = (await listed<Mail>(parts, `${box.path}/messages`, 5, { values: box.values, query })).all.find((one) => one.conversationId === mail.conversationId && one.isDraft !== true)
+    return below === undefined ? null : { from: below.from?.emailAddress?.address ?? '', at: timeOf(below.receivedDateTime), written: (await contentOf(parts, box, below, [])).written }
+  })
 /** What the sender has written now, and what stood in the mails before. */
 export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number, apart: Apart): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail), apart)
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
@@ -296,12 +307,13 @@ const readMail = (says: Says & { pictures: boolean }): AppFunction => async (par
   const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body${says.sender ? `,${PROOF}` : ''}` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
   const { written, all, pictures } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail, says.pictures))
   const read = (note: (text: string) => void) => saidIn(says, { note, settings: parts.settings }, mail, written, MOST_TEXT)
-  const said = await withAll({ parts, all: says.pictures ? all : filesAt(all), pictures: says.pictures ? pictures : null, most: MOST_SENT * 2 }, read, ({ name, type }, bytes) => (type === 'message/rfc822' ? itemIn(bytes, name) : null))
+  const said = await withBelow(parts, box, mail, await withAll({ parts, all: says.pictures ? all : filesAt(all), pictures: says.pictures ? pictures : null, most: MOST_SENT * 2 }, read, ({ name, type }, bytes) => (type === 'message/rfc822' ? itemIn(bytes, name) : null)))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
   const copy = says.copy && (await copiesIn(parts)(mail))
   if (copy) noteInCopy(parts, copy)
   noteOlder(parts, [said])
+  noteSign(parts, said)
   return { ...shown(mail), ...proof, ...copy, ...said }
 }
 /** Graph says only that something of Outlook is attached. What it is stands at its beginning: https://learn.microsoft.com/en-us/graph/api/attachment-get */

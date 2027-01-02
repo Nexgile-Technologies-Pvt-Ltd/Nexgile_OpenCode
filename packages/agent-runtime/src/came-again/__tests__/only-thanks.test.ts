@@ -98,6 +98,24 @@ describe('a mail as a ready connection tells it', () => {
     expect(isLetterOfThanks({ ...MAIL, ...more })).toBe(false)
   })
 
+  const withSign = (text: string, below: string | null, more: JsonObject = {}): boolean => isLetterOfThanks({ ...MAIL, text, older: below === null ? [] : [{ head: 'shop@example.test wrote:', text: below }], ...more })
+  test('only a sign, below a letter of ours that waits for nothing', () => {
+    for (const sign of ['👍', '❤️', '🎉', '👍🏽\n\nAnna Meier']) expect([sign, withSign(sign, 'The lamp is on its way. If you have any questions, please write to us.')]).toEqual([sign, true])
+    expect(withSign('👍', null, { text: 'Liked “The lamp is on its way.”' })).toBe(true)
+  })
+  test.each<[string, boolean]>([
+    ['below a question', withSign('👍', 'Is Friday fine for you?')],
+    ['below a letter that wants an answer without a question mark', withSign('👍', 'We come on Friday at 10. Please confirm it.')],
+    ['below a letter that nobody knows', withSign('👍', null)],
+    ['below one of which only the beginning came along', withSign('Liked “We come on Fri…”', null)],
+    ['a thumb down', withSign('👎', 'The lamp is on its way.')],
+    ['a question mark', withSign('Questioned “The lamp is on its way.”', null)],
+    ['something else', withSign('😂', 'The lamp is on its way.')],
+    ['one that was taken back', withSign('Removed a like from “The lamp is on its way.”', null)],
+    ['a wish below it', withSign('👍\nPlease send two of them', 'The lamp is on its way.')],
+    ['a file', withSign('👍', 'The lamp is on its way.', { files: [{ name: 'damage.jpg' }] })],
+  ])('a sign %s is a letter like any other', (_, is) => expect(is).toBe(false))
+
   test('something else has happened there, such as a task that is done', () => {
     expect(isLetterOfThanks({ task: '12', title: 'Thank you cards', isDone: true })).toBe(false)
     expect(isLetterOfThanks({})).toBe(false)
@@ -107,6 +125,10 @@ describe('a mail as a ready connection tells it', () => {
 describe('what a run begins with', () => {
   const EVENT: JsonObject = { order: 'A-17', email: 'anna@example.test', name: 'Anna Meier', message: 'Merci !', pieces: 2 }
 
+  test('a tick in a table is no sign that somebody has pressed', () => {
+    expect(beginsWithThanks({ rows: [{ message: 'The lamp is on its way.' }, { paid: '✅' }] })).toBe(false)
+    expect(beginsWithThanks({ comments: [{ text: 'The lamp is on its way.' }, { text: '✅' }] })).toBe(false)
+  })
   test('may say who writes, and which order it is about', () => {
     expect(beginsWithThanks(EVENT)).toBe(true)
     expect(beginsWithThanks({ letter: { ...THANKS } })).toBe(true)

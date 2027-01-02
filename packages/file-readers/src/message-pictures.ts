@@ -16,6 +16,8 @@ const IN_TEXT = /\[((?:cid|image): ?[^\]\n]{1,500})\]/gi
 export const words = (text: string): number => withoutPictures(text).replace(IN_TEXT, '').match(/[\p{L}\p{N}]/gu)?.length ?? 0
 /** A screenshot and no word says something too. */
 export const saysAnything = (text: string): boolean => words(text) > 0 || text !== withoutPictures(text)
+/** 👍 can be the whole answer of somebody. */
+export const holdsSign = (text: string): boolean => /\p{Extended_Pictographic}/u.test(withoutPictures(text))
 export const plainOf = ({ text }: Message): string => withoutMarks(text ?? '').replace(/\r\n?/g, '\n').trim()
 
 /** The name of a file, or what programs call every picture, in place of words about it. */

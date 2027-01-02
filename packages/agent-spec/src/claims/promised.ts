@@ -4,6 +4,7 @@
  * languages of most letters, and narrow: "as agreed, here are the photos" and "my bank promised me" are none of these. Pure.
  */
 import { startOf } from '../cut/index.ts'
+import { signIn } from '../only-a-sign/index.ts'
 import { LANGUAGES } from './promised-words.ts'
 import { sentencesOf } from './sentences.ts'
 
@@ -58,6 +59,8 @@ function saysSo(sentence: string): boolean {
 
 /** What a text says that somebody of ours has promised, said or approved, in the order of the letter. Each sentence once. */
 export function promisesSaid(text: string): SaidPromise[] {
+  // somebody has pressed 👍 below a message of ours, and its words stand beside the sign
+  if (signIn(text) !== null) return []
   const read = startOf(text, MOST_READ)
   const sentences = sentencesOf(read).map(({ start, end }) => startOf(read.slice(start, end), MOST_OF_A_LOOK).replace(/\s+/gu, ' ').trim()).filter((one) => one !== '')
   const found = new Map<string, SaidPromise>()

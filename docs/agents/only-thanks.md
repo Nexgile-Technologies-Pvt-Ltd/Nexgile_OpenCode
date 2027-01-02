@@ -14,7 +14,7 @@ So the Runtime looks whether a letter says anything else. It asks no model for t
 | "Thank you so much!" | "Thank you! And when does it come?": a question |
 | "Vielen Dank für die schnelle Hilfe!", then a line "Viele Grüße", and below it a name, an address and a telephone number: that is the sender | "Thank you, it is 90 euros": a number |
 | "Merci beaucoup, bonne journée" | "Yes, thank you", "Perfect, thanks" and "OK, danke": that can be the yes that you have waited for |
-| "Hi Ben, thanks for letting me know 😊" | "👍": that can be a yes too |
+| "Hi Ben, thanks for letting me know 😊" | "👍" below a question: that can be a yes. [Below a letter that only tells something](only-a-sign.md) it counts as thanks |
 | "Danke nochmal und einen schönen Tag noch" | "Thanks, but it is broken": words that are not known |
 
 It knows the words in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. It is strict, because to miss a wish would be worse than to answer a thank-you. **One word that it does not know, and the letter is one like any other.** It is one too:

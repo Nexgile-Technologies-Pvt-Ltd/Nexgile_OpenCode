@@ -7,6 +7,7 @@
 import { sentencesOf } from '../claims/sentences.ts'
 import type { RequestKind } from '../content-rules/index.ts'
 import { startOf } from '../cut/index.ts'
+import { ownLines } from '../only-a-sign/index.ts'
 import { LANGUAGES, type WordsOfLanguage } from './words.ts'
 
 /** `no_ads`: no advertising any more. It is an objection, so whoever notes it notes a request to limit the use of their data. */
@@ -30,8 +31,6 @@ const ARTICLES = /\bart(?:\.|icle|ikel|[íi]culo|icolo|igo|ykuł|)[ \u00a0]{0,2}
 const OF_ARTICLE: Readonly<Record<string, OwnDataAsk>> = { 15: 'know', 16: 'correct', 17: 'delete', 18: 'limit', 20: 'copy', 21: 'limit', 22: 'no_automation' }
 /** A notice that names them all tells others about their rights. */
 const MOST_ARTICLES = 2
-/** What a mail before this one said: somebody else has written it. */
-const QUOTED = /^[ \t]*>.*$/gmu
 
 /** "To unsubscribe, click here": a letter to many, and not one of a person. */
 const A_NOTICE = /\b(?:clic?k|clic|clique[zr]?|klick\p{L}*|klik|clicca|kliknij|link)\b/iu
@@ -57,7 +56,7 @@ function byArticle(sentence: string): OwnDataAsk[] {
 
 /** What was asked, each kind once with the first sentence in which it stands, in the order of the letter. */
 export function asksAboutOwnData(text: string): FoundAsk[] {
-  const read = startOf(text, MOST_READ).replace(QUOTED, '')
+  const read = ownLines(startOf(text, MOST_READ))
   const found = new Map<OwnDataAsk, string>()
   /** The sentence before spoke of data of whoever writes, so "delete them" is about these. In one sentence it is the same: "which data about me do you have, and please delete it". */
   let isAboutTheirs = false

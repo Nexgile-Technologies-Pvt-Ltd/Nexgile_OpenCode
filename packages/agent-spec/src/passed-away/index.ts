@@ -6,6 +6,7 @@
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
 import { withoutAccents } from '../danger/words.ts'
+import { ownLines } from '../only-a-sign/index.ts'
 import { type FindsDeath, LANGUAGES_OF_DEATH, NEAR_DEATH } from './words.ts'
 
 export { DIED_CHECK, DIED_NAME, diedIn, diedWords } from './check.ts'
@@ -19,8 +20,6 @@ export interface FoundDeath {
 /** What is longer is no letter of a person. */
 const MOST_READ = 200_000
 const MOST_OF_A_SENTENCE = 600
-/** What a mail before this one said: somebody else has written it, or it was read already. */
-const QUOTED = /^[ \t]*>.*$/gmu
 /** Whoever died longer ago is a story of the family, unless the letter speaks of their contract. */
 const YEARS = 3
 /** How far in front of what was found an "if" belongs to it. */
@@ -43,7 +42,7 @@ function deathIn(sentence: string, before: string, { all, gone, then, not, no, i
 
 /** `year`: in which the letter was written. Each sentence once, in the order of the letter. */
 export function deathsIn(text: string, { year }: { year: number }): FoundDeath[] {
-  const read = startOf(text, MOST_READ).replace(QUOTED, '')
+  const read = ownLines(startOf(text, MOST_READ))
   if (!NEAR_DEATH.test(withoutAccents(read))) return []
   const sentences = sentencesOf(read).map(({ start, end }) => read.slice(start, end).replace(/\s+/gu, ' ').trim()).filter((one) => one !== '')
   // "my husband Karl (customer K-20417) died"

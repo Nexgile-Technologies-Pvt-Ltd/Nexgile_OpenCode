@@ -10,7 +10,7 @@ So the [ready connections](ready-connections.md) give a mail in parts:
 | `older` | The mails that came along below it, the newest first. Each has `text`, and in `head` what the mail program wrote above it: who wrote it, and when. `head` is `null` when it wrote nothing there |
 | `passesOn` | `true` when the sender passes another mail on. Then that mail is what it is about, so it stands in `text`, and `older` is empty |
 
-Nothing has to be switched on, and no word gets lost: what is not in `text` is in `older`.
+Nothing has to be switched on, and no word gets lost: what is not in `text` is in `older`. When the sender has only pressed 👍, [the sign is the `text`](only-a-sign.md), and your letter stands in `older`.
 
 ## Where it is so
 

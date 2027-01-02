@@ -6,6 +6,7 @@
 import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { type Granted, grantsIn } from '../grants/index.ts'
+import { signIn } from '../only-a-sign/index.ts'
 import type { WrittenHere } from '../claims/two-ways.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { asksAgain, lettersIn } from './asks-again.ts'
@@ -271,6 +272,8 @@ export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts
 /** What was written before and stands below the letter: whoever wrote that has sent it already. */
 const OLDER = /^(?:>.*|-{2,}\s*(?:original message|ursprüngliche nachricht|message d'origine|mensaje original|messaggio originale|oorspronkelijk bericht|mensagem original|forwarded message|weitergeleitete nachricht)\s*-{2,}|(?:on|am|le|el|il|op|em) .{4,120}(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu).{0,80}:\s*)$/imu
 export const withoutOlder = (text: string): string => {
+  // our own message comes back below a sign that somebody has pressed
+  if (signIn(text) !== null) return ''
   const at = OLDER.exec(text)
   // a letter that begins with a quote goes on behind it
   return at && text.slice(0, at.index).trim() !== '' ? text.slice(0, at.index) : text

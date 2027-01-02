@@ -5,6 +5,7 @@
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
+import { ownLines } from '../only-a-sign/index.ts'
 import { type DayInSentence, daysAsOneWord, daysIn, type PromisedBy } from './days.ts'
 import { LANGUAGES, NOTHING_OF_OURS, type WordsOfPromises } from './words.ts'
 
@@ -28,8 +29,6 @@ export const MOST_OF_A_PROMISE = 600
 export const MOST_PROMISES = 5
 /** Of a longer sentence only its beginning is read. */
 const MOST_OF_ONE = 1_500
-/** What a mail before this one said: somebody else has written it, or it was promised then. */
-const QUOTED = /^[ \t]*>.*$/gmu
 /** So far from the words that somebody does something, a day belongs to something else. */
 const NEAR = 90
 /** "Wir haben heute drei Kunden informiert": in German many a verb looks the same in both. */
@@ -94,7 +93,7 @@ function withoutCommasAt(sentence: string, days: readonly DayInSentence[]): stri
 
 /** Each kind once for each day, in the order of the letter. `writtenOn`: the day on which it went out, where the area is. */
 export function promisesIn(text: string, writtenOn: string): FoundPromise[] {
-  const read = startOf(text, MOST_READ).replace(QUOTED, '')
+  const read = ownLines(startOf(text, MOST_READ))
   const found: FoundPromise[] = []
   for (const { start, end } of sentencesOf(read)) {
     const sentence = startOf(read.slice(start, end), MOST_OF_ONE).replace(/\s+/gu, ' ').trim()

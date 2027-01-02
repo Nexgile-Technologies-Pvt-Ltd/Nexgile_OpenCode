@@ -5,6 +5,7 @@
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
+import { ownLines } from '../only-a-sign/index.ts'
 import { type DayInSentence, daysAsOneWord, daysIn, type PromisedBy } from '../promises/days.ts'
 import { PROMISE_KINDS, type PromiseKind } from '../promises/index.ts'
 import { FOR_EVERYBODY, LANGUAGES, LATEST_BEHIND, OTHERWISE, UNTIL, WHETHER, type WordsOfDays } from './words.ts'
@@ -27,8 +28,6 @@ const MOST_OF_A_SENTENCE = 600
 const MOST_OF_ONE = 1_500
 /** A letter that sets more days is a plan, or a list. */
 export const MOST_DAYS = 5
-/** What a mail before this one said. */
-const QUOTED = /^[ \t]*>.*$/gmu
 /** One piece of a sentence. A comma in "On Friday, 8 January, please" is none: `withoutCommasAt`. */
 const PIECES = /[,;:–—]\s|\s[-–—]\s/gu
 
@@ -81,7 +80,7 @@ function wantedOf(sentence: string, pieces: readonly Piece[], { day, until }: { 
 
 /** The days that a letter sets, in its order, each one once for each thing. `writtenOn`: the day of the letter, where it came. */
 export function setDaysIn(text: string, writtenOn: string): SetDay[] {
-  const read = startOf(text, MOST_READ).replace(QUOTED, '')
+  const read = ownLines(startOf(text, MOST_READ))
   const found: SetDay[] = []
   const all = sentencesOf(read).map(({ start, end }) => startOf(read.slice(start, end), MOST_OF_ONE).replace(/\s+/gu, ' ').trim())
   for (const [index, whole] of all.entries()) {

@@ -77,6 +77,12 @@ describe.each([...KINDS])('$name', ({ type, make }) => {
     expect([empty, contentCharacters(empty, type)]).toEqual(['- From: Ada Example (acme.test)\n- Attached: a.pdf', 0])
   })
 
+  test('👍 is the whole answer of somebody, as a page, as a text or as both', async () => {
+    const head = { from: OFFER.from, subject: 'Re: Your order' }
+    for (const said of [{ text: '👍' }, { html: '<div>👍</div>' }, { text: '👍', html: '<div>👍</div>' }]) expect([said, (await text(make({ ...head, ...said }), type)).endsWith('\n\n👍')]).toEqual([said, true])
+    // a page with a sign and no word says less than the words beside it
+    expect(await text(make({ ...head, text: 'It is fine.', html: '<div>📎</div>' }), type)).toEndWith('\n\nIt is fine.')
+  })
   test('a page that says far less than the plain text beside it: both are there, and it says which one people see', async () => {
     const plain = 'The whole agreement stands here, with its price, its dates and the people who made it.'
     expect(await text(make({ subject: 'Agreed', text: plain, html: '<p>See the text.</p>' }), type)).toBe(
@@ -169,6 +175,18 @@ test('an old Outlook message in the code page it names', async () => {
   const cyrillic = new Uint8Array([0xd6, 0xe5, 0xed, 0xe0]) // «Цена», price
   const bytes = burn([{ name: 'Root Entry', type: 5, length: 0, children: [1, 2, 3] }, stream('__substg1.0_0037001E', cyrillic), stream('__substg1.0_1000001E', cyrillic), stream('__properties_version1.0', new Uint8Array(properties.buffer))])
   expect(await text(new Uint8Array(bytes), MSG)).toBe('# Цена\n\nЦена')
+})
+
+describe('a sign that somebody has pressed below a mail (#2215)', () => {
+  const head = 'From: Anna Hill <anna@hill.test>\r\nSubject: Re: Your order\r\nMIME-Version: 1.0\r\n'
+  const part = (type: string, said: string) => `--b\r\nContent-Type: ${type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(said).toString('base64')}\r\n`
+  test('the part that Gmail adds for programs is no attached file', async () => {
+    const mail = `${head}Content-Type: multipart/alternative; boundary=b\r\n\r\n${part('text/plain', '👍\r\n\r\nAnna Hill reacted via Gmail')}${part('text/vnd.google.email-reaction+json', '{"emoji":"👍","version":1}')}--b--\r\n`
+    expect(await convertMessage(new TextEncoder().encode(mail), EML, RULES)).toMatchObject({ markdown: '# Re: Your order\n\n- From: Anna Hill (hill.test)\n\n👍\n\nAnna Hill reacted via Gmail', holds: { files: 0 }, notes: [] })
+  })
+  test('one as the standard has it (RFC 9078) is the text', async () => {
+    expect(await text(new TextEncoder().encode(`${head}Content-Type: text/plain; charset=utf-8\r\nContent-Disposition: reaction\r\nContent-Transfer-Encoding: base64\r\n\r\n8J+RjQ0K\r\n`), EML)).toEndWith('\n\n👍')
+  })
 })
 
 describe('email addresses', () => {

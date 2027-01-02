@@ -249,6 +249,8 @@ triggers:
 
 **An invitation, and the answer to one,** stand in a line above the text: who wants what, when and where, by the clock of the area. [What it says](invitations.md).
 
+**👍 and no word:** the sign is the `text`, and your letter below which somebody has pressed it stands in `older`. [What it means, and what it does not](only-a-sign.md).
+
 **`mailWarning`.** When your mail server writes "CAUTION: This email originated from outside" above each mail, or `[EXTERNAL]` before its subject, this stands apart, and `text` and `subject` are those of the sender. It is so since version `"6"` of the start and of `read-mail`, and since version `"4"` of `read-conversation`. An answer from Microsoft 365 goes out without the mark in its subject. [The warning that your mail server writes above a letter](warnings-above-a-letter.md) has all of it, also how you enter words of your own.
 
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.

@@ -5,6 +5,7 @@
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
+import { ownLines } from '../only-a-sign/index.ts'
 import { saysDataIsElsewhere } from './data.ts'
 import { LANGUAGES_OF_DANGER, withoutAccents, type WordsOfDanger } from './words.ts'
 
@@ -27,8 +28,6 @@ export interface FoundDanger {
 /** What is longer is no letter of a person. */
 const MOST_READ = 200_000
 const MOST_OF_A_SENTENCE = 600
-/** What a mail before this one said: somebody else has written it, or it was read already. */
-const QUOTED = /^[ \t]*>.*$/gmu
 /** "Is it normal that it burnt my hand?", "Why did it catch fire?": whoever asks so tells it. */
 const TELLS = /(?<!\p{L})(?:normal\p{L}*|why|because|since|warum|wieso|weshalb|weil|kann es sein|pourquoi|parce que|por que|porque|perche|come mai|waarom|omdat|hoe kan het|dlaczego|czemu|bo|poniewaz)(?!\p{L})/iu
 /** What a question can ask about without telling anything: "Is it dangerous for children?", "Which side effects does it have?" */
@@ -61,7 +60,7 @@ function dangersOf(sentence: string, { near, finds, surely, not, no, almost, onl
 
 /** What was said of a danger, each kind once with the first sentence in which it stands, in the order of the letter. */
 export function dangersIn(text: string): FoundDanger[] {
-  const read = startOf(text, MOST_READ).replace(QUOTED, '')
+  const read = ownLines(startOf(text, MOST_READ))
   const found = new Map<Danger, string>()
   for (const { start, end } of sentencesOf(read)) {
     const sentence = read.slice(start, end).replace(/\s+/gu, ' ').trim()

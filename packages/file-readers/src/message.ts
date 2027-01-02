@@ -15,7 +15,7 @@ import type { MessageContentType } from './file-types.ts'
 import { convertHtml } from './html.ts'
 import { withoutMarks } from './marks.ts'
 import { attachmentsOf, type AttachmentRules, type Person, readMessage } from './message-parts.ts'
-import { MessagePictures, plainOf, saysAnything, words } from './message-pictures.ts'
+import { holdsSign, MessagePictures, plainOf, saysAnything, words } from './message-pictures.ts'
 import { READING_PLACES_MAX } from './notes.ts'
 import { type Converted, withoutPictures } from './pictures.ts'
 import { withoutRepeatedQuotes } from './quotes.ts'
@@ -41,13 +41,13 @@ export async function convertMessage(bytes: FileBytes, contentType: MessageConte
   const pictures = new MessagePictures(message, nameOf)
   const page = message.html ? convertHtml(message.html, { mail: true, picture: pictures.onPage }) : null
   const plain = pictures.inText(withoutArmour(plainOf(message)))
-  const own = page !== null && saysAnything(page.markdown) ? page : { markdown: plain, notes: page?.notes ?? [] }
+  const own = page !== null && (saysAnything(page.markdown) || (plain === '' && holdsSign(page.markdown))) ? page : { markdown: plain, notes: page?.notes ?? [] }
   // the page is what people see. Where the text beside it says far more, both are there, and nobody takes one for the other
   const isMoreBeside = own === page && words(own.markdown) * 2 < words(plain)
   const said = [...withoutRepeatedQuotes([own.markdown]), ...(isMoreBeside ? [BESIDE, ...withoutRepeatedQuotes([plain])] : [])].join('\n\n')
   const { meeting } = message
   // the text of an invitation is in the invitation when there is no other
-  const text = [message.isEncrypted ? ENCRYPTED : '', saysAnything(said) ? said : (meeting?.about ?? '')].filter((part) => part !== '').join('\n\n')
+  const text = [message.isEncrypted ? ENCRYPTED : '', saysAnything(said) || holdsSign(said) ? said : (meeting?.about ?? '')].filter((part) => part !== '').join('\n\n')
   const people = (list: readonly Person[], write: (person: Person) => string | null) => list.map(write).filter((p) => p !== null && p !== '').join('; ')
   const written = (write: (person: Person) => string | null) => {
     const lines: Array<[string, string]> = [

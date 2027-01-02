@@ -69,6 +69,13 @@ describe('a thank-you for a case that has its run', () => {
     expect([await comes({ ...THANKS, note: `${WARNING}\n\nDanke, und noch zwei, bitte.` }), await unread()]).toEqual([2, [runId]])
   })
 
+  test('👍 is one below a letter of ours that asks for nothing, and below a question it has to be read (docs/agents/only-a-sign.md)', async () => {
+    await area.activate(workflow({ triggers: BY_SHOP }))
+    const runId = await begun(ORDER)
+    expect([await comes({ ...THANKS, note: 'Liked “We have sent two new ones.”' }), await stand(runId), await unread()]).toEqual([1, { came: 1, read: 0, toRead: 0 }, []])
+    expect([await comes({ ...THANKS, note: 'Liked “Shall we send two new ones?”' }), await unread()]).toEqual([2, [runId]])
+  })
+
   test('with more in it than thanks is a letter like any other', async () => {
     await area.activate(workflow({ triggers: BY_SHOP, again: '{ open: wait }' }))
     const runId = await begun(ORDER)
@@ -188,7 +195,10 @@ describe('a thank-you with which a run would begin', () => {
     expect(await mail('m-1')).toEqual([0, 'only_thanks', null, 0])
     expect(await mail('m-2', { files: [{ file: 'f-1', name: 'damage.jpg' }] })).toEqual([1, 'new', null, 0])
     expect(await mail('m-3', { older: [{ head: null, text: 'Shall we cancel the rest?' }] })).toEqual([1, 'new', null, 0])
+    expect(await mail('m-5', { text: '👍' })).toEqual([1, 'only_thanks', null, 0])
+    expect(await mail('m-6', { text: '👍', older: [{ head: null, text: 'Shall we cancel the rest?' }] })).toEqual([1, 'new', null, 0])
+    expect(await mail('m-7', { text: '👍', older: [] })).toEqual([1, 'new', null, 0])
     expect(await mail('m-4', { subject: 'Cancel my order' })).toEqual([1, 'new', null, 0])
-    expect([await startsHere(), await area.troubles()]).toEqual([[['came', { letters: 1, lastAt: area.clock.now() }]], []])
+    expect([await startsHere(), await area.troubles()]).toEqual([[['came', { letters: 2, lastAt: area.clock.now() }]], []])
   })
 })

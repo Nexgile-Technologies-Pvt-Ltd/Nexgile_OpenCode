@@ -5,6 +5,7 @@
  *
  * It never throws words away: what does not belong to the sender stands in `older`. Where nothing says that it is older, it stays in `text`.
  */
+import { signIn, wordsOfSign } from '../only-a-sign/index.ts'
 import { withoutMark, withoutWarning } from './warning.ts'
 import { BEGINS, FORWARDED, HEAD, kindOf, ORIGINAL, WROTE, WROTE_IN } from './words.ts'
 
@@ -286,6 +287,16 @@ export function splitMail(text: string, subject = '', own?: string): MailText {
 
 /** The same with a warning that stands above it as a part of the letter. */
 export function splitLetter(text: string, subject = ''): MailText {
+  return withSign(partsOfLetter(text, subject))
+}
+
+/** Somebody has only pressed a sign: the sign is all that they say, and the message below which they have pressed it is one of ours (docs/agents/only-a-sign.md). */
+function withSign(mail: MailText): MailText {
+  const sign = mail.passesOn ? null : signIn(mail.text)
+  return sign === null ? mail : { ...mail, text: wordsOfSign(sign), older: sign.below === null ? mail.older : [{ head: null, text: sign.below.text }, ...mail.older] }
+}
+
+function partsOfLetter(text: string, subject: string): MailText {
   const lines = linesOf(text)
   const whole = (passesOn: boolean): MailText => ({ text: text.replace(/\r\n?/g, '\n').trim(), older: [], passesOn })
   const kind = kindOf(subject)

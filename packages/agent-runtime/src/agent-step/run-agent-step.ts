@@ -24,12 +24,15 @@ import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
 import { Allowances, grantsIn } from '@nexgile/agent-spec/grants'
 import { saysSeen } from '@nexgile/agent-spec/not-attached'
+import { splitMail } from '@nexgile/agent-spec/mail-text'
+import { signInField, tellSigns } from '@nexgile/agent-spec/only-a-sign'
 import { holdsPassedOn } from '@nexgile/agent-spec/passed-on'
 import { readsLikeProof } from '@nexgile/agent-spec/speaks-for'
 import { saysItIsSo } from '@nexgile/agent-spec/their-word'
 import { saysHowItStands } from '@nexgile/agent-spec/how-it-stands'
 import { asksAgain, confirmedIn, grantedIn, type Contact, contactBeginsAt, contactsIn, formsOfTexts, formWaitsFrom, Given, knownIn, nowhereIn, otherwiseOfTexts, otherwiseWaitsFrom, type Reader, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
+import { nameIn, valuesIn } from '../came-again/only-thanks.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
@@ -520,6 +523,13 @@ class AgentStep {
     return all.length === 0 ? [] : [`# How they want to be reached\n\n${all.join('\n\n')}`]
   }
 
+  /** Somebody has answered with 👍 and no word, and a telephone repeats our own message beside it as if they had written it (docs/agents/only-a-sign.md). In a chat it sees below what it stands. */
+  private tellOfSigns(): string[] {
+    const { chat, input } = this.request
+    const signs = chat ? [] : [...valuesIn(input)].flatMap(({ way, value }) => (typeof value === 'string' ? [signInField(nameIn(way), value) ?? signInField(nameIn(way), splitMail(value).text)] : [])).filter((sign) => sign !== null)
+    return signs.length === 0 ? [] : [`# Only a sign\n\n${tellSigns(signs)}`]
+  }
+
   /** What it hears from the beginning of what whoever has written says of themselves: that they have paid, or sent something back. The word of a colleague counts. */
   private tellOfClaims(): string[] {
     const { agent, chat, input } = this.request
@@ -595,7 +605,7 @@ class AgentStep {
       const { chat, onlyThanks, mailInCopy, sameLetter, time: { timeZone } } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      const own = [...(people === null ? [] : [people]), ...(await this.tellOfPassedOn()), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files), ...this.tellOfWishes(), ...this.tellOfClaims()].map((one) => `\n\n${one}`).join('')
+      const own = [...(people === null ? [] : [people]), ...(await this.tellOfPassedOn()), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files), ...this.tellOfWishes(), ...this.tellOfClaims(), ...this.tellOfSigns()].map((one) => `\n\n${one}`).join('')
       this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
       this.ofRuntime = own.length
       this.shared = shared

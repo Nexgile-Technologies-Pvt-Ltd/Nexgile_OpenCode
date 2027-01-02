@@ -1613,7 +1613,7 @@ exports[`every event has a sentence in every language en 1`] = `
     With: amount 82.00"
 ,
   
-"case.came_again: A letter came for this case that says nothing but thanks. Nobody has to read it, and no second run began.
+"case.came_again: A letter came for this case that says nothing but thanks, or is only a 👍. Nobody has to read it, and no second run began.
     (plain)
     With: note Thank you, Ada Example"
 ,
@@ -6092,7 +6092,7 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: amount 82.00"
 ,
   
-"case.came_again: Zu diesem Fall kam ein Brief, in dem nur ein Dank steht. Niemand muss ihn lesen, und ein zweiter Lauf begann nicht.
+"case.came_again: Zu diesem Fall kam ein Brief, in dem nur ein Dank oder nur ein 👍 steht. Niemand muss ihn lesen, und ein zweiter Lauf begann nicht.
     (plain)
     Mit: note Thank you, Ada Example"
 ,

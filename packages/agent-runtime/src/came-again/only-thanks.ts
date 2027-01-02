@@ -3,6 +3,7 @@
  * Strict: whatever comes with the thanks and is not known to be harmless makes it a letter like any other.
  */
 import { withoutMark, withoutWarning } from '@nexgile/agent-spec/mail-text'
+import { signInField, wantsAnswer } from '@nexgile/agent-spec/only-a-sign'
 import { asksSomething, saysOnlyThanks } from '@nexgile/agent-spec/only-thanks'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { FILE_ID } from '../files/in-input.ts'
@@ -50,14 +51,31 @@ export function isHarmless(name: string, value: Json): boolean {
   return (SUBJECT.test(name) && ofAnAnswer(text)) || WRITER.test(name) || (ADDRESSED.test(name) && /\S@\S/u.test(text)) || (ITSELF.test(name) && !/\s/u.test(text))
 }
 
-/** The letter to which this one answers: the newest of those below it, or the one before it in the same list. Without a question in it, "Thanks!" answers nothing. */
-function answersAQuestion(all: JsonObject, way: Way): boolean {
+/** What stands in the letters to which this one answers: the newest of those below it, and the one before it in the same list. */
+function textsBefore(all: JsonObject, way: Way): string[] {
   const inside = at(all, way.slice(0, -1))
   const older = isFields(inside) ? Object.entries(inside).filter(([name]) => OLDER.test(name)).map(([, value]) => value) : []
   const index = way.findLastIndex((part) => typeof part === 'number')
   const before = index === -1 || way[index] === 0 ? undefined : at(all, [...way.slice(0, index), (way[index] as number) - 1])
-  return [...older.map(newestIn), ...(before === undefined ? [] : [before])].some((one) => textsOf(one).some(asksSomething))
+  return [...older.map(newestIn), ...(before === undefined ? [] : [before])].flatMap(textsOf)
 }
+/** Without a question in the letter before, "Thanks!" answers nothing. */
+const answersAQuestion = (all: JsonObject, way: Way): boolean => textsBefore(all, way).some(asksSomething)
+
+/**
+ * 👍 or ❤️ below a letter of ours that wants no answer says only that somebody has read it (docs/agents/only-a-sign.md). Below one that wants an answer it can be a yes, and below one that nobody
+ * knows too. Each other sign, and one that was taken back, says something.
+ */
+function saysOnlyRead(said: string, all: JsonObject, way: Way): boolean {
+  const sign = signInField(nameIn(way), withoutWarning(said).text)
+  if (sign === null || sign.isTakenBack || (sign.says !== 'yes' && sign.says !== 'glad')) return false
+  const letters = sign.below === null ? textsBefore(all, way) : [sign.below.text]
+  return letters.length > 0 && !letters.some((letter) => letter.trim() === '' || IS_CUT.test(letter) || wantsAnswer(letter))
+}
+/** What was asked can stand behind it. */
+const IS_CUT = /(?:…|\.\.\.)\s*$/u
+/** The words of somebody of whom nobody has to read more: thanks, or a sign. */
+const asksNobody = (said: string, all: JsonObject, way: Way): boolean => (saysOnlyThanks(said) && !answersAQuestion(all, way)) || saysOnlyRead(said, all, way)
 /** They stand there with the newest first. Of one text nobody knows where the first of them ends. */
 const newestIn = (older: Json): Json => (Array.isArray(older) ? (older[0] ?? null) : older)
 const textsOf = (one: Json | undefined): string[] =>
@@ -75,7 +93,7 @@ function isOnlyThanks(all: JsonObject, news: Iterable<{ way: Way; value: Json }>
   for (const { way, value } of news) {
     const name = nameIn(way)
     if (ignore.has(String(way[0])) || isHarmless(name, value)) continue
-    if (typeof value !== 'string' || !saysOnlyThanks(value) || answersAQuestion(all, way)) return false
+    if (typeof value !== 'string' || !asksNobody(value, all, way)) return false
     hasThanks = true
   }
   return hasThanks
@@ -97,7 +115,7 @@ export function isLetterOfThanks(entry: JsonObject): boolean {
   const name = WORDS.find((one) => typeof entry[one] === 'string' && entry[one].trim() !== '')
   if (name === undefined || entry.passesOn === true || hasFiles(entry)) return false
   const subject = entry.subject ?? entry.title
-  return saysOnlyThanks(entry[name] as string) && (isNothing(subject) || (typeof subject === 'string' && (ofAnAnswer(subject) || saysOnlyThanks(withoutMark(subject).subject)))) && !answersAQuestion(entry, [name])
+  return asksNobody(entry[name] as string, entry, [name]) && (isNothing(subject) || (typeof subject === 'string' && (ofAnAnswer(subject) || saysOnlyThanks(withoutMark(subject).subject))))
 }
 
 const IS_NAME = /(?:^|_|[a-z])name$/iu
