@@ -145,7 +145,10 @@ const TOKEN = /\p{L}+/gu;
 const piecesOfRun = (run: string, g: Grammar): Piece[] =>
   piecesOf([...run.matchAll(TOKEN)].map((m): Token => ({ word: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length })), g);
 const inDigits = (text: string, g: Grammar): string =>
-  text.replace(g.run, (run) => piecesOfRun(run, g).reduceRight((out, p) => `${out.slice(0, p.from)}${p.value}${out.slice(p.to)}`, run));
+  text.replace(g.run, (run) => {
+    const pieces = piecesOfRun(run, g);
+    return pieces.map((p, i) => `${run.slice(pieces[i - 1]?.to ?? 0, p.from)}${p.value}`).join('') + run.slice(pieces.at(-1)?.to ?? 0);
+  });
 
 // ---- German: one word ----
 
@@ -196,7 +199,14 @@ export function spelledNumbers(text: string): SpelledNumber[] {
     return value === null ? [] : [{ from: m.index, to: m.index + m[0].length, value, language: 'de' }];
   });
   // "six" and "dix" are words of two languages: what stands at a place already is not said twice
-  return [...beside, ...german].toSorted((a, b) => a.from - b.from || b.to - a.to).filter((p, i, all) => !all.slice(0, i).some((q) => p.from < q.to));
+  let end = 0;
+  return [...beside, ...german]
+    .toSorted((a, b) => a.from - b.from || b.to - a.to)
+    .filter((p) => {
+      const isFree = p.from >= end;
+      end = Math.max(end, p.to);
+      return isFree;
+    });
 }
 
 /** The text with its numbers from 13 on in digits. Everything else stays as it is. */

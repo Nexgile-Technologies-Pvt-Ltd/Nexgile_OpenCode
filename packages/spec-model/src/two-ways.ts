@@ -108,11 +108,19 @@ function orderOf(text: string, day: FoundDay): DayOrder | null {
   return first ? 'day_first' : second ? 'month_first' : null;
 }
 
+/** The days that a line names so that they can be one only. One that can be two is not among them, so that it says nothing about itself. */
+const sureDaysOf = (text: string): ReadonlySet<string> => new Set(daysIn(text).flatMap(({ day, isSure }) => (isSure ? day : [])));
+
 /** "3 April 2027 (03/04/2027)": its line says which one it is. */
-function isNamedBeside(text: string, { at, written, both, hasYear }: FoundDay): boolean {
-  if (!hasYear) return false;
-  const named = new Set(daysIn(text.slice(0, at) + ' '.repeat(written.length) + text.slice(at + written.length)).filter(({ isSure }) => isSure).map(({ day }) => day));
-  return both.filter((day) => named.has(day!.toISOString().slice(0, 10))).length === 1;
+const isNamedBeside = (sure: ReadonlySet<string>, { both, hasYear }: FoundDay): boolean => hasYear && both.filter((day) => sure.has(day!.toISOString().slice(0, 10))).length === 1;
+
+/** Each line is read once, however much stands in it: the service asks here itself, for a document of any size. */
+function once<T>(read: (text: string) => T): (text: string) => T {
+  const known = new Map<string, T>();
+  return (text) => {
+    if (!known.has(text)) known.set(text, read(text));
+    return known.get(text)!;
+  };
 }
 
 const GROUPS_AND_PARTS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*(?!\1)([.,])\d{1,2}(?![.,]?\d)/gu;
@@ -120,13 +128,13 @@ const SEVERAL_GROUPS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})+(?![.,
 const SHORT_PARTS = /\d[.,]\d{1,2}(?!\d)/;
 
 /** How often the amounts of these lines show which sign stands before the parts: "1.234,50", "1,234,567", "EUR 12.50". */
-function signsIn(lines: readonly TextLine[]): Record<PartSign, number> {
+function signsIn(lines: readonly TextLine[], valuesOf: typeof valuesIn): Record<PartSign, number> {
   const signs = { '.': 0, ',': 0 };
   for (const { text } of lines) {
     for (const m of text.matchAll(GROUPS_AND_PARTS)) signs[m[2] as PartSign]++;
     // four groups of three digits and a point between them are an address as well
     for (const [digits] of text.matchAll(SEVERAL_GROUPS)) if (digits.split('.').length !== 4) signs[digits.includes(',') ? '.' : ',']++;
-    for (const { unit, number } of SHORT_PARTS.test(text) ? valuesIn(text) : []) {
+    for (const { unit, number } of SHORT_PARTS.test(text) ? valuesOf(text) : []) {
       const sign = unit === '' ? null : /^\d+([.,])\d{1,2}$/.exec(text.slice(number.from, number.to));
       if (sign) signs[sign[1] as PartSign]++;
     }
@@ -181,9 +189,10 @@ export function twoWaysIn(markdown: string, { project = 'en', within = '' }: Two
       const locale = language === 'en' ? 'en-GB' : `${language}-u-ca-gregory`;
       const without = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
       const withYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const sureDays = once(sureDaysOf);
       for (const day of possible) {
         if (found.length >= MAX_TWO_WAYS) break;
-        if (byWeekday(day.text, day) !== null || isNamedBeside(day.text, day)) continue;
+        if (byWeekday(day.text, day) !== null || isNamedBeside(sureDays(day.text), day)) continue;
         const [first, second] = day.both.map((one) => (day.hasYear ? withYear : without).format(one!));
         found.push({ kind: 'day', line: day.line, column: day.at + 1, written: day.written, readings: [first!, second!] });
       }
@@ -192,7 +201,8 @@ export function twoWaysIn(markdown: string, { project = 'en', within = '' }: Two
 
   if (withAmounts.length > 0) {
     const parts: PartSign = PARTS_BEHIND_POINT.has(language) ? '.' : ',';
-    const signs = signsIn(settling);
+    const valuesOf = once(valuesIn);
+    const signs = signsIn(settling, valuesOf);
     const thousandsSign = parts === '.' ? ',' : '.';
     // one amount that somebody from elsewhere has written makes no riddle of the others
     const isOtherwise = signs[thousandsSign] > signs[parts];
@@ -205,7 +215,7 @@ export function twoWaysIn(markdown: string, { project = 'en', within = '' }: Two
     for (const { number: line, text } of withAmounts) {
       if (amounts >= MAX_TWO_WAYS) break;
       if (!canBe.test(text)) continue;
-      for (const { unit, number } of valuesIn(text)) {
+      for (const { unit, number } of valuesOf(text)) {
         const written = text.slice(number.from, number.to);
         // "12.340 kg" beside "0.5 kg" are twelve kilograms and a bit
         if (NO_AMOUNT.has(unit) || !isOne.test(written) || (isSettled && !isMoney(unit))) continue;
