@@ -1,5 +1,5 @@
 /**
- * `bun scripts/kit-walk.ts`: the command line of the kit as somebody uses it at their own computer, with Windows, macOS or Linux. It is installed as npm installs
+ * `bun scripts/kit-walk.ts [built file]`: the command line of the kit as somebody uses it at their own computer, with Windows, macOS or Linux. It is installed as npm installs
  * it, and called from each shell that the computer has, in a folder whose name has a space and letters with dots.
  *
  * What a tool for developers stumbles over on Windows: `\` in a path, the ends of lines, a mark at the beginning of a file, a file that another program holds, a
@@ -48,8 +48,12 @@ const good = ({ code, all }: Ran, ...says: string[]): string | null => (code !==
 
 try {
   mkdirSync(tools, { recursive: true })
-  const made = await ran([process.execPath, 'packages/adk/scripts/build.ts', tools], ROOT)
-  if (made.code !== 0) throw new Error(made.all)
+  const [built] = process.argv.slice(2)
+  if (built !== undefined) writeFileSync(join(tools, 'nexgile-agents.mjs'), readFileSync(built))
+  else {
+    const made = await ran([process.execPath, 'packages/adk/scripts/build.ts', tools], ROOT)
+    if (made.code !== 0) throw new Error(made.all)
+  }
   const box = join(top, 'box')
   mkdirSync(box)
   writeFileSync(join(box, 'package.json'), JSON.stringify({ name: 'kit-walk', version: '0.0.0', bin: { 'nexgile-agents': 'nexgile-agents.mjs' } }))
