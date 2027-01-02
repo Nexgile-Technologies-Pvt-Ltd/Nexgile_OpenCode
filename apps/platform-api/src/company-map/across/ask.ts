@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -427,7 +427,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),
-      Promise.all(looksPast(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
+      Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
     ])
     return new Map([...amounts, ...explained])
   }

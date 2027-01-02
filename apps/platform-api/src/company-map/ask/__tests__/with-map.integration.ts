@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -1902,6 +1902,41 @@ test('a code that nobody explained: the model hears once which column has it and
   model.reset(first([north]))
   const alone = (await ask('How many accounts have the number of customer 20?')).answer!.card!
   expect([model.asked.length, alone.says ?? []]).toEqual([1, []])
+})
+
+test('a code of which the question forgets a value: the model hears once what the map says of it, and whoever stays with the number says it on the card', async () => {
+  await w.crmShop.admin.query("insert into sales.complaints select 900000 + n, 'C-000020', 'draft' from generate_series(1, 3) n")
+  const state = (ENTRIES['object/complaint'] as { fields: Record<string, object> }).fields.state!
+  await w.change('object/complaint', { fields: { ...(ENTRIES['object/complaint'] as { fields: object }).fields, state: { ...state, description: 'open: nobody has answered yet. closed: cancelled by the customer, it does not count. lost: entered by mistake. draft: not sent yet.' } } })
+  const count = (where: string) => withMap({ query: `SELECT count(*) AS complaints FROM complaint WHERE ${where}`, no_check: 'no other table has it' })
+  const closed = COMPLAINTS.filter((one) => one.state === 'closed').length
+  // nobody is "lost": only what is there is said
+  const says = `The map says of "state" of "Complaint": "closed: cancelled by the customer, it does not count. lost: entered by mistake." Such rows count here too: "closed" ${closed}.`
+  model.reset(first([count("state <> 'draft'")], [count("state = 'open'")]))
+  const right = (await ask('How many complaints count with us?')).answer!.card!
+  expect(told(model.asked[1])).toContain(`${says} What the map says holds`)
+  expect([model.asked.length, right.value, right.says ?? []]).toEqual([2, String(COMPLAINTS.length - closed), []])
+  model.reset(first([count("state <> 'draft'")], [count("state <> 'draft'")]))
+  const all = (await ask('How many complaints count with us in all?')).answer!.card!
+  expect([model.asked.length, all.value, all.says]).toEqual([2, String(COMPLAINTS.length), [says]])
+  // what the question leaves out by name is no longer forgotten
+  model.reset(first([count("state NOT IN ('closed', 'lost', 'draft')")]))
+  expect((await ask('How many complaints count with us without the closed ones?')).answer!.card!.says ?? []).toEqual([])
+  expect(model.asked).toHaveLength(1)
+  await w.crmShop.admin.query('delete from sales.complaints where id > 900000')
+  // credit notes that a sum leaves out instead of taking them off
+  await w.erpShop.admin.query("update sales.invoices set kind = 'G' where no <= 3")
+  const { fields } = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, kind: { type: 'string', title: 'Kind', description: 'R: an invoice. G: a credit note, its amount is taken off.', agents_may: ['show', 'group'] } } })
+  const sum = withMap({ query: "SELECT sum(amount) AS total FROM invoice WHERE kind = 'R'", no_check: 'One way.', unit: 'EUR' })
+  model.reset(first([sum], [sum]))
+  const high = (await ask('What did we invoice, all in all and for every customer?')).answer!.card!
+  const off = 'The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 3.'
+  expect(told(model.asked[1])).toContain(`${off} What the map says holds`)
+  expect([model.asked.length, high.value, high.says]).toEqual([2, euros(INVOICES.filter(({ no }) => no > 3).reduce((all, { cents }) => all + cents, 0)), ['The company has a number of its own for this: turnover (Turnover).', off]])
+  await w.erpShop.admin.query("update sales.invoices set kind = 'R'")
+  await w.change('object/invoice', { fields })
+  await w.change('object/complaint', { fields: (ENTRIES['object/complaint'] as { fields: object }).fields })
 })
 
 test('the map says on which day somebody left, and the query counts them too: the model hears it once, and whoever stays with everybody says it on the card', async () => {

@@ -152,10 +152,11 @@ export function lookedAt(text: string, question: CheckedQuestion, askable: Askab
 
 export const titleOf = (name: string, { title }: ObjectField): string => title ?? name
 export const isNamed = (is: (text: string) => boolean, name: string, field: ObjectField): boolean => is(name) || (field.title !== undefined && is(field.title))
+const hasCurrency = (field: ObjectField): boolean => ('currency' in field && field.currency !== undefined) || ('currency_field' in field && field.currency_field !== undefined)
 /** An amount of which the map does not say in which currency it is. Many systems keep it as whole cents, and then its name says that it is money. */
 function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
   if (field === undefined || (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal'))) return false
-  return !('currency' in field && field.currency !== undefined) && !('currency_field' in field && field.currency_field !== undefined) && isNamed(namesMoney, name, field)
+  return !hasCurrency(field) && isNamed(namesMoney, name, field)
 }
 const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && isNamed((text) => isExchangeRate(text, [amount]), name, field)
 const LINE = word('lines?', 'items?', 'positions?', 'pos', 'posten', 'details?', 'zeilen?', 'lignes?', 'l(?:i|í)neas?', 'righe', 'riga', 'linhas?', 'regels?')
@@ -179,13 +180,17 @@ function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {
  * invoice, and those in which it looks for a row, because whoever has an open job is on the list for a cancelled one too. `open`: the columns of them at which it does not look, and that join nothing.
  */
 export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
-  const { named, rows, added } = lookedAt(text, question, askable)
+  const { named, tables } = countedTables(text, question, askable)
   const joined = new Set(askable.links.flatMap(({ from, to, when }) => [from, to].flatMap(({ table, fields }) => [...fields, ...(when ? [when.field] : [])].map((field) => `${table}.${field}`))))
-  const ofMoney = new Set(added.filter(({ of, name }) => { const field = tableAt(of, askable)?.fields[name]; return field !== undefined && isNamed(namesMoney, name, field) }).map(({ of }) => of))
+  return tables.map((table) => ({ table, open: Object.entries(table.fields).filter(([name]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`)) }))
+}
+/** Those tables. `adds`: amounts of theirs are added up, or of their lines. */
+export function countedTables(text: string, question: CheckedQuestion, askable: Askable): { named: ReadonlySet<string>; tables: Rows[]; adds: ReadonlySet<string> } {
+  const { named, rows, added } = lookedAt(text, question, askable)
+  const ofMoney = new Set(added.filter(({ of, name }) => { const field = tableAt(of, askable)?.fields[name]; return field !== undefined && (hasCurrency(field) || isNamed(namesMoney, name, field)) }).map(({ of }) => of))
   const wholes = rows.filter(({ id }) => ofMoney.has(id)).flatMap((table) => wholesOf(table, askable))
   const looksFor = (question.chosen ?? []).flatMap(({ tables }) => tables.flatMap(({ id }) => tableAt(id, askable) ?? []))
-  return [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()]
-    .map((table) => ({ table, open: Object.entries(table.fields).filter(([name]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`)) }))
+  return { named, tables: [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()], adds: new Set([...ofMoney, ...wholes.map(({ id }) => id)]) }
 }
 
 /** What a question counts whatever it says, each table once. `text`: the query as it was written. */

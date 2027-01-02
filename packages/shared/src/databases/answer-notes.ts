@@ -118,6 +118,16 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.forgotten' : 'dataAnswer.says.forgottenSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows count here too(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.notTakenOff' : 'dataAnswer.says.notTakenOffSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows are left out here, and nothing is taken off for them(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,
