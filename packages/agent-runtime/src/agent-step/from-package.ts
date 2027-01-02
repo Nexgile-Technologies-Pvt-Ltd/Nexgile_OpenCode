@@ -27,6 +27,7 @@ import {
   type GitAction,
   isGitCall,
   type KeptIn,
+  type Rate,
   PACKAGE_LIMITS,
   type PageRules,
   PICTURE_KIND,
@@ -42,6 +43,7 @@ import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprTy
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
+import { sayRate } from '@nexgile/agent-spec/meanings'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
@@ -521,12 +523,15 @@ export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]):
 
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
-  const shape = (field: ObjectField) => {
-    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, kept_in: kept, ...rest } = field as typeof field & { unit?: string; unit_field?: string; kept_in?: KeptIn }
+  const shape = (name: string, field: ObjectField) => {
+    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, kept_in: kept, rate: ________, ...rest } = field as typeof field & { unit?: string; unit_field?: string; kept_in?: KeptIn; rate?: Rate }
     // an agent reads what stands in the source, and only a question over the map has it in full
-    return jsonSchemaOf(kept === undefined ? rest : { ...rest, description: [rest.description, `Its source keeps it in ${kept === 'minor_units' ? 'the smallest coin of its currency' : kept.replaceAll('_', ' ')}, and a read gives it like that.`].filter(Boolean).join(' ') })
+    const inSource = kept && `Its source keeps it in ${kept === 'minor_units' ? 'the smallest coin of its currency' : kept.replaceAll('_', ' ')}, and a read gives it like that.`
+    const worth = sayRate(name, fields)
+    const more = [inSource, worth && `The exchange rate of this row: ${worth}. Where both are the same currency it is 1, also when 0 or nothing stands here.`].filter(Boolean)
+    return jsonSchemaOf(more.length === 0 ? rest : { ...rest, description: [rest.description, ...more].filter(Boolean).join(' ') })
   }
-  return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })
+  return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(name, field)])) })
 }
 
 function tellRule({ description, input, output, expressions, table, decided_by }: Rule): Json {

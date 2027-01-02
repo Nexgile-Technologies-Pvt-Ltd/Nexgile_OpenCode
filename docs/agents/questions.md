@@ -58,6 +58,7 @@ fields:
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - A number that its source does not keep in full, such as whole cents or thousands of euros, says so with [`kept_in`](#cents-and-thousands). Every answer then has the amount in full.
+- An exchange rate that stands in the row of each invoice says with [`rate`](#the-rate-of-each-row) which way round it is. Amounts in several currencies can then be added up.
 - An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
 - Any other number says with [`unit` or `unit_field`](#several-units) in what it is counted.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
@@ -133,6 +134,40 @@ fields:
   tell whether 100 euros were meant.
 
 [The draft](#draft-from-the-database) finds it in the names and the comments of the columns, and asks you. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
+
+### The rate of each row
+
+An invoice in dollars has its exchange rate in its own row: the system that wrote it has changed the amount with exactly this rate, and so the turnover in euros is the one of the books. Only nobody sees which way round the
+rate is. One system writes `0.92` beside an invoice in dollars, another one `1.087`, both call it "rate", and the wrong one of the two looks right. `rate` says it once:
+
+```yaml
+fields:
+  currency: { type: string, title: Currency, agents_may: [show, group] }
+  net_amount: { type: string, format: decimal, currency_field: currency, title: Net amount, agents_may: [show, add_up] }
+  kurs: { type: string, format: decimal, rate: { from: currency, to: EUR }, title: Exchange rate, agents_may: [show] }              # 1 dollar is worth 0.92 euros
+  factor: { type: string, format: decimal, rate: { from: EUR, to: currency }, title: Units for one euro, agents_may: [show] }        # 1 euro is worth 1.087 dollars
+```
+
+| `rate` | In the row of an invoice in dollars stands | The amount in euros |
+| --- | --- | --- |
+| `{ from: currency, to: EUR }` | `0.92` | `net_amount * kurs` |
+| `{ from: EUR, to: currency }` | `1.087` | `net_amount / factor` |
+| `{ from: currency, to: home_currency }` | `0.92`, into the currency of each company | `net_amount * to_home`, which is in the currency that `home_currency` names |
+
+Each side is a currency such as `EUR`, or the field of the same table that names it in each row.
+
+- **An amount with the rate of its row is in the other currency,** in a question, in a number of the company, in a chart and over several systems: `sum(net_amount * kurs)` is in EUR, and says so. Nobody has to write a unit.
+- **The wrong way round is refused.** `sum(net_amount / kurs)` gets the answer that an amount in that currency is taken times it, with the formula that is right (`wrong_currency`). So does a rate that belongs to another currency.
+- **Who adds up two currencies hears of it:** `sum(net_amount)` is refused as ever, and the sentence names the way out: "When all of them are meant, take net_amount * kurs, with the rate of each row: it is in EUR."
+- **An invoice in the own currency has the rate 1,** whatever stands there: 0, 1 or nothing. A row without a currency counts as it stands when it has no rate either.
+- **An invoice in another currency without a rate** (0 or nothing) is worth nobody knows what. It is left out. Ask says under its answer how many there are: '2 rows of "Invoice" in another currency have no exchange rate in
+  "Exchange rate", so their amounts are left out here.' An agent gets its answer without this sentence.
+- A rate is never added up. The average rate of one currency is one: `avg(kurs)` with `WHERE currency = 'USD'`.
+- A condition takes it too, in a question and in the rows that a role sees: `net_amount * kurs > 10000`.
+- With [a table of rates](#amounts-in-several-currencies) an amount is changed by the rate of a day instead. The rate of its row is the one of your books, so take it where there is one.
+- Without `rate` everything is as before: nothing says in which currency `net_amount * kurs` is.
+
+[The draft](#draft-from-the-database) finds such columns, looks in the rows which way round they are, and asks you. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
 ### With the tax, or without it
 
@@ -401,7 +436,7 @@ FROM customer GROUP BY region
 
 ### Amounts in several currencies
 
-They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:
+They are never added up as they are. Where each row has [its own rate](#the-rate-of-each-row), take it. Otherwise a table of rates of one of the sources changes them first. Its object says what it holds:
 
 ```yaml
 id: rate
@@ -1152,6 +1187,7 @@ chooses some, and a draft comes back:
 - whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
 - in what an amount is kept when it is not there in full: cents (`net_ct`, `total_cents`, "in whole cents"), the smallest coin of its currency when a column with the currency of each row stands beside it, thousands and millions (`PLAN_TEUR`, "in Tsd. EUR", "en milliers d'euros", 「千円」, 「百万円」), lakhs, crores and micros. Such a field gets [`kept_in`](#cents-and-thousands), and you are asked with an example: "Does 4,711 in net_ct mean 47.11?" A number that a query of your company or a model works out from such a column loses its division by 100, and its limits are changed with it. When the database is read again, a field that the map has already stays as it is, so that no number changes by itself;
+- which way round the exchange rate of each row is (`KURSF`, `exchange_rate`, `currency_factor`), when a column with the currency and an amount stand beside it. No name says it, so the draft looks: whether the amount times the rate or divided by it is the other amount of the row, and what a dollar or a yen is worth by it. The database gives counts and averages for each currency, and no row leaves it for that. Such a field gets [`rate`](#the-rate-of-each-row), the two amounts get their currencies, and you are asked with an example: "Are 1,000 USD with the rate 0.855 in KURSF worth 855 EUR?" Where the rows do not say it, the draft asks you which way round it is. What your company works out with such a rate becomes one sum: `net * coalesce(nullif(kurs, 0), 1)` is `net * kurs`, because an invoice in the own currency has the rate 1 by itself;
 - in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
   the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is

@@ -435,6 +435,11 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind, tax }
       }
       case 'math': {
+        // in its own row the two currencies beside it decide whether it counts, and here nobody sees them any more
+        for (const part of one.op === '*' || one.op === '/' ? [one.left, one.right] : []) {
+          const rate = part.is === 'cell' ? cells[part.at]!.column : null
+          if (rate?.isRate) fail('wrong_currency', `"${rate.title}" is the exchange rate of its row, and it belongs to the amounts of this row. Take the amount with it in the lines already, such as SELECT net * rate AS net_changed.`, spot)
+        }
         const [left, right] = [numbered(madeOf(one.left)), numbered(madeOf(one.right))]
         const hasUnit = ({ unit }: Made): boolean => unit !== null && unit !== '%'
         // an amount for each order is one, and 20 EUR times 3 orders too

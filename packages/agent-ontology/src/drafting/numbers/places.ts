@@ -107,7 +107,7 @@ export function readPlaces(places: readonly CountingPlace[], { tables, engine, o
       if (told.thing) result.things.push(told.thing)
       const { day, period, isSum, by, notes, tables: used } = one.number
       const unit = told.said.unit ?? called.unit
-      result.numbers.push({ place, column: one.name, ...called, unit, said: { ...told.said, ...(unit !== null && { unit }) }, instead: told.instead, measure, day, period, isSum, by, notes, tables: used, anyCurrency: anyCurrencyIn(one.number) })
+      result.numbers.push({ place, column: one.name, ...called, unit, said: { ...told.said, ...(unit !== null && { unit }) }, instead: told.instead, measure, day, period, isSum, by, notes, tables: used, anyCurrency: told.isRated ? [] : anyCurrencyIn(one.number) })
     }
   }
   return result

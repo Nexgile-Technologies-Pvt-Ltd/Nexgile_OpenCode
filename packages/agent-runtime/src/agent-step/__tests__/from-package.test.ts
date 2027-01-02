@@ -178,6 +178,13 @@ describe('what is not in use', () => {
     expect(told({})).not.toContain('Its source keeps it')
   })
 
+  test('an exchange rate is told with both formulas, because a system writes it one way or the other', () => {
+    const told = (more: object) => instructionsOf(changed({ knows: ['object:invoice'] }, ({ objects }) => { Object.assign(objects.invoice!.fields, { waers: { type: 'string' }, kursf: { type: 'string', format: 'decimal', ...more } }) }))
+    const both = 'an amount in the currency that waers names * kursf is in EUR, and an amount in EUR / kursf is in the currency that waers names. Where both are the same currency it is 1, also when 0 or nothing stands here.'
+    expect(told({ rate: { from: 'waers', to: 'EUR' }, description: 'Of the day of the invoice.' })).toContain(`Of the day of the invoice. The exchange rate of this row: ${both}`)
+    expect(told({})).not.toContain('exchange rate')
+  })
+
   test('the day is the one in the time zone of the workflow', () => {
     // 23:00 in UTC is midnight in Berlin
     expect(requestFor(input(packageWith(), { startedAt: '2026-12-31T23:00:00Z' })).withheld).toEqual([])

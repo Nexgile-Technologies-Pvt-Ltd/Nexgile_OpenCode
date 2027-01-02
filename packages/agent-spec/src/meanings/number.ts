@@ -2,11 +2,12 @@
  * The formula of a number: `sum(net_amount)`, `count(shipped_day <= promised_day) / count()`. What stands inside a function is worked out for
  * each row, and what stands outside is one value. So a column alone, without a function around it, is a mistake.
  */
-import { checkTree, closest, parseExpression, type Expr, type ExprField, type ExprProblem, type ExprType } from '../expr/index.ts'
+import { checkTree, closest, parseExpression, type Expr, type ExprField, type ExprProblem, type ExprType, type RateType } from '../expr/index.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { taxOfField, taxOfTree, type TaxSaid } from './tax.ts'
 import { madeTwice, sayMadeTwice } from './kept.ts'
+import { changedInRow, rateOf, ratesOfTable, withRates } from './rate.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from './units.ts'
 import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
 
@@ -141,6 +142,8 @@ class Formula {
     this.warnings.push(...warnings.filter(({ code }) => code !== 'may_be_missing'))
     if (!type || errors.length > 0) return null
     const column = columnOf(value)
+    const rate = type.kind === 'decimal' ? type.rate : undefined
+    if (rate !== undefined && name !== 'count_different') return this.ofRate(name, rate, value, fields)
     if (name === 'count_different') return column === null ? this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}. Different values are counted of one column.`, value) : type.kind === 'list' || type.kind === 'object' ? this.say('wrong_type', `"${column}" holds several values in one row, so nobody can say how many are different.`, value) : { kind: 'whole' }
     if (name === 'min' || name === 'max') return type.kind === 'whole' || type.kind === 'decimal' || type.kind === 'money' ? this.inOneCurrency(type, value, fields) : this.say('wrong_type', `A number comes out of a formula, and "${name}" of ${column === null ? 'this' : `"${column}"`} is none.`, value)
     if (type.kind !== 'whole' && type.kind !== 'decimal' && type.kind !== 'money') return this.say('wrong_type', `${column === null ? 'This' : `"${column}"`} is no number, so it cannot be added up.`, value)
@@ -152,10 +155,28 @@ class Formula {
     return one && name === 'average' && one.kind === 'whole' ? { kind: 'decimal' } : one
   }
 
+  /** The average rate of one currency is a rate still. Pieces times a rate are an amount that nobody has called one. */
+  private ofRate(name: Exclude<NumberFunction, 'count' | 'count_different'>, rate: RateType, value: Expr, fields: Columns): ExprType | null {
+    const columns = columnsIn(value)
+    const isRate = (one: string): boolean => rateOf(fields[one]!, fields) !== null
+    if (!columns.every(isRate)) {
+      // 12 kg times a rate is nothing that has a name
+      if (columns.some((one) => { const unit = unitOfField(fields[one]!, one); return unit !== null && (unit.unit !== null || unit.holder !== null) })) return { kind: 'decimal' }
+      return this.inOneCurrency({ kind: 'money', currency: rate.to.currency, ...(rate.to.holder !== null && { currencyField: rate.to.holder }) }, value, fields)
+    }
+    const open = [rate.from, rate.to].find(({ currency }) => currency === null)
+    if (open === undefined) return name === 'sum' ? this.say('not_allowed', `"${columns[0]}" is a rate, and a sum of rates says nothing. Take the amount with it: sum(amount * ${columns[0]}).`, value) : { kind: 'decimal', rate }
+    return this.say('wrong_currency', `"${columns[0]}" is the rate of the currency that "${open.holder}" names in each row, and two currencies have no ${name === 'average' ? 'average' : 'one'} in common. An amount is taken with the rate of its own row, inside of the sum: sum(amount ${open === rate.from ? '*' : '/'} ${columns[0]}). Or let only one currency count: ${open.holder} == "USD" in "where".`, value)
+  }
+
   private inOneCurrency(type: ExprType, value: Expr, fields: Columns): ExprType | null {
     if (type.kind !== 'money' || type.currency !== null) return type
+    const changed = type.currencyField !== undefined && !columnsIn(value).some((name) => currencyOf(fields, name) === type.currencyField) ? type.currencyField : undefined
     const amount = columnsIn(value).find((name) => currencyOf(fields, name) !== undefined)
-    const holder = amount === undefined ? undefined : currencyOf(fields, amount)
+    const holder = changed ?? (amount === undefined ? undefined : currencyOf(fields, amount))
+    if (changed !== undefined) return this.say('wrong_currency', `With its rate this is in the currency that "${changed}" names in each row, and two currencies cannot be added up. Let only one count: ${changed} == "EUR" in "where".`, value)
+    const inRow = amount === undefined ? null : changedInRow(amount, fields)
+    if (inRow !== null) return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. "${inRow.rate}" holds the exchange rate of each row: write ${inRow.formula}, and it is in ${inRow.currency}. Or let only one currency count: ${holder} == "EUR" in "where".`, value)
     // a formula over one table can neither choose by another one nor change these amounts
     if (this.numbers === undefined && holder?.includes('.')) return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names, and that stands in another table. Make a number over a thing of it, with "thing" in place of "object", and name a table of rates with "rates".`, value)
     return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where"${this.numbers === undefined ? '' : ', or name a table of rates with "rates", and each amount is changed before'}.`, value)
@@ -249,9 +270,10 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
   }
   const knownWhere = known?.where === undefined ? null : checkRows(known.where, table, { fixed })
   if (knownWhere) add(['known', 'where'], knownWhere)
+  const made = formula.expr && withRates(formula.expr, ratesOfTable(table.fields))
   return {
-    formula: formula.expr, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency, tax: number.tax ?? ofFields?.tax?.tax ?? null, measure: inUnits?.unit ?? null,
-    columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...(day === undefined ? [] : [day])])],
+    formula: made, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency, tax: number.tax ?? ofFields?.tax?.tax ?? null, measure: inUnits?.unit ?? null,
+    columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...[made, where?.expr, knownWhere?.expr].flatMap((expr) => (expr ? columnsIn(expr) : [])), ...(day === undefined ? [] : [day])])],
     problems,
   }
 }

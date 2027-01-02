@@ -21,6 +21,7 @@ export const SHOP: readonly QueryTable[] = [
   table('products', 'id', 'id cost:n! kind!'),
   table('customers', 'id', 'id country! is_test:b! since:d!'),
   table('rates', 'currency month', 'currency month:d rate:n!'),
+  table('bills', 'id', 'id state! currency! home! net:n! kurs:n factor:n! to_home:n billed_on:d!'),
 ]
 
 /** Names without a schema, in any letters. A view stands before a table of the same name. */

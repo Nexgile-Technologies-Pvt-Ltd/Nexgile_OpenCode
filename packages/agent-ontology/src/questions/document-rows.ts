@@ -7,7 +7,7 @@
  */
 import { FIRST_MONDAY, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
-import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
 import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
 import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
@@ -338,6 +338,7 @@ export class DocumentRows {
       }
       case 'call': {
         if (Object.hasOwn(PARTS, expr.name)) return made(this.part(nameOf(expr.args[0]!), PARTS[expr.name]!, own))
+        if (expr.name === RATE_IN_ROW) return made(this.rateInRow(expr.args, own))
         if (expr.name === 'minute_of') return made({ $subtract: [this.minuteOf(nameOf(expr.args[0]!), own), parseDay(FIRST_MONDAY)! * 1440] })
         if (expr.name === 'minutes_between') {
           const [from, to] = expr.args.map((arg) => this.minuteOf(nameOf(arg), own))
@@ -354,6 +355,20 @@ export class DocumentRows {
       }
       default: throw new NotWritten('This is no number.')
     }
+  }
+
+  /** The exchange rate that counts for an amount of this row, as `write.ts` has it. */
+  private rateInRow([rate, ...sides]: readonly Expr[], own: string): Part {
+    const known = sides.flatMap((side) => (side.kind === 'literal' ? [String(side.value)] : []))
+    const columns = sides.flatMap((side) => (side.kind === 'literal' ? [] : [this.value(this.field(nameOf(side), own))]))
+    return named('r', this.worked(rate!, own).part, (value) => {
+      const isNone: Part = { $in: [value, [null, 0]] }
+      const written = chosen(isNone, null, chosen({ $lt: [value, 0] }, { $divide: [-1, value] }, value))
+      if (columns.length === 0) return written
+      const isThere: Part = { $and: columns.map((code) => ({ $ne: [{ $ifNull: [code, null] }, null] })) }
+      const isSame: Part = columns.length > 1 ? { $and: [isThere, { $eq: columns }] } : { $in: [{ $ifNull: [columns[0]!, null] }, [known[0]!, known[0]!.toLowerCase()]] }
+      return chosen(isSame, 1, chosen({ $or: [isThere, { $not: [isNone] }] }, written, 1))
+    })
   }
 
   private side(expr: Expr, own: string): Side {

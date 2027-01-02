@@ -12,7 +12,7 @@
 import { isNoUnit, isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
-import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
+import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, ratesFor, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
 import { isSeveralRows, keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
@@ -309,6 +309,8 @@ class Reader {
     const question = isOpen ? this.words(asks!.question, 200, ` ${choices.join(' ')}`) ?? stop('"asks" needs a question in one sentence.') : null
     const description = this.words(said.meaning, 400, ` ${[...literalsIn(inFormula.expr), ...(inWhere ? literalsIn(inWhere.expr) : [])].join(' ')}`)
     const open = (text: string): string => text.replaceAll(MARK, '{limit}')
+    // with the rate of each row it comes out in one currency, and the map knows which one
+    if (now.unit === undefined && number!.currency !== null && terms.some(({ rates: taken }) => taken.some(({ name }) => isRate(name.schema)))) now.unit = number!.currency
     return {
       id, is, title, description: isOpen ? null : description,
       also: listOfWords(said.also).filter((word) => standsIn(this.data, word) && word.toLowerCase() !== title.toLowerCase()).slice(0, 5),
@@ -646,14 +648,14 @@ class Reader {
     const parent = isMoney(field, schema) && SAYS_WHOSE.test(wordsOfColumn(field, schema).join(' ')) ? this.mixedAbove(object) : null
     return parent === null ? null : `${nameOfId(Object.values(this.given.map.things).find((one) => one.in[leadingPart(one)]!.object === parent)?.id ?? parent)}.${this.given.currencies.get(parent)!}`
   }
-  private termsOf(formula: Expr, at: (name: string) => At | null): Term<At>[] { return termsIn(formula, { nameIn: (part) => { const name = columnIn(part); return name === null ? null : at(name) }, columnOf: ({ field }) => field }) }
+  private termsOf(formula: Expr, at: (name: string) => At | null): Term<At>[] { return termsIn(formula, { nameIn: (part) => { const name = columnIn(part); return name === null ? null : at(name) }, columnOf: ({ field }) => field, isRate: ({ schema }) => isRate(schema) }) }
   /** How the numbers are counted that a place of the company has already. */
   private get today(): { id: string; terms: Term<At>[] }[] {
     return (this.ofToday ??= [...this.found].flatMap(([id, { said }]) => { const home = homeIn(said, this.given.map); return home ? [{ id, terms: this.termsOf(parsed(said.formula), (name) => fieldNamed(this.given.map, this.names, home, name)) }] : [] }))
   }
   private ofToday: { id: string; terms: Term<At>[] }[] | null = null
-  /** Whether an amount is taken times a rate or by it, its name does not say, and the wrong one looks right. So it has to be done as a place of the company does it. */
-  private isTakenSo({ name, op }: Term<At>['rates'][number]): boolean { return this.today.some(({ terms }) => terms.some(({ rates }) => rates.some((one) => one.op === op && isSameAt(one.name, name)))) }
+  /** Whether an amount is taken times a rate or by it, its name does not say, and the wrong one looks right. So it has to be done as a place of the company does it. Where the map says it, its check refuses the wrong one. */
+  private isTakenSo({ name, op }: Term<At>['rates'][number]): boolean { return isRate(name.schema) || this.today.some(({ terms }) => terms.some(({ rates }) => rates.some((one) => one.op === op && isSameAt(one.name, name)))) }
   /** "n1 takes it times kurs", where a place has a rate for the amounts of this table or of the one to which its rows belong. */
   private takenToday({ object }: At): string | null {
     for (const { id, terms } of this.today) for (const { name, op } of terms.flatMap(({ rates }) => rates)) {
@@ -665,6 +667,9 @@ class Reader {
   private get hasTable(): boolean { return (typeof this.saidRates === 'object' && this.saidRates !== null) || Object.values(this.given.map.objects).some(({ rates }) => rates !== undefined) }
   /** An amount that no table of rates changes: whole cents, or one whose rate stands beside it. */
   private hasNoRates(amount: At, { rates }: Term<At>): void {
+    const { object, field } = amount
+    const inRow = this.hasTable ? undefined : ratesFor(this.holderOf(amount)!, this.objectNow(object).fields).find(({ to }) => to.currency !== null)
+    if (inRow) stop(`${this.inSeveral(amount)} "${this.names.column(object, inRow.rate)}" has the exchange rate of each row: take ${this.names.column(object, field)} ${inRow.op} ${this.names.column(object, inRow.rate)}, which is in ${inRow.to.currency}.`)
     const [own] = rates
     const today = this.takenToday(amount)
     if (amount.schema.type !== 'integer' && (this.hasTable || (own === undefined && today === null))) return
@@ -758,7 +763,7 @@ class Reader {
     }
     for (const one of used) change(one, may('show'))
     // for an average each value only has to be seen: that of a price says nothing of a sum
-    for (const name of addedIn(formula, SUM_ALONE)) { const at = this.inText(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
+    for (const name of addedIn(formula, SUM_ALONE)) { const at = this.inText(home, name); if (at && isAmount(at.schema) && !isRate(at.schema)) change(at, may('add_up')) }
     if (dayAt) change(dayAt, may('group'))
     if (!rates) return [...objects.values()]
     for (const at of asTheyStand) {
@@ -777,6 +782,7 @@ class Reader {
 // ── small things ─────────────────────────────────────────────────────────────
 
 const asNumber = (id: string, title: string, said: SaidNumber): PackageNumber => ({ id, title, state: 'draft', ...said }) as unknown as PackageNumber
+const isRate = (field: ObjectField): boolean => field.type === 'string' && field.rate !== undefined
 const isDay = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 /** An amount of money of which nothing says in which currency it is. */
 const isMoney = (name: string, field: ObjectField): boolean => (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal' && field.currency === undefined && (field as { currency_field?: string }).currency_field === undefined))

@@ -15,7 +15,7 @@ export interface Term<Name> {
   /** The columns that say which rows are in it. */
   by: Name[]
 }
-interface Reading<Name> { nameIn(expr: Expr): Name | null; columnOf(name: Name): string }
+interface Reading<Name> { nameIn(expr: Expr): Name | null; columnOf(name: Name): string; /** The map says that it is a rate, whatever its name is. */ isRate?(name: Name): boolean }
 
 const ADDS: ReadonlySet<string> = new Set(['sum', 'average'])
 
@@ -31,7 +31,7 @@ export function termsIn<Name>(formula: Expr, read: Reading<Name>): Term<Name>[] 
     if (expr.kind === 'math' && (expr.op === '+' || expr.op === '-')) return [...inside(expr.left, at), ...inside(expr.right, expr.op === '-' ? { ...at, isLess: !at.isLess } : at)]
     const factors = factorsIn(expr)
     const names = factors.map(({ expr: one }) => read.nameIn(one))
-    const isRate = (index: number): boolean => factors.length > 1 && names[index] !== null && isExchangeRate(read.columnOf(names[index]!), names.flatMap((name, other) => (name !== null && other !== index ? [read.columnOf(name)] : [])))
+    const isRate = (index: number): boolean => factors.length > 1 && names[index] !== null && (read.isRate?.(names[index]!) === true || isExchangeRate(read.columnOf(names[index]!), names.flatMap((name, other) => (name !== null && other !== index ? [read.columnOf(name)] : []))))
     return [{ ...at, columns: factors.flatMap(({ expr: one }, index) => (isRate(index) ? [] : columnsIn(one))), rates: factors.flatMap(({ op }, index) => (isRate(index) ? [{ name: names[index]!, op }] : [])) }]
   }
   return outside(formula, false)

@@ -291,6 +291,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object_field.agents_may', { as: v.rights }],
   ...all('object_field.written', { as: v.word('writtenDay') }),
   ...all('object_field.kept_in', { as: v.word('keptIn') }),
+  ['object_field.rate', { as: v.rateOfRow }],
   ...all('object_field.unit object_field.unit_field', PLAIN),
   ...all('number.tax object_field.tax', { as: v.word('tax') }),
   ['object_field.value_words', { as: v.wordOfValues }],

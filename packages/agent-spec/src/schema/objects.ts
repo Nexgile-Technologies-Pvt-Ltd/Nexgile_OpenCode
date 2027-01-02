@@ -4,7 +4,7 @@ import { dataSchemaWith } from './data.ts'
 import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
-import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
+import { FieldNameSchema, FieldOfNumberSchema, RateSideSchema, text } from './text.ts'
 import { didYouMean } from './unknown-field.ts'
 import { CurrencySchema, ExpressionSchema, KeptInSchema, TaxSchema } from './values.ts'
 
@@ -17,6 +17,15 @@ const UNIT = {
   unit: text({ max: PACKAGE_LIMITS.unit, lines: 'one' }).describe('In what this number is counted, when it is the same in every row: "kg", "piece". Numbers in different units are then never added up or compared.').optional(),
   unit_field: FieldOfNumberSchema.describe('The field that names the unit of each row, when they have several: one beside this one, or one of another table with its name in front, such as material.unit for a stock. A sum then takes one unit, or has one line for each.').optional(),
 }
+/** What one unit of a currency is worth in another one, in each row by itself. */
+export const RateSchema = z
+  .strictObject({
+    from: RateSideSchema.describe('The currency of which one unit is meant: the field beside this one that holds it, such as "currency", or a currency such as EUR.'),
+    to: RateSideSchema.describe('The currency in which its worth is counted: EUR, or the field beside this one that holds it.'),
+  })
+  .meta({ id: 'Rate' })
+export type Rate = z.infer<typeof RateSchema>
+
 export const ObjectFieldSchema = dataSchemaWith({
   column: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of this field in its source, such as "KUNNR".').optional(),
   personal: z.boolean().describe('It says something about a person, such as a name or an address.').optional(),
@@ -25,6 +34,7 @@ export const ObjectFieldSchema = dataSchemaWith({
 }, { string: { ...TEXT_MEANING, ...UNIT, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional(),
   tax: TaxSchema.describe('Whether the tax is in this amount: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same.').optional(),
   kept_in: KeptInSchema.describe('In what the source keeps this number, when it does not keep it in full: "hundredths" for whole cents, so that 4711 is 47.11, "thousands" for 12 that means 12,000, "minor_units" for the smallest coin of the currency of each row, which is a cent of a euro and a whole yen. Every question then has the number in full, and a limit in a question is written in full too. Only with "format: decimal", also where the source keeps whole numbers.').optional(),
+  rate: RateSchema.describe('This number is the exchange rate of its row: one unit of "from" is worth so many of "to". An amount in "from" times it is then an amount in "to", and an amount in "to" divided by it is one in "from", so that invoices in several currencies can be added up. In a row whose two currencies are the same it counts as 1, also where nothing stands.').optional(),
   written: z.enum(WRITTEN_DAYS).describe('How the source writes this day, when it does not keep it as a day: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with "format: date".').optional(),
 }, integer: { ...INTEGER_MEANING, ...UNIT } }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
@@ -58,7 +68,10 @@ export const ObjectSchema = z
     if (names.length > PACKAGE_LIMITS.fields) ctx.addIssue({ code: 'custom', message: `At most ${PACKAGE_LIMITS.fields} fields are possible. There are ${names.length}.`, path: ['fields'] })
     if (value.key.length === 0 && value.questions === undefined) ctx.addIssue({ code: 'custom', message: 'This list is empty. Write at least one.', path: ['key'] })
     if (value.questions !== undefined && value.table === undefined) ctx.addIssue({ code: 'custom', message: 'Agents are asked about this object, and nobody knows where it lies. Write the name of its table: "sales.orders".', path: ['table'] })
-    for (const [name, field] of Object.entries(value.fields)) meaningProblems(name, field, ctx)
+    for (const [name, field] of Object.entries(value.fields)) {
+      meaningProblems(name, field, ctx)
+      if (field.type === 'string' && field.rate !== undefined) rateProblems(name, field, value.fields, ctx)
+    }
     for (const part of ['currency', 'since', 'rate'] as const) {
       const name = value.rates?.[part]
       if (name === undefined) continue
@@ -77,6 +90,24 @@ export type BusinessObject = z.infer<typeof ObjectSchema>
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: (string | number)[] }): void }
 
+/** A rate has a currency on each side, and the two are not the same. */
+function rateProblems(name: string, field: Extract<ObjectField, { type: 'string' }>, fields: Readonly<Record<string, ObjectField>>, ctx: Report): void {
+  const say = (message: string, ...path: string[]) => ctx.addIssue({ code: 'custom', message, path: ['fields', name, 'rate', ...path] })
+  if (field.format !== 'decimal') return say(`Only a number is a rate. Say "format: decimal" for "${name}", or take "rate" out.`)
+  const beside = (['currency', 'currency_field', 'tax', 'unit', 'unit_field'] as const).find((part) => field[part] !== undefined)
+  if (beside !== undefined) return say(`"${name}" says what a currency is worth, so it is no amount and is counted in nothing. Take "${beside}" out, or "rate".`)
+  const { from, to } = field.rate!
+  for (const [side, one] of [['from', from], ['to', to]] as const) {
+    // what has no name at all, its schema has said already
+    if (one === '') continue
+    const holder = Object.hasOwn(fields, one) ? fields[one]! : undefined
+    if (one === name) say(`"${name}" is the rate itself. Name the field that holds the currency, or write one such as EUR.`, side)
+    else if (holder === undefined && !/^[A-Z]{3}$/.test(one)) say(`There is no field "${one}" in "fields", and a currency has three capital letters, such as EUR.${didYouMean(one, Object.keys(fields))}`, side)
+    else if (holder !== undefined && (holder.type !== 'string' || holder.format !== undefined)) say(`"${one}" is no text. Name the field that holds the currency, such as USD, or write one.`, side)
+  }
+  if (from === to && from !== '') say(`Both sides are "${from}", and a currency is always worth 1 of itself. Name the other one.`, 'to')
+}
+
 /** What a column can never do, whatever the file says: a text has no sum, and personal data has no example. */
 function meaningProblems(name: string, field: ObjectField, ctx: Report): void {
   const say = (message: string, ...path: (string | number)[]) => ctx.addIssue({ code: 'custom', message, path: ['fields', name, ...path] })
@@ -85,6 +116,7 @@ function meaningProblems(name: string, field: ObjectField, ctx: Report): void {
   if (Array.isArray(field.agents_may)) {
     field.agents_may.forEach((right, index) => {
       if (right === 'add_up' && !isAmount) say(`"${name}" is no number, so it cannot be added up. Take "add_up" out.`, 'agents_may', index)
+      if (right === 'add_up' && isAmount && field.type === 'string' && field.rate !== undefined) say(`"${name}" is a rate, and a sum of rates says nothing. Take "add_up" out. An amount times the rate is added up all the same.`, 'agents_may', index)
       if ((right === 'group' || right === 'join') && !isSingle) say(`"${name}" holds several values in one row, so nothing can ${right} by it. Take "${right}" out.`, 'agents_may', index)
     })
   }

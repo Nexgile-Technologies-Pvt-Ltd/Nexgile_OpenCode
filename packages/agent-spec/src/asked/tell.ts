@@ -4,7 +4,7 @@
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
 import { startOf } from '../cut/index.ts'
-import { factorOf, isMoneyField, keptOf, rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
+import { factorOf, isMoneyField, keptOf, rightsOf, sayRate, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import { sayHistory } from './histories.ts'
@@ -162,7 +162,7 @@ const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`
 
 function tellTable(askable: Askable, table: AskableTable, question: Question | null, named: ReadonlySet<string>): string {
   const names = openColumns(table)
-  const lines = names.map((name) => `${columnLine(name, table.fields[name]!)}${whereNames(askable, table, name)}`)
+  const lines = names.map((name) => `${columnLine(name, table.fields[name]!, table.fields)}${whereNames(askable, table, name)}`)
   const isLong = lines.reduce((sum, line) => sum + line.length, 0) > MOST_OF_TABLE
   // the key and what the numbers and links rest on is always there
   const needed = new Set([...table.key, ...askable.numbers.filter((one) => one.table === table.id).flatMap(({ day }) => day ?? []), ...askable.links.flatMap(({ from, to }) => [from, to].flatMap((side) => (side.table === table.id ? side.fields : [])))])
@@ -194,7 +194,9 @@ const inFull = (field: ObjectField): string => {
 }
 const unitIn = ({ unit, unit_field: holder }: { unit?: string | undefined; unit_field?: string | undefined }): string => (unit !== undefined ? ` in ${unit}` : holder !== undefined ? ` in the unit that ${holder} names` : '')
 
-function kindOf(field: ObjectField): string {
+function kindOf(name: string, field: ObjectField, fields: AskableTable['fields']): string {
+  const rate = sayRate(name, fields)
+  if (rate !== null) return `exchange rate of its row: ${rate}`
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
@@ -207,12 +209,12 @@ function kindOf(field: ObjectField): string {
 }
 const RIGHTS: Readonly<Record<string, string>> = { show: 'show', group: 'group', add_up: 'add up', join: 'join' }
 
-function columnLine(name: string, field: ObjectField): string {
+function columnLine(name: string, field: ObjectField, fields: AskableTable['fields']): string {
   const rights = rightsOf(field).flatMap((right) => RIGHTS[right] ?? [])
   const values = field.type === 'string' ? (field.enum ? ` One of ${field.enum.map((one) => quoted(String(one))).join(', ')}.` : field.examples && field.examples.length > 0 ? ` Values such as ${field.examples.map((one) => quoted(String(one))).join(', ')}.` : '') : ''
   const words = (field.value_words ?? []).map(({ word, values: of }) => `${quoted(word)} stands for ${of.map((one) => quoted(String(one))).join(', ')}`)
   const title = field.title && fold(field.title) !== fold(name.replaceAll('_', ' ')) ? `${field.title}.` : ''
-  return `- ${name} (${kindOf(field)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
+  return `- ${name} (${kindOf(name, field, fields)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
 }
 
 /** Where the names of a code or a number stand, when they do not stand beside it. */

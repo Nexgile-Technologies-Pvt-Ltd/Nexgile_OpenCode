@@ -16,6 +16,7 @@ import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, vers
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
+import { findRates, withRates, type RatesOfTable } from './rates.ts'
 import { asDays, findDays, withDays, type DaysOfTable } from './written-days.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
@@ -26,6 +27,8 @@ export interface DraftProgress {
   notRead: NotRead[]
   /** By the key of a table: the columns that hold days as digits. Nothing in what was kept before anybody looked for them. */
   days?: Record<string, DaysOfTable>
+  /** By the key of a table: the columns that hold the exchange rate of each row. */
+  rates?: Record<string, RatesOfTable>
   /** By the name of a question. Null: the database could not say it. */
   keys: Record<string, KeyAnswer | null>
   matches: Record<string, Matches | null>
@@ -135,10 +138,10 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   leftOut.sort((a, b) => order(a.table, b.table))
   if (options.most !== undefined && withValues.length + unread.length > options.most) throw new TooManyObjects(withValues.length + unread.length)
 
-  // 2. Days that are kept as digits. Nothing in the catalogue says it, and the rest goes by what a column holds
-  const days = (progress.days ??= {})
-  await eachOnce(withValues.filter((table) => !Object.hasOwn(days, tableKey(table))), atOnce, async (table) => { days[tableKey(table)] = await findDays(reader, table) }, async (done) => { report('days', done, withValues.length); await save() })
-  const readable = withValues.map((table) => withDays(table, days[tableKey(table)]))
+  // 2. Days that are kept as digits, and which way round an exchange rate is. Nothing in the catalogue says it, and the rest goes by what a column holds
+  const [days, rates] = [(progress.days ??= {}), (progress.rates ??= {})]
+  await eachOnce(withValues.filter((table) => !Object.hasOwn(days, tableKey(table)) || !Object.hasOwn(rates, tableKey(table))), atOnce, async (table) => { days[tableKey(table)] ??= await findDays(reader, table); rates[tableKey(table)] = await findRates(reader, table) }, async (done) => { report('days', done, withValues.length); await save() })
+  const readable = withValues.map((table) => withRates(withDays(table, days[tableKey(table)]), rates[tableKey(table)]))
 
   // 3. A key for each table, by counting when the table declares none
   const names = new Names(readable)

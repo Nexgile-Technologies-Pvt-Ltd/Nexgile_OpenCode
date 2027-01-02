@@ -111,6 +111,8 @@ export const IdSchema = z.string().superRefine(refined(idProblem)).meta({ patter
 
 /** The name of a field. */
 export const FieldNameSchema = z.string().superRefine(refined(fieldNameProblem)).meta({ pattern: FIELD_NAME_PATTERN.source, maxLength: PACKAGE_LIMITS.fieldName })
+/** One side of an exchange rate: a field of the same object, or a currency such as EUR, which is written like one. */
+export const RateSideSchema = z.string().superRefine(refined((value) => (FIELD_NAME_PATTERN.test(value) ? fieldNameProblem(value) : 'Write a currency here, such as EUR, or the field of this object that names the currency of each row.'))).meta({ pattern: FIELD_NAME_PATTERN.source, maxLength: PACKAGE_LIMITS.fieldName })
 /** A field of a number over a thing. The name of another thing or object can stand in front of it, as in a formula: `order.ordered_on`. */
 export const FieldOfNumberSchema = z
   .string()

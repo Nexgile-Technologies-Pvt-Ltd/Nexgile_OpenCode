@@ -5,7 +5,8 @@
 import { startOf } from '../cut/index.ts'
 import { parseDay } from '../expr/dates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { allOf, type AskedNumber, columnOf, columnsIn, isOpenUnit, openUnit, partsOf, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith } from '../meanings/index.ts'
+import type { RateType } from '../expr/rates.ts'
+import { allOf, type AskedNumber, changedInRow, columnOf, columnsIn, fixedRate, isOpenUnit, openUnit, partsOf, type RateAt, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith, withRates } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
@@ -70,6 +71,8 @@ export interface CheckedColumn {
   unitFrom?: string
   /** The same of an amount: the column that names the currency of each line, such as `t0.currency`. */
   currencyFrom?: string
+  /** It is an exchange rate, which belongs to the amounts of its own row. */
+  isRate?: true
   /** Of a column that names the unit or the currency of another one in the same answer: what that one has in `unitFrom` or `currencyFrom`. */
   namesFor?: string
   /** The number with one meaning that stands here. */
@@ -195,6 +198,18 @@ const MOST_PROBLEMS = 5
 const madeBy = (expr: Expr): HowMade | null => (expr.kind === 'call' && Object.values(FUNCTIONS).includes(expr.name as HowMade) ? (expr.name as HowMade) : null)
 const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
+
+/** Wherever something is worked out with the rate of a row, the two currencies of this row decide whether it counts (`RATE_IN_ROW`). */
+function withRatesOf(at: RateAt, question: CheckedQuestion): CheckedQuestion {
+  const expr = (one: Expr): Expr => withRates(one, at)
+  return {
+    ...question,
+    where: question.where && expr(question.where), having: question.having && expr(question.having),
+    keys: question.keys.map((key): CheckedKey => (key.kind === 'choice' ? { ...key, cases: key.cases.map(({ when, then }) => ({ when: expr(when), then })) } : key.kind === 'number' ? { ...key, expr: expr(key.expr) } : key)),
+    columns: question.columns.map((column) => ('formula' in column.from ? { ...column, from: { formula: expr(column.from.formula) } } : column)),
+    order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: expr(one.by.formula) } } : one)),
+  }
+}
 
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   const found = checkAsked(text, askable, options)
@@ -382,11 +397,11 @@ class Check {
     if (isGrouped || chosen.length > 0) this.countedMore(chosen)
     return {
       ok: true, always,
-      question: {
+      question: withRatesOf(this.scope.ratesAt, {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: withNamesFor(good, this.keys), having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
         used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
         notes: [...this.notes, ...[...this.units.values()].flatMap(oneUnit), ...this.scope.unsaid, ...aboutUnits({ columns: good, keys: this.keys, order: sorted }, [...this.keyColumns, ...this.orderedBy], this.scope.used)],
-      },
+      }),
     }
   }
 
@@ -560,18 +575,21 @@ class Check {
       const measure = type.is === 'number' ? unitWith(type.measure, this.fixed) : null
       const said = type.is === 'number' ? (type.money?.currency ?? (type.money?.holder != null ? (this.fixed.get(type.money.holder) ?? null) : null) ?? measure?.unit ?? null) : null
       const unit = unitOr(said, refTo(column, expr), this.centsAt)
-      return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true, ...wordsFor(field), ...saysTax(type.is === 'number' ? type.tax : null), ...saysUnit(measure), ...this.saysCurrency(type.is === 'number' ? type.money : null) }
+      return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true, ...wordsFor(field), ...saysTax(type.is === 'number' ? type.tax : null), ...saysUnit(measure), ...this.saysCurrency(type.is === 'number' ? type.money : null), ...(type.is === 'number' && type.rate && { isRate: true as const }) }
     }
     if (isGroup) return this.fail('not_allowed', 'A line stands for a column, for a part of a day such as date_trunc(\'month\', order_day), or for a CASE with texts.', expr)
     const { expr: made, type } = this.rows.numberIn(expr)
     for (const path of columnsIn(made)) this.scope.may(this.columnAt(path), 'show', expr)
     const isPersonal = columnsIn(made).some((path) => this.columnAt(path).field.personal === true)
-    return { key: { kind: 'number', expr: made }, title: '', kind: type.isWhole ? 'whole' : 'number', unit: unitOr(type.money?.currency ?? type.measure?.unit ?? null, made, this.centsAt), isPersonal, ...saysTax(type.tax), ...saysUnit(type.measure), ...this.saysCurrency(type.money) }
+    const isRate = type.rate !== undefined && this.areRates(columnsIn(made))
+    const money = type.rate !== undefined && !isRate && type.measure === null ? type.rate.to : type.money
+    return { key: { kind: 'number', expr: made }, title: '', kind: type.isWhole ? 'whole' : 'number', unit: unitOr(money?.currency ?? type.measure?.unit ?? null, made, this.centsAt), isPersonal, ...saysTax(type.tax), ...saysUnit(type.measure), ...this.saysCurrency(money), ...(isRate && { isRate }) }
   }
   /** Without a right to group, one line for each value would show every value. The sentence says what helps. */
   private mayStand(column: UsedColumn, isGroup: boolean, spot: Spot): UsedColumn {
     return this.scope.may(column, isGroup ? 'group' : 'show', spot)
   }
+  private areRates(paths: readonly string[]): boolean { return paths.map((path) => this.columnAt(path).field).every((field) => field.type === 'string' && field.rate !== undefined) }
   private readonly centsAt = ([path]: readonly string[]): number => { const { name, field } = this.columnAt(path!); return isKeptInCents(name, field) ? 1 : 0 }
   private columnAt(path: string): UsedColumn {
     const [as, name] = [path.slice(0, path.indexOf('.')), path.slice(path.indexOf('.') + 1)]
@@ -591,7 +609,7 @@ class Check {
       const made = this.outside(expr)
       this.items.push({ as, asked: expr, made })
       const kind = made.isDay ? 'day' : made.isWhole && made.digits === null ? 'whole' : 'number'
-      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: made.money?.currency === null || isOpenUnit(made.measure) ? null : madeBy(made.expr), kind, unit: unitOr(made.unit, made.expr, this.centsAt), digits: made.digits, ...saysTax(made.tax), ...saysUnit(made.measure), ...this.saysCurrency(made.money), isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
+      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: made.money?.currency === null || isOpenUnit(made.measure) ? null : madeBy(made.expr), kind, unit: unitOr(made.unit, made.expr, this.centsAt), digits: made.digits, ...saysTax(made.tax), ...saysUnit(made.measure), ...this.saysCurrency(made.money), ...(made.rate && { isRate: true as const }), isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
     }
     const before = this.keys.length
     const at = this.key(expr, isGrouped)
@@ -707,6 +725,9 @@ class Check {
       if (columns.length === 0) this.fail('wrong_arguments', `"${how}" needs a column.`, expr)
     }
     let { money } = value.type
+    let rate = value.type.rate ?? null
+    // pieces times a rate is an amount that nobody has called one
+    if (rate !== null && !this.areRates(columns.map(({ path }) => path))) [money, rate] = [value.type.measure === null ? rate.to : null, null]
     if (money !== null && money.currency === null) {
       const { holder } = money
       const currency = holder === null ? undefined : (this.fixed.get(holder) ?? fixedOf(both(conditions)).get(holder))
@@ -722,15 +743,27 @@ class Check {
         if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take ${all === null ? 'a number of the company that changes them' : `${all.name}, the number of the company that has them all, changed into ${all.unit}`}, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.${byOne}`, of)
         // another table of the query can have a column with this name too
         const { used, name } = this.columnAt(holder!)
+        const inRow = value.column && !holder!.slice(dot + 1).includes('.') ? changedInRow(value.column.name, value.column.used.table.fields) : null
         const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name
-        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. ${all === null ? 'Write' : `When all of them are meant, take ${all.name}, the number of the company that changes them into ${all.unit} first. For one currency alone, write`} WHERE ${written} = 'EUR', or GROUP BY ${written}.${byOne}`, of)
+        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. ${inRow !== null ? `When all of them are meant, take ${inRow.formula}, with the rate of each row: it is in ${inRow.currency}. For one currency alone, write` : all === null ? 'Write' : `When all of them are meant, take ${all.name}, the number of the company that changes them into ${all.unit} first. For one currency alone, write`} WHERE ${written} = 'EUR', or GROUP BY ${written}.${byOne}`, of)
       }
       // whoever chooses one of them leaves the others out, and a sum says nothing of it by itself
       if (currency !== undefined && value.column) this.notes.add(oneCurrency(this.scope.askable, value.column, currency))
       money = { currency: currency ?? null, holder }
     }
     const measure = this.inOneUnit(value.type.measure, columns[0]?.used ?? null, conditions, of)
-    return this.made(how, value.expr, conditions, expr, { money, isWhole: value.type.isWhole && how !== 'average', title, unit: money?.currency ?? measure?.unit ?? null, tax: value.type.tax, measure })
+    if (rate !== null) rate = this.ofOneCurrency(rate, conditions, value.column?.name ?? this.written(of), how, of)
+    return this.made(how, value.expr, conditions, expr, { money, ...(rate !== null && { rate }), isWhole: value.type.isWhole && how !== 'average', title, unit: money?.currency ?? measure?.unit ?? null, tax: value.type.tax, measure })
+  }
+  /** What a dollar is worth and what a pound is worth have no average, and the larger one of them says nothing. */
+  private ofOneCurrency(rate: RateType, conditions: readonly Expr[], called: string, how: HowMade, of: AskedExpr): RateType {
+    const fixed = new Map([...this.fixed, ...fixedOf(both(conditions))])
+    const { from, to } = fixedRate(rate, fixed)
+    const open = [from, to].find(({ currency, holder }) => currency === null && holder !== null && !this.keys.some((key) => key.kind === 'field' && key.field === holder))
+    if (open === undefined) return { from, to }
+    const { used, name } = this.columnAt(open.holder!)
+    const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name
+    return this.fail('wrong_currency', `"${called}" is the rate of the currency that "${written}" names in each row, and two currencies have no ${how === 'average' ? 'average' : how === 'sum' ? 'sum' : 'one'} in common. Write WHERE ${written} = 'USD', or GROUP BY ${written}. An amount is taken with the rate of its own row, inside of the sum: sum(amount ${open === from ? '*' : '/'} ${called}).`, of)
   }
   /** What is made of many rows has one unit: a condition chooses it, or each line of the answer stands for one. */
   private inOneUnit(measure: UnitOf | null, used: UsedTable | null, conditions: readonly Expr[], of: AskedExpr): UnitOf | null {
@@ -746,10 +779,10 @@ class Check {
     return unitWith(measure, new Map([[holder, chosen]]))
   }
 
-  private made(how: HowMade, value: Expr | null, conditions: Expr[], spot: Spot, { money = null, isWhole = false, isDay = false, title = null, unit = null, tax = null, measure = null }: Partial<Outside>): Outside {
+  private made(how: HowMade, value: Expr | null, conditions: Expr[], spot: Spot, { money = null, isWhole = false, isDay = false, title = null, unit = null, tax = null, measure = null, rate }: Partial<Outside>): Outside {
     this.conditions.push(null)
     const when = both(conditions)
-    return { expr: call(how, [...(value ? [value] : []), ...(when ? [when] : [])], spot), money, isWhole, isDay, unit, title, number: null, digits: null, tax, measure }
+    return { expr: call(how, [...(value ? [value] : []), ...(when ? [when] : [])], spot), money, isWhole, isDay, unit, title, number: null, digits: null, tax, measure, ...(rate !== undefined && { rate }) }
   }
 
   /** The table whose rows are the lines of all tables together. */

@@ -378,6 +378,10 @@
               ],
               "description": "In what the source keeps this number, when it does not keep it in full: \"hundredths\" for whole cents, so that 4711 is 47.11, \"thousands\" for 12 that means 12,000, \"minor_units\" for the smallest coin of the currency of each row, which is a cent of a euro and a whole yen. Every question then has the number in full, and a limit in a question is written in full too. Only with \"format: decimal\", also where the source keeps whole numbers."
             },
+            "rate": {
+              "description": "This number is the exchange rate of its row: one unit of \"from\" is worth so many of \"to\". An amount in \"from\" times it is then an amount in \"to\", and an amount in \"to\" divided by it is one in \"from\", so that invoices in several currencies can be added up. In a row whose two currencies are the same it counts as 1, also where nothing stands.",
+              "$ref": "#/$defs/Rate"
+            },
             "written": {
               "type": "string",
               "enum": [
@@ -815,6 +819,28 @@
           "additionalProperties": false
         }
       ]
+    },
+    "Rate": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "The currency of which one unit is meant: the field beside this one that holds it, such as \"currency\", or a currency such as EUR."
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "The currency in which its worth is counted: EUR, or the field beside this one that holds it."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
     },
     "__schema0": {
       "description": "The shape of one item.",

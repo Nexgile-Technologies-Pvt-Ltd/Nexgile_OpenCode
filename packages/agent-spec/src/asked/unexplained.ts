@@ -169,7 +169,7 @@ function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
   if (field === undefined || (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal'))) return false
   return !hasCurrency(field) && isNamed(namesMoney, name, field)
 }
-const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && isNamed((text) => isExchangeRate(text, [amount]), name, field)
+const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && (('rate' in field && field.rate !== undefined) || isNamed((text) => isExchangeRate(text, [amount]), name, field))
 const LINE = word('lines?', 'items?', 'positions?', 'pos', 'posten', 'details?', 'zeilen?', 'lignes?', 'l(?:i|í)neas?', 'righe', 'riga', 'linhas?', 'regels?')
 /** The invoices, when these are their lines: what stands on an invoice counts for each line of it, such as its currency and that it is a credit note. */
 export function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {

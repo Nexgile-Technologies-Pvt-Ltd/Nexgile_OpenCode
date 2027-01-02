@@ -24,6 +24,8 @@ export const duckdb: QuestionSql = {
   times: (left, right) => `(${left} + cast(0 as decimal(19, 0))) * ${right}`,
   // a macro of the closed process (packages/data-across/src/join/quotient.ts): DuckDB itself divides with 15 digits
   divided: (left, right) => `quotient(${left}, ${right})`,
+  reciprocal: (number) => `cast(1 / ${number} as decimal(28, 15))`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   // of a number of 64 bits, a hundredth is nearer to what is meant than 0.01 times it
   partOf: (number, by, { type }) => (/^(?:double|float|real)/i.test(type) ? `${number} / ${by}` : null),
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),

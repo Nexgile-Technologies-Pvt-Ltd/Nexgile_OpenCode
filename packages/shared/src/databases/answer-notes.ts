@@ -185,6 +185,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.maybeYes' : 'dataAnswer.says.maybeNo'), isBeside: true,
     is: /^Nothing here looks at whether "(.+?)" of "(.+)" is (yes|no), and (?:every row counts|all of them count)\.$/, read: ([, field, of]) => ({ field: field!, of: of! }),
   },
+  {
+    key: ([, , , , perhaps]) => (perhaps === undefined ? 'dataAnswer.says.noRate.left' : 'dataAnswer.says.noRate.perhaps'), isBeside: true,
+    is: /^(\d+) rows? of "(.+)" in another currency (?:has|have) no exchange rate in "(.+?)", (?:so|and where (it counts|they count) here,) (?:its amount is|their amounts are) left out(?: here)?\.$/,
+    read: ([, count, of, field], language) => ({ count: number(count!, language), of: of!, field: field! }),
+  },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,

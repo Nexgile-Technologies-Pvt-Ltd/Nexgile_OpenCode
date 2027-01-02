@@ -171,6 +171,7 @@ const OBJECT_FIELD: NamedShape = {
     tax: value(unclear, { ...optional, types: ['string'] }),
     // every sum and every limit is another number with it
     kept_in: value(unclear, { ...optional, types: ['string'] }),
+    rate: value(unclear, { ...optional, covers: ['from', 'to'], types: ['string'] }),
     unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
     unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },

@@ -19,6 +19,10 @@ const objects = [
   object('product', 'products', ['id'], { id: key, cost: amount, kind: text }),
   object('customer-record', 'customers', ['id'], { id: key, country: text, is_test: { type: 'boolean', agents_may: ['show'] }, since: { ...day, agents_may: 'never' } }),
   object('rate', 'rates', ['currency', 'month'], { currency: text, month: day, rate: amount }),
+  object('bill', 'bills', ['id'], {
+    id: key, state: text, waers: { ...text, column: 'currency' }, home: text, net: { ...amount, currency_field: 'waers' }, billed_on: day,
+    kursf: { ...amount, column: 'kurs', rate: { from: 'waers', to: 'EUR' } }, factor: { ...amount, rate: { from: 'EUR', to: 'waers' } }, to_home: { ...amount, rate: { from: 'waers', to: 'home' } },
+  }),
 ]
 const link = (from: string, field: string, to: string) => ({ id: `${from}-${to}`, title: `${from} to ${to}`, from: { object: from, fields: [field] }, to: { object: to, fields: ['id'] }, many: 'from' })
 const map: MapForNumbers = {
@@ -26,7 +30,7 @@ const map: MapForNumbers = {
   things: byId(MapThingSchema, [{ id: 'order', title: 'Order', in: { shop: { object: 'order-record', key: 'id' } } }, { id: 'customer', title: 'Customer', in: { shop: { object: 'customer-record', key: 'id' } } }]),
   links: byId(LinkSchema, [link('order-line', 'order_id', 'order-record'), link('order-line', 'product', 'product'), link('order-record', 'customer', 'customer-record')]),
 }
-const TABLE: Record<string, string> = { orders: 'order-record', lines: 'order-line', products: 'product', customers: 'customer-record', rates: 'rate' }
+const TABLE: Record<string, string> = { orders: 'order-record', lines: 'order-line', products: 'product', customers: 'customer-record', rates: 'rate', bills: 'bill' }
 const told = (sql: string, { into = null, without = '', at = map, ownThing }: { into?: string | null; without?: string; at?: MapForNumbers; ownThing?: MapAt['ownThing'] } = {}): Told => intoMap(numberIn(sql, 'x'), { map: at, into, ...(ownThing && { ownThing }), objectOf: (table) => (table === without ? null : TABLE[table] ?? null) })
 const IN_EUROS = "select sum(o.amount * coalesce(r.rate, 1)) x from orders o left join rates r on r.currency = o.currency and r.month = date_trunc('month', o.ordered_on)::date where o.state <> 'cancelled' and o.ordered_on >= '2026-11-01' and o.ordered_on <= '2026-11-30'"
 
@@ -52,6 +56,29 @@ test('with a table of rates it is a number of the thing, and the objects say wha
   // what the map says already stays
   const known = { ...map, objects: { ...map.objects, rate: ObjectSchema.parse({ ...map.objects.rate, rates: { currency: 'currency', since: 'month', rate: 'rate', into: 'CHF' } }) } }
   expect(told(IN_EUROS, { at: known })).toMatchObject({ ok: true, said: { unit: 'CHF' } })
+})
+
+describe('with the rate that stands in each row', () => {
+  const euros = { ok: true, said: { object: 'bill', formula: 'sum(net * kursf)', unit: 'EUR' } }
+  test('however the company writes that an invoice in its own currency has none, it is one sum in euros', () => {
+    for (const by of ['net * kurs', 'net * coalesce(kurs, 1)', 'net * coalesce(nullif(kurs, 0), 1)', "case when currency = 'EUR' then net else net * kurs end", 'case when kurs = 0 then net else net * kurs end',
+      "case when currency <> 'EUR' then net * kurs else net end", 'case when kurs is null or kurs = 0 then net else net * kurs end', "net * case when currency = 'EUR' then 1 else kurs end"]) {
+      const found = told(`select sum(${by}) x from bills`)
+      expect([by, found]).toMatchObject([by, euros])
+      // nobody adds up rates
+      expect(found.ok && found.objects.map(({ fields }) => [fields.net!.agents_may, fields.kursf!.agents_may])).toEqual([[['show', 'add_up'], ['show']]])
+    }
+    expect(told('select sum(coalesce(nullif(kurs, 0), 1) * net) x from bills')).toMatchObject({ ok: true, said: { formula: 'sum(kursf * net)', unit: 'EUR' } })
+    expect(told("select date_trunc('month', billed_on)::date m, round(sum(net * coalesce(nullif(kurs, 0), 1)), 2) x from bills where state <> 'void' group by 1")).toMatchObject({ ok: true, said: { ...euros.said, where: 'state != "void"', day: 'billed_on' } })
+    expect(told('select sum(net / nullif(factor, 0)) x from bills')).toMatchObject({ ok: true, said: { formula: 'sum(net / factor)', unit: 'EUR' } })
+    expect(told('select avg(net * kurs) x from bills')).toMatchObject({ ok: true, said: { formula: 'average(net * kursf)', unit: 'EUR' } })
+    expect(told("select sum(case when currency = home then net else net * to_home end) x from bills where home = 'CHF'")).toMatchObject({ ok: true, said: { formula: 'sum(net * to_home)', where: 'home == "CHF"', unit: 'CHF' } })
+  })
+  test('the wrong way round, and dollars beside euros, are no number of the map', () => {
+    expect(told('select sum(net / kurs) x from bills')).toMatchObject({ ok: false, why: { code: 'does_not_fit', name: expect.stringContaining('Write net * kursf') } })
+    expect(told('select sum(net) x from bills')).toMatchObject({ ok: false, why: { code: 'does_not_fit', name: expect.stringContaining('net * kursf') } })
+    expect(told("select sum(case when currency = 'USD' then net else net * kurs end) x from bills")).toMatchObject({ ok: false })
+  })
 })
 
 test('a sum over kilograms and pieces is none, and with one unit it is', () => {

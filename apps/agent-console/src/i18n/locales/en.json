@@ -1086,6 +1086,7 @@
   "agents.change.object_field.ignore_changes": "Whether changes of it are ignored",
   "agents.change.object_field.kept_in": "How its source keeps this number",
   "agents.change.object_field.personal": "Whether it is personal data",
+  "agents.change.object_field.rate": "It is the exchange rate of its row",
   "agents.change.object_field.tax": "Whether the tax is in this amount",
   "agents.change.object_field.unit": "Unit of this number",
   "agents.change.object_field.unit_field": "Field with the unit of each row",

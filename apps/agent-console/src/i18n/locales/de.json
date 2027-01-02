@@ -1086,6 +1086,7 @@
   "agents.change.object_field.ignore_changes": "Ob Änderungen daran ignoriert werden",
   "agents.change.object_field.kept_in": "Wie diese Zahl in der Quelle steht",
   "agents.change.object_field.personal": "Ob es personenbezogene Daten sind",
+  "agents.change.object_field.rate": "Wechselkurs der Zeile",
   "agents.change.object_field.tax": "Ob die Steuer in diesem Betrag enthalten ist",
   "agents.change.object_field.unit": "Die Einheit dieser Zahl",
   "agents.change.object_field.unit_field": "Feld mit der Einheit jeder Zeile",

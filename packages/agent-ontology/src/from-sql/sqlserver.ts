@@ -3,6 +3,7 @@ import { SqlFailed, asNumber, asText, orNothing, orNull, withoutBroken, type Sql
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type HiddenIn, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
+import { countRates } from './rates.ts'
 import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -386,6 +387,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     },
 
     writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
+    exchangeRates: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countRates(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`, (text, rows) => text.replace(/^select /, `select top (${rows}) `)) }, whyOf),
   }
 }
 

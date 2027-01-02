@@ -86,7 +86,7 @@ function filled({ input, value, name, path }: FormField): Json | undefined {
 }
 
 /** What only two fields together make wrong, such as a value and its shape, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is the field for .* already\.$|leads, and the others find it\. Write "match" into the other part\.$|^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"|^The key has only capital letters by then|^The table is looked up last, and the rest of the rule never leaves|^The two objects of a link are compared as they are|stands only beside "things"/
+const BETWEEN = /^The input has no field "|is the field for .* already\.$|, and a currency has three capital letters, such as EUR\.|leads, and the others find it\. Write "match" into the other part\.$|^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"|^The key has only capital letters by then|^The table is looked up last, and the rest of the rule never leaves|^The two objects of a link are compared as they are|stands only beside "things"/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -269,13 +269,15 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'max_bytes', 'maximum', 'minimum', 'rate', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types', 'written'])
-    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
-    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
-    expect(field(', format: decimal, unit: kg')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit_field', 'written'])
+    expect(field(', format: decimal, rate: { from: b, to: EUR }')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'reading', 'tax', 'types', 'unit', 'unit_field', 'written'])
+    expect(field(', format: decimal, tax: included')).toEqual(['database', 'max_bytes', 'rate', 'reading', 'types', 'written'])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'rate', 'reading', 'types', 'unit', 'unit_field', 'written'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'rate', 'reading', 'types', 'unit', 'unit_field', 'written'])
+    expect(field(', format: decimal, unit: kg')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'rate', 'reading', 'types', 'unit_field', 'written'])
     expect(idle('ontology/objects/x.yaml', 'id: x\nfields:\n  a: { type: integer, unit_field: b }\n', ['fields', 'a'])).toEqual(['unit'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'maximum', 'minimum', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'maximum', 'minimum', 'rate', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
     expect(field(', format: sql')).not.toContain('database')
   })
   test('is not offered: the smallest coin, where no currency says what it is', () => {

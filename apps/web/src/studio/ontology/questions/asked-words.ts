@@ -51,7 +51,7 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
     ...(to.object === id && from.object !== id && to.fields.includes(name) ? [from.object] : []),
   ]))].map((one) => ({ id: one, title: written(titles.get(one) ?? one) }))
   return Object.entries(fieldsOf(content.fields)).map(([name, value]) => {
-    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, unit, unit_field: holder, kept_in: kept, examples, value_words: words } = fieldsOf(value)
+    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, unit, unit_field: holder, kept_in: kept, rate, examples, value_words: words } = fieldsOf(value)
     const ofUnits = textOf(holder)
     return {
       name, column: written(textOf(column) ?? name), title: written(textOf(title) ?? name),
@@ -61,6 +61,7 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
         sentence(textOf(description)),
         (textOf(currency) ?? textOf(unit)) && t('studio.map.questions.column.unit', { unit: textOf(currency) ?? textOf(unit) }),
         textOf(kept) && t('studio.words.data.kept', { value: v.word('keptIn')(kept, say) }),
+        rate !== undefined && t('studio.words.data.rate', { value: v.rateOfRow(rateInTitles(fieldsOf(rate), fieldsOf(content.fields)), say) }),
         ofUnits && t('studio.map.questions.column.unitIn', { column: textOf(fieldsOf(fieldsOf(content.fields)[ofUnits]).title) ?? ofUnits }),
         Array.isArray(choices) && t('studio.map.questions.column.values', { values: v.names(choices, say) }),
         itemsOf(examples).length > 0 && t('studio.words.data.examples', { values: v.names(examples, say) }),
@@ -70,6 +71,11 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
       open: open.filter((point) => point.field === `fields.${name}` || point.field?.startsWith(`fields.${name}.`)),
     }
   })
+}
+/** The currencies of a rate, and a field that holds one by its title. */
+const rateInTitles = ({ from, to }: Fields, fields: Fields): { from: Json; to: Json } => {
+  const side = (one: Json | undefined): Json => textOf(fieldsOf(fields[textOf(one) ?? '']).title) ?? one ?? null
+  return { from: side(from), to: side(to) }
 }
 const sentence = (text: string | null): string | null => (text === null ? null : /[.!?。…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
 

@@ -3,6 +3,7 @@
  * question, which is the same inside of it and outside.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
+import { withRates } from '../meanings/index.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
@@ -110,7 +111,7 @@ export class Choices {
     for (const word of rows.words) this.words.add(word)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
-    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
+    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions.map((one) => withRates(one, inner.ratesAt))) }
   }
 }
 

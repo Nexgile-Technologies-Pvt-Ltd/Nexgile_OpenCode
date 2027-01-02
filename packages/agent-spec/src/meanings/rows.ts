@@ -5,7 +5,8 @@
  * A database answers them and not this program, so only what every database can say is possible here, and two things are read as a database
  * reads them: a column that holds a time counts by its day, and a comparison with a column that is empty is never true, except for "!=".
  */
-import { checkTree, parseExpression, typeOfData, type CompareOp, type Expr, type ExprField, type ExprProblem, type ExprType, type ExprTypes } from '../expr/index.ts'
+import { fixedRate, rateOf, ratesOfTable, withRates } from './rate.ts'
+import { checkTree, isAboutRate, parseExpression, typeOfData, type CompareOp, type Expr, type ExprField, type ExprProblem, type ExprType, type ExprTypes } from '../expr/index.ts'
 import type { BusinessObject, ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 
@@ -32,8 +33,10 @@ export const isNever = (field: Pick<ObjectField, 'agents_may'> | undefined): boo
 export const isKept = (field: Pick<ObjectField, 'agents_may'> | undefined): boolean => rightsOf(field).every((right) => right === 'join')
 
 /** The type of a column in a condition. A time counts by its day, because nobody asks for the turnover since half past nine. */
-function columnType(field: ObjectField, currency: string | undefined): ExprField {
+function columnType(field: ObjectField, currency: string | undefined, columns: Columns, fixed: ReadonlyMap<string, string>): ExprField {
   const type = typeOfData(field)
+  const rate = rateOf(field, columns)
+  if (rate !== null) return { type: { kind: 'decimal', rate: fixedRate(rate, fixed) } }
   if (type.kind === 'time') return { type: { kind: 'date', ofTime: true } }
   if (type.kind === 'money' && type.currency === null && currency !== undefined) return { type: { kind: 'money', currency } }
   return { type }
@@ -43,7 +46,7 @@ function columnType(field: ObjectField, currency: string | undefined): ExprField
 export function rowTypes(columns: Columns, fixed: ReadonlyMap<string, string> = new Map()): ExprType {
   return {
     kind: 'object',
-    fields: Object.fromEntries(Object.entries(columns).map(([name, field]) => [name, columnType(field, field.type === 'string' && field.currency_field !== undefined ? fixed.get(field.currency_field) : undefined)])),
+    fields: Object.fromEntries(Object.entries(columns).map(([name, field]) => [name, columnType(field, field.type === 'string' && field.currency_field !== undefined ? fixed.get(field.currency_field) : undefined, columns, fixed)])),
   }
 }
 
@@ -95,14 +98,15 @@ export function checkRowsTree(expr: Expr, text: string, table: AskedTable, { per
 
 export function checkRows(text: string, table: AskedTable, options: RowsOptions = {}): CheckedRows {
   const parsed = parseExpression(text, { inRows: true })
-  return parsed.ok ? checkRowsTree(parsed.expr, text, table, options) : { expr: null, columns: [], errors: [parsed.problem], warnings: [] }
+  if (parsed.ok) { const checked = checkRowsTree(parsed.expr, text, table, options); return { ...checked, expr: checked.expr && withRates(checked.expr, ratesOfTable(table.fields)) } }
+  return { expr: null, columns: [], errors: [parsed.problem], warnings: [] }
 }
 
 /** The language helps with `decimal(…)`, which no database has here. The table says what a column holds. */
 export function inWordsOfRows(problem: ExprProblem, expr: Expr, columns: Columns): ExprProblem {
   const { code, message, from, to } = problem
   const inside = [...partsOf(expr)].filter((part) => part.from >= from && part.to <= to).flatMap((part) => columnOf(part) ?? [])
-  if (code === 'wrong_currency') {
+  if (code === 'wrong_currency' && !isAboutRate(problem)) {
     const amount = inside.find((name) => currencyOf(columns, name) !== undefined)
     if (amount !== undefined) return { ...problem, message: `The amounts in "${amount}" are in the currency that "${currencyOf(columns, amount)}" names in each row. Say which one is meant: ${currencyOf(columns, amount)} == "EUR" and … .` }
   }

@@ -479,6 +479,11 @@ export const ratesOfNumber: Phrase = (value, say) => {
   const { object, day: by } = fieldsOf(value)
   return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
 }
+/** The exchange rate that stands in each row: its currencies, or the fields that hold them. */
+export const rateOfRow: Phrase = (value, say) => {
+  const { from, to } = fieldsOf(value)
+  return say.t('studio.changes.value.rateOfRow', { from: raw(from), to: raw(to) })
+}
 export const ratesOfObject: Phrase = (value, say) => {
   const { currency, since, rate, into, where: only } = fieldsOf(value)
   const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }

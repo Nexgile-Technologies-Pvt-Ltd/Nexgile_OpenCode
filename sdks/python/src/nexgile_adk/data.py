@@ -313,6 +313,7 @@ def field(
     written: Literal["yyyymmdd", "yyyy-mm-dd"] | None = None,
     tax: Tax | None = None,
     kept_in: KeptIn | None = None,
+    rate: tuple[str, str] | None = None,
     unit: str | None = None,
     unit_field: str | None = None,
 ) -> Shape:
@@ -325,6 +326,9 @@ def field(
     the tax itself. Both kinds are then never added up or compared as if they were the same.
     ``kept_in``: in what the source keeps a number that it does not keep in full: ``"hundredths"`` for whole cents, so that 4711 is 47.11,
     ``"thousands"`` for 12 that means 12,000, ``"minor_units"`` for the smallest coin of the currency of each row. Every question then has it in full.
+    ``rate``: for the exchange rate that stands in each row, from which currency into which one: ``("currency", "EUR")`` says that one unit of the
+    currency in the field ``currency`` is worth so many euros, so an amount times it is one in euros. Is it the other way round,
+    ``("EUR", "currency")``, an amount is divided by it. Invoices in several currencies can then be added up.
     ``unit``: in what a number is counted, when it is the same in every row: ``"kg"``. ``unit_field``: the field with the unit of each row, when they
     have several. Two units are then never added up or compared: a sum takes one of them, or has one line for each.
 
@@ -349,6 +353,7 @@ def field(
                 written=written,
                 tax=tax,
                 kept_in=kept_in,
+                rate=None if rate is None else _given(from_=rate[0], to=rate[1]),
                 unit=unit,
                 unit_field=unit_field,
             ),

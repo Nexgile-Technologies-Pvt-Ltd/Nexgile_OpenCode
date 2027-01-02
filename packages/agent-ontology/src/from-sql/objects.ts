@@ -5,6 +5,7 @@ import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
 import { keptsIn, withKept } from '../columns/kept.ts'
+import { amountsOfRates, askOfRates, ratesIn, withRate } from '../columns/rate.ts'
 import { taxesIn } from '../columns/tax.ts'
 import { unitsIn } from '../columns/units.ts'
 import { codesIn, type CodeWord } from './codes.ts'
@@ -125,6 +126,13 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   // a whole number of cents is an amount as well, and the column beside it has its currency. A number that says which row it is stays one
   const isPart = (name: string): boolean => { const column = ofColumn.get(name) ?? name; return linked.has(column) || key?.columns.includes(column) === true }
   const currencyOf = new Map([...(meaning?.currencies ?? [])].flatMap(([amount, currency]) => { const [own, other] = [fieldNames.get(amount), fieldNames.get(currency)]; return own !== undefined && other !== undefined ? [[own, other] as const] : [] }))
+  // what the rows say counts more than what a model has read out of the names
+  for (const [name, said] of amountsOfRates(table.columns, (column) => fieldNames.get(column))) {
+    const field = fields[name]!
+    if (field.type !== 'string' || field.format !== 'decimal') continue
+    currencyOf.delete(name)
+    Object.assign(field, said)
+  }
   const { kepts, guess: ofKept } = keptsIn(Object.fromEntries(Object.entries(fields).flatMap(([name, field]) => (isPart(name) ? [] : [[name, { ...field, ...(currencyOf.has(name) && { currency_field: currencyOf.get(name) }) }] as const]))), (name) => ofColumn.get(name) ?? name)
   for (const [name, kept] of Object.entries(kepts)) fields[name] = withKept(fields[name]!, kept)
   for (const [name, other] of currencyOf) {
@@ -136,6 +144,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   const byName = new Map(table.columns.map((column) => [column.name, column]))
   const { units, guess: ofUnit } = unitsIn(fields, (name) => ofColumn.get(name) ?? name, (name) => { const column = byName.get(ofColumn.get(name) ?? name); return column?.choices ?? column?.examples })
   for (const [name, unit] of Object.entries(units)) Object.assign(fields[name]!, unit)
+  const { rates, guess: ofRate, unclear } = ratesIn(table.columns, fields, (column) => fieldNames.get(column))
+  for (const [name, rate] of Object.entries(rates)) fields[name] = withRate(fields[name]!, rate)
   const keyFields = key?.columns.map((column) => fieldNames.get(column)).filter((name) => name !== undefined) ?? []
   const hasKey = key !== null && keyFields.length === key.columns.length
   if (!hasKey) open.push({ kind: 'question', code: 'no_key', field: 'key', risk: 'high', text: `"${place}" has no key. Which fields together make one row different from all others?` })
@@ -154,6 +164,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ofTax !== null) open.push({ kind: 'guess', code: 'tax', field: 'fields', risk: 'middle', ...ofTax })
   if (ofUnit !== null) open.push({ kind: 'guess', code: 'unit', field: 'fields', risk: 'middle', ...ofUnit })
   if (ofKept !== null) open.push({ kind: 'guess', code: 'kept_in', field: 'fields', risk: 'middle', ...ofKept })
+  if (ofRate !== null) open.push({ kind: 'guess', code: 'rate', field: 'fields', risk: 'middle', ...ofRate })
+  if (unclear.length > 0) open.push({ kind: 'question', code: 'rate', field: 'fields', risk: 'middle', text: askOfRates(unclear) })
   const days = writtenDaysIn(table, fieldNames)
   if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {
@@ -225,7 +237,7 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
     // An amount with more digits than a package has is a text there, and texts are not added up
     const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
     if (right === null) unsaid.push(name!)
-    else field.agents_may = right === 'never' || isAmount ? right : right.filter((one) => one !== 'add_up')
+    else field.agents_may = right === 'never' || (isAmount && field.rate === undefined) ? right : right.filter((one) => one !== 'add_up')
     if (right === 'never') continue
     if (field.type === 'string' && field.format === 'date-time') times.push(name!)
     const said = meaning?.columns.get(column.name)

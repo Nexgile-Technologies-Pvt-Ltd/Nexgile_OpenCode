@@ -169,6 +169,9 @@ export class Formula {
       yield* this.pieces(value, when)
       return yield* this.pieces(other, all(when, not(this.there(value))))
     }
+    // `coalesce(nullif(rate, 0), 1)`: a row with 0 has no value
+    const wanted = givesNothing(sql)
+    if (wanted) return yield* this.pieces(wanted.of, all(when, not(rows.condition(wanted.is))))
     // amount * case when … end
     if (sql.is === 'math' && (sql.op === '*' || sql.op === '/') && holdsCase(sql.left) !== holdsCase(sql.right) && !(sql.op === '/' && holdsCase(sql.right))) {
       const isLeft = holdsCase(sql.left)
@@ -220,6 +223,8 @@ export class Formula {
       return any(...ways, all(...before, this.there(cases.otherwise)))
     }
     if (sql.is === 'call' && OR_ELSE.has(sql.name)) return any(...sql.args.map((arg) => this.there(arg)))
+    const wanted = givesNothing(sql)
+    if (wanted) return all(this.there(wanted.of), not(rows.condition(wanted.is)))
     if (sql.is === 'call' && sql.name === 'zeroifnull') return all()
     if (sql.is === 'call') { const of: ColumnName[] = []; rows.number(sql, of); return rows.there(of) }
     // a condition: it is missing when nobody knows
@@ -281,10 +286,16 @@ export function differentIn(name: ColumnName, when: Expr, columns: Columns, note
 
 const isCondition = ({ is }: Sql): boolean => is === 'compare' || is === 'logic' || is === 'not' || is === 'in' || is === 'between' || is === 'missing' || is === 'truth' || is === 'like'
 
+/** `nullif(rate, 0)`: nothing where it is this number. */
+function givesNothing(sql: Sql): { of: Sql; is: Sql } | null {
+  if (sql.is !== 'call' || sql.name !== 'nullif' || sql.args.length !== 2 || sql.args[1]!.is !== 'number') return null
+  return { of: sql.args[0]!, is: { is: 'compare', op: '==', left: sql.args[0]!, right: sql.args[1]! } as Sql }
+}
+
 /** A `case` or a `coalesce` stands somewhere in it, outside of any other function. */
 function holdsCase(sql: Sql): boolean {
   if (asCase(sql)) return true
-  if (sql.is === 'call') return OR_ELSE.has(sql.name) || sql.name === 'zeroifnull'
+  if (sql.is === 'call') return OR_ELSE.has(sql.name) || sql.name === 'zeroifnull' || givesNothing(sql) !== null
   if (sql.is === 'minus' || sql.is === 'cast') return holdsCase(sql.of)
   return sql.is === 'math' && (holdsCase(sql.left) || holdsCase(sql.right))
 }
