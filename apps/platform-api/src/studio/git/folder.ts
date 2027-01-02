@@ -3,13 +3,11 @@
  * changed between two states of it, and texts whose lines end differently on Windows.
  */
 import { wholeText } from '@nexgile/db'
-import { pathProblem, wordsOf } from '@nexgile/agent-spec/files'
+import { GIT_ATTRIBUTES, pathProblem, wordsOf } from '@nexgile/agent-spec/files'
 import { PACKAGE_PARTS, partOfPath } from '@nexgile/agent-spec/schema'
 import type { GitTreeEntry } from '../../specs/repo-sync/git-host.ts'
 
-/** Tells Git to keep the ends of lines, so that a package is the same bytes on Windows: without it, a checkout there can change every line. */
-export const ATTRIBUTES_FILE = '.gitattributes'
-export const ATTRIBUTES_TEXT = '# The same bytes on every computer: a release is signed for them.\n* text=auto eol=lf\n'
+export const { path: ATTRIBUTES_FILE, text: ATTRIBUTES_TEXT } = GIT_ATTRIBUTES
 
 export interface Folder {
   /** The files of the package: path in the folder to blob. */
