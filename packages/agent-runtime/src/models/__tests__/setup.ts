@@ -96,7 +96,7 @@ export interface Made {
 export function makeClient(
   vendors: MadeUpVendors,
   settings: ModelSettings | (() => ModelSettings),
-  more: { reserveTested?: ModelClientParts['reserveTested']; levelsTested?: ModelClientParts['levelsTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'isOver' | 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'measures' | 'refuses' | 'classes' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
+  more: { counts?: ModelClientParts['counts']; reserveTested?: ModelClientParts['reserveTested']; levelsTested?: ModelClientParts['levelsTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'isOver' | 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'measures' | 'refuses' | 'classes' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
 ): Made {
   const notices: ModelNotice[] = []
   const clock = more.clock ?? quickClock()
@@ -112,6 +112,7 @@ export function makeClient(
     clock,
     random: () => 0.5,
     ...(more.isOver && { isOver: more.isOver }),
+    ...(more.counts && { counts: more.counts }),
     ...(more.states && { states: more.states }),
     ...(more.azure && { azure: more.azure }),
     ...(more.hasNewWays && { hasNewWays: more.hasNewWays }),

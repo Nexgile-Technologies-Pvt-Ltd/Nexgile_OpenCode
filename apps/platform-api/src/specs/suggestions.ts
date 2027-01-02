@@ -129,6 +129,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { isMoment, momentOf } from '../http/moments.ts'
 import type { RateLimitRule, RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { stateNote, withStateNote } from '../knowledge/states/note.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
@@ -1223,18 +1224,16 @@ const STATUS_SETS: Record<ListQuery['status'], readonly SuggestionStatus[]> = {
 
 const badCursor = () => invalid('query.cursor', 'is not a cursor of this list')
 
-export function encodeSuggestionCursor(r: Pick<SuggestionRow, 'createdAt' | 'id'>): string {
-  return Buffer.from(`s.${r.createdAt.toISOString()}.${r.id}`, 'utf8').toString('base64url')
+export function encodeSuggestionCursor(r: { moment: string; id: string }): string {
+  return Buffer.from(`s.${r.moment}.${r.id}`, 'utf8').toString('base64url')
 }
 
-export function decodeSuggestionCursor(cursor: string | undefined): { at: Date; id: string } | null {
+export function decodeSuggestionCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^s\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.([0-9a-f-]{36})$/.exec(text)
-  if (!m) throw badCursor()
-  const at = new Date(m[1] as string)
-  if (Number.isNaN(at.getTime())) throw badCursor()
-  return { at, id: m[2] as string }
+  const m = /^s\.(.+Z)\.([0-9a-f-]{36})$/.exec(text)
+  if (!m || !isMoment(m[1])) throw badCursor()
+  return { at: m[1], id: m[2] as string }
 }
 
 /** A document's suggestions of a status, oldest first. */
@@ -1242,8 +1241,8 @@ export async function listSuggestions(tx: OrgTx, documentId: string, query: List
   const after = decodeSuggestionCursor(query.cursor)
   const statuses = `{${STATUS_SETS[query.status].join(',')}}`
   const desc = query.order === 'desc'
-  const rows = await tx.named('specs.suggestions.list')<SuggestionRow>`
-    select ${ROW_COLUMNS(tx)}
+  const rows = await tx.named('specs.suggestions.list')<SuggestionRow & { moment: string }>`
+    select ${ROW_COLUMNS(tx)}, ${momentOf(tx, tx.fragment`s.created_at`)} as moment
     from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = any(${statuses}::text[])
       and (${after?.at ?? null}::timestamptz is null or ${desc ? tx.fragment`(s.created_at, s.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)` : tx.fragment`(s.created_at, s.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)`})

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -69,7 +69,10 @@ describe('the path that a file tool opens', () => {
     for (const name of real) writeFileSync(at('work', name), 'x');
     const typed = ['Bildschirmfoto 9.41 AM.png', "L'\u00e9cran.txt", 'two\u00a0words.txt'];
     for (const [i, name] of typed.entries()) {
-      expect(plainFilePath(name, at('work'), true)).toBe(at('work', real[i]!));
+      const found = plainFilePath(name, at('work'), true);
+      // The disk of a Mac finds a letter in one piece and in two under the same name, so either spelling is the file's
+      if (process.platform === 'darwin') expect([found.normalize('NFC'), statSync(found).ino]).toEqual([at('work', real[i]!).normalize('NFC'), statSync(at('work', real[i]!)).ino]);
+      else expect(found).toBe(at('work', real[i]!));
       // A new file gets the name that was given
       expect(plainFilePath(name, at('work'))).toBe(name);
     }

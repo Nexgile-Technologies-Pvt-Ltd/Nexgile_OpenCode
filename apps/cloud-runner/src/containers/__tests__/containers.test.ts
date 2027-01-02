@@ -143,7 +143,8 @@ describe('whether there is Docker', () => {
   })
 })
 
-describe('the engine', () => {
+/** Docker in a workspace needs Linux (docs/cloud/own-machines-windows-macos.md). */
+describe.skipIf(process.platform !== 'linux')('the engine', () => {
   it('starts with the first command, once for all that come at the same time, in a sandbox of its own', async () => {
     writeFileSync(join(root, 'disk-made'), '')
     mkdirSync(disk(), { recursive: true })
@@ -222,7 +223,7 @@ describe('the engine', () => {
     }
   })
 
-  notOnWindows('says in words that the system ended it, which does so when a workspace has no memory left', async () => {
+  it('says in words that the system ended it, which does so when a workspace has no memory left', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     await until(() => existsSync(files().socket))
@@ -314,7 +315,7 @@ describe('the engine', () => {
     expect((await ask()).status).toBe(200)
   })
 
-  notOnWindows('gives Docker one file with the system\'s certificates, the runner\'s own and those of the relays that are there', async () => {
+  it('gives Docker one file with the system\'s certificates, the runner\'s own and those of the relays that are there', async () => {
     writeFileSync(join(root, 'extra.pem'), 'EXTRA')
     writeFileSync(join(root, 'relays.pem'), 'RELAYS\n')
     const containers = make({ extraCertificates: ['extra.pem', 'none.pem', 'relays.pem'].map(name => join(root, name)) })

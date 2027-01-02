@@ -16,7 +16,7 @@ import * as fs from 'node:fs';
 import { dirname } from 'node:path';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { leadsToClosed } from '../agent/core/cloud-path-guard.ts';
-import { realPlace } from './file-place.ts';
+import { openPlaced } from './open-place.ts';
 import { overwriteFileSync, overwriteSync } from './overwrite.ts';
 
 export { accessSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdtempSync, readlinkSync, readSync, realpathSync, unwatchFile, watch, watchFile } from 'node:fs';
@@ -39,16 +39,17 @@ export function notThere(syscall: string, path: unknown): never {
   throw Object.assign(new Error(`ENOENT: no such file or directory, ${syscall} '${String(path)}'`), { code: 'ENOENT', errno: -2, syscall, path });
 }
 
-/** Where an open file is, whatever its name leads to by now. */
-const whereIs = (fd: number, path: string): string => (process.platform === 'linux' ? fs.readlinkSync(`/proc/self/fd/${fd}`) : realPlace(path));
+/** For `open-place.ts`: what was opened under this name may not lie where nobody may look. */
+export const unlessClosed = (path: string) => (place: string): void => {
+  if (leadsToClosed(path, process.env, place)) notThere('open', path);
+};
 
 /** Opens `path` and lets `use` have it, unless the file that was opened lies where nobody may look. */
 function withOpen<T>(path: string, flags: number, mode: fs.Mode | undefined, use: (fd: number) => T): T {
   if (leadsToClosed(path)) notThere('open', path);
   // A pipe under this name would hold the whole program until somebody writes into it
-  const fd = fs.openSync(path, flags | (fs.constants.O_NONBLOCK ?? 0), mode);
+  const fd = openPlaced(path, flags | (fs.constants.O_NONBLOCK ?? 0), unlessClosed(path), mode);
   try {
-    if (leadsToClosed(path, process.env, whereIs(fd, path))) notThere('open', path);
     return use(fd);
   } finally {
     fs.closeSync(fd);
@@ -63,11 +64,9 @@ export const readFileSync = ((path: fs.PathOrFileDescriptor, options?: Parameter
 }) as typeof fs.readFileSync;
 
 export const openSync: typeof fs.openSync = (path, flags, mode) => {
+  const name = nameOf(path);
   if (isNotThere(path)) notThere('open', path);
-  const fd = fs.openSync(path, flags, mode);
-  if (nameOf(path) === null || !leadsToClosed(String(path), process.env, whereIs(fd, String(path)))) return fd;
-  fs.closeSync(fd);
-  return notThere('open', path);
+  return name === null ? fs.openSync(path, flags, mode) : openPlaced(name, flags, unlessClosed(name), mode ?? undefined);
 };
 
 export const statSync = ((path: fs.PathLike, options?: fs.StatSyncOptions) => {

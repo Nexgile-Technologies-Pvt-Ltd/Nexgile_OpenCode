@@ -168,6 +168,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
+  { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
   { key: 'dataAnswer.says.taxWithout', is: /^Without the tax: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   { key: 'dataAnswer.says.taxWith', is: /^With the tax in it: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {

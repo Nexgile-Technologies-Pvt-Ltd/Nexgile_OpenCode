@@ -249,7 +249,9 @@ describe('Checkouts', () => {
     expect(commit(path).stderr.toString()).toContain('.lock')
     expect(commit(join(root, 'threads', 'one')).exitCode).not.toBe(0)
 
-    expect(checkouts.removeLeftovers()).toEqual({ partials: [], locks: left.sort() })
+    // A newer Git tidies up by itself a moment after it was used, and has a lock of its own meanwhile
+    const { partials, locks } = checkouts.removeLeftovers()
+    expect({ partials, locks: locks.filter(path => !path.endsWith(join('objects', 'maintenance.lock'))) }).toEqual({ partials: [], locks: left.sort() })
     expect(kept.map(file => existsSync(file))).toEqual([true, true, true])
     expect(commit(path).exitCode).toBe(0)
     expect(commit(join(root, 'threads', 'one')).exitCode).toBe(0)

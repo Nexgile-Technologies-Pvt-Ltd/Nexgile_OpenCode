@@ -1,5 +1,5 @@
 /** What the page of the models says, in the words of the reader. */
-import { isOld, makerAt, nameOfMaker } from '@nexgile/agent-spec/model-makers'
+import { isOld } from '@nexgile/agent-spec/model-makers'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { dateIn, dayIn } from '../ui/time.ts'
@@ -14,19 +14,6 @@ export function secondsIn(language: Texts['language'], ms: number): string {
   return `${new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.max(ms, 100) / 1000)} s`
 }
 const listIn = (language: Texts['language'], words: readonly string[], type: 'conjunction' | 'disjunction'): string => new Intl.ListFormat(tagOf(language), { type }).format(words)
-
-const KINDS: Readonly<Record<string, TextKey>> = {
-  anthropic: 'models.kind.anthropic', 'azure-openai': 'models.kind.azure', 'amazon-bedrock': 'models.kind.bedrock', 'google-vertex': 'models.kind.vertex', 'google-gemini': 'models.kind.gemini', 'openai-compatible': 'models.kind.compatible',
-}
-/** `Azure, example.openai.azure.com`. */
-export function whereOf({ t }: Pick<Texts, 't'>, connection: Connection | undefined): string {
-  if (!connection) return ''
-  // the host says whose it is, and the maker is what a person knows
-  const its = connection.kind === 'openai-compatible' ? makerAt(`https://${connection.at}`) : null
-  if (its) return `${nameOfMaker(its.maker)}, ${visible(connection.at)}`
-  const kind = KINDS[connection.kind]
-  return kind ? t(kind, { at: visible(connection.at) }) : visible(connection.at)
-}
 
 /** `1 is away or too slow`, `1 to 3 are away`. `index` counts from 0, so it is the number of the models before this one. */
 export function whenText({ t, language }: Texts, index: number, when: readonly StepInReason[]): string {
@@ -73,8 +60,17 @@ export function priceText(texts: Texts, price: Price, listDay: string, timeZone:
     : price.from === 'list' ? listText(texts, listDay, today)
     : price.changed ? t('models.price.from.page', { day: dateIn(language, Date.parse(price.changed.at), timeZone) })
     : t('models.price.from.file')
-  const isFree = Number(price.input) === 0 && Number(price.output) === 0
-  return `${isFree ? t('models.price.free') : t('models.price', amountsOf(texts, price))} (${from})`
+  return `${howMuch(texts, price)} (${from})`
+}
+
+/** A model of the search is paid for what it reads or for each search, and writes nothing. */
+function howMuch(texts: Texts, { input, output, searches, letters }: Price): string {
+  const { t, language } = texts
+  const amount = (usd: string) => ({ amount: dollarsIn(language, usd) })
+  if (letters !== undefined) return t('models.price.letters', amount(letters))
+  if (searches !== undefined) return t('models.price.searches', amount(searches)) + (Number(input) > 0 ? `, ${t('models.price.reads', amount(input))}` : '')
+  if (Number(output) === 0) return Number(input) === 0 ? t('models.price.free') : t('models.price.reads', amount(input))
+  return t('models.price', amountsOf(texts, { input, output }))
 }
 
 /** The model of this role makes pictures (FIL-6), or an agent asks for one that does. */

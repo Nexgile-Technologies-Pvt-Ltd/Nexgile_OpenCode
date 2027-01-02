@@ -263,8 +263,8 @@ export function decodeSpecsSearchCursor(raw: string): SpecsSearchCursor | null {
   const page = p as number
   const offset = o as number
   if (page < 2 || page > SPECS_SEARCH_LIMITS.pages) return null
-  // each page before held 1 to 50 results
-  if (offset < page - 1 || offset > (page - 1) * SPECS_SEARCH_LIMITS.pageMax) return null
+  // each page before held 1 to 50 results, and the first one maybe only what the words are the name of, which is not counted (#2538)
+  if (offset < page - 2 || offset > (page - 1) * SPECS_SEARCH_LIMITS.pageMax) return null
   return { page, offset, ...(w === undefined ? {} : { words: w as number }) }
 }
 

@@ -16,6 +16,8 @@ test('the name goes out and everything else stays, also twice', () => {
     const said = reasonWithoutName(saidBy(name, AT, `Ask ${name} on Monday.`), name)
     expect(said).toBe(saidBy(null, AT, `Ask ${name} on Monday.`))
     expect(reasonWithoutName(said, name)).toBe(said)
+    // somebody who has another name from today
+    expect(reasonWithoutName(saidBy(name, AT, `Ask ${name} on Monday.`), name, 'Bea $& New')).toBe(saidBy('Bea $& New', AT, `Ask ${name} on Monday.`))
     const people = [{ name: 'Anna Arndt', at: AT }, { name, at: LATER }]
     expect(reasonWithoutName(`${confirmedBy(people, 'By email.')} The code changed since.\n${name} wrote it.`, name)).toBe(`${confirmedBy([people[0]!, { name: null, at: LATER }], 'By email.')} The code changed since.\n${name} wrote it.`)
   }
@@ -29,4 +31,7 @@ test('only the whole name at that place counts: what somebody typed is left alon
 test('a reason that was cut in the middle of the words loses the name too', () => {
   const cut = saidBy('Ben Beck', AT, 'word '.repeat(2000)).slice(0, 600)
   expect(reasonWithoutName(cut, 'Ben Beck')).toBe(`Said by someone who has left${cut.slice('Said by Ben Beck'.length)}`)
+  // and never gets longer than a reason may be
+  const longest = saidBy('Bo', AT, 'x'.repeat(2_000)).slice(0, 2_000)
+  expect(reasonWithoutName(longest, 'Bo')).toBe(`Said by someone who has left${longest.slice('Said by Bo'.length)}`.slice(0, 1_999) + '…')
 })

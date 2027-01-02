@@ -12,7 +12,8 @@ describe('the words of a look back', () => {
     expect([0, 400, 40_000, 14 * MINUTE + 20_000, 60 * MINUTE, 80 * MINUTE, 30 * 60 * MINUTE].map(ms => durationWords(ms, 'en'))).toEqual(['0 sec', '1 sec', '40 sec', '14 min', '1 hr', '1 hr, 20 min', '30 hr'])
     expect(durationWords(59.7 * MINUTE, 'en')).toBe('1 hr')
     expect(durationWords(80 * MINUTE, 'de')).toBe('1 Std., 20 Min.')
-    expect(durationWords(80 * MINUTE, 'ja')).toBe('1 時間 20 分')
+    // A Mac leaves out the space behind a number
+    expect(durationWords(80 * MINUTE, 'ja').replace(/(\d) /g, '$1')).toBe('1時間 20分')
   })
 
   it('says what it cost as Usage writes it, with a part of a cent', () => {

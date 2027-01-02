@@ -124,7 +124,7 @@ describe('files of a commit', () => {
     const second = w.push('second')
     expect(await read(w, w.first, 'src/words.ts', 'src/away.ts', 'logo.ts', 'link.ts')).toEqual({
       state: 'done',
-      files: [{ path: 'src/words.ts', text: "export const hello = 'hello'\n" }, { path: 'src/away.ts', why: 'absent' }, { path: 'logo.ts', why: 'no_text' }, { path: 'link.ts', text: '/etc/passwd' }],
+      files: [{ path: 'src/words.ts', text: "export const hello = 'hello'\n" }, { path: 'src/away.ts', why: 'absent' }, { path: 'logo.ts', why: 'no_text' }, { path: 'link.ts', text: expect.stringMatching(/^([A-Z]:)?\/etc\/passwd$/) }],
     })
     // a commit that the clone does not have yet is fetched, once
     expect(w.calls.filter((args) => args.includes('fetch'))).toHaveLength(0)

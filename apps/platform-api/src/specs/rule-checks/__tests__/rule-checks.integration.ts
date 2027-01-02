@@ -744,7 +744,7 @@ describe('two people', () => {
     expect((await sayOf(project, P.cleo, 'REQ-BIL-003', { answer: 'right' })).check.openPoint).toBe(3)
   })
 
-  test('of an account that is deleted, their name goes out of what says who answered what; what they said, and somebody else who is called the same, stay', async () => {
+  test('somebody who has another name has it in what says who answered what, and of an account that is deleted the name goes out; what they said, and somebody else who is called the same, stay', async () => {
     const project = await aProject()
     const doc = await aFeature(project)
     await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
@@ -768,6 +768,19 @@ describe('two people', () => {
     await w.t.db.withOrg(A, (tx) => indexOpenPoint(tx, pointId))
     const found = async () => ((await w.t.admin`select text from spec_search_chunks where object_id = ${pointId}`) as Array<{ text: string }>)[0]!.text
     expect(await found()).toContain('Ben Beck: it is not right')
+
+    // Ben has another name for a moment: whoever reads the notes, the history or the search finds that one
+    const call = async (was: string, now: string) => {
+      await w.t.admin`update users set display_name = ${now} where id = ${P.ben.userId}`
+      return forgetNameInPoints(w.t.db, P.ben.userId, { was: [was], now })
+    }
+    expect(await call('Ben Beck', 'Bea $& Beck')).toBeGreaterThanOrEqual(3)
+    expect((await noteOf(1)).note).toBe(`Anna Arndt: the rule is right as it is.\nBea $& Beck: it is not right, this is: Ben Beck: the ${SECRET} is his.`)
+    expect((await noteOf(2)).note).toBe('Anna Arndt: the rule is right as it is.\nBea $& Beck: it is not right. What is, they did not say.\nBen Beck, please ask the shop.')
+    expect((await kept())[0]).toContain('\nBea $& Beck: it is not right')
+    expect(await found()).toContain('Bea $& Beck: it is not right')
+    expect(await call('Bea $& Beck', 'Ben Beck')).toBeGreaterThanOrEqual(3)
+    expect((await noteOf(1)).note).toContain('\nBen Beck: it is not right')
 
     // Cleo is called the same for a moment and answered nothing here: no note of this project is known to be about them
     const [cleo] = (await w.t.admin`select display_name as name from users where id = ${P.cleo.userId}`) as Array<{ name: string }>

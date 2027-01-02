@@ -73,3 +73,22 @@ Numbers of the company:
   for (const text of ['', '## order: Order\n- island (text; show): Island.', '## order: Order\n- country_no (number; show): Country.']) expect([text, countryInMap(text, [], 'in poland')]).toEqual([text, null])
   expect(countryInMap(told, [], 'what we sold in the East')).toBeNull()
 })
+
+describe('the names that people use, and words that only look like one', () => {
+  test.each([
+    ['What did we sell in Turkey?', 'TR'], ['Sales in Britain', 'GB'], ['Sales in the US', 'US'], ['US customers', 'US'], ['US-Kunden', 'US'], ['Sales in the UK and the US', 'GB US'], ['Ventes en Grande-Bretagne', 'GB'],
+    ['Ventes en Angleterre', 'GB'], ['Ventas en Gran Bretaña', 'GB'], ['Ventas en Inglaterra', 'GB'], ['Vendite in Gran Bretagna', 'GB'], ['Vendite in Inghilterra', 'GB'], ['Vendas na Grã-Bretanha', 'GB'],
+    ['Ventes aux Etats Unis', 'US'], ['Ventes aux Pays Bas', 'NL'], ['Umsatz in der Tschechei', 'CZ'], ['Sales in Korea', 'KR'], ['Sales in North Korea', 'KP'], ['Ventes en Corée', 'KR'], ['Sales in the Emirates', 'AE'],
+    ['Ventes aux Émirats', 'AE'], ['Hong Kong orders', 'HK'], ['香港的销售额', 'HK'], ['Bosnia', 'BA'], ['Nordmazedonien', 'MK'], ['Macedonia', 'MK'], ['Kosovo', 'XK'], ['Ivory Coast', 'CI'], ['ब्रिटेन में', 'GB'],
+    ['यूके में बिक्री', 'GB'], ['अमेरिका में', 'US'], ['यूएई में', 'AE'], ['भारत में', 'IN'], ['المبيعات في السعودية', 'SA'], ['مبيعات الإمارات', 'AE'], ['المبيعات في أمريكا', 'US'], ['بريطانيا', 'GB'], ['مصر', 'EG'],
+    ['المبيعات بألمانيا', 'DE'], ['ألمانيا وفرنسا', 'DE FR'], ['للسعودية', 'SA'], ['한국 매출', 'KR'], ['한국에서 매출', 'KR'], ['미국과 영국', 'US GB'], ['인도에서의 매출', 'IN'], ['호주 매출', 'AU'], ['태국 매출', 'TH'], ['대한민국', 'KR'],
+    ['タイの売上', 'TH'], ['日本の売上', 'JP'], ['インドの売上', 'IN'], ['インドネシアの売上', 'ID'], ['中国の売上', 'CN'], ['米国の売上', 'US'], ['アメリカとイギリス', 'US GB'], ['韓国', 'KR'], ['Chile', 'CL'], ['Jordan', 'JO'], ['Georgia', 'GE'],
+    ['It was a man in Oman', 'OM'], ['China and India', 'CN IN'], ['Romania', 'RO'], ['Niger und Nigeria', 'NE NG'],
+  ])('%s', (question, all) => { expect(codes(question).split(' ').toSorted()).toEqual(all.split(' ').toSorted()) })
+  test('a tyre is not Thailand, a means of payment is not Sudan, and "us" and "turkey" are words', () => {
+    for (const question of [
+      'How many kilos of turkey did we sell?', 'Tell us the sales', 'Sales in US$', 'Umsatz in US-Dollar', 'TELL US THE SALES', 'تقرير مالي', 'العام المالي', '결제 수단별 매출', '인도일 기준', '고객이란?', '보호주의', '商品タイプ別の売上', 'タイヤの売上',
+      '日本円で売上は？', '日本語の注文', 'インドア用ランプ', 'マリンスポーツ', '中国地方の売上', 'チリソース', 'ネクタイ', 'indie labels', 'a can of chili', 'Roman numbers',
+    ]) expect([question, codes(question)]).toEqual([question, ''])
+  })
+})

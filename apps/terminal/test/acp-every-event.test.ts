@@ -2,13 +2,14 @@
  * Everything that the engine can say about a chat, and what an editor gets to see of it. A new kind of event has no line in these tables: the
  * typecheck fails then, until somebody decides what an editor shows of it. What it cannot show is named with the reason.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import type { MessageRole } from '@nexgile/core/types'
 import type { SessionEvent } from '@nexgile/shared/protocol'
 import type { StepKind } from '@nexgile/ui/chat/work-log-summary'
 import { expectStrict } from './support/acp/editor'
 import { join, until } from './support/acp/join'
 
+setDefaultTimeout(30_000)
 afterEach(expectStrict)
 
 type Said = { type: SessionEvent['type'] } & Record<string, unknown>

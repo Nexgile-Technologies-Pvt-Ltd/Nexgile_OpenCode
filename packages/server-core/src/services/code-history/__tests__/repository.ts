@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 
 export const AUTHOR = 'Paula Person'
 
@@ -44,7 +45,7 @@ export class BuiltRepository {
   }
 
   remove(): void {
-    rmSync(this.path, { recursive: true, force: true })
+    removeFolderNow(this.path)
   }
 }
 

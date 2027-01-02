@@ -8,6 +8,8 @@ test('the name goes out wherever a text says who answered what, and the role sta
     const said = (one: string) => `How long?\n${one}, Bo Li (Sales): 14 days\nBo Li (Sales), ${one}: does not know.\nNote of ${one}: we ask Ada first\nAnswers to "How long?", 2026-12-01: 14 days (Bo Li (Sales), ${one}); never (${one})`
     expect(withoutAnswerer(said(who), name, role)).toBe(said(gone))
     expect(withoutAnswerer(said(gone), name, role)).toBe(said(gone))
+    // somebody who has another name from today
+    expect(withoutAnswerer(said(who), name, role, 'Ada $& New')).toBe(said(saidBy('Ada $& New', role)))
   }
 })
 

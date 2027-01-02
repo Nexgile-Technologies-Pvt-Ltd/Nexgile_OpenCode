@@ -58,6 +58,7 @@ internal static class Api
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
         costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
+        costs.by_account GET /api/v1/areas/{area}/costs/by-account
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts

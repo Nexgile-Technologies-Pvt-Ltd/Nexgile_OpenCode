@@ -22,6 +22,7 @@ import { daysIn, groupedIn, isBeingMade, isUsed, type Report, timeIn } from '../
 import { BesideRuns } from './BesideRuns.tsx'
 import { ForPrograms } from './ForPrograms.tsx'
 import { PlannedCard } from './PlannedCard.tsx'
+import { ToBill } from './ToBill.tsx'
 import { SaveUse } from './SaveUse.tsx'
 import { UseBar } from './UseBar.tsx'
 import { UseTable } from './UseTable.tsx'
@@ -227,7 +228,8 @@ function Notes({ area, asked: { by, then }, columns, report }: OfReport & { area
       {notes.join(' ')}{' '}
       <Link to={`${areaPath(area, 'cost')}?days=30`} className="underline underline-offset-2">
         {t('usage.toDays')}
-      </Link>
+      </Link>{' '}
+      <ToBill area={area} />
     </p>
   )
 }

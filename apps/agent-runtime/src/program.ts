@@ -18,7 +18,7 @@ import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
-import { azureTokens, CostsBesideRuns } from '@nexgile/agent-runtime/models'
+import { azureTokens, CostsBesideRuns, CostsByAccount, type CountsCalls } from '@nexgile/agent-runtime/models'
 import { type GivenModelKeys, KeptSecrets, localSecrets, ModelKeys, tellSecretsToRenew } from '@nexgile/agent-runtime/secrets'
 import { seriesGoesOn } from '@nexgile/agent-runtime/series'
 import { SignsOfLife } from '@nexgile/agent-runtime/signs'
@@ -641,6 +641,12 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     // what is no run costs money too, and the page Cost says how much
     const beside = new CostsBesideRuns({ store, clock, keepMonths: (area) => areaSettings.of(area, 'usage').months, onLost: (err, lost) => log.warn('cost_beside_runs_not_counted', { ...lost, ...errorWords(err) }) })
+    const byAccount = new CostsByAccount({ store, keepMonths: (area) => areaSettings.of(area, 'usage').months, onLost: (err, lost) => log.warn('cost_by_account_not_counted', { ...lost, ...errorWords(err) }) })
+    /** The models of a search belong to no run: an index asks them, and a question asks them before its run knows what it has found. */
+    const ofSearch: CountsCalls = (call) => {
+      byAccount.count(call)
+      beside.count(call.areaId, 'search', call)
+    }
     const askForCheck = beside.of({ call: askModel }, 'checks')
     const secrets = createSecrets({ settings, store, network, env: options.lentSecrets ? { ...env, ...options.lentSecrets } : env, clock: machineClock, log, isKey: (area, name) => isKeyOf(areaSettings.of(area, 'secrets'), name) })
     // PROTECTED and the other classes of information (GRD-3): each way out of a case asks here
@@ -702,13 +708,13 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
     const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
     const modelVersions = createModelVersions({ areaSettings, store, clock, releases, log })
-    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, versions: modelVersions, clock, machineClock, log, beside }
+    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, versions: modelVersions, clock, machineClock, log, counts: byAccount.count, beside }
     const vendors = await createModels(ofModels)
     const pictureModels = options.pictureModels ?? (play ? new MadeUpPictures() : createPictures(ofModels))
-    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, versions: modelVersions, clock, machineClock, log, beside })
+    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, versions: modelVersions, clock, machineClock, log, counts: byAccount.count, beside })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const memoryServices = createMemoryServices({ settings, areaSettings, organizationRules, above: memoryAbove, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, whyNotTo, classes, outside: companyChecks.outside, clock, machineClock, env, log })
-    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), classes, memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), classes, memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), counts: ofSearch, clock, machineClock, log }, options.search)
     // whoever compares meanings reads it now, and it goes to the service of the area
     const memoryWritten = (area: string): void => {
       search.memoryWritten(area)
@@ -929,6 +935,8 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       await server.stop(true)
       await grpcOver
       await Promise.all([connectors.close(), indexes.close(), graphs.close(), trySystems.stop(), meanings.close()])
+      // what was counted a moment ago. A database that is away keeps nobody here
+      await Promise.race([Promise.all([byAccount.settled(), beside.settled()]), Bun.sleep(5000)])
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
       await logSender?.stop()

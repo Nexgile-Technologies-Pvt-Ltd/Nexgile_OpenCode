@@ -55,6 +55,8 @@ describe.skipIf(typeof browser === 'string')('what has the focus after "Show mor
       await page.evaluate(code)
       await press(page)
       await page.waitForTimeout(400)
+      // and the next picture, which a busy machine draws late
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
       await look(page)
       return await page.evaluate(() => document.activeElement!.id || document.activeElement!.tagName)
     } finally {

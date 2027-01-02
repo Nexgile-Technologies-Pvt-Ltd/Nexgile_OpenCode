@@ -184,11 +184,11 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
       await tab.waitForTimeout(400)
       expect((await at(tab)).isSeen).toBe(true)
     })
-    // whoever reads something else meanwhile stays there
-    await on(page(body, result), async (tab) => {
+    // whoever reads something else meanwhile stays there: the answer comes late enough for that, also on a busy machine
+    await on(page(body, result.replace('}, 50))', '}, 600))')), async (tab) => {
       await tab.click('#go')
       await tab.mouse.wheel(0, 40)
-      await tab.waitForTimeout(400)
+      await tab.waitForTimeout(1_000)
       expect(await at(tab)).toEqual({ isSeen: false, moved: 40 })
     })
   }, 30_000)

@@ -112,6 +112,8 @@ describe('settings of the models', () => {
     for (const wrong of ['-1', '1,50', '1e3', '', 'free']) expect(price({ input: wrong, output: '10' })).toEqual(['models.areas.finance.main.prices.input: write a price such as "2.50"'])
     expect(price({ input: '1' })).toHaveLength(1)
     expect(price({ input: '0', output: '0' })).toEqual([])
+    // only what sorts is paid for each search
+    expect(price({ input: '0', output: '0', searches: '2' })[0]).toStartWith('models.areas.finance.main.prices.searches: ')
     expect(price({ input: '1', output: '1', above: [{ inputTokens: 0, input: '1', output: '1' }] })[0]).toStartWith('models.areas.finance.main.prices.above.0.inputTokens: ')
   })
 

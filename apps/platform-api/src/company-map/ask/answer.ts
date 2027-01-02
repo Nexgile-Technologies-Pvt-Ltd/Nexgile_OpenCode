@@ -40,13 +40,13 @@ import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
-import { isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
+import { isByAge, isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows } from './since.ts'
 import { byCalendar } from './business-year.ts'
 import { averageOfOther, oneForEach } from './one-for-each.ts'
-import { notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
+import { goesOn, notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
-import { countryInMap, countryOfNobody } from './countries.ts'
+import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked } from './not-written.ts'
 import * as asked from './store.ts'
@@ -421,6 +421,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfNames = false
     let isToldOfCodes = false
     let isToldOfPast = false
+    let isToldOfCents = false
     let isToldOfKinds = false
     let isToldOfDay = false
     let isToldOfGuess = false
@@ -711,7 +712,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       // "overdue on 31 December", asked on that day: the number that says how things are today is the answer, and it has no time
       const isNow = saidAsToday(look.question, dayIn(now(), q.timeZone))
       const ofNow = isNow === null ? undefined : wordsIn(query).find((word) => isOfToday(map!.text, word))
-      const meant = ofNow === undefined ? timeIn(look.question) : null
+      const askedTime = ofNow === undefined ? timeIn(look.question) : null
+      const meant = askedTime !== null && isByAge(askedTime, query) ? null : askedTime
       const hasTime = isOfSomeTime(query)
       if (ofNow !== undefined && hasTime && !isToldOfNow) {
         isToldOfNow = isToldOfZero = true
@@ -756,7 +758,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, isPast, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -908,6 +910,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
         }
+        if (!isToldOfCents && isInCents.length > 0) {
+          isToldOfCents = true
+          hints.push(`${isInCents.join(' ')} People read an amount in the currency itself. Divide it by 100 in query, as in sum(x) / 100 or turnover / 100, also in check_query, and say the currency as its unit when the map or the question names it. When cents are asked for, count again as it is.`)
+        }
         if (!isToldOfPast && isPast.length > 0) {
           isToldOfPast = true
           hints.push(`${isPast.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
@@ -977,8 +983,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(isEach.length > 0 ? `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.`
             : 'The question asks for one number, and query gives one for each of several lines. Leave out GROUP BY and what it stands for, and one number of everything comes. When it was asked for each of them after all, count again as it is.')
         }
-        const split = isToldOfSplit ? null : splitNotIn(look.question, query)
-        if (split !== null) {
+        const split = isToldOfSplit ? null : splitNotIn(look.question, query, { told: map!.text, isSplit: (card.points?.labels.length ?? 0) > 1 || /\bgroup\s+by\b/i.test(query) })
+        // "nach Polen" is where the parcels went
+        if (split !== null && countriesIn(split).length === 0) {
           isToldOfSplit = true
           hints.push(`The question wants a number for each "${split}", and nothing in query is called so. Something near it is not the same. Look whether the map has it, or says that nobody has decided it. When it has none, end with cannot_answer. When query has it under another name, count again as it is.`)
         }
@@ -1077,10 +1084,6 @@ const saidIn = (args: Record<string, unknown>) => (key: string): string | null =
 const rowOf = ({ row }: Record<string, unknown>): DataAnswerLook['row'] => (row === 'first' || row === 'all' ? row : 'last')
 /** A number of the company is a count, and what is done with it beside it is looked at as with every other one (`isWrittenDown`): `turnover * 0 + 42`. */
 const countsOf = (query: string, numbers: readonly string[]): string => query.replace(/'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_]*/gu, (word) => (numbers.includes(word.toLowerCase()) ? 'sum(x)' : word))
-
-const GOES_ON = /^(?:and|but|only|or|also|the same|what about|how about|und|aber|nur|oder|auch|das gleiche|et|mais|ou|y|pero|o|e|ma|mas|en|maar|och|men|og)(?!\p{L})/iu
-/** "And in November?" asks for nothing without the question before it. */
-const goesOn = (question: string): boolean => GOES_ON.test(question.trim()) || question.trim().split(/\s+/).length < 5
 
 /** The look of a page that somebody else keeps, with those of its words that could stand on a card of a model too. */
 function ownWords({ look, statement, checkStatement }: asked.Plan, question: string): DataAnswerLook {

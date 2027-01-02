@@ -110,8 +110,8 @@ const settings = (it: Front) => join(it.home, 'data', 'User', 'settings.json')
 const configOf = (page: string): { productConfiguration: Record<string, unknown> & { extensionsGallery: Record<string, string> }; configurationDefaults: Record<string, unknown>; initialColorTheme?: unknown } =>
   JSON.parse(/data-settings="([^"]*)"/.exec(page)![1]!.replaceAll('&quot;', '"').replaceAll('&amp;', '&'))
 
-// Windows has no such editor: it needs a sandbox for each person, and the way to it is a socket of Linux's (docs/cloud/own-machines-windows-macos.md)
-describe.skipIf(process.platform === 'win32')('the front of the editor', () => {
+/** A workspace on a person's own machine with Windows or macOS has neither the editor in the browser nor SSH (docs/cloud/own-machines-windows-macos.md). */
+describe.skipIf(process.platform !== 'linux')('the front of the editor', () => {
   test('lets nobody in without the key of this start, and hands the key to nobody', async () => {
     const it = await front()
     await it.next('ready')

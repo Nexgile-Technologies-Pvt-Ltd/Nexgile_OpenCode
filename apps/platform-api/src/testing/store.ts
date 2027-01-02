@@ -42,6 +42,7 @@ import {
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
+import { byMoment, byPerson, fromMoment, fromNumber, type NumberPlace, numberCursor, pageByMoment, type Placed, placeOfPerson } from './pages.ts'
 import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { chosenVariant, isFor } from '../specs/variants/store.ts'
@@ -258,18 +259,6 @@ export async function liveCaseCount(tx: OrgTx, projectId: string): Promise<numbe
 // ---- the list ----
 
 
-export function encodeOffset(offset: number): string {
-  return Buffer.from(`o.${offset}`, 'utf8').toString('base64url')
-}
-
-export function decodeOffset(cursor: string | undefined): number {
-  if (!cursor) return 0
-  const text = Buffer.from(cursor, 'base64url').toString('utf8')
-  const m = /^o\.(\d{1,7})$/.exec(text)
-  if (!m) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-  return Number(m[1])
-}
-
 interface ListRow {
   id: string
   projectId: string
@@ -407,10 +396,18 @@ function orderOf(tx: OrgTx, groupBy: TestCaseGroup) {
     case 'status':
       return tx.fragment`array_position(array['draft', 'active', 'deprecated'], c.status), c.number`
     case 'assignee':
-      return tx.fragment`a.display_name is null, lower(a.display_name), c.default_assignee_id, c.number`
+      return tx.fragment`${byPerson(tx, tx.fragment`a.display_name`, tx.fragment`c.default_assignee_id`)}, c.number`
     default:
       return tx.fragment`c.number`
   }
+}
+
+/** SQL: what comes after this place in the same order. */
+function behind(tx: OrgTx, groupBy: TestCaseGroup, place: NumberPlace | null) {
+  if (!place) return tx.fragment``
+  if (groupBy === 'none' || groupBy === 'label') return tx.fragment`and c.number > ${place.number}::int`
+  const there = groupBy === 'status' ? tx.fragment`array_position(array['draft', 'active', 'deprecated'], ${place.group}::text)` : placeOfPerson(tx, place.group)
+  return tx.fragment`and (${orderOf(tx, groupBy)}) > (${there}, ${place.number}::int)`
 }
 
 async function groupCounts(tx: OrgTx, projectId: string, f: ListFilters, groupBy: TestCaseGroup): Promise<TestCaseGroupCount[]> {
@@ -439,7 +436,7 @@ async function groupCounts(tx: OrgTx, projectId: string, f: ListFilters, groupBy
 
 /** A page of the project's live cases for the list's filters, with the total and the group sizes. */
 export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<{ items: TestCaseSummary[]; nextCursor: string | null; total: number; groups: TestCaseGroupCount[] }> {
-  const offset = decodeOffset(q.cursor)
+  const from = fromNumber(q.groupBy, q.groupBy === 'status' ? ['draft', 'active', 'deprecated'] : q.groupBy === 'assignee' ? 'people' : null, q.cursor)
   const f = await filtersOf(tx, projectId, q, viewerId)
   if (!f) return { items: [], nextCursor: null, total: 0, groups: [] }
   const where = whereOf(tx, projectId, f)
@@ -448,18 +445,19 @@ export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQue
       a.display_name as "defaultAssigneeName", c.variant_mark as variants, c.version, jsonb_array_length(c.steps)::int as "stepCount",
       c.created_at as "createdAt", c.updated_at as "updatedAt"
     from test_cases c left join users a on a.id = c.default_assignee_id
-    where ${where}
+    where ${where} ${behind(tx, q.groupBy, from.after)}
     order by ${orderOf(tx, q.groupBy)}
-    limit ${q.limit + 1} offset ${offset}`
+    limit ${q.limit + 1} offset ${from.skip}`
   const [count] = await tx.named('tests.case_total')<{ n: number }>`select count(*)::int as n from test_cases c where ${where}`
   const groups = await groupCounts(tx, projectId, f, q.groupBy)
   const page = rows.slice(0, q.limit)
   const ids = page.map((r) => r.id)
   const labels = await labelsOf(tx, ids)
   const origins = await originsOf(tx, ids)
+  const last = page.at(-1)
   return {
     items: page.map((r) => summaryJson(r, labels.get(r.id) ?? [], origins.get(r.id) ?? null)),
-    nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
+    nextCursor: rows.length > q.limit && last ? numberCursor(q.groupBy, { group: q.groupBy === 'status' ? last.status : q.groupBy === 'assignee' ? last.defaultAssigneeId : null, number: last.number }) : null,
     total: count?.n ?? 0,
     groups,
   }
@@ -514,14 +512,16 @@ export interface EventRow {
 }
 
 export async function listEvents(tx: OrgTx, caseId: string, page: { limit: number; cursor?: string }): Promise<{ items: EventRow[]; nextCursor: string | null }> {
-  const offset = decodeOffset(page.cursor)
-  const rows = await tx.named('tests.case_events')<EventRow>`
-    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at
+  const from = fromMoment(page.cursor)
+  const by = byMoment(tx, tx.fragment`e.at`, tx.fragment`e.id`, from, 'oldest')
+  const rows = await tx.named('tests.case_events')<EventRow & Placed>`
+    select ${by.moment} as moment, e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at
     from test_case_events e left join users u on u.id = e.actor_user_id
-    where e.org_id = ${tx.orgId} and e.case_id = ${caseId}
-    order by e.at, e.id
-    limit ${page.limit + 1} offset ${offset}`
-  return { items: rows.slice(0, page.limit), nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null }
+    where e.org_id = ${tx.orgId} and e.case_id = ${caseId} ${by.behind}
+    order by ${by.order}
+    limit ${page.limit + 1} offset ${from.skip}`
+  const { rows: items, nextCursor } = pageByMoment(rows, page.limit)
+  return { items, nextCursor }
 }
 
 export function eventJson(e: EventRow) {
@@ -542,15 +542,17 @@ export interface CommentRow {
 }
 
 export async function listComments(tx: OrgTx, targetType: 'test_case' | 'test_bug', targetId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
-  const offset = decodeOffset(page.cursor)
-  const rows = await tx.named('tests.comments')<CommentRow>`
-    select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.source_ref as "sourceRef", c.body,
+  const from = fromMoment(page.cursor)
+  const by = byMoment(tx, tx.fragment`c.created_at`, tx.fragment`c.id`, from, 'oldest')
+  const rows = await tx.named('tests.comments')<CommentRow & Placed>`
+    select ${by.moment} as moment, c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.source_ref as "sourceRef", c.body,
       c.mentions::text[] as mentions, c.created_at as "createdAt"
     from test_comments c left join users u on u.id = c.author_user_id
-    where c.org_id = ${tx.orgId} and c.target_type = ${targetType} and c.target_id = ${targetId}
-    order by c.created_at, c.id
-    limit ${page.limit + 1} offset ${offset}`
-  return { items: rows.slice(0, page.limit), nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null }
+    where c.org_id = ${tx.orgId} and c.target_type = ${targetType} and c.target_id = ${targetId} ${by.behind}
+    order by ${by.order}
+    limit ${page.limit + 1} offset ${from.skip}`
+  const { rows: items, nextCursor } = pageByMoment(rows, page.limit)
+  return { items, nextCursor }
 }
 
 export function commentJson(c: CommentRow): TestComment {

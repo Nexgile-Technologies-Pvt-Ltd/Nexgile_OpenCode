@@ -6,9 +6,11 @@
 import { add, compare as isAbove, divide, type Exact, multiply, negate, parseExact, round, subtract, wholeNumber, writeExact, ZERO } from '../expr/number.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { columnsIn, looksLikeRate, mixedTax, partsOf, taxOf, type TaxOf, unsaidTax } from '../meanings/index.ts'
+import { isInCurrency } from '../names/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
+import { CENTS, isHundreds, isHundredth } from './cents.ts'
 import type { AnswerLine } from './facts.ts'
 import { FUNCTIONS } from './functions.ts'
 import { insideAll } from './numbers.ts'
@@ -273,12 +275,17 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
       }
       case 'math': {
         const [left, right] = [numbered(madeOf(one.left)), numbered(madeOf(one.right))]
-        const isMoney = ({ unit }: Made): boolean => unit !== null && unit !== '%'
+        const hasUnit = ({ unit }: Made): boolean => unit !== null && unit !== '%'
+        // an amount for each order is one, and 20 EUR times 3 orders too
+        const isMoney = ({ unit }: Made): boolean => unit !== null && (unit === CENTS || isInCurrency(unit))
+        const inMain = (of: Made, by: LineFormula, isIt: (value: number | null) => boolean): boolean => of.unit === CENTS && by.is === 'number' && isIt(Number(by.value))
         const tax = (): TaxOf | null => taxOfBoth(one, left.tax, right.tax)
         const kind = one.op !== '/' && left.kind === 'whole' && right.kind === 'whole' ? 'whole' : 'number'
-        if (one.op === '/') return { kind, unit: isMoney(left) && isMoney(right) ? (left.unit === right.unit ? ofHundred(one.left) : fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)) : isMoney(left) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null, tax: tax() }
-        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : isMoney(left) ? left.unit : isMoney(right) ? right.unit : isShare(one) ? '%' : null, tax: tax() }
-        if (isMoney(left) && isMoney(right) && left.unit !== right.unit) return fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
+        if (one.op === '/') return { kind, unit: hasUnit(left) && left.unit === right.unit ? ofHundred(one.left) : isMoney(left) && isMoney(right) ? fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
+          : inMain(left, one.right, isHundreds) ? null : isMoney(left) || (hasUnit(left) && right.unit === null) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null, tax: tax() }
+        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : inMain(left, one.right, isHundredth) || inMain(right, one.left, isHundredth) ? null
+          : isMoney(left) ? left.unit : isMoney(right) ? right.unit : hasUnit(left) ? left.unit : hasUnit(right) ? right.unit : isShare(one) ? '%' : null, tax: tax() }
+        if (hasUnit(left) && hasUnit(right) && left.unit !== right.unit) return fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
         return { kind, unit: left.unit === right.unit ? left.unit : one.left.is === 'number' ? right.unit : one.right.is === 'number' ? left.unit : null, tax: tax() }
       }
     }

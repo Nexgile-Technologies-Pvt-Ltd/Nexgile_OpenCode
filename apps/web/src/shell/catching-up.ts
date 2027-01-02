@@ -1,5 +1,5 @@
 /**
- * Whether the page knows already what came of a change that was made in a window (END-5). After "Save" most pages ask the service what holds now, and until the answer is there they
+ * Whether the page knows already what came of the last change (END-5). After "Save" most pages ask the service what holds now, and until the answer is there they
  * show what was there before. Who presses a button in that moment gets a window with the old values: `opens-later.ts` waits for it.
  *
  * It imports nothing but types, since `platform.ts` is loaded before the router and the pages.
@@ -13,7 +13,7 @@ const SOON_MS = 100
 /** Nobody waits longer than that, on a slow line too. */
 const KNOWS_MS = 3_000
 
-/** When the last change that was made in a window was done, and what was asked for since then and has no answer yet. */
+/** When the last change was done, and what was asked for since then and has no answer yet. */
 let changedAt = -Infinity
 const asked = new Set<Promise<unknown>>()
 
@@ -34,7 +34,6 @@ export function rememberingClient(client: PlatformClient): PlatformClient {
 
 export function noteChange(): void {
   changedAt = performance.now()
-  asked.clear()
 }
 
 export const isCatchingUp = (): boolean => asked.size > 0 || performance.now() - changedAt < SOON_MS

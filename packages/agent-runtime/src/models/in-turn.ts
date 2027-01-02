@@ -32,8 +32,10 @@ export interface AboutCall {
   isHeard: boolean
   /** It was not sent: while it was on its way out, the maker has refused another question, and this one has to ask for its turn again. */
   isLate: boolean
+  /** Nobody can say here whether its maker counts it. */
+  mayBeBilled: boolean
 }
-export const aboutCall = (): AboutCall => ({ isSilent: false, isSlow: false, forOperators: '', said: '', isHeard: false, isLate: false })
+export const aboutCall = (): AboutCall => ({ isSilent: false, isSlow: false, forOperators: '', said: '', isHeard: false, isLate: false, mayBeBilled: false })
 
 /** A model of the list that has not answered for a while, for the operators. */
 export interface AwayOfList {

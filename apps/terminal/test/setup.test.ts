@@ -16,7 +16,9 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 const [home, shop, config] = ['home', 'shop', 'config'].map((name) => join(root, name)) as [string, string, string]
 for (const setup of Object.values(SETUPS)) { writeFiles(home, setup.home, shop); writeFiles(shop, setup.repository, shop) }
-writeFiles(home, { '.claude/commands/turn\u202e\x1b[31m.md': 'x', [`.claude/commands/${'ü'.repeat(100)}.md`]: 'long' })
+// Windows has no name with the sign that begins a color
+const TURNED = process.platform === 'win32' ? 'turn\u202e[31m' : 'turn\u202e\x1b[31m'
+writeFiles(home, { [`.claude/commands/${TURNED}.md`]: 'x', [`.claude/commands/${'ü'.repeat(100)}.md`]: 'long' })
 const { items } = lookAtSetup({ projectRoot: shop, homeDir: home, configDir: config, workspaceRoot: join(config, 'one'), platform: 'linux' }).look
 const text = (lines: Line[]): string => lines.map(plain).join('\n')
 

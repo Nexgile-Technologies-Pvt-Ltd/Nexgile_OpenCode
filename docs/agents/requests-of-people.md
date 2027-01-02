@@ -14,7 +14,7 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 2. **Say who asks.** Before somebody says how they know that it is this person, the program looks for nothing, gives nothing out and deletes nothing. Do not keep a copy of a passport for it. Whoever only says no, such as "do not sell my data",
    needs no proof: California forbids to ask for one.
 3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems. Each leads to its page.
-4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here.
+4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here; of somebody who [has another name from today](another-name.md), look for the one before too.
 5. **Look yourself where the program cannot:** in the systems behind your connections, in Studio and in backups. The page lists them, and you say for each what you found.
 6. **Answer the person** in your own letter, and say on the page what they were told: done, done in part, or refused, and why. "Done" is refused as long as it is not true: a place was not looked through, something is
    undecided, not deleted yet, or stays.

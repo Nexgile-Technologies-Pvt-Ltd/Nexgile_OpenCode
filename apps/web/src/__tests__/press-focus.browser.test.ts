@@ -64,7 +64,7 @@ for (const engine of ENGINES) {
       // a part that holds the press back keeps the focus where it is
       expect(await after(page, 'held')).toBe('words')
       // nothing stays in the page, a `tabindex` of its own least of all; and a press shows no ring
-      expect(await page.locator('[tabindex="0"]').count()).toBe(0)
+      await page.waitForFunction(() => !document.querySelector('[tabindex="0"]'), undefined, { timeout: 5_000 })
       expect(await page.locator('#own').getAttribute('tabindex')).toBe('-1')
       expect(await page.locator('#box').isChecked()).toBe(false)
       await after(page, 'button')

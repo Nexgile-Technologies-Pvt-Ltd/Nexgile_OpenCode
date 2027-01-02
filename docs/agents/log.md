@@ -139,6 +139,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `operators_not_told` | warn | The operators could not be told of the restore yet | Nothing |
 | `runtime_is_a_copy` | warn | This Runtime was set apart from another one, and writes only to people who have signed in here | Nothing, if that is what it is for ([copies.md](copies.md)) |
 | `cost_beside_runs_not_counted` | warn | What a call to a model cost outside of a run is missing on the page **Cost** | Nothing. The line says how much it was ([usage.md](usage.md#beside-the-runs)) |
+| `cost_by_account_not_counted` | warn | So many `calls` of models are missing on the page that stands [beside the bill of the maker](usage.md#beside-the-bill-of-the-maker) | Nothing. The cost of the runs and the limits have them |
 
 ## Secrets, keys and certificates
 

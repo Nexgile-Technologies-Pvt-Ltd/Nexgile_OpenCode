@@ -11,7 +11,8 @@ import { pricesIn, type WrongPrices, writtenPrices } from '../price.ts'
 import { OF_PRICES } from '../price-words.ts'
 import type { Line } from '../standing.ts'
 import { tokensIn } from '../tokens.ts'
-import { amountsOf, numberIn, whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
+import { amountsOf, numberIn } from '../words.ts'
 
 /** No question of an agent is shorter: whoever writes `200` means 200,000. */
 const LEAST_READ = 1_000

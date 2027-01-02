@@ -17,7 +17,9 @@ import { azureVectorsAddress, withAzureToken } from '../models/azure.ts'
 import { vertexPath, addressOf } from '../models/kinds.ts'
 import { azureRepair } from '../models/repair.ts'
 import { MOST_NUMBERS } from '../store/index.ts'
+import { chargedFor, lettersOf, type SearchUse, tokensAbout } from './prices.ts'
 import { askVendor, bearerOf, countOf, listOf, loose, nameOf, placeOf, toBedrock, type VendorConnection, type VendorRequest, type VendorTools, whose } from './vendor-calls.ts'
+import type { Decimal } from '../contracts/index.ts'
 import { type Made, ofLengthOne, passageText, type PassageText, type VectorModel, VectorProblem } from './vectors.ts'
 
 const WITHIN_MS = 60_000
@@ -32,12 +34,30 @@ interface Way {
   read(answer: unknown, headers: Headers): { vectors: unknown[]; tokens: number | null }
 }
 
-export function vendorModel(connectionName: string, connection: VendorConnection, choice: ModelChoice, tools: VendorTools): VectorModel {
+/** One call that its vendor counts. */
+export interface SearchCounted extends SearchUse {
+  at: Date
+  /** The vendor did not say how much it has read. */
+  isEstimated: boolean
+  /** What it says that it has charged. Null: it says nothing. */
+  charged: Decimal | null
+}
+
+export function vendorModel(connectionName: string, connection: VendorConnection, choice: ModelChoice, tools: VendorTools, counts?: (one: SearchCounted) => void): VectorModel {
   const way = wayTo(connectionName, connection, choice, tools)
   const place = placeOf(connectionName, choice)
   const ask = async (kind: Kind, texts: readonly PassageText[], outer: AbortSignal): Promise<Made> => {
+    const at = tools.now()
     const { answer, headers } = await askVendor({ place, tools, outer, withinMs: WITHIN_MS, request: (signal) => way.request(kind, texts, signal) })
     const { vectors, tokens } = way.read(answer, headers)
+    if (counts) {
+      const written = texts.map(passageText)
+      // an answer that is of no use is on the bill like any other
+      counts({
+        at, tokens: tokens ?? written.reduce((count, text) => count + tokensAbout(text), 0), letters: lettersOf(written), isEstimated: tokens === null,
+        charged: chargedFor(connection, loose(answer).usage),
+      })
+    }
     if (vectors.length !== texts.length) throw new VectorProblem('bad_answer', `The answer of ${place} has ${vectors.length} vectors for ${texts.length} texts.`)
     return {
       tokens,

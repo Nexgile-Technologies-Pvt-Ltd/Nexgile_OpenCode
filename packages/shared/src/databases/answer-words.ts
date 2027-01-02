@@ -83,8 +83,11 @@ export function heldInWords(value: string, against: string, unit: string | null,
 }
 /** The programs that draft a number write these in English, because the formula says them (`days_between`). People read them as their language writes them after a number. */
 const OF_TIME = new Map([['days', 'day'], ['hours', 'hour'], ['minutes', 'minute']])
+/** And this one a question does, over amounts that a source keeps in cents. `Intl` has no word for it. */
+const CENTS: Readonly<Record<string, string>> = { de: 'Cent', fr: 'centimes', es: 'céntimos', it: 'centesimi', pt: 'centavos', ja: 'セント', ko: '센트', zh: '分' }
 export function unitInWords(unit: string, language: string): string {
   const one = OF_TIME.get(unit)
+  if (unit === 'cents') return CENTS[language.split('-')[0]!] ?? unit
   return one === undefined ? unit : new Intl.NumberFormat(language, { style: 'unit', unit: one, unitDisplay: 'long' }).formatToParts(7).flatMap(({ type, value }) => (type === 'unit' ? [value] : [])).join(' ').trim()
 }
 export const unitBeside = (unit: string | null, language: string): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unitInWords(unit, language))

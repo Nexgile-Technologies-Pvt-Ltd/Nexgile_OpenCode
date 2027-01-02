@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import type { KeyDecision, MoveKeyFinding, PackedFolder } from '@nexgile/shared/chat-moves/types'
 import { closeFolders, commitsToAskFor, lookAtFolder, openFolders, packFolder } from '../folders'
 import { choosePlace, differences, makeFolder, makeSubmodule } from '../git-apply'
@@ -18,6 +18,11 @@ export const top = realpathSync(mkdtempSync(join(tmpdir(), 'chat-move-')))
 const home = join(top, 'home')
 export const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_DATE: '2026-12-31T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-31T10:00:00Z' }
 const realHome = process.env.HOME
+
+/** One move starts some sixty programs, and Windows needs ten times as long to start one. */
+export const patient = (ms: number): number => (process.platform === 'win32' ? ms * 5 : ms)
+/** A place as the app shows it on this computer. */
+export const shown = (path: string): string => path.replaceAll('/', sep)
 
 export const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
 export const put = (dir: string, path: string, content: string | Buffer) => {

@@ -4,11 +4,12 @@
  * write more than the command. So the open file says where it is, and that place is judged before a byte is read or changed.
  */
 import { constants } from 'node:fs'
-import { type FileHandle, open, readFile, readlink, realpath } from 'node:fs/promises'
+import { type FileHandle, open, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { type FileAttachment, readFileAttachment } from '@nexgile/shared/utils'
+import { NEW_FILE, openPlacedFile } from '@nexgile/shared/utils/open-place'
 import { judgeOfPlaces, type PlaceJudge, validateFilePath } from './utils'
 
 /** Puts bytes in the place of what the open file held, which stays when there is no room for them. */
@@ -22,35 +23,22 @@ export const judgeForPage = (additionalAllowedDirs?: string[]): Promise<PlaceJud
 
 /** A pipe under the name would hold the program until somebody writes into it. */
 const NO_WAITING = constants.O_NONBLOCK ?? 0
-const DELETED = ' (deleted)'
-
-/** Only Linux tells it of the open file, and only there somebody works beside us who may do less: the cloud's runner. */
-async function placeOf(file: FileHandle, path: string): Promise<string> {
-  if (process.platform !== 'linux') return realpath(path)
-  const place = await readlink(`/proc/self/fd/${file.fd}`)
-  return place.endsWith(DELETED) && (await file.stat()).nlink === 0 ? place.slice(0, -DELETED.length) : place
-}
 
 /** A path that stays this file, whatever somebody puts in its place meanwhile. */
 const pathOf = (file: FileHandle, path: string): string => (process.platform === 'linux' ? `/proc/self/fd/${file.fd}` : path)
 
 /** The file at `path`, open, when `judge` lets its real place through. The caller closes it. */
-export async function openJudged(path: string, judge: PlaceJudge, flags: number = constants.O_RDONLY): Promise<FileHandle> {
-  const file = await open(path, flags | NO_WAITING)
-  try {
-    judge(await placeOf(file, path))
-    return file
-  } catch (error) {
-    await file.close()
-    throw error
-  }
-}
+export const openJudged = (path: string, judge: PlaceJudge, flags: number = constants.O_RDONLY): Promise<FileHandle> => openPlacedFile(path, flags | NO_WAITING, judge)
 
-/** A folder that `judge` let through, and a path to it that stays this folder, whatever somebody puts in its place meanwhile. The caller closes it. */
+/**
+ * A folder that `judge` let through, and a path to it that stays this folder, whatever somebody puts in its place meanwhile: on Linux. Elsewhere
+ * it is its real path, for a file that is made with `NEW_FILE`. The caller closes it.
+ */
 export async function holdFolder(folder: string, judge: PlaceJudge): Promise<{ at: string; close: () => Promise<void> }> {
   if (process.platform !== 'linux') {
-    judge(await realpath(folder))
-    return { at: folder, close: async () => {} }
+    const at = await realpath(folder)
+    judge(at)
+    return { at, close: async () => {} }
   }
   const held = await openJudged(folder, judge, constants.O_RDONLY | constants.O_DIRECTORY)
   return { at: pathOf(held, folder), close: () => held.close() }
@@ -60,7 +48,7 @@ export async function holdFolder(folder: string, judge: PlaceJudge): Promise<{ a
 export async function makeJudged(path: string, judge: PlaceJudge): Promise<FileHandle> {
   const folder = await holdFolder(dirname(path), place => judge(join(place, basename(path))))
   try {
-    return await open(join(folder.at, basename(path)), 'wx')
+    return await open(join(folder.at, basename(path)), NEW_FILE)
   } finally {
     await folder.close()
   }

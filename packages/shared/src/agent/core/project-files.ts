@@ -8,13 +8,14 @@
  * To write is the same the other way round: a note that somebody saves, a file that is put back as it was, would take the place of the runner's own settings,
  * such as the addresses to which the keys of the models go.
  */
-import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { realPlace } from '../../utils/file-place.ts';
 import { atomicWriteFileSync } from '../../utils/files.ts';
+import { namesPlaced, NEW_FILE, openPlaced, openPlacedFile, type MayOpen } from '../../utils/open-place.ts';
 import { overwriteFileSync, overwriteSync } from '../../utils/overwrite.ts';
 import { classifyCloudPath, classifyCloudSearchRoot, CLOUD_PATH_REFUSAL, isClosedInCloud } from './cloud-path-guard.ts';
 
@@ -31,12 +32,16 @@ const FOLDER = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0);
 /** What a file that nobody may read would throw, so that each caller goes on as it does then. */
 const refused = () => Object.assign(new Error(CLOUD_PATH_REFUSAL), { code: 'EACCES' });
 
-/** Where an open file is. Linux adds a word to the name of one that was taken away since, as the runner does with its settings each time it saves them. */
-const placeOf = (path: string, fd: number): string =>
-  process.platform === 'linux' ? readlinkSync(`/proc/self/fd/${fd}`).replace(/ \(deleted\)$/, '') : realpathSync.native(path);
+const unless = (isClosed: IsClosed): MayOpen => place => {
+  if (isClosed(place)) throw refused();
+};
 
-function mustBeOpen(path: string, fd: number, isFile: boolean, isClosed: IsClosed = isClosedInCloud): void {
-  if (!isFile || isClosed(placeOf(path, fd))) throw refused();
+/** The file open, and it is one that may be read or written. */
+function openedFile(path: string, flags: number, isClosed: IsClosed = isClosedInCloud): number {
+  const fd = openPlaced(path, flags, unless(isClosed));
+  if (fstatSync(fd).isFile()) return fd;
+  closeSync(fd);
+  throw refused();
 }
 
 /** A name that leads to what is open, whatever its own name leads to by now. */
@@ -45,9 +50,8 @@ const held = (path: string, fd: number): string => (process.platform === 'linux'
 /** As `readFileSync(path)`. */
 export function readProjectBytes(path: string): Buffer {
   if (!isSandboxForced()) return readFileSync(path);
-  const fd = openSync(path, FLAGS);
+  const fd = openedFile(path, FLAGS);
   try {
-    mustBeOpen(path, fd, fstatSync(fd).isFile());
     return readFileSync(fd);
   } finally {
     closeSync(fd);
@@ -58,15 +62,12 @@ export function readProjectBytes(path: string): Buffer {
 export const readProjectText = (path: string): string => readProjectBytes(path).toString('utf-8');
 
 /** The file held open, once it said where it is. */
-async function opened(path: string, isClosed?: IsClosed): Promise<FileHandle> {
-  const file = await open(path, isSandboxForced() ? FLAGS : constants.O_RDONLY);
-  try {
-    if (isSandboxForced()) mustBeOpen(path, file.fd, (await file.stat()).isFile(), isClosed);
-    return file;
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
+async function opened(path: string, isClosed: IsClosed = isClosedInCloud): Promise<FileHandle> {
+  if (!isSandboxForced()) return open(path, constants.O_RDONLY);
+  const file = await openPlacedFile(path, FLAGS, unless(isClosed));
+  if ((await file.stat()).isFile()) return file;
+  await file.close();
+  throw refused();
 }
 
 /** `use` with a name for the file that is open then, for what wants a name. */
@@ -103,14 +104,7 @@ export async function* readProjectPieces(path: string, isClosed?: IsClosed): Asy
 
 /** As `readdirSync(path)`, of a folder of the project. */
 export function readProjectFolder(path: string, isClosed: IsClosed = isClosedInCloud): string[] {
-  if (!isSandboxForced()) return readdirSync(path);
-  const fd = openSync(path, FOLDER);
-  try {
-    if (isClosed(placeOf(path, fd))) throw refused();
-    return readdirSync(held(path, fd));
-  } finally {
-    closeSync(fd);
-  }
+  return isSandboxForced() ? namesPlaced(path, unless(isClosed)) : readdirSync(path);
 }
 
 /** A new or changed file as Git has it: of a link, where it leads, and never what is there. */
@@ -121,10 +115,11 @@ export function readAsInGit(path: string): { mode: '100644' | '120000'; bytes: B
 /** As `copyFileSync(from, to)`, of a file of the project. `to` is asked about by whoever calls this. */
 export function copyProjectFile(from: string, to: string, isClosed: IsClosed = isClosedInCloud): void {
   if (!isSandboxForced()) return copyFileSync(from, to);
-  const fd = openSync(from, FLAGS);
+  const fd = openedFile(from, FLAGS, isClosed);
   try {
-    mustBeOpen(from, fd, fstatSync(fd).isFile(), isClosed);
-    copyFileSync(held(from, fd), to);
+    if (process.platform === 'linux') copyFileSync(held(from, fd), to);
+    // Nowhere else a name leads to what is open
+    else writeFileSync(to, readFileSync(fd), { mode: fstatSync(fd).mode & 0o777 });
   } finally {
     closeSync(fd);
   }
@@ -137,10 +132,13 @@ export function mustNotLeadOut(path: string): void {
 
 /** `use` with a name for `path` that leads into the folder as it is now, whatever a command puts in the place of that folder meanwhile. */
 function inItsFolder(path: string, isClosed: IsClosed, use: (path: string) => void): void {
-  const folder = openSync(dirname(path), FOLDER);
+  let place = '';
+  const folder = openPlaced(dirname(path), FOLDER, at => {
+    place = join(at, basename(path));
+    if (isClosed(place)) throw refused();
+  });
   try {
-    if (isClosed(join(placeOf(dirname(path), folder), basename(path)))) throw refused();
-    use(process.platform === 'linux' ? `${held(path, folder)}/${basename(path)}` : path);
+    use(process.platform === 'linux' ? `${held(path, folder)}/${basename(path)}` : place);
   } finally {
     closeSync(folder);
   }
@@ -150,15 +148,12 @@ function inItsFolder(path: string, isClosed: IsClosed, use: (path: string) => vo
 function openedToWrite(path: string, isClosed: IsClosed, tries = 0): number {
   let fd: number | undefined;
   try {
-    fd = openSync(path, constants.O_WRONLY | (constants.O_NONBLOCK ?? 0));
-    mustBeOpen(path, fd, fstatSync(fd).isFile(), isClosed);
-    return fd;
+    return openedFile(path, constants.O_WRONLY | (constants.O_NONBLOCK ?? 0), isClosed);
   } catch (error) {
-    if (fd !== undefined) closeSync(fd);
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || tries > 8) throw error;
   }
   try {
-    inItsFolder(path, isClosed, place => { fd = openSync(place, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o666); });
+    inItsFolder(path, isClosed, place => { fd = openSync(place, NEW_FILE, 0o666); });
     return fd!;
   } catch (error) {
     // A link to something that is not there makes it there, as with any other program; or the file came just now
@@ -181,13 +176,13 @@ export function writeProjectFile(path: string, content: string | Uint8Array, isC
 /** As `writeFileSync(path, content, { flag: 'wx' })`: throws when there is something. */
 export function createProjectFile(path: string, content: string | Uint8Array): void {
   if (!isSandboxForced()) return writeFileSync(path, content, { flag: 'wx' });
-  inItsFolder(path, isClosedInCloud, place => writeFileSync(place, content, { flag: 'wx' }));
+  inItsFolder(path, isClosedInCloud, place => writeFileSync(place, content, { flag: NEW_FILE }));
 }
 
 /** As `atomicWriteFileSync(path, content)`: whoever reads the file has the old or the new one. */
 export function replaceProjectFile(path: string, content: string | Uint8Array): void {
   if (!isSandboxForced()) return atomicWriteFileSync(path, content);
-  inItsFolder(path, isClosedInCloud, place => atomicWriteFileSync(place, content));
+  inItsFolder(path, isClosedInCloud, place => atomicWriteFileSync(place, content, NEW_FILE));
 }
 
 /** As `rmSync(path, { force: true })`, of one file. */

@@ -2,12 +2,16 @@
  * What was merged into a default branch (PAS-1), in repositories that Git itself made: with merges, squashed, commits
  * right on the branch, and branches of branches.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { MergedWork, MergedWorkAnswer, MergedWorkRequest } from '@nexgile/shared/protocol'
+import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import { answerMergedWorkRequest } from '../merged.ts'
 import { AUTHOR, BuiltRepository, git } from './repository.ts'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 const asked = (over: Partial<MergedWorkRequest> = {}): MergedWorkRequest => ({
   repository: 'acme/shop', repositoryId: 'r1', session: 'job:0b8f2f39-5f57-4a65-9a3c-3e2ac4b6c7d1', cursor: null, until: null, since: null, most: 300, ...over,
@@ -43,7 +47,7 @@ function merge(repo: BuiltRepository, branch: string, message: string, commits: 
 
 afterAll(() => {
   for (const repo of made) repo.remove()
-  for (const path of clones) rmSync(dirname(path), { recursive: true, force: true })
+  for (const path of clones) removeFolderNow(dirname(path))
 })
 
 describe('the three kinds of history', () => {

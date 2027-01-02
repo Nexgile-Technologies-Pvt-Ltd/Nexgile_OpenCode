@@ -23,6 +23,7 @@ import {
   workItemKey,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import { commitPage } from '../repo-sync/host-pages.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { fileKey, requirementFor, requirementJson, requirementsOf } from './requirements.ts'
@@ -149,9 +150,9 @@ interface SourceRead {
 
 const invalid = (message: string) => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message }] })
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-const cursorOf = (at: Date, id: string) => Buffer.from(JSON.stringify([at.toISOString(), id])).toString('base64url')
+const cursorOf = (at: string, id: string) => Buffer.from(JSON.stringify([at, id])).toString('base64url')
 /** The place after which a page goes on. */
-function placeOf(cursor: string | undefined): { at: Date; id: string } | null {
+function placeOf(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   let place: unknown
   try {
@@ -160,8 +161,8 @@ function placeOf(cursor: string | undefined): { at: Date; id: string } | null {
     place = null
   }
   const [at, id] = Array.isArray(place) ? (place as unknown[]) : []
-  if (typeof at !== 'string' || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at) || Number.isNaN(Date.parse(at)) || typeof id !== 'string' || !UUID.test(id)) throw invalid('is not one of this list')
-  return { at: new Date(at), id }
+  if (!isMoment(at) || typeof id !== 'string' || !UUID.test(id)) throw invalid('is not one of this list')
+  return { at, id }
 }
 
 const SOURCE = (tx: OrgTx) => tx.fragment`s.id, s.item_id as "itemId", s.kind, s.sha, s.name, s.title, s.at, s.url, x.repository_id as "connectionId"`
@@ -232,15 +233,15 @@ export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'proje
   const feature = query.feature && query.feature !== 'none' ? query.feature : null
   const phase = query.phase && query.phase !== 'none' ? query.phase : null
   const { state = null } = query
-  const rows = await tx.named('specs.past_work.items_page')<ItemRead>`
-    select ${ITEM(tx)} from (select v.* from ${SEEN_ITEMS(tx, past.id, visible)} v
+  const rows = await tx.named('specs.past_work.items_page')<ItemRead & { moment: string }>`
+    select ${ITEM(tx)}, ${momentOf(tx, tx.fragment`v.to_at`)} as moment from (select v.* from ${SEEN_ITEMS(tx, past.id, visible)} v
     where v.taken_out = ${state === 'taken_out'} and (${state !== 'taken_over'} or v.work_item_id is not null) and (${state !== 'proposed'} or v.work_item_id is null)
       and (${phase}::uuid is null or v.phase_id = ${phase}::uuid) and (${query.phase !== 'none'} or v.phase_id is null) and (${feature}::uuid is null or v.feature_id = ${feature}::uuid) and (${query.feature !== 'none'} or v.feature_name is null)
       and (${query.certainty ?? null}::text is null or v.certainty = ${query.certainty ?? null}::text) and (${after === null} or (v.to_at, v.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by v.to_at, v.id limit ${L.page + 1}) v ${WORK_OF(tx)} order by v.to_at, v.id`
   const page = rows.slice(0, L.page)
   const last = page.at(-1)
-  return { items: await itemsJson(tx, past, page, L.sources), nextCursor: rows.length > page.length && last ? cursorOf(last.to, last.id) : null }
+  return { items: await itemsJson(tx, past, page, L.sources), nextCursor: rows.length > page.length && last ? cursorOf(last.moment, last.id) : null }
 }
 
 /** One item with all its sources. */
@@ -252,13 +253,13 @@ export async function itemOf(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectI
 /** The work that is counted and not told, the newest first. */
 export async function leftOutPage(tx: OrgTx, pastWorkId: string, visible: Visible, query: ListPastWorkLeftOutQuery): Promise<PastWorkLeftOutPage> {
   const after = placeOf(query.cursor)
-  const rows = await tx.named('specs.past_work.left_out_page')<SourceRead & { reason: PastWorkLeftOut }>`
-    select ${SOURCE(tx)}, s.left_out as reason from past_work_sources s left join past_work_repositories x on x.org_id = s.org_id and x.id = s.past_work_repository_id
+  const rows = await tx.named('specs.past_work.left_out_page')<SourceRead & { reason: PastWorkLeftOut; moment: string }>`
+    select ${SOURCE(tx)}, s.left_out as reason, ${momentOf(tx, tx.fragment`s.at`)} as moment from past_work_sources s left join past_work_repositories x on x.org_id = s.org_id and x.id = s.past_work_repository_id
     where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.left_out is not null and (${query.reason ?? null}::text is null or s.left_out = ${query.reason ?? null}::text) and ${seen(tx, tx.fragment`s`, visible)}
       and (${after === null} or (s.at, s.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by s.at desc, s.id desc limit ${L.page + 1}`
   const page = rows.slice(0, L.page)
   const last = page.at(-1)
   const addresses = await addressesOf(tx, pastWorkId)
-  return { works: page.map((r) => ({ ...sourceJson(r, addresses), reason: r.reason })), nextCursor: rows.length > page.length && last ? cursorOf(last.at, last.id) : null }
+  return { works: page.map((r) => ({ ...sourceJson(r, addresses), reason: r.reason })), nextCursor: rows.length > page.length && last ? cursorOf(last.moment, last.id) : null }
 }

@@ -3,7 +3,7 @@
  * the real indexes of the runner beside it (`RepoCodeIndexes`) over a repository of 60 files, with room for 40 of them,
  * and for 12 in the session's own.
  */
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,6 +38,14 @@ const put = (path: string, text: string) => {
 const nameOf = (part: string, i: number) => `${part.split('/').at(-1)}Rule${String(i).padStart(2, '0')}`
 const textOf = (part: string, i: number) => (part === 'docs' ? `# ${nameOf(part, i)}\n\nThe ${nameOf(part, i)} is explained here.\n` : `public class ${nameOf(part, i)} {\n    boolean mayApprove${nameOf(part, i)}(int amount) { return amount < ${i}; }\n}\n`)
 const pathOf = (part: keyof typeof PARTS, i: number) => `${part}/${nameOf(part, i)}.${PARTS[part]}`
+
+// Git for Windows gives a file the line ends of Windows: what this test writes and what Git checks out would differ
+const before = process.env.GIT_CONFIG_NOSYSTEM
+beforeAll(() => { process.env.GIT_CONFIG_NOSYSTEM = '1' })
+afterAll(() => {
+  if (before === undefined) delete process.env.GIT_CONFIG_NOSYSTEM
+  else process.env.GIT_CONFIG_NOSYSTEM = before
+})
 
 beforeEach(async () => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'hosted-code-')))

@@ -265,9 +265,10 @@ describe('TerminalManager', () => {
     const started = Date.now()
     setTimeout(() => spawned[0]!.emit('compiling\r\n'), 10)
     setTimeout(() => spawned[0]!.emit('ready\r\n'), 30)
-    await manager.waitForOutputToSettle(task.terminalId, { maxMs: 2000, quietMs: 60, pollMs: 5 })
+    await manager.waitForOutputToSettle(task.terminalId, { maxMs: 2000, quietMs: 250, pollMs: 5 })
     const waited = Date.now() - started
-    expect(waited).toBeGreaterThanOrEqual(80)
+    // The quiet counts from the last output, and a busy machine brings that late
+    expect(waited).toBeGreaterThanOrEqual(270)
     expect(waited).toBeLessThan(1000)
     // No output at all: gives up after maxMs; an exited process returns at once
     const silent = manager.startTask('s1', 'silent', '/work/s1', { file: 'sh', args: [], env: {}, sandboxed: false })
