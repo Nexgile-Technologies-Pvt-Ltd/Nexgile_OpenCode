@@ -426,6 +426,14 @@ describe('the report', () => {
 })
 
 describe('many of them', () => {
+  test('a name whose small letters the database and JavaScript write in two ways ends a page, and the next one begins after it', async () => {
+    const names = [...Array.from({ length: GROUP_BUDGET_LIMITS.page - 1 }, (_, n) => `A ${10 + n}`), 'İNSAN', 'ISIK', 'IZGARA']
+    for (const name of names) await s.setGroup(await s.group(name, []), { share: 'shared', period: 'month', amountUsd: 1 })
+    const first = await s.groups('')
+    const second = await s.groups(`?cursor=${first.nextCursor}`)
+    expect([...first.items, ...second.items].map((b) => b.group.name).sort()).toEqual([...names].sort())
+  })
+
   test('a thousand budgets are read fifty at a time and searched, each page under a second; there is a most', async () => {
     const ids = Array.from({ length: 1000 }, () => Bun.randomUUIDv7())
     await s.w.t.admin`insert into org_groups (id, org_id, name, description, created_by) select id::uuid, ${s.A}, 'Group ' || lpad(n::text, 4, '0'), '', ${admin.userId} from unnest(${`{${ids.join(',')}}`}::text[]) with ordinality as x(id, n)`
