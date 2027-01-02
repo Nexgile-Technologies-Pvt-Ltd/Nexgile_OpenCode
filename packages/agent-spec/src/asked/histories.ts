@@ -21,6 +21,8 @@ export function historyOf({ key, fields }: Pick<AskableTable, 'key' | 'fields'>)
   const ends = Object.keys(fields).filter((name) => !key.includes(name) && isDay(fields[name]) && [name.replaceAll('_', ' '), fields[name]!.title ?? ''].some((text) => wordsOf(text).some((word) => LAST_DAY.has(word))))
   return ends.length === 1 ? { of: key.filter((name) => name !== days[0]), from: days[0]!, until: ends[0]! } : null
 }
+/** The newest of these days is the one on which something changed last. It says nothing of up to when the table goes: whoever has lived there since July has no newer row. */
+export const saysHowLong = (table: Pick<AskableTable, 'key' | 'fields'>, field: string): boolean => { const history = historyOf(table); return history !== null && [history.from, history.until].includes(field) }
 /** The condition that leaves one row of each: how it is today. */
 const ofToday = (name: string, { from, until }: History): string => `${name}.${from} <= today() AND (${name}.${until} IS NULL OR ${name}.${until} >= today())`
 /** What a model is told of such a table before it writes a query. */

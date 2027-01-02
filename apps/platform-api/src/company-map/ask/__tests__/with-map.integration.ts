@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1); update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); grant select on sales.old_customers, sales.carriers, sales.offices to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1); update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -1658,4 +1658,23 @@ test('whom the question names by a number of the company, and the query leaves o
   model.reset(first([everybody], [everybody]))
   expect((await ask('How many of all customers sent a complaint?')).answer).toMatchObject({ result: 'card' })
   expect(told()).not.toContain('query counts others too')
+})
+
+test('a list that keeps a row for each address: the model hears once how a row of today is chosen, and the card says that every time counts', async () => {
+  const day = { type: 'string', format: 'date', agents_may: ['show', 'group'] }
+  await w.write('object/address', {
+    title: 'Addresses', table: 'sales.addresses', key: ['customer_no', 'valid_from'], questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] },
+    fields: { customer_no: { type: 'string', agents_may: ['show', 'join'] }, valid_from: { ...day, title: 'Valid from' }, valid_until: { ...day, title: 'Valid until', nullable: true }, town: { type: 'string', agents_may: ['show', 'group'] } },
+  })
+  await w.approve('object/address')
+  const byTown = (where = '') => withMap({ query: `SELECT town, count(DISTINCT customer_no) AS n FROM address ${where}GROUP BY town ORDER BY town`, row: 'all', no_check: 'no other table has it' })
+  const today = 'address.valid_from <= today() AND (address.valid_until IS NULL OR address.valid_until >= today())'
+  const says = `Every row of "Addresses" counts here, also of a time that is over: each of them says what held from "Valid from" until "Valid until". How it is today: ${today}.`
+  model.reset(first([byTown()], [byTown(`WHERE ${today} `)]))
+  const now = (await ask('How many customers are there in each town?')).answer!.card!
+  expect(told()).toContain(`${says} When the question is about now, or names a day, choose the rows of that day`)
+  expect([model.asked.length, now.points!.labels, now.points!.series[0]!.values, now.says ?? []]).toEqual([2, ['Bonn', 'Ulm'], ['2', '1'], []])
+  model.reset(first([byTown()], [byTown()]))
+  const ever = (await ask('How many customers were ever in each town?')).answer!.card!
+  expect([model.asked.length, ever.points!.series[0]!.values, ever.says]).toEqual([2, ['2', '2'], [says]])
 })

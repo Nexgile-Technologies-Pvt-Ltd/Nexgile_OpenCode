@@ -481,6 +481,7 @@ wrong for the person. So when a question asks for days up to today, or for days 
   days, such as those of an invoice run, up to two more questions look at the days before. In an answer with a line for each month or
   week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
 - **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
+- **A list that keeps a row for each time** says nothing of it: the addresses of partners, each from a day until another one. The newest "valid from" is the day on which somebody moved last, and no day up to which the table goes.
   said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
 - **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
 - **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
