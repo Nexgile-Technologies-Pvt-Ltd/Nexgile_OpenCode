@@ -35,10 +35,10 @@ export function asksIn(runtime: () => Runtime, there: (areaId: string, channel: 
       const now = await (asked.about === 'approval' ? lookAtApproval(runtime(), asked, writer, allowed, looksAgain) : lookAtQuestion(runtime(), asked, writer, allowed))
       return now.kind === 'none' ? now : { ...now, caseId }
     },
-    async answer(asked, { answer, fields, saw }) {
+    async answer(asked, { answer, fields, saw, came }) {
       if (asked.onlyName || (await caseThere(asked)) === null) return { kind: 'late' }
       if (asked.about === 'question') return answerQuestion(runtime(), asked, await writerFor(asked), { fields, saw })
-      return answer === 'answer' ? { kind: 'late' } : answerApproval(runtime(), asked, { answer, reason: reasonIn(fields), saw })
+      return answer === 'answer' ? { kind: 'late' } : answerApproval(runtime(), asked, { answer, reason: reasonIn(fields), saw, came })
     },
   }
 }

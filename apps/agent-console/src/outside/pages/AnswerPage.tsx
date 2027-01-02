@@ -178,7 +178,14 @@ function Opened({ params, link, wants, door, at, look }: PartProps) {
               {page.mayDecline && <Decline words={page.words.no} isOpen={wants === 'no'} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(reason) => whileOpen(client('outside_page.answer', { params, body: { answer: 'no', reason } }))} />}
             </>
           ) : (
-            <YesOrNo begins={wants} words={page.words} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason } }))} />
+            <>
+            {page.cameAgain && (
+              <Notice title={t('answer.came')}>
+                <p className="break-words">{t('answer.came.more', { at: times.moment(page.cameAgain.at), from: visible(page.from) })}</p>
+              </Notice>
+            )}
+            <YesOrNo begins={wants} words={page.words} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason, ...(answer === 'yes' && page.cameAgain && { cameAgain: page.cameAgain.came }) } }))} />
+            </>
           )}
           <div className="border-t border-subtle pt-3 text-label text-secondary">
             <p className="break-words">{`${visible(page.from)} · ${visible(page.area.name)}`}</p>

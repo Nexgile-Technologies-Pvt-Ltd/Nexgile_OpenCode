@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { approvalCondition, doorLine, doorWords, limitText, NOT_GIVEN, toolSentences, usedText } from '../one-agent.ts'
 import { actionsText } from '../held-actions.ts'
-import { canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+import { canEnd, coveredBy, dollarsIn, effectOf, isByItself, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -133,3 +133,8 @@ test('what the governed level does not give has a sentence in each language, and
   expect(en.t('agents.door.not.case')).toContain('believes the case that the program names')
 })
 
+
+test('who stopped it: the Runtime has names of its own for what it does by itself, and they are no name of a person, of an access key or of a login on the server', () => {
+  for (const by of ['server:came-again', 'server:identities', 'server:rounds', 'server:settings']) expect([by, isByItself(by)]).toEqual([by, true])
+  for (const by of ['server:ada', 'key:rounds', 'rounds', 'came-again', '']) expect([by, isByItself(by)]).toEqual([by, false])
+})

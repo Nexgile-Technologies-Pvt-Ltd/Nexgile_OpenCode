@@ -21,7 +21,7 @@ import type { Editing } from '../edit/use-editing'
 import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
 import { BOXES, OPTION, Part, Parts, SMALL, type PartProps } from './parts'
-import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, KEEPS, openIn, resultOf, TIME_PATTERNS, type Choice, type Days, type Keep, type Merge, type Recipe, type Sums, type Written } from './recipes'
+import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, isPartName, KEEPS, madeBy, openIn, resultOf, TIME_PATTERNS, type Choice, type Days, type Keep, type Merge, type Recipe, type Share, type Sums, type Written } from './recipes'
 import { RowsFields } from './RowsFields'
 import { rowsOfExamples, type Examples } from './use-examples'
 import type { ValuesHere } from './use-values'
@@ -106,6 +106,21 @@ export function RecipeForm({ editing, context, file, path, step, results, values
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
   }, [files, file, place, step, draft.was, isOfFile, titles, t])
+  /** The numbers and amounts that are known here, one value each, by the step that gives them. */
+  const isOfAmount = recipe.kind === 'share'
+  const amounts = useMemo(() => {
+    const own = `steps.${step}.output.`
+    const found = new Map<string, { text: string; words: string }[]>()
+    if (!isOfAmount) return found
+    for (const one of referencesFor(files, file, [...path, 'results', draft.was ?? UNNAMED])) {
+      if (!isNumber({ name: one.name, type: one.type }) || one.name === `${own}${draft.was ?? UNNAMED}`) continue
+      const origin = originOf(t, titles, true, one)
+      const from = one.name.startsWith(own) ? t('studio.reshape.thisStep') : origin.from
+      found.set(from, [...(found.get(from) ?? []), { text: one.text, words: t('studio.form.value.one', { name: origin.name, type: typeWord(t, one.type) }) }])
+    }
+    return found
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
+  }, [files, file, place, step, draft.was, isOfAmount, titles, t])
   const valuesFor = (type: ColumnType) => {
     const found = new Map<string, { text: string; words: string }[]>()
     for (const { from, kind, text, words } of forCells) if (kind === type || (kind === 'whole' && type === 'decimal') || (kind === 'decimal' && type === 'whole')) found.set(from, [...(found.get(from) ?? []), { text, words }])
@@ -136,12 +151,12 @@ export function RecipeForm({ editing, context, file, path, step, results, values
     onDone(name, result)
   }
   const part = (of: string): Omit<PartProps, 'children'> => ({ id: `${id}-${of}`, label: t(`studio.reshape.${recipe.kind}.${of}`), isOpen: open.has(of), isAsked })
-  const listChoice = (of: 'list' | 'other' | 'file', value: string, onChange: (text: string) => void) => (
-    <Part {...part(of)}>
+  const listChoice: ListChoice = (of, value, onChange, hint) => (
+    <Part {...part(of)} hint={hint}>
       <select id={`${id}-${of}`} value={value} disabled={isLocked} onChange={({ target }) => onChange(target.value)} className={`${CONTROL} h-9 truncate`} data-choose-list={of}>
         <option value="">{t('studio.form.choose')}</option>
-        {value !== '' && ![...lists.values()].flat().some(({ text }) => text === value) && <option value={value}>{expressionWords(t, value, titles)}</option>}
-        {[...lists].map(([from, choices]) => <optgroup key={from} label={from}>{choices.map(({ text, words }) => <option key={text} value={text}>{words}</option>)}</optgroup>)}
+        {value !== '' && ![...(of === 'amount' ? amounts : lists).values()].flat().some(({ text }) => text === value) && <option value={value}>{expressionWords(t, value, titles)}</option>}
+        {[...(of === 'amount' ? amounts : lists)].map(([from, choices]) => <optgroup key={from} label={from}>{choices.map(({ text, words }) => <option key={text} value={text}>{words}</option>)}</optgroup>)}
       </select>
     </Part>
   )
@@ -159,12 +174,13 @@ export function RecipeForm({ editing, context, file, path, step, results, values
       {recipe.kind === 'rows' && <RowsFields {...shared} recipe={recipe} examples={examples} timeZone={values.timeZone} valuesFor={valuesFor} inWords={(expression) => expressionWords(t, expression, titles)} />}
       {recipe.kind === 'merge' && <MergeFields {...shared} recipe={recipe} />}
       {recipe.kind === 'sums' && <SumsFields {...shared} recipe={recipe} />}
+      {recipe.kind === 'share' && <ShareFields {...shared} recipe={recipe} hasAmounts={amounts.size > 0} isAsked={isAsked} />}
       {recipe.kind === 'days' && <DaysFields {...shared} recipe={recipe} zone={values.timeZone} />}
       {seen && (
         <div className="flex min-w-0 flex-col gap-1.5" data-recipe-outcome="">
           <p className={PANEL_LABEL}>{t('studio.reshape.outcome.title')}</p>
           {seen.errors.map(({ path: at, message }) => <p key={`${at.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-recipe-error="">{message}</p>)}
-          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{isOnItsWay ? t('studio.reshape.rows.reading', { name: example.name }) : t(values.state === 'reading' ? 'studio.reshape.reading' : isOfFile ? 'studio.reshape.rows.unknown' : 'studio.reshape.outcome.unknown')}</p>}
+          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} first={madeBy(recipe)} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{isOnItsWay ? t('studio.reshape.rows.reading', { name: example.name }) : t(values.state === 'reading' ? 'studio.reshape.reading' : isOfFile ? 'studio.reshape.rows.unknown' : 'studio.reshape.outcome.unknown')}</p>}
         </div>
       )}
       {/* For a screen reader, which would not read the whole table after each choice */}
@@ -179,6 +195,9 @@ export function RecipeForm({ editing, context, file, path, step, results, values
 
 // --- The parts of the forms -------------------------------------------------------------------------------------------------------------
 
+/** A list, a file or a number of a step before, chosen by its name. */
+type ListChoice = (of: 'list' | 'other' | 'file' | 'amount', value: string, onChange: (text: string) => void, hint?: string) => ReactNode
+
 interface FieldsProps<R extends Recipe> {
   id: string
   recipe: R
@@ -187,14 +206,15 @@ interface FieldsProps<R extends Recipe> {
   disabled: boolean
   part(of: string): Omit<PartProps, 'children'>
   set(next: Recipe): void
-  listChoice(of: 'list' | 'other' | 'file', value: string, onChange: (text: string) => void): ReactNode
+  listChoice: ListChoice
 }
 
-function FieldChoice({ id, label, value, choices, disabled, onChange }: { id: string; label?: string; value: string; choices: readonly Choice[]; disabled: boolean; onChange(name: string): void }) {
+/** `none`: what it means that nothing is chosen, when that is an answer too. */
+function FieldChoice({ id, label, value, choices, none, disabled, onChange }: { id: string; label?: string; value: string; choices: readonly Choice[]; none?: string; disabled: boolean; onChange(name: string): void }) {
   const { t } = useTranslation()
   return (
     <select id={id} aria-label={label} value={value} disabled={disabled} onChange={({ target }) => onChange(target.value)} className={`${CONTROL} h-9 truncate`} data-choose-field="">
-      <option value="">{t('studio.form.choose')}</option>
+      <option value="">{none ?? t('studio.form.choose')}</option>
       {/* It is in the file, and the list does not have it (any more) */}
       {value !== '' && !choices.some(({ name }) => name === value) && <option value={value}>{t('studio.form.missing', { name: value })}</option>}
       {choices.map(({ name, type }) => <option key={name} value={name}>{t('studio.form.value.one', { name, type: typeWord(t, type) })}</option>)}
@@ -277,6 +297,32 @@ function SumsFields({ recipe, fields, disabled, part, set, listChoice }: FieldsP
       {listChoice('list', recipe.list, (list) => set({ ...recipe, list }))}
       <Parts {...part('by')}><FieldsChoice chosen={recipe.by} choices={fields.filter((one) => !recipe.sums.includes(one.name))} disabled={disabled} onChange={(by) => set({ ...recipe, by })} /></Parts>
       <Parts {...part('sums')}><FieldsChoice chosen={recipe.sums} choices={fields.filter((one) => isNumber(one) && !recipe.by.includes(one.name))} disabled={disabled} onChange={(sums) => set({ ...recipe, sums })} /></Parts>
+    </>
+  )
+}
+
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6'] as const
+function ShareFields({ id, recipe, fields, disabled, part, set, listChoice, hasAmounts, isAsked }: FieldsProps<Share> & { hasAmounts: boolean; isAsked: boolean }) {
+  const { t } = useTranslation()
+  const name = recipe.field.trim()
+  const isTaken = fields.some((one) => one.name === name)
+  const isWrong = name !== '' && (isTaken || !isPartName(name))
+  return (
+    <>
+      {listChoice('amount', recipe.amount, (amount) => set({ ...recipe, amount }), recipe.amount === '' && !hasAmounts ? t('studio.reshape.share.noAmounts') : undefined)}
+      {listChoice('list', recipe.list, (list) => set({ ...recipe, list }))}
+      <Part {...part('share')} isOpen={false} hint={recipe.share === '' ? undefined : t('studio.reshape.share.shareAbout')}>
+        <FieldChoice id={`${id}-share`} value={recipe.share} choices={fields.filter(isNumber)} none={t('studio.reshape.share.equal')} disabled={disabled} onChange={(share) => set({ ...recipe, share })} />
+      </Part>
+      <Part {...part('field')} isOpen={name === ''} isAsked={isAsked} problem={isWrong ? t(isTaken ? 'studio.form.nameTaken' : 'studio.form.nameForm.field_name', { name }) : null}>
+        <input id={`${id}-field`} dir="auto" value={recipe.field} maxLength={64} autoComplete="off" spellCheck={false} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-field-about`} onChange={({ target }) => set({ ...recipe, field: target.value })} className={`${CONTROL} h-9`} data-part-name="" />
+      </Part>
+      <Part {...part('digits')} isOpen={false} hint={t('studio.reshape.share.about')}>
+        <select id={`${id}-digits`} value={recipe.digits} disabled={disabled} onChange={({ target }) => set({ ...recipe, digits: target.value })} aria-describedby={`${id}-digits-about`} className={`${CONTROL} h-9 truncate`} data-choose-digits="">
+          <option value="">{t('studio.reshape.share.digitsUsual')}</option>
+          {DIGITS.map((one) => <option key={one} value={one}>{one === '0' ? t('studio.reshape.share.digitsNone') : one}</option>)}
+        </select>
+      </Part>
     </>
   )
 }

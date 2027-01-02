@@ -85,6 +85,23 @@ const WRITTEN: Record<string, (input: any) => unknown> = {
   'exchange-125': (i) => i.orderLines.asShortTable().asShortRows(),
   'exchange-137': (i) => i.amount.writtenAs('K-XXXX'),
   'exchange-138': (i) => i.amount.writtenAs('2027-0000'),
+  'exchange-141': (i) => i.orderLines.sharing('100', 'share'),
+  'exchange-142': (i) => i.orderLines.sharing(i.price, 'freight', { by: 'weight' }),
+  'exchange-143': (i) => i.orderLines.sharing('7', 'pallets', { by: 'quantity', digits: 0 }),
+  'exchange-144': (i) => i.orderLines.sharing('-0.05', 'credit'),
+  'exchange-145': (i) => i.orderLines.sharing(i.yen, 'freight', { by: 'quantity' }),
+  'exchange-146': (i) => i.orderLines.sharing(i.price, 'freight', { by: 'weight' }).sum('freight').is(i.price),
+  'exchange-147': (i) => i.orderLines.sharing('0.005', 'share'),
+  'exchange-148': (i) => i.orderLines.sharing('0.005', 'share', { digits: 3 }),
+  'exchange-149': (i) => i.noLines.sharing('100', 'share'),
+  'exchange-150': (i) => i.priceList.sharing('100', 'share', { by: 'price' }),
+  'exchange-151': (i) => i.orderLines.sharing('100', 'weight'),
+  'exchange-152': (i) => i.orderLines.sharing('100', 'share', { by: 'part' }),
+  'exchange-153': (i) => i.tags.sharing('100', 'share'),
+  'exchange-154': (i) => i.price.inParts(3),
+  'exchange-160': (i) => i.yen.inParts(7),
+  'exchange-161': (i) => i.quantity.inParts(2, 0),
+  'exchange-162': (i) => i.total.inParts(7).sum().is(i.total),
 }
 
 const input = () => root('input', dataOfType(types.input, { type: 'string' })!, 'the input')

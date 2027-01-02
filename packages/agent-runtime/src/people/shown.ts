@@ -4,6 +4,7 @@
  */
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
+import type { News } from '../came-again/index.ts'
 import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
@@ -52,6 +53,7 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   costs: 'This costs money.',
   starts: 'This starts a program over there, which can do more.',
   team: 'This changes what a whole team works with.',
+  strangers: 'People who do not know each other would read the addresses of one another.',
   for_good: 'Nobody can ever bring this back, so a second person always decides.',
 }
 
@@ -127,13 +129,22 @@ const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number
   nowhere: 'It stands in nothing that the agent has read',
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
+const MOST_OF_NEWS = 200
+/** What came for the case since its run began, as it stands against what the run works with. */
+function newsLines({ came, last, differs }: News): string[] {
+  const count = came === 1 ? 'Something else came for this case' : `${came} more things came for this case`
+  const first = `${count}, the last one at ${last.at}. ${last.input === null ? 'It is deleted.' : differs.length === 0 ? 'It says the same as the run has.' : 'What it says, and not the run:'}`
+  return [first, ...differs.slice(0, MOST_OF_NEWS).map(({ field, before, now }) => `  ${line(field)}: ${valueLine(now)} (the run has: ${valueLine(before)})`), ...(differs.length > MOST_OF_NEWS ? [`  And ${differs.length - MOST_OF_NEWS} more`] : [])]
+}
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   for (const { what, before, highest, half, since } of farAbove) {
     lines.push(`${FAR_WORDS[what]} the ${before} before it that got a yes since ${since}: ${what === 'currency' ? line(highest) : `the highest was ${highest}, and half were not above ${half}`}`)
   }
   if (mailSender !== null) lines.push(SENDER_WORDS[mailSender])
+  if (news !== null) lines.push(...newsLines(news))
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   if (request.inParts) lines.push(partsLine(request.inParts))
@@ -156,6 +167,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
+  for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {

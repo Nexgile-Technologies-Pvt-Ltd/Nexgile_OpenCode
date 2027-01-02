@@ -142,13 +142,15 @@ const ALL_TIMES = /(?<!\p{L})(?:all )?(?:times|zeiten|uhrzeiten|zeitangaben|heur
 export function clockTimesIn(text: string): ClockTime[] {
   if (!ANY.test(text)) return []
   const found: ClockTime[] = []
+  const isRead = new Uint8Array(text.length)
   const take = (start: number, upTo: number, times: string[]): void => {
     const half = times.length > 1 ? IN_ONE_HALF.exec(text.slice(upTo, upTo + 24)) : null
     const end = upTo + (half?.[0].length ?? 0)
     const at = half ? times.filter((time) => isLate(time) === (half[1] !== undefined)) : times
-    if (found.some((one) => one.start < end && start < one.end)) return
+    if (isRead.subarray(start, end).includes(1)) return
     const beside = zonesAt(text.slice(end, end + 70), /\d{4}-\d{2}-\d{2}[T ]$/iu.test(text.slice(Math.max(0, start - 11), start)))
     const whole = end + (beside?.length ?? 0)
+    isRead.fill(1, start, whole)
     found.push({ text: text.slice(start, whole).replace(/\s+/gu, ' ').trim(), start, end: whole, at, zones: beside?.zones ?? null })
   }
   for (const { names, patterns, alone } of WORDS) {

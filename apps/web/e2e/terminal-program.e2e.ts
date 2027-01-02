@@ -139,6 +139,14 @@ test('the program signs in with a code that is typed in the browser, and is sign
     await page.goto(`/oauth/device?code=${second.code}`)
     await expect(code(page)).toHaveValue(second.code)
     await goOn(page).click()
+    // The answer to the press gets lost: the same press again says how it ended
+    consoleGuard.allow(/ERR_CONNECTION_RESET/)
+    await page.route('**/api/v1/oauth/requests/*/decision', async (route) => {
+      await route.fetch()
+      await route.abort('connectionreset')
+    }, { times: 1 })
+    await page.locator('[data-oauth-cancel]').click()
+    await expect(page.getByRole('alert')).toHaveText(en('cloud.common.offline'))
     await page.locator('[data-oauth-cancel]').click()
     await expect(page.locator('[data-oauth-device-done="refused"]')).toBeVisible()
     expect(await second.run.code).toBe(1)

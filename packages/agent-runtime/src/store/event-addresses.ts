@@ -185,6 +185,8 @@ export interface EventArrivalRow {
   /** The number of the secret that was right. */
   secret: number | null
   runId: string | null
+  /** With `joined`: it says something else than the run has, and stands with it now as this one of the things that came later (`case.came_again`). Null: nothing new. */
+  cameAs: number | null
   /** Of a line that somebody had read once more: the line of before. */
   againOf: string | null
   /** Who had it read once more, or sent an example. Null: the other system. */
@@ -194,9 +196,9 @@ export interface EventArrivalRow {
 
 export async function addEventArrival(tx: AreaTx, triggerId: string, row: EventArrivalRow): Promise<void> {
   await sqlOf(tx)`
-    insert into event_arrivals (area_id, id, trigger_id, at, message_id, part, event, event_id, outcome, why, place, field, status, times, secret, run_id, again_of, by, is_example)
+    insert into event_arrivals (area_id, id, trigger_id, at, message_id, part, event, event_id, outcome, why, place, field, status, times, secret, run_id, came_as, again_of, by, is_example)
     values (${tx.area}, ${row.id}, ${triggerId}, ${row.at}, ${row.messageId}, ${row.part}, ${row.event}, ${row.eventId}, ${row.outcome}, ${row.why}, ${row.place}, ${row.field}, ${row.status}, ${row.times},
-      ${row.secret}, ${row.runId}, ${row.againOf}, ${row.by}, ${row.isExample})`
+      ${row.secret}, ${row.runId}, ${row.cameAs}, ${row.againOf}, ${row.by}, ${row.isExample})`
 }
 
 /** One more of what a line says already, such as a wrong signature in the same minute. */
@@ -214,7 +216,7 @@ export interface EventArrivalToSee extends EventArrivalRow {
 type RawArrival = Omit<EventArrivalToSee, 'run'> & { state: RunState | null; workflow: string; createdAt: Date; caseKey: string; subject: string | null }
 const toSee = ({ state, workflow, createdAt, caseKey, subject, ...row }: RawArrival): EventArrivalToSee => ({ ...row, run: state && { state, workflow, createdAt, caseKey, subject } })
 const columns = (tx: AreaTx) => partOf(tx)`
-  a.id, a.trigger_id as "triggerId", a.at, a.message_id as "messageId", a.part, a.event, a.event_id as "eventId", a.outcome, a.why, a.place, a.field, a.status, a.times, a.secret, a.run_id as "runId", a.again_of as "againOf",
+  a.id, a.trigger_id as "triggerId", a.at, a.message_id as "messageId", a.part, a.event, a.event_id as "eventId", a.outcome, a.why, a.place, a.field, a.status, a.times, a.secret, a.run_id as "runId", a.came_as as "cameAs", a.again_of as "againOf",
   a.by, a.is_example as "isExample", m.size, r.state, r.workflow, r.created_at as "createdAt", c.key as "caseKey", r.subject`
 /** Each line with its message and its run. */
 const joined = (tx: AreaTx) => partOf(tx)`

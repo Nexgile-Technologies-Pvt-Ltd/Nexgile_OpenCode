@@ -39,11 +39,11 @@ async function read(runtime: Runtime, { area, runId, person }: Of, numbers: read
 }
 
 function viewOf(event: Event, isTalk: boolean): SentencesView {
-  const { step, output: { texts, sentences, passages, sources }, answer: _answer, type: _type, v: _v, person: _person, ...rest } = event
+  const { step, output: { texts, sentences, passages, sources, asked }, answer: _answer, type: _type, v: _v, person: _person, ...rest } = event
   const { action, ...share } = rest as typeof rest & { action?: { id: string } }
   // what somebody else has said in their conversation is for them alone. Whoever is asked reads the answer, and that this sentence rests on their words
   const isSaid = (source: number): boolean => ['person', 'earlier'].includes(sources[source]?.kind ?? '')
-  return { step, ...(action && { action: { id: action.id } }), ...share, texts, sentences, sources, passages: passages.map((one) => (isTalk && isSaid(one.source) ? { ...one, quote: null } : one)) }
+  return { step, ...(action && { action: { id: action.id } }), ...share, texts, sentences, sources, ...(asked && { asked: asked.map((one) => (isTalk ? { ...one, quote: null } : one)) }), passages: passages.map((one) => (isTalk && isSaid(one.source) ? { ...one, quote: null } : one)) }
 }
 
 /** The places of its sentences in the texts with the true values. `before`: as it was with the signs, and `shown`: with the values already. */
@@ -75,8 +75,9 @@ export async function sentencesOfApproval(runtime: Runtime, of: Of, approval: st
   if (events.length === 0) return []
   const texts = textsOf(input)
   // the text of an action is that of this one alone. What its agent had to write anew went nowhere
-  const answers = events.filter(({ v }) => v !== 3)
-  const own = events.filter(({ v, became, output }) => (v !== 3 || (became !== 'again' && became !== 'stopped')) && output.texts.some(({ text }) => texts.some((one) => one.includes(text.trim()))))
+  const isOfAction = (event: Event): boolean => 'action' in event && event.action !== undefined
+  const answers = events.filter((event) => !isOfAction(event))
+  const own = events.filter((event) => (!isOfAction(event) || (event.became !== 'again' && event.became !== 'stopped')) && event.output.texts.some(({ text }) => texts.some((one) => one.includes(text.trim()))))
   const isTalk = await isTalkOfOther(runtime, of.area, of.runId, of.person.id)
   return (own.length > 0 ? own : answers).slice(-MOST_ANSWERS).map((event) => viewOf(event, isTalk))
 }

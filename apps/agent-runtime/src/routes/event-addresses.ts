@@ -111,13 +111,15 @@ const Arrival = z.object({
   /** Whoever had it read once more, or sent an example. Null: the other system. */
   by: ChangedBy.nullable(),
   isExample: z.boolean(),
+  /** With `joined`: it says something else than the run has, and stands with that run now (`runs.came_again`), with this number. Null: nothing new. */
+  cameAs: z.int().nullable(),
   /** The line that was read once more. */
   againOf: Id.nullable(),
   /** Its message is here still. */
   hasMessage: z.boolean(),
   run: z.object({ id: Id, state: z.enum(['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue']), startedAt: Time, ...RunNames }).nullable(),
 })
-const Result = Arrival.pick({ outcome: true, why: true, place: true, field: true, status: true }).extend({ /** The line that says it. */ arrival: Id.nullable(), runId: Id.nullable(), /** For whoever pressed the button. */ message: z.string().nullable() })
+const Result = Arrival.pick({ outcome: true, why: true, place: true, field: true, status: true, cameAs: true }).extend({ /** The line that says it. */ arrival: Id.nullable(), runId: Id.nullable(), /** For whoever pressed the button. */ message: z.string().nullable() })
 
 type Who = (id: string) => z.input<typeof ChangedBy>
 async function whoOf(runtime: Runtime, area: string, ids: ReadonlyArray<string | null>): Promise<Who> {
@@ -421,7 +423,7 @@ export const eventAddressRoutes = [
       if (answer === 'no_secret') throw new HttpError('conflict', 'This address has no secret yet, so nothing can be signed.', { reason: 'no_secret' })
       if (answer.kind === 'too_many') throw new HttpError('too_many', 'Too many examples came in this minute.', { reason: 'too_often', headers: { 'retry-after': String(answer.seconds) } })
       if (answer.kind === 'not_proven') throw new HttpError('conflict', 'The address refused its own example. Its secret was changed at this moment. Try again.', { reason: 'not_proven' })
-      return { results: answer.kind === 'question' ? [] : answer.events.map(({ arrivalId, outcome, why, place, field, status, runId, message }) => ({ arrival: arrivalId, outcome, why, place, field, status, runId, message })) }
+      return { results: answer.kind === 'question' ? [] : answer.events.map(({ arrivalId, outcome, why, place, field, status, runId, cameAs = null, message }) => ({ arrival: arrivalId, outcome, why, place, field, status, runId, cameAs, message })) }
     },
   }),
   route({
@@ -503,8 +505,8 @@ export const eventAddressRoutes = [
       if (result === 'not_there') throw noArrival()
       if (result === 'not_proven') throw new HttpError('conflict', 'The message still does not show who sent it, so nobody reads it.', { reason: 'not_proven' })
       if (typeof result === 'string') throw new HttpError('conflict', NO_MESSAGE[result], { reason: result })
-      const { arrivalId: line, outcome, why, place, field, status, runId, message } = result
-      return { arrival: line, outcome, why, place, field, status, runId, message }
+      const { arrivalId: line, outcome, why, place, field, status, runId, cameAs = null, message } = result
+      return { arrival: line, outcome, why, place, field, status, runId, cameAs, message }
     },
   }),
 ]

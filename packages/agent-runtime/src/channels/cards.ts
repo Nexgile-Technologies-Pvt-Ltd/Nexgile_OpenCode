@@ -159,7 +159,7 @@ export class Cards {
       if (!isMine) await store.inArea(areaId, (tx) => delayChannelEvent(tx, at.row.id, this.deps.clock.now()), 'cards.again')
     }
     if (button.version !== card.version || !this.isOne(card.mark, this.partsOf(areaId, card, now).about)) return replace('card_changed', say(language, 'card_look_again'), fields)
-    const answered = await asks.answer(asked, { answer: button.answer, fields, saw: now.saw })
+    const answered = await asks.answer(asked, { answer: button.answer, fields, saw: now.saw, ...(now.came !== undefined && { came: now.came }) })
     if (answered.kind === 'refused') return replace('card_refused', answered.problem, answered.keeps ? fields : {})
     if (answered.kind === 'taken') return end('card_answered', [], card)
     const after = await asks.look(asked, { looksAgain: false })

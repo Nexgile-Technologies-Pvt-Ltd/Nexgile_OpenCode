@@ -98,7 +98,7 @@ So before an action is done, the Runtime holds each moment of its input (`format
 
 The button "No, take 8 January 2027 at 15:00" gives the agent the right time. What begins later on the same day, such as the end of the appointment, moves along by the same hours, and the button names it. All the rest is as for [a day that can be read in two ways](#a-day-or-a-number-that-can-be-read-in-two-ways): who decides, the cards, the emails, and that nobody is asked twice about the same moment.
 
-- **The clock** is the time zone of the [workflow](workflows.md). In a text a time without a clock goes by it.
+- **The clock** is the `time_zone` that the [package](package-format.md) gives the workflow, and in a conversation the one of its `chat`. In a text a time without a clock goes by it.
 - **Times** are read in digits and in words, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish: "3-4 pm", "half past three", "halb vier", "15.30 Uhr", "1500 hrs". "At three" can be 3:00 or 15:00, and each of them is right.
 - **Clocks** are known by their letters (EST, CET, MEZ, GMT+2), and by the names of places: the cities of the list of time zones, and some large ones beside them. "EST" in summer can be the clock of New York or the distance of winter, and each of them is right. "All times in EST" holds for each time of its text.
 - **What does not count:** the line above a mail that says when it was sent, and times with seconds and without a clock, as they stand in the log of a program.
@@ -171,6 +171,10 @@ In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00
 
 It needs a Runtime that knows the field. An older one refuses the release and says so.
 
+## Something else came for the case
+
+A customer wrote a second letter while the run waits for a yes, and it says another amount. Above the buttons stands what came, when and from whom, and each field that says something else. The list and the cards say it too. Whoever says yes says that they have read it, and a yes that was faster than the letter does not count. [A second letter about the same case](came-again.md) says what a package can do with it.
+
 ## A colleague has answered already
 
 An answer to a customer waits for a yes, and meanwhile a colleague answers by hand in the help desk. The page says so above the buttons: "Eddie Editor has answered the customer already", with the time and the beginning of what they wrote. So do the cards in a conversation and in a [chat program](#in-a-chat-program). While the page is open, the system is asked once a minute, and when nobody has answered, the page says that too, and when it asked.
@@ -185,6 +189,10 @@ The decision keeps what stood there. [When somebody else has answered the custom
 ## An email stands behind it
 
 Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
+
+## It goes to an address that the agent has read nowhere, or to people who do not know each other
+
+An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.
 
 ## A rule that asks too often
 

@@ -81,7 +81,7 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
   for (const { id, query } of askable.examples) {
     const written = namedIn(query)
     if (!names.every((name) => written.has(name) || written.has(name.replaceAll('_', '-')))) continue
-    const found = checkQuestion(query, askable, options)
+    const found = checkQuestion(query, askable, { ...options, isForShape: true })
     if (found.ok && shapeOf(found.question) === shape) return id
   }
   return null

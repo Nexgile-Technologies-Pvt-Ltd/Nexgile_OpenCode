@@ -1,7 +1,7 @@
 /** Which sentences of an answer have a source (SAF-5), and what opens beside the conversation for each of them. */
 import type { Texts } from '../i18n/index.ts'
 import { sourceName } from '../runs/source-name.ts'
-import { isAboutWork } from '../sentences/share.ts'
+import { isAboutAsks, isAboutWork } from '../sentences/share.ts'
 import { visible } from '../ui/outside.ts'
 import type { AnswerMessage, Part } from './talk.ts'
 
@@ -50,14 +50,19 @@ export function sourcesOfSentence(texts: Pick<Texts, 't'>, held: Held, { by }: P
   })
 }
 
+/** What was asked and is not in the answer, in a few words each. */
+export const leftOutOf = (held: Pick<Held, 'asked'> | null): string[] => (held?.asked ?? []).flatMap(({ is, says, quote }) => (is === 'left_out' ? [visible(says || quote)] : []))
+
 /** What is said below an answer about all of its sentences. Empty: it says nothing of its own work, and nobody had to look at the others. */
-export function heldInWords({ t }: Pick<Texts, 't'>, { claims, held, least, became, without, deeds }: Held): string {
-  const isOfWork = isAboutWork({ claims, least, deeds })
-  if (claims === 0 && isOfWork) return ''
+export function heldInWords({ t }: Pick<Texts, 't'>, { claims, held, least, became, without, deeds, asks }: Held): string {
+  const isOfAsks = isAboutAsks({ claims, deeds, asks })
+  const isOfWork = isOfAsks || isAboutWork({ claims, least, deeds })
+  if (claims === 0 && isOfWork && !isOfAsks) return ''
   const sourced = claims === 0 ? t('sentences.state.nothing') : held === claims ? t('sentences.state.all') : t('sentences.state.some', { held, claims })
   const ofWork = !deeds || deeds.said === 0 ? '' : deeds.held === deeds.said ? t('sentences.work.all') : t('sentences.work.some', { count: deeds.said, held: deeds.held })
+  const ofAsks = asks === undefined || asks?.asked === 0 ? '' : asks === null ? t('sentences.asked.nobody') : asks.answered === asks.asked ? t('sentences.asked.all') : t('sentences.asked.some', { count: asks.asked, answered: asks.answered })
   return [
-    !isOfWork && sourced, ofWork, became === 'let_go' && t('sentences.state.letGo'), became === 'taken_out' && t(isOfWork ? 'sentences.work.takenOut' : 'sentences.state.takenOut'),
+    !isOfWork && sourced, ofWork, ofAsks, became === 'let_go' && t('sentences.state.letGo'), became === 'taken_out' && t(isOfAsks ? 'sentences.asked.takenOut' : isOfWork ? 'sentences.work.takenOut' : 'sentences.state.takenOut'),
     without !== null && held < claims && t('sentences.state.without'),
   ].filter(Boolean).join(' ')
 }

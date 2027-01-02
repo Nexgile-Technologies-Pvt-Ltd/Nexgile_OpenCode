@@ -121,6 +121,19 @@ test('sources of answers: what lets more go on is named, and what cannot be read
   expect(policy({ sources: null }).sources).toBeNull()
 })
 
+test('what was asked and is not in an answer: what lets more go on is named, and it is asked apart from the others', () => {
+  const [none, usual, loose, strict] = [undefined, {}, { below: 'say_so' }, { below: 'try_again' }].map((everyQuestion) => policy({ everyQuestion }))
+  expect([none, usual, loose, strict].map((one) => one!.everyQuestion)).toEqual([null, { below: 'person' }, { below: 'say_so' }, { below: 'try_again' }])
+  expect([DEFAULT_CONTENT_POLICY.everyQuestion, NOTHING_ASKED.everyQuestion, usual!.sources, usual!.whatWasDone, policy({ sources: {}, whatWasDone: {} }).everyQuestion]).toEqual([null, null, null, null, null])
+  expect(wordsOf(usual!, none!)).toEqual(['everyQuestion is missing, so nobody would look whether an answer leaves out something that was asked'])
+  expect(wordsOf(usual!, loose!)).toEqual(['everyQuestion.below is "say_so", and "person" asks for more'])
+  expect([wordsOf(none!, loose!), wordsOf(loose!, strict!)]).toEqual([[], []])
+  expect(joinPolicies(loose!, strict!).everyQuestion).toEqual({ below: 'try_again' })
+  expect(joinPolicies(policy({ whatWasDone: {} }), loose!)).toMatchObject({ sources: null, whatWasDone: { below: 'person' }, everyQuestion: { below: 'say_so' } })
+  // a row that an older or a newer program has written
+  expect([policy({ everyQuestion: { below: 'ask_twice' } }).everyQuestion, policy({ everyQuestion: null }).everyQuestion]).toEqual([{ below: 'person' }, null])
+})
+
 test('what an answer says was done: what lets more go on is named, and it is asked apart from the sources', () => {
   const [none, usual, loose, strict] = [undefined, {}, { below: 'say_so' }, { below: 'try_again' }].map((whatWasDone) => policy({ whatWasDone }))
   expect([none, usual, loose, strict].map((one) => one!.whatWasDone)).toEqual([null, { below: 'person' }, { below: 'say_so' }, { below: 'try_again' }])
@@ -193,7 +206,7 @@ test('written as the settings file has it, and read again: the same', () => {
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
-    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

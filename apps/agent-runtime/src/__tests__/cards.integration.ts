@@ -8,7 +8,7 @@ import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { askApproval, askQuestion, openRun, readBefore } from './inbox-things.ts'
+import { askApproval, askQuestion, comesLater, openRun, readBefore } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
 import { scopeOf } from './recorded-run.ts'
@@ -246,6 +246,32 @@ describe('what stands on a card', () => {
     expect((await cardOf()).saw).not.toContain('email')
   })
 
+  test('whoever is asked reads on the card, and in what is kept with the yes, what came later for the case and says something else', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const id = await askApproval(program, { run, role })
+    const before = open(await look(mia, id))
+    expect([before.came, before.saw.includes('Came later')]).toEqual([undefined, false])
+    await comesLater(program, run, { customer: 'Ada Example-Weber', note: 'Please *wait* <@U1>' })
+    const now = open(await look(mia, id))
+    expect(now.came).toBe(1)
+    // who has the card of before is not answered with this one
+    expect(now.about).not.toBe(before.about)
+    expect(now.card.rows.filter(({ name }) => name.startsWith('Came later'))).toEqual([
+      { name: 'Came later: customer', value: 'Ada Example → Ada Example-Weber' }, { name: 'Came later: note', value: 'not there → Please *wait* <@U1>' },
+    ])
+    expect(now.card.notes).toContainEqual(expect.stringMatching(/^Something else came for this case later \(.+\)\. The rows “Came later” say what is different there\.$/))
+    expect(now.saw).toContain('Came later: customer')
+    const german = open(await look(mia, id, { language: 'de' }))
+    expect(german.card.rows.filter(({ name }) => name.startsWith('Kam später')).length).toBe(2)
+    // the next one says again what stands here
+    await comesLater(program, run, { customer: 'Ada Example' })
+    const same = open(await look(mia, id))
+    expect([same.came, same.card.rows.filter(({ name }) => name.startsWith('Came later')).length]).toEqual([2, 0])
+    expect(same.card.notes).toContainEqual(expect.stringMatching(/The last one \(.+\) says again what stands here\.$/))
+  })
+
   test('whoever is asked reads on the card which day and which number can be two, and what speaks for the other one', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -306,6 +332,26 @@ describe('what stands on a card', () => {
     expect(await notesOf({})).not.toContain('Nobody knows yet')
     expect(await notesOf({ key: null, amount: null, isDone: false })).toMatch(/reads like this one: 4 Jan.*Nobody knows yet whether that happened\./s)
     expect(await notesOf({}, 'de')).toMatch(/Das wurde schon für eine Nummer ausgeführt, die sich genauso liest: RE 2027 O815, 1\.048,07\s€|EUR/)
+  })
+
+  test('whoever is asked reads on the card which address the agent has read nowhere, and who sees whom', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { to: ['mara@hil.test', 'bo@harbour.test'] }, asksFirst: ['strangers'],
+      unread: [{ path: '/to/0', address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: '/to/1', address: 'bo@harbour.test', near: [] }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /@|addresses|Adressen/.test(note))
+    expect(await notes('en')).toEqual([
+      'to › 1: “mara@hil.test” stands in nothing that the agent has read. It has read mara@hill.test and mark@hil.test.',
+      'to › 2: “bo@harbour.test” stands in nothing that the agent has read. If it is wrong, what is sent to it reaches somebody else.',
+      'People of different companies get this, and each of them sees the addresses of the others, so a person says yes first.',
+    ])
+    expect(await notes('de')).toEqual([
+      'to › 1: „mara@hil.test“ steht in nichts, was der Agent gelesen hat. Gelesen hat er mara@hill.test und mark@hil.test.',
+      'to › 2: „bo@harbour.test“ steht in nichts, was der Agent gelesen hat. Wenn sie falsch ist, kommt bei jemand anderem an, was dorthin geht.',
+      'Das geht an Menschen verschiedener Firmen, und alle sehen die Adressen der anderen, deshalb sagt zuerst ein Mensch Ja.',
+    ])
   })
 
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
@@ -543,6 +589,25 @@ describe('an answer there', () => {
       second.takesCards = true
     }
   })
+
+  test('a yes on a card from before something else came is not taken: the card says it, and shows what is different', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const run = await openRun(program)
+    const id = await askApproval(program, { run, role })
+    const first = await cardAt(mia, isOpen)
+    await comesLater(program, run, { customer: 'Somebody Else' })
+    const hasNews = (one: Message): boolean => isOpen(one) && one.card!.rows.some(({ name }) => name === 'Came later: customer')
+    await until('the card says it by itself', async () => cardsAt(mia).some(hasNews))
+    const stateOf = async () => (await call(program, mia, 'GET', `${AREA}/approvals/${id}`)).body
+    // somebody presses the button of the card that they had open
+    await press(mia, first, YES)
+    const again = await cardAt(mia, (one) => hasNews(one) && one.card!.problem !== undefined)
+    expect((await stateOf()).decisions).toEqual([])
+    await press(mia, again, YES)
+    await until('it counts', async () => (await stateOf()).decisions.length === 1)
+    expect(await t.owner`select came_again, came_read from cases where run_id = ${run}`).toEqual([{ came_again: 1, came_read: 1 }] as never)
+  }, 20_000)
 
   test('three people in three places at once: one counts; the cards of all of them say who it was', async () => {
     const role = newRole()

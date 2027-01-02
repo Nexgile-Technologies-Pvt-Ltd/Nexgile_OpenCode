@@ -88,7 +88,7 @@ Google leaves out what comes faster than once a second for a mailbox, and someti
 
 ## What the actions do
 
-**Mails.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between. Files of a mail go through the same [checks](content-checks.md) as every other file. An agent [opens them](files.md) itself when it needs what is in them.
+**Mails.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. When an agent puts people of different companies into one mail or one event, and they do not know each other, [it hears it first, and then a person decides](who-gets-it.md). A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between. Files of a mail go through the same [checks](content-checks.md) as every other file. An agent [opens them](files.md) itself when it needs what is in them.
 
 **A mail with its form.** With `marked: true` the text is Markdown: headings, lists, tables, bold words, code and links stand in the mail as such, [as they were meant](written-files.md#a-text-that-somebody-writes-freely), and the same words without any form go along for whoever reads mails without HTML. A link that shows another address than the one it opens says in brackets where it leads. A picture becomes a link, so nobody hears that the mail was opened. Without `marked`, every sign stays as it was written: `**` is two stars.
 

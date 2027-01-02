@@ -12,12 +12,13 @@ import { memberNow } from '../../authz/own-roles.ts'
 import { rulesOf, whyNotForOthers } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { clockOf } from '../../data-connections/place.ts'
-import { type KeptAsked, type KeptCard, type OfMap, type PageAsker, type PageRow, setSources } from '../../data-connections/pages.ts'
+import { type KeptAsked, type KeptCard, type OfMap, pageById, type PageAsker, type PageRow, setSources } from '../../data-connections/pages.ts'
 import { type Asker, connectionFor, statementsAcross } from '../../data-connections/store.ts'
 import { openSources } from '../access.ts'
+import { askerNow, stillHas } from '../across/ask.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { HOW_MANY } from '../ask/store.ts'
-import { askMapForAnswer } from '../ask/with-map.ts'
+import { askMapForAnswer, countedIn } from '../ask/with-map.ts'
 import { withThoseOfThen } from './older.ts'
 import { usedVersions } from '../versions/store.ts'
 import { reportUse } from '../versions/uses.ts'
@@ -114,9 +115,24 @@ export const goesBy = (tx: OrgTx, pageId: string, { entries }: Pick<WentBy, 'ent
   reportUse(tx, { part: 'answer', id: pageId, entries, version: versionAt === null ? null : { at: versionAt, number: null }, at })
 
 /** A page gave an answer. The map can say by now that it comes out of other sources, and then the page is there for whoever may ask those. */
-export async function wasAsked(tx: OrgTx, pageId: string, by: WentBy, { isKept, at }: { isKept: boolean; at: Date }): Promise<void> {
-  await setSources(tx, pageId, by.sources)
-  await goesBy(tx, pageId, by, isKept ? by.versionAt : ((await usedVersions(tx, 'answer', [pageId])).get(pageId) ?? by.versionAt), at)
+export async function wasAsked(env: DataEnv, tx: OrgTx, page: AskedPage, by: WentBy, { userId, isKept, at }: { userId: string; isKept: boolean; at: Date }): Promise<void> {
+  if (await isTheirsAlone(env, tx, page, by, userId)) return
+  await setSources(tx, page.id, by.sources)
+  await goesBy(tx, page.id, by, isKept ? by.versionAt : ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? by.versionAt), at)
+}
+type AskedPage = Pick<PageRow, 'id' | 'createdBy' | 'statement' | 'look'>
+
+/**
+ * Whether somebody else got their answer out of a source that whoever keeps the page may not ask, while the page goes on for them as before. Of customers in two systems the CRM says which ones there
+ * are, and for whoever may not ask the CRM it is Billing. When a colleague who may opens the page, that takes it from nobody.
+ */
+async function isTheirsAlone(env: DataEnv, tx: OrgTx, { id, createdBy, statement, look }: AskedPage, { sources }: WentBy, userId: string): Promise<boolean> {
+  if (createdBy.id === null || createdBy.id === userId) return false
+  const keeper = await askerNow(tx, { userId: createdBy.id })
+  if (!keeper) return false
+  let isOpen = true
+  for (const source of sources) if (isOpen) isOpen = (await connectionFor(tx, source, keeper)) !== null
+  return !isOpen && (await pageById(tx, id, await pageAsker(env, tx, keeper))) !== null && stillHas(env, tx, keeper, countedIn(statement, look.valueColumn === HOW_MANY))
 }
 
 /** Where something about a page stands in the audit log: at its database, or at the first of its sources with how many there are. */

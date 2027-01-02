@@ -99,6 +99,7 @@ import { ruleFindRoutes } from './rule-finds.ts'
 import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runLeftRoutes } from './run-left.ts'
+import { cameAgainRoutes } from './came-again.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
 import { runWorkbenchRoutes } from './run-workbenches.ts'
@@ -248,6 +249,7 @@ export const ROUTES: readonly Route[] = [
   ...runQuestionRoutes,
   ...runPictureRoutes,
   ...runLeftRoutes,
+  ...cameAgainRoutes,
   ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,

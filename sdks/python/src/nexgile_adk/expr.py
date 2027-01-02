@@ -24,10 +24,10 @@ from nexgile_adk.errors import WrongExpression
 __all__ = [
     "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
-    "format_number", "group", "group_sum", "hash_of", "is_missing", "is_right_number", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
+    "format_number", "group", "group_sum", "hash_of", "in_parts", "is_missing", "is_right_number", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
     "min_of", "minutes_between", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
     "pick", "round_to",
-    "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between", "write_as",
+    "share_out", "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between", "write_as",
 ]  # fmt: skip
 
 
@@ -653,6 +653,24 @@ def group_sum(items: Operand, key: str, field: str) -> Expr:
     """The sum of a field for each value of another one, exactly: ``group_sum(c.input.lines, "plant", "amount")``."""
     _named("group_sum", key, field)
     return _call("group_sum", items, key, field)
+
+
+def share_out(
+    items: Operand, amount: Operand, name: str, by: str | None = None, digits: Literal[0, 1, 2, 3, 4, 5, 6] | None = None
+) -> Expr:
+    """The items, each with its part of an amount in a new field: ``share_out(c.input.centres, c.input.total, "amount", "share")``.
+
+    All parts together are exactly the amount, to the last cent. ``by`` names the field that says how large each part is beside the others.
+    ``digits`` says how many a part has after the point, 0 for pieces. Without it, they are those of the currency, or 2.
+    """
+    _named("share_out", name, by)
+    given: list[Operand] = [name] if by is None else [name, by]
+    return _call("share_out", items, amount, *given) if digits is None else _call("share_out", items, amount, *given, digits)
+
+
+def in_parts(amount: Operand, count: Operand, digits: Literal[0, 1, 2, 3, 4, 5, 6] | None = None) -> Expr:
+    """An amount in so many equal parts, as a list: ``in_parts(c.input.total, 3)``. Together they are exactly the amount."""
+    return _call("in_parts", amount, count) if digits is None else _call("in_parts", amount, count, digits)
 
 
 def chunk(items: Operand, count: Operand) -> Expr:

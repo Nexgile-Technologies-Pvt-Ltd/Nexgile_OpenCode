@@ -1,6 +1,6 @@
 /** #2547: a place that says one of two things which its source can mean. */
 import { describe, expect, test } from 'bun:test';
-import { SPEC_SOURCE_TWO_WAYS, sourceValueKey, valuesTaken, type SourceValue, type SourceWithValues } from '../source-readings.ts';
+import { meantLike, SPEC_SOURCE_TWO_WAYS, sourceValueKey, valuesTaken, type SourceValue, type SourceWithValues } from '../source-readings.ts';
 import { SPEC_TWO_WAYS, twoWaysIn, twoWaysReader } from '../two-ways.ts';
 import { runSpecChecks } from '../checks.ts';
 
@@ -81,10 +81,10 @@ describe('places', () => {
   });
 });
 
-describe('the finding', () => {
-  const check = (sources: SourceWithValues[], page = PAGE, language: 'en' | 'de' = 'en') =>
-    runSpecChecks([{ kind: 'requirements', markdown: page }], { twoWays: true, language, sourceValues: sources.map((one) => ({ ...one, file: 'requirements' as const })) }).findings.filter(({ code }) => code === SPEC_SOURCE_TWO_WAYS);
+const check = (sources: SourceWithValues[], page = PAGE, language: 'en' | 'de' = 'en') =>
+  runSpecChecks([{ kind: 'requirements', markdown: page }], { twoWays: true, language, sourceValues: sources.map((one) => ({ ...one, file: 'requirements' as const })) }).findings.filter(({ code }) => code === SPEC_SOURCE_TWO_WAYS);
 
+describe('the finding', () => {
   test('asks with both readings, and stops when a person decided', () => {
     const [found, ...more] = check([of(DAY)]);
     expect(more).toEqual([]);
@@ -112,6 +112,51 @@ describe('the finding', () => {
     const open = PAGE.replace('3 April 2027', '03/04/2027');
     expect(check([of(DAY)], open)).toEqual([]);
     expect(runSpecChecks([{ kind: 'requirements', markdown: open }], { twoWays: true }).findings.some(({ code }) => code === SPEC_TWO_WAYS)).toBe(true);
+  });
+});
+
+describe('what was said of one value of a file', () => {
+  const day = (written: string, meant: 0 | 1) => ({ kind: 'day' as const, written, meant });
+  const amount = (written: string, meant: 0 | 1) => ({ kind: 'amount' as const, written, meant });
+  const like = (value: { kind: 'day' | 'amount'; written: string }, ...said: Parameters<typeof meantLike>[1]) => meantLike(value, said);
+
+  test('counts for the others of its kind, that are written in the same way', () => {
+    expect(like({ kind: 'day', written: '02/04/2027' }, day('03/04/2027', 0))).toEqual({ meant: 0, like: '03/04/2027' });
+    expect(like({ kind: 'day', written: '5/3' }, day('03/04/2027', 1), amount('1.500', 0))).toEqual({ meant: 1, like: '03/04/2027' });
+    expect(like({ kind: 'amount', written: '2.750' }, amount('1.500', 0))).toEqual({ meant: 0, like: '1.500' });
+    expect(like({ kind: 'amount', written: '2.750' }, amount('1.500', 1))).toEqual({ meant: 1, like: '1.500' });
+    // a point between the thousands leaves the comma for the parts, and the other way round
+    expect(like({ kind: 'amount', written: '2,750' }, amount('1.500', 0))).toEqual({ meant: 1, like: '1.500' });
+    expect(like({ kind: 'amount', written: '2,750' }, amount('1.500', 1))).toEqual({ meant: 0, like: '1.500' });
+  });
+
+  test('not for the other kind, and not when two answers contradict each other', () => {
+    expect(like({ kind: 'day', written: '02/04/2027' })).toBeNull();
+    expect(like({ kind: 'day', written: '02/04/2027' }, amount('1.500', 0))).toBeNull();
+    expect(like({ kind: 'day', written: '02/04/2027' }, day('03/04/2027', 0), day('05/03/2027', 1))).toBeNull();
+    expect(like({ kind: 'day', written: '02/04/2027' }, day('03/04/2027', 0), day('05/03/2027', 0))).toEqual({ meant: 0, like: '03/04/2027' });
+  });
+
+  test('is the reason in the finding of a place that says the other thing', () => {
+    const source = of(DAY);
+    const [found] = check([{ ...source, values: source.values.map((value) => ({ ...value, meant: 1 as const, like: '05/06/2027' })) }]);
+    expect(found).toMatchObject({ severity: 'error', replacement: '4 March 2027', messageKey: 'specs.productDocs.checks.twoWays.sourceOtherLike', values: { like: '05/06/2027' } });
+    expect(found!.message).toBe('03/04/2027 in Letter of the supplier.pdf means 4 March 2027, read in the same way as 05/06/2027, and here it is 3 April 2027.');
+  });
+});
+
+describe('a value that the page copied from its source as it is', () => {
+  const open = PAGE.replace('3 April 2027', '03/04/2027');
+  const copied = (sources: SourceWithValues[], page = open) =>
+    runSpecChecks([{ kind: 'requirements', markdown: page }], { twoWays: true, sourceValues: sources.map((one) => ({ ...one, file: 'requirements' as const })) }).findings.filter(({ code }) => code === SPEC_TWO_WAYS).map((f) => f.copiedFrom);
+
+  test('names every source of its place that says it, so that one answer is enough', () => {
+    expect(copied([of(DAY), of(DAY, { sourceId: 's2', name: 'Mail.txt' })])).toEqual([['s1', 's2']]);
+  });
+
+  test('not one of another place, with another value, or that somebody has answered for', () => {
+    expect(copied([of(DAY, { anchor: '1.2' }), of(DAY.replace('03/04', '05/04'), { sourceId: 's2' }), of(DAY, { sourceId: 's3' }, 0), of(AMOUNT, { sourceId: 's4' })])).toEqual([undefined]);
+    expect(copied([])).toEqual([undefined]);
   });
 });
 

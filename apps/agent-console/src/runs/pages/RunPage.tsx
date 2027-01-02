@@ -49,6 +49,8 @@ import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { LeftBehindProps } from './LeftBehind.tsx'
+import type { CameLaterProps } from '../../came/pages/CameLater.tsx'
+import { CAME_LATER } from '../../came/opens.ts'
 import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
 import type { ProofProps } from './Proof.tsx'
@@ -198,6 +200,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {(depth === '' || isPrint) && endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
+          {(depth === '' || isPrint) && run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && run.endedAt !== null && seesAllRuns(area.roles) && isHere({ feature: 'runs' }, area) && <OpenPage<RechecksOfRunProps> page={RECHECKS} area={area.id} run={run.id} moment={times.moment} isQuiet />}
@@ -232,7 +235,8 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
   const [isChecked, setChecked] = useState(false)
   // a run that goes on is there with what it has until now, and one without an answer says so
   const [isBehindKnown, setBehindKnown] = useState(false)
-  const isThere = known.error !== null || (run !== undefined && (isBehindKnown || !endedInTheMiddle(run)) && (followed.isComplete || followed.error !== null || run.recordDeleted))
+  const [isCameKnown, setCameKnown] = useState(false)
+  const isThere = known.error !== null || (run !== undefined && (isBehindKnown || !endedInTheMiddle(run)) && (isCameKnown || run.cameAgain === null) && (followed.isComplete || followed.error !== null || run.recordDeleted))
   useEffect(() => {
     if (isThere && isChecked) onReady()
   }, [isThere, isChecked])
@@ -246,6 +250,7 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
           <>
             <Head area={area.id} me={me.id} run={run} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
             {endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint onKnown={() => setBehindKnown(true)} />}
+            {run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint onKnown={() => setCameKnown(true)} />}
             <NoRealWork />
             {followed.error ? <Failed error={followed.error} refresh={askEvents} /> : <Told area={area} me={me} run={run} ask={askEvents} at={null} followed={followed} times={times} depth="print" rest={[]} starts={0} again={null} atWork={null} />}
           </>

@@ -17,6 +17,7 @@ export const TROUBLES = [
   'budget.agent_gone',
   'budget.near',
   'budget.used_up',
+  'case.came_too_often',
   'channel.agent_gone',
   'channel.button_changed',
   'channel.certificate_ends',
@@ -143,7 +144,7 @@ interface Repair {
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair | null {
   const [group] = code.split('.')
-  if ((code === 'record.wrong' || code === 'content.harm' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if ((code === 'record.wrong' || code === 'content.harm' || code === 'case.came_too_often' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (code === 'content.rule' && about.what && about.rule) return { parts: ['runs'], query: new URLSearchParams({ rule: `${about.what}/${about.rule}` }).toString(), text: 'problems.to.runs' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   // the amount of a day that an administrator gave an agent for people without an account is no budget of a file: it is changed where the agent is opened

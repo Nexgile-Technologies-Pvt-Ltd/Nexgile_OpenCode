@@ -46,7 +46,7 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
     always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.about': 'flw', 'triggers.*.limit.in_a_row': 'flw', 'triggers.*.try_again': 'flw', 'steps.*.clock': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.never_by': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  workflows: { 'case.again': 'flw', 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.about': 'flw', 'triggers.*.limit.in_a_row': 'flw', 'triggers.*.try_again': 'flw', 'steps.*.clock': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.never_by': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { rates: 'map', company_map: 'map', questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat', 'fields.*.written': 'dat', 'fields.*.tax': 'dat', 'fields.*.kept_in': 'dat', 'fields.*.unit': 'dat', 'fields.*.unit_field': 'dat' },
   reads: { needs_all: 'dat', 'call[question].across': 'map', 'call[question].things': 'map', 'call[search].things': 'map', 'call[search].across': 'map', 'call[search].about': 'map', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].age': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.clock': 'flw', 'approval.in_parts': 'flw', 'approval.mail': 'flw', 'approval.never_by': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
@@ -86,7 +86,7 @@ export function groupsOfField(part: PartName, path: StepPath, way?: string): rea
 /** The functions of an expression that came with the steps that give data another shape (FLW-3). */
 export const FUNCTIONS_FOR_DATA = [
   'merge', 'group', 'group_sum', 'chunk', 'flatten', 'keys', 'values', 'date_add', 'working_days_between', 'month_start', 'month_end', 'format_date', 'parse_date', 'hash', 'base64_encode', 'base64_decode', 'url_encode', 'url_decode',
-  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number', 'write_as',
+  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number', 'write_as', 'share_out', 'in_parts',
 ] as const
 /** The same for a function of an expression. */
 export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : name === 'is_right_number' ? ['saf'] : undefined)

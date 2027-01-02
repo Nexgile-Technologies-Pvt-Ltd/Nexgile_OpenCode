@@ -69,6 +69,7 @@ export function joinPolicies(first: ContentPolicy, second: ContentPolicy): Conte
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
     whatWasDone: joinWorkRules(one.whatWasDone, other.whatWasDone),
+    everyQuestion: joinWorkRules(one.everyQuestion, other.everyQuestion),
     onlyTopics: joinOnlyTopics(one.onlyTopics, other.onlyTopics),
     sense: joinSenseRules(one.sense, other.sense),
     severity,
@@ -125,6 +126,10 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
     if (part === 'all') say(['whatWasDone'], 'is missing, so nobody would look whether it is true what an answer says was done')
     else say(['whatWasDone', part], `is "${to.whatWasDone![part]}", and "${from.whatWasDone![part]}" asks for more`)
   }
+  for (const part of looserWork(from.everyQuestion, to.everyQuestion)) {
+    if (part === 'all') say(['everyQuestion'], 'is missing, so nobody would look whether an answer leaves out something that was asked')
+    else say(['everyQuestion', part], `is "${to.everyQuestion![part]}", and "${from.everyQuestion![part]}" asks for more`)
+  }
   for (const [index, list] of from.onlyTopics.entries()) if (!to.onlyTopics.some((one) => asksAsMuch(list, one))) say(['onlyTopics', index], 'is missing, or lets the agents speak about more than before')
   for (const part of looserSense(from.sense, to.sense)) {
     if (part === 'all') say(['sense'], 'is missing, so nobody would look for texts without sense')
@@ -157,7 +162,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => isAsBad(was, is) && (!was.bySeverity || is.bySeverity === true) && was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, whatWasDone, onlyTopics, sense, severity, judged, classes }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, whatWasDone, everyQuestion, onlyTopics, sense, severity, judged, classes }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -174,6 +179,7 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
     ...(whatWasDone === null ? {} : { whatWasDone: { ...whatWasDone } }),
+    ...(everyQuestion === null ? {} : { everyQuestion: { ...everyQuestion } }),
     ...(onlyTopics.length === 0 ? {} : { onlyTopics: onlyTopics.length === 1 ? writeOnlyTopics(onlyTopics[0]!) : onlyTopics.map(writeOnlyTopics) }),
     ...(sense === null ? {} : { sense: { least: sense.least, then: sense.then, ...(sense.says && { says: { ...sense.says } }) } }),
     ...(severity === null ? {} : { severity: { then: { ...severity.then }, ...(severity.asks !== null && { asks: severity.asks }), ...(Object.keys(severity.of).length > 0 && { of: { ...severity.of } }) } }),

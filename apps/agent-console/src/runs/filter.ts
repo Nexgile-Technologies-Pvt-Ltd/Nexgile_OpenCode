@@ -13,10 +13,10 @@ const TIMES = ['last', 'from', 'to'] as const
 const NUMBERS = ['longerThanMs', 'endedWithinHours', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs', 'scoreFrom', 'scoreTo'] as const
 const TEXTS = [
   'search', 'state', 'release', 'choice', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs',
-  'scoreFrom', 'scoreTo', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case',
+  'scoreFrom', 'scoreTo', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case', 'document', 'documentVersion', 'documentBy',
 ] as const
 /** What can be asked the other way round, by its name in `not`: all runs but these. Each of them can have several values, and `has` has a sign of its own for that. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule', 'document'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours', 'not'] as const
 export type Field = (typeof FIELDS)[number]
@@ -37,10 +37,10 @@ export const MOST_VALUES = 50
 export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
 /** Only where agents ask several sources with one question. */
 export const OF_SOURCES = ['sources', 'sources_refused', 'sources_unmatched'] as const
-/** Only where the sentences of answers are held against what was read, or what was done. */
-export const OF_ANSWERS = ['answers_unsourced', 'answers_untrue'] as const
+/** Only where answers are held against what was read, what was done, or what was asked. */
+export const OF_ANSWERS = ['answers_unsourced', 'answers_untrue', 'answers_incomplete'] as const
 /** What a run has when one of the numbers above the list is counted from it. */
-export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', ...OF_SOURCES, ...OF_ANSWERS] as const satisfies ReadonlyArray<Asked['has']>
+export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', 'came_again', ...OF_SOURCES, ...OF_ANSWERS] as const satisfies ReadonlyArray<Asked['has']>
 /** The time beside which the numbers stand: the one right before, or the same days a year ago. */
 export type Against = NonNullable<NonNullable<CallInput<'runs.numbers'>['query']>['against']>
 export const ENDED = ['24', '168'] as const
@@ -69,6 +69,7 @@ const isRead: Partial<Record<Field, (value: string) => boolean>> = {
   language: (value) => /^(?:[a-z]{2}|-)(?:,(?:[a-z]{2}|-))*$/.test(value),
   moreTokensThan: isWhole, fewerTokensThan: isWhole, moreThinkingThan: isWhole, firstWordOverMs: isWhole, scoreFrom: isScore, scoreTo: isScore,
   not: isEach(NEGATABLE),
+  documentBy: (value) => value === 'touched',
 }
 
 /**
@@ -136,6 +137,8 @@ export function withFields(filter: Filter, change: Partial<Record<Field, string 
     if (value) next[field] = value
     else delete next[field]
   }
+  // these two say more about the document, and nothing without it
+  if (next.document === undefined) for (const field of ['documentVersion', 'documentBy'] as const) delete next[field]
   // nothing is left to be asked the other way round
   const not = next.not?.split(',').filter((field) => next[field as Field] !== undefined)
   if (not?.length) next.not = not.join()
@@ -143,8 +146,8 @@ export function withFields(filter: Filter, change: Partial<Record<Field, string 
   return next
 }
 
-/** The name of a tag, a model or a cost centre can have a comma in it, so there each value has a line of its own. */
-const separatorOf = (field: Field): string => (field === 'tag' || field === 'rule' || field === 'model' || field === 'costCentre' ? '\n' : ',')
+/** The name of a tag, a model, a cost centre or a document can have a comma in it, so there each value has a line of its own. */
+const separatorOf = (field: Field): string => (field === 'tag' || field === 'rule' || field === 'model' || field === 'costCentre' || field === 'document' ? '\n' : ',')
 export const valuesOf = (filter: Filter, field: Field): string[] => filter[field]?.split(separatorOf(field)) ?? []
 /** All runs but those with one of these values. */
 export const isNot = (filter: Filter, field: Field): boolean => valuesOf(filter, 'not').includes(field)

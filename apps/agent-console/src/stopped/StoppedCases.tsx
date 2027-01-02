@@ -4,7 +4,7 @@
  */
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useId } from 'react'
-import { coveredBy } from '../agents/words.ts'
+import { coveredBy, isByItself, UNTIL_READ } from '../agents/words.ts'
 import type { ConsolePageProps } from '../pages/index.ts'
 import { caseInWords, workflowOfRun } from '../runs/name.ts'
 import { mayRepeat } from '../runs/may-repeat.ts'
@@ -81,7 +81,7 @@ function One({ area, known, page, list, after, above }: OneProps) {
     <Page title={t('stopped.title')} above={above}>
       <div className="-mt-2 mb-6 max-w-4xl space-y-1 sm:-mt-5">
         <p className="font-medium wrap-anywhere">{holds === 'all' ? t(`agents.stop.held.${stop.form}`, { what }) : t('stopped.over', { what })}</p>
-        <p className="text-label text-secondary">{t('stopped.by', { who, at: times.moment(stop.at) })} <bdi className="wrap-anywhere">{visible(stop.reason)}</bdi></p>
+        <p className="text-label text-secondary">{isByItself(stop.by.id) ? t('stopped.byItself', { at: times.moment(stop.at) }) : t('stopped.by', { who, at: times.moment(stop.at) })} <bdi className="wrap-anywhere">{stop.by.id === UNTIL_READ ? t('stopped.untilRead') : visible(stop.reason)}</bdi></p>
       </div>
       <KnownPart known={known}>
         <ul data-numbers className="mb-4 max-w-3xl space-y-1 text-label">

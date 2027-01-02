@@ -1095,7 +1095,7 @@ export interface Workflow {
   title: string
   description?: string
   time_zone: string
-  case: { key: string; keep?: string; class?: string }
+  case: { key: string; keep?: string; again?: { open?: AgainOpen; over?: AgainOver; ignore?: string[] }; class?: string }
   triggers: Trigger[]
   input: ObjectData
   kept?: Record<string, KeptValue>
@@ -1111,6 +1111,16 @@ export interface Workflow {
   /** Left out: a try begins only while nothing was changed outside. */
   safe_again?: SafeAgain
 }
+
+/**
+ * What becomes of a start whose case has a run already, when it brings something else than the run began with (#2215): a second letter about the same invoice. `tell`: it stands with the
+ * run, and whoever has to say yes reads it first. `wait`: the same, and the run waits until a person has looked. `nothing`: as if it had not come.
+ */
+export const AGAIN_OPEN = ['tell', 'wait', 'nothing'] as const
+export type AgainOpen = (typeof AGAIN_OPEN)[number]
+/** The same, when that run is over. `begin`: a new run of the case begins with it. */
+export const AGAIN_OVER = ['tell', 'begin', 'nothing'] as const
+export type AgainOver = (typeof AGAIN_OVER)[number]
 
 /** How a run that failed can be done again although it has changed something outside. */
 export const SAFE_AGAIN = ['from_start', 'from_failed_step'] as const
@@ -1160,6 +1170,14 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .strictObject({
         key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together.'),
         keep: DurationSchema.describe('For this time, the same key gives the run that is there. 30 days when nothing is written.').optional(),
+        again: z
+          .strictObject({
+            open: z.enum(AGAIN_OPEN).describe('While the run is open. "tell": it stands with the run, and whoever has to say yes reads it first. "wait": the same, and the run waits before its next step until an operator has looked. "nothing": as if it had not come. "tell" when nothing is written.').optional(),
+            over: z.enum(AGAIN_OVER).describe('When the run is over. "tell": it stands with the run, and the page Problems says that nobody has read it. "begin": a new run of the case begins with it. "nothing": as if it had not come. "tell" when nothing is written.').optional(),
+            ignore: z.array(FieldNameSchema).min(1).max(PACKAGE_LIMITS.fields).superRefine(noneTwice).describe('Fields of the input that are nothing new alone, such as the time at which something was sent or the number of an email.').optional(),
+          })
+          .describe('What becomes of something else that comes for the same case, such as a second letter about the same invoice. Exactly the same once more is never something else.')
+          .optional(),
         class: z.union([z.enum(INFORMATION_CLASSES), ExpressionSchema]).describe('The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names.').optional(),
       })
       .describe('One piece of business work. The same case is not started twice.'),
@@ -1208,6 +1226,10 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .optional(),
   })
   .superRefine((workflow, ctx) => {
+    const { properties } = (workflow as Workflow).input
+    ;(workflow as Workflow).case.again?.ignore?.forEach((field, index) => {
+      if (!Object.hasOwn(properties, field)) ctx.addIssue({ code: 'custom', message: `The input has no field "${field}".${didYouMean(field, Object.keys(properties))}`, path: ['case', 'again', 'ignore', index] })
+    })
     const seen = new Set<string>()
     let count = 0
     walkSteps(workflow as Workflow, (step, path) => {

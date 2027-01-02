@@ -82,6 +82,8 @@ export type ProgramSessionStatus = (typeof PROGRAM_SESSION_STATUSES)[number]
 export const PROGRAM_SESSION_ERRORS = [
   'stopped',
   'feature_disabled',
+  /** The system of the project was switched off meanwhile: the project can only be read. */
+  'project_read_only',
   /** The browser came to an address that is marked as the real system. */
   'production_address',
   /** The program was deleted, or its address changed. */

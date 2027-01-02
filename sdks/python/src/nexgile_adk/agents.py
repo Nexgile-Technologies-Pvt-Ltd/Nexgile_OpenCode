@@ -157,6 +157,7 @@ class AnswerSources:
 def every_sentence(
     *,
     what_was_done: Literal[True] | None = None,
+    every_question: Literal[True] | None = None,
     least: Amount | None = None,
     below: Literal["person", "say_so", "try_again"] | None = None,
     model: Model | str | None = None,
@@ -167,22 +168,51 @@ def every_sentence(
     a source, "0.8" when nothing is written; "Kind regards" does not count. ``below`` says what becomes of an answer under it: a ``person``
     decides and can take sentences out, ``say_so`` lets it go on and says which they are, and with ``try_again`` the agent answers once more
     before a person decides. ``model`` compares the meaning; without it, the model of the agent does. With ``what_was_done=True``, what the
-    answer says that was done has to be true as well, as in ``what_was_done``.
+    answer says that was done has to be true as well, as in ``what_was_done``, and with ``every_question=True`` nothing that was asked may be
+    left out, as in ``every_question``.
     """
     used = Used()
-    value = written(every_sentence=True, what_was_done=what_was_done, least=maybe_amount(least), below=below, model=used.id(model))
+    value = written(
+        every_sentence=True,
+        what_was_done=what_was_done,
+        every_question=every_question,
+        least=maybe_amount(least),
+        below=below,
+        model=used.id(model),
+    )
     return AnswerSources(value, tuple(used.parts))
 
 
-def what_was_done(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
+def what_was_done(
+    *,
+    every_question: Literal[True] | None = None,
+    below: Literal["person", "say_so", "try_again"] | None = None,
+    model: Model | str | None = None,
+) -> AnswerSources:
     """What an answer says that was done is true: ``sources=what_was_done(below="try_again", model=small)``. So is what the agent writes into an action, such as a mail.
 
     "I have refunded you EUR 200" and "A colleague will call you tomorrow" are held against what was really done: the actions of this answer, those
     before it in the case or the conversation, and the steps of the workflow behind it. No other sentence needs a source. ``below`` says what becomes of
-    an answer with such a sentence that is not true, and ``model`` who finds it, as in ``every_sentence``.
+    an answer with such a sentence that is not true, and ``model`` who finds it, as in ``every_sentence``. With ``every_question=True``, nothing that was
+    asked may be left out either, as in ``every_question``.
     """
     used = Used()
-    return AnswerSources(written(every_sentence=False, what_was_done=True, below=below, model=used.id(model)), tuple(used.parts))
+    return AnswerSources(
+        written(every_sentence=False, what_was_done=True, every_question=every_question, below=below, model=used.id(model)),
+        tuple(used.parts),
+    )
+
+
+def every_question(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
+    """Everything that the letter or the message asks for is in the answer: ``sources=every_question(below="try_again", model=small)``.
+
+    "Where is my parcel? And please send the invoice to my new address" asks for two things. An answer deals with one when it gives it, when it says that
+    it is not possible, or when it says that somebody comes back to it. What the agent writes with an action to whoever asked, such as a mail, is looked at
+    too. No sentence needs a source. ``below`` says what becomes of an answer that leaves something out, and ``model`` who finds it, as in
+    ``every_sentence``.
+    """
+    used = Used()
+    return AnswerSources(written(every_sentence=False, every_question=True, below=below, model=used.id(model)), tuple(used.parts))
 
 
 ListForm: TypeAlias = Literal["json", "table", "itself"]

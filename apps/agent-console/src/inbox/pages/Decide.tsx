@@ -7,6 +7,9 @@ import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
+import type { MeanwhileProps } from '../../came/pages/Meanwhile.tsx'
+import { useMeanwhile } from '../../came/use-meanwhile.ts'
+import { MEANWHILE } from '../../came/opens.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -70,6 +73,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
   const [since] = useState(() => performance.now())
+  const meanwhile = useMeanwhile(view)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** What the Runtime said to the last answer, when nothing was taken. */
   const [said, setSaid] = useState<string | null>(null)
@@ -123,7 +127,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     const after = performance.now() - since
     void tell(
       'answer',
-      () => client('approvals.decide', { params, body: { answer: 'yes', ...((isMove || goesAt !== null) && { goesAt }) } }),
+      () => client('approvals.decide', { params, body: { answer: 'yes', ...meanwhile.body, ...((isMove || goesAt !== null) && { goesAt }) } }),
       ({ approval }) => {
         if (!isMove) pace.yes(after)
         if (approval.goesAt !== null) return place.goOn(t('inbox.done.later', { deed, at: times.moment(approval.goesAt) }), [view.id])
@@ -240,15 +244,16 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
       {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
       {you.may && whenField(false)}
+      {you.may && meanwhile.isNewer && <OpenPage<MeanwhileProps> page={MEANWHILE} isOff={isOff} onRead={meanwhile.read} />}
       <div className="flex flex-wrap gap-3">
-        {you.may && (
+        {you.may && !meanwhile.isNewer && (
           <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={() => yes(false)} className="max-w-full text-left break-words">
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
-        {you.may && otherReadings(view, language).map(({ written, value, along, wanted }) => (
-          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
-            {along.length === 0 ? t('inbox.decide.other', { value }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
+        {you.may && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
+            {along.length === 0 ? t('inbox.decide.other', { value: visible(value) }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
           </Button>
         ))}
         {you.may && opener('no')}

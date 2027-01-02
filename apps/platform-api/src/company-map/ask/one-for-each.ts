@@ -60,3 +60,19 @@ export function oneForEach(query: string): string[] {
   }
   return [...found.values()].map((all) => [...all.values()]).find((all) => all.length > 1) ?? []
 }
+
+/** What somebody wants the first ones of: "of each region", "je Region", "par région". */
+const OF_EACH = /(?<!\p{L})(?:each|every|per|je(?:de[rsnm]?)?|pro|chaque|par|cada|por|ogni|elke?)\s+(?!cent(?!\p{L}))\p{L}{3,}|ごと|毎|それぞれ|各|每|마다|별로?(?!\p{L})|(?<![\p{L}\p{M}])(?:हर|प्रत्येक)(?![\p{L}\p{M}])|(?<!\p{L})(?:لكل|كل)(?!\p{L})/iu
+/** So many of each somebody asks for: "the three best of each region". A LIMIT above it only holds back what is too much. */
+const FIRST_ONES = 20
+/**
+ * "The three best product groups of each region", counted by region and product group with LIMIT 3: the three best of all of them together, which were all in one region (#2481). `each`: how the
+ * question says it.
+ */
+export function firstOfAll(question: string, query: string): string | null {
+  const each = OF_EACH.exec(question.normalize('NFC'))?.[0]
+  const limit = /\blimit\s+(\d{1,3})\s*;?\s*$/i.exec(query)?.[1]
+  const groups = /\bgroup\s+by\s+([^;]*?)\s+(?:having|order\s+by|limit)\b/i.exec(query)?.[1]
+  if (each === undefined || limit === undefined || groups === undefined || Number(limit) > FIRST_ONES || /\bover\s*\(|\bqualify\b/i.test(query)) return null
+  return groups.replace(/\([^()]*\)/g, '').includes(',') ? each : null
+}

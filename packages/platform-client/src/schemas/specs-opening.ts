@@ -68,7 +68,7 @@ export const SpecProject = z.strictObject({
    * RPL-9: the system it describes was switched off on this day, so the project can only be read. `replacedBy`: the
    * project of the system that took its place, null when the caller may not see it. Absent for every other project.
    */
-  switchedOff: z.strictObject({ on: z.string(), replacedBy: z.strictObject({ key: z.string(), name: z.string(), planId: Id }).nullable() }).optional(),
+  switchedOff: z.strictObject({ on: z.string(), replacedBy: z.strictObject({ key: z.string(), name: z.string(), /** The parity plan that says what was done; absent for who cannot open it there: a guest, somebody with a part. */ planId: Id.optional() }).nullable() }).optional(),
   /** KNW-4: nobody is named with what was said in a meeting. Absent where names are kept. */
   speakerNames: z.literal(false).optional(),
   createdBy: Id.nullable(),

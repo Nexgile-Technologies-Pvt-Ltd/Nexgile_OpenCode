@@ -56,7 +56,7 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
   const people: Array<string | null> = [actor.kind === 'person' ? actor.id : null]
   const keys: string[] = actor.kind === 'agent' && actor.key !== undefined ? [actor.key] : []
   if (event.type === 'newer') return { people: people.filter((id) => id !== null), keys }
-  if (event.type === 'run.started') {
+  if (event.type === 'run.started' || event.type === 'case.came_again') {
     if (event.startedBy.kind === 'person') people.push(event.startedBy.id)
     if (event.startedBy.kind === 'api') keys.push(event.startedBy.id)
   }

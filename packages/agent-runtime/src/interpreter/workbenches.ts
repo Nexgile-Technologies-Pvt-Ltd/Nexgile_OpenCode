@@ -72,6 +72,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
       agent: { ...agent, limits: limitsWithin(agent.limits, { budget: ofStep, activeMs: mostMs }, Infinity) },
     }
     const result: AgentStepResult = await runAgentStep(asked, { ctx, ...services })
+    run.hasWritten(result)
     // nobody can see from outside whether a command has loaded something or sent it
     if (step.workbench.network?.sites || result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') {

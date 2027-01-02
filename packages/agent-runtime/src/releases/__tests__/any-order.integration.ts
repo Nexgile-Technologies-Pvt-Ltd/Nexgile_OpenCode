@@ -112,7 +112,7 @@ class Story {
     const trust = (Object.entries(this.settings) as Array<[KeyName, 'active' | 'revoked']>).map(([name, state]): TrustedKey => ({ ...keys[name].trust, state }))
     const releases = new StoredReleases({ store: t.store, clock, keys: trust, models: () => ({ main: 'made-up' }), isForTests: () => false })
     const content = { check: async ({ value }: { value: unknown }) => ({ value, verdict: 'ok', found: [], hits: [] }) } as unknown as ConstructorParameters<typeof Starts>[0]['content']
-    const starts = new Starts({ store: t.store, releases, content, hidesInName: async () => false, keys: KEYS, clock, onReady: () => {}, onWaits: () => {} })
+    const starts = new Starts({ store: t.store, releases, content, hidesInName: async () => false, keys: KEYS, clock, record: new StoredRunRecord({ store: t.store, keys: KEYS, clock }), onReady: () => {}, onWaits: () => {} })
     return { keys: { ...this.settings }, releases, starts }
   }
 

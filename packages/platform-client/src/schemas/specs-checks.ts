@@ -51,6 +51,8 @@ export const SpecCheckFinding = z.strictObject({
   anchor: z.string().max(200).optional(),
   /** The source whose passage can be read in two ways (`SPEC_SOURCE_TWO_WAYS`). */
   sourceId: Id.optional(),
+  /** #2547: of `SPEC_TWO_WAYS`: the sources of this place that say the same in the same way, while nobody has said of them which is meant. */
+  copiedFrom: z.array(Id).max(500).optional(),
 })
 
 /**

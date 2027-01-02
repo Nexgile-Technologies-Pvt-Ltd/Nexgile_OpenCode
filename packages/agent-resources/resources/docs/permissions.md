@@ -98,6 +98,10 @@ Permission prompts for commands, file writes and connector tools offer **Always 
 
 Remove the rule from `permissions.json` (or the Permissions settings) to undo it.
 
+### When the file cannot be read
+
+A `permissions.json` that is cut off, is no JSON, or has a rule in it that is none (`"effect": "never"`) may have denied something that nobody knows of any more. Until it is repaired, every command, file write, connector call and web fetch is asked first, at every permission level; for the file of a source, every call of that source. The rules in it that can still be read go on as they are: what they deny stays denied. A `deny` or `ask` rule whose regex (`re:`) has a mistake asks for everything of its `capability`. Nothing is saved into such a file, and it counts again as soon as it is whole.
+
 ### blockedTools
 
 `blockedTools` entries are deny rules: a tool name blocks that tool at every permission level. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.

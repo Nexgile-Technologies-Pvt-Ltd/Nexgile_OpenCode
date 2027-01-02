@@ -158,6 +158,7 @@ describe('a moment that was taken by another clock', () => {
     expect(clockTimesIn('The lamp is broken and the shade too. '.repeat(20_000))).toEqual([])
     expect(clockTimesIn('Call at 3 pm or from 15:00 to 16:00 in New York. '.repeat(300)).length).toBe(900)
     clockTimesIn('a '.repeat(200_000)); clockTimesIn('1 '.repeat(100_000)); clockTimesIn('at '.repeat(100_000))
+    expect(clockTimesIn('9:30 '.repeat(50_000)).length).toBe(50_000)
     expect(performance.now() - began).toBeLessThan(4_000)
   })
 })

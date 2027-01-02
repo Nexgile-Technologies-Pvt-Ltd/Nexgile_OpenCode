@@ -181,7 +181,7 @@ async function end(env: DataEnv, tx: OrgTx, { schedule: before, run, page, holde
     const changed = by ? await changesToTell(tx, schedule, page, by) : NO_CHANGES
     if (!(await sendAnswer(env, tx, to, outcome.card, changed, at))) return stops('no_place')
     if (by) {
-      await wasAsked(tx, page.id, by, { isKept: false, at })
+      await wasAsked(env, tx, page, by, { userId: schedule.personId, isKept: false, at })
       // in the transaction of the message: it is said once, wherever a program is stopped
       if (by.versionAt !== null) await pages.toldOfMap(tx, schedule.id, by.versionAt)
     }

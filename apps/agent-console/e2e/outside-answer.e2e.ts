@@ -149,6 +149,34 @@ test('an approval: a no needs a reason, which stands in the thanks and in the ap
   await phone.context.close()
 })
 
+test('something else comes for the case while the page is open: a yes waits until they have heard of it, and the page shows nothing of what came', async ({ browser, bench }) => {
+  const email = address()
+  const asked = await ask(bench, email, { about: 'approval' })
+  const phone = await phoneOf(browser)
+  const { page } = phone
+  const main = page.getByRole('main')
+  await openWithCode(page, bench, asked, email)
+  await expect(heading(page, 'Jonas Weber, you are asked for an answer')).toBeFocused()
+  await expect(main).not.toContainText('Something else')
+  await page.getByRole('radio', { name: 'Yes' }).check()
+  await page.getByRole('textbox').fill('The parts are ready')
+  await bench.tell('cameLater', { area: 'envoy', run: asked.run, input: { note: 'Only the lid was broken.' } })
+  await press(page, 'Send the answer')
+  await expect(main).toContainText('Something else has come since you were asked')
+  await expect(main).toContainText('This page does not show what. If that could change your answer, ask Offers first.')
+  await expect(main).toContainText('Something else came before your yes, so it was not taken.')
+  await expect(main).not.toContainText('Only the lid was broken')
+  await expect(heading(page, 'Thank you')).toHaveCount(0)
+  // what they have chosen and written is still there
+  await expect(page.getByRole('radio', { name: 'Yes' })).toBeChecked()
+  await expect(page.getByRole('textbox')).toHaveValue('The parts are ready')
+  await expectAccessible(page)
+  await fits(page)
+  await press(page, 'Send the answer')
+  await expect(heading(page, 'Thank you')).toBeFocused()
+  await phone.context.close()
+})
+
 test('in German: the page, the email with the code and the end of the link are in the language of the person', async ({ browser, bench }) => {
   const email = address()
   const asked = await ask(bench, email, { person: { email, language: 'de', page: 'Passt unser Angebot 4711 für Sie?' } })

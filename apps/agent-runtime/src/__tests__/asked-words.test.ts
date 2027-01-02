@@ -302,3 +302,10 @@ test('an approval that another program shows to the person says when nothing pro
   expect(asked('failed')[0]!.text).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it. This needs your yes.')
   expect(asked('failed')[1]!.data).toMatchObject({ mailSender: 'failed' })
 })
+
+test('an approval for whose case something else came says it before it asks, with what is different, and that the yes has to name how many things came', () => {
+  const cameAgain = { came: 2, at: '2027-01-02T09:00:00.000Z', differs: [{ path: ['amount'], before: '800.00', now: '80.00' }] }
+  const [words, data] = approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Book the refund', about: { action: 'book-refund', effect: 'final', cameAgain } })
+  expect(words!.text).toBe('Book the refund\n\nSomething else came for this case after the work on it had begun, and "cameAgain" says what is different: show that to the person first. This needs your yes. Answer with one part "data": {"approval": "a1", "answer": "yes", "cameAgain": 2}, or {"approval": "a1", "answer": "no", "reason": "…"}.')
+  expect(data!.data).toMatchObject({ cameAgain })
+})

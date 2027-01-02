@@ -7,6 +7,7 @@
  * - The decision, its event in the run record and the emails are one transaction. The signal to the run follows, and is sent again until the
  *   engine has it.
  */
+import { lookAtNews, newsOf, newsOfRun } from '../came-again/index.ts'
 import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
@@ -24,7 +25,7 @@ import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
 import { whoWanted } from './own-words.ts'
-import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
+import { type AnsweredHere, CAME_AGAIN, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
@@ -137,9 +138,9 @@ export class PostgresApprovals implements Approvals {
 
   /**
    * `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. `alsoWrite`: goes with the decision that counts, in its transaction.
-   * `goesAt`: a yes for a later time (`later.ts`).
+   * `goesAt`: a yes for a later time (`later.ts`). `cameAgain`: so many things that came later for the case stood before them. A yes needs all of them.
    */
-  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: string | null; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
+  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: string | null; cameAgain?: number; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
     const { areaId, approvalId, answer, here } = input
     let wanted = input.wanted ?? null
     let reason = input.reason?.trim() || null
@@ -153,12 +154,20 @@ export class PostgresApprovals implements Approvals {
     if (written?.kind === 'refused') return written
     if (written) ({ reason, wanted } = written.value)
 
+    // it may lie in the object store, and nothing that comes after it is approved with it
+    const cameLater = input.cameAgain ? await this.deps.store.inArea(areaId, async (tx) => {
+      const row = await getApproval(tx, approvalId)
+      return row && newsOf(this.deps, tx, row.runId)
+    }, 'approvals.news') : null
     return await this.change(input, async (tx, row, now, request) => {
       const may = await this.mayDecide(tx, row, input.person)
       // Who is not asked learns nothing more, not even that it was decided
       if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late', row }
       if (!may.may || (written && !written.note)) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
+      // whoever says yes has read what came since this was asked. A no stops it, and needs nothing of that
+      const looked = answer === 'yes' ? await lookAtNews(tx, this.deps, { runId: row.runId, person: input.person, upTo: input.cameAgain ?? 0 }) : null
+      if (looked?.kind === 'more') return CAME_AGAIN
       // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
       // who reads that in the night of a planned maintenance knows when to come back
@@ -175,10 +184,10 @@ export class PostgresApprovals implements Approvals {
       if (wrongTime) return wrongTime
       const person = request.named ? await personIn(tx, input.person) : null
       const isAboutThem = person !== null && isNamedIn(request, person)
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem)
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem, cameLater)
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw), isAboutThem,
-        asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, at: now,
+        asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, cameAgain: input.cameAgain ?? 0, at: now,
       })
       const others = before.filter(d => d !== mine)
       const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - others.length - 1) : 0
@@ -217,8 +226,8 @@ export class PostgresApprovals implements Approvals {
    * With a rule of how many of them have to say yes, their word is kept beside those of the others. Only the one that settles it is a decision, for
    * all of them together: one yes, or a no as soon as too many have said no.
    */
-  async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string }): Promise<Answered> {
-    const { areaId, approvalId, outsideId, answer } = input
+  async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string; cameAgain?: number }): Promise<Answered> {
+    const { areaId, approvalId, outsideId, answer, cameAgain = 0 } = input
     const reason = input.reason?.trim() || null
     if (answer === 'no' && reason === null) return refused('reason_missing', 'A no needs a reason, so that the others can go on.')
     const bad = reason === null ? null : sentenceProblem(reason)
@@ -239,6 +248,8 @@ export class PostgresApprovals implements Approvals {
       if (row.state !== 'open' || row.goesAt !== null || one.state !== 'asked' || one.endsAt <= now) return { kind: 'late', row }
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, runId: row.runId }) : null
       if (stop) return refused('stopped', 'This cannot be approved at the moment. Try it again later.')
+      // that they have read the sentence about it does not say that anybody here has read what came
+      if (answer === 'yes' && ((await newsOfRun(tx, row.runId))?.came ?? 0) > cameAgain) return CAME_AGAIN
       const before = votesOf(await listDecisions(tx, row.id))
       const person = outsidePerson(outsideId)
       const isInside = before.some(d => outsideIdOf(d.person) === null)
@@ -254,7 +265,7 @@ export class PostgresApprovals implements Approvals {
         }
       }
       await addDecision(tx, {
-        id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, at: now,
+        id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, cameAgain, at: now,
       })
       await this.deps.record.appendIn(tx, {
         scope: scopeOf(tx, row),

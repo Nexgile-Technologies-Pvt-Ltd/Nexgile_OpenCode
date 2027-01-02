@@ -77,6 +77,8 @@ const Page = z.object({
   files: z.array(z.object({ id: Id, name: z.string(), type: z.string(), size: z.int() })),
   /** The files that they have given for an answer. */
   given: z.array(QuestionFileView),
+  /** Of an approval: something else came for the case after the work had begun, the last time then. What it says stands on no page outside. Whoever says yes sends `came` with it. Null: nothing came. */
+  cameAgain: z.object({ came: z.int(), at: Time }).nullable(),
   /** So long this browser may show it. */
   openUntil: Time,
   answered: z.object({ at: Time, answer: z.enum(['yes', 'no']).nullable(), reason: z.string().nullable() }).nullable(),
@@ -245,7 +247,7 @@ export const outsideRoutes = [
     who: STRANGER,
     summary: 'Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once. `late`: somebody was first, or it is over.',
     params: PagePath,
-    body: z.union([z.strictObject({ form: z.record(z.string(), z.unknown()) }), z.strictObject({ answer: z.enum(['yes', 'no']), reason: z.string().nullable().default(null) })]),
+    body: z.union([z.strictObject({ form: z.record(z.string(), z.unknown()) }), z.strictObject({ answer: z.enum(['yes', 'no']), reason: z.string().nullable().default(null), /** With a yes: `cameAgain.came` of the page. Left out: nothing had come. */ cameAgain: z.int().min(0).max(1_000).optional() })]),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: Answered,
     errors: ['not_signed_in', 'forbidden'],

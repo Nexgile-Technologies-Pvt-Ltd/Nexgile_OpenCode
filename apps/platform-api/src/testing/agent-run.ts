@@ -25,7 +25,7 @@
  * The job, in the worker role: `tests.agent_run.execution` (`{ agentRunId, position }`, dedupe key
  * `test-agent-run:<id>:<position>`, 4 attempts). In the run's organisation it locks the agent run and does nothing
  * unless it is queued or running at that position. It ends the agent run `stopped` with `feature_disabled` (either
- * kill switch off for the organisation and the person), `run_not_in_progress` (the test run was deleted, ended or put
+ * kill switch off for the organisation and the person), `project_read_only` (RPL-9: the system of the project was switched off), `run_not_in_progress` (the test run was deleted, ended or put
  * back), `run_cost_limit` (it spent `max_cost_usd`, or, when it spent less, the organisation's agents reached what they may cost in a day: while only
  * work that goes on now holds the rest of the day, the job looks again a minute later instead); `failed` with `agent_not_ready` or `not_allowed` (the person who
  * started it lost `tests.write`, or their account). An execution recorded meanwhile, or given to someone else, is
@@ -125,6 +125,7 @@ import { placeOrRest, testSubject, whereInLine, type Place } from '../modules/ru
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { isReadOnly } from '../specs/authz.ts'
 import { shippedSkillOf } from '../specs/builtin-skills.ts'
 import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
@@ -706,6 +707,8 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       if (!row.startedBy) return end('failed', 'not_allowed')
       const who = { orgId, userId: row.startedBy }
       if (!env.flagEnabled('specs.tests_agent', who) || !env.flagEnabled('specs.tests', who)) return end('stopped', 'feature_disabled')
+      // before the person's rights, which are a Viewer's there too: they are not why it stops
+      if (await isReadOnly(tx, row.projectId)) return end('stopped', 'project_read_only')
       const run = await readRun(tx, row.runId)
       if (!run || run.status !== 'in_progress') return end('stopped', 'run_not_in_progress')
       if (row.costUsd >= row.maxCostUsd) return end('stopped', 'run_cost_limit')
@@ -1198,7 +1201,7 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
       if (Date.now() - lastFlag >= flagPollMs) lastFlag = Date.now()
       if (interrupt === 'moved') return
       if (interrupt !== undefined) {
-        // Stop, the kill switch, or the test run deleted or ended: the turn stops, and its result (canceled) still
+        // Stop, the kill switch, the test run deleted or ended, or a project that can only be read: the turn stops, and its result (canceled) still
         // comes with the evidence so far; the wait takes it for a little while, then lets go
         if (interrupt) await endRun(env, row.orgId, row.id, interrupt.status, interrupt.code)
         await cancelTurn(env, row, rt)
@@ -1220,7 +1223,7 @@ function isTurnOf(current: AgentRunRow, turn: Pick<Turn, 'row' | 'execution'>): 
 /**
  * What stops the turn now: `undefined` nothing; `null` the agent run already ended (Stop); `'moved'` the watchdog took
  * this turn for lost and the run goes on without it, with the runner's session of another turn; else how to end it (the
- * kill switch, read when `flags` is true; the test run deleted or no longer In progress).
+ * kill switch, read when `flags` is true; the test run deleted or no longer In progress; the system of the project switched off).
  */
 async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promise<Interrupt | 'moved' | undefined> {
   const { row } = turn
@@ -1229,12 +1232,13 @@ async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promi
     async (tx) => {
       const current = await readAgentRun(tx, row.id)
       const run = current ? await readRun(tx, current.runId) : null
-      return { current, runLive: run !== null && run.status === 'in_progress' }
+      return { current, runLive: run !== null && run.status === 'in_progress', readOnly: await isReadOnly(tx, row.projectId) }
     },
     { name: 'tests.agent_run.status' },
   )
   if (!now.current || FINAL.has(now.current.status)) return null
   if (!isTurnOf(now.current, turn)) return 'moved'
+  if (now.readOnly) return { status: 'stopped', code: 'project_read_only' }
   if (!now.runLive) return { status: 'stopped', code: 'run_not_in_progress' }
   if (flags) {
     const who = { orgId: row.orgId, userId: turn.startedBy }
@@ -1371,13 +1375,13 @@ async function storeEvidence(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file
   const out = { stored: 0, skipped: 0 }
   const wanted = evidenceToStore(files, named)
   if (wanted.length === 0) return out
-  // only an execution that has a result now (the agent's, or Blocked) in a run that is not Completed
+  // only an execution that has a result now (the agent's, or Blocked) in a run that is not Completed, of a project that can be written
   const open = await asked(env, row, () =>
     env.db.withOrg(
       row.orgId,
       async (tx) => {
         const e = await readExecution(tx, executionId)
-        return e !== null && e.result !== 'untested' && e.runStatus !== 'completed' ? await evidenceCountOf(tx, executionId) : null
+        return e !== null && e.result !== 'untested' && e.runStatus !== 'completed' && !(await isReadOnly(tx, row.projectId)) ? await evidenceCountOf(tx, executionId) : null
       },
       { name: 'tests.agent_run.evidence_open' },
     ),

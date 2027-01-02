@@ -6,6 +6,21 @@ export interface CheckedTexts {
   sentences: ReadonlyArray<{ field: string; start: number; end: number; is: 'held' | 'none' | 'nothing' | 'unknown'; missing: readonly string[]; by: readonly number[]; says?: string | undefined; deed?: 'did' | 'will' | undefined }>
   passages: ReadonlyArray<{ source: number; place: string; quote: string | null }>
   sources: ReadonlyArray<{ kind: string; title: string; tool: string | null; receipt: string | null; document?: { page: string; version: string; address: string } | undefined; state?: string | undefined }>
+  /** What whoever wrote has asked for. Left out: nobody has looked at that. */
+  asked?: ReadonlyArray<{ quote: string | null; says: string; is: AskIs; by: readonly number[] }> | undefined
+}
+
+/** `answered`: the answer gives it, or says that it is not possible. `put_off`: it says that somebody comes back to it. `left_out`: it says nothing about it. */
+export type AskIs = 'answered' | 'put_off' | 'left_out'
+
+export interface AskLine {
+  /** The words of whoever asked. Null: this reader does not read them. */
+  quote: string | null
+  /** What is meant, in the words of a model. */
+  says: string
+  is: AskIs
+  /** The sentences of the answer that answer it. */
+  by: string[]
 }
 
 export interface SentenceLine {
@@ -25,6 +40,18 @@ export interface SentenceLine {
 
 const HEAD = /^\s*(?:#{1,6}\s+|>\s*|[-*•]\s+|\d{1,3}[.)]\s+)+/u
 const plain = (words: string): string => words.replace(HEAD, '').replace(/\*\*|__|~~|`/gu, '').replace(/\s+/gu, ' ').trim()
+
+/** What was asked, and what of the answer answers it, for whoever reads one below the other. */
+export function askLinesOf({ texts, sentences, asked = [] }: Pick<CheckedTexts, 'texts' | 'sentences' | 'asked'>): AskLine[] {
+  const textOf = new Map(texts.map(({ field, text }) => [field, text]))
+  return asked.map(({ quote, says, is, by }) => ({
+    quote: quote === null ? null : plain(quote), says, is,
+    by: by.flatMap((at) => {
+      const one = sentences[at]
+      return one ? [plain((textOf.get(one.field) ?? '').slice(one.start, one.end))] : []
+    }),
+  }))
+}
 
 /** The numbers of an array that is not from here can point to nothing: then this passage is left out. */
 export function linesOf({ texts, sentences, passages, sources }: CheckedTexts): SentenceLine[] {

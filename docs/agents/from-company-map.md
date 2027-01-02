@@ -110,6 +110,11 @@ Nobody takes an entry about a source that they may not ask, and it is not named 
 what the file of the project says, as everybody who may open the project, and not whether the map has a newer text. Before you take something about a
 source that others of the project may not ask, Studio says how many of them would read its description then.
 
+A thing such as "Customer" can lie in several sources. Somebody who may ask only some of them sees only this part of it in the map, and the project gets
+only this part. Then another system can say which customers there are, and the agents of the project give other numbers than the map. Studio says so before
+anything is taken. Somebody who may ask all of the sources can take the thing instead. When the part is in the project already, take the file of the thing
+out of the project first. When a source is closed or opened for somebody while they look, they take nothing that they did not see (409 `newer_map`).
+
 Only people do this: a [token for Studio](studio-for-programs.md) gets 401 `session_only`. What a token may see of the map is another question.
 
 ## Releases

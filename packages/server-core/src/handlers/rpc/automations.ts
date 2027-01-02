@@ -1,3 +1,4 @@
+import { noteBrokenFile } from '@nexgile/shared/utils/broken-files'
 import { saveFileSync } from '@nexgile/shared/utils/files'
 import { readFile } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join } from 'path'
@@ -42,13 +43,21 @@ async function requireGitHubFolder(project: { config: { name: string; workingDir
 // Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
 interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
 /** The automations of a workspace; none when it has no file (yet, or no longer: another window took the last one away). */
-async function readAutomationsConfig<T extends { automations?: unknown } = AutomationsConfigJson>(configPath: string): Promise<T> {
+async function readAutomationsConfig<T extends { automations?: unknown } = AutomationsConfigJson>(configPath: string, none = {} as T): Promise<T> {
+  let config: T
   try {
-    return JSON.parse(await readFile(configPath, 'utf-8')) as T
+    config = JSON.parse(await readFile(configPath, 'utf-8')) as T
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {} as T
-    throw error
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return none
+    noteBrokenFile(configPath)
+    throw new Error(`automations.json could not be read, so nothing was changed in it: ${error instanceof Error ? error.message : String(error)}`)
   }
+  // A list, a word or `null` is JSON too. A task that was added to a list was gone as soon as the file was written (#2305)
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    noteBrokenFile(configPath)
+    throw new Error('automations.json holds no tasks that can be read, so nothing was changed in it.')
+  }
+  return config
 }
 
 async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {
@@ -73,7 +82,7 @@ async function withAutomationMatcher(workspaceId: string, eventName: string, mat
     for (const eventMatchers of Object.values(eventMap)) {
       if (!Array.isArray(eventMatchers)) continue
       for (const m of eventMatchers as Record<string, unknown>[]) {
-        if (!m.id) m.id = generateShortId()
+        if (m && typeof m === 'object' && !m.id) m.id = generateShortId()
       }
     }
 
@@ -94,14 +103,7 @@ export async function updateAutomationsFile<T>(
   return withConfigMutex(workspaceRoot, async () => {
     const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
     const configPath = resolveAutomationsConfigPath(workspaceRoot)
-    let config: AutomationsConfigJson = { version: 2, automations: {} }
-    try {
-      config = JSON.parse(await readFile(configPath, 'utf-8'))
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
-        throw new Error(`automations.json could not be read: ${error instanceof Error ? error.message : String(error)}`)
-      }
-    }
+    const config = await readAutomationsConfig<AutomationsConfigJson>(configPath, { version: 2, automations: {} })
     const { changed, result } = mutate(config)
     if (changed) saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
     return result
@@ -170,6 +172,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         // Show why on the Automations screen instead of an unexplained empty list.
         const message = parseError instanceof Error ? parseError.message : String(parseError)
         log.warn(`AUTOMATIONS_GET: ${configPath} is not valid JSON: ${message}`)
+        noteBrokenFile(configPath)
         return { automations: {}, [AUTOMATIONS_LOAD_ISSUES_KEY]: [{ messages: [`automations.json is not valid JSON: ${message}`] }] }
       }
       // The raw config is what the screen lists; the same lenient load the runtime
@@ -371,21 +374,14 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
       const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-      let config: AutomationsConfigJson = { version: 2, automations: {} }
-      try {
-        config = JSON.parse(await readFile(configPath, 'utf-8'))
-      } catch (error) {
-        // A missing file starts empty; a broken one is not overwritten
-        if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
-          throw new Error(`automations.json could not be read, so the schedule was not added: ${error instanceof Error ? error.message : String(error)}`)
-        }
-      }
+      // A missing file starts empty; a broken one is not overwritten
+      const config = await readAutomationsConfig<AutomationsConfigJson>(configPath, { version: 2, automations: {} })
       const eventMap = (config.automations ??= {})
       const scheduled = (eventMap.SchedulerTick ??= [])
       // A name another task of the same project (or of the workspace) has gets "(2)", "(3)", …
       const projectId = project ? project.config.id : undefined
       const taken = scheduled
-        .filter(m => (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .filter(m => m && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
         .map(m => (typeof m.name === 'string' ? m.name : ''))
         .filter(Boolean)
       const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
@@ -428,7 +424,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       const existing = scheduled[index]
       const projectId = typeof existing.projectId === 'string' && existing.projectId ? existing.projectId : undefined
       const taken = scheduled
-        .filter((m, i) => i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .filter((m, i) => m && i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
         .map(m => (typeof m.name === 'string' ? m.name : ''))
         .filter(Boolean)
       if (projectId && input.githubTrigger) {

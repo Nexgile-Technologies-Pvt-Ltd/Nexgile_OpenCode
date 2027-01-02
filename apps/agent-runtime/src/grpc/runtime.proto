@@ -168,6 +168,7 @@ message Started {
   LimitWait waits_for = 3;
   optional bool calls_webhook = 4;
   optional bool is_seen = 5;
+  optional int64 came_as = 6;
 }
 
 message LimitWait {
@@ -245,6 +246,7 @@ message Run {
   repeated Connection connections = 37;
   map<string, string> bases = 38;
   optional int64 more_children = 39;
+  CameCount came_again = 40;
 
   message Connection {
     string name = 1;
@@ -380,6 +382,12 @@ message Strings {
   repeated string items = 1;
 }
 
+message CameCount {
+  int64 came = 1;
+  int64 read = 2;
+  string run = 3;
+}
+
 message Names {
   map<string, string> workflows = 1;
   map<string, Step> steps = 2;
@@ -511,6 +519,10 @@ message ListRunsRequest {
   optional string rule = 40;
   optional string choice = 41;
   optional string without = 42;
+  optional string document = 43;
+  optional string document_version = 44;
+  // One of: read, touched.
+  optional string document_by = 45;
 }
 
 message RunPage {
@@ -830,6 +842,7 @@ message Inbox {
     bool is_far_above = 18;
     // One of: not_proven, failed.
     optional string mail_sender = 19;
+    bool has_came_again = 20;
 
     message Amount {
       string value = 1;
@@ -884,6 +897,7 @@ message Question {
   repeated NotReached not_reached = 31;
   bool passed_on = 32;
   repeated string never_by = 33;
+  CameAgain came_again = 34;
 
   message Detail {
     map<string, string> options = 1;
@@ -1015,6 +1029,8 @@ message SentenceCheck {
   repeated Source sources = 12;
   Deeds deeds = 13;
   Action action = 14;
+  Asks asks = 15;
+  repeated Asked asked = 16;
 
   message Action {
     string id = 1;
@@ -1023,6 +1039,11 @@ message SentenceCheck {
   message Deeds {
     int64 said = 1;
     int64 held = 2;
+  }
+
+  message Asks {
+    int64 asked = 1;
+    int64 answered = 2;
   }
 
   message Text {
@@ -1041,6 +1062,14 @@ message SentenceCheck {
     optional string says = 7;
     // One of: did, will.
     optional string deed = 8;
+  }
+
+  message Asked {
+    optional string quote = 1;
+    string says = 2;
+    // One of: answered, put_off, left_out.
+    string is_what = 3 [json_name = "is"];
+    repeated int64 by = 4;
   }
 
   message Passage {
@@ -1065,6 +1094,34 @@ message SentenceCheck {
       string page = 1;
       string version = 2;
       string address = 3;
+    }
+  }
+}
+
+message CameAgain {
+  int64 came = 1;
+  int64 read = 2;
+  string run = 3;
+  Last last = 4;
+  Approval.InputFields fields = 5;
+
+  message Last {
+    int64 number = 1;
+    string at = 2;
+    string start = 3;
+    Starter by = 4;
+    bool waits = 5;
+    DiffersList differs = 6;
+    bool has_more = 7;
+
+    message Differ {
+      repeated string path = 1;
+      google.protobuf.Value before = 2;
+      google.protobuf.Value now = 3;
+    }
+
+    message DiffersList {
+      repeated Differ items = 1;
     }
   }
 }
@@ -1100,7 +1157,7 @@ message InputProblem {
   // One of: not_found, not_here, not_asked, not_yet, own, wanted, kept_out, reason_missing, question_missing, too_long,
   // bad_character, wanted_with_yes, wanted_unusable, said_before, too_many_questions, no_stand_in, no_later,
   // time_wrong, time_over, time_too_late, answer_refused, content_refused, unknown_field, unknown_group, file_empty,
-  // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, changed, used_before, said_no,
+  // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, came_again, changed, used_before, said_no,
   // nobody_answered, withdrawn, stopped.
   string code = 1;
   string message = 2;
@@ -1164,7 +1221,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts, team, for_good.
+  // One of: public, many, deletes, rights, costs, starts, team, strangers, for_good.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1218,16 +1275,8 @@ message Approval {
   bool is_about_you = 70;
   repeated Unfinished unfinished = 71;
   ReadsAlike reads_alike = 72;
-
-  message Limit {
-    string name = 1;
-    string per = 2;
-    string max = 3;
-    string takes = 4;
-    string left = 5;
-    optional string currency = 6;
-    optional string until = 7;
-  }
+  CameAgain came_again = 73;
+  repeated Unread unread = 74;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1240,6 +1289,16 @@ message Approval {
       optional string currency = 2;
       optional string currency_field = 3;
     }
+  }
+
+  message Limit {
+    string name = 1;
+    string per = 2;
+    string max = 3;
+    string takes = 4;
+    string left = 5;
+    optional string currency = 6;
+    optional string until = 7;
   }
 
   message Shows {
@@ -1475,6 +1534,12 @@ message Approval {
     string text = 3;
   }
 
+  message Unread {
+    repeated string path = 1;
+    string address = 2;
+    repeated string near = 3;
+  }
+
   message Earlier {
     string id = 1;
     // One of: open, given, refused, over, withdrawn, used.
@@ -1543,6 +1608,7 @@ message DecideRequest {
   optional string reason = 4;
   google.protobuf.Struct wanted = 5;
   optional string goes_at = 6;
+  optional int64 came_again = 7;
 }
 
 message Decided {

@@ -16,7 +16,7 @@ import { visible } from '../../ui/outside.ts'
 import type { Entry } from '../entries.ts'
 import { sheetsOf } from '../sheets.ts'
 import { tablesOf } from '../tables.ts'
-import { heldInWords, heldOf } from '../held.ts'
+import { heldInWords, heldOf, leftOutOf } from '../held.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
 import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -144,6 +144,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
   const sources = partsOf(message, 'source')
   const held = heldOf(message)
   const heldWords = held ? heldInWords(texts, held) : ''
+  const leftOut = leftOutOf(held)
   const isWritten = isLast && message.state === 'works'
   return (
     <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} data-tour-at={isLast ? 'answer' : undefined} className="flex min-w-0 gap-3">
@@ -164,6 +165,14 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
           ) : (
             <OpenPage key={block.asked.id} page={QUESTION} place={place} asked={block.asked} times={times} />
           ),
+        )}
+        {isLast && leftOut.length > 0 && (
+          <div className="rounded-lg bg-info-tint px-3 py-2 text-label">
+            <p className="font-medium">{t('sentences.asked.leftOut')}</p>
+            <ul className="mt-1 list-disc space-y-1 ps-5">
+              {leftOut.map((what, index) => <li key={index} className="break-words"><bdi>{what}</bdi></li>)}
+            </ul>
+          </div>
         )}
         {isLast && heldWords !== '' && <p className="text-label text-secondary">{heldWords}</p>}
         {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}

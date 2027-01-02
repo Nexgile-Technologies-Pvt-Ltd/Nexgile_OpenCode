@@ -248,6 +248,8 @@ Somebody who says yes to an action of something that is stopped (its run, its wo
 - For a plan: `stop.planned` and `stop.plan_deleted` with who and why, and `stop.plan_over` when the last time of a plan is over.
 - A run that waits at a stop has the state `paused`.
 
+A run that waits until somebody has read [what came for its case](came-again.md) has such a stop too, with the author `server:came-again`. It ends when somebody has read it.
+
 A stop of one run ends itself when the run is over, and a stop of a release whose key was revoked when all its runs are.
 
 ## A stop that somebody forgot

@@ -5,6 +5,7 @@
 import { speaksOfYear } from '@nexgile/agent-spec/asked'
 import { halfIn, monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
+import { asksWhichOnes } from '@nexgile/shared/databases/model-words'
 import { countriesIn, hasCountry } from './countries.ts'
 
 /** A letter of a code. Japanese, Chinese and Korean write a number between their words without a space: "過去90日の売上" is none. */
@@ -129,7 +130,21 @@ export function notWritten(asked: string, query: string, lines: readonly string[
 
 /**
  * "For which regions is the turnover above a million?" and for none of them: no line comes back, and "none" is the answer. A model that only reads that there is no number leaves the condition out and
- * shows all of them, or says that the sources know nothing about it. Empty: nothing in the statement chooses among lines.
+ * shows all of them, or says that the sources know nothing about it. "Which product groups did we not sell?" with NOT EXISTS, when each of them was sold, is the same: a model then counted the
+ * single products that nobody had bought. Empty: nothing in the statement chooses among lines.
  */
-export const noneFits = (statement: string, count: string): string => (!/\bhaving\b/i.test(statement.replace(/'(?:[^']|'')*'/g, "''")) ? ''
-  : ` No line passes HAVING, and that can be the answer: there is none. When each condition says what the question says, also in the unit of its number, ${count}, and say in unit what one line stands for, such as "regions": the card then says 0. Never leave the condition out in place of that: the card would show those that do not fit.`)
+export const noneFits = (statement: string, count: string): string => {
+  const [passes] = /\bhaving\b|\bnot\s+exists\b/i.exec(statement.replace(/'(?:[^']|'')*'/g, "''")) ?? []
+  return passes === undefined ? '' : ` No line passes ${/^having$/i.test(passes) ? 'HAVING' : 'NOT EXISTS'}, and that can be the answer: there is none. When each condition says what the question says, also in the unit of its number, ${count}, and say in unit what one line stands for, such as "regions": the card then says 0. Never leave the condition out in place of that: the card would show those that do not fit.`
+}
+
+const SAYS_NOT = new RegExp([
+  String.raw`(?<!\p{L})(?:${['not|never|none|neither|without', 'nicht|nie(?:mals)?|kein\\p{L}*|ohne', 'pas|jamais|aucune?s?|sans', 'nunca|ning[uú]n\\p{L}*|sin', 'non|mai|nessun\\p{L}*|senza', 'não|nenhum\\p{L}*|sem', 'niet|nooit|geen|zonder'].join('|')})(?!\p{L})|n['’]t(?!\p{L})|(?<=(?:which|who|whose|qu[eé]|cu[aá]les|qui[eé]n(?:es)?) (?:\p{L}+ ){0,4})no(?!\p{L}|\.? ?\d| (?:more|less|fewer|later) )`,
+  'ない|なかった|ません', '[没沒未无無]|不(?!同)', '않|없|(?<!\\p{L})(?:안|못) ', String.raw`(?<![\p{L}\p{M}])(?:नहीं|बिना)(?![\p{L}\p{M}])`, String.raw`(?<!\p{L})(?:لم|لا|ليس|بدون|دون)(?!\p{L})`,
+].join('|'), 'iu')
+const CHOOSES_NOT = /\bnot\b|<>|!=|=\s*0(?![\d.])|\bis\s+null\b|<|\bexcept\b/i
+/**
+ * "Which product groups did we not sell at all in December?", answered with the turnover of each group that was sold, which were all of them (#2481). Only of a question for which ones: "how many orders
+ * are not paid" can go by a state that says so.
+ */
+export const takesThoseThatHave = (question: string, query: string): boolean => asksWhichOnes(question) && SAYS_NOT.test(question.normalize('NFC')) && !CHOOSES_NOT.test(query.replace(/'(?:[^']|'')*'/g, "''"))

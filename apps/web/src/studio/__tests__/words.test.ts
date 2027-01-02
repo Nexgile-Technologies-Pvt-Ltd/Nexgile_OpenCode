@@ -187,6 +187,12 @@ test('the functions that give data another shape', () => {
     ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, digits after the point: 2'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
     ['write_as(${input.text}, "K-0000000")', 'the number in “text” from the start, written like “K-0000000”'],
+    ['share_out(${input.lines}, ${input.freight}, "part")', '“lines” from the start, each with an equal part of “freight” from the start as “part”'],
+    ['share_out(${input.lines}, ${input.freight}, "part", "weight")', '“lines” from the start, each with its part of “freight” from the start by “weight” as “part”'],
+    ['share_out(${input.lines}, ${input.n}, "pallets", 0)', '“lines” from the start, each with an equal part of “n” from the start as “pallets”, digits after the point: 0'],
+    ['share_out(${input.lines}, ${input.n}, "pallets", "weight", 0)', '“lines” from the start, each with its part of “n” from the start by “weight” as “pallets”, digits after the point: 0'],
+    ['in_parts(${input.total}, 3)', '“total” from the start in 3 equal parts'],
+    ['in_parts(${input.total}, ${input.n}, 0)', '“total” from the start in “n” from the start equal parts, digits after the point: 0'],
   ]
   for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
   // Each of them is here, so that a new one is not forgotten

@@ -41,6 +41,8 @@ test('the files of Knowledge: found by their name, replaced by one of them, and 
 
   await test.step('the one that counts now can be one that is not listed yet', async () => {
     await openShown(page, team, shop.path, panel(page))
+    // only a file that was read can take the place of another
+    await expect.poll(async () => (await client.call('specs.knowledge.project.list', { params: shop.params, query: { query: 'basket page', limit: 100 } })).items.filter((f) => f.status !== 'ready').length, { timeout: 30_000 }).toBe(0)
     const state = (await openFile(page, 'Basket page 3')).locator('[data-knowledge-file-state]')
     await state.locator('[data-knowledge-state-change]').click()
     await state.locator('[data-knowledge-state-choice="replaced"]').check()

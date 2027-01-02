@@ -1,5 +1,5 @@
 /** A run as somebody else sees it: a task of the protocol, with its state, what it asks, and what it brought out (OPN-4). */
-import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
+import { leftOutIn, unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
@@ -10,6 +10,7 @@ import { approvalView } from '../inbox/approval-view.ts'
 import { givenFile, isShut } from '../inbox/given-file.ts'
 import { questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
+import type { CameAgain } from '../runs/came-again.ts'
 import { readEnd, type Said } from '../runs/end-of-run.ts'
 import { wanted } from './input.ts'
 import { urlOf } from './offers.ts'
@@ -20,7 +21,7 @@ export const ownerOf = ({ key, person }: Asker, address: string): TaskOwner => (
 
 /** What a task wants from whoever asked. */
 export type Open =
-  | { kind: 'question'; id: string; runId: string; title: string; text: string; form: ObjectData }
+  | { kind: 'question'; id: string; runId: string; title: string; text: string; form: ObjectData; cameAgain?: JsonObject }
   | { kind: 'approval'; id: string; runId: string; title: string; about: JsonObject }
 
 /**
@@ -70,11 +71,11 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
   for (const { about, id, runId } of waits) {
     if (about === 'question') {
       const view = await questionView(runtime, area, person.id, id)
-      if (view?.you.may && view.state === 'open' && view.values === 'shown') return { kind: 'question', id, runId, title: view.title, text: view.text, form: view.form as unknown as ObjectData }
+      if (view?.you.may && view.state === 'open' && view.values === 'shown') return { kind: 'question', id, runId, title: view.title, text: view.text, form: view.form as unknown as ObjectData, ...(view.cameAgain !== null && { cameAgain: cameAgainToAsk(view.cameAgain) }) }
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }) } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }), ...(view.cameAgain !== null && { cameAgain: cameAgainToAsk(view.cameAgain) }) } }
       }
     }
   }
@@ -83,11 +84,18 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
 
 const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['message'] => ({ messageId: id, contextId: row.contextId, taskId: row.runId, role: 'ROLE_AGENT', parts })
 
+/** What came later for the case, for a program that shows it to the person: how many things, when the last one came, and what that one says otherwise. */
+const cameAgainToAsk = ({ came, last: { at, differs } }: CameAgain): JsonObject => ({ came, at: new Date(at).toISOString(), differs: (differs ?? []) as unknown as Json })
+
+const CAME_LATER = 'Something else came for this case after the work on it had begun, and "cameAgain" says what is different: show that to the person first. '
+
 /** What another program shows to the person whose yes is needed: in words, and for the program. */
 export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
   const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
   const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
-  const how = `${real}${sender}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
+  const came = about.cameAgain === undefined ? null : (about.cameAgain as { came: number }).came
+  const again = came === null ? '' : CAME_LATER
+  const how = `${real}${sender}${again}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"${came === null ? '' : `, "cameAgain": ${came}`}}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
   return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
 }
 
@@ -99,8 +107,9 @@ function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open |
     return { state: over, timestamp, ...(words !== '' && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
   }
   if (open?.kind === 'question') {
-    const { id, title, text, form } = open
-    return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: [title, text, wanted(form)].filter((one) => one !== '').join('\n\n') }, { data: { question: id, title, form }, mediaType: 'application/json' }]) }
+    const { id, title, text, form, cameAgain } = open
+    const words = [title, text, cameAgain === undefined ? '' : CAME_LATER.trim(), wanted(form)].filter((one) => one !== '').join('\n\n')
+    return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: words }, { data: { question: id, title, form, ...(cameAgain && { cameAgain }) }, mediaType: 'application/json' }]) }
   }
   if (open?.kind === 'approval') return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, open.id, approvalToAsk(open)) }
   if (row.state === 'queued') return { state: 'TASK_STATE_SUBMITTED', timestamp }
@@ -221,13 +230,15 @@ export async function answerIn({ conversations }: Pick<Runtime, 'conversations'>
 /** Its text, with a word behind each sentence that has no source, and what the signs in it stand for. */
 export function partsOf(said: AnswerView): { text: string; data: JsonObject | null } {
   const held = said.parts.find((part) => part.kind === 'held')
-  const text = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
+  const answer = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
+  const leftOut = leftOutIn(held)
+  const text = answer === '' || leftOut.length === 0 ? answer : `${answer}\n\n(This answer says nothing about: ${leftOut.join('; ')})`
   const sources = said.parts.flatMap((part) => (part.kind === 'source' ? [(({ kind: _, ...source }) => source)(part)] : []))
   const data = { ...(sources.length > 0 && { sources }), ...(held && { held: heldOf(held) }) }
   return { text, data: Object.keys(data).length === 0 ? null : (data as unknown as JsonObject) }
 }
 
-const heldOf = ({ claims, held, percent, least, became, deeds }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }) })
+const heldOf = ({ claims, held, percent, least, became, deeds, asks }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }), ...(asks !== undefined && { asks }) })
 
 /**
  * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one

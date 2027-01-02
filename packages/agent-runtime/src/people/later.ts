@@ -20,11 +20,14 @@ export const STILL_IN_TIME_MS = 3_600_000
 export const MISSED = 'It could not go out at its time, so somebody is asked again.'
 export const NOT_THEIRS_NOW = 'Whoever said yes may not decide this any more, so somebody else is asked.'
 
+/** And this one for a yes of now too: the first of two, whose second one nobody has said. */
+export const SAID_BEFORE_NEWS = 'Something else came for this case after the yes, so somebody is asked again.'
+
 export const isInTime = (goesAt: Date, now: Date): boolean => now.getTime() - goesAt.getTime() <= STILL_IN_TIME_MS
 
 /** The yes was put off and is worth nothing now: the same request may ask again. */
 export const asksAgain = ({ state, goesAt, endedReason }: Pick<ApprovalRow, 'state' | 'goesAt' | 'endedReason'>, now: Date): boolean =>
-  goesAt !== null && (state === 'withdrawn' ? endedReason === MISSED || endedReason === NOT_THEIRS_NOW : state === 'given' && !isInTime(goesAt, now))
+  (state === 'withdrawn' && endedReason === SAID_BEFORE_NEWS) || goesAt !== null && (state === 'withdrawn' ? endedReason === MISSED || endedReason === NOT_THEIRS_NOW : state === 'given' && !isInTime(goesAt, now))
 
 /** Until when whoever is asked can put it off. Null: they say yes for now, or no. */
 export function latestOf(request: Pick<ApprovalRequest, 'requestKey' | 'shows' | 'waitsUntil' | 'computer' | 'workbench'>, row: Pick<ApprovalRow, 'role'>, now: Date): Date | null {

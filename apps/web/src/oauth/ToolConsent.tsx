@@ -69,10 +69,12 @@ interface Props {
   email: string | null | undefined
   busy: boolean
   heading: RefObject<HTMLHeadingElement>
+  /** Why the last press did nothing. */
+  notice?: ReactNode
   onDecide: (allow: boolean, scopes?: OAuthScope[]) => void
 }
 
-export function ToolConsent({ request, email, busy, heading, onDecide }: Props) {
+export function ToolConsent({ request, email, busy, heading, notice, onDecide }: Props) {
   const { t, i18n } = useTranslation()
   const every = useEverySpaceWording()
   const id = useId()
@@ -133,6 +135,7 @@ export function ToolConsent({ request, email, busy, heading, onDecide }: Props) 
           <h2 id="oauth-consent-app" className="sr-only">{t('web.oauth.consent.aboutApp')}</h2>
           <AboutApp request={request} email={email} />
         </section>
+        {notice}
         <div className="flex flex-wrap gap-2" data-oauth-actions="">
           {!isNowhere && (
             <PrimaryButton onClick={() => onDecide(true, chosen.length === asked.length ? undefined : chosen)} disabled={busy || chosen.length === 0} data-oauth-allow="">

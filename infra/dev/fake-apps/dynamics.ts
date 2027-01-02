@@ -608,7 +608,9 @@ export function createDynamics(around: Around): AppService {
     fill(table, row, { subject, statecode: 1, statuscode: 6 }, user)
     const record = row.values.get('regardingobjectid')
     mails.push({ to: to.map(({ address }) => address).join(','), subject, text: wordOf(row.values.get('description')), from: from.address, record: isLink(record) ? record.id : null })
-    around.later(() => fill(table, row, { statuscode: 3, senton: at() }, user), 1_000)
+    // by the clock of the one who asked: a test can have set it on before the timer comes
+    const senton = at()
+    around.later(() => fill(table, row, { statuscode: 3, senton }, user), 1_000)
     return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.SendEmailResponse`, Subject: subject } }
   }
 

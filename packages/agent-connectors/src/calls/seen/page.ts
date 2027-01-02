@@ -8,7 +8,7 @@
  * Whoever writes the mail writes this page. It is read once from its first sign to its last, and as a browser would: a missing end, a tag in the wrong place
  * or ten thousand parts in each other are nothing special there.
  */
-import { isSeen, type Look, lookOf, type Own, ownOf, PLAIN, Sheet, styleOf } from './looks.ts'
+import { isSeen, type Look, lookOf, type Own, ownOf, PLAIN, Sheet, styleOf, type Tag as Asked } from '@nexgile/agent-spec/page-looks'
 import { decoded } from './names.ts'
 import { type Tag, tagAt } from './tags.ts'
 
@@ -68,7 +68,9 @@ interface Cell { lines: string[]; isHead: boolean; across: number; down: number 
 interface Table { outer: Place; rows: Cell[][]; hasTable: boolean }
 interface Link { to: string; words: string }
 interface List { isNumbered: boolean; next: number; kind: string }
-interface Open { name: string; own: Own; look: Look; ends?: (() => void) | undefined; /** A cell: what is open in it ends with it. */ isWall?: true }
+/** For the rules of a style sheet: where the element stands among the others. `last`: the newest one in it. */
+interface Standing extends Asked { last: Standing | null }
+interface Open { name: string; own: Own; look: Look; standing?: Standing | undefined; ends?: (() => void) | undefined; /** A cell: what is open in it ends with it. */ isWall?: true }
 
 const QUOTE = '> '
 const place = (): Place => ({ lines: [], runs: [], steps: [], endsWithRoom: true, quotes: 0 })
@@ -82,13 +84,16 @@ export function seenOn(html: string, reads: Reads = {}): Seen {
 class Reader {
   private readonly html: string
   private readonly sheet = new Sheet()
+  /** The page itself. A piece of one can come without these two. */
+  private readonly root = standingIn(null, 'html', new Map())
+  private readonly body = standingIn(this.root, 'body', new Map(), standingIn(this.root, 'head', new Map()))
   private readonly open: Open[] = []
   /** How many of each name are open, so that nobody looks for one that is not. */
   private readonly counts = new Map<string, number>()
   private readonly page = place()
   private now = this.page
   /** Ended with the block around them, and begin again with the next word. */
-  private goesOn: Array<Pick<Open, 'name' | 'own'>> = []
+  private goesOn: Array<Pick<Open, 'name' | 'own' | 'standing'>> = []
   private readonly tables: Table[] = []
   private readonly lists: List[] = []
   private link: Link | null = null
@@ -115,7 +120,7 @@ class Reader {
       begins.lastIndex = end
     }
     // a piece of a page can come without its body, and white words on a dark one are seen
-    for (const name of ['html', 'body']) this.around = lookOf(this.around, ownOf(this.sheet.styleFor(name, [], undefined, new Map())))
+    for (const one of [this.root, this.body]) this.around = lookOf(this.around, ownOf(this.sheet.styleFor(one, new Map())))
   }
   private endOf(name: string, from: number): number {
     const closes = new RegExp(`</${name}(?=[\\s/>])`, 'gi')
@@ -177,11 +182,17 @@ class Reader {
     const { name, attrs, end } = tag
     if (name === 'head') this.isInHead = true
     else if (this.isInHead && !IN_HEAD.has(name)) this.isInHead = false
-    if (NO_TEXT.has(name)) return this.past(name, end)
+    if (NO_TEXT.has(name)) {
+      this.standingOf(tag)
+      return this.past(name, end)
+    }
     if (name === 'a') this.end('a')
     if (BLOCKS.has(name)) this.endsBefore(name)
     else this.goOn()
-    const own = this.ownOf(tag)
+    // nobody writes it, and a rule can be for it
+    if (name === 'tr' && this.sheet.hasRules && this.open.at(-1)?.name === 'table') this.begin({ ...tag, name: 'tbody', attrs: new Map() })
+    const standing = this.standingOf(tag)
+    const own = this.ownOf(tag, standing)
     const around = this.look
     const look = lookOf(around, own)
     if (BLOCKS.has(name) && !look.isGone) this.endLine()
@@ -195,7 +206,7 @@ class Reader {
     // the page itself: how it looks holds for everything in it
     const isDeep = this.open.length >= MOST_DEEP
     if (isDeep) return end
-    const one: Open = { name, own, look }
+    const one: Open = { name, own, look, standing }
     if (this.marksOlder && !this.isOlder && !look.isGone && !this.now.steps.some(({ marker }) => marker === QUOTE) && beginsOlder(tag)) {
       this.isOlder = true
       this.putLine('')
@@ -297,8 +308,8 @@ class Reader {
   }
   private goOn(): void {
     if (this.goesOn.length === 0) return
-    for (const { name, own } of this.goesOn) {
-      this.open.push({ name, own, look: lookOf(this.look, own) })
+    for (const { name, own, standing } of this.goesOn) {
+      this.open.push({ name, own, standing, look: lookOf(this.look, own) })
       this.counts.set(name, (this.counts.get(name) ?? 0) + 1)
     }
     this.goesOn = []
@@ -327,8 +338,17 @@ class Reader {
   private get look(): Look { return this.open.at(-1)?.look ?? this.around }
   private get isInTable(): boolean { return this.tables.length > 0 && this.has('table') }
 
-  private ownOf({ name, attrs }: Tag): Own {
-    const style = this.sheet.styleFor(name, (attrs.get('class') ?? '').split(/\s+/, 20).filter(Boolean), attrs.get('id'), attrs.has('style') ? styleOf(decoded(attrs.get('style')!)) : new Map())
+  /** Nobody asks for it where the page has no rules. */
+  private standingOf({ name, attrs }: Tag): Standing | undefined {
+    if (!this.sheet.hasRules || this.isInHead) return undefined
+    const own = name === 'html' ? this.root : name === 'body' ? this.body : null
+    if (own !== null) return Object.assign(own, asked(attrs))
+    const around = this.open.at(-1)?.standing ?? this.body
+    return standingIn(around === this.root ? this.body : around, name, attrs)
+  }
+  private ownOf({ name, attrs }: Tag, standing: Standing | undefined): Own {
+    const written = attrs.has('style') ? styleOf(decoded(attrs.get('style')!)) : new Map()
+    const style = standing === undefined ? written : this.sheet.styleFor(standing, written)
     const own = style.size === 0 ? {} : ownOf(style)
     if (attrs.has('hidden')) own.isGone = true
     if (name === 's' || name === 'strike' || name === 'del') own.isStruck = true
@@ -505,6 +525,16 @@ class Reader {
   }
 }
 
+const asked = (attrs: ReadonlyMap<string, string>): Pick<Asked, 'classes' | 'id' | 'attribute'> => ({
+  classes: (attrs.get('class') ?? '').split(/\s+/, 30).filter(Boolean),
+  id: attrs.get('id'),
+  attribute: (name) => (attrs.has(name) ? decoded(attrs.get(name)!) : undefined),
+})
+function standingIn(around: Standing | null, name: string, attrs: ReadonlyMap<string, string>, before = around?.last ?? null): Standing {
+  const one: Standing = { name, ...asked(attrs), around, before, place: (before?.place ?? 0) + 1, last: null }
+  if (around) around.last = one
+  return one
+}
 const spanOf = (value: string | undefined, most: number): number => Math.min(most, Math.max(1, Number.parseInt(value ?? '1', 10) || 1))
 /** "FFFFFF" without its sign is a colour in an attribute. */
 const hexed = (value: string): string => (/^[\da-f]{6}$/i.test(value.trim()) ? `#${value.trim()}` : value)

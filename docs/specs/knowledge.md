@@ -1373,11 +1373,19 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 
 - **Tables** keep their rows and columns, as in a Word file. Without a heading row the first row is the heading. A cell that
   spans several rows or columns shows its value in each. A table's caption stands in front of it.
-- **Struck-through text** is read as `~~14 days~~ (removed)`, however the page strikes it through (`del`, `s`, `strike` or a
-  style on the text itself), and the file says how many such passages it has ([below](#what-a-file-says-about-itself)).
-  Text marked as inserted is read as text.
+- **Struck-through text** is read as `~~14 days~~ (removed)`, however the page strikes it through (`del`, `s`, `strike`, or a
+  style on the text itself or in the page's style sheet), and the file says how many such passages it has
+  ([below](#what-a-file-says-about-itself)). Text marked as inserted is read as text.
 - **Hidden text** is left out: what the page marks as `hidden`, `aria-hidden="true"` or `display: none` on the element
-  itself. The file says how many such parts it has. Text that only a separate style sheet hides is read as text.
+  itself, or moves far out of the window. The file says how many such parts it has. What a style sheet hides on a web page is
+  read as text, because many pages hide there what opens with a click. In a saved **email** (`.eml`, `.msg`) nothing opens with a
+  click, so what its own style sheet hides is left out too, as the mail program does it on a large screen. Most emails hold their
+  words once more for programs that show no pages. People do not see these, so they are read only where the page has no words, and where
+  they say far more than the page. Then they stand below the page's words, and a sentence says what they are.
+- **Small raised and lowered signs** keep what they say: `10^-3`, `x^(n+1)`, `log_(2)8`. `m^2` is not read as `m2`, and `1st`, `H2O`
+  and `Parcel®` stay words.
+- **The letters of a list** are in the text, so that "see point b" can be found: `b. The customer pays the return.` Lists with
+  plain numbers stay lists.
 - **Task lists** keep which tasks are done: `[x] Tell the travel office`, `[ ] Update the booking form`.
 - **Confluence panels, expand blocks, columns, code blocks and status labels** keep their words. A macro whose content is
   not in the page is named in its place: `[Confluence macro: jira, not included] (PAY-7)`, with the ticket or the page it

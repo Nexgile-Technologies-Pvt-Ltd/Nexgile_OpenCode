@@ -210,7 +210,7 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
     map: beside.map.version, projectVersion: project.version,
     entries: effect.taken.map(({ kind, id, becomes, changes, moreChanges, approveAgain }): StudioTakenEntry => {
       const { entry, isChosen } = taken.get(nameOf({ kind, id }))!
-      return { kind, id, title: entry.title, becomes, chosen: isChosen, at: entry.since, changes, moreChanges, approveAgain }
+      return { kind, id, title: entry.title, becomes, chosen: isChosen, at: entry.since, changes, moreChanges, approveAgain, ...(entry.more && { inPart: true }) }
     }),
     conflicts: effect.conflicts.slice(0, L.decisions).map(({ nth, ...one }) => ({ ...conflictJson(one), ...(nth !== undefined && { nth }) })),
     refused: [...refused, ...[...taken.values()].flatMap(({ entry: { kind, id, title } }) => (broken.has(pathOfShared({ kind, id })) ? [{ kind, id, title, why: 'broken' as const }] : []))],
@@ -230,9 +230,9 @@ export async function takeFromMap(env: StudioEnv, tx: OrgTx, by: StudioActor & {
   await refuseChange(env, tx, by, projectId, 'project')
   if (body.base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base: body.base, currentVersion: project.version, conflicts: [], total: 0 })
   const { taken, named, refused, beside, task } = await readyTo(tx, viewer, project, body, env.now())
-  // what the person saw is what they take: the same entries with the same texts
-  const seen = new Map(body.entries.map((entry) => [nameOf(entry), entry.at]))
-  if (refused.length > 0 || [...taken].some(([name, { entry }]) => seen.get(name) !== entry.since)) throw conflict('newer_map', 'The company map has changed. Look at it again.', { at: beside.map.version?.at ?? null })
+  // what the person saw is what they take: the same entries with the same texts, and no thing of which a part is not for them since
+  const seen = new Map(body.entries.map((entry) => [nameOf(entry), entry]))
+  if (refused.length > 0 || [...taken].some(([name, { entry }]) => seen.get(name)?.at !== entry.since || (seen.get(name)?.inPart ?? false) !== entry.more)) throw conflict('newer_map', 'The company map has changed. Look at it again.', { at: beside.map.version?.at ?? null })
   await refuseFull(tx, project, [...taken.values()].map(({ entry }) => entry), beside)
 
   const files = (await readFiles(tx, projectId, project.version, [...task.entries.map(pathOfShared), 'connections.yaml'])).map(({ path, content }): [string, string] => [path, content])

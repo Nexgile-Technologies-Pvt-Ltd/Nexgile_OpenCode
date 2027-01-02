@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, type CentsLimit, centsLimits, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, type CentsLimit, centsLimits, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { closedInPlace, codeChosen, ofItsKind, wordLeftOut } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn, languageOf } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
@@ -24,9 +24,16 @@ const MOST_TOLD = 12
 const ASKING = new Set((
   'what which when where whom whose many much more most less than were does have been with from into during until since before after each every their there these those this that our your last next first second third fourth current currently '
   + 'today right year years quarter month months week weeks days daily total number average highest lowest largest smallest biggest three four five seven eight '
-  + 'wie viel viele wieviel wieviele was wann welche welcher welches welchen wir haben hatten hatte sind waren wurden wurde unser unsere unserer unseren mit nach von vom bis seit zwischen pro jede jeder jedem alle aller heute aktuell derzeit '
+  + 'wie viel viele wieviel wieviele gibt gab was wann welche welcher welches welchen wir haben hatten hatte sind waren wurden wurde unser unsere unserer unseren mit nach von vom bis seit zwischen pro jede jeder jedem alle aller heute aktuell derzeit '
   + 'gerade letzten letzte letzter jahr jahre quartal monat monate woche tage gesamt anzahl durchschnitt hoechsten hochsten meisten groessten grossten dazu davon '
   + 'january february march april june july august september october november december januar februar marz maerz mai juni juli oktober dezember'
+  // "Through which channel did the most complaints come?" is asked for no kind of customer, and came split by one because of "come" (#2481)
+  + ' about above across again against alone along already also always among another anybody anyone around because become behind being below beside besides between beyond both came come comes coming could doing done down either else enough even ever everybody everyone '
+  + 'further gave gets getting give given gives goes going gone having here higher however itself just keep kept lower made make makes making might must near need never nobody none nothing often once only onto other others overall per perhaps please rather really same seen '
+  + 'several should show shown some somebody something still such take taken takes tell than them then they thing things through throughout together took toward towards under upon very want wanted went whether while whole will within without would your '
+  + 'aber allein also auch beide beiden dabei dadurch dann dass denn dessen diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines einmal etwas ganz ganze ganzen gegen gegeben genau habe hier hinter ihre ihrem ihren ihrer immer insgesamt jetzt jemand '
+  + 'kamen kann kein keine keinen koennen konnen kommen kommt liegen liegt machen macht manche mehr meiste mindestens muessen mussen nicht nichts niemand noch oder ohne schon sehr sein seine selbst sich sogar solche sollen sonst sowie stehen steht ueber uber ueberhaupt uberhaupt '
+  + 'unter waehrend wahrend warum weil weniger wenigsten wenn werden wieder wird wohl wollen worden zusammen'
 ).split(' '))
 
 export interface StandsThere {
@@ -60,6 +67,8 @@ export interface StandsThere {
   flags: FlagColumn[]
   /** Words by which the query takes only some rows of a number of the company, or leaves some out, and the question says none of them. */
   words: WordChosen[]
+  /** The number of what is late, where the question asks for all that is not paid. */
+  late: string | null
   /** Those that it leaves out, for whoever reads the answer. Only where the question is in English: in another language it can have said so. */
   wordsOut: string[]
 }
@@ -99,6 +108,10 @@ function limitsIn(asking: string, all: readonly CentsLimit[]): Pick<StandsThere,
     turned: all.filter(({ cents }) => given.gave(cents / 100)).map(({ cents }) => (cents / 100).toFixed(2)),
   }
 }
+/** "How many partners are there in the billing?" says where they stand, and not which of them: nobody is asked what kind is meant because of it. */
+const namesSource = (asking: string, word: string, tables: readonly { connection: string }[]): boolean =>
+  new RegExp(String.raw`(?<!\p{L})(?:in|from|im|aus|laut|according to|dans|selon|en|según|nel|nella|secondo|no|na|segundo)\s+(?:(?:the|our|der|dem|unserer|unserem|la|le|notre|el|nuestro|nuestra)\s+)?${RegExp.escape(word)}`, 'iu').test(asking)
+  && tables.some(({ connection }) => wordsOf(connection).some((name) => isFormOf(name, word)))
 /** `asking`: what the person wrote. `ask` puts one small question. */
 export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, numbers, notes, seen }: { query: string; asking: string; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
@@ -111,7 +124,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     if (!checked.ok) return null
     const limits = limitsIn(asking, centsLimits(checked.question, askable))
     const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
-    const left = wordsLeft(asking, query, checked.question, askable)
+    const left = wordsLeft(asking, query, checked.question, askable).filter((word) => !namesSource(asking, word, askable.tables))
     const apart = wordsApart(asking, query, checked.question, askable)
     const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
     // a number of the company says itself which rows count. "Umsatz im Norden" says 'North' in its own language: only what is left out is strange there
@@ -124,13 +137,14 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const told = judges === null ? [] : [query, ...counting.filter(({ kind, id }) => (kind === 'number' ? numbers.includes(id) : (kind === 'object' || kind === 'thing') && ids.has(id))).map(({ content }) => JSON.stringify(content)), ...meant]
     const judged = judges === null || told.some((text) => hasWords(text, judges)) || counting.some(({ kind, id, title, content }) => kind === 'number' && numbers.includes(id) && saysByWhat(asking, title, content)) ? null : judges
     const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
-    const all = { limits, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const late = lateForOpen(asking, counting.flatMap(({ kind, id, title, content }) => (kind === 'number' && numbers.includes(id) ? [{ title, also: (content as { also?: string[] }).also ?? [] }] : [])))
+    const all = { limits, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
     const looksAt = [...all.amounts.flatMap(({ saidIn }) => saidIn ?? []), ...all.kinds, ...all.counted.kinds, ...all.behind]
     const hidden = new Set<string>()
     for (const table of askable.tables.filter(({ name }) => looksAt.some((one) => one.table === name))) for (const column of await hiddenIn(env, tx, table, { userId, manages: false, readers })) hidden.add(JSON.stringify([table.name, column]))
     return { ...all, hidden }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found?.words ?? [], wordsOut: languageOf(asking) !== 'en' ? [] : (found?.words ?? []).filter(({ isOut }) => isOut).map(({ title, of, values }) => wordLeftOut(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
+  const all: StandsThere = { inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found?.words ?? [], late: found?.late ?? null, wordsOut: languageOf(asking) !== 'en' ? [] : (found?.words ?? []).filter(({ isOut }) => isOut).map(({ title, of, values }) => wordLeftOut(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -176,14 +190,21 @@ const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
 }
 const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 
+/** A query of a model beside the map as this person may ask it. Nobody asks a source for it. */
+const checkedFor = (env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string, name: string) => env.db.withOrg(orgId, async (tx) => {
+  const standing = await memberNow(tx, userId)
+  if (!standing) return null
+  const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+  return { askable, checked: checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 }) }
+}, { name })
 /** What the model hears of a question that needs too many lines, when a nearer table has the same groups. */
-export async function fewerLines(env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string): Promise<string | null> {
-  const found = await env.db.withOrg(orgId, async (tx) => {
-    const standing = await memberNow(tx, userId)
-    if (!standing) return null
-    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
-    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
-    return checked.ok ? nearerGroup(checked.question, askable) : null
-  }, { name: 'map_ask.fewer_lines' })
-  return found && `${found.column} lies further away than another column for the same: JOIN ${found.by} ON ${found.on}, group by a name of ${found.by} in place of ${found.column}, and leave ${found.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+export async function fewerLines(env: DataEnv, asking: AskingMap, query: string): Promise<string | null> {
+  const found = await checkedFor(env, asking, query, 'map_ask.fewer_lines')
+  const nearer = found?.checked.ok ? nearerGroup(found.checked.question, found.askable) : null
+  return nearer && `${nearer.column} lies further away than another column for the same: JOIN ${nearer.by} ON ${nearer.on}, group by a name of ${nearer.by} in place of ${nearer.column}, and leave ${nearer.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+}
+/** What else is wrong in a query that is not asked yet: the model puts all of it right at once, and not one thing in each round. */
+export async function alsoWrong(env: DataEnv, asking: AskingMap, query: string): Promise<string | null> {
+  const found = await checkedFor(env, asking, query, 'map_ask.also_wrong')
+  return found === null || found.checked.ok ? null : found.checked.problems.map(({ message }) => message).join(' ')
 }

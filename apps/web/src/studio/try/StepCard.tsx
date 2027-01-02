@@ -9,7 +9,6 @@ import type { TryMemory, TryProposed, TryStep, TryTool } from '@nexgile/agent-sp
 import type { StudioTryStart } from '@nexgile/platform-client'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { iconOf } from '@nexgile/agent-picture/page'
-import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { KIND_WORDS } from '../canvas/facts'
@@ -26,7 +25,7 @@ import { CodeRuns } from './CodeRuns'
 import { ComputerBox, computerLine } from './Computer'
 import { WorkbenchBox, workbenchLine } from './Workbench'
 import { FitOfStep } from './FitOfStep'
-import { isAboutWork } from '../sentences/words'
+import { shortLines } from '../sentences/words'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
@@ -116,7 +115,7 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
                 <span>{kindWord(t, step.kind)}</span>
                 {took !== null && <span data-step-time="">{tookWords(t, took)}</span>}
                 {Number(step.costUsd) > 0 && <span data-step-cost="">{dollars(step.costUsd)}</span>}
-                {step.sentences && step.sentences.claims > 0 && <span data-step-held="">{t(isAboutWork(step.sentences) ? 'studio.sentences.work.share' : 'studio.sentences.done', { held: formatNumber(step.sentences.held), claims: formatNumber(step.sentences.claims) })}</span>}
+                {step.sentences && shortLines(t, step.sentences).map((line) => <span key={line} data-step-held="">{line}</span>)}
                 {written !== undefined && written.length > 0 && <span data-step-files="">{t('studio.try.step.written.count', { count: written.length })}</span>}
               </span>
               {line && <span dir="auto" className="truncate text-label-sm font-normal text-secondary" data-step-line="">{line}</span>}

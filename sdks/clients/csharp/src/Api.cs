@@ -157,6 +157,7 @@ internal static class Api
         knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+        knowledge_bases.document_reads GET /api/v1/areas/{area}/knowledge-bases/{base}/document/reads
         knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
         knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
         knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
@@ -366,6 +367,7 @@ internal static class Api
         runs.left GET /api/v1/areas/{area}/runs/{run}/left
         stops.would_end GET /api/v1/areas/{area}/stops/would-end
         stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+        runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
         actions.find GET /api/v1/areas/{area}/actions
@@ -1026,6 +1028,7 @@ public sealed record Started
 {
     [JsonPropertyName("runId")] public string RunId { get; init; } = null!;
     [JsonPropertyName("isNew")] public bool IsNew { get; init; }
+    [JsonPropertyName("cameAs")] public long? CameAs { get; init; }
     [JsonPropertyName("waitsFor")] public StartedWaitsFor? WaitsFor { get; init; }
     [JsonPropertyName("callsWebhook")] public bool? CallsWebhook { get; init; }
     [JsonPropertyName("isSeen")] public JsonElement? IsSeen { get; init; }
@@ -1526,6 +1529,14 @@ public sealed record RunInfoThroughKey
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoCameAgain
+{
+    [JsonPropertyName("came")] public long Came { get; init; }
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("run")] public string Run { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesStepsPlanMoney
 {
     [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
@@ -1714,6 +1725,7 @@ public sealed record RunInfo
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
     [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
     [JsonPropertyName("throughKey")] public RunInfoThroughKey? ThroughKey { get; init; }
+    [JsonPropertyName("cameAgain")] public RunInfoCameAgain? CameAgain { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

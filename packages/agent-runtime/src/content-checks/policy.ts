@@ -52,6 +52,8 @@ export interface ContentPolicy {
   sources: SourcesRule | null
   /** What becomes of an answer that says that something was done, when nothing shows it. Null: nobody looks, unless an agent wants it. */
   whatWasDone: WorkRule | null
+  /** What becomes of an answer that leaves out something that was asked. Null: nobody looks, unless an agent wants it. */
+  everyQuestion: WorkRule | null
   /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
@@ -90,6 +92,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   outsideCheckFails: 'approval',
   sources: null,
   whatWasDone: null,
+  everyQuestion: null,
   onlyTopics: [],
   sense: null,
   severity: null,
@@ -214,6 +217,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
     sources: sourcesIn(own(stored, 'sources')),
     whatWasDone: workIn(own(stored, 'whatWasDone')),
+    everyQuestion: workIn(own(stored, 'everyQuestion')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),

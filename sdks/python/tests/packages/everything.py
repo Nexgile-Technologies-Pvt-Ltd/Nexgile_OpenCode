@@ -397,7 +397,7 @@ helper = agent(
         disk_mb=256,
         ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
     ),
-    sources=every_sentence(what_was_done=True, least="0.85", below="try_again", model=small),
+    sources=every_sentence(what_was_done=True, every_question=True, least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],
         templates=[
@@ -489,6 +489,9 @@ count_again = script(
     time_zone="Europe/Berlin",
     case_key=lambda c: c.input.orderId,
     case_keep="7d",
+    again_open="wait",
+    again_over="begin",
+    again_ignore=["orderId"],
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
@@ -515,7 +518,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         description="First.",
         after=[],
         when=True,
-        sources=every_sentence(what_was_done=True, least="1", below="say_so", model=small),
+        sources=every_sentence(what_was_done=True, every_question=True, least="1", below="say_so", model=small),
         retry=retry(2, "1s", errors="any_error"),
         timeout="1m",
         on_failure="continue",

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
-import { saySourceMeans, sourceValuesIn } from '../means'
+import { sayOfCopied, saySourceMeans, settlesOthers, sourceValuesIn } from '../means'
 import { sourceProblem } from '../model'
 import { SourceItem, type SourceItemProps } from '../SourceList'
 import { createSourcesStore } from '../store'
@@ -33,6 +33,13 @@ describe('in the Sources tab', () => {
     expect(textOf(markup)).toContain('Eddie Editor said so on Jan 2, 2027.')
     expect([...markup.matchAll(/data-source-means="([^"]+)"/g)].map((m) => m[1])).toEqual(['2027-04-03', '1500 EUR', '1.5 EUR'])
     expect(textOf(item({ values: [{ ...DAY, meant: '2027-03-04' }], said: { ...SAID, byName: null } }))).toContain('Deleted user said so')
+  })
+
+  test('said of another value of the file: why it counts for this one too, and the other one for whoever knows better', () => {
+    const markup = item({ values: [{ ...DAY, meant: '2027-03-04', like: '05/06/2027' }], said: SAID })
+    expect(textOf(markup)).toContain('03/04/2027 means 4 March 2027, read in the same way as 05/06/2027.')
+    expect(textOf(markup)).toContain('Eddie Editor said so on Jan 2, 2027.')
+    expect([...markup.matchAll(/data-source-means="([^"]+)"/g)].map((m) => m[1])).toEqual(['2027-04-03'])
   })
 
   test('who may not say it reads it, and while it is on its way nothing else is sent', () => {
@@ -68,6 +75,37 @@ describe('saying it', () => {
       expect(sourceProblem(error).key).toBe(key)
       expect(s.asked.some(([route]) => route === 'specs.sources.list')).toBe(true)
     }
+  })
+})
+
+describe('one answer for more than one place', () => {
+  const FILE = '00000000-0000-4000-8000-0000000000f1'
+  const of = (id: string, values: TwoWays['values'], over: Partial<RequirementSource> = {}) => source({ id: `00000000-0000-4000-8000-0000000000${id}`, kind: 'knowledge', fileId: FILE, fileVersion: 1, twoWays: { values }, ...over })
+  const OTHER = { ...DAY, written: '05/06/2027' }
+
+  test('the first answer for a file is one for its other values of the same kind', () => {
+    const one = of('01', [DAY])
+    expect(settlesOthers([one, of('02', [OTHER])], one, DAY)).toBe(true)
+    expect(settlesOthers([of('01', [DAY, OTHER])], one, DAY)).toBe(true)
+    for (const others of [[], [of('02', [DAY])], [of('02', [AMOUNT])], [of('02', [OTHER], { fileVersion: 2 })], [of('02', [OTHER], { fileId: null, kind: 'statement' })]]) expect(settlesOthers([one, ...others], one, DAY)).toBe(false)
+    // somebody answered before: another answer may contradict that one, and then the rest stays open
+    expect(settlesOthers([one, of('02', [OTHER]), of('03', [{ ...DAY, written: '07/08/2027', meant: '2027-08-07' }])], one, DAY)).toBe(false)
+    const statement = source({ kind: 'statement', fileId: null, twoWays: { values: [DAY, OTHER] } })
+    expect(settlesOthers([statement], statement, DAY)).toBe(false)
+  })
+
+  test('what somebody chose on the page is said of the sources it was copied from, and of no other', async () => {
+    const all = [of('01', [AMOUNT, DAY]), of('02', [{ ...DAY, meant: '2027-04-03' }]), of('03', [DAY], { fileId: '00000000-0000-4000-8000-0000000000f2' }), of('04', [DAY])]
+    const sent: unknown[] = []
+    const store = { orgId: ORG, documentId: 'd', snapshot: () => ({ active: all }), put: noop, refresh: async () => undefined } as never
+    const client = { call: async (_: string, { params, body }: { params: { sourceId: string }; body: unknown }) => {
+      sent.push([params.sourceId, body])
+      if (params.sourceId === all[0]!.id) throw Object.assign(new Error('conflict'), { status: 409 })
+      return source()
+    } } as never
+    await sayOfCopied(client, store, [all[0]!.id, all[1]!.id, all[2]!.id, 'gone'], '03/04/2027', 1)
+    // one that was refused keeps its question, and the next is told all the same
+    expect(sent).toEqual([[all[0]!.id, { reading: { written: '03/04/2027', value: '2027-03-04' } }], [all[2]!.id, { reading: { written: '03/04/2027', value: '2027-03-04' } }]])
   })
 })
 

@@ -17,6 +17,8 @@ import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { ANSWERED, CONNECT } from '../after-answer.ts'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
 import { NOT_REACHED } from '../not-reached.ts'
+import type { CameNoticeProps } from '../../came/pages/CameNotice.tsx'
+import { CAME } from '../../came/opens.ts'
 import { oftenFor } from '../often.ts'
 import type { Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
@@ -53,6 +55,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
             {view.connects !== null && <OpenPage<ConnectProps> page={CONNECT} area={place.area.id} connection={view.connects} />}
             {view.computer !== null && view.state === 'open' && <OpenPage<HereOnComputerProps> page={HERE_ON_COMPUTER} place={place} view={view} times={times} refresh={known.refresh} />}
             {view.values === 'shown' && place.area.features?.includes('translations') && <OpenPage<ReadInProps> page={READ_IN} isQuiet area={place.area.id} about={{ kind: 'question', id }} title={words!.own ? undefined : view.title} reading={reading} onRead={setReading} />}
+            {view.cameAgain !== null && <OpenPage<CameNoticeProps> page={CAME} area={place.area.id} came={view.cameAgain} isForYes={false} mayOpen={view.run.mayOpen} times={times} />}
             {view.sentences ? (
               <Sentences view={view.sentences} isOver={view.state !== 'open'} />
             ) : view.computer === null && <AskedText view={view} own={words!.own} />}

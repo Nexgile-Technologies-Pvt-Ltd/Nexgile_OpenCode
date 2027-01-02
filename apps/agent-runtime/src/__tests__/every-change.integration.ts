@@ -101,6 +101,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.give_workbench_back': 'workbench.given_back',
   'runs.program_again': 'code.run_again',
   'runs.raise_class': 'case.class_decided',
+  'runs.read_came_again': 'case.looked_at',
   'runs.retry_step': 'step.retried',
   'runs.settle': 'run.settled',
   'runs.stop_tries': 'tries.stopped',

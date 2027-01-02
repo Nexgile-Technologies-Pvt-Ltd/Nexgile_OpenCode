@@ -91,6 +91,17 @@ export function saysAgainst(said: string, table: Table): boolean {
   const own = [table.name, table.title, ...(table.also ?? [])].flatMap(nameWords)
   return AGAINST.test(said) || AGAINST_TOO.test(said) || [...said.matchAll(NO)].some(([, after]) => nameWords(after!).some((one) => own.some((word) => isWordFor(one, word))))
 }
+/** What an explanation calls a credit note: its amount takes itself off, or another sentence says that it does not. */
+const CREDIT = new RegExp(`${word('credit (?:notes?|memos?)', 'credited', 'refund(?:ed|s)?', 'negative', 'minus', 'gutschrift(?:en)?', 'negativ', 'avoirs?', 'abonos?', 'notas? de cr(?:e|é)dito', 'not[ae] di credito').source}|赤伝|返金|红字|退款|환불`, 'giu')
+/**
+ * Whether a note says nothing against these rows but that they are credit notes. "Turnover", as the company counts it, has them in it with their minus: "In which month was our turnover highest?" came without them
+ * (83,886 in place of the 80,000 of the report), because a model was told to look at them (#2481).
+ */
+export const isOnlyCredit = (note: string): boolean => {
+  const said = note.slice(note.indexOf(': "') + 2)
+  const rest = said.replace(CREDIT, ' ')
+  return rest !== said && !AGAINST.test(rest) && !AGAINST_TOO.test(rest) && rest.match(NO) === null
+}
 export const clip = (said: string): string => shortText(said.replace(/\s+/g, ' ').trim(), SAID)
 /** What makes a value out of many rows, and how many of its arguments say of what. One more is the condition of the rows that it takes. */
 const OVER_ROWS: Readonly<Record<HowMade, number>> = { sum: 1, average: 1, min: 1, max: 1, count_different: 1, count: 0 }

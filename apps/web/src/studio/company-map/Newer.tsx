@@ -10,9 +10,9 @@ import { Refused } from '../skills/parts'
 import { NOTHING_SAID, useTake } from './use-project-map'
 import { companyMapProblem, takeWords, testWords, TOUCH } from './words'
 
-/** Nobody has to say anything: no place that both changed, no name for a source, nobody who would read about a source that they may not ask. Then the press takes it. */
+/** Nobody has to say anything: no place that both changed, no name for a source, nobody who would read about a source that they may not ask, and no thing that they see only a part of. Then the press takes it. */
 export const asksNothing = ({ entries, conflicts, refused, sources, rows, readers, withoutPaper }: StudioTakeEffect): boolean =>
-  conflicts.length === 0 && refused.length === 0 && rows.tables === 0 && readers.closed.length === 0 && withoutPaper === 0 && sources.every(({ is }) => is === 'there') && entries.some(({ becomes }) => becomes !== 'same' && becomes !== 'kept')
+  conflicts.length === 0 && refused.length === 0 && rows.tables === 0 && readers.closed.length === 0 && withoutPaper === 0 && sources.every(({ is }) => is === 'there') && entries.some(({ becomes }) => becomes !== 'same' && becomes !== 'kept') && entries.every(({ inPart }) => !inPart)
 
 export interface NewerProps {
   client: StudioClient

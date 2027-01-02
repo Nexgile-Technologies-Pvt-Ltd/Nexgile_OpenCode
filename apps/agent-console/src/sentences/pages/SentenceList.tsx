@@ -1,9 +1,9 @@
 /**
  * The answer of an agent, sentence by sentence (SAF-5): behind each one the sources that say it, or that none does. Whoever is asked about the answer reads it here,
- * and opens at a sentence what stands in its source.
+ * and opens at a sentence what stands in its source. Below it stands what was asked, and which of it is in the answer.
  */
 import { Fragment, useId } from 'react'
-import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
+import { type AskLine, askLinesOf, linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import { InBrackets } from '@nexgile/ui/in-brackets'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
 import { Translated } from '../../inbox/in-language.tsx'
@@ -15,7 +15,7 @@ import { useOpened } from '../../state/use-opened.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
-import { isAboutWork, isWorkWrong } from '../share.ts'
+import { isAboutAsks, isAboutWork, isWorkWrong, lacksAnswers } from '../share.ts'
 import { noSourceKey } from '../words.ts'
 import { Pill } from '../../ui/Pill.tsx'
 
@@ -49,13 +49,39 @@ const OF_TEXT = {
   enough: null, said: 'sentences.text.said', again: 'sentences.text.again', asks: 'sentences.text.asks', let_go: 'sentences.text.letGo', taken_out: 'sentences.work.takenOut', stopped: 'sentences.text.stopped',
 } as const satisfies Record<Checked['became'], TextKey | null>
 
+/** When it is about what was asked. */
+const OF_ASKS = {
+  enough: null, said: 'sentences.asked.said', again: 'sentences.work.again', asks: 'sentences.work.asks', let_go: 'sentences.state.letGo', taken_out: 'sentences.asked.takenOut', stopped: 'sentences.work.stopped',
+} as const satisfies Record<Checked['became'], TextKey | null>
+
 /** Without the signs of its sources that an agent writes, such as `[source 2]`: behind each sentence stands which ones they are. */
 const wordsOf = (text: string): string => visible(text.replace(/ ?\[source \d{1,6}\]/g, ''))
 
 /** What became of the answer, with the share and its limit. */
-function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): string {
-  if (view.claims === 0) return t(view.became === 'taken_out' ? 'sentences.work.takenOut' : 'sentences.state.nothing')
+function whatBecame(texts: Texts, view: Checked, isOver: boolean): string {
+  const { t, language } = texts
   const percent = (part: number): string => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(part)
+  if (isAboutAsks(view) || lacksAnswers(view)) {
+    const came = (view.action ? { ...OF_TEXT, taken_out: OF_ASKS.taken_out } : OF_ASKS)[isOver && view.became === 'asks' ? 'enough' : view.became]
+    return [
+      view.claims > 0 && !isAboutWork(view) && t('sentences.work.sourced', { percent: percent(view.percent / 100) }), view.deeds && view.deeds.said > 0 && t('sentences.work.share', { held: view.deeds.held, claims: view.deeds.said }),
+      shareOfAsks(texts, view), came && t(came), view.without !== null && view.held < view.claims && t('sentences.state.without'),
+    ].filter(Boolean).join(' ')
+  }
+  // everything that was asked is in it, so the rest is about its sentences
+  const all = view.asks?.asked ? ` ${t(view.action ? 'sentences.asked.text.all' : 'sentences.asked.all')}` : ''
+  return `${ofSentences(texts, view, isOver, percent)}${all}`
+}
+
+function shareOfAsks({ t }: Texts, { asks, action }: Pick<Checked, 'asks' | 'action'>): string {
+  if (!asks) return t(action ? 'sentences.asked.text.nobody' : 'sentences.asked.nobody')
+  if (asks.asked === 0) return t('sentences.asked.nothing')
+  if (asks.answered >= asks.asked) return t(action ? 'sentences.asked.text.all' : 'sentences.asked.all')
+  return t(action ? 'sentences.asked.text.some' : 'sentences.asked.some', { count: asks.asked, answered: asks.answered })
+}
+
+function ofSentences({ t }: Texts, view: Checked, isOver: boolean, percent: (part: number) => string): string {
+  if (view.claims === 0) return t(view.became === 'taken_out' ? 'sentences.work.takenOut' : 'sentences.state.nothing')
   if (isAboutWork(view) || isWorkWrong(view)) {
     const of = view.deeds ?? view
     const came = (view.action ? OF_TEXT : OF_WORK)[isOver && view.became === 'asks' ? 'enough' : view.became]
@@ -82,12 +108,17 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
   const id = useId()
   const [open, setOpen] = useOpened<number | null>(`sentence of ${nth}`, null)
   const lines = linesOf(view)
-  const isEnough = view.claims === 0 || (view.held / view.claims >= Number(view.least) - 1e-9 && !isWorkWrong(view))
+  const isSourced = view.claims === 0 || (view.held / view.claims >= Number(view.least) - 1e-9 && !isWorkWrong(view))
+  const isOfAsks = isAboutAsks(view) || (lacksAnswers(view) && isSourced)
+  const isEnough = isSourced && !lacksAnswers(view)
+  const asks = askLinesOf(view)
   return (
     <section aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-4">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-label-lg font-semibold">{t(view.action ? 'sentences.text.title' : isAboutWork(view) ? 'sentences.work.title' : 'sentences.title')}</h2>
-        {view.claims > 0 && <Pill tone={isEnough ? 'good' : 'info'}>{t('sentences.of', { held: view.held, claims: view.claims })}</Pill>}
+        <h2 id={id} className="text-label-lg font-semibold">{t(isOfAsks ? (view.action ? 'sentences.asked.text.title' : 'sentences.asked.title') : view.action ? 'sentences.text.title' : isAboutWork(view) ? 'sentences.work.title' : 'sentences.title')}</h2>
+        {isOfAsks
+          ? view.asks && view.asks.asked > 0 && <Pill tone={isEnough ? 'good' : 'info'}>{t('sentences.of', { held: view.asks.answered, claims: view.asks.asked })}</Pill>
+          : view.claims > 0 && <Pill tone={isEnough ? 'good' : 'info'}>{t('sentences.of', { held: view.held, claims: view.claims })}</Pill>}
       </div>
       <div className="space-y-4">
         {view.texts.map(({ field, text }) => {
@@ -122,8 +153,34 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
           )
         })}
       </div>
+      {asks.length > 0 && <Asks asks={asks} />}
       <p className="mt-3 text-label text-secondary">{whatBecame(texts, view, isOver)}</p>
     </section>
+  )
+}
+
+const TONES = { answered: 'good', put_off: 'none', left_out: 'info' } as const
+
+/** What was asked, in the order of the letter: in its own words, as far as this reader reads them, and the sentence of the answer that deals with it. */
+function Asks({ asks }: { asks: readonly AskLine[] }) {
+  const id = useId()
+  const { t } = useTexts()
+  return (
+    <div className="mt-4 border-t border-subtle pt-3">
+      <h3 id={id} className="text-label font-semibold">{t('sentences.asked.list')}</h3>
+      <ul aria-labelledby={id} className="mt-1 divide-y divide-subtle">
+        {asks.map(({ quote, says, is, by }, index) => (
+          <li key={index} data-ask={is} className="space-y-1 py-2 text-label">
+            <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <bdi className="min-w-0 font-medium break-words">{visible(says || quote || '')}</bdi>
+              <Pill tone={TONES[is]}>{t(`sentences.asked.is.${is}`)}</Pill>
+            </p>
+            {quote !== null && says !== '' && <blockquote dir="auto" className="border-s-4 border-control ps-3 break-words whitespace-pre-wrap text-secondary">{visible(quote)}</blockquote>}
+            {by.length > 0 && <p dir="auto" className="break-words">{t('sentences.asked.answeredBy', { text: wordsOf(by.join(' ')) })}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

@@ -15,7 +15,7 @@ import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
-  countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listOutsideWords, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutside, addOutsideMail, excludeFromApproval,
+  cameAgainOf, countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listCameAgain, listDecisions, listOutside, listOutsideWords, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutside, addOutsideMail, excludeFromApproval,
   type AreaTx, type FileRow, type GivenOutside, type InboxKind, type OutsideRow, type QuestionFile,
 } from '../../store/index.ts'
 import type { PostgresApprovals } from '../approvals.ts'
@@ -96,6 +96,11 @@ export interface Page extends Omit<Door, 'address'> {
   files: Array<Pick<QuestionFile, 'id' | 'name' | 'type' | 'size'>>
   /** What they have given for a field, before they answer. */
   given: QuestionFile[]
+  /**
+   * Of an approval: something else came for the case after the work had begun, the last time then. Only that stands there, and not what it says: whoever works here has to read it first. They send
+   * `came` with a yes. Null: nothing came.
+   */
+  cameAgain: { came: number; at: Date } | null
   /** So long this browser may show it. */
   openUntil: Date
   answered: { at: Date; answer: 'yes' | 'no' | null; reason: string | null } | null
@@ -234,11 +239,12 @@ export class OutsideDesk {
     const standing = standingOf(one, clock.now())
     const who = outsidePerson(id)
     const isOpen = standing === 'open'
-    const [given, files, decision, word] = await store.inArea(areaId, async (tx) => [
+    const [given, files, decision, word, cameAgain] = await store.inArea(areaId, async (tx) => [
       one.about === 'question' && isOpen ? (await listQuestionFiles(tx, one.aboutId)).filter(({ personId }) => personId === who) : [],
       isOpen ? await this.filesOf(tx, row, asked) : [],
       one.about === 'approval' && standing === 'answered' ? (await listDecisions(tx, one.aboutId)).find((one) => one.person === who) : undefined,
       one.said === null ? undefined : (await listOutsideWords(tx, one.about, one.aboutId, row.runId)).find((word) => word.id === id),
+      one.about === 'approval' && isOpen ? await lastCame(tx, row.runId) : null,
     ] as const, 'outside.page')
     // one of several, or somebody who does not answer the question: what they said stands in their own row
     const own = word && ((await store.load(areaId, word.answer)) as { reason: string | null })
@@ -246,7 +252,7 @@ export class OutsideDesk {
     return {
       standing, language: person.language, area, until: one.endsAt, design: pageDesign(await this.designFor(areaId, asked), person.language), about: one.about, name: known.name, from: asked.from, text: isOpen ? person.page : '', facts: isOpen ? (person.facts ?? []) : [],
       yes: (isOpen && question && asked.yes) || null, mayDecline: isOpen && question !== null && mayDecline(asked, person), words: { yes: person.button ?? null, no: person.no ?? null },
-      form: question && { form: question.form, details: question.details ?? {}, words: person.fields ?? {} }, files, given, openUntil: one.sessionUntil!,
+      form: question && { form: question.form, details: question.details ?? {}, words: person.fields ?? {} }, files, given, cameAgain, openUntil: one.sessionUntil!,
       answered: standing === 'answered' ? { at: one.endedAt!, answer: (one.about === 'approval' ? (one.said ?? (decision?.answer as 'yes' | 'no' | undefined)) : own?.reason != null ? 'no' : null) ?? null, reason: own?.reason ?? decision?.reason ?? null } : null,
     }
   }
@@ -266,14 +272,14 @@ export class OutsideDesk {
   }
 
   /** The form of a question, or a yes or no. A no to a question says that they do not answer it. */
-  async answer(session: Session, given: { form: JsonObject } | { answer: 'yes' | 'no'; reason: string | null }): Promise<OutsideAnswer> {
+  async answer(session: Session, given: { form: JsonObject } | { answer: 'yes' | 'no'; reason: string | null; /** As their page had it. */ cameAgain?: number | undefined }): Promise<OutsideAnswer> {
     const page = await this.page(session)
     const one = await this.mayAnswer(session)
     if ('kind' in one) return one
     if (page === null) return { kind: 'signed_out' }
     const base = { areaId: session.areaId, outsideId: one.id, saw: sawOf(page) }
     if ('form' in given) return one.about === 'question' ? (await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, answer: given.form as Json })) : { kind: 'late' }
-    if (one.about === 'approval') return await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, ...given })
+    if (one.about === 'approval') return await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, answer: given.answer, reason: given.reason, cameAgain: given.cameAgain ?? 0 })
     return given.answer === 'no' && page.mayDecline ? await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, declines: given.reason ?? '' }) : { kind: 'late' }
   }
 
@@ -478,7 +484,13 @@ async function fileOfPage(tx: AreaTx, id: string): Promise<FileOfPage | null> {
 }
 
 /** What stood on the page, for the record: the words, the names of the files, and the fields as they were called there. */
-function sawOf({ text, facts, files, form }: Page): string {
+async function lastCame(tx: AreaTx, runId: string): Promise<Page['cameAgain']> {
+  const stand = await cameAgainOf(tx, runId)
+  const [last] = stand && stand.came > 0 ? await listCameAgain(tx, stand.caseId, 1) : []
+  return stand && last ? { came: stand.came, at: last.at } : null
+}
+
+function sawOf({ text, facts, files, form, cameAgain }: Page): string {
   const fields = form === null ? [] : Object.entries((form.form.properties ?? {}) as Record<string, { title?: string }>).map(([name, { title }]) => `- ${form.words[name]?.label ?? title ?? name}`)
-  return [withFacts(text, facts), ...(files.length > 0 ? [files.map(({ name }) => `[${name}]`).join('\n')] : []), ...(fields.length > 0 ? [fields.join('\n')] : [])].join('\n\n')
+  return [withFacts(text, facts), ...(cameAgain ? [`Something else came for this case at ${cameAgain.at.toISOString()}.`] : []), ...(files.length > 0 ? [files.map(({ name }) => `[${name}]`).join('\n')] : []), ...(fields.length > 0 ? [fields.join('\n')] : [])].join('\n\n')
 }

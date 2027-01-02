@@ -617,7 +617,7 @@ export interface WorkflowSpec<I extends Shape> {
   /** The time zone, by its place: Europe/Berlin. */
   timeZone: string
   /** One piece of business work. The same case is not started twice. */
-  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration; /** The class of its information for the rules of the organisation: one that every case has, such as 'protected', or the field that says it. */ class?: InformationClass | ((values: { input: ObjectExpr<I> }) => AnyExpr) }
+  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration; /** What becomes of something else that comes for the same case, such as a second letter: while its run is open, and when it is over. */ again?: { open?: 'tell' | 'wait' | 'nothing'; over?: 'tell' | 'begin' | 'nothing'; /** Fields of the input that are nothing new alone, such as the time at which something was sent. */ ignore?: readonly (keyof I & string)[] }; /** The class of its information for the rules of the organisation: one that every case has, such as 'protected', or the field that says it. */ class?: InformationClass | ((values: { input: ObjectExpr<I> }) => AnyExpr) }
   /** What starts it. Without it, only other workflows use it. */
   triggers?: readonly Trigger[]
   /** What is known at the start. */
@@ -672,7 +672,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     const remembered = keptOf(spec.kept, id, input)
     const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
-    only(spec.case, '"case"', ['key', 'keep', 'class'])
+    only(spec.case, '"case"', ['key', 'keep', 'again', 'class'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
     const ofClass = spec.case.class
     const main = whole.list(['steps'], steps)
@@ -681,12 +681,14 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     if (spec.budget) only(spec.budget, '"budget"', ['money', 'tokens'])
     const about = spec.decidesAbout
     if (about) only(about, '"decidesAbout"', ['person', 'review'])
+    const { again } = spec.case
+    if (again) only(again, '"again" of the case', ['open', 'over', 'ignore'])
     return said({
       id,
       title: spec.title ?? titleOf(id),
       description: spec.description,
       time_zone: spec.timeZone,
-      case: said({ key, keep: spec.case.keep, class: typeof ofClass === 'function' ? expressionText(describing(() => ofClass({ input: input() }), touch), 'case.class') : ofClass }),
+      case: said({ key, keep: spec.case.keep, again: again && said({ open: again.open, over: again.over, ignore: again.ignore }), class: typeof ofClass === 'function' ? expressionText(describing(() => ofClass({ input: input() }), touch), 'case.class') : ofClass }),
       open_to: spec.openTo,
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),

@@ -297262,6 +297262,7 @@
                           "enum": [
                             "stopped",
                             "feature_disabled",
+                            "project_read_only",
                             "run_not_in_progress",
                             "run_cost_limit",
                             "agent_not_ready",
@@ -297536,6 +297537,7 @@
                           "enum": [
                             "stopped",
                             "feature_disabled",
+                            "project_read_only",
                             "run_not_in_progress",
                             "run_cost_limit",
                             "agent_not_ready",
@@ -297852,6 +297854,7 @@
                           "enum": [
                             "stopped",
                             "feature_disabled",
+                            "project_read_only",
                             "run_not_in_progress",
                             "run_cost_limit",
                             "agent_not_ready",

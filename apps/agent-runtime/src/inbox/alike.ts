@@ -1,7 +1,7 @@
 /** Equal small approvals that a person can decide at once, because the package says so (`approval.together`). */
 import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { filesShown } from '@nexgile/agent-runtime/people'
-import { listApprovalsAlike, listDecisions, listRuns, type ApprovalRow, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { cameAgainOf, listApprovalsAlike, listDecisions, listRuns, type ApprovalRow, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
@@ -36,7 +36,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   const { rows, runs } = await store.inArea(area, async (tx) => {
     const rows: ApprovalRow[] = []
     for (const row of await listApprovalsAlike(tx, approvalId)) {
-      if (row.endsAt <= now || !mayDecideNow(row, person).may || row.farAbove?.length || row.mailSender) continue
+      if (row.endsAt <= now || !mayDecideNow(row, person).may || row.farAbove?.length || row.mailSender || (await cameAgainOf(tx, row.runId))?.came) continue
       if ((await listDecisions(tx, row.id)).some((d) => d.person === person.id && d.answer === 'yes')) continue
       rows.push(row)
     }

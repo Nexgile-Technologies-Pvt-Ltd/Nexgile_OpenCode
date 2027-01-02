@@ -6,13 +6,15 @@ import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, AskedPeople, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
-import type { RuntimeKeys } from '../record/index.ts'
+import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
 import { type AnswerClock, type AnswerTimes, USUAL_TIMES, type WorkTimes } from '../work-time/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
 export interface RecordInTx {
   appendIn(tx: AreaTx, input: { scope: RunScope; eventKey: string; actor: Actor; event: RunEvent }): Promise<unknown>
+  /** What came later for a case, for what somebody had before them. */
+  readIn: StoredRunRecord['readIn']
 }
 
 /** For what nobody waits for: a signal or an email that is tried again. Never holds an amount, a name or an address. */

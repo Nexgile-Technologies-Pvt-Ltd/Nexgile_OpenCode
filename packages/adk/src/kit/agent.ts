@@ -66,6 +66,8 @@ export interface AnswerSourcesSpec {
   everySentence: boolean
   /** What the answer says that was done, or that somebody will do, has to be true: "I have refunded you EUR 200", "A colleague will call you". It is held against the actions of this answer, those before it, and the steps behind it. So is the text of an action, such as a mail, before it goes out. */
   whatWasDone?: boolean
+  /** Everything that the letter or the message asks for is in the answer: each question and each wish, such as "Please send the invoice to my new address". The answer can also say that it is not possible. What the agent writes to them with an action, such as a mail, is looked at too. */
+  everyQuestion?: boolean
   /** The share of the sentences that need a source: `'0.8'` for 80 %, which holds when nothing is written. "Kind regards" does not count. */
   least?: string
   /** What becomes of an answer under it. `'person'`: a person decides, and can take sentences out. `'say_so'`: it goes on and says which they are. `'try_again'`: the agent answers once more, then a person decides. A person decides when nothing is written. */
@@ -75,8 +77,8 @@ export interface AnswerSourcesSpec {
 }
 export const sourcesOf = (sources: AnswerSourcesSpec, where: string): object => {
   if (!isGroup(sources)) throw new DescriptionError(`${where} says whether every sentence needs a source: { everySentence: true, least: '0.8', below: 'person' }.`)
-  only(sources, where, ['everySentence', 'whatWasDone', 'least', 'below', 'model'])
-  return said({ every_sentence: sources.everySentence, what_was_done: sources.whatWasDone, least: sources.least, below: sources.below, model: sources.model })
+  only(sources, where, ['everySentence', 'whatWasDone', 'everyQuestion', 'least', 'below', 'model'])
+  return said({ every_sentence: sources.everySentence, what_was_done: sources.whatWasDone, every_question: sources.everyQuestion, least: sources.least, below: sources.below, model: sources.model })
 }
 
 /** `json`: as JSON, with the names of the fields at every entry. `table`: a short form with the names once. `itself`: the short form for lists of similar objects with more than ten entries, and only when it is shorter. */

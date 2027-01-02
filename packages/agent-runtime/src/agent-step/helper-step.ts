@@ -77,8 +77,9 @@ export type HeardOfHelper = Pick<AgentStepResult, 'costUsd' | 'models' | 'observ
   did: readonly string[]
   /** The same with what it was done with, and with what did not work. */
   deeds: readonly Deed[]
-  /** What its answer names and it was given nowhere. */
+  /** What its answer names and it was given nowhere, and the addresses in it that it has read nowhere. */
   nowhere: readonly string[]
+  unread?: AgentStepResult['unread']
   /** The time of the run is over, and it says so. */
   overdue: string | null
 }

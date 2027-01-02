@@ -300,4 +300,10 @@ describe('"the company has a number of its own for this"', () => {
     expect(OWN('select turnover from order')).toEqual([])
     expect(ASKABLE.numbers.some(({ name }) => name === 'turnover')).toBe(true)
   })
+  test('names of several with the same sum the one that leaves out least', () => {
+    const turnover = ASKABLE.numbers.find(({ name }) => name === 'turnover')!
+    const all = { ...turnover, id: 'all-sales', name: 'all_sales', title: 'All sales', where: null, written: { ...turnover.written, where: null } } as typeof turnover
+    for (const numbers of [[turnover, all], [all, turnover]]) expect(notes('select sum(net_amount) from order', { ...ASKABLE, numbers }).filter((note) => note.startsWith('The company has a number'))).toEqual(['The company has a number of its own for this: all_sales (All sales).'])
+    expect(notes('select sum(net_amount) from order', { ...ASKABLE, numbers: [turnover] }).filter((note) => note.startsWith('The company has a number'))).toEqual([expect.stringContaining(': turnover (Turnover). It counts only rows')])
+  })
 })

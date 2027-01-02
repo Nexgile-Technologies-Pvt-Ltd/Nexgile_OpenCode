@@ -16,7 +16,7 @@ export interface NotHeld {
 }
 
 /** The part of an area that holds the rule, when `why` is `no_part`. */
-export const partOfRule = (what: string): 'answer_sources' | 'organization_rules' => (what === 'content.sources' || what === 'content.whatWasDone' ? 'answer_sources' : 'organization_rules')
+export const partOfRule = (what: string): 'answer_sources' | 'organization_rules' => (what === 'content.sources' || what === 'content.whatWasDone' || what === 'content.everyQuestion' ? 'answer_sources' : 'organization_rules')
 
 export interface ServerHere {
   id: string

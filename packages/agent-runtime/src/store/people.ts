@@ -91,6 +91,18 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
 }
 
 /**
+ * Whose addresses are of the company itself: of everybody with a role in the area the domain, as `@acme.test`, and those of `addresses` that are of one of them,
+ * each once and in small letters.
+ */
+export async function whoIsOurs(tx: AreaTx, addresses: readonly string[]): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ is: string }>`
+    select distinct case when wanted.address is null then '@' || split_part(lower(p.email), '@', 2) else wanted.address end as is
+    from area_roles r join people p on p.id = r.person_id left join jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb) wanted (address) on wanted.address = lower(p.email)
+    where r.area_id = ${tx.area} and p.deactivated_at is null and p.email is not null`
+  return all(rows).map((row) => row.is)
+}
+
+/**
  * Gives a role by hand, until a day or until somebody takes it. Who has it already keeps it with the other end (`other_end`), or nothing changes (`same`). `last`:
  * this is the last administrator who stays, and a day would leave the area without one.
  */

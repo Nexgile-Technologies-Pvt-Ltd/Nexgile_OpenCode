@@ -49,7 +49,7 @@ const changing = (name: string): Draft => ({ was: name, name, from: JSON.stringi
 
 describe('the form of a recipe', () => {
   test('begins with nothing chosen, and says of each part that it is missing', () => {
-    for (const [kind, missing] of [['merge', 5], ['sums', 4], ['days', 4]] as const) {
+    for (const [kind, missing] of [['merge', 5], ['sums', 4], ['share', 4], ['days', 4]] as const) {
       const { html, missing: found } = formOf({ was: null, name: '', from: null, recipe: NEW[kind] })
       expect([kind, found]).toEqual([kind, missing])
       expect(html).not.toContain('checked')
@@ -96,6 +96,43 @@ describe('the form of a recipe', () => {
     expect(formOf({ was: null, name: '', from: null, recipe: NEW.merge }, { files }).html).toContain('data-no-lists')
     expect(formOf(changing('all'), { values: { ...VALUES, state: 'none', now: null } }).text).toContain(i18n.t('studio.reshape.outcome.unknown'))
     expect(formOf(changing('all'), { values: { ...VALUES, state: 'reading', now: null } }).text).toContain(i18n.t('studio.reshape.reading'))
+  })
+})
+
+describe('the form that shares out an amount', () => {
+  const files = new Map(orders).set(FLOW, new TextEncoder().encode(new TextDecoder().decode(orders.get(FLOW)).replace('  required: [orderId]', '    freight: { type: string, format: decimal, currency: EUR }\n    pallets: { type: integer }\n  required: [orderId, freight, pallets]')))
+  const lines = [{ part: 'P-10', plant: 'Kiel', quantity: 4, delivery: '2027-01-05T07:30:00Z' }, { part: 'P-20', plant: 'Ulm', quantity: 1, delivery: '2027-01-05T07:30:00Z' }, { part: 'P-10', plant: 'Ulm', quantity: 1, delivery: '2027-01-05T07:30:00Z' }]
+  const values: ValuesHere = { ...VALUES, now: { ...VALUES.now!, input: { orderId: 'A-1', freight: '100.00', pallets: 7 }, steps: { order: { output: { remarks: '{}', lines } }, prices: { output: [] } } } }
+  const share = (more: object): Draft => ({ was: null, name: 'freight', from: null, recipe: { ...NEW.share, ...more } })
+  const LIST = '${steps.order.output.lines}'
+
+  test('offers the amounts that are known here, and only numbers as a share', () => {
+    const { html, missing } = formOf(share({ list: LIST }), { files, values })
+    expect([...html.split('data-choose-list="amount"')[1]!.split('</select>')[0]!.matchAll(/<option value="([^"]+)"/g)].map(([, value]) => value)).toEqual(['${steps.together.output.without_price}', '${steps.together.output.remarks.discount}', '${input.freight}', '${input.pallets}'])
+    expect([...html.split('data-choose-field=""')[1]!.split('</select>')[0]!.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value)).toEqual(['', 'quantity'])
+    // the amount and the name of the field. That all parts are the same is an answer, and so are the digits of the currency
+    expect(missing).toBe(2)
+    const none = new Map(orders).set(FLOW, new TextEncoder().encode('id: price-order\ntitle: Price\ninput: { type: object, properties: {} }\nsteps:\n  - { id: together, title: T, kind: data, results: {} }\n'))
+    expect(formOf(share({}), { files: none }).text).toContain(i18n.t('studio.reshape.share.noAmounts'))
+  })
+
+  test('shows the parts with every cent, by a share and as whole pieces', () => {
+    const shown = (more: object) => formOf(share({ list: LIST, amount: '${input.freight}', field: 'freight', ...more }), { files, values })
+    const { html, text, missing } = shown({})
+    expect([missing, [...text.matchAll(/EUR (\d+\.\d\d)/g)].map(([, part]) => part)]).toEqual([0, ['33.34', '33.33', '33.33']])
+    expect(html).not.toContain(i18n.t('studio.reshape.share.shareAbout'))
+    expect([...shown({ share: 'quantity' }).text.matchAll(/EUR (\d+\.\d\d)/g)].map(([, part]) => part)).toEqual(['66.67', '16.67', '16.66'])
+    expect(shown({ share: 'quantity' }).text).toContain(i18n.t('studio.reshape.share.shareAbout'))
+    const pallets = shown({ amount: '${input.pallets}', field: 'pallets', share: 'quantity', digits: '0' })
+    expect(pallets.html.split('<tbody>')[1]!.split('</tbody>')[0]!.split('</tr>').slice(0, 3).map((row) => textOf(row).trim().split(' ')[0])).toEqual(['5', '1', '1'])
+  })
+
+  test('says what is wrong with the name of the field', () => {
+    const named = (field: string) => formOf(share({ list: LIST, amount: '${input.freight}', field }), { files, values })
+    expect(named('quantity').text).toContain(i18n.t('studio.form.nameTaken', { name: 'quantity' }))
+    expect(named('my part').text).toContain(i18n.t('studio.form.nameForm.field_name'))
+    expect(named('<b>').html).not.toContain('<b>')
+    expect(named('freight').html).not.toContain('aria-invalid="true"')
   })
 })
 
@@ -188,6 +225,7 @@ describe('what comes out', () => {
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
     expect(text).toContain(i18n.t('studio.reshape.outcome.firstOf', { shown: 5, count: 6 }))
     expect(columnsOf(null, [{ x: 1 }, { y: 2, x: 3 }])).toEqual(['x', 'y'])
+    expect([columnsOf(null, [{ x: 1, y: 2, z: 3 }], 'z'), columnsOf(null, [{ x: 1 }], 'z')]).toEqual([['z', 'x', 'y'], ['x']])
   })
   test('is said in words for one value, a list of values, nothing and an empty list', () => {
     expect(shown(3).text).toBe('3')

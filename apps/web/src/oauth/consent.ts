@@ -96,6 +96,9 @@ export function consentProblem(error: unknown): ConsentProblem {
   return unexpected(error)
 }
 
+/** Nothing can be tried again with this request: the person begins in the app once more. */
+export const isOverWith = ({ kind }: ConsentProblem): boolean => kind === 'gone' || kind === 'notRequested'
+
 /** What can be wrong with a code that somebody typed (CLI-1). */
 export type DeviceProblem = Extract<ConsentProblem, { kind: 'rateLimited' | 'unexpected' }> | { kind: 'noCode' | 'unknown' | 'off' }
 

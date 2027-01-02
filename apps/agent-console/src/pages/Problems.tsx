@@ -39,6 +39,8 @@ const FAILED_HOURS = 24
 const MOST_FAILED = 20
 /** Of those that ended in the middle, and that nobody has seen to since (docs/agents/stops.md). */
 const LEFT = { has: 'left', last: '90d' } as const
+/** Nobody has read what came for the case after the run had begun (docs/agents/came-again.md). */
+const CAME = { has: 'came_again', last: '90d' } as const
 const LEFT_EVERY = { every: 60_000 }
 /** One that was tried again went well then, or its last try stands here. */
 const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, without: 'tried_again', limit: 200 } as const
@@ -69,6 +71,7 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const sources = useAnswer('sources.list_changes', ofArea, EVERY)
   const canFind = isHere({ feature: 'runs' }, area)
   const left = useAnswer('runs.numbers', { ...ofArea, query: LEFT }, { ...LEFT_EVERY, waits: !canFind })
+  const came = useAnswer('runs.numbers', { ...ofArea, query: CAME }, { ...LEFT_EVERY, waits: !canFind })
   const stops = useStops(area.id)
   const isNew = ({ id }: Trouble): boolean => troubles.data?.troubles.some((one) => one.id === id && one.notedAt === null) !== false
   const [onNoted, onLost] = useLostRemoval(String(withNoted), troubles.at, isNew, () => {
@@ -83,7 +86,7 @@ function AllProblems({ area, me }: ConsolePageProps) {
   }
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
-  const isAllHere = [...all, ...(canFind ? [left] : [])].every(({ data, error }) => data !== undefined && error === null)
+  const isAllHere = [...all, ...(canFind ? [left, came] : [])].every(({ data, error }) => data !== undefined && error === null)
   // as old as the oldest of them. One that is refused says so in its own place, and when all of them are, one sentence is enough
   const known = {
     data: all.every(({ data, error }) => data !== undefined || error !== null) ? true : undefined,
@@ -100,7 +103,8 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const notSetUp = (sources.data?.unseen.length ?? 0) - unseen
   const changes = (sources.data?.changes.length ?? 0) + unseen
   const behind = left.data?.runs ?? 0
-  const count = (runs.data?.runs.length ?? 0) + failed.length + behind + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
+  const unread = came.data?.runs ?? 0
+  const count = (runs.data?.runs.length ?? 0) + failed.length + behind + unread + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
   return (
     <Page
       title={t('problems.title')}
@@ -125,6 +129,11 @@ function AllProblems({ area, me }: ConsolePageProps) {
           <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-label">
             <Go to={areaPath(area.id, 'problems', 'failed')}>{t(maySee({ needs: 'runs.retry_steps' }, area.roles) ? 'problems.failed.together' : 'problems.failed.byCause')}</Go>
             <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state, ended: String(FAILED_HOURS) }).toString()}`}>{t('problems.failed.all')}</Go>
+          </p>
+        </Part>
+        <Part title={t('problems.came')} known={came} count={unread}>
+          <p>
+            {t('problems.came.count', { count: unread })} <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ ...CAME, show: 'list' })}`}>{t('problems.came.go')}</Go>
           </p>
         </Part>
         <Part title={t('problems.left')} known={left} count={behind}>

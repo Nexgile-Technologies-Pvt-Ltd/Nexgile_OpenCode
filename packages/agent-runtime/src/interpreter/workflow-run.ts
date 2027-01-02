@@ -11,6 +11,7 @@
  * lets the failed step go again and it fails once more.
  */
 import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-words'
+import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { contactsOfTexts, textsOfInput } from '@nexgile/agent-spec/unfinished'
@@ -19,7 +20,7 @@ import { withReason } from '../agent-step/content-step.ts'
 import type { AgentStepResult } from '../agent-step/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import {
-  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
+  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion, type UnreadAddress,
 } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
@@ -924,15 +925,24 @@ export class WorkflowRun {
 
   /** What its agents have written in their answers, and were given nowhere. An agent comes to the same again after a restart, so nothing of it is kept. */
   private readonly nowhere = new Set<string>()
-  hasWritten({ nowhere }: Pick<AgentStepResult, 'nowhere'>): void {
+  private readonly unread = new Map<string, UnreadAddress>()
+  hasWritten({ nowhere, unread = [] }: Pick<AgentStepResult, 'nowhere' | 'unread'>): void {
     for (const one of nowhere) this.nowhere.add(one)
+    for (const one of unread) this.unread.set(one.address, one)
   }
-  /** What of it goes out with this action. */
+  /** What of it goes out with this action, in its texts. */
   nowhereIn(id: string, input: JsonObject): Pick<ActionRequest, 'nowhere'> {
     if (this.nowhere.size === 0) return {}
     const { title, description, input: schema } = this.checked.pkg.actions[id]!
     const nowhere = contactsOfTexts(textsOfInput({ id, title, description }, schema, input).texts, (written) => this.nowhere.has(written))
     return nowhere.length === 0 ? {} : { nowhere }
+  }
+
+  /** To which of them it goes. Whoever sends something there asks a person first. */
+  unreadIn(input: JsonObject): Pick<ActionRequest, 'unread' | 'insists'> {
+    if (this.unread.size === 0) return {}
+    const unread = addressesAt(input).flatMap(({ path, address }) => (this.unread.has(address) ? [{ ...this.unread.get(address)!, path }] : []))
+    return unread.length === 0 ? {} : { unread, insists: true }
   }
 
   /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */

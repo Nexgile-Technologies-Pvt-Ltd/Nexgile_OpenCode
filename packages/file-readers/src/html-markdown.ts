@@ -14,6 +14,7 @@
  */
 /// <reference path="./turndown.d.ts" />
 import TurndownService, { type TurndownNode } from 'turndown'
+import { letters, roman } from './docx-numbers.ts'
 import { parseHtml, type HtmlElement } from './html-dom.ts'
 import { writeMarkdown } from './markdown-writer.ts'
 import { CELL_END, CELL_START, CELL_TEXT, ROW_START, TABLE_END, TABLE_START, withoutComments } from './marks.ts'
@@ -110,6 +111,36 @@ function tableMarkdown(content: string): string {
   return [[rowLine(heading!), rowLine(heading!.map(() => '---')), ...body.map(rowLine)].join('\n'), ...after].join('\n\n')
 }
 
+/** A picture of one point says to a server that somebody has opened an email. */
+const isDot = (node: TurndownNode): boolean => ['width', 'height'].every((name) => /^\s*[01](?:px)?\s*$/.test(node.getAttribute(name) ?? ''))
+
+/** "1st", "M^me", "Nexgile TM", "see [5]": nobody takes them for a number with a power. */
+const IS_WORD = /^(?:\p{L}{2,}|[oaer®©™℠*†‡§]|\[.*\])$/u
+const bare = (content: string): string => content.trim().replace(/\\([-+])/g, '$1')
+/** 10^6 is not 106, and 10^-3 not 10-3. */
+function raised(content: string, node: TurndownNode): string {
+  const own = node.textContent.trim()
+  if (own === '' || own.length > 40 || IS_WORD.test(own) || !/[\p{L}\p{N})\]]$/u.test(node.previousSibling?.textContent ?? '')) return content
+  if (/^[-−–+]?\d[\p{L}\p{N}.,]*$/u.test(own) || /^\p{L}$/u.test(own)) return `^${bare(content)}`
+  return /[\p{L}\p{N}]/u.test(own) && /[-+−–·*/]/.test(own) ? `^(${bare(content)})` : content
+}
+/** H2O is read as it is meant, and log28 is not. */
+function lowered(content: string, node: TurndownNode): string {
+  const own = node.textContent.trim()
+  const isBeside = /\d$/.test(node.previousSibling?.textContent ?? '') || /^\d/.test(node.nextSibling?.textContent ?? '')
+  return own !== '' && own.length <= 40 && isBeside ? `_(${bare(content)})` : content
+}
+
+/** "point b": the letters and the Roman numbers of a list stand in no text, and Markdown has none. Null: it has plain numbers. */
+function letterOf(list: TurndownNode, place: number): string | null {
+  const kind = list.getAttribute('type')?.trim() ?? ''
+  const style = /list-style(?:-type)?\s*:[^;]*\b(lower|upper)-(alpha|latin|roman)\b/i.exec(list.getAttribute('style') ?? '')
+  const isRoman = style ? /roman/i.test(style[2]!) : /^i$/i.test(kind)
+  if (place < 1 || (!style && !/^[ai]$/i.test(kind))) return null
+  const said = isRoman ? roman(place) : letters(place)
+  return (style ? /upper/i.test(style[1]!) : kind === kind.toUpperCase()) ? said.toUpperCase() : said
+}
+
 function service(): TurndownService {
   const numbers = new Map<TurndownNode, number>()
   return new TurndownService({ headingStyle: 'atx', hr: '---', bulletListMarker: '*', codeBlockStyle: 'fenced', emDelimiter: '_' })
@@ -127,6 +158,8 @@ function service(): TurndownService {
         for (; before && !numbers.has(before); before = before.previousElementSibling) if (before.nodeName === 'LI') empty += 1
         const place = wholeNumber(node.getAttribute('value')) ?? empty + (before ? numbers.get(before)! + 1 : (wholeNumber(node.parentNode!.getAttribute('start')) ?? 1))
         numbers.set(node, place)
+        const letter = letterOf(node.parentNode!, place)
+        if (letter !== null) return `\n\n${letter}. ${content.trim()}\n\n`
         const number = `${place}.  `
         const text = content.replace(/^\n+/, '').replace(/\n+$/, (ends) => (ends ? '\n' : ''))
         return `${number}${text.replaceAll('\n', `\n${' '.repeat(number.length)}`)}${node.nextSibling ? '\n' : ''}`
@@ -140,13 +173,14 @@ function service(): TurndownService {
     })
     // one that is never closed has the next one inside: each would get longer signs around it than all of those
     .addRule('code in code', { filter: (node) => node.nodeName === 'CODE' && isInside(node, 'CODE'), replacement: (content) => content })
-    .addRule('raised', { filter: 'sup', replacement: (content, node) => (/^\d/.test(content) && /[\p{L}\p{N}]$/u.test(node.previousSibling?.textContent ?? '') ? `^${content}` : content) })
+    .addRule('raised', { filter: 'sup', replacement: (content, node) => raised(content, node) })
+    .addRule('lowered', { filter: 'sub', replacement: (content, node) => lowered(content, node) })
     .addRule('own line', { filter: ['details', 'summary', 'legend', 'dialog', 'option'], replacement: (content) => `\n\n${content.trim()}\n\n` })
     .addRule('macro', { filter: MACRO_ELEMENT, replacement: (_, node) => `[Confluence macro: ${node.textContent}, not included]` })
     .addRule('task', { filter: TASK_ELEMENT, replacement: (_, node) => (node.textContent === 'x' ? '[x]' : '[ ]') })
     // those of a form in Word; one of a web page is a task already
     .addRule('tick', { filter: (node) => node.nodeName === 'INPUT' && node.getAttribute('type') === 'checkbox', replacement: (_, node) => (node.getAttribute('checked') === null ? '☐' : '☒') })
-    .addRule('image', { filter: 'img', replacement: (_, node) => node.getAttribute('alt') ?? '' })
+    .addRule('image', { filter: 'img', replacement: (_, node) => (isDot(node) ? '' : (node.getAttribute('alt') ?? '')) })
     .addRule('cell', { filter: ['td', 'th'], replacement: (content, node) => `${CELL_START}${span(node, 'colspan')},${span(node, 'rowspan')}${CELL_TEXT}${content}${CELL_END}` })
     .addRule('row', { filter: 'tr', replacement: (content) => `${ROW_START}${content}` })
     .addRule('rows', { filter: ['thead', 'tbody', 'tfoot'], replacement: (content) => content })

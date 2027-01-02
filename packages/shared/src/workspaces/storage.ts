@@ -21,8 +21,9 @@ import { homedir } from 'os';
 import { randomUUID } from 'crypto';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { plainLetters } from '../utils/slug.ts';
-import { WORKSPACE_DATA_DIR } from '../utils/workspace-slug.ts';
-import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
+import { WORKSPACE_DATA_DIR, workspaceFolderName } from '../utils/workspace-slug.ts';
+import { BrokenFileError, fieldsBeforeCut } from '../utils/broken-files.ts';
+import { atomicWriteFileSync, readOwnJson } from '../utils/files.ts';
 import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
@@ -115,6 +116,48 @@ export function getWorkspaceSkillsPath(rootPath: string): string {
 /** `permissionDefaultsVersion` of a workspace whose SHIFT+TAB list somebody chose in Settings. */
 export const CHOSEN_CYCLE_VERSION = 2;
 
+/** What a new workspace is set to. */
+function newWorkspaceConfig(name: string, defaults?: WorkspaceConfig['defaults']): WorkspaceConfig {
+  const now = Date.now();
+  // Load global defaults from config-defaults.json
+  const { workspaceDefaults } = loadConfigDefaults();
+  return {
+    id: `ws_${randomUUID().slice(0, 8)}`,
+    name,
+    slug: generateSlug(name),
+    // Merge global defaults with provided defaults.
+    // AI settings (model, thinkingLevel, defaultLlmConnection) are left undefined
+    // so they fall back to app-level defaults
+    defaults: {
+      model: undefined,
+      thinkingLevel: undefined,
+      // defaultLlmConnection: undefined - falls back to app default
+      permissionMode: workspaceDefaults.permissionMode,
+      cyclablePermissionModes: workspaceDefaults.cyclablePermissionModes,
+      enabledSourceSlugs: [],
+      workingDirectory: undefined,
+      ...defaults, // User-provided defaults override global defaults
+    },
+    localMcpServers: workspaceDefaults.localMcpServers,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * A config.json that is broken counts as what it still tells, and as that of a new workspace for the rest. Without one nobody could change a setting of the
+ * workspace any more (#2305). The next one that is saved leaves the broken one beside itself.
+ */
+function readOwnConfig(rootPath: string, configPath: string): WorkspaceConfig {
+  try {
+    return readOwnJson<WorkspaceConfig>(configPath);
+  } catch (error) {
+    if (!(error instanceof BrokenFileError)) throw error;
+    const told = fieldsBeforeCut(readFileSync(configPath, 'utf-8'));
+    return { ...newWorkspaceConfig(workspaceFolderName(rootPath)), ...told };
+  }
+}
+
 /**
  * Load workspace config.json from a workspace folder
  * @param rootPath - Absolute path to workspace root folder
@@ -124,7 +167,7 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
   if (!existsSync(configPath)) return null;
 
   try {
-    const config = readJsonFileSync<WorkspaceConfig>(configPath);
+    const config = readOwnConfig(rootPath, configPath);
 
     // Expand path variables in defaults for portability
     if (config.defaults?.workingDirectory) {
@@ -342,35 +385,7 @@ export function createWorkspaceAtPath(
   name: string,
   defaults?: WorkspaceConfig['defaults']
 ): WorkspaceConfig {
-  const now = Date.now();
-  const slug = generateSlug(name);
-
-  // Load global defaults from config-defaults.json
-  const globalDefaults = loadConfigDefaults();
-
-  // Merge global defaults with provided defaults
-  // AI settings (model, thinkingLevel, defaultLlmConnection) are left undefined
-  // so they fall back to app-level defaults
-  const workspaceDefaults: WorkspaceConfig['defaults'] = {
-    model: undefined,
-    thinkingLevel: undefined,
-    // defaultLlmConnection: undefined - falls back to app default
-    permissionMode: globalDefaults.workspaceDefaults.permissionMode,
-    cyclablePermissionModes: globalDefaults.workspaceDefaults.cyclablePermissionModes,
-    enabledSourceSlugs: [],
-    workingDirectory: undefined,
-    ...defaults, // User-provided defaults override global defaults
-  };
-
-  const config: WorkspaceConfig = {
-    id: `ws_${randomUUID().slice(0, 8)}`,
-    name,
-    slug,
-    defaults: workspaceDefaults,
-    localMcpServers: globalDefaults.workspaceDefaults.localMcpServers,
-    createdAt: now,
-    updatedAt: now,
-  };
+  const config = newWorkspaceConfig(name, defaults);
 
   // Create workspace directory structure. sources/, skills/ and projects/ are made by the
   // first source, skill or project saved there; every reader treats a missing one as empty.
@@ -380,12 +395,12 @@ export function createWorkspaceAtPath(
   // Save config
   saveWorkspaceConfig(rootPath, config);
 
-  // Initialize status configuration with defaults
-  saveStatusConfig(rootPath, getDefaultStatusConfig());
+  // Initialize status configuration with defaults. A folder whose config.json went missing may have its own already (#2305)
+  if (!existsSync(join(rootPath, 'statuses', 'config.json'))) saveStatusConfig(rootPath, getDefaultStatusConfig());
   ensureDefaultIconFiles(rootPath);
 
   // Initialize label configuration with defaults (two nested groups + valued labels)
-  saveLabelConfig(rootPath, getDefaultLabelConfig());
+  if (!existsSync(join(rootPath, 'labels', 'config.json'))) saveLabelConfig(rootPath, getDefaultLabelConfig());
 
   return config;
 }

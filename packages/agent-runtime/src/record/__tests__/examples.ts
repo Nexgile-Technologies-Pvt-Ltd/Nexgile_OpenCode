@@ -113,6 +113,20 @@ export const EXAMPLES: readonly RunEvent[] = [
       sources: [{ kind: 'action', title: 'Send a mail', tool: 'action:send-mail', receipt: null, state: 'with_it' }],
     },
   },
+  {
+    type: 'sentences.checked', v: 4, step: 'answer', answer: 1, claims: 0, held: 0, percent: 100, least: '1', below: 'person', became: 'asks', person: null, without: null, asks: { asked: 3, answered: 2 },
+    deeds: { said: 0, held: 0 }, action: { id: 'send-mail', requestKey: 'answer/tool-2' },
+    output: {
+      texts: [{ field: 'body', text: 'The parcel of Ada Example comes on Friday. A colleague will write to Ada Example about the lamp.' }],
+      sentences: [{ field: 'body', start: 0, end: 42, is: 'nothing', missing: [], by: [] }, { field: 'body', start: 43, end: 95, is: 'nothing', missing: [], by: [] }],
+      passages: [],
+      sources: [],
+      asked: [
+        { quote: 'I am Ada Example, where is my parcel?', says: 'where the parcel of Ada Example is', is: 'answered', by: [0] }, { quote: 'My name is Ada Example, and the lamp is broken.', says: 'what Ada Example does with the lamp', is: 'put_off', by: [1] },
+        { quote: 'Please send the invoice to Ada Example in Graz.', says: 'send the invoice to Ada Example', is: 'left_out', by: [] },
+      ],
+    },
+  },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   { type: 'code.ended', v: 2, step: 'add-up', requestKey: 'add-up/2', result: 'done', limit: null, refusal: null, way: 'e2b', limits: null, times: { waitedMs: 0, startMs: 900, tookMs: 1200 }, exit: 0, output: 'Ada Example', errors: '', files: [] },
@@ -356,6 +370,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'case.classed', v: 1, class: 'protected', before: 'official', because: 'file', source: 'file-1' },
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
   { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
+  {
+    type: 'case.came_again', v: 1, number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { customer: 'Ada Example', order: 4711, note: 'Ada Example has changed her mind.' }, changed: ['note'], waits: false,
+  },
+  { type: 'case.looked_at', v: 1, person: 'person-4', upTo: 1 },
   {
     type: 'text.translated', v: 1, approvalId: 'approval-1', questionId: null, person: 'person-4', language: 'en', model: 'house/large', costUsd: '0.0021', leftOut: 0,
     texts: [{ text: 'Ada Example bekommt 300 EUR zurück.', from: 'de', pieces: [{ text: 'Ada Example bekommt 300 EUR zurück.', said: 'Ada Example gets 300 EUR back.' }], differs: { missing: [], added: [], isShort: false } }],

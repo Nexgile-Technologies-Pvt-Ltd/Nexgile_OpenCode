@@ -4,12 +4,12 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  accountsAt, addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  accountsAt, addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf, saidBeforeNews,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { closeOutside, isOpenOutside } from './outside/invite.ts'
-import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
+import { isInTime, MISSED, NOT_THEIRS_NOW, SAID_BEFORE_NEWS } from './later.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, stepDue } from './times.ts'
 import { isKeptOut, keyOfAddress, mayDecide, type Asked } from './who.ts'
@@ -250,6 +250,7 @@ const NOBODY = 'Nobody answered in time.'
 
 /** Does the due step of an open approval, if there is one, and gives the row as it is then. */
 export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+  if (row.state === 'open' && (await saidBeforeNews(tx, row.id))) return await endYes(deps, tx, row, SAID_BEFORE_NEWS, now)
   if (row.state === 'open' && row.goesAt !== null) return await stepPutOff(deps, tx, row, row.goesAt, now)
   const due = row.state === 'open' ? stepDue(row, now, timesIn(deps, tx.area)) : null
   if (due === null) return row
@@ -265,6 +266,11 @@ async function stepPutOff(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, goesAt
   if (now < goesAt) return row
   const why = !isInTime(goesAt, now) ? MISSED : (await areStillAsked(tx, row, now)) ? null : NOT_THEIRS_NOW
   if (why === null) return await finishApproval(deps, tx, row, 'given', null, now)
+  return await endYes(deps, tx, row, why, now)
+}
+
+/** Nothing is done with the yes that is there, and the run asks once more. */
+async function endYes(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, why: string, now: Date): Promise<ApprovalRow> {
   const ended = await finishApproval(deps, tx, row, 'withdrawn', why, now, true)
   await tellYes(tx, row, now)
   return ended

@@ -325,7 +325,7 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   alwaysRead: [howWeWrite, ourProducts],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, whatWasDone: true, least: '0.85', below: 'try_again', model: 'small' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, whatWasDone: true, everyQuestion: true, least: '0.85', below: 'try_again', model: 'small' },
   workbench: BENCH,
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }, { template: page, name: `Page ${input.orderId}`, with: { orderId: input.orderId, photo: input.photo }, html: { scripts: true, picturesFrom: ['pictures.example.test'] } }],
     data: ({ input }) => [
@@ -385,7 +385,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   {
     description: 'Every kind of step, with every field.',
     timeZone: 'Europe/Berlin',
-    case: { key: ({ input }) => input.orderId, keep: '7d', class: 'official-sensitive' },
+    case: { key: ({ input }) => input.orderId, keep: '7d', again: { open: 'wait', over: 'begin', ignore: ['orderId'] }, class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 50 } },
@@ -401,7 +401,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     safeAgain: 'from_failed_step',
   },
   (w) => {
-    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, everyQuestion: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
     const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
     const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
     const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })

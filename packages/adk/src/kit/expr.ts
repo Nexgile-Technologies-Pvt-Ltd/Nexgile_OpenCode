@@ -12,7 +12,7 @@ import { dataOfType, functionOf, isKeptWord, parseExpression, typeOfData, type C
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
 import { dataOf, objectOf, text, type Day, type DecimalText, type Field, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
-import type { FieldAt, FieldPath, FieldsOf, Grouped, Inside, Merged, Row, Summed } from './list-types.ts'
+import type { FieldAt, FieldPath, FieldsOf, Grouped, Inside, Merged, Row, Summed, With } from './list-types.ts'
 
 // --- What the types say -------------------------------------------------------------------------------------------------------------------
 
@@ -32,6 +32,11 @@ export type Language = 'en' | 'de' | 'de-AT' | 'de-CH' | 'fr' | 'es' | 'it' | 'n
 /** What can be added to a day. To a moment, hours and minutes too. */
 export type DayUnit = 'years' | 'months' | 'weeks' | 'days' | 'working_days'
 export type TimeUnit = DayUnit | 'hours' | 'minutes'
+
+/** How many digits stand after the point. */
+export type Digits = 0 | 1 | 2 | 3 | 4 | 5 | 6
+/** What one part of an amount is: with no digits after the point a whole number. */
+export type PartOf<Places extends Digits | undefined> = Places extends 0 ? 'integer' : 'decimal'
 
 /** How a day or a moment is written: the time zone is the one of the workflow when none is named, and the names of months and days are English. */
 export interface DateWriting {
@@ -252,7 +257,13 @@ export interface IntegerExpr extends Any<'integer'> {
    * The number as people write it in a language, rounded to so many digits when they are named.
    * @example input.count.writtenIn('de', 2) // format_number(${input.count}, "de", 2)
    */
-  writtenIn(language: Language | TextExpr, digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): TextExpr
+  writtenIn(language: Language | TextExpr, digits?: Digits): TextExpr
+  /**
+   * In so many equal parts, as a list. All parts together are exactly the number, and the first ones get what is left. `digits`: how many a part has
+   * after the point, 0 for pieces. Without it, those of the currency, or 2.
+   * @example input.count.inParts(2, 0).contains(1) // contains(in_parts(${input.count}, 2, 0), 1)
+   */
+  inParts<const Places extends Digits | undefined = undefined>(count: number | IntegerExpr, digits?: Places): ListExpr<PartOf<Places>>
 }
 
 /** An exact number of the case, such as an amount of money. A fixed amount beside it is a text in quotes: `'500.00'`. */
@@ -316,7 +327,7 @@ export interface DecimalExpr extends Any<'decimal'> {
    * Rounded as on an invoice: a half goes away from zero. Without digits, to a whole number.
    * @example input.amount.dividedBy('3').rounded(2).above('200.00') // round(${input.amount} / 3, 2) > 200.00
    */
-  rounded(digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): DecimalExpr
+  rounded(digits?: Digits): DecimalExpr
   /**
    * The number alone, without its currency.
    * @example input.amount.asDecimal().above('500') // decimal(${input.amount}) > 500
@@ -326,7 +337,13 @@ export interface DecimalExpr extends Any<'decimal'> {
    * The number as people write it in a language, rounded to so many digits when they are named.
    * @example input.amount.writtenIn('de', 2) // format_number(${input.amount}, "de", 2)
    */
-  writtenIn(language: Language | TextExpr, digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): TextExpr
+  writtenIn(language: Language | TextExpr, digits?: Digits): TextExpr
+  /**
+   * In so many equal parts, as a list. All parts together are exactly the amount, and the first ones get what is left. `digits`: how many a part has
+   * after the point, 0 for pieces. Without it, those of the currency, or 2.
+   * @example input.amount.inParts(3).largest().atMost('500.00') // max(in_parts(${input.amount}, 3)) <= 500.00
+   */
+  inParts<const Places extends Digits | undefined = undefined>(count: number | IntegerExpr, digits?: Places): ListExpr<PartOf<Places>>
 }
 
 /** True or false, from a field or from a comparison. */
@@ -552,6 +569,12 @@ export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'
    * @example input.lines.sumsBy('plant', 'price').pick('price').largest().above('500') // max(pick(group_sum(${input.lines}, "plant", "price"), "price")) > 500
    */
   sumsBy<const Key extends string, const What extends string>(key: Key, field: What): ListExpr<Summed<Item, Key, What>>
+  /**
+   * Each item with its part of an amount in a new field. All parts together are exactly the amount, to the last cent. `by`: the field that says how
+   * large each part is beside the others. `digits`: how many it has after the point, 0 for pieces. Without it, those of the currency, or 2.
+   * @example input.lines.sharing(input.amount, 'discount', { by: 'price' }).sum('discount').is(input.amount) // sum(share_out(${input.lines}, ${input.amount}, "discount", "price"), "discount") == ${input.amount}
+   */
+  sharing<const Name extends string, const Places extends Digits | undefined = undefined>(amount: DecimalText | NumberLike, name: Name, how?: { by?: FieldPath<Item>; digits?: Places }): ListExpr<With<Item, { [One in Name]: PartOf<Places> }>>
   /**
    * Cut into lists with at most so many items, for a system that takes only so many at a time.
    * @example input.lines.inChunks(100).length().atMost(50) // len(chunk(${input.lines}, 100)) <= 50
@@ -812,7 +835,7 @@ const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', '
  */
 const OR_A_FIELD = new Set([
   'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
-  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenAs', 'writtenIn',
+  'monthEnd', 'monthStart', 'pick', 'sharing', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenAs', 'writtenIn',
 ])
 
 /** `method`: what happens when the value is called, for a field that has the name of a method. */
@@ -927,6 +950,7 @@ function named(method: string, value: unknown): Node {
   if (typeof value !== 'string') throw new ExpressionError(`.${method}() takes a text that is written here, such as the name of a field. It is never taken from a value of the case.`)
   return { kind: 'lit', text: quoted(value) }
 }
+const digitsNode = (digits: unknown): Node[] => (digits === undefined ? [] : [{ kind: 'lit', text: String(digits) }])
 const names = (method: string, value: unknown): Node[] => (value === undefined ? [] : [named(method, value)])
 const texts = (...values: unknown[]): Node[] => values.filter((value) => value !== undefined).map((value) => nodeOf(value, 'text'))
 const table = ({ separator, language }: TableWriting = {}): Node[] => (separator === undefined && language === undefined ? [] : texts(separator ?? ',', language))
@@ -1066,6 +1090,17 @@ class Value {
   }
   groupedBy(key: unknown) { return this.call('groupedBy', 'group', ['list'], 'list', named('groupedBy', key)) }
   sumsBy(key: unknown, field: unknown) { return this.call('sumsBy', 'group_sum', ['list'], 'list', named('sumsBy', key), named('sumsBy', field)) }
+  sharing(amount: unknown, name: unknown, { by, digits }: { by?: unknown; digits?: unknown } = {}) {
+    if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.sharing() takes the digits after the point, from 0 to 6.')
+    const inner = this.need('sharing', 'list')
+    const whole = nodeOf(amount, 'decimal')
+    const node: Node = { kind: 'call', name: 'share_out', args: [inner.node, whole, named('sharing', name), ...names('sharing', by), ...digitsNode(digits)] }
+    return result(node, 'list', 'an expression', schemaOfCall('share_out', node, [inner.schema, innerOf(amount)?.schema ?? { type: 'string', format: 'decimal' }]))
+  }
+  inParts(count: unknown, digits?: unknown) {
+    if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.inParts() takes the digits after the point, from 0 to 6.')
+    return this.call('inParts', 'in_parts', ['decimal', 'integer'], 'list', nodeOf(count, 'integer'), ...digitsNode(digits))
+  }
   inChunks(count: unknown) { return this.call('inChunks', 'chunk', ['list'], 'list', nodeOf(count, 'integer')) }
   flattened(field?: unknown) { return this.call('flattened', 'flatten', ['list'], 'list', ...names('flattened', field)) }
   asCsv(columns: unknown, writing?: TableWriting) { return this.call('asCsv', 'to_csv', ['list'], 'text', named('asCsv', columns), ...table(writing)) }

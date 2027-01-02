@@ -1,4 +1,5 @@
 import type { UnfinishedText } from './approvals.ts'
+import type { UnreadAddress } from './approvals.ts'
 import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { AskedAsHelper, RunScope, ToolRef } from './scope.ts'
@@ -51,6 +52,10 @@ export interface ActionRequest extends AskedAsHelper {
   answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
+  /** For an action of an agent: the addresses in its input that stand in nothing that the agent was told. */
+  unread?: UnreadAddress[]
+  /** The agent has heard what is odd about these addresses, and sends them once more as they are. Then a person is asked, and it is not told again. */
+  insists?: true
   /** Only in a try of a draft: what these reads give, by their ids, without the system being asked (FLW-10). */
   pinned?: Readonly<Record<string, Json>>
   /**
@@ -160,6 +165,8 @@ export const REFUSALS = {
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_for_class: 'The class of the case, such as PROTECTED, does not let anything of it go to this system',
   said_no: 'It is about somebody who has said no to what agents do with them',
+  address_not_read: 'It goes to an address that the agent has read nowhere',
+  strangers: 'People who do not know each other would read the addresses of one another',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
   bad_input: 'The input does not fit',
@@ -170,6 +177,7 @@ export const REFUSALS = {
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
   not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, or names a telephone number or a link that the agent has read nowhere',
+  not_complete: 'The text of the action is for whoever asked, and leaves out something that they asked for',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   over_limit: 'The limit does not leave this amount',

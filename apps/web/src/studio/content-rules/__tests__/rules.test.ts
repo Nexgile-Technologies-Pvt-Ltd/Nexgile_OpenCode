@@ -5,7 +5,7 @@ import type { ClassRule } from '@nexgile/agent-spec/classes'
 import { changesOfRules, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, KINDS, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  classesLeft, classRulesOf, listedChoiceOf, listedOf, sourcesOf, withClassRule, withKinds, withListed, withOneListed, withModels, withSources, withUnmarked, withWords, withWork, workOf,
+  askedOf, classesLeft, classRulesOf, listedChoiceOf, listedOf, sourcesOf, withAsked, withClassRule, withKinds, withListed, withOneListed, withModels, withSources, withUnmarked, withWords, withWork, workOf,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -22,6 +22,12 @@ test('what an answer says was done: an empty rule is one, no rule leaves it to t
   expect(different({ content: { sources: {} } }, both).map(({ part }) => part)).toEqual(['what_was_done'])
   expect(withContent({ content: { whatWasDone: {} } }, { outsideCheckFails: 'refuse' })).toEqual({ content: { whatWasDone: {}, outsideCheckFails: 'refuse' } })
   expect([withWork(null)(both), withWork(null)({ content: { whatWasDone: {} } })]).toEqual([{ content: { sources: {} } }, {}])
+  expect([askedOf({}), askedOf({ content: { whatWasDone: {} } }), askedOf({ content: { everyQuestion: {} } })]).toEqual([null, null, { below: 'person' }])
+  const three = withAsked({ below: 'try_again' })(both)
+  expect(three).toEqual({ content: { sources: {}, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' } } })
+  expect(different(both, three).map(({ part }) => part)).toEqual(['every_question'])
+  expect(withContent({ content: { everyQuestion: {} } }, { outsideCheckFails: 'refuse' })).toEqual({ content: { everyQuestion: {}, outsideCheckFails: 'refuse' } })
+  expect([withAsked(null)(three), withAsked(null)({ content: { everyQuestion: {} } })]).toEqual([both, {}])
 })
 
 describe('sources of answers', () => {

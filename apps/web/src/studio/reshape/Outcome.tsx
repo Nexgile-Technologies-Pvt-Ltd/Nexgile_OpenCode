@@ -18,11 +18,12 @@ type Item = Readonly<Record<string, Json>>
 const isItem = (value: Json | undefined): value is Item => typeof value === 'object' && value !== null && !Array.isArray(value)
 const short = (text: string): string => shortText(text, LONGEST)
 
-/** The names of the columns: first those of the shape, then what else the items have. */
-export function columnsOf(type: ExprType | null, items: readonly Item[]): string[] {
+/** The names of the columns: first those of the shape, then what else the items have. `first`: the one that it is about, which would stand out of sight at the end. */
+export function columnsOf(type: ExprType | null, items: readonly Item[], first?: string): string[] {
   const known = type?.kind === 'list' && type.of.kind === 'object' ? Object.keys(type.of.fields) : []
   const there = new Set(items.flatMap((item) => Object.keys(item)))
-  return [...known.filter((name) => there.has(name)), ...[...there].filter((name) => !known.includes(name))]
+  const all = [...known.filter((name) => there.has(name)), ...[...there].filter((name) => !known.includes(name))]
+  return first !== undefined && there.has(first) ? [first, ...all.filter((name) => name !== first)] : all
 }
 
 const WORDS: Partial<Record<ExprType['kind'], string>> = { decimal: 'decimal', date: 'date', time: 'date-time' }
@@ -37,7 +38,7 @@ function useCell() {
   }
 }
 
-export function Outcome({ name, now }: { name: string; now: ResultNow }) {
+export function Outcome({ name, now, first }: { name: string; now: ResultNow; first?: string }) {
   const { t } = useTranslation()
   const cell = useCell()
   const { outcome, type } = now
@@ -56,7 +57,7 @@ export function Outcome({ name, now }: { name: string; now: ResultNow }) {
   const items = value.slice(0, MOST_ITEMS)
   const of = type?.kind === 'list' ? type.of : undefined
   const isTable = items.every(isItem)
-  const columns = isTable ? columnsOf(type, items as Item[]) : []
+  const columns = isTable ? columnsOf(type, items as Item[], first) : []
   const heads: ReactNode[] = columns.slice(0, MOST_COLUMNS).map((column) => <th key={column} scope="col" dir="auto" className="border-b border-border px-2 py-1 text-start font-medium whitespace-nowrap text-secondary">{column}</th>)
   return (
     <div className="flex min-w-0 flex-col gap-1" data-outcome="list">

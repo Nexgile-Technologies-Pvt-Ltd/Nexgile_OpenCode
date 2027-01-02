@@ -93,6 +93,8 @@ const contentFields = {
   sources: SourcesRuleSchema.optional(),
   /** What an answer says was done, or will be done, is held against what was really done. An empty one asks a person. */
   whatWasDone: WorkRuleSchema.optional(),
+  /** Every question and every wish of whoever wrote is in the answer. An empty one asks a person. */
+  everyQuestion: WorkRuleSchema.optional(),
   /** The topics that an agent speaks about, and what it says about everything else (GRD-5). */
   onlyTopics: OnlyTopicsSchema.optional(),
   /** What becomes of a text by which nobody means anything (GRD-5). An empty one asks again in a friendly way. */

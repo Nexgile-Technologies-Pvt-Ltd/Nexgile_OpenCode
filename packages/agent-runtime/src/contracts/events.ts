@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
+import type { AskShare, BelowLeast, CheckedSentences, DeedShare, HeldAsk, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -72,6 +72,7 @@ export type RunEvent =
   | SentencesCheckedAlone
   | SentencesCheckedWithDeeds
   | SentencesCheckedOfAction
+  | SentencesCheckedWithAsks
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -119,6 +120,8 @@ export type RunEvent =
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
+  | CaseCameAgain
+  | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
   | CaseKeptBack
@@ -894,7 +897,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds' | 'asks'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -927,6 +930,17 @@ interface SentencesCheckedOfAction extends Omit<SentencesCheckedWithDeeds, 'v'> 
   v: 3
   /** The name of its tool, and the key of the call. */
   action: { id: string; requestKey: string }
+}
+
+/** The answer, or the text of an action, was held against what was asked: each question and each wish of whoever wrote. */
+interface SentencesCheckedWithAsks extends Omit<SentencesCheckedAlone, 'v' | 'output'> {
+  v: 4
+  asks: AskShare
+  /** Left out: what it says of its own work was not looked at. */
+  deeds?: DeedShare
+  /** Left out: it is an answer. */
+  action?: { id: string; requestKey: string }
+  output: CheckedSentences & { asked: HeldAsk[] }
 }
 
 /**
@@ -1936,6 +1950,33 @@ interface ConversationHeard {
 }
 
 /**
+ * Something else has come for the case of this run, such as a second letter about the same invoice (#2215). Nothing began because of it: it stands here, and whoever has to say yes
+ * reads it first. It can come before the run has begun, and after its end.
+ */
+interface CaseCameAgain {
+  type: 'case.came_again'
+  v: 1
+  /** 1 for the first thing that came after the start of the case, also when the run is repeated in between. */
+  number: number
+  /** The start over which it came, by its id. */
+  start: string
+  startedBy: { kind: 'person' | 'event' | 'api'; id: string }
+  /** After the checks of the content, as the input of a run. */
+  input: JsonObject
+  /** The fields that are different from what came before it: `amount`, or `lines.2.price`. */
+  changed: string[]
+  /** The run waits since then until somebody has looked. */
+  waits: boolean
+}
+/** A person has read what came for the case, up to this number. */
+interface CaseLookedAt {
+  type: 'case.looked_at'
+  v: 1
+  person: string
+  upTo: number
+}
+
+/**
  * Two people have made a test of this case with made-up data in it, and it goes to Studio (QUA-3). Written when the second one says yes, so nothing
  * leaves that does not stand here. The actor is the one who said yes.
  */
@@ -2141,7 +2182,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1, 2, 3],
+  'sentences.checked': [1, 2, 3, 4],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],
@@ -2184,6 +2225,8 @@ export const RUN_EVENTS = {
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
+  'case.came_again': [1],
+  'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],
   'case.classed': [1],

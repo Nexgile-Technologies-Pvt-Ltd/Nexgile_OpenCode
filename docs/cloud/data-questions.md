@@ -122,6 +122,9 @@ An answer that was asked with the names of the [company map](company-map.md) is 
   source does not answer, there is no number, and the page says which source it was.
 - **Who may not ask one of its sources sees no page of it.** It is in no list, its address says that nothing is there, and the same goes for an entry of the map that is not for them. While the
   company map is switched off the page is there for nobody, and its schedules wait.
+- **A page stays with whoever keeps it.** Customers can be in two systems, and the system that says which ones there are is another one for somebody who
+  [may not ask the first](company-map-same-things.md#who-leads). When a colleague who may ask both opens the page, they get their own number, and the page is
+  there for the same people as before. Only when the map has no answer for its keeper any more does it go to whoever may ask the sources of now.
 - **"Last month" is another month each time**, and the page says which one.
 
 **When something changed in the map**, such as what the number leaves out, the page says what, when and with which version, with the note of whoever approved it. Each person reads it until they press

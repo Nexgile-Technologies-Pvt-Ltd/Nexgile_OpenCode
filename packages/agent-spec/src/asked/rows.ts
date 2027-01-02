@@ -29,6 +29,8 @@ export interface RowValue {
   column: UsedColumn | null
   /** `lower(name)`: big and small letters are the same. */
   isAnyCase?: boolean
+  /** `trim(name)`: a blank before or behind it does not count either. */
+  isTrimmed?: boolean
 }
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
@@ -357,7 +359,12 @@ export class Rows {
     if (wanted.trim() === '') { const missing = call('is_missing', [value.expr], spot); return op === '=' ? missing : not(missing) }
     const known = value.column ? this.valuesOf(value.column, wanted, given) : null
     if (known) return this.oneOf(op, value, known.map((one) => text(String(one), given)), spot)
-    if (value.isAnyCase) { const same = call('same_word', [value.expr, text(wanted, given)], spot); return op === '=' ? same : not(same) }
+    if (value.isAnyCase) {
+      // a source whose texts are as long as they are, such as PostgreSQL, takes "Ulm " for another town than "Ulm"
+      const ways = value.isTrimmed ? [wanted.trim(), `${wanted.trim()} `, ` ${wanted.trim()}`] : [wanted]
+      const same = ways.map((one) => call('same_word', [value.expr, text(one, given)], spot)).reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: spot.from, to: spot.to }))
+      return op === '=' ? same : not(same)
+    }
     return compare(TREE_OP[op], value.expr, text(wanted, given), spot)
   }
   private oneOf(op: CompareSign, { expr }: RowValue, values: Expr[], spot: Spot): Expr {
@@ -503,7 +510,7 @@ export class Rows {
     if (SAME_CASE.has(name) && args.length === 1) {
       const value = this.value(args[0]!)
       if (value.type.is !== 'text') this.fail('wrong_type', `"${name}" takes a text.`, expr)
-      return { ...value, isAnyCase: true }
+      return { ...value, isAnyCase: true, ...(name.endsWith('trim') && { isTrimmed: true }) }
     }
     if (name === 'date' && args.length === 1) return { type: { is: 'day' }, expr: refTo(this.dayColumn(args[0]!), expr), column: null }
     if (TIMES_BETWEEN.has(name) || (DIFFERENCES.has(name) && args.length === 3 && (isMinute(args[0]) || isMinute(args[2])))) {
@@ -529,6 +536,9 @@ export class Rows {
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
     if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
     if (MAKES_TEXT.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Ask for the column itself. ${AS_THEY_STAND}`, expr)
+    // `EXISTS (SELECT 1 FROM product p WHERE turnover FILTER (WHERE during('2026-12')) > 0)`
+    const own = this.scope.numberInPlace(null, name, expr)
+    if (own !== null) return this.fail('not_allowed', `"${own.name}" is a number of the company: it is worked out over many rows, and in WHERE and EXISTS stands a value of one of them. To choose lines by it, write GROUP BY … HAVING ${own.name} > 0. Who or what has none in a time is found by its rows: NOT EXISTS (SELECT 1 FROM … WHERE …), with the table of these rows and with their own day in during(…).`, expr)
     return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }

@@ -79,7 +79,7 @@ When the branch arrives in the project, the finding is **Repaired** by itself, a
 
 The agent is right again. But 140 customers got the wrong refund between Monday and Friday, and nobody has told them yet. Do not wait for the release: you can begin as soon as you know what was wrong.
 
-1. Open **Runs** and choose the days and the workflow. Narrow it further where you can, such as to the version that had the mistake, or to runs in which a refund was booked. The finding and the chart under **Quality** say when it began.
+1. Open **Runs** and choose the days and the workflow. Narrow it further where you can, such as to the version that had the mistake, or to runs in which a refund was booked. The finding and the chart under **Quality** say when it began. Was the agent right, and something in a document wrong? Then open the document: **Which runs have read it** leads to [all that it has touched](../knowledge-bases.md#something-in-a-document-was-wrong).
 2. Press **Recheck these runs**. Write what was wrong and what to look at in each of them, such as "Compare the refund with the gross amount of the invoice". Press **Begin with … runs**.
 3. Send the address of the page to those who know the cases. Who has to see the amounts and letters of a case needs the role operator. Each of you presses **Look at the next run** and gets one that nobody else has open.
 4. Look at what the agent did. Wrong? Open **Can this be taken back?** at the action, repeat the run with the release of today, or put it right in the other system. Nothing of that happens by itself. A repeat never books the same a second time.

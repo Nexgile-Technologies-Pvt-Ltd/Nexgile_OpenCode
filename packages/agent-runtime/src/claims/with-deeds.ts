@@ -5,7 +5,7 @@
  */
 import { type AnswerText, claimsOf, type HeldClaim, isEnough, type NumberedPassage, type ReadSource } from '@nexgile/agent-spec/claims'
 import type { DeedsMode } from '@nexgile/agent-spec/schema'
-import type { DeedKind, DeedShare } from '../contracts/index.ts'
+import type { AskShare, DeedKind, DeedShare } from '../contracts/index.ts'
 import { type Deed, type HeldDeed, holdDeeds } from './deeds.ts'
 import { type AskModel, holdAnswer } from './hold-answer.ts'
 
@@ -20,6 +20,7 @@ export interface HeldWithDeeds {
 
 /** Which question it is, for the names of durable steps. */
 export type DeedQuestion = 'sentences' | 'deeds' | 'said'
+export type LookQuestion = DeedQuestion | 'asks'
 
 /** What the person wrote and what the agent said before shows nothing of what was done. */
 const SHOWS_NOTHING = new Set(['person', 'earlier'])
@@ -87,6 +88,13 @@ const notDone = ({ by, says, missing }: HeldDeed, claim: HeldClaim, is: 'none' |
 
 const shareOf = (claims: readonly HeldClaim[]): { claims: number; held: number } => ({ claims: claims.filter(({ is }) => is !== 'nothing').length, held: claims.filter(({ is }) => is === 'held').length })
 
-/** Whether the answer goes on. Of the sentences about what was done, each one has to be true. */
-export const isEnoughWith = ({ claims, held, deeds }: { claims: number; held: number; deeds?: DeedShare }, least: string): boolean => isEnough({ claims, held }, least) && (deeds === undefined || (deeds !== null && deeds.held >= deeds.said))
+/** The sentences of an answer where nobody needs a source for them: only what was asked is looked at. */
+export const notHeld = (texts: readonly AnswerText[]): Omit<HeldWithDeeds, 'deeds'> => ({
+  claims: texts.flatMap(({ field, text }) => claimsOf(text).map(({ start, end, text: words }) => ({ field, start, end, text: words, is: 'nothing' as const, by: [], says: '', missing: [] }))),
+  share: { claims: 0, held: 0 }, problem: null, passages: new Map(), asked: 0,
+})
+
+/** Whether the answer goes on. Of the sentences about what was done, each one has to be true, and nothing that was asked may be left out. */
+export const isEnoughWith = ({ claims, held, deeds, asks }: { claims: number; held: number; deeds?: DeedShare; asks?: AskShare }, least: string): boolean =>
+  isEnough({ claims, held }, least) && (deeds === undefined || (deeds !== null && deeds.held >= deeds.said)) && (asks === undefined || (asks !== null && asks.answered >= asks.asked))
 

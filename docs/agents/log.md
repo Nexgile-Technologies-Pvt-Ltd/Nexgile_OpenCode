@@ -202,6 +202,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
+| `case_looked_at` | info | Somebody has read [what came for a case](came-again.md) after its run had begun: `run`, `by`, and `up_to`, the number of the last thing | Nothing |
 | `run_settled` | info | Somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in a run that ended in the middle | Nothing |
 | `run_not_settled` | warn | This could not be written down for a run: `error` is its kind | Say it again |
 | `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |

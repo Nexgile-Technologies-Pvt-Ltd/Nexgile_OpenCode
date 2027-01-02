@@ -214,8 +214,11 @@ class Reader {
     const where = this.word('where') ? this.expr() : null
     const groupBy = this.word('group', 'by') ? this.groups() : []
     const having = this.word('having') ? this.expr() : null
-    const kept = this.mayWorkOn && this.word('qualify') ? this.expr() : null
+    const qualify = (): AskedExpr | null => (this.mayWorkOn && this.word('qualify') ? this.expr() : null)
+    const chosen = qualify()
     const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    // behind ORDER BY it chooses the same lines
+    const kept = chosen ?? qualify()
     if (this.word('limit')) {
       if (!this.word('all')) limit = this.rows()
       if (this.isSign(',')) this.fail('not_allowed', 'Only the first rows can be asked for: LIMIT 10. There is no page after it.')
@@ -276,6 +279,7 @@ class Reader {
     if (token.kind === 'word' && !token.isQuoted) {
       if (['union', 'intersect', 'except', 'minus'].includes(token.text)) this.fail('more_than_one', `${token.text.toUpperCase()} is not possible: a query is one SELECT. Use GROUP BY or a condition with OR, or ask twice.`)
       if (token.text === 'for') this.fail('not_allowed', 'Rows cannot be locked here.')
+      if (token.text === 'qualify' && this.mayWorkOn) this.fail('unexpected', 'QUALIFY stands once, behind GROUP BY and HAVING and before LIMIT.')
       if (token.text === 'window' || token.text === 'qualify') this.fail('not_allowed', 'Window functions are not possible. Sort with ORDER BY and take the first rows with LIMIT.')
       if (CHANGING.has(token.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed.')
     }
@@ -641,11 +645,13 @@ class Reader {
 
   /** What stands behind `sum(turnover)`. */
   private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null): AskedExpr {
-    const [of] = args
+    // `sum(turnover) FILTER (WHERE …) OVER ()`: of the rows that fit, added up in each line first and over the lines then, it is the same
+    const mayMove = only !== null && token.text === 'sum' && args.length === 1 && ((args[0]!.kind === 'name' && args[0]!.table === null) || (args[0]!.kind === 'call' && args[0]!.only === null && !isDistinct))
+    const [of] = mayMove ? args.map((one): AskedExpr => (one.kind === 'call' ? { ...one, only } : { kind: 'call', name: one.kind === 'name' ? one.name : '', args: [], isDistinct: false, only, from: one.from, to: one.to })) : args
     const spot = { from: token.from, to: this.ahead(1).to }
     const isPlace = PLACES.has(token.text)
     if (!isPlace && !Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, sort with ORDER BY and take LIMIT, and for the first ones of each group write ${BEST_OF_EACH}. How one time differs from the one before it, the answer says by itself.`, spot)
-    if (only !== null) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
+    if (only !== null && !mayMove) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
     if (isPlace && (of !== undefined || isDistinct)) this.fail('wrong_arguments', `Nothing stands in the brackets of ${token.text}(): ${BEST_OF_EACH}.`, spot)
     if (!isPlace && (args.length > 1 || of === undefined)) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
     this.at += 2

@@ -25,7 +25,7 @@ import type {
   SeenBy,
   SentenceShare,
   Stops,
-  ToolRef,
+  ToolRef, UnreadAddress,
   Time,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
@@ -467,6 +467,8 @@ export type AgentStepResult = {
   helpersDid: readonly string[]
   /** Telephone numbers, accounts, addresses and links in its answer that stand in nothing that it was given (docs/agents/unfinished-letters.md). */
   nowhere: readonly string[]
+  /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
+  unread?: readonly UnreadAddress[]
 } & (
   /** `sentences`: whether they have a source, when that was looked at. */
   | { kind: 'done'; output: Json; sentences?: LookedAt }

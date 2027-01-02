@@ -80,10 +80,10 @@ export function whyWords({ t }: Pick<Texts, 't'>, { outcome, why, place, field }
 export const shortPlace = (place: string): string => place.replace(/^body\.(?=.)/, '')
 
 /** What the other system was told, and what that means: `202, was here before`, `401, signature is wrong`. */
-export function answerWords(texts: Pick<Texts, 't'>, line: Said & Pick<Arrival, 'status' | 'times'>): string {
+export function answerWords(texts: Pick<Texts, 't'>, line: Said & Pick<Arrival, 'status' | 'times' | 'cameAs'>): string {
   const { t } = texts
-  const { outcome, status, why, times } = line
-  const more = isBad(line) ? whyWords(texts, line) : outcome === 'started' ? null : outcome === 'hello' ? t(why === 'question' ? 'addresses.answer.question' : why === 'empty' ? 'addresses.answer.nothing' : 'addresses.answer.hello') : t(`addresses.answer.${outcome as 'again' | 'joined' | 'not_wanted'}`)
+  const { outcome, status, why, times, cameAs } = line
+  const more = isBad(line) ? whyWords(texts, line) : outcome === 'started' ? null : outcome === 'hello' ? t(why === 'question' ? 'addresses.answer.question' : why === 'empty' ? 'addresses.answer.nothing' : 'addresses.answer.hello') : t(`addresses.answer.${outcome === 'joined' && cameAs !== null ? 'joined.new' : (outcome as 'again' | 'joined' | 'not_wanted')}`)
   const said = more === null ? String(status) : t('addresses.answer', { status, more })
   return times > 1 ? t('addresses.answer.times', { answer: said, count: times }) : said
 }

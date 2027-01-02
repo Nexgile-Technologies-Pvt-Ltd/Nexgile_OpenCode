@@ -24,6 +24,7 @@ import { SPEC_PROGRAM_PAGES_FILE, specProgramPictureFile, type SpecTestExecution
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { explore, lostInvoices, LOST_INVOICES, readPage, type ExplorerBrowser, type ExplorerTool } from '../../../../../../packages/spec-model/src/__tests__/fixtures/lost-invoices.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
@@ -636,6 +637,52 @@ describe('how a session ends', () => {
       } finally {
         await setFlag(flag, true)
       }
+    }
+  })
+
+  test('#2548: once the system of the project is switched off it ends within moments, and its pictures do not come in', async () => {
+    const at = await here()
+    let recorded = false
+    play = {
+      run: async ({ browser, tool, over }) => {
+        const page = await browser.open('/')
+        await tool('record_screen', { name: page.title, buttons: page.links.map((l) => ({ name: l.name })) })
+        recorded = true
+        await until(over, 'the stop')
+      },
+      end: null,
+    }
+    good(await start(at), 201)
+    await runQueued()
+    await until(() => recorded, 'the first screen')
+    const on = await switchOff(world.w.t.admin, world.A, main.id)
+    try {
+      await settle()
+      const program = await get(main.id, at.programId, P.viewer)
+      expect(outcome(program)).toEqual(['stopped', 'project_read_only'])
+      // what it had written before is compared with the pages, as it is when somebody stops it
+      expect([program.screens.length, program.screens[0]!.checking, program.screens[0]!.missing, program.screens[0]!.pictures.length]).toEqual([1, false, [], 0])
+      expect(program.session!.costUsd).toBe(0.01)
+    } finally {
+      await on()
+    }
+    play = {}
+    good(await start(at), 201)
+    await runQueued()
+    await settle()
+    expect(outcome(await get(main.id, at.programId, P.editor))).toEqual(['done', null])
+  })
+
+  test('#2548: one that waits does not begin in such a project, and says why', async () => {
+    const at = await here()
+    good(await start(at), 201)
+    const asked = requests.length
+    const on = await switchOff(world.w.t.admin, world.A, main.id)
+    try {
+      await runQueued()
+      expect([...outcome(await get(main.id, at.programId, P.viewer)), requests.length]).toEqual(['stopped', 'project_read_only', asked])
+    } finally {
+      await on()
     }
   })
 

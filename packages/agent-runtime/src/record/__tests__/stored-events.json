@@ -3905,6 +3905,94 @@
       },
       "private": "AAHAmTwIbwxizBqvV09dnAOQFV2PLFa++HPMsOQwhOFp/AcL5oJLhRyW6gBAk/iKYnFULnh36kWJiM6ehFy0s5DJty0uKub8EmKHioPUGFDqIZ3LuvAWkYxHJHhr/Q==",
       "digest": "3604c0e93b49fbdc93ed12f7c5b1070050c6f40c6c320e9eeb469d3c45bd9673"
+    },
+    {
+      "number": 139,
+      "key": "example-139",
+      "at": "2026-12-04T10:02:19.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.came_again",
+      "v": 1,
+      "previousDigest": "3604c0e93b49fbdc93ed12f7c5b1070050c6f40c6c320e9eeb469d3c45bd9673",
+      "details": {
+        "type": "case.came_again",
+        "v": 1,
+        "number": 1,
+        "start": "refund.letter",
+        "startedBy": {
+          "kind": "event",
+          "id": "refund.letter"
+        },
+        "changed": [
+          "note"
+        ],
+        "waits": false
+      },
+      "private": "AAEBClqpr9ckRFUkcPpU2BbXhT0OOvVkoFo76E5+4tn4l1Yjj35BArMPYOK/BdeJFR09U5MFeAKm1zfkA2T10np9OMWxJqwdm1LmyDYmyiFS93cU7x4/g4Ok1doLyEv9BCdoZis3e3yflaAwdT/x0c8ESeJRePNVX1c=",
+      "digest": "34b44589c8f3a203d5998ec89fa93330a02baff724fe623c37f029d1dd829e93"
+    },
+    {
+      "number": 140,
+      "key": "example-140",
+      "at": "2026-12-04T10:02:20.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.looked_at",
+      "v": 1,
+      "previousDigest": "34b44589c8f3a203d5998ec89fa93330a02baff724fe623c37f029d1dd829e93",
+      "details": {
+        "type": "case.looked_at",
+        "v": 1,
+        "person": "person-4",
+        "upTo": 1
+      },
+      "private": null,
+      "digest": "1c3fb3d779da28d771a5d71acddee87181dc419270ca0e5162b45b8de9090ce8"
+    },
+    {
+      "number": 141,
+      "key": "example-141",
+      "at": "2026-12-04T10:02:21.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "sentences.checked",
+      "v": 4,
+      "previousDigest": "1c3fb3d779da28d771a5d71acddee87181dc419270ca0e5162b45b8de9090ce8",
+      "details": {
+        "type": "sentences.checked",
+        "v": 4,
+        "step": "answer",
+        "answer": 1,
+        "claims": 0,
+        "held": 0,
+        "percent": 100,
+        "least": "1",
+        "below": "person",
+        "became": "asks",
+        "person": null,
+        "without": null,
+        "asks": {
+          "asked": 3,
+          "answered": 2
+        },
+        "deeds": {
+          "said": 0,
+          "held": 0
+        },
+        "action": {
+          "id": "send-mail",
+          "requestKey": "answer/tool-2"
+        }
+      },
+      "private": "AAEmrO7PBmvhDccfWTGk1Qx5VJGp0XagTM4FFq3SUcnVlX3yR2oF920O9PFuPmLf1MijQBerWDd195gD95itEqWhjCK1R3OGId2b2W7/6PFUSwJOaaQdyy7jND69R7pyorX/yn825tyLDs2LhbRGnd5bKV6NmTePnIXWCkJ4kQkFVYOn3oR+DD6FH9+X8oFmPHFjJaP2Rs/nqN2N9XMKaz2HLinirRCgVTk9qwgl9rGUbnTlDrOCBwoBwiLWnKxMEeaJ2ISaHED8Co/lsIfWQ5+8nLKYX/+ccsKEyc/LNdmNNOXvGCce2iXpoN/AQkqooM8nkT3T+RYpvxJQmx8NZ0Ct6cN5vYv+whRXd360dWipLACZqQZ1uIhx9rI+8cIkQ41wdTOYChPZmrJBxTaC8MfBU9PxhnMolEKA2ois+O8XDbKtMTKGS/loQOo9jes7o0EoAWoqsa0Nuj4kfGpmBjxPxLk8oTUSW1twCUBhI3mfRXpJDGjB+Qp3Mssfa1wfYwMyRGP8zwQ7qOZ5ud0jRNSISgChLdC8/yXQ1Ory/nvyUKzQt8iEHI+ljSFWVIc9roLd9WP+D9TpnE1JZvP5sMM/hM9JYk2mrEK6HYdXNw27RRVVabpo6Cgp5GZzCtIOqulWAiNsKg4UExRcKju3JmXvWGd15cIoLd7wM+lq164qTV+jOFpHRSizhCbJ8m+CCa/1Naq+EK8j6IbpagOdjF+tD6qkk1Atbp2hFNSoRXNIPCgyOfR4ZwZhSo4XM1xgsrl5yY8AwQ6bVsjhU4xXxoBiaPzvBkTscrj6xAXgoq9HSFJ63ZQaJzv1Ou15RNvz46P/1VSjOYi5XN6MHPZ/36OR7OFya09a9zrVemMfaWwL7P6u88TdrlkC7A+yawtOUOtRy66wBuDC8RdBHGw8UBkYa0BekoGlPdIgUaCaVdx/wuS1iIwQbJX3vIs0I1RKGhZ2yRsr7hO/yxgh8MvLQAAUT50/rI/y",
+      "digest": "50fc05c0051cdaf1eccf2a5a52ea524a78a58d142e405f8ea881935f1637ac51"
     }
   ]
 }

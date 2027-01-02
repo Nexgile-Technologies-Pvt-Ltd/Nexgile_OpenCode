@@ -51,6 +51,8 @@ export interface EventResultOfOne {
   arrivalId: string | null
   event: string | null
   runId: string | null
+  /** `EventArrivalRow.cameAs` */
+  cameAs?: number
   why: string | null
   place: string | null
   field: string | null
@@ -263,12 +265,12 @@ export class AddressDoor {
       alsoWrite: (tx, runId) => this.put(tx, trigger, keeping, lineOf(lineId, { ...hello(null, ok), outcome: 'started', runId, ...about, ...named }, keeping, now)),
     })
     if (result.kind === 'refused') return write(refusedStart(result, address))
-    const { runId, isNew, waitsFor } = result
+    const { runId, isNew, waitsFor, cameAs } = result
     if (isNew) {
       keeping.isWritten = true
       return { outcome: 'started', status: ok, arrivalId: lineId, event: named.event, runId, why: null, place: null, field: null, message: null, refused: null, ...(waitsFor && { waitsFor }) }
     }
-    return write({ ...hello(null, ok), outcome: isSame ? 'again' : 'joined', runId })
+    return write({ ...hello(null, ok), outcome: isSame ? 'again' : 'joined', runId, ...(cameAs !== undefined && { cameAs }) })
   }
 
   /** What people without the right to see values see in the list. */
@@ -339,8 +341,8 @@ export class AddressDoor {
     const id = Bun.randomUUIDv7()
     await this.options.store.inArea(arrived.areaId, (tx) => this.put(tx, arrived.trigger, keeping, lineOf(id, line, keeping, now)), 'events.write')
     if (keeping) keeping.isWritten = true
-    const { outcome, status, event = null, runId, why, place, field, message, refused } = line
-    return { outcome, status, arrivalId: id, event, runId, why, place, field, message, refused }
+    const { outcome, status, event = null, runId, cameAs, why, place, field, message, refused } = line
+    return { outcome, status, arrivalId: id, event, runId, ...(cameAs !== undefined && { cameAs }), why, place, field, message, refused }
   }
 
   private async put(tx: AreaTx, trigger: string, keeping: Keeping | null, line: EventArrivalRow): Promise<void> {
@@ -364,7 +366,7 @@ export class AddressDoor {
     for (const [other, one] of this.counted) if (one.minute < minute) this.counted.delete(other)
     const id = Bun.randomUUIDv7()
     this.counted.set(key, { id, times: 1, minute })
-    await store.inArea(areaId, (tx) => addEventArrival(tx, trigger, { id, at: now, messageId: null, part: 1, event: null, eventId: null, place: null, field: null, times: 1, secret: line.secret ?? null, runId: null, againOf: null, by, isExample, ...line }), 'events.write')
+    await store.inArea(areaId, (tx) => addEventArrival(tx, trigger, { id, at: now, messageId: null, part: 1, event: null, eventId: null, place: null, field: null, times: 1, secret: line.secret ?? null, runId: null, cameAs: null, againOf: null, by, isExample, ...line }), 'events.write')
   }
 }
 
@@ -376,6 +378,7 @@ interface Result {
   place: string | null
   field: string | null
   runId: string | null
+  cameAs?: number
   /** For the other system. Nothing of what it sent stands in it. */
   message: string | null
   refused: StartRefused | null
@@ -398,9 +401,9 @@ function refusedStart(refused: StartRefused, address: EventAddress): Result {
   return { ...refusal(status, reason === 'input_wrong' ? (first.code ?? reason) : reason, message), place: placeOfField(address.input, path), field: field === null ? null : String(field), refused }
 }
 
-function lineOf(id: string, { outcome, status, why, place, field, runId, secret, by, isExample, againOf, part, event = null, eventId }: Omit<Line, 'message' | 'refused'>, keeping: Keeping | null, now: Date): EventArrivalRow {
+function lineOf(id: string, { outcome, status, why, place, field, runId, cameAs, secret, by, isExample, againOf, part, event = null, eventId }: Omit<Line, 'message' | 'refused'>, keeping: Keeping | null, now: Date): EventArrivalRow {
   const messageId = keeping && (keeping.row !== null || keeping.isWritten) ? keeping.id : null
-  return { id, at: now, messageId, part, event, eventId, outcome, why: why && shortened(why, 60), place: place && shortened(place, 500), field: field && shortened(field, 200), status, times: 1, secret, runId, againOf, by, isExample }
+  return { id, at: now, messageId, part, event, eventId, outcome, why: why && shortened(why, 60), place: place && shortened(place, 500), field: field && shortened(field, 200), status, times: 1, secret, runId, cameAs: cameAs ?? null, againOf, by, isExample }
 }
 
 /** The answer for a message with several events: that some of them have to come again counts most, then that at least one was taken. */

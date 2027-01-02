@@ -16,6 +16,7 @@
     "@hyzyla/pdfium": "3.0.1",
     "@kenjiuno/msgreader": "1.29.0",
     "@mixmark-io/domino": "2.3.0",
+    "@nexgile/agent-spec": "workspace:*",
     "@nexgile/sheet-cells": "workspace:*",
     "@xmldom/xmldom": "0.8.15",
     "cfb": "1.2.2",

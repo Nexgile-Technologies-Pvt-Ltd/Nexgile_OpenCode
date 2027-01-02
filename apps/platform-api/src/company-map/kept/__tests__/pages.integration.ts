@@ -146,6 +146,64 @@ describe('who may see it', () => {
   })
 })
 
+/** Customers are in the CRM and in the ERP. The CRM says which ones there are, and for whoever may not ask it the ERP does. */
+describe('a page of somebody for whom another system leads', () => {
+  const HOW_MANY = { ...LOOK, question: 'How many customers do we have?', unit: null, valueColumn: 'customers' }
+  const ofCustomers = async (question = 'SELECT count(*) AS customers FROM customer') => {
+    await k.a.set(k.a.crm, only(k.a.editor, k.a.admin))
+    return k.keep({ who: colleague, question, look: HOW_MANY, title: 'Customers' })
+  }
+  const namesOf = ({ sources }: Pick<DataPage, 'sources'>) => sources?.map(({ name }) => name)
+
+  test('stays theirs when a colleague who may ask more opens it, and each of them hears whose customers they get', async () => {
+    const page = await ofCustomers()
+    expect(namesOf(page)).toEqual(['ERP'])
+    const own = (await k.open(page.id, colleague)).card
+    const { card, page: seen } = await k.open(page.id, k.a.editor)
+    expect([card.from.map(({ source }: { source: string }) => source), namesOf(seen)]).toEqual([['CRM'], ['ERP']])
+    expect([own.says!.join(' ').includes('Here "erp" says which ones of "Customer" there are.'), (card.says ?? []).join(' ').includes('says which ones')]).toEqual([true, false])
+    expect(await list(colleague)).toEqual([page.id])
+    expect((await k.open(page.id, colleague)).card.value).toBe(own.value)
+  })
+
+  test('also when whoever looks after the sources keeps their number on it, which is shown to nobody who may not ask for it', async () => {
+    const page = await ofCustomers()
+    const { page: kept } = await k.open(page.id, k.a.admin, { keep: true })
+    expect([kept.kept?.from.map(({ source }: { source: string }) => source), namesOf(kept)]).toEqual([['CRM'], ['ERP']])
+    expect((await k.pageOf(page.id, k.a.editor)).kept?.value).toBe(kept.kept!.value)
+    const theirs = await k.pageOf(page.id, colleague)
+    expect([theirs.kept, JSON.stringify(theirs).includes('CRM')]).toEqual([null, false])
+    expect((await k.open(page.id, colleague)).card.from).toMatchObject([{ source: 'ERP' }])
+  })
+
+  test('and when the clock asks it for that colleague: both get their answer each Monday', async () => {
+    const page = await ofCustomers()
+    await k.order(page, {}, k.a.editor)
+    await k.order(page, {}, colleague)
+    for (const day of ['2027-01-04T07:00:00.000Z', '2027-01-11T07:00:00.000Z']) { await k.to(day); await k.work() }
+    const told = (await k.told()).map(({ type, who }) => [type, who === colleague.userId ? 'colleague' : 'editor'].join(' ')).sort()
+    expect(told).toEqual(['data.answer colleague', 'data.answer colleague', 'data.answer editor', 'data.answer editor'])
+    expect(await list(colleague)).toEqual([page.id])
+  })
+
+  test('goes with the map when it has the question for them no more', async () => {
+    const { in: parts } = (await k.a.map(k.a.editor, 'GET', '/entries/thing/customer')).content
+    const withCredit = (crm: object, erp: object) => ({ in: { crm: { ...parts.crm, ...crm }, erp: { ...parts.erp, ...erp } } })
+    try {
+      await k.changeAt('2027-01-01T09:00:00.000Z', 'thing/customer', withCredit({}, { fields: { credit: 'limit' } }))
+      const page = await ofCustomers('SELECT count(credit) AS customers FROM customer')
+      await k.open(page.id, k.a.editor)
+      expect(await list(colleague)).toEqual([page.id])
+      await k.changeAt('2027-01-02T09:00:00.000Z', 'thing/customer', withCredit({ fields: { credit: 'region' } }, {}))
+      expect(namesOf((await k.open(page.id, k.a.editor)).page)).toEqual(['CRM'])
+      await isNotThere(colleague, page.id)
+    } finally {
+      await k.a.set(k.a.crm, { audience: { of: 'everyone', people: [] } })
+      await k.changeAt('2027-01-03T09:00:00.000Z', 'thing/customer', { in: parts })
+    }
+  })
+})
+
 describe('asked again', () => {
   test('on another day "last month" is another month, and the card says which one', async () => {
     const page = await k.keep()

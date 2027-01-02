@@ -81,6 +81,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
   const answers = new StoredAnswers({ store, clock, log })
   const starts = new Starts({
     store,
+    record,
     answers,
     classes,
     releases,

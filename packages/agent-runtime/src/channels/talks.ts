@@ -40,6 +40,8 @@ export interface TalkAnswer {
   text: string
   /** The ends of the sentences that no source says, or that say something was done and nothing shows it (SAF-5). Left out: nobody has looked, or there is none. */
   unsourced?: Unsourced[]
+  /** What was asked and is not in it, each in a few words. Left out: nobody has looked, or all of it is there. */
+  leftOut?: string[]
   /** There is no answer, and `text` says so in English. The run is the one in which it went wrong. */
   failed?: { code: AnswerProblem['code']; run: string | null }
   /** The title of the agent. */

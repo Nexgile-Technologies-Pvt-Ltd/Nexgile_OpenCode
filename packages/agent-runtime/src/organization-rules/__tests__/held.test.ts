@@ -72,6 +72,12 @@ describe('for a text of an area', () => {
     expect(joined({ places: {} }, {}).sources).toBeNull()
   })
 
+  test('what was asked and is not in an answer: with every two choices, and an area alone or the organisation alone', () => {
+    const below = ['say_so', 'try_again', 'person'] as const
+    for (const [a, ofAll] of below.entries()) for (const [b, own] of below.entries()) expect(joined({ everyQuestion: { below: ofAll } }, { everyQuestion: { below: own } }).everyQuestion).toEqual({ below: below[Math.max(a, b)]! })
+    expect([joined({ everyQuestion: {} }, {}), joined({}, { everyQuestion: { below: 'say_so' } }), joined({ whatWasDone: {} }, {})].map((one) => one.everyQuestion)).toEqual([{ below: 'person' }, { below: 'say_so' }, null])
+  })
+
   test('what an answer says was done: with every two choices, and an area alone or the organisation alone', () => {
     const below = ['say_so', 'try_again', 'person'] as const
     for (const [a, ofAll] of below.entries()) for (const [b, own] of below.entries()) expect(joined({ whatWasDone: { below: ofAll } }, { whatWasDone: { below: own } }).whatWasDone).toEqual({ below: below[Math.max(a, b)]! })
@@ -124,6 +130,7 @@ describe('for a text of an area', () => {
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sources: { least: pick(['0.5', '0.8', '1']), below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { whatWasDone: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
+      ...(next(2) === 0 && { everyQuestion: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),
     })
     for (let round = 0; round < 1_500; round++) {

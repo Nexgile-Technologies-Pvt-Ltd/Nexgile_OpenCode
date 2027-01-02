@@ -10,7 +10,7 @@
  */
 
 import type { Lists } from '@nexgile/agent-spec/schema'
-import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal } from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal, type Refusal } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
@@ -39,9 +39,11 @@ const longestInTalkMs = (result: ActionResult): number => (result.kind === 'fail
 /** And for what somebody has open over there, also a change: the person in the conversation can have it open themselves, or can ask who has. */
 const isHeardInTalk = (result: ActionResult, kind: ActionRequest['tool']['kind']): boolean => kind === 'read' || (result.kind === 'failed' && result.code === IN_USE)
 
+const OF_ADDRESSES: ReadonlySet<string> = new Set(['address_not_read', 'strangers'] satisfies Refusal[])
+
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; /** What the model hears behind it, and what is no source: it quotes the agent itself. */ aside?: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** An action of the package did it for a tool of the workbench: with this input. */ acts?: JsonObject; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string; /** Of a read: its system has nothing for what was asked. */ isNothing?: true }
+  | { kind: 'told'; text: string; /** It was refused because of its addresses. Who stays with them sends it once more, and then a person decides. */ ofAddresses?: true; /** A person has said no to it, and the text has their words. */ byPerson?: true; /** What the model hears behind it, and what is no source: it quotes the agent itself. */ aside?: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** An action of the package did it for a tool of the workbench: with this input. */ acts?: JsonObject; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string; /** Of a read: its system has nothing for what was asked. */ isNothing?: true }
   /** `attemptId`: null when it was done for an agent of another package, whose record has it. `message` says so then. */
   | { kind: 'unknown'; attemptId: string | null; message?: string; ms: number }
 
@@ -195,7 +197,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request, tells, lists), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request, tells, lists), ...(result.kind === 'refused' && OF_ADDRESSES.has(result.code) && { ofAddresses: true as const }), ...(result.kind === 'refused' && result.code === 'approval_refused' && { byPerson: true as const }), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

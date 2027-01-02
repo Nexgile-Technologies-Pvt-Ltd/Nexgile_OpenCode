@@ -104,6 +104,29 @@ describe('the system of the project was switched off', () => {
     expect((await list()).filter((d) => 'switchedOffOn' in d)).toEqual([])
   })
 
+  test('who also works in what took its place, as a guest or on a part, only reads here too, and hears its name, but of no plan that they cannot open', async () => {
+    const { w, A, P, project: shop } = s
+    const grant = { orgId: A, by: P.lead.userId, now: w.clock.now }
+    await guestRows(w.t.admin, { ...grant, projectId: next, userId: edgar.userId, email: edgar.email, role: 'viewer' })
+    await w.t.admin`insert into spec_project_members (org_id, project_id, user_id, role, added_by) values (${A}, ${vault}, ${P.sue.userId}, 'editor', ${P.lead.userId}), (${A}, ${vault}, ${P.lead.userId}, 'viewer', ${P.lead.userId})`
+    const detail = async (who: Person, id: string) => SpecProjectDetail.parse((await w.call(who, 'GET', s.org(`/spec-projects/${id}`))).body).switchedOff
+    const write = () => w.call(P.sue, 'POST', s.org(`/spec-projects/${vault}/specs`), { name: 'After the closing', type: 'feature' })
+    expect((await write()).status).toBe(201)
+    const on = [await switchOff(w.t.admin, A, shop.id, next), await switchOff(w.t.admin, A, vault, shop.id)]
+    try {
+      // the closing stands in the new project, of which Sue has a part: it holds for her as for everybody
+      expect([(await write()).status, (await w.call(P.sue, 'GET', s.org(`/spec-projects/${vault}`))).body]).toEqual([403, expect.objectContaining({ myRole: 'viewer' })])
+      expect(await detail(edgar, shop.id)).toEqual({ on: ON, replacedBy: { key: 'NEXT', name: 'Blueprint of the next shop' } })
+      expect(await detail(P.sue, vault)).toEqual({ on: ON, replacedBy: { key: shop.key, name: 'Shop' } })
+      expect(await detail(P.lead, vault)).toEqual({ on: ON, replacedBy: { key: shop.key, name: 'Shop', planId: expect.any(String) } })
+      for (const [who, id] of [[edgar, next], [P.sue, shop.id]] as const) expect((await w.call(who, 'GET', s.org(`/spec-projects/${id}/parity`))).status).toBe(404)
+      expect((await w.call(P.lead, 'GET', s.org(`/spec-projects/${shop.id}/parity`))).status).toBe(200)
+    } finally {
+      for (const again of on) await again()
+      await w.t.admin`delete from org_guest_grants where project_id = ${next}`
+    }
+  })
+
   test('an answer that the closing falls into the middle of is all from before it', async () => {
     const documentId = s.shipping.docs.requirements!
     const actor = { userId: anna.userId, source: 'person' as const }

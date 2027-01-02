@@ -144,6 +144,16 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
   },
   {
+    key: ([, , , , as]) => `dataAnswer.says.letters.${as!.startsWith('do') ? 'left' : 'counted'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" also has the same in other letters, (".+" \d+), and these rows (do not count here|count here all the same)\.$/,
+    read: ([, field, of, values], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format([...values!.matchAll(/"(.*?)" (\d+)(?=, "| and "|$)/g)].map(([, value, many]) => t('dataAnswer.says.letters.way', { value: value!, many: number(many!, language) }))) }),
+  },
+  {
+    key: ([, , , , as, all]) => `dataAnswer.says.ways.${as!.startsWith('has') ? 'line' : as!.startsWith('is') ? 'together' : all ? 'differentOf' : 'different'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" has the same in several ways of writing, such as (".+"), and each of them (has a line of its own here|is in one line with the others here|counts here as one more)\.(?: Written alike, there are (\d+)\.)?$/,
+    read: ([, field, of, values, , all], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format(values!.slice(1, -1).split(/", "|" and "/).map((value) => t('dataAnswer.says.ways.way', { value }))), ...(all && { all: number(all, language) }) }),
+  },
+  {
     key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
@@ -183,6 +193,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
     read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
   },
+  { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
   {
     key: 'dataAnswer.says.wordLeftOut', isBeside: true, is: /^What has (".+") as "(.+?)" of "(.+?)" does not count here, and the question does not say so\.$/,
     read: ([, values, field, of], language) => ({ of: of!, field: field!, values: anyOf(values!, language) }),
@@ -355,6 +366,8 @@ export const ofOtherRows = (all: string, some: string): string => `"${all}" also
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "How much is still not paid?", and the card shows what is overdue. */
+export const onlyLate = (title: string): string => `"${title}" counts only what is late already, and the question asks for all that is not paid.`
 /** "How many customers do we have?" as the number of the company without those who ever revoked a contract. */
 export const wordLeftOut = (field: string, table: string, values: readonly string[]): string => `What has ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(' or ')} as "${field}" of "${table}" does not count here, and the question does not say so.`;
 /** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */

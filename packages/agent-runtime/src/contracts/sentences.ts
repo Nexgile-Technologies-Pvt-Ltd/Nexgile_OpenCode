@@ -10,6 +10,8 @@ export type SentencesRule = {
   below: BelowLeast
   /** What an answer says of its own work has to be true. `only`: and no other sentence needs a source. */
   deeds?: 'only' | 'too'
+  /** Everything that was asked is in the answer. `only`: and nothing else is looked at. */
+  asks?: 'only' | 'too'
 }
 
 /** `held`: a source says it. `none`: no source does. `nothing`: it claims nothing, such as "Kind regards". `unknown`: nobody could look. */
@@ -44,6 +46,21 @@ export type DeedState = 'done' | 'failed' | 'unknown' | 'approved' | 'refused' |
 
 /** How many sentences say that something was done or will be done, and how many of these are true. Null: nobody could look. */
 export type DeedShare = { said: number; held: number } | null
+
+/** So many things were asked for, and so many of them the answer deals with. Null: nobody could look. */
+export type AskShare = { asked: number; answered: number } | null
+
+/** Something that whoever wrote has asked for (docs/agents/sources-of-answers.md#what-was-asked). */
+export interface HeldAsk {
+  /** The sentence of what was written, in its own words. */
+  quote: string
+  /** What is asked in it, in the words of a model. */
+  says: string
+  /** `answered`: the answer gives it, or says that it is not possible. `put_off`: it says that somebody comes back to it. `left_out`: it says nothing about it. */
+  is: 'answered' | 'put_off' | 'left_out'
+  /** The sentences of the answer that deal with it, by their places in `sentences`, from 0 on. Empty with `answered`: a value of the answer does. */
+  by: number[]
+}
 
 /** A sentence of a source, or an entry of its data. */
 export interface HeldPassage {
@@ -81,6 +98,8 @@ export interface HeldSentences {
   sentences: HeldSentence[]
   passages: HeldPassage[]
   sources: HeldSource[]
+  /** What was asked for. Left out: nobody has looked at that. */
+  asked?: HeldAsk[]
 }
 
 /** With the texts themselves, as the record keeps them. */
@@ -98,4 +117,6 @@ export interface SentenceShare {
   least: string
   /** Left out: what the answer says about its own work was not looked at by itself. One sentence too few is too few, whatever `least` says. */
   deeds?: DeedShare
+  /** Left out: nobody has looked whether something that was asked is missing. One thing too few is too few, whatever `least` says. */
+  asks?: AskShare
 }

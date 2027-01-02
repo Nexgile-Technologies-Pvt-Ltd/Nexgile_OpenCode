@@ -4,6 +4,7 @@
  * asked every time, whatever the package says.
  */
 import type { DatedText } from '@nexgile/agent-spec/claims'
+import { addressesInText, togetherIn } from '@nexgile/agent-spec/mail-addresses'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/index.ts'
 import type { Json, Observations, RunScope } from '../contracts/index.ts'
@@ -68,7 +69,7 @@ export interface SaidAmountsParts {
 
 /** What somebody has said in a case. `value` is there when it came as one, and `at` when somebody knows when it was written. */
 interface Said {
-  by: 'system' | 'rule' | 'person' | 'agent' | 'others'
+  by: 'system' | 'rule' | 'person' | 'agent' | 'answer' | 'others'
   texts: string[]
   value?: Json
   at?: Date
@@ -129,6 +130,19 @@ export class SaidAmounts {
     }
   }
 
+  /**
+   * Everybody who reads the address of the others already: who stands in one mail or in one event that was read, and whom a person has named in one
+   * breath. Each group by itself, in small letters.
+   */
+  async together(scope: RunScope, observationIds: readonly string[]): Promise<string[][]> {
+    const groups: string[][] = []
+    for await (const { by, texts, value } of this.said(scope, observationIds)) {
+      if (by === 'person' || by === 'answer') groups.push(...texts.map(addressesInText).filter((group) => group.length > 1))
+      else if (by === 'system' || by === 'others') groups.push(...togetherIn(value ?? texts.join('\n')))
+    }
+    return groups
+  }
+
   /** What is quickly read comes first. */
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts
@@ -149,7 +163,7 @@ export class SaidAmounts {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output), value: event.output }
-      if (event.type === 'question.answered') yield { by: 'others', texts: textsOf(event.answer), value: event.answer, at: row.at }
+      if (event.type === 'question.answered') yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at }
     }
     for (const { input, at } of first) {
       const value = await store.load(areaId, input)

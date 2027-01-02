@@ -261,9 +261,9 @@ test('credit notes without a minus, and what went in and out: the model hears it
   const plain = await ask('What was our turnover?', 'SELECT sum(signed) AS turnover FROM delivery')
   expect([plain.rounds, Number(plain.card.value), plain.card.says ?? []]).toEqual([1, 500, []])
   // taken off although it has its minus
-  const twice = await ask('What was our whole turnover?', less.replaceAll('price', 'signed'), ...Array(2).fill('SELECT sum(signed) AS turnover FROM delivery'))
+  const twice = await ask('What was our whole turnover?', less.replaceAll('price', 'signed'), 'SELECT sum(signed) AS turnover FROM delivery')
   expect(twice.told[0]).toContain('"Net amount" of "Delivery" is taken off here, although it is below zero already. Less a number below zero is more.')
-  expect([twice.rounds, Number(twice.card.value), twice.card.says ?? []]).toEqual([3, 500, []])
+  expect([twice.rounds, Number(twice.card.value), twice.card.says ?? []]).toEqual([2, 500, []])
   // a warehouse, and nobody has explained what the map lists
   await deliveries({ ordered: { ...amount('Quantity'), title: 'Quantity' }, movement: { ...kind, title: 'Movement', enum: ['issue', 'receipt'] } })
   const stock = await ask('What do we have in stock?', 'SELECT sum(ordered) AS stock FROM delivery', "SELECT sum(ordered) FILTER (WHERE movement = 'receipt') - sum(ordered) FILTER (WHERE movement = 'issue') AS stock FROM delivery")
@@ -387,6 +387,9 @@ test('a code that stands at the customer, and a query that never goes there: the
   expect(told[0]).toMatch(/sort of customer has the values '[BP]', '[BP]'\. query does not look there, and nobody has explained these values\. .* ask with ask_back, and name the values\./)
   expect(told[1]).toContain(`${guessed} When the question, a note or the map does not say which value is meant, ask with ask_back`)
   expect([rounds, card.says]).toEqual([3, [guessed]])
+  // where they stand is no kind of them
+  for (const question of ['How many complaints still come through together with others?', 'How many complaints are there in the ERP?', 'Wie viele Complaints gibt es im ERP?']) expect([question, (await ask(question, EACH, EACH)).rounds]).toEqual([question, 1])
+  expect((await ask('How many complaints are there from ERP users?', EACH, EACH)).rounds).toBe(2)
   // who says the value himself, or has explained it, hears nothing
   const said = await ask('How many complaints came from customers of the kind B?', ofCompanies)
   expect([said.rounds, said.card.says ?? []]).toEqual([1, []])

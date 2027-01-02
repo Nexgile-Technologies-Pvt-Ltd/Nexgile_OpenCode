@@ -6,8 +6,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
-import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
-import { answersOfOne, askThree, dice, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, type OddKind, oddQuestion, pairsSeen, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
+import { alikeOf, type Askable, askableOf, checkQuestion, type CheckedQuestion, columnsOfLines, type MapEntries, sayAlike, writtenAlike } from '@nexgile/agent-spec/asked'
+import { answersOfOne, askThree, asShown, columnsKept, dice, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, type OddKind, oddQuestion, pairsSeen, rowsInFull, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
 import { columnIn, endlessStatements, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
@@ -177,7 +177,7 @@ export async function openCompany(own: MapEntries, given: Given, open: OpenShops
     const shop = shops[asked!.connection]!
     const all = given[id.replace('-', '_')]!.map((row) => row.map((value) => (anyCapitals.length > 0 && value === 'kern' ? 'Kernig' : value)))
     rows[id] = shop.held?.(id, fields, all) ?? all
-    await shop.make(id, fields, rows[id]!)
+    await shop.make(id, columnsKept(fields), rows[id]!)
   }
   const connections: Record<string, DataConnection> = {}
   for (const [name, shop] of Object.entries(shops)) connections[name] = await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
@@ -215,19 +215,20 @@ export async function openCompany(own: MapEntries, given: Given, open: OpenShops
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, odd = null, seesSome = false, hides = false, matched }: { kind?: ChanceKind; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Values on which programs stumble, in the rows and in the questions. */ odd?: OddKind | null; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, odd = null, seesSome = false, hides = false, matched, isKept = false }: { /** The sources have cents and thousands. */ isKept?: boolean; kind?: ChanceKind; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Values on which programs stumble, in the rows and in the questions. */ odd?: OddKind | null; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
   const plain = threeSources(SEED + 4, 80)
   const roll = dice(SEED + 5)
   if (isSmall) for (const [id, all] of Object.entries(plain)) plain[id] = all.slice(0, roll.one([0, 1, 1, 5]))
   const known = matched ? matchedCompany(matched, plain, SEED) : null
   const moved = kind === 'plain' ? (odd ? withOddValues(plain, SEED, { kind: odd }) : plain) : withMoves(plain, SEED)
   const { contact, ...others } = moved
-  const own = inCowork(known?.map ?? (kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm')))
+  const kept = isKept ? keptCompany(THREE_MAP, plain) : null
+  const own = inCowork(known?.map ?? kept?.map ?? (kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm')))
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
     let company: Company
     beforeAll(async () => {
-      company = await openCompany(own, known?.rows ?? (kind === 'names' ? { ...others, person: contact! } : moved), open, known?.matches)
+      company = await openCompany(own, known?.rows ?? kept?.rows ?? (kind === 'names' ? { ...others, person: contact! } : moved), open, known?.matches)
     }, 240_000)
     afterAll(() => company?.close(), 60_000)
 
@@ -244,7 +245,18 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
         if (checked.ok) found.push({ text, question: checked.question })
       }
       const pairs = known ? pairsSeen(known.pairs, known.matches, askable.tables, rows, 'boss') : {}
-      const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, 'boss', anyCapitals, pairs)
+      const inOne = (questions: readonly CheckedQuestion[]) => answersOfOne(questions, kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(own, rows) : rows, 'boss', anyCapitals, pairs)
+      const right = await inOne(found.map(({ question }) => question))
+      // "West" and "west" are one line in an answer, which says so. The one database counts them together too, and the answer has to have its lines and to say the same
+      const ways = found.flatMap(({ question }, at) => (right[at] ? columnsOfLines(question, askable, right[at].rows, right[at].more || right[at].rows.length >= question.limit).map((one) => ({ at, ...one })) : []))
+      const asked = ways.filter(({ asks }) => asks !== null)
+      const values = asked.length === 0 ? [] : await inOne(asked.map(({ asks }) => asks!))
+      for (const [place, one] of asked.entries()) one.values = values[place]!.rows.flatMap(([value]) => (value?.trim() ? [value] : []))
+      const alike = Map.groupBy(ways.flatMap(({ at, asks: _, values: all, ...column }) => { const one = alikeOf(column, all); return one === null ? [] : [{ at, one }] }), ({ at }) => at)
+      const changed = [...alike].map(([at, columns]) => ({ at, columns: columns.map(({ one }) => one) }))
+      const together = changed.length === 0 ? [] : await inOne(changed.map(({ at, columns }) => writtenAlike(found[at]!.question, askable, columns)))
+      for (const [place, { at }] of changed.entries()) right[at] = together[place]!
+      const saysOf = new Map(changed.map(({ at, columns }) => [at, columns.map((column) => sayAlike(column, true))]))
       const wrong: unknown[] = []
       const refused = new Map<string, number>()
       let several = 0
@@ -280,15 +292,17 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
           if (answer.notes.some((note) => / the match ".+" says which one /.test(note))) byMatch++
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(one.rows)]
+          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(kept ? asShown(one.rows, question, askable.tables) : one.rows)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
           const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
+          const unsaid = (saysOf.get(at) ?? []).filter((note) => !answer.notes.includes(note))
+          if (unsaid.length > 0) { wrong.push({ text, unsaid, notes: answer.notes }); continue }
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         }
       }
       await Promise.all(Array.from({ length: AT_ONCE }, work))
-      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${known ? `${byMatch} by a match, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
+      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${known ? `${byMatch} by a match, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${changed.length} with several ways of writing in one line, ${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
       expect(wrong.slice(0, 6)).toEqual([])
       expect(several).toBeGreaterThan((questions - closed) / (isHiding ? 4 : 2))
       if (known) expect(byMatch).toBeGreaterThan(questions / 10)

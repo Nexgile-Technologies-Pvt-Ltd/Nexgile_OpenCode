@@ -12,8 +12,8 @@ import type { StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { asPerson, hasDecided, openEntry, readEntry, sendDrafts } from '../support/company-map.ts'
 import { ownSpace, setCompanyMap } from '../support/company-map-ask.ts'
-import { approved, type Erp } from '../support/company-map-changes.ts'
-import { closeShop, setDatabases } from '../support/databases.ts'
+import { approved, connectErp, customerOf, type Erp } from '../support/company-map-changes.ts'
+import { change, closeShop, setDatabases } from '../support/databases.ts'
 import { inBothThemes, shot, WIDE } from '../support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { layoutProblems } from '../support/layout.ts'
@@ -22,7 +22,7 @@ import { onPhone } from '../support/phone.ts'
 import { en } from '../support/session-checks.ts'
 import { platformClient } from '../support/platform.ts'
 import { giveRole, makeRole, rolesOn } from '../support/roles.ts'
-import { ADMIN, changeInMap, dialog, DISCOUNT, line, looked, ofProject, said, salesDesk, save, take, TESTS, VIEWER, withMap, words } from './support/from-company-map.ts'
+import { ADMIN, changeInMap, dialog, DISCOUNT, EDITOR, line, looked, ofProject, said, salesDesk, save, take, TESTS, VIEWER, withMap, words } from './support/from-company-map.ts'
 import { mapPath } from './support/map.ts'
 import { projectPath, type TextFile } from './support/projects.ts'
 import { changed, filesOf } from './support/releases.ts'
@@ -217,6 +217,53 @@ test('who may not ask the source reads that and nothing that the map says; who o
     await expectNoSeriousViolations(his)
     await shot(his, 'looks')
   })
+})
+
+test('of a customer in two systems somebody may ask only one: the window says so before they take that part, and whoever may ask both takes all of it and reads nothing of the kind', async ({ page, org, addMember, browser }) => {
+  const project = await salesDesk(page.request, org)
+  const billing = await connectErp(page, org, { name: 'Billing' })
+  try {
+    await approved(page, org, [
+      ['object', customerOf('billing', 'billed-customer')],
+      ['thing', {
+        id: 'client', title: 'Client', description: 'Who buys from us, in both systems.', in: { billing: { object: 'billed-customer', key: 'number' }, erp: { object: 'customer', key: 'number' } }, leading: 'billing',
+        source: [{ kind: 'database', ref: 'billing' }, { kind: 'database', ref: 'erp' }], owner: 'role:finance-lead', valid: { from: '2026-12-01', until: null },
+      }],
+    ])
+    await addMember(org, EDITOR, 'editor')
+    await change(page.request, org, billing.connectionId, { audience: { of: 'people', people: [org.owner.userId] } })
+    const choose = async (his: Page) => {
+      await openMap(his, org, project)
+      await line(his).locator('[data-map-choose]').click()
+      await chosen(his, 'thing/client').check()
+      await dialog(his, 'choose-from-map').locator('[data-choose-look]').click()
+      await looked(his)
+      return dialog(his, 'take-from-map')
+    }
+    const all = await choose(page)
+    await expect(all.locator('[data-take-coming="along"] [data-take-entry]')).toHaveCount(2)
+    await expect(all.locator('[data-take-part]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await asPerson(browser, org, EDITOR, async (his) => {
+      const taking = await choose(his)
+      await expect(taking.locator('[data-take-part]')).toHaveText(words('inPart', { names: 'Client' }))
+      await expect(taking.locator('[data-take-coming="along"] [data-take-entry]')).toHaveCount(1)
+      await expect(taking).not.toContainText(/billing|billed/i)
+      await inBothThemes(his)
+      await shot(his, 'part', false)
+      await his.setViewportSize({ width: 390, height: 844 })
+      await taking.locator('[data-take-part]').scrollIntoViewIfNeeded()
+      await expectNoSidewaysScroll(his, 'the part on a phone')
+      expect(await layoutProblems(his)).toEqual([])
+      await shot(his, 'part-phone', false)
+      await his.setViewportSize(WIDE)
+      await taking.locator('[data-take-from-map]').click()
+      await expect(said(his)).toHaveText(words('taken_other', { number: '2' }), { timeout: 30_000 })
+    })
+    expect(Object.keys((await fileOf(page, org, project, 'ontology/things/client.yaml')).in)).toEqual(['erp'])
+  } finally {
+    await closeShop(billing.shop)
+  }
 })
 
 test('the platform says no, an answer is lost, and somebody was faster: nothing is taken twice, and the page says what is so now', async ({ page, org, consoleGuard }) => {
@@ -519,7 +566,7 @@ test('with the switch off the same project is as before, on each page', async ({
   await changeInMap(page, org, 'number/turnover', { where: 'amount >= 0' })
   await setCompanyMap(page, org, false)
   const asked: string[] = []
-  page.on('request', (request) => { if (/\/company-map(\/|$|\?)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
+  page.on('request', (request) => { if (/^\/api\/.*\/company-map(\/|$)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
   await page.goto(mapPath(org, project, { entry: { kind: 'number', id: 'turnover' } }))
   await expect(page.getByRole('heading', { name: 'Turnover' })).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('[data-company-map], [data-from-company-map]')).toHaveCount(0)

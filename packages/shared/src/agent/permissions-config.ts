@@ -11,14 +11,14 @@
  * Rules are additive - custom configs extend the defaults (more permissive).
  */
 
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
-import { saveFileSync } from '../utils/files.ts';
+import { existsSync, mkdirSync, readFileSync } from '../utils/guarded-fs.ts';
+import { fieldsBeforeCut, noteBrokenFile, noteUnreadFile, noteWholeFile } from '../utils/broken-files.ts';
 import { resolveConfigDir } from '../config/paths.ts';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { debug } from '../utils/debug.ts';
 import type { CommandShell } from './command-shell.ts';
 import { isPlainMcpVerb } from './mcp-tool-names.ts';
-import { readJsonFileSync, safeJsonParse } from '../utils/files.ts';
+import { readJsonFileSync, safeJsonParse, saveFileSync, stripBom } from '../utils/files.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { getSourcePath } from '../sources/storage.ts';
@@ -36,6 +36,7 @@ import {
   type PermissionPaths,
   type PermissionPreset,
   type PermissionRule,
+  type PermissionRuleCapability,
 } from './mode-types.ts';
 import {
   blockedToolsToRules,
@@ -103,8 +104,8 @@ export function ensureDefaultPermissions(): void {
   // New install or corrupt file - copy fresh from bundle
   if (!existsSync(destPath) || !isValidPermissionsFile(destPath)) {
     try {
-      const content = readFileSync(srcPath, 'utf-8');
-      writeFileSync(destPath, content, 'utf-8');
+      if (existsSync(destPath)) noteBrokenFile(destPath);
+      saveFileSync(destPath, readFileSync(srcPath, 'utf-8'));
       debug('[Permissions] Installed default.json');
     } catch (error) {
       debug('[Permissions] Error installing default.json:', error);
@@ -207,21 +208,7 @@ export function migratePermissions(
  * Returns null if file doesn't exist or is invalid.
  */
 export function loadDefaultPermissions(): PermissionsCustomConfig | null {
-  const defaultPath = join(getAppPermissionsDir(), 'default.json');
-  if (!existsSync(defaultPath)) {
-    debug('[Permissions] No default.json found at', defaultPath);
-    return null;
-  }
-
-  try {
-    const content = readFileSync(defaultPath, 'utf-8');
-    const config = parsePermissionsJson(content);
-    debug('[Permissions] Loaded default permissions from', defaultPath);
-    return config;
-  } catch (error) {
-    debug('[Permissions] Error loading default permissions:', error);
-    return null;
-  }
+  return permissionsAt(join(getAppPermissionsDir(), 'default.json'));
 }
 
 // Re-export types from mode-types for external consumers
@@ -271,6 +258,8 @@ export interface PermissionsCustomConfig {
   blockedTools: string[];
   /** Built-in rule set (workspace or app default level) */
   preset?: PermissionPreset;
+  /** Not all of the file could be read, so what it forbids is not known: everything that it can forbid is asked first (#2305). `unread`: only just now. */
+  unclear?: 'broken' | 'unread';
 }
 
 /**
@@ -302,6 +291,8 @@ export interface MergedPermissionsConfig {
   rules: CompiledPermissionRule[];
   /** The preset in effect, if any */
   preset?: PermissionPreset;
+  /** One of the files could not be opened (see `PermissionsCustomConfig.unclear`) */
+  isUnread?: boolean;
   /** The shell that reads the commands. Absent: bash */
   shell?: CommandShell;
 }
@@ -323,6 +314,54 @@ export interface PermissionsContext {
 // JSON Parser
 // ============================================================
 
+/** The fields of the file that forbid something, or make something asked first. */
+const FORBIDDING: ReadonlySet<string> = new Set(['rules', 'blockedTools', 'preset']);
+
+/**
+ * What a permissions.json says, without the entries that are none. `unclear` when something of it may have forbidden what nobody knows of any more: the file is cut
+ * off or no JSON, or one of its rules cannot be read. One such entry made the whole file count as empty, and what it forbade was open without a word (#2305).
+ */
+function readPermissions(content: string): { data: PermissionsConfigFile; unclear: boolean } {
+  let unclear = false;
+  let json: unknown;
+  try {
+    json = safeJsonParse(content);
+  } catch {
+    json = fieldsBeforeCut(stripBom(content));
+    unclear = true;
+  }
+  const whole = PermissionsConfigSchema.safeParse(json);
+  if (whole.success) return { data: whole.data, unclear };
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return { data: {}, unclear: true };
+  debug('[SafeMode] Validation errors:', whole.error.issues);
+  const wrong = whole.error.issues.map(({ path }) => path);
+  const fields = Object.entries(json).filter(([name]) => !wrong.some(path => path.length === 1 && path[0] === name)).map(([name, value]) => [
+    name,
+    Array.isArray(value) ? value.filter((_, index) => !wrong.some(path => path[0] === name && path[1] === index)) : value,
+  ]);
+  return {
+    data: PermissionsConfigSchema.parse(Object.fromEntries(fields)),
+    unclear: unclear || wrong.some(path => path.length === 0 || FORBIDDING.has(String(path[0]))),
+  };
+}
+
+/** Parses the permissions.json at `path` and notes whether it can be read. One that cannot be opened just now is unclear too. */
+function permissionsAt(path: string): PermissionsCustomConfig | null {
+  if (!existsSync(path)) return null;
+  try {
+    const config = parsePermissionsJson(readFileSync(path, 'utf-8'));
+    if (config.unclear) noteBrokenFile(path);
+    else noteWholeFile(path);
+    debug(`[Permissions] Loaded ${path}:`, config);
+    return config;
+  } catch (error) {
+    debug(`[Permissions] Error loading ${path}:`, error);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    noteUnreadFile(path);
+    return { ...parsePermissionsJson('{}'), unclear: 'unread' };
+  }
+}
+
 /**
  * Parse and validate permissions.json file
  */
@@ -338,19 +377,7 @@ export function parsePermissionsJson(content: string): PermissionsCustomConfig {
   };
 
   try {
-    const json = safeJsonParse(content);
-    const result = PermissionsConfigSchema.safeParse(json);
-
-    if (!result.success) {
-      debug('[SafeMode] Validation errors:', result.error.issues);
-      // Log specific errors for debugging
-      for (const issue of result.error.issues) {
-        debug(`[SafeMode]   - ${issue.path.join('.')}: ${issue.message}`);
-      }
-      return emptyConfig;
-    }
-
-    const data = result.data;
+    const { data, unclear } = readPermissions(content);
 
     // Normalize patterns (extract string from pattern objects, but NOT for bash - preserve comments)
     const normalizePatterns = (patterns: Array<string | { pattern: string; comment?: string }> | undefined): string[] => {
@@ -378,10 +405,11 @@ export function parsePermissionsJson(content: string): PermissionsCustomConfig {
       rules: data.rules ?? [],
       blockedTools: normalizePatterns(data.blockedTools),
       ...(data.preset ? { preset: data.preset } : {}),
+      ...(unclear ? { unclear: 'broken' as const } : {}),
     };
   } catch (error) {
     debug('[SafeMode] JSON parse error:', error);
-    return emptyConfig;
+    return { ...emptyConfig, unclear: 'broken' };
   }
 }
 
@@ -513,18 +541,7 @@ export function getSourcePermissionsPath(workspaceRootPath: string, sourceSlug: 
  * Load workspace-level permissions config
  */
 export function loadWorkspacePermissionsConfig(workspaceRootPath: string): PermissionsCustomConfig | null {
-  const path = getWorkspacePermissionsPath(workspaceRootPath);
-  if (!existsSync(path)) return null;
-
-  try {
-    const content = readFileSync(path, 'utf-8');
-    const config = parsePermissionsJson(content);
-    debug(`[Permissions] Loaded workspace config from ${path}:`, config);
-    return config;
-  } catch (error) {
-    debug(`[Permissions] Error loading workspace config:`, error);
-    return null;
-  }
+  return permissionsAt(getWorkspacePermissionsPath(workspaceRootPath));
 }
 
 /**
@@ -534,23 +551,24 @@ export function loadSourcePermissionsConfig(
   workspaceRootPath: string,
   sourceSlug: string
 ): PermissionsCustomConfig | null {
-  const path = getSourcePermissionsPath(workspaceRootPath, sourceSlug);
-  if (!existsSync(path)) return null;
-
-  try {
-    const content = readFileSync(path, 'utf-8');
-    const config = parsePermissionsJson(content);
-    debug(`[Permissions] Loaded source config from ${path}:`, config);
-    return config;
-  } catch (error) {
-    debug(`[Permissions] Error loading source config:`, error);
-    return null;
-  }
+  return permissionsAt(getSourcePermissionsPath(workspaceRootPath, sourceSlug));
 }
 
 // ============================================================
 // Raw Load / Save (for CLI CRUD — preserves schema-level structure)
 // ============================================================
+
+/** Null for a file that is not valid: whoever wants to change it says so, and leaves it as it is. */
+function rawPermissionsAt(filePath: string): PermissionsConfigFile | null {
+  try {
+    const result = PermissionsConfigSchema.safeParse(safeJsonParse(readFileSync(filePath, 'utf-8')));
+    if (result.success) return result.data;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  noteBrokenFile(filePath);
+  return null;
+}
 
 /**
  * Load raw PermissionsConfigFile from a workspace permissions.json.
@@ -560,10 +578,7 @@ export function loadSourcePermissionsConfig(
 export function loadRawWorkspacePermissions(workspaceRootPath: string): PermissionsConfigFile | null {
   const filePath = getWorkspacePermissionsPath(workspaceRootPath);
   if (!existsSync(filePath)) return null;
-  const content = readFileSync(filePath, 'utf-8');
-  const json = safeJsonParse(content);
-  const result = PermissionsConfigSchema.safeParse(json);
-  return result.success ? result.data : null;
+  return rawPermissionsAt(filePath);
 }
 
 /**
@@ -573,10 +588,7 @@ export function loadRawWorkspacePermissions(workspaceRootPath: string): Permissi
 export function loadRawSourcePermissions(workspaceRootPath: string, sourceSlug: string): PermissionsConfigFile | null {
   const filePath = getSourcePermissionsPath(workspaceRootPath, sourceSlug);
   if (!existsSync(filePath)) return null;
-  const content = readFileSync(filePath, 'utf-8');
-  const json = safeJsonParse(content);
-  const result = PermissionsConfigSchema.safeParse(json);
-  return result.success ? result.data : null;
+  return rawPermissionsAt(filePath);
 }
 
 /**
@@ -687,7 +699,9 @@ class PermissionsConfigCache {
    */
   private getDefaultConfig(): PermissionsCustomConfig | null {
     if (this.defaultConfig === undefined) {
-      this.defaultConfig = loadDefaultPermissions();
+      const config = loadDefaultPermissions();
+      if (config?.unclear === 'unread') return config;
+      this.defaultConfig = config;
     }
     return this.defaultConfig;
   }
@@ -697,7 +711,9 @@ class PermissionsConfigCache {
    */
   getWorkspaceConfig(workspaceRootPath: string): PermissionsCustomConfig | null {
     if (!this.workspaceConfigs.has(workspaceRootPath)) {
-      this.workspaceConfigs.set(workspaceRootPath, loadWorkspacePermissionsConfig(workspaceRootPath));
+      const config = loadWorkspacePermissionsConfig(workspaceRootPath);
+      if (config?.unclear === 'unread') return config;
+      this.workspaceConfigs.set(workspaceRootPath, config);
     }
     return this.workspaceConfigs.get(workspaceRootPath) ?? null;
   }
@@ -708,7 +724,9 @@ class PermissionsConfigCache {
   getSourceConfig(workspaceRootPath: string, sourceSlug: string): PermissionsCustomConfig | null {
     const key = `${workspaceRootPath}::${sourceSlug}`;
     if (!this.sourceConfigs.has(key)) {
-      this.sourceConfigs.set(key, loadSourcePermissionsConfig(workspaceRootPath, sourceSlug));
+      const config = loadSourcePermissionsConfig(workspaceRootPath, sourceSlug);
+      if (config?.unclear === 'unread') return config;
+      this.sourceConfigs.set(key, config);
     }
     return this.sourceConfigs.get(key) ?? null;
   }
@@ -772,6 +790,8 @@ class PermissionsConfigCache {
 
     if (!this.mergedConfigs.has(cacheKey)) {
       const merged = this.buildMergedConfig(context);
+      // A file that could not be opened just now is tried again at the next call
+      if (merged.isUnread) return merged;
       this.mergedConfigs.set(cacheKey, merged);
     }
 
@@ -857,10 +877,18 @@ class PermissionsConfigCache {
     file: string,
     scopeSource?: string,
   ): void {
+    if (config.unclear === 'unread') merged.isUnread = true;
+    const asked = new Set<PermissionRuleCapability>(config.unclear ? scopeSource ? ['mcp', 'api'] : ['shell', 'file_write', 'mcp', 'api', 'web'] : []);
     for (const rule of [...blockedToolsToRules(config.blockedTools, scopeSource), ...config.rules]) {
       const compiled = compilePermissionRule(rule, origin, { scopeSource, file });
-      if (compiled) merged.rules.push(compiled);
-      else debug(`[Permissions] Invalid permission rule in ${file}, skipping: ${JSON.stringify(rule)}`);
+      if (compiled) { merged.rules.push(compiled); continue; }
+      debug(`[Permissions] Invalid permission rule in ${file}, skipping: ${JSON.stringify(rule)}`);
+      // What it was to hold is not known (`re:` with a mistake in it), so all of its kind is asked
+      if (rule.effect !== 'allow') asked.add(rule.capability);
+    }
+    for (const capability of asked) {
+      const rule = { capability, match: capability === 'file_write' ? 're:.' : '*', effect: 'ask' as const, comment: `Not all rules in ${basename(file)} can be read` };
+      merged.rules.push(compilePermissionRule(rule, origin, { scopeSource, file })!);
     }
   }
 

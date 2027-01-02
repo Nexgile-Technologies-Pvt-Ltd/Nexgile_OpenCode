@@ -923,6 +923,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.sentences.end.most.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.source.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.without.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.asked.is.*': 'apps/web/src/studio/sentences/Asked.tsx',
+  'studio.sentences.asked.share.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.work.share.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.work.state.*': 'apps/web/src/studio/sentences/words.ts',
   // FLW-8: why a file or a part of it did not come in, what a drawing says that a workflow cannot, and what was done with a note.
@@ -1118,6 +1120,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.share.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.chips.*': 'apps/web/src/studio/judges/JudgeList.tsx',

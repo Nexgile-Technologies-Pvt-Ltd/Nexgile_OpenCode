@@ -429,7 +429,7 @@ actions:
     version: "2"
     part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
-    about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
+    about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
     words:
       en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
       de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -438,6 +438,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    asks_first: &strangers [{ because: strangers, when: { see_each_other: [to, cc] } }]
     right: &mail_send [Mail.ReadWrite, Mail.Send]
     right_with: &mail_send_shared { mailbox: [Mail.ReadWrite.Shared, Mail.Send.Shared] }
     input:
@@ -461,8 +462,8 @@ actions:
     part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about:
-      en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
-      de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Die alte E-Mail steht nicht darunter. Sag, an wen, damit es jeder vorher sieht."
+      en: "It goes out at once, in the same conversation with the same subject, without the old mail below it. Everybody reads the addresses in to and cc, and nobody those in bcc."
+      de: "Sie geht sofort hinaus, in derselben Konversation mit demselben Betreff, ohne die alte E-Mail darunter. Jeder liest die Adressen in to und cc, und niemand die in bcc."
     words:
       en: [reply to an email, respond to a mail, write back, reply to all]
       de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -472,6 +473,7 @@ actions:
     no_way_back: sent
     repeat: key
     answered: { code: answered-since, shown_by: [read-conversation] }
+    asks_first: *strangers
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -589,6 +591,7 @@ actions:
     no_way_back: sent
     repeat: key
     answered: { code: answered-since, shown_by: [read-conversation] }
+    asks_first: *strangers
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -605,8 +608,8 @@ actions:
     added: 2026-12-30
     title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
     about:
-      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
-      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc."
+      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides. Jeder liest die Adressen in to und cc, und niemand die in bcc."
     words:
       en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
       de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
@@ -615,6 +618,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    asks_first: *strangers
     shows: mail-that-goes-on
     right: *mail_send
     right_with: *mail_send_shared
@@ -960,7 +964,7 @@ actions:
     version: "1"
     part: calendar
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
-    about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab." }
+    about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free. Every guest sees who else is invited.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab. Jeder Gast sieht, wer noch eingeladen ist." }
     words:
       en: [schedule a meeting, book an appointment, book a room, invite somebody, put something on the calendar, teams meeting, recurring meeting, arrange a meeting with a customer]
       de: [Besprechung ansetzen, Termin eintragen, Raum buchen, jemanden einladen, in den Kalender schreiben, Teams-Besprechung, Serientermin, Termin vereinbaren]
@@ -968,6 +972,7 @@ actions:
     changes: true
     undo: cancel-event
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [guests] } }]
     right: &events_write Calendars.ReadWrite
     right_with: &events_write_shared { mailbox: Calendars.ReadWrite.Shared }
     input:
@@ -1006,6 +1011,7 @@ actions:
     undo: null
     no_way_back: before
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [addGuests] } }]
     right: *events_write
     right_with: *events_write_shared
     record: "event/{event}"
@@ -5515,6 +5521,7 @@ actions:
     undo: null
     no_way_back: one_way
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [people] } }]
     right: [Chat.Create, Chat.ReadBasic, User.ReadBasic.All]
     input:
       type: object
@@ -6140,7 +6147,7 @@ older:
     - version: "1"
       part: mail
       title: { en: Send a mail, de: Eine E-Mail senden }
-      about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
+      about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
       words:
         en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
         de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -6149,6 +6156,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6171,8 +6179,8 @@ older:
       part: mail
       title: { en: Answer a mail, de: Eine E-Mail beantworten }
       about:
-        en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
-        de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Die alte E-Mail steht nicht darunter. Sag, an wen, damit es jeder vorher sieht."
+        en: "It goes out at once, in the same conversation with the same subject, without the old mail below it. Everybody reads the addresses in to and cc, and nobody those in bcc."
+        de: "Sie geht sofort hinaus, in derselben Konversation mit demselben Betreff, ohne die alte E-Mail darunter. Jeder liest die Adressen in to und cc, und niemand die in bcc."
       words:
         en: [reply to an email, respond to a mail, write back, reply to all]
         de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -6181,6 +6189,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6207,6 +6216,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
       input:
@@ -6222,8 +6232,8 @@ older:
       added: 2026-12-30
       title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
       about:
-        en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
-        de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+        en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc."
+        de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides. Jeder liest die Adressen in to und cc, und niemand die in bcc."
       words:
         en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
         de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
@@ -6232,6 +6242,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       shows: mail-that-goes-on
       right: *mail_send
       right_with: *mail_send_shared

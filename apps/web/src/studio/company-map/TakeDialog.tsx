@@ -21,7 +21,7 @@ import { PART } from '../ontology/entry-changes'
 import { Refused } from '../skills/parts'
 import { Changed, Entry, Lines, useFolded } from './parts'
 import { NOTHING_SAID, saidBody, useTake, type Said } from './use-project-map'
-import { companyMapProblem, counted, takeWords, testWords, versionInText } from './words'
+import { companyMapProblem, counted, inPartWords, takeWords, testWords, versionInText } from './words'
 
 const SIDES: BothSides = [['theirs', 'studio.companyMap.both.project'], ['mine', 'studio.companyMap.both.map']]
 type Taken = StudioTakeEffect['entries'][number]
@@ -83,6 +83,7 @@ export function TakeDialog({ client, project, keys, mayTake, onClose, onBack, on
     setMissing(open.length > 0)
     if (open.length === 0) take(effect, said, keys === null)
   }
+  const inPart = effect && inPartWords(t, effect.entries)
   const map = effect?.map ?? null
   const title = keys !== null ? t('studio.companyMap.take.title') : map === null ? t('studio.companyMap.take.titleNewer') : mayTake ? takeWords(t, map) : t('studio.companyMap.take.titleToRead', { version: versionInText(t, map) })
   return (
@@ -107,6 +108,7 @@ export function TakeDialog({ client, project, keys, mayTake, onClose, onBack, on
         <div className="flex min-w-0 flex-col gap-5" data-map-effect={changes.length} data-ready={read.reading ? undefined : ''}>
           {isNothing && effect.refused.length === 0 && <p className="text-label-sm" data-take-nothing="">{t('studio.companyMap.effect.nothing')}</p>}
           <NotTaken refused={effect.refused} isChosen={keys !== null} />
+          {inPart !== null && <Notice tone="info"><p dir="auto" className="wrap-anywhere" data-take-part="">{inPart}</p></Notice>}
           <WhatComes entries={changes.filter((one) => !both.some(([, place]) => isWhole(place) && isOf(one, place.file)))} />
           {both.length > 0 && (
             <Both

@@ -70,7 +70,7 @@ export async function take(request: APIRequestContext, org: TestOrg, project: Pi
   const { connections, decisions, rowsFor, ...how } = more
   const said = { ...(connections && { connections }), ...(decisions && { decisions }), ...(rowsFor !== undefined && { rowsFor }) }
   const seen: StudioTakeEffect = await client.call('studio.companyMap.effect', { params: paramsOf(org, project), body: { entries: names.map(keyOf), ...said } })
-  return client.call('studio.companyMap.take', { params: paramsOf(org, project), body: { entries: seen.entries.map(({ kind, id, at }) => ({ kind, id, at })), base: seen.projectVersion, ...said, ...how } })
+  return client.call('studio.companyMap.take', { params: paramsOf(org, project), body: { entries: seen.entries.map(({ kind, id, at, inPart }) => ({ kind, id, at, ...(inPart && { inPart }) })), base: seen.projectVersion, ...said, ...how } })
 }
 /** Saves files over the newest version. */
 export async function save(request: APIRequestContext, org: TestOrg, project: Pick<StudioProject, 'id'>, files: readonly TextFile[]): Promise<number> {

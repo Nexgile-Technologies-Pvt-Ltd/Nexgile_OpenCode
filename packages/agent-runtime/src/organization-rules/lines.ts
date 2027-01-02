@@ -32,6 +32,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   for (const kind of ['date', 'link'] as const) if (CONTENT_PLACES.some((place) => !['let_through', 'note'].includes(content.places[place][kind])) && content.hiddenAs[kind] === holds.hiddenAs[kind]) from.push(`hiddenAs.${kind}`)
   if (content.sources && holds.sources && looserSources(content.sources, holds.sources).length === 0 && looserSources(holds.sources, content.sources).length === 0) from.push('sources')
   if (content.whatWasDone && holds.whatWasDone && content.whatWasDone.below === holds.whatWasDone.below) from.push('whatWasDone')
+  if (content.everyQuestion && holds.everyQuestion && content.everyQuestion.below === holds.everyQuestion.below) from.push('everyQuestion')
   for (const list of ['own', 'topics'] as const) {
     const asks: readonly unknown[] = content[list]
     // one that the area has in a stricter form is not in what holds any more

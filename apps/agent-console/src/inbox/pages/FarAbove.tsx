@@ -1,9 +1,11 @@
 /**
- * What of a request somebody does not see by themselves: that the same was done for a number that reads like this one, that a colleague has
- * answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in two ways in the text that it comes from, which time goes by another clock there, what in its text nobody has finished, and what of it is far above the ones
- * before it that got their yes.
+ * What of a request somebody does not see by themselves: what else came for its case since the run began, that the same was done for a number that reads like
+ * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * two ways in the text that it comes from, which time goes by another clock there, what in its text nobody has finished, which address of it the agent has
+ * read nowhere, and what of it is far above the ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
+import { CameNotice } from '../../came/pages/CameNotice.tsx'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -16,13 +18,14 @@ import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.ts
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent } = view
+  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent, cameAgain, run, unread } = view
   const { t, language } = useTexts()
+  const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
     const size = (value: string): string | number => (what === 'amount' ? moneyIn(language, { value, currency }) : what === 'currency' ? visible(value) : Number(value))
@@ -35,6 +38,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
   return (
     <>
+      {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {mailSender !== null && (
@@ -62,6 +66,13 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
           {(agent !== null || isMadeUp) && <p>{t(!isMadeUp ? 'inbox.far.open.agent' : agent === null ? 'inbox.far.nowhere.step' : 'inbox.far.nowhere.agent')}</p>}
         </Notice>
       )}
+      {unread.map(({ path, address, near }) => (
+        <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
+          <p className="break-words">
+            {near.length === 0 ? t('inbox.far.unread.none', { address: visible(address) }) : t('inbox.far.unread.near', { address: visible(address), near: list(near.map(visible)) })}
+          </p>
+        </Notice>
+      ))}
       {far}
     </>
   )

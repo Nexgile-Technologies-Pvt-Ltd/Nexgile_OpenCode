@@ -719,6 +719,10 @@
               "type": "boolean",
               "description": "Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: \"I have refunded you EUR 200\", \"A colleague will call you tomorrow\". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever \"least\" says, or \"below\" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with \"every_sentence\" and without it."
             },
+            "every_question": {
+              "type": "boolean",
+              "description": "Whether everything that the letter or the message asks for is in the answer: each question and each wish of whoever wrote it, such as \"Please send the invoice to my new address\". The answer can also say that it is not possible, or that somebody comes back to it. What the agent writes to them with an action, such as a mail, is looked at in the same way before the action is done. Nothing may be left out, whatever \"least\" says."
+            },
             "least": {
               "type": "string",
               "pattern": "^(?:0\\.(?:0[1-9]|[1-9][0-9]?)|1(?:\\.0{1,2})?)$",

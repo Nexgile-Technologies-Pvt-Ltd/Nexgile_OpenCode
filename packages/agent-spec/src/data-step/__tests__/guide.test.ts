@@ -15,7 +15,8 @@ const text = (format?: 'date' | 'date-time' | 'decimal') => ({ type: 'string', .
 const object = (properties: Record<string, DataSchema>) => ({ type: 'object', properties, required: Object.keys(properties) }) as DataSchema
 const list = (items: DataSchema) => ({ type: 'array', items }) as DataSchema
 const INPUT = object({
-  lines: list(object({ part: text(), plant: text(), pieces: { type: 'integer' } })),
+  // an amount that is shared out needs somebody who gets it
+  lines: { ...list(object({ part: text(), plant: text(), pieces: { type: 'integer' } })), minItems: 1 } as DataSchema,
   prices: list(object({ number: text(), price: text('decimal') })),
   orders: list(object({ id: text(), days: list(text('date')) })),
   address: object({ street: text(), city: text() }),

@@ -268,7 +268,7 @@ async function answer(asking: Asking, row: AskedTaskRow, message: Message): Prom
   }
   const person = asker.person.id
   let result: Awaited<ReturnType<typeof runtime.questions.answer>> | Awaited<ReturnType<typeof runtime.approvals.decide>>
-  if (give.kind === 'decision') result = await runtime.approvals.decide({ areaId: area, approvalId: open.id, person, answer: give.answer, reason: give.reason, wanted: give.wanted, alsoWrite })
+  if (give.kind === 'decision') result = await runtime.approvals.decide({ areaId: area, approvalId: open.id, person, answer: give.answer, reason: give.reason, wanted: give.wanted, ...(give.cameAgain !== null && { cameAgain: give.cameAgain }), alsoWrite })
   else {
     const input = { ...give.meant.input }
     for (const { field, name, type, bytes, at } of give.meant.files) {
@@ -287,18 +287,19 @@ async function answer(asking: Asking, row: AskedTaskRow, message: Message): Prom
 
 const questionAnswer = (message: Message, { form }: { form: ObjectData }) => ({ kind: 'fields' as const, meant: meantBy(message, form, { takesFiles: true }) })
 
-const DECISION: ObjectData = { type: 'object', properties: { approval: { type: 'string' }, answer: { type: 'string', enum: ['yes', 'no'] }, reason: { type: 'string' }, wanted: { type: 'object', properties: {} } }, required: ['approval', 'answer'] }
+const DECISION: ObjectData = { type: 'object', properties: { approval: { type: 'string' }, answer: { type: 'string', enum: ['yes', 'no'] }, reason: { type: 'string' }, cameAgain: { type: 'integer' }, wanted: { type: 'object', properties: {} } }, required: ['approval', 'answer'] }
 /** A yes is only one when it names what it is for: a word in a text is none. */
-function approvalAnswer(message: Message, { id }: { id: string }): { kind: 'decision'; answer: 'yes' | 'no'; reason: string | null; wanted: JsonObject | null } {
-  const { input: { approval, answer: said, reason, wanted: other }, placeOf } = meantBy(message, DECISION, { takesFiles: false })
+function approvalAnswer(message: Message, { id }: { id: string }): { kind: 'decision'; answer: 'yes' | 'no'; reason: string | null; cameAgain: number | null; wanted: JsonObject | null } {
+  const { input: { approval, answer: said, reason, cameAgain, wanted: other }, placeOf } = meantBy(message, DECISION, { takesFiles: false })
   const wrong = [
     ...(approval === id ? [] : [{ field: placeOf('approval'), description: `is not "${id}", which this task asks for now` }]),
     ...(said === 'yes' || said === 'no' ? [] : [{ field: placeOf('answer'), description: 'is neither "yes" nor "no"' }]),
     ...(reason === undefined || reason === null || typeof reason === 'string' ? [] : [{ field: placeOf('reason'), description: 'is not a text' }]),
+    ...(cameAgain === undefined || cameAgain === null || (typeof cameAgain === 'number' && Number.isInteger(cameAgain) && cameAgain >= 0) ? [] : [{ field: placeOf('cameAgain'), description: 'is not a whole number' }]),
     ...(other === undefined || other === null || (typeof other === 'object' && !Array.isArray(other)) ? [] : [{ field: placeOf('wanted'), description: 'is not an object' }]),
   ]
   if (wrong.length > 0) throw invalid(wrong)
-  return { kind: 'decision', answer: said as 'yes' | 'no', reason: (reason as string | null | undefined) ?? null, wanted: (other as JsonObject | null | undefined) ?? null }
+  return { kind: 'decision', answer: said as 'yes' | 'no', reason: (reason as string | null | undefined) ?? null, cameAgain: (cameAgain as number | null | undefined) ?? null, wanted: (other as JsonObject | null | undefined) ?? null }
 }
 
 // ── an end ────────────────────────────────────────────────────────────────

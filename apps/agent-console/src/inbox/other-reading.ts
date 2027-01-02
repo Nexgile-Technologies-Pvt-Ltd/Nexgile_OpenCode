@@ -1,10 +1,15 @@
-/** Of a day, a number or a time that can be read in two ways, the other one: whoever says "No, take 4 March 2027" gives the agent the input with it, and it can go on. */
+/**
+ * What somebody can give the agent in place of what it took, with one press: of a day or a number that can be read in two ways the other one ("No, take
+ * 4 March 2027"), of a time by the clock of somebody else the one that the text means, and of an address that the agent has read nowhere one that it did
+ * read and that is nearly the same.
+ */
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { Language } from '../i18n/index.ts'
 import { asWrittenIn, longDayIn } from '../ui/time.ts'
 import type { Approval } from './words.ts'
 
 export interface OtherReading {
+  kind: 'reading' | 'address'
   written: string
   /** As people read it. */
   value: string
@@ -15,16 +20,37 @@ export interface OtherReading {
 
 type Reading = Approval['twoWays'][number]
 
-/** Only of a field of its own: one in a list is changed below, where all of it stands. Without an agent nobody could take another value. */
-export function otherReadings({ agent, takesBack, input, twoWays }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays'>, language: Language): OtherReading[] {
+/** Without an agent nobody could take another value. */
+export function otherReadings({ agent, takesBack, input, twoWays, unread }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread'>, language: Language): OtherReading[] {
   if (agent === null || takesBack) return []
-  const values = twoWays.flatMap(({ path: [name = '', ...inside], kind, written, took, other }) => {
-    const now = input[name]
-    const sign = typeof now === 'string' && /^[-+]/.exec(now)?.[0] || ''
-    if (kind === 'moment' || inside.length > 0 || String(now) !== sign + took) return []
-    return [{ written, value: kind === 'day' ? longDayIn(language, other) : sign + decimalIn(language, other), along: [], wanted: { ...input, [name]: typeof now === 'number' ? Number(other) : sign + other } }]
-  })
-  return [...values, ...otherTimes(input, twoWays.filter(({ kind, took, other }) => kind === 'moment' && took !== other), language)]
+  return [
+    // only of a field of its own: one in a list is changed below, where all of it stands
+    ...twoWays.flatMap(({ path: [name = '', ...inside], kind, written, took, other }): OtherReading[] => {
+      const now = input[name]
+      const sign = typeof now === 'string' && /^[-+]/.exec(now)?.[0] || ''
+      if (kind === 'moment' || inside.length > 0 || String(now) !== sign + took) return []
+      return [{ kind: 'reading', written, value: kind === 'day' ? longDayIn(language, other) : sign + decimalIn(language, other), along: [], wanted: { ...input, [name]: typeof now === 'number' ? Number(other) : sign + other } }]
+    }),
+    ...otherTimes(input, twoWays.filter(({ kind, took, other }) => kind === 'moment' && took !== other), language),
+    ...unread.flatMap(({ path, address, near }) =>
+      near.flatMap((one): OtherReading[] => {
+        const wanted = changedAt(input, path, (now) => {
+          const at = typeof now === 'string' ? now.toLowerCase().indexOf(address) : -1
+          return at < 0 ? undefined : (now as string).slice(0, at) + one + (now as string).slice(at + address.length)
+        })
+        return wanted === undefined ? [] : [{ kind: 'address', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
+      }),
+    ),
+  ]
+}
+
+/** `value` with another one at `path`. Undefined when nothing like that stands there. */
+function changedAt(value: unknown, [name, ...inside]: readonly string[], change: (now: unknown) => unknown): unknown {
+  if (name === undefined) return change(value)
+  if (typeof value !== 'object' || value === null || !Object.hasOwn(value, name)) return undefined
+  const now = changedAt((value as Record<string, unknown>)[name], inside, change)
+  if (now === undefined) return undefined
+  return Array.isArray(value) ? value.with(Number(name), now) : { ...value, [name]: now }
 }
 
 const DAY_MS = 86_400_000
@@ -54,7 +80,7 @@ function otherTimes(input: Record<string, unknown>, readings: readonly Reading[]
       return inZone(at + moved, zone)
     }
     const wanted = change(input, []) as Record<string, unknown>
-    return isThere ? [{ written: first.written, value: asWrittenIn(language, first.other, 'long'), along, wanted }] : []
+    return isThere ? [{ kind: 'reading', written: first.written, value: asWrittenIn(language, first.other, 'long'), along, wanted }] : []
   })
 }
 

@@ -191,6 +191,7 @@ export function agentButtonState(run: Pick<TestRunAnswer['run'], 'status' | 'nam
 /** Why a stopped or failed agent run ended, in words. */
 const END_KEYS: Readonly<Record<string, string>> = {
   feature_disabled: 'specs.tests.agent.end.featureDisabled',
+  project_read_only: 'specs.tests.agent.end.projectReadOnly',
   run_not_in_progress: 'specs.tests.agent.end.runEnded',
   run_cost_limit: 'specs.tests.agent.end.costLimit',
   agent_not_ready: 'specs.tests.agent.end.notReady',

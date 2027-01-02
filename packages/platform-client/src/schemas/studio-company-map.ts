@@ -160,6 +160,8 @@ export const StudioTakenEntry = StudioSharedKey.extend({
   moreChanges: Count,
   /** Somebody approved it in the project, and has to do so again. */
   approveAgain: z.boolean(),
+  /** A thing that is also in a source which the caller may not ask. They see only the rest of it, and the project gets no more than that: its agents can find other ones than the map does. */
+  inPart: z.literal(true).optional(),
 })
 export type StudioTakenEntry = z.infer<typeof StudioTakenEntry>
 
@@ -198,7 +200,8 @@ export type StudioTakeEffect = z.infer<typeof StudioTakeEffect>
 
 export const StudioMapTake = z.strictObject({
   ...taking,
-  entries: z.array(StudioSharedKey.extend({ at: Timestamp })).min(1).max(L.chosen * STUDIO_SHARED_KINDS.length),
+  /** As the person saw them: since when each text counts, and whether it was only a part of it. When one of both is another one by now: 409 `newer_map`. */
+  entries: z.array(StudioSharedKey.extend({ at: Timestamp, inPart: z.literal(true).optional() })).min(1).max(L.chosen * STUDIO_SHARED_KINDS.length),
   /** The newest version of the project that the person saw. 409 `newer_version`. */
   base: ProjectVersion,
   message: StudioMessage.default(''),

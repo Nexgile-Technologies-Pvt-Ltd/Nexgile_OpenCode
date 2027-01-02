@@ -694,12 +694,13 @@ const budget = (name: string): Shape => ({
 
 /** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
 const answerSources = (name: string): Field => ({
-  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 2 : own(sources, 'what_was_done') === true ? 1 : -1))),
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : (own(sources, 'every_sentence') === true ? 4 : 0) + (own(sources, 'what_was_done') === true ? 2 : 0) + (own(sources, 'every_question') === true ? 1 : 0) || -1))),
   shape: {
     name,
     fields: {
       every_sentence: value(less(yes)),
       what_was_done: value(less(yes), absent(false)),
+      every_question: value(less(yes), absent(false)),
       least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
       // after its second try, a person decides too
       below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),
@@ -1186,7 +1187,10 @@ const WORKFLOW: Shape = {
     title: value(),
     description: optionalText,
     time_zone: value(),
-    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')), class: value(unclear, optional) } } },
+    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')),
+      again: { as: 'group', shape: { name: 'workflow.case.again', fields: { open: value(more(rank('wait', 'tell', 'nothing')), absent('tell')), over: value(more(rank('tell', 'begin', 'nothing')), absent('tell')), ignore: { as: 'set', one: gives(), optional: true } } }, absent: () => ({}) },
+      class: value(unclear, optional),
+    } } },
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
     kept: { as: 'things', by: 'name', shape: KEPT, one: forAction, optional: true },

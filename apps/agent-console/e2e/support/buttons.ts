@@ -2291,6 +2291,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(main(page).getByRole('row').filter({ hasText: invoiceId })).toHaveCount(0), count }
     },
   },
+  'what came later for a case': {
+    route: 'runs.read_came_again',
+    hears: /^Your name stands in the record, with the time\.$/,
+    async open(bench, context) {
+      const area = 'dovetail'
+      const { runId } = await bench.tell('secondLetter', { area, comes: [{ amount: '900.00' }, { amount: '90.00' }] })
+      const { page, get } = await at(bench, context, area, `runs/${runId}`, ['operator', 'auditor'])
+      const part = main(page).locator('[data-came-later]')
+      const count = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'case.looked_at').length
+      return { page, button: () => part.getByRole('button', { name: 'I have read it' }), shows: () => expect(part).toContainText(/ read it on .*\./), count }
+    },
+  },
   'a run that is repeated': {
     route: 'runs.repeat',
     isToldBySecond: true,

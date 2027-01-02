@@ -30,6 +30,7 @@ import { type OneBase, type OneDocument, readerName, recognisedIn, standsOutside
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
+import { WhoHasRead } from './WhoHasRead.tsx'
 
 type Texts = NonNullable<OneDocument['texts']>
 
@@ -72,6 +73,12 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from, part
   return (
     <Page title={visible(data?.title ?? t('documents.one'))} above={<BackToBase area={area.id} id={id} title={base?.title ?? id} />} {...(!isNotThere && { known: kept.shown })}>
       {isNotThere && <Notice>{t('bases.document.notThere')}</Notice>}
+      {/* a wrong document is often taken out at once, and then somebody asks who has read it */}
+      {isNotThere && base?.may.change && (
+        <div className="mt-4">
+          <WhoHasRead area={area} base={id} name={name} version={null} hasVersions={!standsOutside(base)} timeZone={base.timeZone} />
+        </div>
+      )}
       {!isNotThere && data && (
         <>
           {base && !standsOutside(base) && data.inVersion !== base.inUse && (
@@ -88,6 +95,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from, part
           )}
           {base?.may.change && !standsOutside(base) && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
           <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} index={base && standsOutside(base) ? base.index : null} timeZone={base?.timeZone} />
+          {base?.may.change && <WhoHasRead key={data.inVersion} area={area} base={id} name={name} version={data.version} hasVersions={!standsOutside(base)} timeZone={base.timeZone} />}
           {data.texts === null ? (
             <Notice>{t('bases.document.notForYou')}</Notice>
           ) : from !== null && from !== data.inVersion ? (

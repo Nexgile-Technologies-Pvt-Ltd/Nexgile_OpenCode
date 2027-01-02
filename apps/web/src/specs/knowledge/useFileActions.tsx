@@ -106,16 +106,30 @@ export interface FileActions {
 
 type Client = FileActionsOptions['client']
 
-/** The ready files of the place by a part of their name; in a project those of the organisation, too. */
+/** Of each place. */
+const FOUND_AT_MOST = 8
+
+/**
+ * The files of the place by a part of their name; in a project those of the organisation, too. Also those that are still
+ * read or could not be: the list beside the search names them as well.
+ */
 export function useFindFiles(client: Client, { orgId, projectId }: KnowledgeScope): FindFiles {
   return useCallback<FindFiles>(
-    async (query) => {
-      const page = { query, limit: 8 }
+    async (query, inPlaceOf) => {
+      // one more, as the file itself may be among them
+      const page = { query, limit: inPlaceOf === undefined ? FOUND_AT_MOST : FOUND_AT_MOST + 1 }
       const lists = await Promise.all([
         client.call('specs.knowledge.org.list', { params: { orgId }, query: projectId === null ? page : { ...page, inProject: projectId } }),
         ...(projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: page })]),
       ])
-      return { files: lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name }))), isMore: lists.some((l) => l.nextCursor !== null) }
+      const found = lists.reverse().map((l) => ({
+        items: inPlaceOf === undefined ? l.items : l.items.filter((f) => f.id !== inPlaceOf && f.status === 'ready'),
+        isMore: l.nextCursor !== null,
+      }))
+      return {
+        files: found.flatMap(({ items }) => items.slice(0, FOUND_AT_MOST).map((f) => ({ id: f.id, name: f.name }))),
+        isMore: found.some(({ items, isMore }) => isMore || items.length > FOUND_AT_MOST),
+      }
     },
     [client, orgId, projectId],
   )

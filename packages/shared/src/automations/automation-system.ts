@@ -17,6 +17,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { saveFileSync } from '../utils/files.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
 import { join } from 'node:path';
 import { resolveAutomationsConfigPath, generateShortId } from './resolve-config-path.ts';
 import { compactAutomationHistorySync } from './history-store.ts';
@@ -114,7 +115,9 @@ export class AutomationSystem implements AutomationsConfigProvider {
    * re-read. Throws only when the file is not valid JSON.
    */
   private readAndLoadConfig(configPath: string): { raw: unknown; result: AutomationsLenientLoadResult } {
-    const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
+    const text = readFileSync(configPath, 'utf-8');
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch (error) { noteBrokenFile(configPath); throw error; }
     return { raw, result: loadAutomationsConfigLenient(raw) };
   }
 

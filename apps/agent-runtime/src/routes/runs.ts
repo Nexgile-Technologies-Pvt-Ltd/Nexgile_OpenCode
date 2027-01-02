@@ -21,6 +21,7 @@ import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
+import { CameCount, cameFor } from '../runs/came-again.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
 import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
@@ -290,6 +291,8 @@ export const runRoutes = [
       hasTries: z.boolean().optional(),
       /** The access key of the program that has started it in the name of a person (`startedBy`). Left out: nobody spoke for them. */
       throughKey: z.object({ id: Id, name: z.string().nullable() }).optional(),
+      /** Something else came for its case since it began, such as a second letter about the same invoice: `runs.came_again` says what. Null: nothing did. */
+      cameAgain: CameCount.nullable(),
       /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
       isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
@@ -334,10 +337,10 @@ export const runRoutes = [
         const through = run.startedBy.kind === 'person' ? ((await startOfRun(tx, run.id))?.accessKey ?? null) : null
         const throughKey = through === null ? undefined : { id: through, name: (await namesOfIds(tx, { people: [], keys: [through] })).keys[through] ?? null }
         const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
-        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
+        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stand: await cameFor(tx, run.id, caller), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, repeatedBy, hasTries, throughKey, stop } = found
+      const { run, facts, repeatedBy, hasTries, throughKey, stop, stand } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
@@ -355,6 +358,7 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
+        cameAgain: stand ? { came: stand.came, read: stand.read, run: stand.runId } : null,
         ...(hasTries !== undefined && { hasTries }),
         ...(throughKey && { throughKey }),
         events: found.before + facts.events,

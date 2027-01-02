@@ -54,6 +54,7 @@ export const LATE = [
   'bases.whole',
   'box',
   'budgets',
+  'came',
   'caseSets',
   'caseTests',
   'changes',

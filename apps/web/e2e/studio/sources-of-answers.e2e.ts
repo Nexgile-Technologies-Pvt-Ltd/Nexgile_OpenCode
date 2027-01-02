@@ -158,6 +158,39 @@ test('what it says was done is a switch of its own: alone it has no share, with 
   await expect.poll(clerk).not.toContain('sources:')
 })
 
+test('everything that was asked has to be in the answer: a third switch, alone and beside the two others', async ({ page, org }) => {
+  const project = await open(page, org, complaints, { thing: 'agents/clerk' })
+  const clerk = async () => (await filesOf(page, org, project)).files.get(CLERK)
+  const asked = page.locator('[data-asked]')
+  const isAsked = asked.getByRole('switch', { name: 'Everything that was asked has to be in the answer' })
+  await expect(asked).toContainText('“And please send the invoice to my new address” is not overlooked')
+  await isAsked.focus()
+  await page.keyboard.press('Space')
+  await expect(isAsked).toHaveAttribute('aria-checked', 'true')
+  await expect(onOff(page)).toHaveAttribute('aria-checked', 'false')
+  await expect(asked).toContainText('When something is missing, a person decides')
+  await isSaved(page)
+  await expect.poll(clerk).toMatch(/^sources: \{ every_sentence: false, every_question: true \}$/m)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(asked.locator('[data-field="least"]')).toHaveCount(0)
+  await asked.locator('[data-field="below"]').getByRole('combobox').selectOption({ label: 'The agent hears it and answers once more' })
+  await expect(asked).toContainText('When something is missing, the agent answers once more, then a person decides')
+  await looksRight(page)
+  // the others beside it: one word for all, and one button for it
+  await page.locator('[data-work]').getByRole('switch').click()
+  await expect(asked.getByRole('button', { name: /^What follows/ })).toHaveCount(0)
+  await expect(page.locator('[data-work]').getByRole('button', { name: /^What follows/ })).toHaveCount(1)
+  await onOff(page).click()
+  await isSaved(page)
+  await expect.poll(clerk).toMatch(/^sources: \{ every_sentence: true, what_was_done: true, every_question: true, below: try_again \}$/m)
+  await onOff(page).click()
+  await page.locator('[data-work]').getByRole('switch').click()
+  await isAsked.click()
+  await isSaved(page)
+  await expect.poll(clerk).not.toContain('sources:')
+})
+
 test('an agent whose answer has no text is told so, and the page works on', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Complaints', complaints)
   await page.goto(projectPath(org, project, { workflow: 'complaint', thing: 'agents/reader' }))
@@ -387,5 +420,32 @@ test('a step of a try whose answer says what was done shows what was really done
   await marks(step).nth(0).click()
   await expect(step.locator('[data-sentence-sources]')).toContainText('What there is about it: the refund was NOT done')
   await expect(step.locator('[data-sentence-sources]')).toContainText('Book a refund: refused by a person')
+  await fits(page, step)
+})
+
+test('a step of a try whose answer leaves something out shows what was asked, and which of it is missing', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  await page.goto(triesPath(org, project))
+  await page.locator('[data-input-field="invoiceId"]').fill('INV-7')
+  await page.locator('[data-input-field="letter"]').fill('Where is my money? Please send the invoice to Harbour Street 9.')
+  await page.locator('[data-start-try]').click()
+  const [order] = await runtime.take()
+  await runtime.tell(order!.id, { steps: [{ ...READ_LETTER, sentences: {
+    answer: 1, claims: 0, held: 0, percent: 100, least: '1', became: 'said', without: null, more: 0, lines: [], asks: { asked: 2, answered: 1 },
+    asked: [
+      { quote: 'Where is my money?', says: 'where the money is', is: 'answered', by: ['The money is on its way.'] },
+      { quote: 'Please send the invoice to Harbour Street 9.', says: 'send the invoice to a new address', is: 'left_out', by: [] },
+    ],
+  } }, INVOICE] })
+  const step = stepOf(page, 'read-letter')
+  await expect(step.locator('[data-step-held]')).toHaveText('The answer deals with 1 of 2 things that were asked.')
+  await step.getByRole('button').first().click()
+  const held = step.locator('[data-try-sentences="said"]')
+  await expect(held).toContainText('Is everything that was asked in the answer?')
+  await expect(held).toContainText('The answer deals with 1 of 2 things that were asked: it goes out and says what is missing.')
+  await expect(step.locator('[data-asked="answered"]')).toContainText('In the answer: The money is on its way.')
+  await expect(step.locator('[data-asked="left_out"]')).toContainText('Is missing')
+  await expect(step.locator('[data-asked="left_out"] blockquote')).toHaveText('Please send the invoice to Harbour Street 9.')
   await fits(page, step)
 })

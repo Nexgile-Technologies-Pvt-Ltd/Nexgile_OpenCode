@@ -25,6 +25,7 @@ import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, isOver, lastOfCase, NEWS_KEEPER, NEWS_WAITS, withDigests } from '../came-again/index.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
@@ -32,7 +33,7 @@ import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -83,6 +84,8 @@ interface Asked {
   takesWordsForFiles?: true
   /** `StartRequest.openTo` */
   openTo?: readonly string[]
+  /** `StartRequest.seesOnlyOwn` */
+  seesOnlyOwn?: true
   /** `StartRequest.alsoWrite` */
   alsoWrite?: StartRequest['alsoWrite']
   /** `StartRequest.tryAgain` */
@@ -136,6 +139,28 @@ interface Standing extends Row {
 }
 const KEEPER = { kind: 'server', name: 'rounds' } as const
 
+/** What comes of a start whose case has its run, and that brings something else than what came last. */
+interface SomethingElse {
+  /** `begin`: a new run of the case. `keep`: it stands in the record of the run that is there. */
+  does: 'begin' | 'keep'
+  waits: boolean
+  now: CaseNow & { last: JsonObject }
+}
+/** Who holds a run for which something else came, until a person has looked at it. */
+const KEEPS_NEWS = { kind: 'server', name: NEWS_KEEPER } as const
+
+/** The clock and whoever tries a workflow bring nothing for a case, and where each event is a case of its own, no second one comes. */
+function bringsNews({ isTrial, schedule, ownCase }: Asked, { workflow }: Pick<CheckedStart, 'workflow'>): boolean {
+  const { open, over } = againOf(workflow)
+  return !isTrial && !schedule && !ownCase && (open !== 'nothing' || over !== 'nothing')
+}
+
+/** What the checks of the content have left of an input. */
+interface Checked {
+  input: JsonObject
+  danger: HarmFinding[] | null
+}
+
 export class Starts {
   /** How many callers wait for their answer now. */
   openAnswers = 0
@@ -159,15 +184,18 @@ export class Starts {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null, accessKey: throughKey ?? null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }), ...(asksForPerson && { asksForPerson }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(seesOnlyOwn && { seesOnlyOwn }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }), ...(asksForPerson && { asksForPerson }),
       ...this.passedOn(areaId, headers), ...(connections && Object.keys(connections).length > 0 && { connections }), ...(stated && { class: stated }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
     if (asksForPerson && result.kind === 'started') return this.withHelp(areaId, result, input)
     if (!seesOnlyOwn || result.kind === 'refused' || result.isNew) return result
-    const isOwn = await this.options.store.inArea(areaId, async (tx) => (by.kind === 'api' ? (await startOfRun(tx, result.runId))?.accessKey === by.id : (await madeFor(tx, result.runId, by.id)) !== null), 'starts.own')
-    return isOwn ? result : refused('case_taken', `This case was started before, and not ${by.kind === 'api' ? 'with this access key' : 'in your name'}. Ask an operator of the area about it.`)
+    return (await this.isOwn(areaId, result.runId, by)) ? result : refused('case_taken', `This case was started before, and not ${by.kind === 'api' ? 'with this access key' : 'in your name'}. Ask an operator of the area about it.`)
+  }
+
+  private async isOwn(areaId: string, runId: string, by: Asked['by']): Promise<boolean> {
+    return this.options.store.inArea(areaId, async (tx) => (by.kind === 'api' ? (await startOfRun(tx, runId))?.accessKey === by.id : (await madeFor(tx, runId, by.id)) !== null), 'starts.own')
   }
 
   /** What the check has seen stands with the start, so whoever sends the same thing once more reads it too. */
@@ -188,7 +216,7 @@ export class Starts {
     let isUsed = false
     try {
       const result = await this.untilDone({ ...asked, ...(brought && { brought }) })
-      isUsed = result.kind === 'started' && result.isNew
+      isUsed = result.kind === 'started' && (result.isNew || result.cameAs !== undefined)
       return result
     } finally {
       if (!isUsed) await brought?.drop()
@@ -398,9 +426,9 @@ export class Starts {
       const why = asked.isTrial ? 'goes with no trial' : this.options.triesAgain?.(areaId) ? whyNotBegins(asked.tryAgain.begins, start.workflow.safe_again) : 'is a part that this area does not use'
       if (why) return refused('tries_wrong', `"tryAgain" ${why}.`)
     }
-    const problems = fileProblems(files.places, files.found, this.options.files?.sizesOf(areaId))
+    const allProblems = fileProblems(files.places, files.found, this.options.files?.sizesOf(areaId))
     // the same start again names a file that its run has already, and gets this run
-    if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
+    if (allProblems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, allProblems)
     // the number of a file is another one each time that it is sent
     const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : (asked.ownCase ?? null)
     const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => sameFile(file) ?? file.id), run }) : { ok: true as const, value: ownCase }
@@ -414,9 +442,18 @@ export class Starts {
       if (asked.isTrial && !(asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept)))) await letGoOfCase(tx, { ...place, at })
       return findCase(tx, { ...place, at })
     }, 'starts.look')
-    if (there?.isHeld && !asked.name) return this.openCase(asked, row.id, there.runId)
-    if (!there?.isHeld && this.options.room?.hasRoom() === false) return this.refuse(asked, row.id, RUNTIME_FULL.reason, RUNTIME_FULL.message)
-    if (!there?.isHeld) {
+    const news = there?.isHeld ? await this.somethingElse(asked, start, there.runId, withDigests(input, digestsIn(files))) : null
+    if (there?.isHeld && !news && !asked.name) return this.openCase(asked, row.id, there.runId)
+    if (news?.does === 'keep') {
+      const open = await this.openCase(asked, row.id, there!.runId)
+      if (open.kind === 'refused') return open
+    }
+    /** The run that is there stays the only one of its case. */
+    const isJoined = there?.isHeld === true && news?.does !== 'begin'
+    if (!isJoined && this.options.room?.hasRoom() === false) return this.refuse(asked, row.id, RUNTIME_FULL.reason, RUNTIME_FULL.message)
+    // a file that came before for this case can come with the next thing too
+    const problems = allProblems.filter(({ code, path }) => code !== 'file_used' || !there || fileAt(files, path)?.caseId !== there.caseId)
+    if (!isJoined || news) {
       if (problems.length > 0) return this.refuseFiles(asked, row, problems)
       if (isWaiting(files.places, files.found)) return FILES_WAIT
     }
@@ -425,7 +462,7 @@ export class Starts {
 
     // The signs of what the area hides belong to the case, so its id has to be known before
     const caseId = there?.caseId ?? Bun.randomUUIDv7()
-    const checked = there?.isHeld ? null : await this.checkContent(asked, row, start, { caseId, input, files, key: this.keyWithoutFiles(trigger, start.workflow.input, { input, run, files }) ?? text })
+    const checked = isJoined && !news ? null : await this.checkContent(asked, row, start, { caseId, input, files, key: this.keyWithoutFiles(trigger, start.workflow.input, { input, run, files }) ?? text })
     // Of a case that did not come into being, nothing stays
     const forget = async (): Promise<void> => {
       if (!there && checked?.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'starts.forget')
@@ -434,8 +471,8 @@ export class Starts {
       await forget()
       return checked.refusal
     }
-    const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
-    const standing = checked && (await this.standing(asked, { row, trigger }, { input, run, at }))
+    const kept = checked && !isJoined ? await store.keep(areaId, `runs/${runId}`, checked.input) : null
+    const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
     const other = await budgets?.othersOf(areaId, pkg, row.workflow)
@@ -446,6 +483,9 @@ export class Starts {
       const release = row.callRelease === null ? await releaseForNewRun(tx, row.package) : { kind: 'ready' as const, release: await holdRelease(tx, row.callRelease) }
       if (release.kind === 'none' || release.release?.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
       const eventId = Bun.randomUUIDv7()
+      // the approvals of a run, the stops and then the run itself: always in this order
+      if (isJoined && news) await lookAtYesOfCase(tx, caseId, at)
+      if (isJoined && news?.waits) await lockStops(tx)
       if (asked.name) {
         const { kept: names } = asked.name
         // when the case is there already, nobody has looked whether the input holds something that the area hides
@@ -456,7 +496,11 @@ export class Starts {
         }
       }
       // the same event once more names the run that has the case, and that run can be over by now
-      if (there?.isHeld) await holdNamedRun(tx, there.runId)
+      if (there?.isHeld) {
+        if (news) await this.stillSo(tx, there.runId, news)
+        else await holdNamedRun(tx, there.runId)
+      }
+      if (news?.does === 'begin' && !(await endTimeOfCase(tx, there!, at))) throw new Again()
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
@@ -465,8 +509,13 @@ export class Starts {
         if (standing) await this.keepStanding(tx, row, { runId, at }, standing)
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
-        if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
+        if (!(await giveFilesToRun(tx, unusedIn(files), { runId, caseId }))) throw new Again()
       }
+      // another start of the case was faster, and began with something else perhaps
+      if (!isJoined && !taken.isTaken && bringsNews(asked, start)) throw new Again()
+      // its time was over just now, or somebody has repeated its run
+      if (isJoined && news && (taken.isTaken || taken.runId !== there!.runId)) throw new Again()
+      const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked }) : null
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
       // the last thing: all starts of the area come through here one after the other
       if (taken.isTaken && budgetsNow) {
@@ -477,10 +526,11 @@ export class Starts {
         if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: isOwnOf(may.stop, askerOf(asked)) }) }
         if (may.kind === 'begins' && may.own && asked.by.kind === 'api') return { kind: 'started', runId, isNew: true, own: may.own }
       }
-      return { kind: 'started', runId: taken.runId, isNew: taken.isTaken }
+      return { kind: 'started', runId: taken.runId, isNew: taken.isTaken, ...(cameAs !== null && { cameAs }) }
     }, 'starts.begin').catch(async (error: unknown) => {
       await forget()
       if (error instanceof OverBudget) return error
+      if (error instanceof Again && kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       throw error
     })
 
@@ -495,12 +545,65 @@ export class Starts {
       // Another start of the same case was faster
       await forget()
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
-      return result.kind === 'started' ? this.openCase(asked, row.id, result.runId) : result
+      if (result.kind === 'refused') return result
+      if (result.cameAs !== undefined) return result
+      return this.openCase(asked, row.id, result.runId)
     }
     await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, passOn: asked.passOn, connections }))
     return result
+  }
+
+  /**
+   * Whether this start brings something else for its case than what came last, and what becomes of that. Null: it is the same once more, or nobody has to hear of it.
+   */
+  private async somethingElse(asked: Asked, { workflow }: Pick<CheckedStart, 'workflow'>, runId: string, input: JsonObject): Promise<SomethingElse | null> {
+    const { areaId, seesOnlyOwn, by } = asked
+    const { open, over, ...counts } = againOf(workflow)
+    if (!bringsNews(asked, { workflow })) return null
+    const now = await caseNow(this.options, areaId, runId)
+    if (!now?.last || (now.isOver ? over : open) === 'nothing' || changedFields(now.last, input, counts).length === 0) return null
+    // whoever sees only their own runs hears that it is somebody else's, and puts nothing into it
+    if (seesOnlyOwn && !(await this.isOwn(areaId, runId, by))) return null
+    return { does: now.isOver && over === 'begin' ? 'begin' : 'keep', waits: !now.isOver && open === 'wait', now: { ...now, last: now.last } }
+  }
+
+  /** Holds the run of the case. What was decided about it holds only as long as it is as far as it was. */
+  private async stillSo(tx: AreaTx, runId: string, { now }: SomethingElse): Promise<void> {
+    await holdRun(tx, runId)
+    if ((await isOver(tx, runId)) !== now.isOver) throw new Again()
+  }
+
+  /** What came stands with the case. Null: it is the same once more, or so much has come already that nothing more is kept. */
+  private async keepNews(
+    tx: AreaTx, asked: Asked,
+    { row, start, run, caseId, at, news, files, checked }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; news: SomethingElse; files: GivenFiles; checked: Checked },
+  ): Promise<number | null> {
+    const { id: runId } = run
+    const { record, classes, clock, harm = harmDesk() } = this.options
+    const { came } = (await cameAgainOf(tx, runId))!
+    // something else has come since the look, and this one is compared with it
+    const last = came === news.now.came ? news.now.last : await lastOfCase(this.options, tx, runId)
+    // where the area hides something, only its signs say that it is the same once more
+    const changed = last && changedFields(last, withDigests(checked.input, digestsIn(files)), againOf(start.workflow))
+    if (!changed || changed.length === 0) return null
+    if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: harm.tells(asked.areaId), at })
+    const number = await countCameAgain(tx, caseId)
+    if (number === null) {
+      await addTrouble(tx, { code: CAME_TOO_OFTEN, about: { trigger: row.id, run: runId }, message: `${MOST_CAME_AGAIN} more things came over "${row.id}" for the case of the run ${runId}, and what comes now is not kept any more. Look whether the key of the case is right: it may stand for more than one case.`, at })
+      return null
+    }
+    if (!(await giveFilesToRun(tx, unusedIn(files), { runId, caseId }))) throw new Again()
+    await classes?.stateIn(tx, { caseId, runId }, classOfCase(start, checked.input, { ...run, caseId }), 'workflow')
+    if (news.waits) await setStopIn(tx, clock, { covers: 'run', id: runId, form: 'pause', reason: NEWS_WAITS }, KEEPS_NEWS)
+    const { kind, id } = asked.by
+    await record.appendIn(tx, {
+      scope: { areaId: asked.areaId, runId, caseId, releaseDigest: (await releaseOfRun(tx, runId))! }, eventKey: `case.came_again:${number}`, actor: kind === 'person' ? { kind, id } : { kind: 'system' },
+      event: { type: 'case.came_again', v: 1, number, start: row.id, startedBy: { kind: kind as 'person' | 'event' | 'api', id }, input: checked.input, changed, waits: news.waits },
+    })
+    await tellAskedOfCase(tx, caseId)
+    return number
   }
 
   /** Null: nothing says what the run is about, or whoever started it has done that by hand. */
@@ -747,6 +850,17 @@ const askerOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): AskerOfBud
 const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })
 
 /** Each file once, with the first field that names it. */
+/** The digests of the files that an input names, by their numbers. */
+const digestsIn = ({ found }: GivenFiles): Map<string, string | null> => new Map([...found].map(([id, file]) => [id, sameFile(file)]))
+
+const fileAt = ({ places, found }: GivenFiles, path: readonly (string | number)[]): FileRow | undefined => {
+  const place = places.find((one) => JSON.stringify(one.path) === JSON.stringify(path))
+  return place && found.get(String(place.id))
+}
+
+/** Without those that the case has already: a run of it has begun with them, or they came later. */
+const unusedIn = (files: GivenFiles): FileOfField[] => ofRun(files).filter(({ id }) => files.found.get(id)?.runId == null)
+
 const ofRun = ({ places }: GivenFiles): FileOfField[] => [...new Map(places.map((place) => [String(place.id), place] as const).reverse())].map(([id, place]) => ({ id, field: fieldOf(place), ...(place.reading && { reading: place.reading }) }))
 
 /** The input with something else in the places of its files. */

@@ -386,6 +386,7 @@
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
     "./utils/append-lines": "./src/utils/append-lines.ts",
     "./utils/file-place": "./src/utils/file-place.ts",
+    "./utils/broken-files": "./src/utils/broken-files.ts",
     "./utils/files": "./src/utils/files.ts",
     "./utils/overwrite": "./src/utils/overwrite.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
