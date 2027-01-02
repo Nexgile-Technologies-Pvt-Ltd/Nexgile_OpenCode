@@ -60,6 +60,8 @@ While it is off:
 
 [What the program shows of single people](single-people.md) has the same for everything else in Studio and in the Runtime, for a talk with a works council.
 
+A member [has another name from today](another-name.md): the list, and everything that they did, has it after their next sign-in.
+
 There is no time of day, no click, no address and no device in any of it, and nothing about what somebody does in another organisation. Who [asks for their data](../privacy/data-inventory.md) gets their own days with it.
 
 ## For programs

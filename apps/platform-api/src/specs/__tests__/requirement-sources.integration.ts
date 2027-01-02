@@ -254,6 +254,23 @@ describe('adding a source', () => {
     expect(comment).toMatchObject({ kind: 'comment', quote: '@Eddie Editor fourteen days, please.', comment: { source: 'person', sourceRef: {} } })
     // what somebody said in a comment is a statement with its words: when the account of a person it mentions is deleted, their name goes out of both
     await w.t.admin`update requirement_sources set ref_id = ${thread.body.comments[0].id}, quote = '@Eddie Editor fourteen days, please.' where id = ${said.id}`
+    // another name from today, in both; and back to the one that they had
+    const quotes = async () => [((await w.t.admin`select quote from requirement_sources where id = ${said.id}`) as Array<{ quote: string }>)[0]!.quote, (await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')!.quote]
+    expect(await forgetMentions(w.t.db, P.editor.userId, { was: ['Eddie Editor'], now: 'Eda $& New' })).toBeGreaterThanOrEqual(1)
+    expect(await quotes()).toEqual(['@Eda $& New fourteen days, please.', '@Eda $& New fourteen days, please.'])
+    await forgetMentions(w.t.db, P.editor.userId, { was: ['Eda $& New'], now: 'Eddie Editor' })
+    expect(await quotes()).toEqual(['@Eddie Editor fourteen days, please.', '@Eddie Editor fourteen days, please.'])
+    // a quote that is as long as one may be has no room for longer words: its end goes, and the rest of the account does not wait for it
+    await w.t.admin`update requirement_sources set quote = ${`@Eddie Editor ${'x'.repeat(986)}`} where id = ${said.id}`
+    await forgetMentions(w.t.db, P.editor.userId, { was: ['Eddie Editor'], now: 'Eda Somewhat Longer' })
+    expect((await quotes())[0]).toBe(`@Eda Somewhat Longer ${'x'.repeat(978)}…`)
+    await forgetMentions(w.t.db, P.editor.userId, { was: ['Eda Somewhat Longer'], now: 'Bo' })
+    await w.t.admin`update requirement_sources set quote = ${`@Bo ${'x'.repeat(996)}`} where id = ${said.id}`
+    const [{ body, mentions }] = (await w.t.admin`select body, mentions::text as mentions from spec_comments where id = ${thread.body.comments[0].id}`) as [{ body: string; mentions: string }]
+    expect(await forgetMentions(w.t.db, P.editor.userId)).toBeGreaterThanOrEqual(1)
+    expect((await quotes())[0]).toBe(`@Deleted user ${'x'.repeat(985)}…`)
+    await w.t.admin`update spec_comments set body = ${body.replace('[Bo]', '[Eddie Editor]')}, mentions = ${mentions}::uuid[] where id = ${thread.body.comments[0].id}`
+    await w.t.admin`update requirement_sources set quote = '@Eddie Editor fourteen days, please.' where id = ${said.id}`
     expect(await forgetMentions(w.t.db, P.editor.userId)).toBeGreaterThanOrEqual(1)
     const [statement] = (await w.t.admin`select quote, quote_sha256 = encode(sha256(convert_to(quote, 'UTF8')), 'hex') as same from requirement_sources where id = ${said.id}`) as Array<{ quote: string; same: boolean }>
     expect(statement!.same).toBe(true)

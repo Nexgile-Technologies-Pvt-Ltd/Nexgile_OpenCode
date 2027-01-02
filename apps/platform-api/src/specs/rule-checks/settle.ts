@@ -114,13 +114,13 @@ function whoSaid(line: string): [string, string] | null {
   return at > 0 && SAID.some((s) => s.startsWith(begun)) ? [line.slice(0, at), line.slice(at)] : null
 }
 
-/** The note of a disagreement without the name of somebody whose account is deleted; the same note when it does not name them. */
-export function noteWithoutName(note: string, name: string): string {
+/** The note of a disagreement without the name of somebody whose account is deleted, or with `now` in its place; the same note when it does not name them. */
+export function noteWithoutName(note: string, name: string, now: string = LEFT): string {
   if (name === '' || !note.includes(name)) return note
   const lines = note.split('\n').map((line) => {
     const said = whoSaid(line)
     if (!said) return line
-    const who = `, ${said[0]}, `.replaceAll(`, ${name}, `, `, ${LEFT}, `).slice(2, -2)
+    const who = `, ${said[0]}, `.replaceAll(`, ${name}, `, () => `, ${now}, `).slice(2, -2)
     return `${who}${said[1]}`
   })
   return cut(lines.join('\n'), OPEN_POINT_LIMITS.noteChars)

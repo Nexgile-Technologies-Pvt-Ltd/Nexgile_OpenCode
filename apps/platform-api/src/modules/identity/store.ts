@@ -23,6 +23,7 @@ import { knownLanguage } from '../../languages/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { wayBackGoesOn } from '../address-lists/store.ts'
 import { type Holder, holderOf, isOwnNumber, noteNumbers, ownNumbers, setNumberAside } from './own-sign-in.ts'
+import { queueRenamed } from '../../privacy/renamed.ts'
 import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
@@ -491,7 +492,10 @@ export class IdentityStore {
           if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
           // Another organisation has proved the domain of their address since: this one's provider speaks for it no longer.
           if (existing.domain_moved) return { kind: 'domain_not_allowed', userId } as FinishResult
-          await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
+          const [before] = await tx.sql<{ name: string | null }>`
+            with b as (select id, display_name from users where id = ${userId} for update)
+            update users u set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, u.display_name) from b where u.id = b.id returning b.display_name as name`
+          await queueRenamed(this.db, tx, { userId, was: before?.name ?? null, now: displayName }, now)
           await tx.sql`update user_identities set email = ${email}, issued_by = ${issuedBy} where id = ${existing.identity_id}`
           if (holder.kind !== 'same' || holder.userId !== userId) await takeFrom(holder)
           // The email follows the provider unless another person already has it. What was proved once stays proved where the provider of an
@@ -731,19 +735,21 @@ export class IdentityStore {
     change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined; quietUseSign?: boolean | undefined; language?: AppLanguageCode | null | undefined; browserLanguage?: AppLanguageCode | undefined },
     ctx: { ip: string; userAgent: string | null; requestId: string },
   ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean; quietUseSign: boolean; language: AppLanguageCode | null } | null> {
-    return this.db.withUser(
+    let was: string | null = null
+    const profile = await this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null }>`
-          update users
-          set display_name = coalesce(${change.displayName ?? null}, display_name),
+        const rows = await tx.named('identity.update_profile')<{ was: string | null; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null }>`
+          with b as (select id, display_name from users where id = ${userId} for update)
+          update users u
+          set display_name = coalesce(${change.displayName ?? null}, u.display_name),
               work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end,
               accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once),
               quiet_use_sign = coalesce(${change.quietUseSign ?? null}, quiet_use_sign),
               language = case when ${change.language !== undefined} then ${change.language ?? null} else language end,
               browser_language = coalesce(${change.browserLanguage ?? null}, browser_language)
-          where id = ${userId} and deleted_at is null
-          returning display_name, work_area, accepts_at_once, quiet_use_sign, language`
+          from b where u.id = b.id and u.deleted_at is null
+          returning b.display_name as was, u.display_name, work_area, accepts_at_once, quiet_use_sign, language`
         const row = rows[0]
         if (!row) return null
         // The others give no rights and are shown to nobody else, so only a name leaves an event.
@@ -753,10 +759,14 @@ export class IdentityStore {
             tx,
           )
         }
+        was = row.was
         return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once, quietUseSign: row.quiet_use_sign, language: knownLanguage(row.language) }
       },
       { name: 'identity.update_profile' },
     )
+    // a transaction of its own: in the person's, row security lets nobody queue a job
+    if (profile && change.displayName !== undefined) await this.db.system('identity.lookup', (tx) => queueRenamed(this.db, tx, { userId, was, now: profile.displayName }, new Date(this.now())), { name: 'identity.renamed' })
+    return profile
   }
 
   /** Revoke every active session of the person except `keepSessionId`; returns how many. */

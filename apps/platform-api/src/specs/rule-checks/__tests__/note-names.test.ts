@@ -11,6 +11,8 @@ describe('the note of a disagreement without the name of somebody whose account 
     expect(noteWithoutName(`Ben Beck, Anna Arndt: ${wrong}`, 'Ben Beck')).toBe(`Someone who has left, Anna Arndt: ${wrong}`)
     expect(noteWithoutName(`Anna Arndt, Ben Beck, Cleo: ${silent}`, 'Ben Beck')).toBe(`Anna Arndt, Someone who has left, Cleo: ${silent}`)
     expect(noteWithoutName(`Anna Arndt, Ben Beck: ${silent}`, 'Ben Beck')).toBe(`Anna Arndt, Someone who has left: ${silent}`)
+    // somebody who has another name from today
+    expect(noteWithoutName(`Anna Arndt, Ben Beck: ${wrong}`, 'Ben Beck', 'Bea $& New')).toBe(`Anna Arndt, Bea $& New: ${wrong}`)
   })
 
   test('a name inside of another name, and what a person wrote there, stay', () => {

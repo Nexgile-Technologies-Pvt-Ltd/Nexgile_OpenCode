@@ -708,7 +708,7 @@ describe('resolving, editing and deleting', () => {
     ])
   })
 
-  test('QAL-1: when an account is deleted, the mentions of that person in the comments of others say "Deleted user", here and in the search', async () => {
+  test('QAL-1: when somebody has another name, and when their account is deleted, the mentions of that person in the comments of others say so, here and in the search', async () => {
     const doc = await newDoc('Who decides?')
     const gone = await w.signIn(uniqueEmail('mentioned'))
     await addMember(w, A, gone, 'editor')
@@ -721,6 +721,17 @@ describe('resolving, editing and deleting', () => {
     const words = async () => ((await w.t.admin`select text from spec_search_chunks where object_type = 'comment' and document_id = ${doc.id} order by text`) as Array<{ text: string }>).map((r) => r.text).join('\n')
     await w.t.db.withOrg(A, (tx) => indexThread(tx, t.body.id))
     expect((await words()).match(/Kim Quokkason/g)).toHaveLength(3)
+
+    // another name from today: the comment does not count as edited, and somebody of the old name keeps it
+    const renamed = { was: ['Kim Quokkason'], now: 'Kim Wombatson' }
+    expect(await forgetMentions(w.t.db, gone.userId, renamed)).toBe(2)
+    const since = (await one(P.viewer, doc, t.body.id)).comments
+    expect(since.map((x) => [x.body, x.mentions, x.editedAt])).toEqual([
+      [`${commentMention(gone.userId, 'Kim Wombatson')} or ${ben}, who decides? I asked Kim before.`, [gone.userId, P.ben.userId], null],
+      [`Not ${commentMention(gone.userId, 'Kim Wombatson')}, I think`, [gone.userId], null],
+    ])
+    expect([(await words()).match(/Kim Quokkason/g)?.length, (await words()).match(/Kim Wombatson/g)?.length]).toEqual([1, 2])
+    expect(await forgetMentions(w.t.db, gone.userId, renamed)).toBe(0)
 
     expect(await forgetMentions(w.t.db, gone.userId)).toBe(2)
     const after = (await one(P.viewer, doc, t.body.id)).comments

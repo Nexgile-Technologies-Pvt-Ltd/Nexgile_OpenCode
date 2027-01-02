@@ -8,10 +8,13 @@
  * The same with the reason of a suggestion that comes from what an expert said: "Said by Ben Beck on 2026-12-01: …" (../expert-interviews)
  * and "Confirmed by Ben Beck on 2026-12-01: …", when the code changed since (../feature-rechecks). Both begin the reason, and are written
  * with `saidBy` and `confirmedBy` (reasons.ts), so that the step finds them again.
+ *
+ * When somebody has another name from today (../../privacy/renamed.ts), that one stands in all of these.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { registerDeletionStep } from '../../privacy/deletion-job.ts'
-import { organisationsNaming } from '../../privacy/person-name.ts'
+import { organisationsNaming, type Renamed } from '../../privacy/person-name.ts'
+import { registerRenameStep } from '../../privacy/renamed.ts'
 import { indexOpenPoint } from '../search/indexer.ts'
 import { reasonWithoutName } from './reasons.ts'
 import { noteWithoutName } from './settle.ts'
@@ -31,10 +34,10 @@ const aboutTheirRule = (tx: OrgTx, userId: string) => tx.fragment`exists (
       and (exists (select 1 from requirement_sources q where q.org_id = p.org_id and q.ref_id = p.id and q.document_id = r.document_id)
         or exists (select 1 from open_point_links l where l.org_id = p.org_id and l.point_id = p.id and l.document_id = r.document_id)))))`
 
-/** Takes the name of `userId` out of the notes that say who answered what, and out of what was kept of them when somebody edited the point. Idempotent. Returns how many it changed. */
-export async function forgetNameInPoints(db: Db, userId: string): Promise<number> {
+/** Takes the name of `userId` out of the notes that say who answered what, and out of what was kept of them when somebody edited the point, or writes the new one there. Idempotent. Returns how many it changed. */
+export async function forgetNameInPoints(db: Db, userId: string, renamed?: Renamed): Promise<number> {
   let changed = 0
-  for (const { orgId, name, shared } of await organisationsNaming(db, userId)) {
+  for (const { orgId, name, shared } of await organisationsNaming(db, userId, renamed)) {
     for (let after = '00000000-0000-0000-0000-000000000000', full = true; full; ) {
       const touched: string[] = []
       const rows = await db.withOrg(
@@ -47,7 +50,7 @@ export async function forgetNameInPoints(db: Db, userId: string): Promise<number
             order by p.id limit ${BATCH}
             for update of p`
           for (const { id, note } of points) {
-            const without = noteWithoutName(note, name)
+            const without = noteWithoutName(note, name, renamed?.now)
             if (without === note) continue
             await tx.named('specs.rule_checks.point_forget')`update open_points set note = ${without} where org_id = ${orgId} and id = ${id}`
             touched.push(id)
@@ -73,7 +76,7 @@ export async function forgetNameInPoints(db: Db, userId: string): Promise<number
             order by e.id limit ${BATCH}
             for update of e`
           for (const { id, body } of before) {
-            const without = noteWithoutName(body, name)
+            const without = noteWithoutName(body, name, renamed?.now)
             if (without === body) continue
             await tx.named('specs.rule_checks.edit_forget')`update open_point_events set body = ${without} where org_id = ${orgId} and id = ${id}`
             changed += 1
@@ -89,10 +92,10 @@ export async function forgetNameInPoints(db: Db, userId: string): Promise<number
   return changed
 }
 
-/** Takes the name of `userId` out of the reasons of suggestions that begin with who said or confirmed it. Idempotent. Returns how many it changed. */
-export async function forgetNameInReasons(db: Db, userId: string): Promise<number> {
+/** Takes the name of `userId` out of the reasons of suggestions that begin with who said or confirmed it, or writes the new one there. Idempotent. Returns how many it changed. */
+export async function forgetNameInReasons(db: Db, userId: string, renamed?: Renamed): Promise<number> {
   let changed = 0
-  for (const { orgId, name, shared } of await organisationsNaming(db, userId)) {
+  for (const { orgId, name, shared } of await organisationsNaming(db, userId, renamed)) {
     for (let after = '00000000-0000-0000-0000-000000000000', full = true; full; ) {
       const rows = await db.withOrg(
         orgId,
@@ -110,7 +113,7 @@ export async function forgetNameInReasons(db: Db, userId: string): Promise<numbe
             order by s.id limit ${BATCH}
             for update of s`
           for (const { id, note } of reasons) {
-            const without = reasonWithoutName(note, name)
+            const without = reasonWithoutName(note, name, renamed?.now)
             if (without === note) continue
             await tx.named('specs.rule_checks.reason_forget')`update spec_suggestions set note = ${without} where org_id = ${orgId} and id = ${id}`
             changed += 1
@@ -140,5 +143,6 @@ export function registerRuleChecksDeletionStep(): void {
     },
     { subjects: ['user'] },
   )
+  registerRenameStep(RULE_CHECKS_DELETION_STEP, async (db, userId, renamed) => (await forgetNameInPoints(db, userId, renamed)) + (await forgetNameInReasons(db, userId, renamed)))
   deletionRegistered = true
 }
