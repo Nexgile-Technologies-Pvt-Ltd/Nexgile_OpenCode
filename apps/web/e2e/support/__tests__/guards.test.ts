@@ -56,6 +56,17 @@ describe('ConsoleGuard', () => {
     expect(CUT_OFF).toBe(en['workbench.fileError.connection'])
   })
 
+  it('a 404 about the organisation of the test itself counts until the test takes it away', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (orgId: string) => `http://localhost:5180/api/v1/orgs/${orgId}/flags`
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('org-7')))
+    noteTakenAway('org-7')
+    for (const id of ['org-7', 'org-71']) p.emit('console', message('error', NOT_FOUND, at(id)))
+    expect(guard.problems().map(({ where }) => where)).toEqual([at('org-7'), at('org-71')])
+  })
+
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {
     const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
     const at = (orgId: string, rest = '/flags') => `http://localhost:5180/api/v1/orgs/${orgId}${rest}`

@@ -574,10 +574,27 @@ async function keptIn(program: Program, name: 'letters-of-customer' | 'seen' = '
 const byVisitor = (path: string, body?: unknown) => async () => ({ path, body, headers: { 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 256)}` } })
 const PUBLIC_TERMS = { name: 'help', byLink: true, byWindow: false, byA2a: false, sites: [], perVisitor: 30, perNetwork: 200, forAll: null, dayUsd: '10.00', keepDays: 30, reason: WHY }
 
+const RECHECKS = '/api/v1/areas/finance/rechecks'
+const KEEP_RECHECKS = ['operator', 'administrator'] as const
+const WRONG_WEEK = { name: 'After the new form', why: 'The agent read the wrong day.' }
+/** One that somebody else has begun, over one run or over all that are there. */
+async function recheckIn(program: Program, which: 'one' | 'all' = 'one'): Promise<{ id: string; run: string; path: string; by: string }> {
+  const [{ id: by }, run, id] = [await addPerson(program, 'Olga', { finance: ['operator'] }), await recordedRun(program), crypto.randomUUID()]
+  if (hasFeature(program.runtime.settings, 'finance', 'runs')) {
+    const begun = await program.runtime.rechecks.begin('finance', { ...WRONG_WEEK, id, by, chosen: { filter: which === 'all' ? {} : null, searched: false, named: which === 'all' ? null : 1 }, which: { finder: {}, ...(which === 'one' && { runs: [run] }) } })
+    if (!('recheck' in begun)) throw new Error(`No recheck was begun: ${begun.refused}`)
+  }
+  return { id, run, by, path: `${RECHECKS}/${id}` }
+}
+const ofRecheck = (way = '', body?: (run: string) => object) => async (program: Program) => {
+  const { path, run } = await recheckIn(program)
+  return { path: `${path}${way}`, ...(body && { body: body(run) }) }
+}
+
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
-  'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
+  'api.describe': { who: 'anyone', status: 200, cache: 'public, max-age=300', request: at('/api/v1/openapi.json?groups=runs') },
   'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
   'me.set_absence': { who: 'signed_in', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/me/absence', body: { lastDay: inDays(program.runtime.clock.now(), 5) } }) },
@@ -849,6 +866,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'proofs.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none/clean-up', body: { id: crypto.randomUUID() } }) },
   'proofs.file': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/checks-of-everything/database/none/${crypto.randomUUID()}/file` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
+  'connections.calls': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/calls` }) },
   // of a connection that leads to no database: `connection-tables.integration.ts` has one that does
   'connections.questions': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions` }) },
   'connections.questions.table': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/table?place=trade.orders` }) },
@@ -903,7 +921,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_channel_links.page': { who: 'anyone', status: 400, request: at('/channel-link?area=finance&link=x') },
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
-  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes` }) },
+  // with `from`: when no release is active, there is nothing to compare, and no file is read
+  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes?from=${await installedRelease(program)}` }) },
   'releases.stands_still': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/stands-still?by=activate` }) },
   'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/report` }) },
   'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
@@ -1142,6 +1161,30 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}`, body: { reason: 'It is repaired' } }
     },
   },
+  'stops.until': {
+    who: ['operator'],
+    status: 200,
+    request: async ({ runtime }) => {
+      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
+      if (set.kind === 'refused') throw new Error(set.message)
+      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}/until`, body: { until: new Date(Date.now() + 3_600_000).toISOString(), reason: 'They need an hour' } }
+    },
+  },
+  'planned_pauses.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/planned-pauses') },
+  'planned_pauses.add': {
+    who: ['operator'],
+    status: 201,
+    request: async () => ({ path: '/api/v1/areas/finance/planned-pauses', body: { covers: 'connection', id: crypto.randomUUID(), reason: 'The update of each Sunday', eachWeek: { days: [7], from: '02:00', to: '06:00' } } }),
+  },
+  'planned_pauses.delete': {
+    who: ['operator'],
+    status: 204,
+    request: async ({ runtime }) => {
+      const made = await runtime.pausePlans.add('finance', { covers: 'tool', id: crypto.randomUUID(), reason: 'The update', times: { eachWeek: { days: [7], from: '02:00', to: '06:00', weeks: null } } }, { kind: 'person', id: 'mia' })
+      if (made.kind === 'refused') throw new Error(made.message)
+      return { path: `/api/v1/areas/finance/planned-pauses/${made.plan.planId}`, body: { reason: 'It is over' } }
+    },
+  },
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },
@@ -1153,6 +1196,28 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
+  'rechecks.look': { who: KEEP_RECHECKS, keys: false, status: 200, request: async (program) => ({ path: `${RECHECKS}/look`, body: { runs: [await recordedRun(program)] } }) },
+  'rechecks.begin': { who: KEEP_RECHECKS, keys: false, status: 201, request: async (program) => ({ path: RECHECKS, body: { ...WRONG_WEEK, runs: [await recordedRun(program)] } }) },
+  'rechecks.list': { who: EVERY_ROLE, status: 200, request: at(RECHECKS) },
+  'rechecks.of_run': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${(await recheckIn(program)).run}/rechecks` }) },
+  'rechecks.get': { who: EVERY_ROLE, status: 200, request: ofRecheck() },
+  'rechecks.runs': { who: EVERY_ROLE, status: 200, request: ofRecheck('/runs') },
+  'rechecks.next': { who: ['operator', 'approver', 'administrator'], keys: false, status: 200, request: ofRecheck('/next', () => ({})) },
+  'rechecks.decide': { who: ['operator', 'approver', 'administrator'], keys: false, status: 200, request: ofRecheck('/decide', (run) => ({ runs: [run], outcome: 'repaired', note: 'Called them' })) },
+  'rechecks.look_more': { who: EVERY_ROLE, status: 200, request: ofRecheck('/more') },
+  'rechecks.take_more': { who: KEEP_RECHECKS, keys: false, status: 200, request: async (program) => {
+    const { path } = await recheckIn(program, 'all')
+    await recordedRun(program)
+    return { path: `${path}/more` }
+  } },
+  'rechecks.change': { who: KEEP_RECHECKS, keys: false, status: 200, request: ofRecheck('', () => ({ revision: 1, name: 'Letters of January', why: 'They named a wrong day' })) },
+  'rechecks.end': { who: KEEP_RECHECKS, keys: false, status: 200, request: ofRecheck('/end', () => ({ why: 'Begun by mistake' })) },
+  'rechecks.again': { who: KEEP_RECHECKS, keys: false, status: 200, request: async (program) => {
+    const { id, path, by } = await recheckIn(program)
+    await program.runtime.rechecks.end('finance', id, { by, why: 'Begun by mistake' })
+    return { path: `${path}/again` }
+  } },
+  'rechecks.file': { who: EVERY_ROLE, status: 200, request: ofRecheck('/file') },
   'runs.tag': { who: EVERY_ROLE, keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/tags`, body: { add: ['look again'] } }) },
   'run_views.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-views') },
   'run_views.add': { who: 'any_role', keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-views', body: { name: crypto.randomUUID(), filter: { last: '7d' } } }) },

@@ -12,6 +12,16 @@ export class ByTurns<T> {
     return this.lines.get(whom)?.length ?? 0
   }
 
+  /** Whose turn is next. */
+  get next(): T | undefined {
+    return this.lines.values().next().value?.[0]
+  }
+
+  /** The lines as they are, each with those for whom it is. */
+  each(): Iterable<[whom: string, things: readonly T[]]> {
+    return this.lines
+  }
+
   /** `goesBefore`: of what is for the same one, it stands before the last ones of which this is true. */
   push(whom: string, thing: T, goesBefore: (other: T) => boolean = () => false): void {
     const line = this.lines.get(whom)

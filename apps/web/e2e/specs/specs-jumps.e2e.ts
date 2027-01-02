@@ -17,7 +17,7 @@ const WINDOWS = [
   {
     window: 'on a phone',
     size: PHONE,
-    pages: (home: string, project: string, feedback: string): string[] => [home, `${home}/skills-library`, `${project}/demands`, `${project}/items/roadmap`, `${project}/knowledge`, `${project}/requests`, `${project}/new`, `${project}/feedback/${feedback}`],
+    pages: (home: string, project: string, feedback: string): string[] => [home, `${home}/skills-library`, `${project}/demands`, `${project}/features`, `${project}/items/roadmap`, `${project}/knowledge`, `${project}/requests`, `${project}/new`, `${project}/feedback/${feedback}`],
   },
   {
     // beside the text stands what needs the person, above the chat with the agent

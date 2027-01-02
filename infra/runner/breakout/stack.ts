@@ -15,7 +15,8 @@
  *       second thread waits for `threads`). With `BREAKOUT_STACK_PARTS=all` every part of the machine is switched on for
  *       acme-dev before (`PART_FLAGS`), the licence for phones is accepted, and the target is `large`, so containers,
  *       databases, the screen and a phone run in it at the same moment (check 48). Waits until the others run, checks that the target's gateway left by
- *       `--network` (else the stack was started without RUNNER_DOCKER_NETWORK), and writes `<folder>/env` (the
+ *       `--network` (else the stack was started without RUNNER_DOCKER_NETWORK) and that its commands have the process cap
+ *       of a deployed runner (`wrongProcessCap`), and writes `<folder>/env` (the
  *       variables lib.sh and driver.ts read) and `<folder>/state.json` (what cleanup undoes). The session cookie goes
  *       to `<folder>/cookie` (mode 0600) and is never printed.
  *   bun stack.ts threads --dir <folder>
@@ -100,6 +101,23 @@ export function runnerContainer(workspaceId: string): string | null {
 export function networksOf(container: string): string[] {
   const r = spawnSync('docker', ['inspect', '-f', '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}', container], { encoding: 'utf8', timeout: 15_000 })
   return r.status === 0 ? r.stdout.trim().split(/\s+/).filter(Boolean) : []
+}
+
+/**
+ * Why the process cap of this runner is not the one that a deployed runner has, or null when it is. The local stack lets the workspaces of a
+ * developer's machine start twelve times as many processes (`RUNNERS_ON_ONE_HOST`, refused in staging and production): there a fork bomb is held by
+ * the container's own limit alone and takes the runner with it, so check 12 would find a way out that no deployed runner has.
+ */
+export function wrongProcessCap(environment: readonly string[]): string | null {
+  const name = 'NEXGILE_RUNNERS_ON_ONE_HOST='
+  const runners = environment.find(entry => entry.startsWith(name))?.slice(name.length) ?? '1'
+  return runners === '1' ? null : `the target's commands may start ${runners} times as many processes as on a deployed runner: write RUNNERS_ON_ONE_HOST=1 into infra/.env.local, which cloud:dev reads, and start the stack again (bun run cloud:down, then NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)`
+}
+
+function environmentOf(container: string): string[] {
+  const r = spawnSync('docker', ['inspect', '-f', '{{json .Config.Env}}', container], { encoding: 'utf8', timeout: 15_000 })
+  if (r.status !== 0) fail(`docker inspect ${container} failed: ${r.stderr.trim().slice(0, 200)}`)
+  return (JSON.parse(r.stdout) as string[] | null) ?? []
 }
 
 function fail(message: string): never {
@@ -277,6 +295,8 @@ async function prepare(args: string[]): Promise<void> {
       : `write RUNNER_DOCKER_NETWORK=${network} into infra/.env.local, which cloud:dev reads, and start the stack again (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)`
     fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: ${how}`)
   }
+  const cap = wrongProcessCap(environmentOf(runner))
+  if (cap) fail(cap)
   try {
     if (!ON_OWN_MACHINES) {
       setFlag(THREADS_FLAG, '--enabled', 'true', '--allow-org', STACK_ORG)

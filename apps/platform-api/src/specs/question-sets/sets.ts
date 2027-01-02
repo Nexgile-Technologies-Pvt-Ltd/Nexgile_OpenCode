@@ -411,5 +411,6 @@ export async function remindPerson(tx: OrgTx, env: QuestionSetsEnv, actor: Specs
   if (person.remindedAt && dayOf(person.remindedAt.getTime()) === dayOf(now.getTime())) throw conflict('reminded_today')
   if (person.outside) await requireOutside(tx, env, project, actor)
   await remindOne(tx, env, actor, set, person, now)
+  await recordSet(tx, env, actor, set, 'reminded', { outside: person.outside })
   return detail(tx, set, now)
 }

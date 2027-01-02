@@ -34,6 +34,7 @@ import { decidingSteps } from '../change-requests/store.ts'
 import { combineRoles, higherRole, lowerRole, managesProjects, type SpecsRole } from '../authz.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { dayAfter, periodOf } from './days.ts'
 
 export interface DeputiesContext {
@@ -314,6 +315,9 @@ export async function changeDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsCh
     timeZone: body.timeZone ?? before.timeZone,
     projectIds: body.projectIds === undefined ? before.projectIds : lower(body.projectIds),
   }
+  // the page has the projects in the order of their names
+  const ordered = <P extends { projectIds?: string[] | null | undefined }>(p: P): P => (p.projectIds ? { ...p, projectIds: lower(p.projectIds)!.sort() } : p)
+  refuseOverwriting<Omit<Wanted, 'userId'>>(ordered(before), ordered(w), body.was && ordered(body.was))
   const places = await check(tx, caller, w, id, now)
   const { startsAt, endsAt } = periodOf(w.from, w.until, w.timeZone)
   await tx.named('specs.deputies.update')`

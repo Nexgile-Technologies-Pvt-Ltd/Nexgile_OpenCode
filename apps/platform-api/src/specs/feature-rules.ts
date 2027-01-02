@@ -42,6 +42,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { allowedTestsActions } from '../testing/authz.ts'
@@ -839,6 +840,7 @@ export async function updateRuleChange(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (!row) throw noChange()
   const action = body.action ?? row.action
   const reason = body.reason === undefined ? row.reason : body.reason
+  refuseOverwriting({ action: row.action, reason: row.reason }, { action, reason }, body.was)
   if (action === 'remove' && !reason) throw invalid('body.reason', 'is needed when a rule is removed')
   const accept = body.status === 'active' && row.status === 'proposed'
   const fields = [...(action !== row.action ? ['action' as const] : []), ...(reason !== row.reason ? ['reason' as const] : []), ...(accept ? ['status' as const] : [])]

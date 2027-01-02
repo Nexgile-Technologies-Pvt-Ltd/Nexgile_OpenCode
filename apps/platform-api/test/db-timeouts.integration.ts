@@ -13,6 +13,9 @@ afterAll(async () => {
   await t?.drop()
 })
 
+/** Each test starts the service: 5 seconds on a quiet machine, 25 when four test files run beside it. */
+const STARTS_MS = 90_000
+
 describe('database timeouts', () => {
   test('DATABASE_POOL_MAX=1 with the only connection held: a second request answers 503 after about 5 s with db_pool_timeout', async () => {
     const p = spawnOnDb(t.url, { PLATFORM_ROLE: 'api', DATABASE_POOL_MAX: '1' })
@@ -36,7 +39,7 @@ describe('database timeouts', () => {
     expect((await holder).status).toBe(200)
     expect((await getJson(`${base}/api/v1/test/db-sleep?s=0`)).status).toBe(200)
     expectNoPassword(p, t.url)
-  }, 30_000)
+  }, STARTS_MS)
 
   test('DATABASE_STATEMENT_TIMEOUT_MS=500: select pg_sleep(2) answers 503 with db_statement_timeout naming the query', async () => {
     const p = spawnOnDb(t.url, { PLATFORM_ROLE: 'api', DATABASE_STATEMENT_TIMEOUT_MS: '500' })
@@ -51,5 +54,5 @@ describe('database timeouts', () => {
     const line = await p.waitFor((e) => e.event === 'db_statement_timeout', 1000)
     expect(line).toMatchObject({ level: 'warn', query: 'test.db_sleep' })
     expect((await getJson(`http://127.0.0.1:${publicPort}/api/v1/test/db-sleep?s=0.1`)).status).toBe(200)
-  }, 20_000)
+  }, STARTS_MS)
 })

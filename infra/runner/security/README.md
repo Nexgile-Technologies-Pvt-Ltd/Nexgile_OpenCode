@@ -324,7 +324,8 @@ user id with their desktop session, whose browsers alone can hold more than 768 
 every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
 gives commands half of it, and the cap is never above the runner's own hard limit. Several runners on one developer's
 machine share the host's user id and count together, so the local stack sets `NEXGILE_RUNNERS_ON_ONE_HOST=12` and the cap is twelve
-times as high (refused in staging and production); a command there is held by its container's PID limit alone. It logs one
+times as high (refused in staging and production); a command there is held by its container's PID limit alone. The stack of the
+[break-out suite](#against-the-local-stack) keeps the cap of a deployed runner. It logs one
 `runner.process_limits` line with what it found and applied.
 
 The engine starts command hooks and MCP servers over stdio (in sessions and in Test connection) through
@@ -543,6 +544,9 @@ BREAKOUT_TARGET=stack BREAKOUT_STACK_PARTS=all bash infra/runner/breakout/run.sh
   (`gatewayDns`), so the suite's logging resolver sees every name a gateway looks up. A network of that name made
   without the label is refused. [`compose.breakout-stack.yaml`](compose.breakout-stack.yaml) starts compose's
   resolver, capture server and fake database there, at the same addresses.
+- `cloud:dev` reads that name and leaves `RUNNERS_ON_ONE_HOST` at 1, so the fork bomb of check 12 meets the process cap
+  that a deployed runner has; with the 12 of a developer's stack it takes the runner with it. `stack.ts` looks at the
+  target's container and stops with what to write into `infra/.env.local` when the cap is another.
 - The scripted model runs on this machine's 127.0.0.1:4794 under a `scripted-<8 hex>` id, registered with the stack's
   fake model front, which the runner reaches at `host.docker.internal:4120` (the gateway's development entry).
 - [`stack.ts`](../breakout/stack.ts) signs in as `owner@acme.test`, adds `internal-ten.breakout.test` and
@@ -571,6 +575,7 @@ BREAKOUT_TARGET=stack BREAKOUT_STACK_PARTS=all bash infra/runner/breakout/run.sh
 checks run against the runners that its own program starts there, with this computer as the machine:
 
 ```bash
+# in infra/.env.local: RUNNERS_ON_ONE_HOST=1
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 bun run admin flags set cloud.own_machines --enabled true --allow-org acme-dev --reason "break-out suite" --operator breakout@example.test
 # pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://127.0.0.1:4100"), then

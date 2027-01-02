@@ -28,7 +28,7 @@ const event = (overrides: Partial<AuditEvent> = {}): AuditEvent => ({
 
 function hook() {
   const rows: Array<{ row: WriterInput; tx?: Tx }> = []
-  const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id') }
+  const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id'), recordAll: async (all, tx) => all.map((row) => (rows.push({ row, tx }), 'id')) }
   const { logger, entries } = createCapturingLogger()
   return { rows, entries, hook: auditSinkHook(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }), logger) }
 }
@@ -86,7 +86,8 @@ describe('auditSinkHook', () => {
   })
 
   test('a sink failure reaches the caller', async () => {
-    const writer: AuditWriter = { record: async () => Promise.reject(new Error('boom')) }
+    const fails = async () => Promise.reject(new Error('boom'))
+    const writer: AuditWriter = { record: fails, recordAll: fails }
     const h = auditSinkHook(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }), createCapturingLogger().logger)
     await expect(Promise.resolve(h.record(event({ target: { org_id: ORG } })))).rejects.toThrow('boom')
   })

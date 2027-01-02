@@ -6,6 +6,7 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanySourceAudience } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { type Asker, isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
@@ -282,7 +283,7 @@ export async function connectionsWithoutSource(tx: OrgTx): Promise<string[]> {
 
 /** Those with a database of Cowork that is in no source: new ones, and ones that wait for somebody's word. */
 export const organisationsWithNewDatabases = async (tx: Tx): Promise<string[]> => (await tx.named('company_sources.orgs')<{ id: string }>`
-  select distinct c.org_id as id from data_connections c where not exists (select 1 from company_source_ways w where w.org_id = c.org_id and w.connection_id = c.id)`).map(({ id }) => id)
+  select distinct c.org_id as id from data_connections c where not exists (select 1 from company_source_ways w where w.org_id = c.org_id and w.connection_id = c.id) and ${isOpenOrg(tx, tx.fragment`c.org_id`)}`).map(({ id }) => id)
 
 // ── the secret of the marks ─────────────────────────────────────────────────
 

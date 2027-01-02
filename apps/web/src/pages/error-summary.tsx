@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { focusFault } from './focus-fault'
+import { focusFault } from '@nexgile/ui/refused-field'
 
 export interface FieldError {
   /** The id of the field's element, which the summary's link focuses */

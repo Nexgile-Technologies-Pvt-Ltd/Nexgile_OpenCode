@@ -125,6 +125,8 @@ export interface Around {
   kept: Map<string, unknown>
   /** Whose connection it is. */
   area: string
+  /** Of a system that takes so many calls in a day for the whole company: each call is counted before it leaves, and rejects with a `SqlFailure` when none is left for us. */
+  day?: { begin(): Promise<void>; said(headers: Headers): void }
   /**
    * An open line to a machine, for a database that is not asked over HTTPS. Without it, this program goes there by itself. Whoever serves many companies looks at the
    * address first, or goes through the relay of the company. Rejects with an error that has the code of the network (`ECONNREFUSED`), or with a `SqlFailure`.

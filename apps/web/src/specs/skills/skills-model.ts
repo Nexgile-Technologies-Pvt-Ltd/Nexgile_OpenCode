@@ -7,6 +7,7 @@
 import { LIBRARY_SKILL_SOURCE_PREFIX, MAX_SKILLS_PER_PROJECT, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName, type SkillSummary } from '@nexgile/platform-client'
 import { isSkillUploadFileName, readSkillFrontMatter, SKILL_FILE, skillFileNames, skillNameFrom, skillTextOfFile, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { writtenMeanwhile } from '../../shell/opened'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** The i18n keys of each category's name and one line on what it is for. */
@@ -163,7 +164,7 @@ export function skillProblem(error: unknown): SpecsProblem {
   if (code === 'skill_protected') return { key: 'specs.skills.errors.protected' }
   if (code === 'skill_present') return { key: 'specs.skills.errors.present' }
   if (code === 'skill_up_to_date') return { key: 'specs.skills.errors.upToDate' }
-  if (code === 'stale_revision') return { key: 'specs.skills.errors.changed' }
+  if (code === 'stale_revision' && !writtenMeanwhile(error)) return { key: 'specs.skills.errors.changed' }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     if (limit === 'skills_per_project') return { key: 'specs.skills.errors.tooMany', values: { max: MAX_SKILLS_PER_PROJECT } }

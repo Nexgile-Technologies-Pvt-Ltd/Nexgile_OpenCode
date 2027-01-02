@@ -30,6 +30,13 @@ describe('a row', () => {
       for (const isNamed of [true, false]) expect(textOf(row(one, isNamed))).not.toMatch(RAW)
     }
   })
+  test('of too few rows says up to when the table goes, in the language of whoever reads', () => {
+    const message = 'The newest "done_on" of the rows of "Delivery" is 2026-12-27, so there is none of 2027-01-02, which was asked for. Say up to when the numbers go.'
+    const markup = row(watch({ last: look({ state: 'few', value: null, rows: 0, message }) }))
+    expect(markup).toContain('data-watch-message')
+    expect(textOf(markup)).toContain('“done_on” in “Delivery” is Dec 27, 2026')
+    expect(row(watch({ last: look({ state: 'few', rows: 2 }) }))).not.toContain('data-watch-message')
+  })
   test('can be looked at, changed, paused and taken out; one that waits for its source is not asked once more', () => {
     expect(buttonsOf(row(watch()))).toEqual(['look', 'change', 'pause', 'take-out'])
     expect(row(watch({ last: look({ state: 'waiting', value: null }) }))).toMatch(/<button[^>]*disabled=""[^>]*data-watch-look=/)

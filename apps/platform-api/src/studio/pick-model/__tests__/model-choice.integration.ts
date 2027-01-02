@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { readPackage } from '@nexgile/agent-spec/files'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import type { StudioLinkModelFacts, StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_MODEL_CHOICE_LIMITS, StudioModelChoice, StudioModelHint, StudioSaved, type StudioUnitRuleSet } from '@nexgile/platform-client'
+import { STUDIO_MODEL_CHOICE_LIMITS, STUDIO_RELEASE_LIMITS, StudioModelChoice, StudioModelHint, StudioSaved, type StudioUnitRuleSet } from '@nexgile/platform-client'
 import { getPiCatalogModels } from '@nexgile/shared/config/models-pi'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
@@ -334,7 +334,7 @@ describe('Try all three', () => {
     await says()
   })
 
-  test('only the Runtimes of its unit, and of 60 areas the one that was chosen is there', async () => {
+  test('only the Runtimes of its unit, and of more areas than a page shows the one that was chosen is there', async () => {
     const admin = r.m.w.t.admin
     const orgId = r.m.c.orgA.id
     const id = await r.approved()
@@ -349,7 +349,9 @@ describe('Try all three', () => {
       return runtimeId
     }
     const others: string[] = []
-    for (let n = 0; n < 60; n++) others.push(await made(`A machine ${String(n).padStart(2, '0')}`, south))
+    const most = STUDIO_RELEASE_LIMITS.testPlaces
+    for (let n = 0; n < most + 10; n++) others.push(await made(`A machine ${String(n).padStart(3, '0')}`, south))
+    const last = others.at(-1)!
     try {
       await admin`update studio_projects set unit_id = ${north} where id = ${id}`
       // nothing of the south is told to a project of the north, and nothing can be ordered there
@@ -360,10 +362,10 @@ describe('Try all three', () => {
       }
       await admin`update studio_projects set unit_id = ${south} where id = ${id}`
       const first = await read(id, A.owner)
-      expect([first.places.length, first.places.some(({ runtimeId }) => runtimeId === others[59])]).toEqual([50, false])
-      const chosen = await read(id, A.owner, `?runtimeId=${others[59]}&area=${area}`)
-      expect([chosen.places.length, chosen.place]).toEqual([50, { runtimeId: others[59]!, area }])
-      expect(await press('/tries', { runtimeId: others[59], roles: ['nobody'] })).toEqual([409, 'conflict', 'no_model'])
+      expect([first.places.length, first.places.some(({ runtimeId }) => runtimeId === last)]).toEqual([most, false])
+      const chosen = await read(id, A.owner, `?runtimeId=${last}&area=${area}`)
+      expect([chosen.places.length, chosen.place]).toEqual([most, { runtimeId: last, area }])
+      expect(await press('/tries', { runtimeId: last, roles: ['nobody'] })).toEqual([409, 'conflict', 'no_model'])
     } finally {
       await admin`delete from studio_runtimes where id = any(${`{${others.join(',')}}`}::uuid[])`
       await admin`update studio_projects set unit_id = null where id = ${id}`

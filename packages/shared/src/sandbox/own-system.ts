@@ -20,6 +20,13 @@ export function ownSystem(env: NodeJS.ProcessEnv = process.env, platform: NodeJS
   return here !== null && env[OWN_SYSTEM_ENV] === here ? here : null;
 }
 
+/**
+ * What a command of the Claude program has to begin without: the program sets the variable above for itself when it starts, and its commands would inherit it. On a company's
+ * own Windows the agent is told to run `cmd.exe //c build.cmd`, and an npm script may name a `.cmd` beside it; cmd.exe would not find either. On a person's own computer
+ * the program keeps its way: there the account is that of the person, and a repository must not put a `git.exe` in the place of theirs.
+ */
+export const setByTheClaudeProgram = (...of: Parameters<typeof ownSystem>): readonly string[] => (ownSystem(...of) === 'windows' ? [NO_PROGRAM_OF_THE_FOLDER_ENV] : []);
+
 /** What names the ports of the runner itself on its machine: its own two, and those of the program of the machine that lead it out and to the platform. */
 const PORTS = ['NEXGILE_RPC_PORT', 'NEXGILE_HEALTH_PORT', 'NEXGILE_EGRESS_BROWSE_PORT'] as const;
 const ADDRESSES = ['NEXGILE_PLATFORM_URL', 'HTTPS_PROXY', 'HTTP_PROXY'] as const;

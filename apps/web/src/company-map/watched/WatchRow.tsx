@@ -17,7 +17,7 @@ import { keptWatch } from './kept'
 import type { WatchClient } from './tasks'
 import { useFocusAfter } from './use-focus-after'
 import { WatchForm } from './WatchForm'
-import { becameWords, overDays, overWords, ruleWords, stateOf, thenOf, valueWords, watchProblem, whenWords } from './words'
+import { becameWords, messageWords, overDays, overWords, ruleWords, stateOf, thenOf, valueWords, watchProblem, whenWords } from './words'
 
 const SMALL = 'min-h-8 px-2.5 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11'
 
@@ -95,7 +95,7 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
           </div>
         </Notice>
       )}
-      {last && !last.isOld && last.message !== null && (last.state === 'waiting' || last.state === 'left_out' || last.state === 'failed') && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-watch-message="">{last.message}</p>}
+      {last && !last.isOld && last.message !== null && (last.state === 'waiting' || last.state === 'left_out' || last.state === 'failed' || last.state === 'few') && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-watch-message="">{messageWords(t, last.message)}</p>}
       {step.error !== null && <div data-watch-refused="row"><RequestError problem={watchProblem(step.error)} /></div>}
       {isChanged && mayChange ? (
         <div className="rounded-md border border-border p-3">
@@ -150,7 +150,7 @@ function LookRow({ look, watch, withRows }: { look: NumberWatchLook; watch: Numb
       <td className="px-3 py-1.5">{formatDateTime(look.dueAt)}{over && <span className="block text-secondary">{over}</span>}</td>
       <td dir="auto" className="px-3 py-1.5 font-medium tabular-nums">{valueWords(t, look, watch) ?? <><span aria-hidden="true">–</span><span className="sr-only">{t('companyMap.watched.notKnown')}</span></>}</td>
       {withRows && <td className="px-3 py-1.5 tabular-nums">{look.rows === null ? '' : formatNumber(look.rows)}</td>}
-      <td className="px-3 py-1.5 wrap-anywhere">{look.isOld && <span className="block text-secondary" data-look-old="">{t('companyMap.watched.old')}</span>}{becameWords(t, look)}{look.message !== null && <span dir="auto" className="block text-secondary">{look.message}</span>}</td>
+      <td className="px-3 py-1.5 wrap-anywhere">{look.isOld && <span className="block text-secondary" data-look-old="">{t('companyMap.watched.old')}</span>}{becameWords(t, look)}{look.message !== null && <span dir="auto" className="block text-secondary">{messageWords(t, look.message)}</span>}</td>
     </tr>
   )
 }

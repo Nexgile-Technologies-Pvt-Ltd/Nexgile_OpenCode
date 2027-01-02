@@ -8,6 +8,7 @@ import { writtenType } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import type { CompanyMapKind, DataSystem } from '@nexgile/platform-client'
 import { isGroup } from './needs.ts'
+import { connectionsThere, type TableThere } from './tables-there.ts'
 
 const MOST_NAMES = 4
 
@@ -24,22 +25,12 @@ export async function unsaidColumns(tx: OrgTx, connectionId: string, columns: Re
   return unsaid ? columns.filter(({ type }) => isWithoutClock(type, unsaid.system)).map(({ name }) => name) : []
 }
 
-/** `table`: as an entry names it, `sales.orders` or `orders`. */
-export interface TableThere {
-  source: string
-  table: string
-}
 /** Of these tables the columns with such times, and the clock that their connection says for them. Null: nobody has said it. */
 export async function timesWithoutZone(tx: OrgTx, tables: readonly TableThere[]): Promise<Array<TableThere & { columns: string[]; clock: string | null }>> {
   if (tables.length === 0) return []
   const rows = await tx.named('company_map.times_without_zone')<{ at: number; system: DataSystem; clock: string | null; columns: Array<{ name: string; type: string }> }>`
     select a.at, c.system, c.settings->>'time_zone' as clock, t.columns
-    from jsonb_to_recordset(${JSON.stringify(tables.map(({ source, table }, at) => ({ at, source, place: table.toLowerCase() })))}::text::jsonb) as a(at int, source text, place text)
-      join company_source_keys k on k.org_id = ${tx.orgId} and k.key = a.source
-      join company_sources f on f.org_id = k.org_id and f.id = k.source_id
-      join company_sources p on p.org_id = f.org_id and p.root_id = f.root_id
-      join company_source_ways w on w.org_id = p.org_id and w.source_id = p.id and w.kind = 'cowork'
-      join data_connections c on c.org_id = w.org_id and c.id = w.connection_id
+    from jsonb_to_recordset(${JSON.stringify(tables.map(({ source, table }, at) => ({ at, source, place: table.toLowerCase() })))}::text::jsonb) as a(at int, source text, place text) ${connectionsThere(tx)}
       join data_tables t on t.org_id = c.org_id and t.connection_id = c.id and a.place in (lower(t.name), lower(t.schema_name || '.' || t.name))
     order by a.at, t.schema_name, t.name`
   const found = new Map<string, TableThere & { columns: string[]; clock: string | null }>()

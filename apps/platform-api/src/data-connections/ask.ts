@@ -20,6 +20,7 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
+import { durationInWords } from '@nexgile/shared/databases/missing'
 import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, type DataSystem, isDataApp, ownAccountBy } from '@nexgile/platform-client'
 import { peopleWho, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
@@ -27,6 +28,7 @@ import { ApiError } from '../http/errors.ts'
 import { beginCheck, isGood, isRefused, isUnsaid } from './check.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
 import { wasThere, whatChanged } from './gone.ts'
+import { NOTHING_HIDDEN, saidAfter, type SaidOfHidden, saidOfHidden, saysItAfter, saysItAtOnce } from './hides.ts'
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
@@ -132,6 +134,7 @@ class NoAnswer extends Error {
 
 /** The numbers that the systems have for a division by zero. The library passes on no words of a server, and this one is worth some of ours. */
 const BY_ZERO = /\((?:code 22012|error (?:8134|1365|100051)|ORA-01476|DIVIDE_BY_ZERO)\)/
+const IN_THE_WAY = 'Something else needed the same table, so the database ended the question before it had an answer. Ask it again in a moment. A copy of a database does this while its main server changes the table. When it happens often, whoever looks after the copy lets questions finish first, in PostgreSQL with "max_standby_streaming_delay".'
 function failed(error: unknown, statedBytes: number | null, limit: number, isOwn = false): NoAnswer {
   if (error instanceof NoAnswer) return error
   if (error instanceof MayWrite && isOwn) return new NoAnswer('failed', 'rows_own_account', 'Your own account can change something in this database, so nobody asks with it. Enter one under Settings, Databases that can only read.', statedBytes)
@@ -143,6 +146,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
     // counted before one of its records was read, or while the last of its calls were used up
     if (error.code === 'needs_calls') return new NoAnswer('over_limit', 'calls', error.message, statedBytes)
+    // it was asked again already (sessions.ts)
+    if (error.code === 'conflict') return new NoAnswer('failed', 'database', IN_THE_WAY, statedBytes)
     if ((error.code === 'no_table' || error.code === 'no_column') && isOwn) return new NoAnswer('failed', 'no_right', `${error.message} Perhaps your own account may not read it.`, statedBytes)
     return new NoAnswer('failed', REASONS[error.code] ?? 'database', BY_ZERO.test(error.message) ? 'Something in this question is divided by zero, so the database gave no answer. Leave those rows out, or divide by NULLIF(…, 0).' : error.message, statedBytes)
   }
@@ -719,6 +724,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     }
     const over = asking.ofCatalogue ? null : overQuestion(row, bytes, inWords)
     if (over) return notAsked(over, names)
+    const hidden = asking.ofCatalogue ? nothingHidden() : await hiddenFrom(env, orgId, own, turn, AbortSignal.any([signal, stop.signal]))
+    if (hidden.refused !== null) return notAsked(new NoAnswer('refused', 'hidden_column', hidden.refused), names)
 
     // what it takes of the calls of the day until it is known how many it took. One that says nothing can take all that a question may
     const reserved = taken ? Math.max(taken.calls, taken.needs ?? row.calls!.question) : 0
@@ -751,6 +758,9 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     try {
       answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: asking.lines ?? row.limits.rows, isInLists, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
       turn.give('there')
+      const after = saidAfter(answer.hides, names)
+      hidden.notes.push(...after.notes)
+      if (after.refused !== null) no = new NoAnswer('refused', 'hidden_column', after.refused, bytes)
     } catch (error) {
       if (signal.aborted) no = new NoAnswer('stopped', 'stopped', 'The question was stopped.', bytes)
       else if (stop.signal.aborted) no = new NoAnswer('stopped', 'stopped', CHANGED, bytes)
@@ -786,9 +796,26 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
         if (isWritten && taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
         if (isWritten) await tellAsked(env, tx, question, row.system)
         // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
-        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(own), ...(given!.behindSeconds !== null && given!.behindSeconds !== 0 && { behind: given!.behindSeconds }) }
+        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, [...notes, ...hidden.notes]), part: partOf(own), ...(given!.behindSeconds !== null && given!.behindSeconds !== 0 && { behind: given!.behindSeconds }) }
       }, { name: 'data.ended' }))
     }
+  }
+}
+
+const HIDES_WITHIN_MS = 15_000
+const nothingHidden = (): SaidOfHidden => ({ refused: null, notes: [] })
+/** What the database hides from the account in the tables that are read. When it cannot be asked for that, the question goes on: what is wrong there shows at the question itself, or it is slow for a moment. */
+async function hiddenFrom(env: DataEnv, orgId: string, read: Read, turn: Turn, signal: AbortSignal): Promise<SaidOfHidden> {
+  const { row, paths, person } = read
+  const { system } = row
+  if (paths.length === 0 || isDataApp(system) || saysItAfter(system)) return nothingHidden()
+  try {
+    const there = !saysItAtOnce(system) ? read.used.map(({ hides }) => hides ?? NOTHING_HIDDEN) : await env.sessions.hides(placeFor(env, orgId, read, turn), paths, AbortSignal.any([signal, AbortSignal.timeout(HIDES_WITHIN_MS)]))
+    const isSaid = (path: readonly string[]): boolean => read.own !== null || (person?.tables.some((table) => table.join('.') === path.join('.')) ?? false)
+    return await saidOfHidden(system, read.statement, paths.map((path, at) => ({ path, there: there[at]!, isSaid: isSaid(path) })))
+  } catch (error) {
+    if (!signal.aborted) env.log.warn('What a database hides could not be asked', { event: 'data_hides_unknown', connection_id: row.id, system, code: error instanceof SqlFailure ? error.code : 'unknown' })
+    return nothingHidden()
   }
 }
 
@@ -812,6 +839,6 @@ async function insist<T>(work: () => Promise<T>, isOnce = false): Promise<T> {
 }
 
 function rowsIn({ columns, rows, more, notes = [], behindSeconds }: RawAnswer, before: readonly string[]): DataRows {
-  const behind = behindSeconds === null || behindSeconds === 0 ? [] : [behindSeconds === 'unknown' ? 'This database is a copy, which can be a little behind.' : `This database is a copy, which is ${behindSeconds} s behind.`]
+  const behind = behindSeconds === null || behindSeconds === 0 ? [] : [behindSeconds === 'unknown' ? 'This database is a copy, which can be a little behind.' : `This database is a copy, which is up to ${durationInWords(behindSeconds, 'en-US')} behind.`]
   return { columns: columns.map(({ name, kind }) => ({ name: name.slice(0, 1_000), kind: typeof kind === 'string' ? kind : `list of ${kind.list}` })), rows, isCut: more, notes: [...before, ...notes, ...behind].slice(0, 50).map((note) => note.slice(0, 1_000)) }
 }

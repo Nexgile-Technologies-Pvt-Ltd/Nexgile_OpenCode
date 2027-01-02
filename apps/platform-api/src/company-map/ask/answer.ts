@@ -39,13 +39,15 @@ import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
-import { isOfSomeTime, looksInAllDays } from './its-time.ts'
+import { isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
-import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
-import { notWritten } from './not-written.ts'
+import { moneyNotCounted } from './money-asked.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
+import { noneFits, notWritten } from './not-written.ts'
 import * as asked from './store.ts'
+import type { SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, saidAsToday, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -331,9 +333,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   }
 
   /** The same through the map: as many sources as it needs, each with the rights of this person. */
-  async function countMapPlan(plan: asked.Plan, { isAgain, mark, leavesOutCheck = false }: { isAgain: boolean; mark: string; leavesOutCheck?: boolean }) {
+  async function countMapPlan(plan: asked.Plan, { isAgain, mark, leavesOutCheck = false, seen }: { isAgain: boolean; mark: string; leavesOutCheck?: boolean; seen?: SeenThere }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: null, plan, notes: mark }))
-    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck, seen }, signal), { forMs: OUTAGE_MS })
     signal.throwIfAborted()
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
@@ -392,22 +394,33 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isUnsure = false
     let isToldOfTools = false
     let isToldOfZero = false
+    /** What it wants to leave out is written in another way, so it is still counted. */
+    let isToldOfLeftIn = false
     /** They are told once of a time that the question names and the query does not. */
     let isToldOfTime = false
+    let isToldOfNow = false
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
     let isToldOfEach = false
     let isToldOfTwice = false
     let isToldOfOne = false
     let isToldOfGone = false
+    let isToldOfTimes = false
     let isToldOfNames = false
     let isToldOfCodes = false
+    let isToldOfKinds = false
+    let isToldOfCurrency = false
+    const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
-    let isToldOfMore = false
+    /** The conditions of most numbers that a query left out, as they were told last. */
+    let toldOfMore: string | null = null
     let isToldOfChosen = false
     let isToldOfMissing = false
     let isToldOfSaid = false
+    let isToldOfChosenBy = false
+    let isToldOfOther = false
     let isToldOfOthers = false
+    let isToldOfMoney = false
     let isToldOfThrough = false
     let isToldOfInside = false
     let isToldOfJoin = false
@@ -528,14 +541,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
-        const first = map && !isLast && !isToldToTry ? once.map(({ why, of }) => {
+        // one that has counted already, and then says that this is no question about the sources, hears once that it is one
+        const isGivenUp = isToldToTry && !isToldOfOther && once.length > 0 && once.every(({ why }) => why === 'other')
+        const first = map && !isLast && (!isToldToTry || isGivenUp) ? once.map(({ why, of }) => {
           const named = why === 'meaning' && of !== null ? namedInMap(map.text, of) : null
           if (named) return `The map says what "${of}" is: ${named.name} (${named.title}). Go by it.`
-          const table = why === 'other' ? askedAbout(map.names, question) : null
-          return table === null ? TRY_FIRST[why] : `The question names what stands in the sources: ${table} is in the map. When it asks how many, how much, which or when, count it. Only an order, a greeting or something to write is no question about it.`
+          const table = why === 'other' ? (askedAbout(map.names, question) ?? numberAsked(map.text, question)) : null
+          return table === null ? (isGivenUp ? undefined : TRY_FIRST[why]) : `The question names what stands in the sources: ${table} is in the map. When it asks how many, how much, which or when, count it. Only an order, a greeting or something to write is no question about it.`
         }) : []
         if (first.length > 0 && first.every((one) => one !== undefined)) {
-          isToldToTry = true
+          isToldToTry = isToldOfOther = true
           return { tell: `${[...new Set(first)].join(' ')} When it is as you say all the same, say it again.` }
         }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
@@ -619,7 +634,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         // nothing yet in January is an answer, and no reason to count the year before
-        return { tell: `${told?.replace(SAY_WHERE_FROM, OTHER_ROWS) ?? 'It could not be counted.'}${no.why === 'no_rows' || no.why === 'no_value' ? ofThisOne : ''}` }
+        return { tell: `${told?.replace(SAY_WHERE_FROM, OTHER_ROWS) ?? 'It could not be counted.'}${no.why === 'no_rows' || no.why === 'no_value' ? ofThisOne : ''}${no.why === 'no_rows' && ofThisOne === '' ? noneFits(statement, 'count the lines: SELECT count(*) FROM (the same statement)') : ''}` }
       }
       const { card } = counted
       const made = problemOf(card, statement)
@@ -628,6 +643,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (unseen.length > 0) {
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when the source writes ${unseen.map((word) => `"${word}"`).join(', ')} in another way. Look at the different values of that column, then call count again, with the same statements when 0 is right.` }
+      }
+      const leftIn = isToldOfLeftIn || isLast ? [] : unseenLeftOut(statement, seen)
+      if (leftIn.length > 0) {
+        isToldOfLeftIn = true
+        return { tell: `The statement leaves out ${leftIn.map((word) => `"${word}"`).join(', ')}, and nobody has seen this in the source. When it is written in another way there, it is still in the number. Look at the different values of that column, then call count again, with the same statements when they are right.` }
       }
       // from now on it is asked for by the names of its columns
       await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan: { ...plan, look: card.look ?? look }, notes: notesMark(source.notes) }))
@@ -650,8 +670,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         question: wholeOf(args, time), unit: shown(args.unit, 40, 'none', known, chain), period: null, dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: column('series_column'),
         row: rowOf(args), checkColumn: column('check_column'), checkedHow: check === null ? null : shown(args.checked_how, 300, 'said', known, chain), because: check === null ? (shown(noSecond, 300, 'said', known, chain) ?? '') : null,
       }
-      const meant = timeIn(look.question)
+      // "overdue on 31 December", asked on that day: the number that says how things are today is the answer, and it has no time
+      const isNow = saidAsToday(look.question, dayIn(now(), q.timeZone))
+      const ofNow = isNow === null ? undefined : wordsIn(query).find((word) => isOfToday(map!.text, word))
+      const meant = ofNow === undefined ? timeIn(look.question) : null
       const hasTime = isOfSomeTime(query)
+      if (ofNow !== undefined && hasTime && !isToldOfNow) {
+        isToldOfNow = isToldOfZero = true
+        return { tell: `"${isNow}" is today, and ${ofNow} says how things are today already. With a time beside it, only what has its day in this time is left of it. Leave the time out of query, and of check_query too. When it was asked only for what has its day on this one, count again as it is.` }
+      }
       if (hasTime && isToldOfTime) hadTime = true
       if (meant !== null && !hasTime && (!isToldOfTime || hadTime)) {
         isToldOfTime = true
@@ -668,7 +695,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
-      const counted = await countMapPlan(plan, { isAgain: false, mark, leavesOutCheck: wrongChecks > 0 || isLast })
+      const counted = await countMapPlan(plan, { isAgain: false, mark, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere })
       const otherYear = (days: string): string => `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.`
       if ('no' in counted) {
         const { no, isForModel, isTooMuch } = counted
@@ -687,11 +714,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
         isUnsure ||= no.why === 'other' && checkQuery !== null && no.message.startsWith('The two ways')
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
-        if (!counted.isOfCheck) return { tell: told?.replace(SAY_WHERE_FROM, OTHER_ROWS) ?? 'It could not be counted.' }
+        if (!counted.isOfCheck) return { tell: `${told?.replace(SAY_WHERE_FROM, OTHER_ROWS) ?? 'It could not be counted.'}${no.why === 'no_rows' ? noneFits(query, 'send the same query again with row: how_many') : ''}` }
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, hasNoCheck, reads } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -711,12 +738,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           const ofDays = asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
           const ofTime = !isTimed && meant !== null ? `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.`
             : isOfOtherYear(look.question, `${daysIn(query)} ${days}`) ? otherYear(days)
-            : isAlways !== null ? `${isAlways} ${isAlways.includes('only among') ? 'A time inside of EXISTS says only which rows are looked for.' : 'A time behind a number in ORDER BY or HAVING holds for that one alone.'} Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
+            : isAlways !== null ? `${isAlways} ${isAlways.includes('only among') ? 'A time inside of EXISTS says only which rows are looked for.' : isAlways.endsWith('has a time.') ? 'A time behind a number in SELECT holds for that one alone.' : 'A time behind a number in ORDER BY or HAVING holds for that one alone.'} Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
             : ofDays !== undefined ? `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` : null
           if (ofTime !== null) { isToldOfTime = true; hints.push(ofTime) }
         }
-        if (!isToldOfMore && isMore !== null) {
-          isToldOfMore = true
+        // who puts one of them right and forgets the other hears of that one again
+        if (isMore !== null && (toldOfMore === null || isMore.length < toldOfMore.length)) {
+          toldOfMore = isMore
           hints.push(isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.`)
         }
         if (without !== null) {
@@ -738,6 +766,12 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfMissing = true
           hints.push(`The question says "${missing.words}", and query never looks at ${missing.name}. When only those with or without one count, say so in WHERE too: EXISTS (SELECT 1 FROM ${missing.name} WHERE …) or NOT EXISTS, each with the days that the question names for it. When the number is right without it, count again as it is.`)
         }
+        const begins = missing !== null || isToldOfMissing ? null : beginsElsewhere(map!.names, look.question, card.unit ?? look.unit, reads)
+        if (begins !== null) {
+          isToldOfMissing = true
+          const own = numbers.flatMap((number) => { const line = lineOf(map!.text, number); return line === undefined ? [] : [line.slice(2, 302)] })[0]
+          hints.push(`The question counts from the "${begins.words}" on, and query never looks at ${begins.name}: what it counts begins with something else.${own === undefined ? '' : ` Hold this against the question: ${own}`} JOIN ${begins.name}, and work it out yourself: avg(days_between(its day, the last day)) for how many days it took. Only when a table of query has the day of the ${begins.words} itself, count again as it is.`)
+        }
         const through = isToldOfThrough ? null : onlyThrough(map!.names, look.question, query, reads)
         if (through !== null) {
           isToldOfThrough = true
@@ -748,15 +782,28 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
         }
+        if (isChosenBy !== null && !isToldOfChosenBy && !numbers.some((number) => callsNumber(map!.text, number, look.question))) {
+          isToldOfChosenBy = true
+          hints.push(`${isChosenBy} The question does not call it so. When it means just these rows, count again as it is.`)
+        }
         const others = isToldOfOthers ? null : countsOthers(map!.names, look.unit, card.unit)
         if (others !== null) {
           isToldOfOthers = true
           hints.push(`unit says "${others.said}", and query counts ${others.counted}: one of ${others.wanted} can have several of them. When ${others.said} are asked for, count these: SELECT count(*) FROM ${others.wanted} WHERE EXISTS (…). When ${others.counted} are, count again as it is, with that unit.`)
         }
+        const money = isToldOfMoney ? null : moneyNotCounted(look.question, card.unit)
+        if (money !== null) {
+          isToldOfMoney = true
+          hints.push(`The question says "${money}", and the number counts ${card.unit}: that is no money, and a number near it would be wrong. Look whether the map has an amount for it, such as a price for each piece, and count that, with a currency as unit. When nothing in the map says what it is worth, end with cannot_answer, missing. When ${card.unit} are meant after all, count again as it is.`)
+        }
         const explained = isToldOfWord ? null : explainedInMap(map!, look.question, query, numbers)
         if (explained !== null) {
           isToldOfWord = true
           hints.push(`The question says "${explained.term}", and the company has written down what it means: ${explained.note.slice(0, 400)} Does query count that, and nothing else in its place? When it does, count again as it is.`)
+        }
+        if (!isToldOfLeftIn && leftIn.length > 0) {
+          isToldOfLeftIn = true
+          hints.push(`${leftIn.join(' ')} When the question wants it left out, it is written in another way there, and is still in the number. Look at the different values of that column with look_with_map, and count again with what you find. When nothing of the kind stands there, count again as it is.`)
         }
         if (!isToldOfOne && isOne !== null) {
           isToldOfOne = true
@@ -766,6 +813,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfGone = true
           hints.push(`${isGone} When everybody of that time was asked for, count them without this number: count(DISTINCT …) by their key, with the time in WHERE, and with the other conditions of the number. When only those who are still there were asked for, count again as it is.`)
         }
+        if (!isToldOfTimes && isEveryTime !== null) {
+          isToldOfTimes = true
+          hints.push(`${isEveryTime} When the question is about now, or names a day, choose the rows of that day, also in check_query. When every time is meant, count again as it is.`)
+        }
         if (!isToldOfNames && isElsewhere !== null) {
           isToldOfNames = true
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
@@ -773,6 +824,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfCodes && isUnclear.length > 0) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
+        }
+        if (!isToldOfKinds && (stands.named.length > 0 || stands.open.length > 0)) {
+          isToldOfKinds = true
+          hints.push(stands.named.length > 0 ? `The question says so: ${stands.named.map(({ tell }) => tell).join(' ')} When only these are meant, choose them in WHERE, also in check_query. When all rows are meant, count again as it is.`
+            : `${stands.open.join(' ')} query does not look there. When the question means only some of them, in its own words or language, choose them in WHERE, also in check_query, and say so in the title. When it names none of them, count again as it is.`)
+        }
+        if (!isToldOfCurrency && stands.currencies.length > 0) {
+          isToldOfCurrency = true
+          hints.push(`query adds up amounts of several currencies as if they were one: ${stands.currencies.join(' ')} When a column there says what one unit is worth, change each amount with it inside of sum(), and look first which way it is meant. When there is none, take one currency and say so in the title, or group by the currency. When neither can be done, count again as it is.`)
         }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true
@@ -808,9 +868,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when ${unseen.map((word) => `"${word}"`).join(', ')} is written in another way. Look at the different values of that column with look_with_map, then call count_with_map again, with the same query when 0 is right.` }
       }
+      const both = !isLast && !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? twoAtOnce(query) : null
+      if (both !== null) {
+        isToldOfZero = true
+        return { tell: `It counts to 0, because each row that counts would have to lie in ${both[0]} and in ${both[1]} at once. For who has something in each of these times, FROM the table of who it is, and in WHERE one EXISTS (SELECT 1 FROM … WHERE … during('${both[0]}')) AND another one for each time. For all that lies in one of these times, write OR between them.` }
+      }
       const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isTimed ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
       if (ofToday !== undefined) {
         isToldOfZero = true
+        // it is told to leave the time out, and must not hear next that one is missing
+        hadTime = false
         return { tell: `It counts to 0. ${ofToday} says how things are today already, and with a time in WHERE only what has its day in this time is left of it. When the question is about now or about today, leave the time out. When 0 is right, count again as it is.` }
       }
       // the program knows which days "last month" are, and the time on the card may name them
@@ -829,11 +896,12 @@ const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
   missing: 'You have not tried to count it yet. What is asked for needs no number of its own: often it is a column, a condition on one, whether a day stands there or not, or the span between two days. Look at the columns of the tables that are about it, and count it with them. Do so only when they say the very thing that the question asks, such as where something happened: a number near it, with that part left out, is a wrong one.',
 }
 /** How a query says what the question says in digits. */
-const WRITTEN_AS = { code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: '', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
+const WRITTEN_AS = { code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
 /** The line of the map about a number. */
 const lineOf = (told: string, number: string): string | undefined => told.split('\n').find((line) => line.startsWith(`- ${number}`) && !/[\w-]/.test(line[number.length + 2] ?? ''))
 /** Whether a number of the map says how things are on this day, such as what runs: its line says by which condition it counts. */
 const isOfToday = (told: string, number: string): boolean => lineOf(told, number)?.includes('today()') === true
+const wordsIn = (query: string): string[] => [...new Set(query.replace(/'(?:[^']|'')*'/g, ' ').toLowerCase().match(/[\p{L}_][\p{L}\p{N}_]*/gu) ?? [])]
 /** Over how many days a number counts, when only its sentence says so, such as who bought something in the last 90 days. One that looks back by itself (`looks_back`) is asked for the last day alone. */
 function daysMeant(told: string, number: string): number | null {
   const line = lineOf(told, number) ?? ''

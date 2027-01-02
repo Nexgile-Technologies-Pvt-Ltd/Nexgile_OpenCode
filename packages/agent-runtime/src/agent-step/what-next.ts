@@ -88,6 +88,7 @@ const OF_REFUSAL: Partial<Record<Refusal, string>> = {
   not_allowed: 'Do not get the same done in another way. Say in your answer that it is not allowed.',
   content: 'Leave that out if the rest is still of use. Never write it in another form to get it through.',
   over_limit: 'Do a part of it only when your task says so. If not, say in your answer that a person has to look at it.',
+  stopped: 'Go on without it, and say in your answer what you could not look up or do because of that.',
   unavailable: 'You may call it once more later in this step. If it is refused again, say in your answer that it could not be done now.',
 }
 const REFUSED: ReadonlyMap<string, string> = new Map(Object.entries(OF_REFUSAL))

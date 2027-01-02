@@ -33,7 +33,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'me.objects.downloadUrl': ASKS, 'me.export.get': ASKS, 'me.export.create': ACCOUNT, 'me.export.list': ACCOUNT,
   'previews.open': AUTHORIZED, 'previews.unlock': ASKS, 'specs.cloudRuns.find': ASKS, 'me.tryPlace.find': ASKS,
   'me.notifications.list': ASKS, 'me.notifications.unreadCount': ASKS, 'me.notifications.read': ASKS, 'me.notifications.archive': ASKS, 'me.notifications.stream': ASKS,
-  'me.notificationPreferences.get': ACCOUNT, 'me.notificationPreferences.put': ACCOUNT, 'me.notificationPreferences.reset': ACCOUNT,
+  'me.notificationPreferences.get': ACCOUNT, 'me.notificationPreferences.put': ACCOUNT, 'me.notificationPreferences.reset': ACCOUNT, 'me.notificationPreferences.emailAgain': ACCOUNT,
   'me.push.get': ACCOUNT, 'me.push.settings.set': ACCOUNT, 'me.push.devices.add': ACCOUNT, 'me.push.devices.end': ACCOUNT, 'me.push.devices.try': ACCOUNT, 'push.arrived': SIGNED,
   'me.waysBack.send': ASKS, 'me.waysBack.use': ASKS,
   'flags.me': ACCOUNT, 'legal.required': ACCOUNT, 'legal.accept': ACCOUNT,

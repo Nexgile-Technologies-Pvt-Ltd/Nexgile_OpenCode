@@ -19,6 +19,7 @@ internal static class Api
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        connections.calls GET /api/v1/areas/{area}/connections/{connection}/calls
         connection_choices.list GET /api/v1/areas/{area}/connection-choices
         secrets.list GET /api/v1/areas/{area}/secrets
         secrets.make POST /api/v1/areas/{area}/secrets
@@ -120,7 +121,11 @@ internal static class Api
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
+        stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+        planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+        planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+        planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
         evidence.get GET /api/v1/areas/{area}/evidence
@@ -335,12 +340,20 @@ internal static class Api
         runs.numbers GET /api/v1/areas/{area}/runs/numbers
         runs.uses GET /api/v1/areas/{area}/runs/uses
         runs.choices GET /api/v1/areas/{area}/runs/choices
+        rechecks.list GET /api/v1/areas/{area}/rechecks
+        rechecks.of_run GET /api/v1/areas/{area}/runs/{run}/rechecks
+        rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
+        rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
+        rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
+        rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
         runs.rows GET /api/v1/areas/{area}/runs/rows
         run_files.list GET /api/v1/areas/{area}/run-files
         run_files.make POST /api/v1/areas/{area}/run-files
         run_files.get GET /api/v1/areas/{area}/run-files/{file}
         run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
         run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
+        run_files.drawn GET /api/v1/areas/{area}/run-files/{file}/drawn
+        run_files.records GET /api/v1/areas/{area}/run-files/{file}/records
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
@@ -1274,7 +1287,7 @@ public sealed record RunRowWaitsForPages
 /// <summary>Of <c>runs.list</c>.</summary>
 public sealed record RunRowWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1372,7 +1385,7 @@ public sealed record RunInfoWaitsForPages
 /// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }

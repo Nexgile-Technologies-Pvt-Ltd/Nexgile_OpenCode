@@ -10,7 +10,7 @@
 export { numbersIn, type FoundNumber, type QueryColumn, type QueryReading } from './numbers.ts'
 export { countedIn, queryIn, type Json, type Query } from './read.ts'
 export { GIVEN_DAY, type Routine, type RoutineSystem } from './routine.ts'
-export { isCurrency } from './level.ts'
+export { isCurrency } from '@nexgile/agent-spec/names'
 export type { Looked, QueryTable, RatesFound, Tables } from './level.ts'
 export type { DayShown, Written } from './days.ts'
 export { isLineOf, thingOfRows, thingsIn } from './own-thing.ts'

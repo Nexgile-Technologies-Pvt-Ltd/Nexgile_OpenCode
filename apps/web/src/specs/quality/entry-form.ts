@@ -6,6 +6,7 @@ import type { SpecQualityEntryContent } from '@nexgile/platform-client'
 import { SPEC_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import type { QualityBlank, QualityEntry, QualitySystem, QualityTopic, QualityUsual } from '@nexgile/spec-model/quality-catalogue'
 import { qualityEntryProblems, type QualityEntryProblem } from '@nexgile/spec-model/quality-entries'
+import { amountText, readAmount } from '../typed-numbers'
 
 type PerLanguage = Record<SpecLanguage, string>
 
@@ -55,7 +56,7 @@ export function formOf(entry: Omit<QualityEntry, 'id'> | null): EntryForm {
     blanks: Object.fromEntries(
       entry.blanks.map((b) => [
         b.id,
-        { label: b.label, kind: b.kind, min: b.min === undefined ? '' : String(b.min), max: b.max === undefined ? '' : String(b.max), example: typeof b.example === 'string' ? { en: b.example, de: b.example, fr: b.example } : perLanguage(b.example) },
+        { label: b.label, kind: b.kind, min: b.min === undefined ? '' : amountText(b.min), max: b.max === undefined ? '' : amountText(b.max), example: typeof b.example === 'string' ? { en: b.example, de: b.example, fr: b.example } : perLanguage(b.example) },
       ]),
     ),
     usual: entry.usual.map((u, i) => ({ key: `u${i}`, text: u.text, title: u.source.title, url: u.source.url, read: u.source.read, ...(u.systems ? { systems: u.systems } : {}) })),
@@ -85,10 +86,9 @@ export type FormProblem =
 
 /** A number of a range field; undefined when it is empty, null when it is none. */
 const limitOf = (text: string): number | undefined | null => {
-  const t = text.trim()
-  if (!t) return undefined
-  const value = Number(t)
-  return /^\d+(?:\.\d+)?$/.test(t) && value <= 1e12 ? value : null
+  if (!text.trim()) return undefined
+  const value = readAmount(text)
+  return value !== null && value >= 0 && value <= 1e12 ? value : null
 }
 
 /** The entry of the form, and what is wrong with it (empty: it can be saved). */

@@ -19,6 +19,7 @@ import { useLastWords } from '../hooks/last-words'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { insidePlace } from '../inside'
+import { useOpened } from '../../shell/opened'
 import { describedBy, Field } from '../parity/parts'
 import { spreadsheetQuery } from '../spreadsheet'
 import { stateLook, StateSign } from './Matrix'
@@ -260,6 +261,7 @@ export function WordDialog({ client, params, places, onClose, onStale, onSaved }
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
+  const seen = useOpened({ word: places.word })
   const [word, setWord] = useState(places.word ?? '')
   return (
     <SettingsDialog
@@ -269,8 +271,8 @@ export function WordDialog({ client, params, places, onClose, onStale, onSaved }
       onClose={onClose}
       onSubmit={() => {
         const next = word.trim() || null
-        if (next === places.word) return onClose()
-        void send(async () => onSaved(await client.call('specs.places.change', { params, body: { word: next } })))
+        if (next === seen.opened.word) return onClose()
+        void send(async () => onSaved(await seen.send((was) => client.call('specs.places.change', { params, body: { word: next, was } }))))
       }}
       actions={<Buttons busy={busy} onClose={onClose}><Save busy={busy}>{t('specs.parity.form.save')}</Save></Buttons>}
     >
@@ -280,11 +282,12 @@ export function WordDialog({ client, params, places, onClose, onStale, onSaved }
   )
 }
 
-export function RenameDialog({ client, params, place, name: was, onClose, onStale, onSaved }: DialogProps & { place: string; name: string }) {
+export function RenameDialog({ client, params, place, name: named, onClose, onStale, onSaved }: DialogProps & { place: string; name: string }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [name, setName] = useState(was)
+  const seen = useOpened({ name: named })
+  const [name, setName] = useState(named)
   const [touched, setTouched] = useState(false)
   const next = name.replace(/\s+/gu, ' ').trim()
   const fault = touched && next === '' ? t('specs.places.rename.missing') : null
@@ -297,8 +300,8 @@ export function RenameDialog({ client, params, place, name: was, onClose, onStal
       onSubmit={() => {
         setTouched(true)
         if (next === '') return document.getElementById(`${id}-name`)?.focus()
-        if (next === was) return onClose()
-        void send(async () => onSaved(await client.call('specs.places.rename', { params: { ...params, placeId: place }, body: { name: next } })), [next])
+        if (next === seen.opened.name) return onClose()
+        void send(async () => onSaved(await seen.send((was) => client.call('specs.places.rename', { params: { ...params, placeId: place }, body: { name: next, was } }))), [next])
       }}
       actions={<Buttons busy={busy} onClose={onClose}><Save busy={busy}>{t('specs.parity.form.save')}</Save></Buttons>}
     >

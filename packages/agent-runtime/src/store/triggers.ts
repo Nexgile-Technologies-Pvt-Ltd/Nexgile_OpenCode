@@ -77,7 +77,7 @@ export async function findTriggers(tx: AreaTx, by: { workflow: string; package?:
   const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
     select ${triggerColumns(tx)},
       r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
-    from triggers t left join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = t.area_id and r.id = coalesce(t.release_id, a.release_id)
+    from triggers t left join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = t.area_id and r.id = case when t.release_id is null then a.release_id else t.release_id end
     where t.area_id = ${tx.area} and t.gone_at is null and (${id}::text is null or t.id = ${id}) and (${workflow}::text is null or t.workflow = ${workflow}) and (${name}::text is null or t.package = ${name})
     order by t.id`
   return rows.map(toTrigger)
@@ -88,7 +88,7 @@ export async function listDueSchedules(tx: AreaTx, now: Date): Promise<ReadyTrig
   const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
     select ${triggerColumns(tx)},
       r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
-    from triggers t left join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = t.area_id and r.id = coalesce(t.release_id, a.release_id)
+    from triggers t left join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = t.area_id and r.id = case when t.release_id is null then a.release_id else t.release_id end
     where t.area_id = ${tx.area} and t.kind = 'schedule' and t.next_at <= ${now} and t.paused_at is null order by t.next_at, t.id`
   return rows.map(toTrigger)
 }

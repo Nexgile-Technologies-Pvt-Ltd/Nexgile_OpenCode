@@ -163,9 +163,15 @@ export function joinReadings(readings: readonly PaperReading[]): PaperReading {
   }
 }
 
-const HOLDS = /(?:valid|effective|holds?|in force|applies|as of|version of|last changed|updated|gültig|gilt|ab dem|stand(?: vom)?|fassung vom|geändert am|ważn\p{L}*|obowiązuje)(?:\s+(?:from|since|as|of|on|ab|seit|vom|am|od|dnia|the))*[\s:,(]*([^\n|·;]{6,40})/giu
+const HOLDS = new RegExp(`(?:${[
+  'valid|effective|holds?|in force|applies|as of|version of|last changed|updated', 'gültig|gilt|ab dem|stand(?: vom)?|fassung vom|geändert am', 'ważn\\p{L}*|obowiązuje',
+  'en vigueur|valable|applicable|version du|mis(?:e)? à jour', 'en vigor|vigente|válid[oa]|versión del?|actualizad[oa]', 'in vigore|valid[oa]|versione del|aggiornat[oa]', 'em vigor|versão de|atualizad[oa]',
+  '施行日?|適用(?:開始)?日?|改訂日?|改定日?|最終更新日?|発効日?', '生效日期|生效|更新日期|更新于|修订日期|施行日期|自', '시행일?|적용일|개정일?|최종 수정일?',
+].join('|')})(?:\\s+(?:from|since|as|of|on|ab|seit|vom|am|od|dnia|the|depuis|le|dès|à|partir|du|desde|el|a|del|de|dal|il|em|da))*[\\s:：,(（]*([^\\n|·;]{6,40})`, 'giu')
+/** Chinese, Japanese and Korean say it behind the day: "2026年4月1日施行", "自2026年4月1日起生效". */
+const HOLDS_BEHIND = /(\d{4}\s?[年년]\s?\d{1,2}\s?[月월]\s?\d{1,2}\s?[日号일])\s?(?:から|より|起|부터)?\s?(?:施行|適用|発効|改訂|改定|更新|生效|执行|修订|시행|적용|개정)/gu
 /** From when on a paper holds, when it says so in its first lines. A program reads it, so it costs nothing and nobody makes it up. */
 export function holdsFromOf({ blocks }: ReadDocument): string | null {
-  for (const { text } of blocks.slice(0, 8)) for (const [, after] of text.matchAll(HOLDS)) { const [day] = daysIn(after!); if (day !== undefined && after!.search(/\d/) < 12) return day }
+  for (const { text } of blocks.slice(0, 8)) for (const [, after] of [...text.matchAll(HOLDS_BEHIND), ...text.matchAll(HOLDS)]) { const [day] = daysIn(after!); if (day !== undefined && after!.search(/\d/) < 12) return day }
   return null
 }

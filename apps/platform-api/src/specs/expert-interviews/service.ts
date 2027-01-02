@@ -88,7 +88,7 @@ const CONFLICTS = {
 } as const
 const conflict = (reason: keyof typeof CONFLICTS) => new ApiError('conflict', CONFLICTS[reason], { details: { reason } })
 
-type Verb = 'started' | 'sent' | 'stopped' | 'answered' | 'passed_on' | 'decided' | 'done'
+type Verb = 'started' | 'sent' | 'stopped' | 'answered' | 'passed_on' | 'decided' | 'left' | 'done'
 const event = (tx: OrgTx, env: ExpertInterviewsEnv, interview: Pick<InterviewRow, 'id' | 'projectId'>, actor: SpecsChangeActor | null, verb: Verb, data: { questions?: number; answer?: string } = {}) =>
   recordSpecsEvent(tx, env.events, {
     projectId: interview.projectId,
@@ -194,7 +194,7 @@ export async function startInterview(env: ExpertInterviewsEnv, asked: Asked, bod
         if (!mayAnswer(people.get(body.expertId))) throw invalid('body.expertId', 'must be a person who may suggest in this project')
         const featureIds = [...new Set(body.documentIds)]
         const live = await tx.named('specs.expert_interviews.live')<{ id: string }>`
-          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and id in ${uuids(tx, featureIds)}`
+          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and id = any(${uuids(tx, featureIds)})`
         for (const [i, d] of featureIds.entries()) if (!live.some((l) => l.id === d)) throw invalid(`body.documentIds.${i}`, 'must be a feature of this project')
         await requirePlace(tx, projectId, body.expertId)
         await insertInterview(tx, { id, projectId, expertId: body.expertId, createdBy: actor.userId, state: 'preparing', featureIds }, now)
@@ -369,8 +369,10 @@ export async function placeStatement(env: ExpertInterviewsEnv, asked: Asked, int
       const question = (await questionsOf(tx, [interviewId])).find((q) => q.id === statement?.questionId)
       if (!statement || !question) throw new ApiError('not_found')
       if (statement.state !== 'confirmed' || statement.problem === null) throw conflict('state')
-      if (body.leave) await writeOutcome(tx, statement, { problem: 'left' }, null, now())
-      else if (body.documentId) {
+      if (body.leave) {
+        await writeOutcome(tx, statement, { problem: 'left' }, null, now())
+        await event(tx, env, interview, actor, 'left')
+      } else if (body.documentId) {
         if (statement.what !== 'new') throw invalid('body.documentId', 'is only for a new rule')
         if ((await syncFeatureRules(tx, body.documentId, now()))?.projectId !== projectId) throw invalid('body.documentId', 'must be a feature of this project')
       }

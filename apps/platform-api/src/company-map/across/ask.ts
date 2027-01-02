@@ -14,13 +14,13 @@
  *
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
-import { NoNumber } from '@nexgile/agent-ontology/numbers'
+import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
-import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
+import { neededWhole, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState, isDataApp } from '@nexgile/platform-client'
@@ -114,6 +114,10 @@ export interface AskedAcross {
 const PLACE_MS = 60_000
 /** So long the work waits for the database of the platform: what a source has read is paid for. */
 const AWAY_MS = 45_000
+/** The answer is there already, so nobody waits longer to hear in how many currencies its amounts are. */
+const CURRENCY_MS = 5_000
+/** Two are enough to say it, and some rows have none. */
+const MOST_CURRENCIES = 5
 /** A key that is in no source, to see what a source would read for few of them. */
 const NO_KEY = '0'
 
@@ -286,8 +290,9 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    const [said, until] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun)])
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes] }
+    const [said, until, needless] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), inOneCurrency(question)])
+    const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.filter((note) => !needless.includes(note)), ...gone] }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -383,21 +388,39 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       ...(isAcross(question) ? { questions: sumsIn(begun.flatMap(({ plan }) => plan.parts)), tables: tablesOfSums(map.askable.tables) } : { questions: [question], tables: map.askable.tables }),
       today: question.today, key: [orgId, userId, asking.readers ?? null, asking.isForOthers ?? false, map.version?.at ?? null], signal,
       seesSome: (table) => begun.some(({ plan, source }) => plan.parts.some((part) => part.tables.some((one) => isIn(table, one) && source.seesSome(part, one)))),
-      ask: async (asks, until) => {
-        const plan = ready.planOf(asks)
-        const [part] = plan.parts
-        const { row } = places.get(part!.connection)!
-        // an app is asked as it is at this moment, and no job fills it
-        if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
-        // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
-        const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
-        const name = `p${named++}`
-        const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
-        further.push(one)
-        await whatIsGiven([one])
-        return (await one.source.alone(part!, until)).rows
-      },
+      ask: askBeside,
     })
+  }
+  /** A small question beside this one, to one source: in the name of the same person, over the same way and with the same limits. */
+  async function askBeside(asks: CheckedQuestion, until: AbortSignal): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
+    const plan = ready.planOf(asks)
+    const [part] = plan.parts
+    const { row } = places.get(part!.connection)!
+    // an app is asked as it is at this moment, and no job fills it
+    if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
+    // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
+    const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
+    const name = `p${named++}`
+    const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
+    further.push(one)
+    await whatIsGiven([one])
+    return (await one.source.alone(part!, until)).rows
+  }
+  /**
+   * The notes of amounts that are added up as they stand although a column names the currency of each, and that are all in the same one after all (#2519): nobody has to hear of that. When the source
+   * does not say which ones there are, the note stays.
+   */
+  async function inOneCurrency(question: CheckedQuestion): Promise<string[]> {
+    // nobody reads the notes of a number that a draft tries
+    if (asking.map) return []
+    const until = AbortSignal.any([signal, AbortSignal.timeout(CURRENCY_MS)])
+    const found = await Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
+      if (currency === null) return []
+      const which = checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      const rows = which.ok ? await askBeside(which.question, until).catch(() => null) : null
+      return rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? [note] : []
+    }))
+    return found.flat()
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {
@@ -571,6 +594,9 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
   no_room: 'no_room', stopped: 'no_room', broken: 'failed',
 }
 
+const IN_WORDS = new Intl.ListFormat('en')
+const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.toLowerCase()))
+
 /** Steps 1 and 2: the question, its plan, and where each part lies. Nothing is asked. Throws `No`. */
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
@@ -588,14 +614,14 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }
   const objects = withPartners(askable, objectsOf(askable, checked.question))
   const { found, email } = await env.db.withOrg(orgId, async (tx) => {
-    const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; rows: number | null } | null> }>()
+    const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; inPart: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {
       const known = found.get(connection) ?? { ...(await placeFor(env, tx, connection, who)), tables: new Map() }
       found.set(connection, known)
       const table = known.row && (await tableOf(tx, known.row, { table: place }))
       // the description has hidden columns too, so that the question is refused with the name of the column, and not as a mistake of the map
       const described = table && describeTable({ ...table, hidden: {} }, known.row!.system)
-      known.tables.set(id, described ? { described, hidden: new Set(Object.keys(table.hidden).map((name) => name.toLowerCase())), rows: table.state === 'seen' ? table.rows : null } : null)
+      known.tables.set(id, described ? { described, hidden: lowNames(Object.keys(table.hidden)), inPart: lowNames(Object.keys(table.hidden).filter((name) => table.hidden[name] !== 'nothing')), rows: table.state === 'seen' ? table.rows : null } : null)
     }
     const [user] = await tx.named('data_across.email')<{ email: string | null }>`select case when email_verified then primary_email::text end as email from users where id = ${userId}`
     return { found, email: user?.email ?? null }
@@ -623,6 +649,13 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
       }
       for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
       places.set(connection, placeIn(connection))
+    }
+    // a number that is made of the last four letters of something looks as right as every other one
+    const cut = neededWhole(plan).filter(({ connection, object, column }) => found.get(connection)!.tables.get(object)!.inPart.has(column.toLowerCase()))
+    if (cut.length > 0) {
+      const names = [...Map.groupBy(cut, ({ object }) => object).values()].map((all) => `${IN_WORDS.format(all.map(({ title }) => `"${title}"`))} of "${all[0]!.of}"`)
+      const sources = IN_WORDS.format(new Set(cut.map(({ connection }) => `"${found.get(connection)!.name}"`)))
+      throw new No('refused', 'not_possible', `Only a part of ${IN_WORDS.format(names)} is shown in ${sources}. A list can show that part of a text, but to compare, group, sort, count or bring together by it, or to work with a number or a day, the whole value is needed. Ask without it. Whoever looks after the source can say why it is hidden.`)
     }
     return plan
   }
@@ -681,7 +714,7 @@ function saidBy(askable: OpenMap['askable'], { kind, id }: Rests, question: Chec
   const needed = (over?.number?.parts ?? []).flatMap(({ ways }) => [...ways.keys()]).map((object) => ({ id: askable.tables.find(({ thing }) => thing?.parts.some(({ table }) => table.id === object))?.id ?? object, by: [object] }))
   const beside = [...named, ...needed].filter(({ id: one, by }) => !counted.includes(one) && by.some((object) => !sources.has(sourceOf(object)))).map(({ id: one }) => one)
   const apart = [...new Set(isSeveral ? counted : counted.length > 0 && beside.length > 0 ? [...beside, ...counted] : [])].flatMap((one) => tables.get(one)?.title ?? objects.get(one)?.title ?? [])
-  return { number: { formula: said.written.formula, where: said.written.where, apart: [...new Set(apart)].slice(0, 20), isSeveral } }
+  return { number: { formula: inTitles(said.written.formula, said.table, askable), where: said.written.where && inTitles(said.written.where, said.table, askable), apart: [...new Set(apart)].slice(0, 20), isSeveral } }
 }
 
 /** Over which connections an entry is asked. */

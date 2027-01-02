@@ -119,6 +119,17 @@ test('a requirement says "active customer": what it means, what the number is to
     await expect(word).toBeFocused()
   })
 
+  await test.step('Escape goes back to the word, also where it is no stop of Tab because it stood in the section before', async () => {
+    const later = editorContent(page).locator('.spec-term-map[tabindex="-1"]').first()
+    await later.hover()
+    await card(page).locator('[data-open-in-map="word/active-customer"]').focus()
+    await page.keyboard.press('Escape')
+    await expect(card(page)).toHaveCount(0)
+    await expect(later).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toHaveCount(0)
+  })
+
   await test.step('the value of a number, for whoever presses', async () => {
     await marks(page).nth(3).hover()
     await expect(card(page)).toContainText('company')

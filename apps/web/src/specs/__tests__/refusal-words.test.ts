@@ -34,6 +34,8 @@ const NOT_FOR_A_PERSON: Readonly<Record<string, string>> = {
   not_steering_document: 'a job is asked for on the page of its document',
   not_system_design: 'only the page of a design asks',
   spec_not_for_steering: 'a job is asked for on the page of its document',
+  // the description of the API is for programs: whoever writes one reads the answer itself, and no page asks for it
+  no_such_group: 'only a program asks for the description of the API',
   spec_not_in_project: 'a job is asked for on the page of its document',
   spec_required: 'a job is asked for on the page of its document',
   // the page offers it only where it can be done

@@ -89,7 +89,7 @@ const NO_PAGE_ASKS = new Set(
   events.take_of_connection events.tell file_links.open guard.restore health.live health.ready knowledge_bases.compare_settings
   knowledge_bases.put_document knowledge_bases.source memory_entries.change memory_entries.delete memory_entries.find memory_entries.get
   memory_entries.list memory_entries.put my_channel_links.claim my_channel_links.page my_connections.complete my_connections.page
-  notices.drive notices.sharepoint oauth_client.document other_agents.called run_files.get runs.decision
+  notices.drive notices.sharepoint oauth_client.document other_agents.called runs.decision
   runs.start_with_files schedules.keep_call schedules.remove_call sign_in.begin sign_in.complete worker.alive worker.file worker.hand_over
   worker.next worker.result workers.list`.split(/\s+/),
 )
@@ -113,8 +113,10 @@ export function routesText(api: OpenApi): string {
       }
       const all = Object.entries(responses).filter(([status]) => /^2/.test(status))
       // beside JSON it is what an answer that stays open says when nothing comes any more, and a page of the Console asks for JSON
-      const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
-      const json = requestBody?.content['application/json']?.schema
+      const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content?.['application/json'] ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
+      const given = requestBody?.content['application/json']?.schema
+      // the JSON of another protocol has no shape here
+      const json = given && Object.keys(given).length > 0 ? given : undefined
       const file = requestBody && !json ? Object.keys(requestBody.content)[0]! : null
       ;(askedByNoPage(id, path) ? others : types).push(
         [

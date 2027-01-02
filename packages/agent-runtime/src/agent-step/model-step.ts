@@ -65,6 +65,8 @@ type SavedCall = {
   | { kind: 'crowded' }
   /** A budget of the area has no room for the call. `until` null: the step does not wait for it. */
   | { kind: 'no_room'; until: string | null; message: string }
+  /** The vendor takes only so many questions in a minute, and others stand before this one: when to come back. Nothing was asked. */
+  | { kind: 'in_line'; until: string }
   /** The person has stopped the answer before the model was asked. */
   | { kind: 'not_wanted' }
   /** The rules of the area hold the request back. */
@@ -200,6 +202,12 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       hasWaitedForRoom = true
       continue
     }
+    if (saved.kind === 'in_line') {
+      // the vendor answers: nothing is away, and no time of waiting for that is used up
+      waiting.for = null
+      await ctx.sleepUntil(latest(new Date(saved.until)))
+      continue
+    }
     if (saved.kind === 'stopped') {
       await untilContinued(ctx, saved.stopId, input.key, until)
       hasWaited = true
@@ -224,6 +232,11 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     // they have read the beginning of an answer that broke off: another one would take it back, so they decide
     if (saved.isShown) return { kind: 'failed', answer, triedOften: false, isShown: true }
     if (input.goesElsewhere) return { kind: 'failed', answer, triedOften: false }
+    if (answer.inLine && canComeBack(input)) {
+      waiting.for = null
+      await ctx.sleepUntil(latest(later(ctx.now(), retryWait(0, answer.retryAfterMs))))
+      continue
+    }
     const what = waitsFor(answer.code)
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
@@ -233,6 +246,12 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
 }
+
+/**
+ * It may wait for its turn at a vendor that takes only so many questions in a minute, and holds no place and no budget meanwhile. Somebody in front of a screen hears soon that
+ * there is no answer, and where another model can be asked, that one is.
+ */
+const canComeBack = ({ isWatched, isAskedOnce, goesElsewhere }: ModelStepInput): boolean => !isWatched && !isAskedOnce && !goesElsewhere
 
 async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, { again, forRoom }: { again: boolean; forRoom: boolean }, waiting: Waiting): Promise<SavedCall> {
   const { ctx, models, stops, room, limits, budgets, shared, use, scope, who, atWork } = input
@@ -275,6 +294,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, ...(agentId !== undefined && { agentId }), workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
       }
+      const backIn = canComeBack(input) ? ((await models.comesBackIn?.(input.request)) ?? null) : null
+      if (backIn !== null) return { kind: 'in_line', until: later(ctx.now(), backIn).toISOString(), ms: 0, lost, taken }
       const checked = await input.check(input.request, stepSignal)
       const { note, pictureTokens = 0, open } = checked
       /** What leaves. Whatever is written down of the call is `request`. */
@@ -340,8 +361,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       }
 
       const timer = new AbortController()
-      const timeout = setTimeout(() => timer.abort(), Math.min(leftMs, LONGEST_TIMER_MS))
-      const started = performance.now()
+      const time = timeAtWork(leftMs, () => timer.abort())
       // of a call that was cut off, nobody knows what the vendor counts. It counts with the most that it can have cost
       const countAsLost = () => {
         lost.calls++
@@ -351,15 +371,21 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       /** What came of it. Null: whoever makes the call only broke it off. */
       let answer: ModelAnswer | null = null
       try {
-        const call = () => models.call({ ...asSent(request), tellsWhenCut: true, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const call = () => models.call({ ...asSent(request), tellsWhenCut: true, ...(input.isWatched && { isWatched: true as const }), waitsInLine: time.rests, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
         answer = await (watch?.during?.(call) ?? call())
         if (!stepSignal.aborted && !(answer.kind === 'failed' && answer.code === 'canceled')) {
           answered = answer
           await watch?.ends(answer)
+          if (canComeBack(input) && answer.kind === 'failed' && answer.inLine && answer.tries.length === 0) {
+            await atWork?.breaksOff(key, request, { ...unknown, usage: null, costUsd: '0', tries: [] })
+            await endsHere()
+            for (const one of taken) Object.assign(one, { cost: 0, tokens: 0 })
+            return { kind: 'in_line', until: later(ctx.now(), answer.retryAfterMs ?? 0).toISOString(), ms: 0, lost, taken }
+          }
           if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
           // the first thing that is written down of it
           const kept = { answer: await input.clean(answer, stepSignal, open), note, ...(answer.hadPictures && { shown: checked.shown }), ...(answer.kind === 'answer' && checked.lists && { lists: { all: checked.lists, savedUsd: answer.shorterUsd ?? null } }) } as unknown as { [key: string]: Json }
-          return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
+          return { kind: 'called', ...kept, ms: time.ms(), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
         }
       } catch (error) {
         if (!stepSignal.aborted && !timer.signal.aborted) {
@@ -369,7 +395,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
           throw error
         }
       } finally {
-        clearTimeout(timeout)
+        time.ends()
       }
       // The call was cut off
       watch?.drop()
@@ -381,7 +407,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       if (!stepSignal.aborted) {
         // nobody has looked at the words yet, so they are not kept
         const told = came.kind === 'answer' ? { ...came, message: { role: 'assistant', text: '', toolCalls: [], vendor: null } } : came
-        return { kind: 'limit', hit: { ...outOfTime(limits) }, ...(isSent && { cut: { answer: told, note, ...(isCounted && { isCounted: true }) } as unknown as Json }), ms: since(started), lost, taken }
+        return { kind: 'limit', hit: { ...outOfTime(limits) }, ...(isSent && { cut: { answer: told, note, ...(isCounted && { isCounted: true }) } as unknown as Json }), ms: time.ms(), lost, taken }
       }
       if (answer && taken.length > 0) await budgets.settle(scope.areaId, taken.at(-1)!.id, useOf(answer)).catch(() => {})
       throw stepSignal.reason
@@ -460,6 +486,22 @@ function later(now: Date, ms: number): Date {
   return new Date(now.getTime() + ms)
 }
 
-function since(started: number): number {
-  return Math.round(performance.now() - started)
+/** How long a call has been at work, and its end when it may not go on. Its time in the line of a vendor is no work. */
+function timeAtWork(mostMs: number, isOver: () => void) {
+  let before = 0
+  let since: number | null = performance.now()
+  const ms = () => before + (since === null ? 0 : performance.now() - since)
+  const begin = () => setTimeout(isOver, Math.min(Math.max(0, mostMs - ms()), LONGEST_TIMER_MS))
+  let timeout = begin()
+  return {
+    ms: () => Math.round(ms()),
+    ends: () => clearTimeout(timeout),
+    rests(isResting: boolean): void {
+      if (isResting === (since === null)) return
+      clearTimeout(timeout)
+      before = ms()
+      since = isResting ? null : performance.now()
+      if (!isResting) timeout = begin()
+    },
+  }
 }

@@ -15,6 +15,7 @@ import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexg
 import { mayWrite, type Viewer } from '../access.ts'
 import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
+import { newWordsIn, withNewWords, type NewWords } from '../new-words.ts'
 import type { MapAt } from '../tried.ts'
 
 /** An entry that an answer rests on. */
@@ -69,10 +70,10 @@ export const mistakesIn = ({ kind, content }: Pick<EntryToAsk, 'kind' | 'content
 /** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
 export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: MapAt): Promise<OpenMap> {
   const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, ...(mapAt !== undefined && { at: mapAt }) })
-  return { ...mapOf(viewer, { version, entries }), counting: entries }
+  return { ...mapOf(viewer, { version, entries }, await newWordsIn(tx, entries.filter(({ kind }) => kind === 'object'))), counting: entries }
 }
 /** The same of these entries, for a question about what counted once, or about a text that waits (versions/side.ts). */
-export const mapOf = (viewer: Viewer, { version, entries }: { version: CompanyMapVersionMark | null; entries: readonly EntryToAsk[] }): OpenMap => ({ ...askableFrom(entries), counting: [], version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) })
+export const mapOf = (viewer: Viewer, { version, entries }: { version: CompanyMapVersionMark | null; entries: readonly EntryToAsk[] }, words?: NewWords): OpenMap => ({ ...askableFrom(entries, words), counting: [], version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) })
 
 /** The same map as if what was stopped still gave answers: for whoever has to know which of its names a question means. Nothing is asked with it. */
 export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
@@ -105,7 +106,7 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 }
 
 /** The same out of entries that somebody has read already. */
-export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
+export function askableFrom(entries: readonly EntryToAsk[], words: NewWords = new Map()): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in Exclude<keyof MapEntries, 'matches'>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count, and a word or a rule is no table: whoever takes a number into a project has read all kinds
   const good = entries.filter(({ kind, missing }) => missing.length === 0 && (kind === 'match' || Object.hasOwn(PARTS, kind)))
@@ -114,7 +115,7 @@ export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'aska
     const read = readOf(entry)
     if (read === null) continue
     if (entry.kind === 'match') matches.set(entry.id, read as MatchEntry)
-    else map[PARTS[entry.kind as keyof typeof PARTS]][entry.id] = read
+    else map[PARTS[entry.kind as keyof typeof PARTS]][entry.id] = entry.kind === 'object' ? withNewWords(read as MapEntries['objects'][string], words.get(entry.id)) : read
   }
   const all = { ...map, matches: Object.fromEntries(matches) } as unknown as Required<MapEntries>
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]

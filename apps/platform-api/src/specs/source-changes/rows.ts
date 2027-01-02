@@ -203,7 +203,7 @@ export async function openSourcesOfDocument(tx: OrgTx, documentId: string): Prom
 
 /** The entry of `handover_things` (`h`) that says who looks after the document `d`: that of its spec, else its own (SGN-9, DFT-5). */
 export const keptOf = (tx: OrgTx) => tx.fragment`h.org_id = d.org_id and h.kind = case when d.spec_id is not null then 'spec' when d.kind = 'system_design' then 'design' else 'feature' end
-    and h.object_id = coalesce(d.spec_id, d.id)::text and h.state = 'kept'`
+    and h.object_id = case when d.spec_id is null then d.id else d.spec_id end::text and h.state = 'kept'`
 
 /**
  * Who looks after the document `d` (of the spec `s`, or of none): the person it was given to (SGN-9, DFT-5), else who made the

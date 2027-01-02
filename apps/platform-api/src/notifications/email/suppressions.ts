@@ -32,6 +32,15 @@ export async function suppressionOf(tx: Tx, address: string): Promise<Suppressio
   return rows[0]?.reason ?? null
 }
 
+/** The person's own address when no email goes there any more, because one came back or was called spam. Null: emails go out, or they have no address. */
+export async function heldBackAddressOf(db: Db, userId: string): Promise<string | null> {
+  return db.system('email.send', async (tx) => {
+    const [person] = await tx.named('notifications.person_address')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${userId}`
+    const reason = person?.primary_email ? await suppressionOf(tx, person.primary_email) : null
+    return reason === 'bounce' || reason === 'complaint' ? person!.primary_email : null
+  }, { name: 'notifications.held_back' })
+}
+
 /** Adds the address (a no-op when it is already there, also with another reason); audited when added. */
 export async function suppressIn(tx: Tx, auditSink: AuditSink, address: string, reason: SuppressionReason, source: SuppressionSource, actor: { type: 'system' | 'operator' | 'user'; id: string | null }): Promise<boolean> {
   const hash = addressHash(address)

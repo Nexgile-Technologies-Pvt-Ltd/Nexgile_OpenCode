@@ -225,7 +225,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           )}
         </>
       ) : (
-        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}</p>
+        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}{asked.isUnreached && ` ${t('chat.card.unreached')}`}</p>
       )}
       <p className="text-label text-secondary">
         <Until until={asked.until} times={times} now={now} />

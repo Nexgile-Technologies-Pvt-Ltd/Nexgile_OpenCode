@@ -90,10 +90,10 @@ const iso = (d: Date) => d.toISOString()
  */
 function runsOnJson({ machine, pool, managesAll }: WorkspaceView, now: number) {
   if (!machine) return pool ? { kind: 'own_machines' as const, state: pool.isGone ? ('no_pool' as const) : ('waits' as const), since: null, pool: pool.name } : undefined
-  const { removedAt, seenAt } = machine
+  const { removedAt, seenAt, emptiesAt } = machine
   const state = removedAt ? ('removed' as const) : machine.isLinked && seenAt && now - seenAt.getTime() < AWAY_MS ? ('works' as const) : ('away' as const)
   const since = state === 'works' ? null : (removedAt ?? seenAt)
-  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}), ...(pool ? { pool: pool.name } : {}) }
+  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(emptiesAt && !removedAt ? { endsAt: iso(emptiesAt) } : {}), ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}), ...(pool ? { pool: pool.name } : {}) }
 }
 
 export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, now: number, canRun = false, line?: WorkspacePlace) {

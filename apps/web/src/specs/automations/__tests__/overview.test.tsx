@@ -353,8 +353,8 @@ describe('the six lines', () => {
   })
 
   test('the limit as it is written', () => {
-    expect(['20', ' 20.5 ', '20,5', '0.5'].map((s) => monthOf(s, 0.5, 100_000))).toEqual([20, 20.5, 20.5, 0.5])
-    expect(['', ' ', '0.4', '-1', 'much', '100001', '1e9', 'Infinity', '1.000,50'].map((s) => monthOf(s, 0.5, 100_000))).toEqual(Array(9).fill(null))
+    expect(['20', ' 20.5 ', '20,5', '0.5', '1.000,50', '1,000.50'].map((s) => monthOf(s, 0.5, 100_000))).toEqual([20, 20.5, 20.5, 0.5, 1000.5, 1000.5])
+    expect(['', ' ', '0.4', '-1', 'much', '100001', '1e9', 'Infinity', '1,500', '1.500', '1e', '5-'].map((s) => monthOf(s, 0.5, 100_000))).toEqual(Array(12).fill(null))
   })
 
   test('why a press was refused, and what it did', () => {

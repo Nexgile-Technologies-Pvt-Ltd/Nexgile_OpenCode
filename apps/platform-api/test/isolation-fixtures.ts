@@ -9305,6 +9305,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => ({ input: { body: { items: [{ orgId: A(ctx), type: 'thread.finished', channel: 'email', enabled: true }] } }, ids: [] }),
   },
   // WEB-15: resetting A's switches as B's member is 404, as the PUT is.
+  'me.notificationPreferences.emailAgain': { setup: async () => ({ input: {}, ids: [] }) },
   'me.notificationPreferences.reset': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [] }) },
 
   // EVR-1. A person's devices are their own: B's members get 200 with none of A's owner, and 404 for the id of theirs. The switch is one of

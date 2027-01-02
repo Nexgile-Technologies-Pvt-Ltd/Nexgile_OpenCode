@@ -9,8 +9,9 @@ import type { Engine } from '../../from-models/sql/rows.ts'
 import type { Note, Why } from '../../from-models/why.ts'
 import { fieldForColumn } from '../../from-sql/objects.ts'
 import { functionsIn } from '../../from-models/formula.ts'
-import { columnsOf } from '../../from-models/tree.ts'
+import { columnName, columnsOf } from '../../from-models/tree.ts'
 import { intoMap, isCurrency, numbersIn, type FoundNumber, type InMap, type MapAt, type Query, type Tables } from '../../from-queries/index.ts'
+import { termsIn } from './money.ts'
 import { calledIn, currencyOf, isQuantity, type Called } from './names.ts'
 import type { ModelNumber } from './said.ts'
 import { measureIn, type Measure } from './same.ts'
@@ -123,7 +124,9 @@ function isAboutOne({ where }: FoundNumber, { objects, links }: MapForNumbers, o
 }
 function anyCurrencyIn({ formula, where, rates }: FoundNumber): string[] {
   if (rates) return []
-  const added = functionsIn(formula).flatMap(({ name, args }) => (name === 'count' ? [] : columnsOf(args[0] ?? null))).filter(({ field }) => !isQuantity(field))
+  // net * kurs is in the company's own currency, whatever that of its row is
+  const asTheyStand = termsIn(formula, { nameIn: columnName, columnOf: ({ field }) => field }).flatMap(({ columns, rates: taken }) => (taken.length > 0 ? [] : columns))
+  const added = [...asTheyStand, ...functionsIn(formula).flatMap(({ name, args }) => (name === 'min' || name === 'max' ? columnsOf(args[0] ?? null) : []))].filter(({ field }) => !isQuantity(field))
   const chosen = new Set(columnsOf(where).filter(({ field }) => isCurrency(field)).map(({ table }) => table))
   return [...new Set(added.map(({ table }) => table))].filter((table) => !chosen.has(table))
 }

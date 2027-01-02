@@ -50,7 +50,7 @@ export async function takeWorkOf(tx: AreaTx, runId: string): Promise<{ runs: Run
   const runs = all(await sql<RunOfWork>`
     with recursive up as (
       select id, parent_run_id, repeats_run_id from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id, r.repeats_run_id from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select r.id, r.parent_run_id, r.repeats_run_id from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ), work as (
       select id from up where parent_run_id is null and repeats_run_id is null
       union all select r.id from work w cross join lateral (

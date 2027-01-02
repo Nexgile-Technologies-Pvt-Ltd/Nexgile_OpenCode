@@ -106,6 +106,9 @@ for (const { system, open, hides, says, sales, calls } of WAREHOUSES) {
         const masked = (table: Table) => of(table).columns.flatMap(({ name, masked: how }) => (how === undefined ? [] : [`${name.toLowerCase()} ${how}`]))
         expect({ masked: masked('sales'), rows: of('calls').someRowsOnly ?? false }).toEqual(says)
         expect([masked('calls'), of('sales').someRowsOnly ?? false]).toEqual([[], false])
+        // and the same out of the catalogue alone, as Cowork asks it. BigQuery says it after each question
+        const light = await opened.reader.hides?.([{ schema: 'shop', name: nameOf('sales') }, { schema: 'shop', name: nameOf('gone') }, { schema: 'shop', name: nameOf('calls') }])
+        expect(light?.map(({ someRows, masked: all }) => ({ rows: someRows, masked: all.map(({ name, masked: how }) => `${name.toLowerCase()} ${how}`) }))).toEqual(system === 'bigquery' ? undefined : [{ masked: says.masked, rows: false }, { masked: [], rows: false }, { masked: [], rows: says.rows }])
       } finally { await opened.close() }
     }, 60_000)
 

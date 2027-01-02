@@ -7,7 +7,7 @@
  * Listens to the same main-process broadcasts as useUpdateChecker but shows
  * no toasts (App.tsx owns those).
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
 import type { UpdateInfo } from '../../../../shared/types'
@@ -35,6 +35,7 @@ export function TaskUpdateStatusBar() {
     }
   }, [])
 
+  const downloadingId = useId()
   const status = getTaskUpdateStatus(info, dismissed)
 
   const dismiss = useCallback((version: string) => {
@@ -65,12 +66,13 @@ export function TaskUpdateStatusBar() {
       {status.kind === 'downloading' && (
         <>
           <Download className="size-3.5" />
-          <span className="flex-1">
+          <span id={downloadingId} className="flex-1">
             {t('updateStatus.downloading', { version: status.version ?? '', percent: status.progress })}
           </span>
           <span
             className="h-1 w-24 overflow-hidden rounded-full bg-fill-pressed"
             role="progressbar"
+            aria-labelledby={downloadingId}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={status.progress}

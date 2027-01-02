@@ -16,7 +16,7 @@ import { inTurns, lookAtKeys, placeIn, tablesThatCount, type KeyColumn, type Not
 import { pairsByRows } from './rows-alike.ts'
 import { columnsToCompare, compareRows, type FieldPair, type SameRows } from './same-rows.ts'
 import type { ModelRun, ModelSays } from './with-model.ts'
-import { fieldOf, nameOfThing, sameField } from './words.ts'
+import { calledBy, fieldOf, nameOfThing, sameField } from './words.ts'
 
 export interface ProposeLimits {
   /** Tables of one source whose keys are looked at. The names of all of them are read. */
@@ -140,12 +140,20 @@ function targetsFor(groups: readonly Group[], things: readonly ThingProposal[], 
   const leading = things.flatMap(({ parts }): Target[] => {
     const [{ source, table, key, rule }] = parts as [Part]
     const profile = looked.find((one) => one.table === table && one.source.name === source)
-    return profile ? [{ profile, key, rule, sources: new Set(parts.map((part) => part.source)) }] : []
+    const histories = parts.flatMap((part) => { const [column, ...more] = part.key; return column !== undefined && more.length === 0 && isHistory(part.table, column) ? [{ source: part.source, table: part.table, column }] : [] })
+    return profile ? [{ profile, key, rule, sources: new Set(parts.map((part) => part.source)), ...(histories.length > 0 && { histories }) }] : []
   })
-  const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && profile.about.things.length > 0 && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
+  const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && (profile.about.things.length > 0 || calledBy(profile.about, profile.keys[0]!.place.columns).length > 0) && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
     .sort((a, b) => b.namedBy - a.namedBy || (b.table.rows.count ?? 0) - (a.table.rows.count ?? 0)).map((profile): Target => ({ profile, key: profile.keys[0]!.place.columns, sources: new Set([profile.source.name]) }))
-  const has = Map.groupBy([...leading, ...alone], ({ profile }) => profile.about.things[0]!)
-  return [...leading, ...alone].map((target) => ({ ...target, named: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
+  const all = [...leading, ...alone].map((target): Target => { const called = calledBy(target.profile.about, target.key); return called.length > 0 ? { ...target, called } : target })
+  const nameOf = ({ profile, called }: Target) => profile.about.things[0] ?? called?.[0]!.join(' ') ?? -1
+  const has = Map.groupBy(all, nameOf)
+  return all.map((target) => ({ ...target, named: new Set(has.get(nameOf(target))!.flatMap(({ sources }) => [...sources])) }))
+}
+/** A row for each time in which something about one of them was valid: the number and the first day are the key together. */
+function isHistory({ primaryKey, columns }: TableDescription, column: string): boolean {
+  const others = primaryKey?.filter((name) => name !== column) ?? []
+  return others.length === 1 && primaryKey!.includes(column) && columns.some((one) => one.name === others[0] && holdsDay(one))
 }
 const sideOf = ({ source, table }: Profile) => ({ source: source.name, table: placeOf(table) })
 /**

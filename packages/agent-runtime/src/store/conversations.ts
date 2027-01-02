@@ -6,6 +6,7 @@ import type { Decimal } from '../contracts/json.ts'
 import type { SeenThrough } from '../contracts/scope.ts'
 import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } from './conversation-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { reachedNobody } from './reached.ts'
 import type { AttemptState, JsonObject } from '../contracts/index.ts'
 import type { ApprovalRow, ApprovalRowState, QuestionRowState } from './inbox.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
@@ -543,6 +544,8 @@ interface TurnAsked {
   standIn: string | null
   /** Since when the stand-in is asked too. */
   standInAskedAt: Date | null
+  /** It is open, and the emails about it have reached nobody. */
+  isUnreached: boolean
   at: Date
   /** Until then, or the stand-in is asked. */
   until: Date
@@ -624,7 +627,7 @@ export async function listTurnApprovals(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnApproval, 'amount' | 'notBy' | 'wantedBy'> & { value: string | null; currency: string | null; notBy: string[] | null; wantedBy: string[] | null }>`
     select run_id as "runId", id, request_key as call, request->>'actionId' as action, effect, amount::text as value, currency, role, stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt",
-      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", state = 'open' and goes_at is null and ${reachedNobody(tx, partOf(tx)`approvals.id`)} as "isUnreached", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
     from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`
   return rows.map(({ value, currency, notBy, wantedBy, ...row }) => ({ ...row, amount: value === null ? null : { value, currency: currency ?? '' }, notBy: notBy ?? [], wantedBy: wantedBy ?? [] }))
 }
@@ -634,7 +637,7 @@ export async function listTurnQuestions(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnQuestion, 'answeredBy'> & { answeredById: string | null; answeredByName: string | null }>`
     select q.run_id as "runId", q.id, q.request_key as call, q.title, q.role, q.to_people as "toPeople", q.stand_in_role as "standIn", q.stand_in_asked_at as "standInAskedAt", q.about_approval as about, q.asked_by as "askedBy",
-      q.state, q.created_at as at, case when q.stand_in_asked_at is null then q.due_at else q.ends_at end as until, q.ended_at as "endedAt", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(p) as "answeredByName"
+      q.state, q.state = 'open' and ${reachedNobody(tx, partOf(tx)`q.id`)} as "isUnreached", q.created_at as at, case when q.stand_in_asked_at is null then q.due_at else q.ends_at end as until, q.ended_at as "endedAt", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(p) as "answeredByName"
     from questions q left join decisions d on d.area_id = q.area_id and d.question_id = q.id left join people p on p.id = d.person_id
     where q.area_id = ${tx.area} and q.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by q.created_at, q.id`
   return rows.map(({ answeredById, answeredByName, ...row }) => ({ ...row, answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' } }))

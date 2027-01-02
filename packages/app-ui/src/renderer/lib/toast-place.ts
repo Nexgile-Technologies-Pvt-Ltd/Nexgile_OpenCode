@@ -68,6 +68,28 @@ export function buttonsNear(corner: ToastCorner, right: number, doc: Document = 
   })
 }
 
+/** What the person has opened to choose from: a menu, the list of a field, what is offered while they write in the message box. */
+const MENUS = '[role="menu"], .popover-styled[role="listbox"], [data-radix-popper-content-wrapper] [role="listbox"], [data-inline-menu], .tiptap-slash-menu'
+/** On the list of the toasts while they wait under a menu. */
+export const TOASTS_WAIT = 'toasts-wait'
+
+/**
+ * Whether a menu is open where the toasts stand. They lay over it, and whoever wanted the entry below them had the pointer on a toast, which then stayed: the entry
+ * was out of reach. In a dialog the menus are above the toasts. On the page they cannot be, since a toast has to be above a dialog, and the dialog above the menus
+ * of the page. So the toasts wait until the menu is closed, and their time stands still (`toast-time.ts`).
+ */
+export function menuOverToasts(doc: Document = document): boolean {
+  const list = doc.querySelector<HTMLElement>('[data-sonner-toaster]')
+  const toasts = list ? [...list.querySelectorAll('[data-sonner-toast]:not([data-visible="false"])')] : []
+  if (!list || toasts.length === 0) return false
+  const menus = [...doc.querySelectorAll(MENUS)].filter(menu => !menu.closest('[data-state="closed"]')).map(menu => menu.getBoundingClientRect())
+  if (menus.length === 0) return false
+  // The list is a line at the edge from which they come, and the one that just comes is still on its way there
+  const { left, right, top, bottom } = list.getBoundingClientRect()
+  const room: Box = list.dataset.yPosition === 'top' ? { left, right, top, bottom: top + TOAST_ROOM } : { left, right, top: bottom - TOAST_ROOM, bottom }
+  return [room, ...toasts.map(toast => toast.getBoundingClientRect())].some(place => menus.some(menu => shares(menu, place)))
+}
+
 /** How far what holds it can still be scrolled down. */
 function roomBelow(one: Element): number {
   for (let up = one.parentElement; up; up = up.parentElement) {

@@ -17,6 +17,7 @@ import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
 import { installPulledDown } from '@nexgile/ui/pulled-down'
 import { watchSecondClick } from '@nexgile/ui/second-click'
+import { installRefusedField } from '@nexgile/ui/refused-field'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installTakeBack } from '@nexgile/ui/take-back'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -36,6 +37,8 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   installFocusWhileTyping()
   // Why something was not done stands below its form, which can be below the window
   installAnswerInSight()
+  // A name that is taken is marked at its field, a moment after the press: the keyboard goes there, and its words are read out
+  installRefusedField()
   watchSecondClick()
   // A line that comes into a list by itself moves the next button under the hand
   watchMovedUnder()

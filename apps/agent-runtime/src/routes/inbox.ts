@@ -230,7 +230,7 @@ export const inboxRoutes = [
     summary: 'A picture that stands in this difference, as it was before or as it is now. For whoever sees the values of the approval.',
     params: ApprovalPath,
     query: z.object({ name: z.string().regex(/^[0-9a-f]{40,64}$/) }),
-    answer: { own: 'The picture as `image/png`, `image/jpeg`, `image/gif` or `image/webp`' },
+    answer: { own: 'The picture as `image/png`, `image/jpeg`, `image/gif` or `image/webp`', type: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] },
     async handle(ctx) {
       const { runtime, area, params, query, request } = ctx
       const view = await approvalOf(ctx, params.approval)

@@ -24,6 +24,7 @@ import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionChoiceRoutes } from './connection-choices.ts'
+import { connectionCallRoutes } from './connection-calls.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -84,6 +85,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
+import { recheckRoutes } from './rechecks.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { secretRoutes } from './secrets.ts'
@@ -133,6 +135,7 @@ export const ROUTES: readonly Route[] = [
   ...meRoutes,
   ...absenceRoutes,
   ...connectionRoutes,
+  ...connectionCallRoutes,
   ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
@@ -229,6 +232,7 @@ export const ROUTES: readonly Route[] = [
   ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...recheckRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

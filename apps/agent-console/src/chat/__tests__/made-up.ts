@@ -17,10 +17,10 @@ export const source = (number: number, more: Partial<Part<'source'>> = {}): Part
 const YOU = { may: true, why: null, sees: 'shown' } as const
 
 export const approval = (more: Partial<Part<'approval'>> = {}): Part<'approval'> => ({
-  kind: 'approval', id: 'a1', call: 'c1', from: 0, role: 'employee', to: [], standIn: null, at: at(1), until: at(50), endedAt: null, action: 'book-refund', title: 'Book a refund', effect: 'final',
+  kind: 'approval', id: 'a1', call: 'c1', from: 0, role: 'employee', to: [], standIn: null, isUnreached: false, at: at(1), until: at(50), endedAt: null, action: 'book-refund', title: 'Book a refund', effect: 'final',
   amount: { value: '480', currency: 'EUR' }, state: 'open', goesAt: null, peopleNeeded: 1, decisions: [], you: YOU, ...more,
 })
 
 export const question = (more: Partial<Part<'question'>> = {}): Part<'question'> => ({
-  kind: 'question', id: 'q1', call: 'c2', from: 0, role: 'employee', to: [], standIn: null, at: at(1), until: at(50), endedAt: null, title: 'Is the parcel damaged?', state: 'open', about: null, answeredBy: null, you: YOU, ...more,
+  kind: 'question', id: 'q1', call: 'c2', from: 0, role: 'employee', to: [], standIn: null, isUnreached: false, at: at(1), until: at(50), endedAt: null, title: 'Is the parcel damaged?', state: 'open', about: null, answeredBy: null, you: YOU, ...more,
 })

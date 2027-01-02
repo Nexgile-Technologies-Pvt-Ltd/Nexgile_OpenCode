@@ -290,7 +290,12 @@ describe('no answer', () => {
     const no = await a.ask(PER_REGION)
     expect([no.question.state, no.answer, no.question.rows]).toEqual(['refused', null, null])
     expect((await a.ask('SELECT calls_per_hundred')).question.state).toBe('ok')
-    await a.set(crm, { hidden: [] })
+    // by a part of it alone, two regions would be one
+    const half = await a.set(crm, { hidden: [{ schema: null, table: 'accounts', column: 'region', shown: 'last_four' }] })
+    const cut = await a.ask(PER_REGION)
+    expect([cut.question.state, cut.question.reason, cut.answer, await a.sent(cut.question.id)]).toEqual(['refused', 'not_possible', null, []])
+    expect(cut.question.message).toMatch(/^Only a part of "[^"]+" of "[^"]+" is shown in "CRM"\./)
+    await a.set(half, { hidden: [] })
   })
   test('when the day of one source is used up: none of them is asked', async () => {
     await a.ask('SELECT turnover')

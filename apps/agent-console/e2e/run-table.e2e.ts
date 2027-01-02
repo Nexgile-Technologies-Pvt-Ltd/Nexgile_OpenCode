@@ -340,7 +340,7 @@ test('several values, all but these, numbers and what must not be there: the lis
   const lines = (await readFile(await (await saved).path(), 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line) as object)
   expect(lines).toHaveLength(shown)
   await place.getByRole('button', { name: /^Delete runs-.*\.jsonl$/ }).click()
-  await expect(place.getByText('None yet. Each file stands here for a day.')).toBeVisible()
+  await expect(place.getByText('None yet. Each file stands here for a day, and what was drawn by lot for 30 days.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(main(page).locator('summary', { hasText: 'Save as' })).toBeFocused()
   // one press takes everything away again

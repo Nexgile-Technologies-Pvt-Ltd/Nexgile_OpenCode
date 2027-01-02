@@ -74,12 +74,15 @@ function namesOfThing({ objects }: MapForReach, thing: MapThing): string[] {
   }))]
 }
 
-/** Why a number cannot be split by a field: for the first of its sums that does not lead there. Null: it can. */
-export function whyNotSplit(map: MapForReach & { numbers: Readonly<Record<string, { title: string }>> }, number: Pick<AcrossNumber, 'parts' | 'id'>, { object, field, over }: FieldAt, reach = new Reach(map)): string | null {
+/**
+ * Why a number cannot be split by a field: for the first of its sums that does not lead there. Null: it can. `isCounted`: nobody sees the lines, only how many there are, so what may be shown is enough
+ * ("how many customers owe more than their limit?", with a line for each of their numbers).
+ */
+export function whyNotSplit(map: MapForReach & { numbers: Readonly<Record<string, { title: string }>> }, number: Pick<AcrossNumber, 'parts' | 'id'>, { object, field, over }: FieldAt, reach = new Reach(map), isCounted = false): string | null {
   const schema = own(own(map.objects, object)?.fields ?? {}, field)
   if (schema === undefined) return `There is no field "${field}".`
   const title = schema.title ?? field
-  if (!mayGroup(schema)) return `Nothing may be split by "${title}": the map does not say "group" for it.`
+  if (!mayGroup(schema) && !(isCounted && rightsOf(schema).includes('show'))) return `Nothing may be split by "${title}": the map does not say "group" for it.`
   for (const part of number.parts) {
     const why = whyIn(map, reach, part.object, object, over)
     if (why !== null) return `"${own(map.numbers, part.number)?.title ?? part.number}" cannot be split by "${title}". ${why}`

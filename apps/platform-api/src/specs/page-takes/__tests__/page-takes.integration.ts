@@ -214,6 +214,7 @@ const states = (take: PageTake) => take.pages.map((p) => [p.title.replace('Page 
 const DIFFERS: Record<string, string> = {
   activity_events: 'what happened, happened',
   audit_events: 'the same',
+  audit_names: 'what was made and is gone keeps its name in the audit log',
   spec_activity: 'the same',
   jobs: 'work that was asked for, which finds nothing to do',
   feature_rule_prefixes: 'the number of a requirement is never given a second time (RUL-1)',

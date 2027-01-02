@@ -99,6 +99,7 @@ export function questionSetHandlers(deps: AppDeps): Handlers<typeof SPECS_QUESTI
 
     'specs.questionSets.save': {
       ...write,
+      audit: { none: 'a draft that nobody was asked yet: what becomes of it is recorded as specs.question_set.sent or specs.question_set.deleted' },
       handle(ctx, { params, body }) {
         const { tx, env, actor } = one(ctx, params.projectId)
         return saveSet(tx, env, actor, params.projectId, params.setId, body)

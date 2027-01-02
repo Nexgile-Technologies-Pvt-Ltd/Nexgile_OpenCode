@@ -8,7 +8,7 @@ import { getStudioLink, getStudioReleases } from '@nexgile/agent-runtime/store'
 import { DESIGN_FILE_MOST_BYTES, DESIGN_REFUSALS, DESIGN_TYPE, drawMail, frontPageProblem, MAIL_DESIGN_LIMITS, sampleToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
-import { closedPage } from '../http/closed-page.ts'
+import { CLOSED_PAGE, closedPage } from '../http/closed-page.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -197,7 +197,7 @@ export const mailDesignRoutes = [
     summary: 'An email with made-up words in this design, as a browser shows it. The page is closed: it has no program, no origin of its own and no network, and its links lead nowhere. Only a frame gets it so; whoever opens the address by itself gets a file.',
     params: DesignPath,
     query: z.object({ language: z.enum(MAIL_LANGUAGES).default('en') }),
-    answer: { own: 'The page as `text/html` with a policy that closes it' },
+    answer: { own: 'The page as `text/html` with a policy that closes it', type: CLOSED_PAGE },
     errors: ['not_found'],
     async handle({ runtime, area, request, params, query: { language } }) {
       const { designs } = await runtime.mailDesigns.look(area)

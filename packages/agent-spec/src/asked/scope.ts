@@ -202,7 +202,7 @@ export class Scope {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
     const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. A condition over it stands in HAVING.${this.whom(number)}`, spot)
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${this.whom(number)}`, spot)
     const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))

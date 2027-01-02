@@ -12,7 +12,7 @@ Nobody outside is asked until an administrator allows it. The area has the part 
 4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
 5. **Answer.** The page says that the answer has arrived, and after a yes or a no which of the two it was. From then on the link opens no question any more.
 
-An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing.
+An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing. However often it opens the link, and also when it writes the address anew, such as in small letters, the link of the person stays open.
 
 | You see | It means |
 | --- | --- |
@@ -173,6 +173,7 @@ Who may decide the question or the approval, and operators, can send a new link,
 | A domain is not allowed, or the case has no address | It asks people of the area at once, and tells the operators which package wanted what |
 | A stop holds | Nobody outside can say yes, and no email goes out. After the stop it goes on |
 | Somebody guesses codes | After five wrong ones each try waits longer. After ten the link is closed, and people of the area are asked |
+| Somebody opens a link whose secret is wrong | It looks like a link that never was, and it counts nowhere. The secret has 32 bytes, so nobody guesses it, and a mail system that changes the address must not close the link of the person |
 | The program ends in the middle of an email | See below |
 
 An email that comes back an hour later because a mailbox is full comes to the address in `mail.from`. The Runtime does not read that mailbox. The reminder and the people of the area who are asked at half of the time are there for that.

@@ -23,6 +23,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import { followsTicket } from '../../handover/__tests__/world.ts'
 import { runDueAnswers } from '../answer-reminders.ts'
 import { inAMonth } from '../answers.ts'
+import { oftenOf, reportsOfTheme } from '../evidence.ts'
 import { caseRemindersEnv } from '../case-reminders.ts'
 import { dayOf } from '../cases.ts'
 import { feedbackOrgPart } from '../privacy.ts'
@@ -281,6 +282,26 @@ describe('how many people are behind a theme', () => {
     expect([page.items.length, page.total]).toEqual([50, 1400])
     expect(half - started).toBeLessThan(1000)
     expect(performance.now() - half).toBeLessThan(1500)
+  })
+
+  test('a theme with two messages reads these two, and not the thousands of the organisation', async () => {
+    const { p, theme } = await fresh()
+    const other = await fresh()
+    await w.t.admin`
+      insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, status, theme_id, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${p.id}, 200000 + n, 'Message ' || n, 'My basket was empty.', 'web_form', jsonb_build_object('kind', 'external', 'email', n || '@people.test'), 'new',
+        case when n = 1 then ${theme.id}::uuid end, ${new Date(w.clock.now)}, ${new Date(w.clock.now)} from generate_series(1, 2000) n`
+    const [{ id }] = (await w.t.admin`select id from feedback_items where project_id = ${p.id} and number = 200002`) as [{ id: string }]
+    await quote(theme.id, id, 'My basket was empty.', 'basket')
+    const read = await w.t.db.withOrg(A, async (tx) => {
+      // while the table is small, reading it whole would be right
+      await tx.named('test.no_whole_table')`select set_config('enable_seqscan', 'off', true)`
+      const count = async () => (await tx.named('test.read')<{ n: number }>`select (pg_stat_get_xact_tuples_returned('feedback_items'::regclass) + pg_stat_get_xact_tuples_fetched('feedback_items'::regclass))::int as n`)[0]!.n
+      const before = await count()
+      expect([(await oftenOf(tx, theme.id, w.clock.now)).reports, (await reportsOfTheme(tx, theme, { limit: 20 })).total, (await oftenOf(tx, other.theme.id, w.clock.now)).reports]).toEqual([2, 2, 0])
+      return (await count()) - before
+    })
+    expect(read).toBeLessThan(60)
   })
 })
 

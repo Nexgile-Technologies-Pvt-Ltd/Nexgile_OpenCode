@@ -374,7 +374,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...runnerSpendHandlers(deps),
     ...apiTokenHandlers(deps),
     ...billingHandlers(deps),
-    ...openApiHandlers(),
+    ...openApiHandlers(deps.config),
     ...flagHandlers(deps),
     ...ssoHandlers(deps),
     ...ssoProviderHandlers(deps),

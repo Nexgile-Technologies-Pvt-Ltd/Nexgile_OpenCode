@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapNumberValue, NUMBER_WATCH_LIMITS as L, type NumberWatchPause } from '@nexgile/platform-client'
-import { isBesideNote, notesForReaders } from '@nexgile/shared/databases/answer-notes'
+import { isBesideNote, isOfEnd, notesForReaders } from '@nexgile/shared/databases/answer-notes'
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { unlessHalted } from '../../authz/halted.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -47,6 +47,8 @@ export const LATER_MS = 12 * 3600_000
 const PAUSES_MIN = [5, 10, 20, 40, 60] as const
 /** A number that is asked each hour has no answer for so long before somebody hears of it. */
 const BLIND_MS = 24 * 3600_000
+/** Nobody fills the table any more: a week, so that neither a weekend nor a holiday is told. */
+const NOT_FILLED_MS = 7 * 24 * 3600_000
 const SOURCES_SAID = 5
 
 export type WatchEnv = DataEnv
@@ -212,13 +214,13 @@ async function end(env: WatchEnv, tx: OrgTx, { watch: before, look, days, holder
     return ends({ state: 'failed', message })
   }
   /** There is no value this time, and the next look comes at its time. */
-  const blind = async (state: 'left_out' | 'failed', message: string): Promise<LookedState> => {
+  const blind = async (state: 'left_out' | 'failed' | 'few', message: string, seen: Partial<store.LookEnds> = {}, after = watch.hourly ? BLIND_MS : 0): Promise<LookedState> => {
     const since = watch.answeredAt ?? watch.createdAt
-    if (watch.blindAt === null && (!watch.hourly || at.getTime() - since.getTime() >= BLIND_MS)) {
+    if (watch.blindAt === null && at.getTime() - since.getTime() >= after) {
       await tellMaker(env, tx, watch, 'no_answer', message, look.id)
       await store.toldBlind(tx, watch.id, at)
     }
-    return ends({ state, message })
+    return ends({ ...seen, state, message })
   }
   // the rights and the map of this moment, and not of when it was asked
   const hearing = await hearingOf(env, tx, watch.personId, watch.numberId)
@@ -248,6 +250,9 @@ async function end(env: WatchEnv, tx: OrgTx, { watch: before, look, days, holder
   const seen = { value, before: watch.lastValue, rows, sources }
   const stands = { inARow: watch.inARow, isTold: watch.isTold, lastValue: value ?? watch.lastValue, toldDue: watch.toldDue, toldAt: watch.toldAt }
   if (watch.leastRows !== null && rows !== null && rows < watch.leastRows) {
+    // none at all, because nobody fills the table any more: a watch that is silent about it for weeks would be taken for a number that is well
+    const ended = rows === 0 ? notes.find(isOfEnd) : undefined
+    if (ended !== undefined) return blind('few', ended, seen, NOT_FILLED_MS)
     // so few rows say nothing, neither that it is well nor that it is not, and no change is held against them
     await store.lookedAt(tx, watch.id, { ...stands, lastValue: watch.lastValue }, at)
     return ends({ state: 'few', ...seen })

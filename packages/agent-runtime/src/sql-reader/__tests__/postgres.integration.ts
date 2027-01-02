@@ -152,6 +152,8 @@ describe('the description of a table', () => {
     const seen = Object.fromEntries(await Promise.all(names.map(async (name) => [name, Number((await connection.query(`select count(*) as n from ruled.${name}`, []))[0]!.n)])))
     expect(seen).toEqual(Object.fromEntries(Object.entries(places).map(([name, one]) => [name, one.seen])))
     expect(Object.fromEntries(tables.map(({ name, someRowsOnly = false }) => [name, someRowsOnly]))).toEqual(Object.fromEntries(Object.entries(places).map(([name, one]) => [name, one.seen < 10])))
+    // and the same without a look at anything else of the tables
+    expect(await reader.hides!([...names, 'never'].map((name) => ({ schema: 'ruled', name })))).toEqual([...names.map((name) => ({ someRows: places[name]!.seen < 10, masked: [] })), { someRows: false, masked: [] }])
     await admin.unsafe(`drop schema ruled cascade; drop role ${group}`)
   })
 

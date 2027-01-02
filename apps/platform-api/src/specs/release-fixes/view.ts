@@ -27,11 +27,11 @@ export async function repositoriesOf(tx: OrgTx, projectId: string): Promise<Map<
   return new Map(rows.map((r) => [r.id, r]))
 }
 
-const ids = (tx: OrgTx, list: readonly string[]) => tx.fragment`(select value::uuid from jsonb_array_elements_text(${JSON.stringify([...new Set(list)])}::text::jsonb))`
+const ids = (tx: OrgTx, list: readonly string[]) => tx.fragment`array(select value::uuid from jsonb_array_elements_text(${JSON.stringify([...new Set(list)])}::text::jsonb))`
 
 async function namesOf(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map()
-  const rows = await tx.named('specs.release_fixes.people')<{ id: string; name: string | null }>`select id, display_name as name from users where id in ${ids(tx, userIds)}`
+  const rows = await tx.named('specs.release_fixes.people')<{ id: string; name: string | null }>`select id, display_name as name from users where id = any(${ids(tx, userIds)})`
   return new Map(rows.flatMap((r) => (r.name ? [[r.id, r.name.slice(0, 200)] as const] : [])))
 }
 
@@ -39,7 +39,7 @@ async function itemsOf(tx: OrgTx, itemIds: readonly string[]): Promise<Map<strin
   if (itemIds.length === 0) return new Map()
   const rows = await tx.named('specs.release_fixes.items')<{ id: string; key: string; title: string; status: string }>`
     select w.id, p.key || '-' || w.number as key, w.title, w.status from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
-    where w.org_id = ${tx.orgId} and w.id in ${ids(tx, itemIds)}`
+    where w.org_id = ${tx.orgId} and w.id = any(${ids(tx, itemIds)})`
   return new Map(rows.map((r) => [r.id, { key: r.key, title: r.title, status: r.status }]))
 }
 

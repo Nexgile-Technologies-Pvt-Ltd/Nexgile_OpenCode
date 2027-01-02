@@ -41,7 +41,9 @@ export class KnownReaches {
       const key = JSON.stringify([of.key, of.id, of.field, of.fields[of.field], of.zone, today])
       const missing = (newest: Newest) => missingOf(of, newest, this.now(), of.zone)
       const before = this.known.get(key)
-      const age = before ? this.now().getTime() - before.at : Infinity
+      const since = before ? this.now().getTime() - before.at : Infinity
+      // the clock of a machine can be set back, and then nothing is known from later on
+      const age = since < 0 ? Infinity : since
       if (before?.newest === null && age < AGAIN_AFTER_FAILURE_MS) continue
       if (before?.newest && age < KEPT_MS && (before.newest.isPlanned || missing(before.newest) === null)) continue
       let newest = before?.newest && age < AGAIN_MS ? before.newest : null

@@ -6,8 +6,9 @@
  * saved copy must not hold the content. A file that someone changed is a change again then, and stays.
  */
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { lfsPointerOf } from '@nexgile/shared/codebase-index/git-pointers'
 import { runGitResult } from '../git'
 
@@ -44,7 +45,7 @@ export async function noteFetchedLargeFile(worktree: string, path: string): Prom
   const file = await listFile(worktree)
   if (!file) return false
   // First the list: a file that Git was told to pass over and that no list names would stay so
-  writeFileSync(file, [...new Set([...listed(file), path])].join('\0'))
+  saveFileSync(file, [...new Set([...listed(file), path])].join('\0'))
   return (await runGitResult(worktree, [...WITHOUT_LFS, 'update-index', '--assume-unchanged', '--', path], GIT_TIMEOUT_MS)).ok
 }
 

@@ -1,6 +1,7 @@
 /** From here to there: two days, two amounts or two numbers, of which one can be missing (BLD-3). */
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { asTyped } from '@nexgile/ui/typed-number'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { FILTER_FIELD } from '../../layout'
 import { PANEL, usePanel } from './panel'
@@ -14,8 +15,8 @@ export interface BetweenFormProps {
 }
 
 const PLAIN = /^-?\d{1,15}(?:[.,]\d{1,6})?$/
-/** "1,250" is 1250 for some people and 1.25 for others. Nobody guesses which. */
-const TWO_WAYS = /,\d{3}$/
+/** "1,250" and "1.250" are 1250 for some people and 1.25 for others. Nobody guesses which. */
+const TWO_WAYS = /^-?[1-9]\d{0,2}[.,]\d{3}$/
 /** What was typed, or why it is no such pair. */
 export function endsIn(way: BetweenFormProps['way'], typed: Ends): { ends: Ends } | { wrong: 'number' | 'order' } {
   const said = typed.map((end) => end?.trim() || null)
@@ -28,7 +29,7 @@ export function endsIn(way: BetweenFormProps['way'], typed: Ends): { ends: Ends 
 export function BetweenForm({ way, now, onSet }: BetweenFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState<Ends>(now)
+  const [typed, setTyped] = useState<Ends>([now[0] && asTyped(now[0]), now[1] && asTyped(now[1])])
   const [wrong, setWrong] = useState<'number' | 'order' | null>(null)
   const send = (event: FormEvent) => {
     event.preventDefault()

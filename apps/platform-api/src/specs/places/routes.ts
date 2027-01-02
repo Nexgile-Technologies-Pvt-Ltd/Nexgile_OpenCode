@@ -48,7 +48,7 @@ export function placeHandlers(deps: AppDeps): Handlers<R> {
     'specs.places.get': { authz: read, rateLimit: READS, audit: null, handle: (ctx, { params }) => answer(ctx, params.projectId) },
     'specs.places.add': { ...write, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => addPlaces(tx, sctx, actor, params.projectId, body)) },
     'specs.places.change': { ...write, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => changePlaces(tx, sctx, actor, params.projectId, body)) },
-    'specs.places.rename': { ...write, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => renamePlace(tx, sctx, actor, params.projectId, params.placeId, body.name)) },
+    'specs.places.rename': { ...write, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => renamePlace(tx, sctx, actor, params.projectId, params.placeId, body)) },
     'specs.places.delete': { ...write, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => deletePlace(tx, sctx, actor, params.projectId, params.placeId)) },
     'specs.places.set': { ...write, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => setStates(tx, sctx, actor, params.projectId, body)) },
     'specs.places.undo': {

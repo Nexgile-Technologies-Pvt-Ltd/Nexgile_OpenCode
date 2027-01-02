@@ -111,6 +111,12 @@ test('a text is found as it was written where it is found in the form that is co
       const want = texts.flatMap((text, at) => (wordsStandIn(q, text) ? [at] : []))
       const other = [...want.filter((at) => !found.includes(at)).map((at) => `does not find ${JSON.stringify(texts[at])}`), ...found.filter((at) => !want.includes(at)).map((at) => `finds ${JSON.stringify(texts[at])}`)]
       if (other.length > 0) out.push(`${JSON.stringify(q)} ${other.slice(0, 3).join(', ')}`)
+      // and what begins with it, which is asked of a text as it was written too
+      const begin = folded(q).trim()
+      const first = (await tx.named('test.begins')<{ n: number }>`select x.n::int as n from jsonb_array_elements_text((${{ texts }}::jsonb)->'texts') with ordinality x(text, n) where ${beginsWith(tx, tx.fragment`x.text`, q)} order by x.n`).map(({ n }) => n - 1)
+      const wantFirst = begin === '' ? [] : texts.flatMap((text, at) => (folded(text).startsWith(begin) ? [at] : []))
+      const wrong = [...wantFirst.filter((at) => !first.includes(at)), ...first.filter((at) => !wantFirst.includes(at))]
+      if (wrong.length > 0) out.push(`${JSON.stringify(q)} begins ${wrong.slice(0, 3).map((at) => JSON.stringify(texts[at])).join(', ')}`)
     }
     return out
   }, { name: 'test.as_written' })

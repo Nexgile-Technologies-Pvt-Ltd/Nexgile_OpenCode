@@ -11,7 +11,8 @@
  * Users: the status reporter pauses the scheduler while `cloud.tasks.start` is off (RUN-08), automatic resumes wait
  * for it (RUN-08), RUN-06 reads `cloud.browser_tool` and RUN-07 the terminal and dev-server keys.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import type { RunnerRolloutFlag } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 
@@ -91,7 +92,7 @@ export function setEnabledFeatures(keys: readonly string[] | undefined): void {
   logEvent('runner.features', { enabled: [...enabled].sort() })
   if (enabledFile) {
     try {
-      writeFileSync(enabledFile, JSON.stringify([...enabled]))
+      saveFileSync(enabledFile, JSON.stringify([...enabled]))
     } catch (error) {
       logEvent('runner.features', { result: 'not_kept', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }

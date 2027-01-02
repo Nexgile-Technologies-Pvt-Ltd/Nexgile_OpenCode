@@ -14,7 +14,7 @@ import type { SqlConnection, SqlConnector } from '../index.ts'
 import type { AskedOperation } from '../operation.ts'
 import { acrossReadTests, ordersIn } from './across-read-tests.ts'
 import type { SystemShop } from './systems-world.ts'
-import { callOf } from './world.ts'
+import { callOf, openShop as openPostgres } from './world.ts'
 
 export interface AskedShop {
   system: SqlEngine
@@ -262,3 +262,13 @@ export const askedShopOf = (shop: SystemShop, stop: () => Promise<unknown>): Ask
   system: shop.system, connector: shop.connector, connections: shop.connections as AskedShop['connections'], q: shop.q, t: shop.t, run: (statement) => shop.run(statement), grant: (table) => shop.grant(table), rename: shop.rename,
   close: async () => { await shop.close(); await stop() },
 })
+/** A PostgreSQL of this machine. */
+export const openPostgresAsked = async (): Promise<AskedShop> => {
+  const shop = await openPostgres()
+  const q = (name: string) => `"${name}"`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  return {
+    system: 'postgresql', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.admin.query(statement), grant: (table) => shop.admin.query(`grant select on ${t(table)} to ${shop.reader}`),
+    rename: (table, name) => `alter table ${t(table)} rename to ${q(name)}`, close: () => shop.close(),
+  }
+}

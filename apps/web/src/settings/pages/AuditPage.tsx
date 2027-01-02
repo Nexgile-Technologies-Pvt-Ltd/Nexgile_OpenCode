@@ -59,7 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from './audit-names'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails, placeOf } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -223,6 +223,8 @@ export default function AuditPage() {
     {
       key: 'when',
       header: t('web.settings.audit.column.when'),
+      // the day on one line and the time on the next
+      className: 'lg:min-w-27',
       cell: e => <time dateTime={e.occurredAt} className="text-caption text-secondary">{formatShortDateTime(e.occurredAt, locale) ?? ''}</time>,
     },
     {
@@ -234,7 +236,7 @@ export default function AuditPage() {
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
           <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
-          {e.target && e.names?.[e.target.id] && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
+          {e.target && (e.names?.[e.target.id] || placeOf(e)) && <span className="mt-1 text-label-sm xl:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
         </div>
       ),
     },
@@ -247,23 +249,26 @@ export default function AuditPage() {
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
-      className: 'text-caption lg:w-[18%]',
-      wideOnly: 'lg',
+      // what it is about is what people look for: of a name they read words, never single letters. On a small desk it stands under who did it
+      className: 'text-caption xl:w-[18%] xl:min-w-44',
+      wideOnly: 'xl',
       cell: e => <AuditTarget event={e} />,
     },
     { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge hasOverview={isOverviewOn} outcome={e.outcome} /> },
     {
       key: 'summary',
       header: t('web.settings.audit.column.details'),
-      wideOnly: 'lg',
-      className: 'max-w-[18rem] text-caption lg:w-[18%]',
+      // the record as it is stored stands in "Details" too, so it gives way first
+      wideOnly: 'xl',
+      className: 'max-w-[18rem] text-caption xl:w-[18%]',
       cell: e => <span className="line-clamp-2 break-all font-mono text-foreground/70" data-audit-summary="">{detailsPreview(e.details)}</span>,
     },
     {
       key: 'open',
       header: <span className="sr-only">{t('web.settings.audit.column.open')}</span>,
+      className: 'max-lg:justify-self-end',
       cell: e => (
-        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="!px-3 !text-label-sm" data-audit-details="">
+        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="whitespace-nowrap !px-3 !text-label-sm" data-audit-details="">
           {t('web.settings.audit.details')}
         </SecondaryButton>
       ),
@@ -455,7 +460,7 @@ function OutcomeBadge({ outcome, hasOverview, showIcon = false }: { outcome: Aud
   const Icon = outcome === 'success' ? CircleCheck : CircleX
   const tone = outcome === 'success' ? 'bg-success-tint text-success' : 'bg-destructive-tint text-destructive'
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
       {showIcon && <Icon aria-hidden="true" className="size-3.5" />}
       {t(outcomeKey(outcome, hasOverview))}
     </span>

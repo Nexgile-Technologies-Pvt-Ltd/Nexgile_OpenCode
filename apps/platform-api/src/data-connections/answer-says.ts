@@ -39,7 +39,7 @@ const changesOf = ({ changes }: ToldChanges): MapChange[] => changes.map(({ kind
 export const changesPayload = (told: ToldChanges): Pick<AnswerPayload, 'changes' | 'moreChanges'> => (told.changes.length === 0 ? {} : { changes: changesOf(told), moreChanges: told.more })
 
 export const timeIn = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
-export const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit) ? ` ${said(unitBeside(unit)!, 40)}` : ''}`
+export const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit, 'en') ? ` ${said(unitBeside(unit, 'en')!, 40)}` : ''}`
 
 function waysInWords({ state, value, sources = [] }: Pick<DataAnswerCard['check'], 'state' | 'value' | 'sources'>, unit: string | null): string {
   const second = sources.length === 0 ? 'the second one' : `the second one, in ${new Intl.ListFormat('en').format(sources.map((one) => one.slice(0, 100)))},`

@@ -48,6 +48,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('thread.reminder', 'agents', true, true, false, 'waits'),
   entry('workspace.failed', 'agents', true, true, false, 'finished'),
   entry('workspace.transferred', 'agents', true, true, false),
+  entry('workspace.machine_ending', 'agents', true, true, false, 'waits'),
   entry('workspace.task_full', 'agents', true, true, false, 'budget'),
   entry('workspace.task_off', 'agents', true, true, false, 'finished'),
   entry('workspace.task_asks', 'agents', true, true, false, 'waits'),

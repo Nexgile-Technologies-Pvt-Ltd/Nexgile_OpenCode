@@ -45,4 +45,14 @@ test('each of them in English and in German', () => {
   ])
 })
 
+test('a stop, and a pause that ends by itself: with its name where a person knows it', () => {
+  const stops = [
+    one('stop', { id: 's1', name: 'ledger', key: 'connection', until: null }), one('stop', { id: 's2', name: 'ledger', key: 'connection' }),
+    // the id of a run says nothing, and the area is where they are
+    one('stop', { id: 's3', name: 'run-1', key: 'run', until: null }), one('stop', { id: 's4', name: null, key: 'area' }), one('stop', { id: 's5', name: 'r-1', key: 'release' }),
+  ]
+  expect(say('en', ...stops)).toEqual(['Held since Monday, because “ledger” is stopped', 'Held until Friday, because “ledger” is paused', 'Held since Monday by a stop', 'Held until Friday by a pause', 'Held until Friday by a pause'])
+  expect(say('de', ...stops)).toEqual(['Angehalten seit Monday, weil „ledger“ gestoppt ist', 'Angehalten bis Friday, weil „ledger“ pausiert ist', 'Angehalten seit Monday durch einen Stopp', 'Angehalten bis Friday durch eine Pause', 'Angehalten bis Friday durch eine Pause'])
+})
+
 test('nothing is waited for', () => expect(say('en')).toEqual([]))

@@ -5,7 +5,7 @@
  * - `openStill(page, address)`: opens a page and waits until every answer it asked for is there, also a slow one, and closes the
  *   messages in the corner. Something that arrives late moves the text, so the others need a page that stands still. With
  *   `inApp` it goes on from the page of the app that is open, as a press on a link does: a second, not five. The app then knows
- *   what it knew before, so not an organisation or a switch that came since.
+ *   what it knew before, so not an organisation or a switch that came since. A page that asks somebody to sign in who is signed in is an error.
  * - `firstTextLine(page, container)`: where the first line of the content starts, in pixels from the top of the window when the
  *   page is turned to its top, and what it says. It waits until the content is there, the fonts are loaded and the line stands still. A page whose content
  *   never comes is an error, never 0 pixels.
@@ -45,7 +45,7 @@ const ENDED_MS = 3_000
 /** The messages in the corner of the window (sonner). They go by themselves, so they are no part of a page. */
 const MESSAGE_CLOSE = '[data-sonner-toast] [data-close-button]'
 
-export async function openStill(page: Page, address: string, { inApp = false, timeout = CONTENT_MS }: { inApp?: boolean; timeout?: number } = {}): Promise<void> {
+export async function openStill(page: Page, address: string, { inApp = false, timeout = CONTENT_MS, again = 2 }: { inApp?: boolean; timeout?: number; again?: number } = {}): Promise<void> {
   const waiting = new Set<Request>()
   let last = Date.now()
   let leaves: Request | null = null
@@ -95,6 +95,12 @@ export async function openStill(page: Page, address: string, { inApp = false, ti
     page.off('request', asked).off('requestfinished', done).off('requestfailed', done).off('response', answered).off('framenavigated', navigated)
   }
   await page.locator(MESSAGE_CLOSE).evaluateAll(buttons => buttons.forEach(button => (button as HTMLElement).click()))
+  const isSignIn = (url: string) => new URL(url, page.url()).pathname === '/sign-in'
+  if (!isSignIn(page.url()) || isSignIn(address) || !(await page.context().cookies()).some(cookie => cookie.name.endsWith('session'))) return
+  // Playwright's WebKit sends a request without the session's cookie now and then: a test that goes on would look at the page "Sign in"
+  const isWebKit = page.context().browser()?.browserType().name() === 'webkit'
+  if (!isWebKit || again === 0) throw new Error(`${address} says "Sign in" to somebody who is signed in`)
+  await openStill(page, address, { timeout, again: again - 1 })
 }
 
 /**

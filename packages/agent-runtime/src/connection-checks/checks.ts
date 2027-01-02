@@ -22,7 +22,7 @@ export const REFUSALS = {
   own_account_missing: 'With this connection each person works with an account of their own. Connect yours first: the check works with that one.',
   not_its_name: 'That is not the name of this account.',
   given_wrong: 'What the check may work with is not as it should be.',
-  is_stopped: 'Everything with this connection is stopped. Nothing goes out before somebody takes the stop back.',
+  is_stopped: 'Everything with this connection is stopped. Nothing goes out before the stop is over.',
 } as const
 export class CheckRefused extends Error {
   /** `fields`: which of the things that the check may work with are wrong. */

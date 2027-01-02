@@ -209,7 +209,7 @@ export class PageDesk {
     if (!mayOwnSome) throw new DeskRefused('not_owner', 'You have none of the roles that may own pages in this area.')
     const connector = await this.parts.connectors.of(areaId, connection)
     if (!connector?.document) throw new DeskRefused('no_connection', 'There is no such connection to documents in this area.')
-    if ((await this.parts.stops.covering({ areaId, connection })) !== null) throw new DeskRefused('stopped', 'Somebody has stopped this connection. Nothing is read through it until the stop is taken away.')
+    if ((await this.parts.stops.covering({ areaId, connection })) !== null) throw new DeskRefused('stopped', 'Somebody has stopped this connection. Nothing is read through it until the stop is over.')
     return connector as ToolConnector & Required<Pick<ToolConnector, 'document'>>
   }
 

@@ -39,6 +39,8 @@ import {
 import type { ModelDefinition } from "@config/models"
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
+import { typedNumberWords } from '@/lib/typed-number-words'
 
 export interface ProfileModelSettingsTarget {
   slug: string
@@ -76,19 +78,20 @@ const FIELD_LABEL_KEYS: Record<keyof ProfileModelSettingsForm, string> = {
   cacheWritesPrice: "settings.ai.profiles.modelSettings.cacheWritesPrice",
 }
 
+const NUMBER_FIELDS = ['temperature', 'rateLimitSeconds', 'consecutiveMistakeLimit', 'maxTokens', 'contextWindow', 'inputPrice', 'outputPrice', 'cacheReadsPrice', 'cacheWritesPrice'] as const
+
 const INVALID_NUMBER_KEYS: Record<ProfileFormNumberKind, string> = {
   number: "settings.ai.profiles.modelSettings.invalidNumber",
   whole: "settings.ai.profiles.modelSettings.invalidWholeNumber",
   tokens: "settings.ai.profiles.modelSettings.invalidTokens",
 }
 
-function NumberField({ id, label, value, onChange, placeholder, step }: {
+function NumberField({ id, label, value, onChange, placeholder }: {
   id: string
   label: string
   value: string
   onChange: (value: string) => void
   placeholder?: string
-  step?: string
 }) {
   return (
     <div className="space-y-1">
@@ -96,10 +99,8 @@ function NumberField({ id, label, value, onChange, placeholder, step }: {
       <div className="field-surface rounded-md">
         <Input
           id={id}
-          type="number"
           inputMode="decimal"
-          min={0}
-          step={step}
+          autoComplete="off"
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
@@ -182,7 +183,17 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
   const sameOpening = useSameOpening(profileSlug)
   const handleSave = async () => {
     if (!profile || saving) return
-    const result = profileModelSettingsFromForm(form, profile.modelSettings?.reasoningEffort)
+    const typed = { ...form }
+    for (const field of NUMBER_FIELDS) {
+      const read = readTypedNumber(form[field])
+      // these settings are written with a point, so `1.125` is a price. Of `1,125` nobody knows
+      if (read.is === 'two_ways' && form[field].includes(',')) {
+        setError(`${t(FIELD_LABEL_KEYS[field])}: ${typedNumberWords(t, form[field])}`)
+        return
+      }
+      if (read.is === 'number') typed[field] = read.text
+    }
+    const result = profileModelSettingsFromForm(typed, profile.modelSettings?.reasoningEffort)
     if (!result.ok) {
       const { field, ...range } = result.error
       setError(t(INVALID_NUMBER_KEYS[range.needs], { ...range, field: t(FIELD_LABEL_KEYS[field]) }))
@@ -323,7 +334,6 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
                 value={form.rateLimitSeconds}
                 onChange={(v) => set('rateLimitSeconds', v)}
                 placeholder="0"
-                step="1"
               />
               <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.rateLimitDesc")}</p>
             </div>
@@ -334,7 +344,6 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
                 value={form.consecutiveMistakeLimit}
                 onChange={(v) => set('consecutiveMistakeLimit', v)}
                 placeholder="0"
-                step="1"
               />
               <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.mistakeLimitDesc")}</p>
             </div>
@@ -356,8 +365,8 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
             </div>
             <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.customModelDesc")}</p>
             <div className="grid grid-cols-2 gap-3">
-              <NumberField id="profile-max-tokens" label={t("settings.ai.profiles.modelSettings.maxTokens")} value={form.maxTokens} onChange={(v) => set('maxTokens', v)} step="1" />
-              <NumberField id="profile-context-window" label={t("settings.ai.profiles.modelSettings.contextWindow")} value={form.contextWindow} onChange={(v) => set('contextWindow', v)} step="1" />
+              <NumberField id="profile-max-tokens" label={t("settings.ai.profiles.modelSettings.maxTokens")} value={form.maxTokens} onChange={(v) => set('maxTokens', v)} />
+              <NumberField id="profile-context-window" label={t("settings.ai.profiles.modelSettings.contextWindow")} value={form.contextWindow} onChange={(v) => set('contextWindow', v)} />
             </div>
             <div className="space-y-1.5">
               <CapabilityCheckbox id="profile-supports-images" label={t("settings.ai.profiles.modelSettings.supportsImages")} checked={form.supportsImages} fallback={defaultModel?.supportsImages !== false} onChange={(v) => set('supportsImages', v)} />
@@ -365,10 +374,10 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
               <CapabilityCheckbox id="profile-supports-prompt-cache" label={t("settings.ai.profiles.modelSettings.supportsPromptCache")} checked={form.supportsPromptCache} onChange={(v) => set('supportsPromptCache', v)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <NumberField id="profile-input-price" label={t("settings.ai.profiles.modelSettings.inputPrice")} value={form.inputPrice} onChange={(v) => set('inputPrice', v)} step="0.01" />
-              <NumberField id="profile-output-price" label={t("settings.ai.profiles.modelSettings.outputPrice")} value={form.outputPrice} onChange={(v) => set('outputPrice', v)} step="0.01" />
-              <NumberField id="profile-cache-reads-price" label={t("settings.ai.profiles.modelSettings.cacheReadsPrice")} value={form.cacheReadsPrice} onChange={(v) => set('cacheReadsPrice', v)} step="0.01" />
-              <NumberField id="profile-cache-writes-price" label={t("settings.ai.profiles.modelSettings.cacheWritesPrice")} value={form.cacheWritesPrice} onChange={(v) => set('cacheWritesPrice', v)} step="0.01" />
+              <NumberField id="profile-input-price" label={t("settings.ai.profiles.modelSettings.inputPrice")} value={form.inputPrice} onChange={(v) => set('inputPrice', v)} />
+              <NumberField id="profile-output-price" label={t("settings.ai.profiles.modelSettings.outputPrice")} value={form.outputPrice} onChange={(v) => set('outputPrice', v)} />
+              <NumberField id="profile-cache-reads-price" label={t("settings.ai.profiles.modelSettings.cacheReadsPrice")} value={form.cacheReadsPrice} onChange={(v) => set('cacheReadsPrice', v)} />
+              <NumberField id="profile-cache-writes-price" label={t("settings.ai.profiles.modelSettings.cacheWritesPrice")} value={form.cacheWritesPrice} onChange={(v) => set('cacheWritesPrice', v)} />
             </div>
           </section>
         </SavingFields>

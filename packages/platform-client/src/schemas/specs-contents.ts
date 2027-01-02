@@ -277,6 +277,8 @@ export const ChangeSpecFolderBody = z
     name: FolderName.optional(),
     /** Null or empty: none. */
     description: FolderDescription.nullable().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(SPEC_CONTENTS_LIMITS.nameChars).optional(), description: z.string().max(SPEC_CONTENTS_LIMITS.descriptionChars).nullable().optional() }).optional(),
   })
   .refine((b) => b.name !== undefined || b.description !== undefined, { message: 'names nothing to change' })
 export type ChangeSpecFolderBody = z.infer<typeof ChangeSpecFolderBody>

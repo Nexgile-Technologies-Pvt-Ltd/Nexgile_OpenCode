@@ -9,7 +9,9 @@ import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keepContents, readContents } from './catalogue.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
+import { saidWithCheck, whatIsHidden } from './hides.ts'
 import { isOnTheWay } from './reasons.ts'
+import { isAskedState, keyOf, whatIsSeen } from './seen.ts'
 import { allTables, type ConnectionRow, checkEnds, checkGoesOn, connectionById, lockConnection, orderCheck } from './store.ts'
 import type { Turned } from './sessions.ts'
 import { type HowItWas, NoTurn, type Turn } from './turns.ts'
@@ -96,7 +98,16 @@ export async function check(env: DataEnv, orgId: string, connectionId: string, c
     how = !isRefused(proof) && proof.steps.some(({ name, state }) => state === 'no' && (name === 'reached' || name === 'certificate' || name === 'sign_in')) ? 'away' : 'there'
     if (isProven(row, proof)) {
       try {
-        contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - TURN_MS - 30_000)]))
+        contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - TURN_MS - 60_000)]))
+        const standings = whatIsSeen(contents.tables, row)
+        const stateOf = (table: { schema: string; name: string }) => standings.get(keyOf(table))!.state
+        const isAsked = Object.groupBy(contents.tables, (table) => (isAskedState(stateOf(table)) ? 'yes' : 'no'))
+        const sorted = [...(isAsked.yes ?? []), ...(isAsked.no ?? [])]
+        const hides = await whatIsHidden(env, open, sorted, signal)
+        contents = { ...contents, tables: contents.tables.map((table) => ({ ...table, hides: hides.get(table) ?? null })) }
+        // while nobody has chosen what may be asked, it can be any of them
+        const rows = saidWithCheck((isAsked.yes ?? sorted).map((table) => ({ ...table, hides: hides.get(table), isMeant: row.rowRules.by !== 'everyone' && stateOf(table) === 'own_rows' })))
+        proof = { ...proof, warnings: [...proof.warnings, ...rows.map((line) => line.slice(0, 1_000))].slice(0, 20) }
       } catch (error) {
         signal.throwIfAborted()
         proof = withoutTables(proof, messageOf(error))

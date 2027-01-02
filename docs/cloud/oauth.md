@@ -116,7 +116,8 @@ by PLT-04, so a person removed from an organisation loses access on the next cal
   - The answer is 201 with `client_id` (`ngc_` and 22 characters), no secret, and `/mcp` as the only resource. A
     refusal is 400 with the OAuth error body `{ error, error_description }`.
   - Limits: 200 registrations per hour from one address (429 with `Retry-After`), and 5,000 per day from everyone
-    together (429, logged `oauth_registration_flood`, OPS-04 ticket).
+    together (429, logged `oauth_registration_flood`, OPS-04 ticket). The first 20 a day of each address do not count for
+    all together, so whoever registers thousands does not keep the others out.
   - Each registration writes `oauth.client_registered` (actor `anonymous`, the caller's address in the audit row).
   - With the kill switch `specs.oauth_registration` off ([Controls](#controls)), registration answers 503
     `temporarily_unavailable` before any limit is counted (`oauth_registrations_total{result="disabled"}`, log

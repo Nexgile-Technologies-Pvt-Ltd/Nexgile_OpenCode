@@ -2,6 +2,7 @@
 import { isObjectPlace, isWay, namesInText, objectPlace, placeId, type MapForNumbers, type Reach } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import { nameOver, type SaidNumber } from '../../from-queries/index.ts'
+import { fieldOf } from '../../across/words.ts'
 import { everyPart, parsed } from './parts.ts'
 
 /** Things to which every row of this table leads, and how many steps it takes. */
@@ -16,6 +17,16 @@ export function countedBy(text: string, key: string | null): string | null {
   return counts.toSorted((one, other) => other.from - one.from).reduce((now, one) => { const inside = now.slice(one.from + 'count('.length, one.to - 1).trim(); return `${now.slice(0, one.from)}count_different(${key}${inside === '' ? '' : `, ${inside}`})${now.slice(one.to)}` }, text)
 }
 export const onlyKey = ({ key: [key, more] }: BusinessObject): string | null => (key === undefined || more !== undefined ? null : key)
+
+/**
+ * A table with a row for each time in which something about one of them was valid: the partner and the first day are its key together, and the last day stands beside them. Whoever moved has two rows and
+ * is one partner. The column that tells the partners apart. Null: each row is one of its own, such as a letter that was written on some day.
+ */
+export function onlyKeyOfHistory({ key, fields }: BusinessObject): string | null {
+  const isA = (kind: 'begins' | 'ends') => (name: string): boolean => fieldOf(fields[name]?.column ?? name) === kind
+  const others = key.filter((name) => !isA('begins')(name))
+  return key.length === 2 && others.length === 1 && Object.keys(fields).some(isA('ends')) ? others[0]! : null
+}
 
 /** The same number over each thing to which its rows lead, the nearest one first. */
 export function overThings({ object: _table, ...said }: SaidNumber, object: BusinessObject, { map, reach }: { map: MapForNumbers; reach: Reach }): SaidNumber[] {

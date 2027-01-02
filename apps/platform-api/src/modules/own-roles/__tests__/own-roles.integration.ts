@@ -8,7 +8,7 @@ import { actionsOfRight, BUILT_IN_ONLY_ACTIONS, MemberRights, OWN_ROLE_LIMITS, O
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { Action } from '../../../authz/actions.ts'
 import { decide } from '../../../authz/authorize.ts'
-import { acrossTheirOrganisations, memberMay, memberMayAcross, OWN_ROLES_FLAG, peopleWho, standingIn } from '../../../authz/own-roles.ts'
+import { acrossTheirOrganisations, memberMay, memberMayAcross, OWN_ROLES_FLAG, peopleWho, standingIn, standingOfEveryRow, standingOfRow } from '../../../authz/own-roles.ts'
 import { roleAllows } from '../../../authz/policy.ts'
 import { codeOrgs, isMakerHere } from '../../../signed-link/pairing.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../orgs/store.ts'
@@ -170,6 +170,31 @@ describe('what a right opens', () => {
       return tx.sql<{ id: string; ok: boolean }>`select m.org_id::text as id, ${memberMayAcross(tx, 'usage.read')} as ok from memberships m where m.user_id = ${both.userId}`
     }, { name: 'test' })
     expect(new Map(rows.map((r) => [r.id, r.ok]))).toEqual(new Map([[A(), true], [B(), false]]))
+  })
+
+  test('asked for everybody at once, each person has what they have by themselves: through a group and the directory too, with a role that gives nothing, and with the switch off', async () => {
+    const [one, two, three, four, five, six] = [await member('every-one'), await member('every-two', 'editor'), await member('every-three'), await member('every-four'), await member('every-five'), await member('every-six')]
+    const [build, runs, nothing] = [await make('Builds', ['studio.build']), await make('Runs', ['studio.build', 'audit.read']), await make('Nothing yet', [])]
+    const away = await directoryGroup('Left the company', [six!])
+    await w.t.admin`update org_directory_people set active = false where id = any(${away.people}::uuid[])`
+    for (const [role, to] of [[build, [person(one!), await group('In a group', [two!, one!])]], [runs, [person(one!), await directoryGroup('From the directory', [three!]), { kind: away.kind, id: away.id }]], [nothing, [person(four!)]]] as const) {
+      expect((await give(role, [...to].map(({ kind, id }) => ({ kind, id })))).status).toBe(200)
+    }
+    const everybody = (orgId = A()) => inOrg((tx) => tx.named('test.every')<{ id: string; row: unknown; every: unknown }>`
+      select m.user_id::text as id, ${standingOfRow(tx)} as row, ${standingOfEveryRow(tx)} as every from memberships m where m.org_id = ${tx.orgId} order by 1`, orgId)
+    const rows = await everybody()
+    for (const { row, every } of rows) expect(every).toEqual(row)
+    const of = (who: Person | undefined) => rows.find(({ id }) => id === who!.userId)!.every
+    expect([one, two, three, four, five, six].map(of)).toEqual([
+      { role: 'viewer', rights: ['audit.read', 'studio.build'] }, { role: 'editor', rights: ['studio.build'] }, { role: 'viewer', rights: ['audit.read', 'studio.build'] }, { role: 'viewer', rights: [] }, { role: 'viewer' }, { role: 'viewer' },
+    ])
+    for (const { every } of await everybody(B())) expect(every).not.toHaveProperty('rights')
+    await turn(false)
+    try {
+      for (const { every } of await everybody()) expect(every).not.toHaveProperty('rights')
+    } finally {
+      await turn(true)
+    }
   })
 
   test('a code that pairs a Runtime or a relay works as long as an own role lets its maker pair one (LST-5)', async () => {

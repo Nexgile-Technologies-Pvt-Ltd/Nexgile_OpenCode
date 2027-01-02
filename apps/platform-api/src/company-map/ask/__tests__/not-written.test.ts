@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { notWritten } from '../not-written.ts'
+import { noneFits, notWritten } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -19,6 +19,20 @@ describe('what the question says in digits, and the query does not', () => {
       expect([question, said(question)]).toEqual([question, number])
       expect([question, said(question, 'SELECT count(*) FROM order WHERE amount > 10000.00 OR no = 104233')]).toEqual([question, null])
     }
+  })
+  test('is a large number with a word for its noughts', () => {
+    for (const [question, number, value] of [
+      ['In which months was the turnover below 2 million euros?', '2 million', '2000000'], ['Regionen mit mehr als 1,5 Mio. Euro Umsatz', '1,5 Mio.', '1500000'], ['Customers above 15k', '15k', '15000'], ['Regions above a million euros', 'million', '1000000'],
+      ['Clients de plus de 20 mille euros', '20 mille', '20000'], ['1万5千ユーロ以上の顧客', '1万5千', '15000'],
+      ['Regions with more than half a million euros', 'half a million', '500000'], ['Regionen mit mehr als einer halben Million Euro', 'einer halben Million', '500000'], ['Above a quarter of a million euros', 'a quarter of a million', '250000'], ['Above one and a half million euros', 'one and a half million', '1500000'], ['Plus d’un demi-million d’euros', 'un demi-million', '500000'],
+    ] as const) {
+      expect([question, said(question)]).toEqual([question, number])
+      expect([question, said(question, `SELECT region, turnover FROM customer GROUP BY region HAVING turnover > ${value}`)]).toEqual([question, null])
+      expect([question, said(question, `SELECT region, turnover FROM customer GROUP BY region HAVING turnover > ${value}.00`)]).toEqual([question, null])
+    }
+    expect(said('Claims for every thousand orders', 'SELECT claims_per_thousand FROM order', ['- claims_per_thousand: Claims for each 1,000 orders.'])).toBeNull()
+    expect(said('Claims for every 1,000 orders', 'SELECT 1000 * claims / orders FROM order')).toBeNull()
+    for (const question of ['Lamps of the MIX series', 'Three lamps', 'Turnover in million euros', 'Cables of 42 m', 'The top five']) expect([question, said(question)]).toEqual([question, null])
   })
   test('and is called what it is, so that the model hears how such a thing is written', () => {
     const is = (question: string) => notWritten(question, 'SELECT claims FROM claim', [], TODAY)?.is
@@ -62,4 +76,11 @@ describe('nothing is missing', () => {
     for (const text of ['a'.repeat(20_000), '1'.repeat(20_000), '1,'.repeat(10_000), 'L-1-'.repeat(5_000), '10 '.repeat(7_000), `L${'-1'.repeat(10_000)}x`]) said(text, text)
     expect(performance.now() - begin).toBeLessThan(1_000)
   })
+})
+
+test('no line that fits is an answer, where the statement chooses among its lines', () => {
+  const told = noneFits('SELECT region, turnover FROM customer GROUP BY region\nhaving turnover > 1000000', 'count them')
+  expect(told).toStartWith(' No line passes HAVING')
+  expect(told).toContain('of its number, count them, and say in unit')
+  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
 })

@@ -21,6 +21,7 @@ The code is in `apps/platform-api/src/notifications/`:
 | `email/templates/` | One template per type, the digest, the shared layout and the escaping rules. |
 | `email/sender.ts` | The `email.send` job: checks, limits, digests, rendering, sending, retries. |
 | `email/suppressions.ts` | The suppression list and `recordEmailEvent`. |
+| `email/not-arrived.ts` | Which invitations never arrived. |
 | `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
 | `metrics.ts` | The notification and email metrics. |
 | `unsubscribe-token.ts`, `unsubscribe.ts` | One-click unsubscribe: the signed tokens and the two public routes. |
@@ -53,6 +54,7 @@ an agent said or a credential.
 | `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | The coordinator posted in a project's chat. |
 | `thread.reminder` | agents | PLT-15 | the workspace's owner and editors | on | on | Once for each wait, also when the workspace starts again. Not its viewers. |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
+| `workspace.machine_ending` | agents | MCH-11 | everybody who may change files in the workspace, without whoever did it | on | on | An administrator empties the [machine](own-machines.md) on which it runs, and when. Another time takes the place of the message before. Not for the workspaces of agents. |
 | `workspace.asked_for` | agents | TIM-4 | whoever's work has the workspace: a workspace's owner, or the person who asked the agent | on | off | All workspaces are busy, somebody waits for one and asks whether this one can be stopped ([who is busy](workspaces-and-runners.md#who-is-busy)). It says who asks, and stops nothing. Once an hour for each person who asks and workspace. |
 | `chat.shared` | agents | SHW-4 | the person with whom somebody shared a chat | on | on | Who shared it, what it is called, and whether they may write in it ([share one chat](share-a-chat.md)). Not for the people of a group, nor when it is changed or ends. |
 | `workspace.task_full` | agents | AUT-5 | the workspace's owner | on | on | A [limit of a scheduled task](task-limits.md) skipped starts: which limit, how many, and when there is room again. Once a day for each task, a minute after the first one. |
@@ -212,9 +214,10 @@ Session only (pages of the web app), CSRF on writes. Reads are limited to 120 a 
 | `GET /api/v1/me/notifications/unread-count?orgId=` | Unread and not archived, capped at 1000. |
 | `POST /api/v1/me/notifications/read` | `{ ids: [...] }` or `{ all: true, orgId? }`: marks them read; returns how many changed. |
 | `POST /api/v1/me/notifications/:id/archive` | Hides one; another person's id is not found. |
-| `GET /api/v1/me/notification-preferences` | The person's switches. |
+| `GET /api/v1/me/notification-preferences` | The person's switches, and `heldBackAddress` while no email goes to their address ([An email that never arrives](#an-email-that-never-arrives)). |
 | `PUT /api/v1/me/notification-preferences` | `{ items: [{ orgId, type, channel, enabled }] }`: sets switches and returns them all. Turning off a mandatory email, or an unknown type, is refused naming the item. |
 | `DELETE /api/v1/me/notification-preferences?orgId=` | Removes the person's switches of that organisation (WEB-15's "Reset to my default"), so it follows their switches for every organisation again; returns them all. Another organisation's id is not found. |
+| `POST /api/v1/me/notification-preferences/email-again` | Emails go to the person's address again; three times a day. |
 
 Each item has its type, organisation, time, read time, the actor (id and name at the time), the resource it is about
 and its payload. Rows are protected by row-level security twice over: the organisation's policy and a policy that
@@ -453,6 +456,23 @@ cd apps/platform-api && bun scripts/emails.ts suppress <address> --reason bounce
 and removes an address again with `bun scripts/emails.ts unsuppress <address>`. Each change is audited on the
 platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash as the target, never the address.
 
+### An email that never arrives
+
+An email can come back, be refused, or stay here because the address is on the list above. Whoever waits for its effect reads that in the app:
+
+- **Who invited somebody.** `notArrived` stands with an invitation of a member, a guest's invitation and a step of the setup that was handed
+  over, when the newest email of it ended `failed` or `suppressed`, or stayed here because the address had three that day
+  (`email/not-arrived.ts`). The lists say so in red, and that "Resend" also gives the link, to send it another way. A new link counts for
+  itself: while its email waits to go out, nothing is said. What is older than 30 days is no longer known.
+- **The person themselves.** After an email to them came back or was marked as spam, nothing goes there any more, also nothing that
+  they have switched on. The bell says so (`emailIsHeldBack`, with the first page of the list) and leads to their notification settings,
+  where "Send emails there again" takes the address from the list. That works three times a day for each person: each email that comes back counts
+  against all that we send. If the next one comes back too, it stands there again. Whoever unsubscribed from all emails did so
+  themselves and reads nothing of it.
+
+An email that the mail server took and that comes back an hour later is known only when the provider or an operator reports it. What the
+Runtime does about its own emails is in [Approvals](../agents/approvals.md#when-an-email-reaches-somebody-never).
+
 ## Retention
 
 A notification does not outlive what it is about: when a project, a spec, a document or a work item of Specs is deleted for good,
@@ -461,7 +481,7 @@ A notification does not outlive what it is about: when a project, a spec, a docu
 The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
 suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
 ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at
-once when it is sent). Suppressions are kept until an operator removes them or, for an old `unsubscribed_all`, the person
+once when it is sent). Suppressions are kept until an operator removes them or the person
 turns email back on.
 
 ## Metrics

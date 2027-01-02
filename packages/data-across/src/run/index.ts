@@ -9,7 +9,7 @@ import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
 import { GIVES_KEY, type Plan, type PlanKey, type PlanPairs, type PlanPart } from '../plan/types.ts'
-import { bothSides, isMany, partnersFound, type PartnersFound } from './partners.ts'
+import { bothSides, isMany, partnersFound, type PartnersFound, unseen } from './partners.ts'
 export { inPortions, type Portioned } from './portions.ts'
 export type { PartnersFound, PartnersLevel } from './partners.ts'
 
@@ -322,7 +322,9 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     const isAs = { isGone: (part: string) => gone.has(part), seesAll: (part: string) => source.seesAll?.(byId.get(part)!) ?? true }
     const first = partnersFound(plan, answer.also, isAs)
     const partners = first.map((one) => [one])
-    const unsure = (plan.instead ?? []).filter(({ of }) => isMany(first[of]!))
+    const many = (plan.instead ?? []).filter(({ of }) => isMany(first[of]!))
+    const unsure = many.filter(({ partners: { counts, by } }) => counts !== null && isAs.seesAll(by!))
+    for (const one of many) if (!unsure.includes(one)) partners[one.of] = unseen(first[one.of]!, one)
     if (unsure.length > 0) {
       later = AbortSignal.any([signal, AbortSignal.timeout(EXTRA_MS)])
       // when this cannot be counted, what was counted first stays as it is

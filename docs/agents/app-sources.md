@@ -34,8 +34,9 @@ Statements are SQL in the words of DuckDB, for all four systems. A read of a pac
 | Time of one question | 20 seconds, or `most_seconds` (1 to 60) | "… did not answer within 20 seconds." |
 | Rows of the answer | `most_rows`, as for a [database](databases.md#what-a-question-may-read) | |
 | At the same time | `at_once` | The others wait |
+| Calls of all questions in a day | `per_day`; without it, no limit | "… the Runtime may make 5,000 calls there on one day, and has made them today." The run [waits for the next day](connections.md#the-calls-of-a-day) |
 
-- **The other programs of the company keep their calls.** Salesforce says with each answer how many of the day's calls are used. From 90 % on, the Runtime asks nothing more on that day, and says so.
+- **The other programs of the company keep their calls.** Salesforce says with each answer how many of the day's calls are used. From 90 % on, or from what `kept_for_others` says, the Runtime asks nothing more until there is room again, and [the runs wait](connections.md#the-calls-of-a-day).
 - When the system says that it is asked too often, a call waits as long as the system says, and never longer than the question may take.
 - What the objects are like is asked again after ten minutes, so a new field is there by then.
 

@@ -17,6 +17,9 @@ const PARTS = `case lower(part) when 'second' then '1 second'::interval when 'mi
 const REPLACES_ALL = `
     create function $s.regexp_replace(a text, b text, c text) returns text immutable language sql as $$ select pg_catalog.regexp_replace(a, b, c, 'g') $$;`
 
+/** A day, and nothing for a text that is none, such as 30 February. */
+const dayOrNothing = (day: string): string => `returns date immutable language plpgsql as $$ begin return ${day}; exception when data_exception then return null; end $$;`
+
 /** `$s`: the schema. The context of the session stands in settings of the transaction. */
 export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
   // https://docs.snowflake.com/en/sql-reference/functions/translate: a second list that is longer than the first one is refused
@@ -28,6 +31,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_varchar(a anyelement) returns text stable language sql as $$ select a::text $$;
     create function $s.to_varchar(a date, form text) returns text immutable language sql as $$ select to_char(a, form) $$;
+    create function $s.try_to_date(a text, form text) ${dayOrNothing('pg_catalog.to_date(a, form)')}
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(pg_catalog.to_json(a)::text, '": ', '":'), ', "', ',"') $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.hex_decode_string(a text) returns text immutable language sql as $$ select convert_from(decode(a, 'hex'), 'UTF8') $$;
@@ -71,6 +75,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.named_struct(name text, a anyelement) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
     create function $s.named_struct(name text, a text) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
     create function $s.explode(a jsonb) returns setof text immutable language sql as $$ select jsonb_array_elements_text(a) $$;
+    create function $s.try_cast(a text, as_is date) ${dayOrNothing('a::date')}
     create function $s.unix_micros(at timestamptz) returns bigint immutable language sql as $$ select (extract(epoch from at) * 1000000)::bigint $$;
     create function $s.date_format(at timestamp, form text) returns text immutable language sql as $$ select to_char(at, case form when 'yyyy-MM-dd' then 'YYYY-MM-DD' when 'HH:mm:ss' then 'HH24:MI:SS' end) $$;
     create function $s.date_add(at date, n integer) returns date immutable language sql as $$ select at + n $$;

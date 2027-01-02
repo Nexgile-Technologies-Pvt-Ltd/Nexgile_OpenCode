@@ -166,7 +166,7 @@ test('who has left stands in a list of its own, and an administrator lets somebo
   await find.getByRole('button', { name: /Give .*Rosa/ }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('combobox').selectOption('auditor')
-  await dialog.getByRole('textbox').fill('Helps with the yearly accounts.')
+  await dialog.getByLabel('Why? It stands in the record').fill('Helps with the yearly accounts.')
   await dialog.getByRole('button', { name: 'Give the role' }).click()
   await expect(rosa).toContainText('Auditor')
   await expect(leavers(page).getByRole('listitem').filter({ hasText: 'Rosa who comes back' })).toHaveCount(0)

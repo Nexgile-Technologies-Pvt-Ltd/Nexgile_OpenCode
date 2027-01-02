@@ -6,11 +6,11 @@ import { expectRoomForThumbs } from './thumbs.ts'
  * Words of up to 14 letters, and numbers, that stand in more than one line. A box that is too narrow for "Finance" shows it as six lines, and nothing is wide
  * for it. What breaks anywhere on purpose (code, addresses, a name of many letters) is no such word.
  */
-const brokenWords = (): string[] => {
+const brokenWords = (within: string): string[] => {
   const found: string[] = []
   /** Such as the head of a table whose rows stand below each other. */
   const isForEarsOnly = (box: Element | null): boolean => box !== null && (getComputedStyle(box).clipPath === 'inset(50%)' || isForEarsOnly(box.parentElement))
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  const texts = document.createTreeWalker(document.querySelector(within) ?? document.body, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   for (let node = texts.nextNode() as Text | null, looked = 0; node && looked < 5000; node = texts.nextNode() as Text | null) {
     const box = node.parentElement
@@ -32,9 +32,12 @@ const brokenWords = (): string[] => {
 /** How high a button is at least where a thumb presses it: 44 pixels. Firefox counts in sixtieths of a pixel, and then 44 can be 43.9999. */
 export const THUMB = 43.9
 
-/** The page changes a moment after its window does, so this waits for it. */
-export async function fits(page: Page): Promise<void> {
+/**
+ * The page changes a moment after its window does, so this waits for it. `within`: what is open over the page, whose words are read then. A page keeps its order
+ * as long as a dialog is open over it (`useIsWide`), and nobody reads what is behind.
+ */
+export async function fits(page: Page, within = 'body'): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing is beside the window').toBeLessThanOrEqual(0)
-  await expect.poll(() => page.evaluate(brokenWords), 'no word is broken in its middle').toEqual([])
+  await expect.poll(() => page.evaluate(brokenWords, within), 'no word is broken in its middle').toEqual([])
   await expectRoomForThumbs(page)
 }

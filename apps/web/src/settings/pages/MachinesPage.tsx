@@ -34,6 +34,7 @@ import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import type { SettingsProblem } from '../settings-errors'
 import { useAffected } from './AffectedWorkspaces'
+import { formatShortDateTime } from '../format'
 import { EmptyMachineDialog, MachineDetails, RemoveMachineDialog } from './MachineDetails'
 import { LoadBar } from './MachineLoad'
 import {
@@ -299,6 +300,10 @@ export default function MachinesPage() {
         <RemoveMachineDialog
           machine={removing}
           onClose={() => setRemoving(null)}
+          onEmptyFirst={() => {
+            setEmptying(removing)
+            setRemoving(null)
+          }}
           onRemoved={() => {
             setNotice(t('web.settings.machines.removed', { name: removing.name }))
             if (answer) list.set({ ...answer, items: items.filter((m) => m.id !== removing.id) })
@@ -313,7 +318,7 @@ export default function MachinesPage() {
           machine={emptying}
           onClose={() => setEmptying(null)}
           onEmptied={(machine) => {
-            setNotice(t('web.settings.machines.empty.done', { name: machine.name }))
+            setNotice(machine.emptiesAt ? t('web.settings.machines.empty.doneLater', { name: machine.name, when: formatShortDateTime(machine.emptiesAt, locale) ?? '' }) : t('web.settings.machines.empty.done', { name: machine.name }))
             put(machine)
             setEmptying(null)
           }}

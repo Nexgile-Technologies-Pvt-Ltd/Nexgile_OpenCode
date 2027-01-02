@@ -94,13 +94,13 @@ async function goesToItsEnd(id: string, ms: number): Promise<boolean> {
     return false
   }, ms)
 }
-/** Everything that a person sees of it, without times and numbers of questions. */
+/** Everything that a person sees of it, without times, without the day, which can change in the middle, and without numbers of questions. */
 async function seen(id: string) {
   const run = await w.get(id)
   const entries = await w.entries()
   return {
     state: run.state, why: run.why, groups: run.groups, leftOut: run.leftOut, openPoints: run.openPoints, questions: run.questions.map(({ text, options, answer, answeredBy }) => ({ text, options, answer, by: answeredBy?.id })),
-    steps: run.steps, numbers: run.numbers.map(({ title, state, formula, where, tried, notTried, why, places }) => ({ title, state, formula, where, tried, notTried, why, places: places.map(({ kind, name }) => `${kind} ${name}`) })), entries: entries.map(({ key, state, counts, content }) => ({ key, state, counts, content: JSON.stringify(content).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then') })),
+    steps: run.steps, numbers: run.numbers.map(({ title, state, formula, where, tried, notTried, why, places }) => ({ title, state, formula, where, tried, notTried, why, places: places.map(({ kind, name }) => `${kind} ${name}`) })), entries: entries.map(({ key, state, counts, content }) => ({ key, state, counts, content: JSON.stringify(content).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then').replaceAll(/"from":"\d{4}-\d\d-\d\d"/g, '"from":"today"') })),
   }
 }
 

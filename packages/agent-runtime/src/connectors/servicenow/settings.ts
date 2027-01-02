@@ -1,6 +1,6 @@
 /** The settings of a connection of the kind `servicenow`: which instance, how the Runtime signs in, and where the number of an attempt goes. */
 import { z } from 'zod'
-import { addressSchema, encryptionProblem, line, PersonSignInSchema, problemIn, signInAddresses, TlsSchema, TokenServiceSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, line, PerDaySchema, PersonSignInSchema, problemIn, signInAddresses, TlsSchema, TokenServiceSchema } from '../settings.ts'
 import { COLUMN_NAME } from './columns.ts'
 
 const EXAMPLE = 'https://acme.service-now.com'
@@ -30,6 +30,8 @@ export const ServiceNowSettingsSchema = z
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
+    /** Calls of the Runtime in a day at most. */
+    per_day: PerDaySchema.optional(),
   })
   .superRefine(({ url, sign_in, tls }, ctx) => {
     for (const [path, address] of [[['url'], url] as [string[], string], ...signInAddresses(sign_in)]) {

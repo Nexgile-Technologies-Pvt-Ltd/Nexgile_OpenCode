@@ -33,7 +33,7 @@ export async function differencesOfPullRequest(tx: OrgTx, publicUrl: string, che
     select distinct on (d.number) d.number, d.question, d.state, d.ended_why as "endedWhy", d.before_merge as "beforeMerge", d.sides, o.slug, p.key, x.path, x.line_from as line, x.value
     from drift_difference_findings f
     join drift_differences found on found.org_id = f.org_id and found.id = f.difference_id
-    join drift_differences d on d.org_id = f.org_id and d.id = coalesce(found.same_as, found.id)
+    join drift_differences d on d.org_id = f.org_id and d.id = case when found.same_as is null then found.id else found.same_as end
     join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
     join organizations o on o.id = d.org_id
     left join drift_difference_places x on x.org_id = d.org_id and x.difference_id = d.id and x.kind = 'code' and x.repository_id = ${check.repositoryId}

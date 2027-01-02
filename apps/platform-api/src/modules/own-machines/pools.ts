@@ -6,19 +6,29 @@ import type { OrgTx } from '@nexgile/db'
 import type { MachineKind, MachinePool, MachineSystem, PoolUsedBy, PoolWhenFull } from '@nexgile/platform-client'
 import type { Place, PoolRule, Work } from './rules.ts'
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 /** `https://host/Team/repo.git/` and `https://host/team/repo` are the same repository. */
 const placeOfCode = (tx: OrgTx, table: 'g' | 'same') => (table === 'g' ? tx.fragment`lower(regexp_replace(g.clone_url, '(\.git)?/*$', ''))` : tx.fragment`lower(regexp_replace(same.clone_url, '(\.git)?/*$', ''))`)
 
 /**
  * The rules of the organisation, which every start of a workspace asks for; most organisations have none. A repository that is connected twice, once through the
  * host's app and once with a token of somebody, is one repository for them: the second connection is no way around a rule.
+ *
+ * `about`: the repositories that the rules are asked about, where somebody knows them. Of each pool the other connections are then looked for among these only,
+ * and not among all that the organisation has: every look at a running workspace asks for it.
  */
-export async function rulesOf(tx: OrgTx): Promise<PoolRule[]> {
+export async function rulesOf(tx: OrgTx, about: readonly string[] | null = null): Promise<PoolRule[]> {
   const rows = await tx.named('machines.pool_rules')<{ id: string; name: string; usedBy: PoolUsedBy; onlyHere: boolean; whenFull: PoolWhenFull; repositoryIds: string[]; userIds: string[] }>`
+    -- of all pools together: with "the same one, or one in the same place" in one join each repository of a pool is held against all of the organisation
+    with theirs as materialized (
+      select r.pool_id, g.id, ${placeOfCode(tx, 'g')} as place from own_machine_pool_repositories r join repositories g on g.org_id = r.org_id and g.id = r.repository_id where r.org_id = ${tx.orgId}
+    ), everywhere as materialized (
+      select pool_id, id from theirs union select t.pool_id, same.id from theirs t join repositories same on same.org_id = ${tx.orgId}
+        ${about === null ? tx.fragment`` : tx.fragment`and same.id = any(${about.filter((id) => UUID.test(id))}::uuid[])`} and ${placeOfCode(tx, 'same')} = t.place
+    )
     select p.id, p.name, p.used_by as "usedBy", p.only_here as "onlyHere", p.when_full as "whenFull",
-      array(select same.id::text from own_machine_pool_repositories r join repositories g on g.org_id = r.org_id and g.id = r.repository_id
-        join repositories same on same.org_id = g.org_id and (same.id = g.id or ${placeOfCode(tx, 'same')} = ${placeOfCode(tx, 'g')})
-        where r.org_id = p.org_id and r.pool_id = p.id) as "repositoryIds",
+      array(select e.id::text from everywhere e where e.pool_id = p.id) as "repositoryIds",
       array(select u.user_id::text from own_machine_pool_people u where u.org_id = p.org_id and u.pool_id = p.id) as "userIds"
     from own_machine_pools p where p.org_id = ${tx.orgId} and p.removed_at is null order by lower(p.name), p.id`
   return rows.map((r) => ({ ...r, repositoryIds: new Set(r.repositoryIds), userIds: new Set(r.userIds) }))
@@ -127,17 +137,31 @@ interface RawPlaced {
 export const isOfPerson = (kind: MachineKind): boolean => kind === 'interactive' || kind === 'thread'
 
 /**
- * The workspaces of the organisation that are not deleted, or those with these ids: whose they are, which repositories lie there, and where. The machine of a
- * thread has a copy of the disk of its workspace, and so the repositories of it.
+ * The workspaces of the organisation that are not deleted: whose they are, which repositories lie there, and where. The machine of a thread has a copy of the
+ * disk of its workspace, and so the repositories of it. `which`: those with these ids; or those that are more than one for Linux in our cloud that no rule
+ * names, which is what nearly all of a large company are; null for all.
  */
-export async function placedWorkspaces(tx: OrgTx, workspaceIds: readonly string[] | null = null): Promise<PlacedWorkspace[]> {
+export async function placedWorkspaces(tx: OrgTx, which: readonly string[] | { notPlain: readonly PoolRule[] } | null = null): Promise<PlacedWorkspace[]> {
+  const ids = Array.isArray(which) ? (which as readonly string[]) : null
+  const rules = which !== null && 'notPlain' in which ? which.notPlain : null
+  // `case` and not `coalesce`, see docs/cloud/database.md, "Writing queries"
+  const home = tx.fragment`case when w.thread_of is null then w.id else w.thread_of end`
+  const all = (of: (rule: PoolRule) => ReadonlySet<string>) => [...new Set((rules ?? []).flatMap((rule) => [...of(rule)]))]
+  const chosen = ids
+    ? tx.fragment`and w.id = any(${[...ids]}::uuid[])`
+    : rules
+      ? tx.fragment`and (w.own_machine_id is not null or w.own_machine_pool_id is not null or w.system <> 'linux' or (w.kind in ('interactive', 'thread') and w.owner_user_id = any(${all((r) => r.userIds)}::uuid[]))
+          or ${home} in (select r.workspace_id from workspace_repositories r where r.org_id = ${tx.orgId} and r.repository_id = any(${all((r) => r.repositoryIds)}::uuid[])))`
+      : tx.fragment``
   const rows = await tx.named('machines.placed')<RawPlaced>`
+    ${ids === null ? tx.fragment`with lies as materialized (select workspace_id, array_agg(repository_id::text) as ids from workspace_repositories where org_id = ${tx.orgId} group by workspace_id)` : tx.fragment``}
     select w.id, w.name, w.kind, coalesce(w.system, 'linux') as system, w.owner_user_id as "ownerId", u.display_name as "ownerName", w.desired_state = 'running' as "isRunning",
-      array(select r.repository_id::text from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = coalesce(w.thread_of, w.id)) as "repositoryIds",
+      ${ids === null ? tx.fragment`coalesce(lies.ids, '{}')` : tx.fragment`array(select r.repository_id::text from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = ${home})`} as "repositoryIds",
       w.own_machine_id as "machineId", m.pool_id as "machinePoolId", case when w.own_machine_id is null then w.own_machine_pool_id end as "waitsFor",
       w.volume_ref is not null or w.provider_ref is not null or w.thread_of is not null or w.desired_state = 'running' or w.state not in ('stopped', 'pending', 'failed') as "isInCloud"
     from workspaces w left join own_machines m on m.org_id = w.org_id and m.id = w.own_machine_id left join users u on u.id = w.owner_user_id
-    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and w.desired_state <> 'deleted' and (${workspaceIds === null} or w.id = any(${[...(workspaceIds ?? [])]}::uuid[]))
+      ${ids === null ? tx.fragment`left join lies on lies.workspace_id = ${home}` : tx.fragment``}
+    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and w.desired_state <> 'deleted' ${chosen}
     order by lower(w.name), w.id`
   return rows.map((r) => ({
     id: r.id,

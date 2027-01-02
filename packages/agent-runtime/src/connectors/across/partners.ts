@@ -78,9 +78,11 @@ export function noNumberOf([worst]: readonly PartnersFound[], counted: readonly 
   const { of, partner, rows, without, share } = worst
   const { missing } = counted.find((one) => one.notCounted === undefined && one.level === 'no_number' && one.share === share)!
   const isNone = without === rows
+  // two systems know the same customer, and both call it that
+  const [own, other] = of.title === partner.title ? [inWords(of), inWords(partner)] : [`"${of.title}"`, `"${partner.title}"`]
   return [
     `${isNone ? 'None' : `Only ${many(rows! - without!)}`} of ${many(rows!)} rows of ${inWords(of)} ${isNone || rows! - without! === 1 ? 'has' : 'have'} a ${inWords(partner)}. ${shareAbove(worst, missing.no_number)} would be missing, and the map allows ${missing.no_number} % at most, so there is no number: it would look right and be wrong.`,
-    `What has an answer is the same about "${of.title}" alone, without anything of "${partner.title}", or a list of the rows of "${of.title}" that have no "${partner.title}".`,
+    `What has an answer is the same about ${own} alone, without anything of ${other}, or a list of the rows of ${own} that have no ${other}.`,
     'Say this, and do not work the number out in another way. Whoever looks after the map can correct the link between the two, or allow more.',
   ].join(' ')
 }

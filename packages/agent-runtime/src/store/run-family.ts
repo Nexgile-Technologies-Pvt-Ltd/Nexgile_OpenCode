@@ -12,7 +12,7 @@ export function runFamily(tx: AreaTx, runId: string) {
     up as (
       select id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
       -- a run that a step of a repeat has started belongs to that repeat first, and with it to everything before
-      union all select r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ), first as (
       select id from up where parent_run_id is null and repeats_run_id is null
       union select r.id from up join runs r on r.area_id = ${tx.area} and r.case_id = up.case_id where up.parent_run_id is null and up.workflow like 'chat:%' and r.parent_run_id is null
@@ -33,7 +33,7 @@ export function runFamilies(tx: AreaTx, runIds: readonly string[]) {
   return partOf(tx)`
     up as (
       select id as run, id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
-      union all select up.run, r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select up.run, r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ), seeds as (
       select distinct run, case when workflow like 'chat:%' then 'case ' || case_id else id end as seed, case when workflow like 'chat:%' then case_id end as talk, case when workflow not like 'chat:%' then id end as top
       from up where parent_run_id is null and (repeats_run_id is null or workflow like 'chat:%')
@@ -76,7 +76,7 @@ export async function listStarters(tx: AreaTx, runId: string): Promise<Array<{ r
   return all(await sqlOf(tx)<{ runId: string; kind: StarterKind; id: string }>`
     with recursive up as (
       select id, parent_run_id, repeats_run_id, started_by_kind, started_by, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id, r.repeats_run_id, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select r.id, r.parent_run_id, r.repeats_run_id, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ) select id as "runId", started_by_kind as kind, started_by as id from up order by level`)
 }
 
@@ -89,7 +89,7 @@ export async function listTalkers(tx: AreaTx, runIds: readonly string[]): Promis
   const rows = await sqlOf(tx)<{ run: string; person: string }>`
     with recursive up as (
       select id as run, parent_run_id, repeats_run_id, workflow, started_by_kind, started_by, 1 as level from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
-      union all select up.run, r.parent_run_id, r.repeats_run_id, r.workflow, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select up.run, r.parent_run_id, r.repeats_run_id, r.workflow, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ) select distinct on (run) run, started_by as person from up where workflow like 'chat:%' and started_by_kind = 'person' order by run, level desc`
   return new Map(all(rows).map(({ run, person }) => [run, person]))
 }

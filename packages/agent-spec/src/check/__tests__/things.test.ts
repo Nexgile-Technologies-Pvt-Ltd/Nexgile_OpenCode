@@ -46,6 +46,13 @@ describe('two keys that can be alike are left alone', () => {
 
   test('a link that kept the old rule is found', () => expect(found(...rule(', strip: "C-", zeros: 10', ', zeros: 10')).map(({ code, file }) => [code, file])).toEqual([['KEYS_NOT_ALIKE', 'ontology/links/invoice-customer.yaml']]))
 
+  test('a link by another field of the thing is compared with that one, and not with its key', () => {
+    const PLANT = 'ontology/links/customer-plant.yaml'
+    const to = (side: string) => codes(swap(PLANT, ', key_rule: { zeros: 4 }', ''), swap(PLANT, 'to: { thing: plant }', `to: { thing: plant${side} }`))
+    expect(to('')).toEqual(['KEYS_NOT_ALIKE'])
+    expect(to(', fields: [werks]')).toEqual([])
+    expect(to(', fields: [werks], key_rule: { zeros: 4 }')).toEqual(['KEYS_NOT_ALIKE'])
+  })
   test('a whole number never has a zero in front: a part that fills it up says so', () => {
     const number = swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: integer,')
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'))).toEqual([])

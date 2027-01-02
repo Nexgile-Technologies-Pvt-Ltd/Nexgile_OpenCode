@@ -7,6 +7,7 @@
 import type { FragmentTag, SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { awayMark } from './away.ts'
 import { type AdminTx, partOf, sqlOf } from './internal.ts'
+import { hasNewAddresses } from './reached.ts'
 
 type Condition = (part: FragmentTag, now: Date) => SqlFragment
 /** `a.id` is the area. */
@@ -46,7 +47,7 @@ const LISTS = {
   inbox: (part, now) => part`(exists (select 1 from approvals w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from questions w where w.area_id = a.id and w.next_at <= ${now})
     or exists (select 1 from outside_people w where w.area_id = a.id and w.next_at <= ${now}))`,
   answered: (part) => part`(exists (select 1 from approvals w where w.area_id = a.id and w.signal_due) or exists (select 1 from questions w where w.area_id = a.id and w.signal_due))`,
-  emails: (part, now) => part`(exists (select 1 from notices w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from outside_mails w where w.area_id = a.id and w.next_at <= ${now}))`,
+  emails: (part, now) => part`(exists (select 1 from notices w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from outside_mails w where w.area_id = a.id and w.next_at <= ${now}) or ${hasNewAddresses(part, part`a.id`)})`,
   // those that nobody ends are few, and whoever stopped one ends it a moment later
   stoppedAnswers: (part, now) => part`exists (select 1 from conversation_events e join conversation_turns w on w.area_id = e.area_id and w.conversation_id = e.conversation_id and w.number = e.turn
     where e.area_id = a.id and e.type = 'turn.ended' and w.stopped_at < ${now} and w.over_at is null)`,

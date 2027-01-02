@@ -19,8 +19,9 @@ import { type ActionDescription, type AppDescription, rightsOf, stepsOf, type Wo
 import { durationMs } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
+import type { WaySettings } from '../http/way.ts'
 import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfProgram, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
-import { addressSchema, type AppConsentSignIn, AuthoritySchema, type Elsewhere, encryptionProblem, line, NumberHeaderSchema, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, type AppConsentSignIn, AuthoritySchema, type Elsewhere, encryptionProblem, KEPT_FOR_OTHERS, KeptForOthersSchema, line, NumberHeaderSchema, PerDaySchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
 export type Apps = Readonly<Record<string, AppDescription>>
@@ -51,6 +52,8 @@ const OwnSchema = z.strictObject({
   only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to. For a start: only these begin work, such as the tasks of one project.').optional(),
   at_once: z.int().min(1).max(200).describe('Calls at the same time. The others wait.').optional(),
   per_second: z.int().min(1).max(1_000).describe('Calls that begin within one second.').optional(),
+  per_day: PerDaySchema.describe('Calls of the Runtime in a day at most, on the clock of the area. What comes after that waits for the next day.').optional(),
+  kept_for_others: KeptForOthersSchema.describe('Of a hundred calls that the system has for the whole company in a day, so many stay for the other programs. Only where the system says how many are used. Without it, 10.').optional(),
   number_header: NumberHeaderSchema.optional(),
   made_up: addressSchema('http://127.0.0.1:4154').describe('Only for tests: where a made-up copy answers. The host of the system is the first part of the path there.').optional(),
   tls: TlsSchema.optional(),
@@ -63,7 +66,7 @@ const named = (names: readonly string[]): string => names.map((name) => `"${name
 
 /** The settings as they are written, held against the catalogue. */
 export const appSettingsSchema = (apps: Apps = APPS) =>
-  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], asks_nobody = [], only = {}, made_up, tls, ca }, ctx) => {
+  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], asks_nobody = [], only = {}, kept_for_others, made_up, tls, ca }, ctx) => {
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
@@ -92,6 +95,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
       if (possible === null) say(['only', action], `${app.name} has no action and no start "${action}".`)
       else for (const field of Object.keys(bounds)) if (!Object.hasOwn(possible, field)) say(['only', action, field], `Nobody can hold "${field}" of "${action}" to a list.${Object.keys(possible).length > 0 ? ` That is possible for ${named(Object.keys(possible))}.` : ''}`)
     }
+    if (kept_for_others !== undefined && !app.pace?.says_day) say(['kept_for_others'], `${app.name} does not say how many calls of a day are used, so nobody knows when only these are left. Use "per_day".`)
     const problem = made_up === undefined ? null : encryptionProblem(made_up, tls)
     if (problem !== null) say(['made_up'], problem)
     if (ca !== undefined) {
@@ -107,7 +111,7 @@ export const asksNobodyIn = ({ asks_nobody }: { asks_nobody?: unknown }, { actio
 const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'none' ? app.sign_in.none : signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
-export interface OpenApp extends Pick<HttpSettings, 'url' | 'ca' | 'at_once' | 'per_second' | 'number_header'> {
+export interface OpenApp extends Pick<HttpSettings, 'url' | 'ca' | 'at_once' | 'per_second' | 'per_day' | 'number_header'>, Pick<WaySettings, 'kept_for_others' | 'says_day'> {
   sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | { oauth: OfStatement } | { oauth: InOwnHeader | OfProgram } | KeyInHeader | KeyInAddress
   app: AppDescription
   /** By their names in the description. */
@@ -135,7 +139,7 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'ca' | 'at_once' | '
 /** `https://slack.com/api` at a made-up copy: `http://127.0.0.1:4154/slack.com/api`. */
 export const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
 
-function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, number_header, made_up, ca }: AppSettings): OpenApp {
+function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, per_day, kept_for_others, number_header, made_up, ca }: AppSettings): OpenApp {
   const there = forServer(apps[id]!, fields)
   // the page where rights are given is one of the company's own at some systems
   const app = { ...there, rights_page: withSettings(there.rights_page, fields) }
@@ -148,7 +152,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   // whoever lists what is allowed means everything else not to be, so no right is asked for a start that they do not name
   const allowed = openIn(app, { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() })
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
-  const said = { ...(number_header !== undefined && { number_header }), ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
+  const said = { ...(number_header !== undefined && { number_header }), ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }), ...(per_day !== undefined && { per_day }), ...(app.pace?.says_day && { says_day: app.pace.says_day, kept_for_others: kept_for_others ?? KEPT_FOR_OTHERS }) }
   const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : [sign_in, {}]) as [SignInWay, { acts_for?: string[] }]
   const signIn = signInOf(app, sign_in, allowed, at, fields)
   const own_tokens = Object.fromEntries(Object.entries(app.own_tokens ?? {}).filter(([name]) => Object.hasOwn(app.addresses, name)).map(([name, { scope, not_with = [] }]) => [name, (not_with as readonly string[]).includes(way) ? null : signedInFor(signIn, filledLine(scope, { settings: fields }))]))

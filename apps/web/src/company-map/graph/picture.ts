@@ -9,7 +9,7 @@ import { closedUp, type MapBox, type MapInput, type MapLine, NOTHING, type Place
 import { filterOf, isFiltered, type Wanted } from './address'
 import { huesOf } from './areas'
 import type { MapAnswer, MapView, Places } from './source'
-import { among, groupWord, KIND_SIGN, kindWord, nameOf, type Names, sourceWord, wordOf } from './words'
+import { among, groupWord, KIND_SIGN, kindWord, nameOf, type Names, sourceWord, unitWord, wordOf } from './words'
 
 export interface Shown {
   /** Everything that the filters leave. The list shows this too. */
@@ -71,7 +71,7 @@ const stateOf = (state: GraphEntry['state'], of?: GraphEntry): MapBox['state'] =
 /** The second line of a box: where it stands. A number says its unit, and what comes from nowhere says what it is. */
 export function underOf(t: TFunction, { kind, entry, sources }: GraphBox, names?: Names): string {
   const from = sources.map((source) => among(sourceWord(source, names))).join(' · ')
-  if (kind === 'number') return [kindWord(t, kind), entry.unit && nameOf({ title: entry.unit, id: entry.unit })].filter(Boolean).join(', ')
+  if (kind === 'number') return [kindWord(t, kind), entry.unit && unitWord(entry.unit)].filter(Boolean).join(', ')
   if (kind !== 'thing' && kind !== 'object') return kindWord(t, kind)
   const fields = entry.fieldCount ?? entry.fields?.length ?? 0
   return [from || kindWord(t, kind), kind === 'object' && fields > 0 && t('companyMap.graph.fieldCount', { count: fields })].filter(Boolean).join(', ')

@@ -164,7 +164,7 @@ export class OutsideDesk {
   async look(link: Link): Promise<Door | null> {
     const found = await this.behind(link.areaId, link.id)
     const isRight = found && this.isLink(found.one, link)
-    if (found && isRight === false) await this.change(link, async (tx, held, now) => (standingOf(held.one, now) === 'open' ? await this.wrong(tx, held, now) : { kind: 'ended' }))
+    // it counts nowhere: nobody guesses 32 bytes, and a mail system that writes the address anew, such as in small letters, and opens it ten times must not close the link of the person
     if (!found || isRight === false) return null
     const { one, person, known, area } = found
     const design = pageDesign(await this.designFor(link.areaId, found.asked), person.language)
@@ -424,7 +424,7 @@ export class OutsideDesk {
     return number === one.linkNumber && isSame(openSecret(this.deps.outside.keys, ['outside_link', areaId, id], one.link), secret)
   }
 
-  /** A wrong code, or a link that somebody has made up: five are free, then each one waits longer, and the tenth closes the link. */
+  /** A wrong code: five are free, then each one waits longer, and the tenth closes the link. */
   private async wrong(tx: AreaTx, held: Held, now: Date): Promise<Extract<Opened, { kind: 'wrong' | 'ended' }>> {
     const tries = held.one.tries + 1
     const wait = tries < FREE_TRIES ? null : new Date(now.getTime() + FIRST_WAIT_MS * 2 ** (tries - FREE_TRIES))

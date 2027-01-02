@@ -1,6 +1,7 @@
 /**
  * `areas/<area>/runs`: the list. `runs/<run>`, with the depth behind it: one run. `runs/<run>/actions/<receipt>`: one action of it, and
- * the way to take it back. `runs/<run>/repeat?step=<key>`: what would happen when it is repeated from a step, and the button (docs/agents/repeat.md). `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side (docs/agents/console.md).
+ * the way to take it back. `runs/<run>/repeat?step=<key>`: what would happen when it is repeated from a step, and the button (docs/agents/repeat.md). `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side. `runs/drawn/<file>`: those that were drawn by lot, and `runs/drawn/<file>/print/<part>` all of them on paper (docs/agents/console.md).
+ * `runs/recheck?…`, `runs/rechecks` and `runs/rechecks/<recheck>`: people look again at runs that are done already (docs/agents/rechecks.md).
  */
 import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
@@ -14,6 +15,13 @@ const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(imp
 /** Only for areas that have the part `runs`, so the others need not load it. */
 const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'content.harm', 'content.kind', 'content.mark', 'inbox.field', 'problems', 'runs.asker', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.problem', 'runs.rows', 'runs.views', 'runs.waits', 'severity')).FindRuns }
 const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.asker', 'runs.compare', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'runs.show', 'runs.steps', 'runs.values')).ComparePage }
+/** What the lot has fallen on, for an audit. */
+const DRAWN = { path: 'runs/drawn', load: async () => (await withLateTexts(import('../runs/pages/DrawnRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.head', 'runs.lot', 'runs.problem', 'runs.proof', 'runs.rows', 'severity')).DrawnRuns }
+
+const RECHECKS = { path: 'runs/rechecks', load: async () => (await withLateTexts(import('../rechecks/Rechecks.tsx'), 'rechecks')).Rechecks }
+const RECHECK = { path: 'runs/recheck', load: async () => (await withLateTexts(import('../rechecks/RecheckPage.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'severity')).RecheckPage }
+/** Only an operator begins one. */
+const BEGIN = { path: 'runs/recheck/begin', load: async () => (await withLateTexts(import('../rechecks/Begin.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).Begin }
 
 /** Only an operator repeats a run. */
 const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'inbox.field', 'picture', 'repeat', 'runs.asker', 'runs.budget', 'runs.fact', 'runs.problem', 'runs.steps', 'sending', 'starts.form')).RepeatPage }
@@ -25,6 +33,9 @@ export function Runs(props: ConsolePageProps) {
   if (depth === 'repeat' && run !== undefined && mayRepeat(area)) return <OpenPage key={rest.join('/')} page={REPEAT} area={area} run={run} />
   const findsByAll = isHere({ feature: 'runs' }, area)
   if (findsByAll && run === 'compare' && receipt !== undefined) return <OpenPage key={rest.join('/')} page={COMPARE} {...props} />
+  if (findsByAll && run === 'recheck') return <OpenPage key={BEGIN.path} page={BEGIN} {...props} />
+  if (findsByAll && run === 'rechecks') return depth === '' ? <OpenPage key={RECHECKS.path} page={RECHECKS} {...props} /> : <OpenPage key={depth} page={RECHECK} {...props} />
+  if (findsByAll && run === 'drawn' && depth !== '') return <OpenPage key={rest.join('/')} page={DRAWN} area={area} me={me} file={depth} paper={receipt === 'print' ? Math.max(1, Number(rest[3]) || 1) : null} />
   if (run === undefined) return findsByAll ? <OpenPage key={FIND.path} page={FIND} {...props} /> : <OpenPage key={LIST.path} page={LIST} area={area} />
   return <OpenPage key={run} page={RUN} area={area} me={me} run={run} depth={depth} rest={rest.slice(2)} />
 }

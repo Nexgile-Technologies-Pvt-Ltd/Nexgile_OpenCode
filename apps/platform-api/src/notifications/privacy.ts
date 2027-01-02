@@ -13,6 +13,7 @@
 import type { Db } from '@nexgile/db'
 import { registerDeletionStep } from '../privacy/deletion-job.ts'
 import { organisationsNaming } from '../privacy/person-name.ts'
+import type { NotificationType } from './catalogue.ts'
 
 export const NOTIFICATIONS_DELETION_STEP = 'notifications.person'
 
@@ -32,7 +33,11 @@ export const PERSON_NAME_FIELDS = [
   'toName',
 ] as const
 
+/** The messages whose `by` is a name (USE-6: who watches the number). In others, `by` is a word of ours. `catalogue.test.ts` finds one that is missing here. */
+export const NAMED_BY = ['company_map.number_told'] as const satisfies readonly NotificationType[]
+
 const FIELDS = `{${PERSON_NAME_FIELDS.join(',')}}`
+const WITH_BY = `{${NAMED_BY.join(',')}}`
 
 /** Takes the name of `userId` out of the notices of others, in every organisation they are in or caused a notice in. Idempotent. Returns how many it changed. */
 export async function forgetNameInNotices(db: Db, userId: string): Promise<number> {
@@ -40,13 +45,16 @@ export async function forgetNameInNotices(db: Db, userId: string): Promise<numbe
   for (const { orgId, name, shared } of await organisationsNaming(db, userId)) {
     const rows = await db.system(
       'privacy.deletion',
-      (tx) => tx.named('notifications.person_forget')<{ id: string }>`
-        update notifications set payload = (
-          select jsonb_object_agg(e.key, case when e.key = any(${FIELDS}::text[]) and e.value = to_jsonb(${name}::text) then 'null'::jsonb else e.value end)
-          from jsonb_each(payload) e)
-        where org_id = ${orgId} and (${!shared} or actor_id = ${userId})
-          and exists (select 1 from jsonb_each(payload) e where e.key = any(${FIELDS}::text[]) and e.value = to_jsonb(${name}::text))
-        returning id`,
+      (tx) => {
+        const isTheirs = tx.fragment`(e.key = any(${FIELDS}::text[]) or e.key = 'by' and type = any(${WITH_BY}::text[])) and e.value = to_jsonb(${name}::text)`
+        return tx.named('notifications.person_forget')<{ id: string }>`
+          update notifications set payload = (
+            select jsonb_object_agg(e.key, case when ${isTheirs} then 'null'::jsonb else e.value end)
+            from jsonb_each(payload) e)
+          where org_id = ${orgId} and (${!shared} or actor_id = ${userId})
+            and exists (select 1 from jsonb_each(payload) e where ${isTheirs})
+          returning id`
+      },
       { name: 'notifications.person_forget' },
     )
     changed += rows.length

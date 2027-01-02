@@ -104,5 +104,5 @@ Every change of a setting stands in the audit log, with who did it and when.
 ## Turn it off
 
 - **Docker:** containers in running workspaces end within a minute. Images and volumes stay until somebody deletes them.
-- **A machine:** **Empty the machine** stops what runs there and keeps the disks. **Remove** ends its connection for good.
+- **A machine:** **Empty the machine** stops what runs there and keeps the disks, at once or after the minutes that you give the people there to push. **Remove** ends its connection for good.
 - **An environment:** when you delete it, workspaces that began with it stay as they are. New ones start empty.

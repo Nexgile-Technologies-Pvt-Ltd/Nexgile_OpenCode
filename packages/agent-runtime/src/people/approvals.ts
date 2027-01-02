@@ -11,10 +11,10 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
+  addApproval, addDecision, addQuestion, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
   lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
-import { stopIn } from '../stops/index.ts'
+import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
 import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { askedUntil, OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
@@ -153,7 +153,8 @@ export class PostgresApprovals implements Approvals {
       if (!may.may || (written && !written.note)) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
       // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
-      if (stop) return refused('stopped', `This is stopped now, so it cannot be approved. The reason: ${stop.reason}`)
+      // who reads that in the night of a planned maintenance knows when to come back
+      if (stop) return refused('stopped', `This is ${stop.until == null ? 'stopped now, so it cannot be approved' : `paused until ${untilWords(stop.until, (await getArea(tx))?.timeZone ?? 'UTC')}, so it cannot be approved before then`}. The reason: ${stop.reason}`)
       const before = votesOf(await listDecisions(tx, row.id))
       const mine = before.find(d => d.person === input.person)
       // Only a yes can be here: the first of two, or one for a later time. Every other decision ends the approval

@@ -38,6 +38,8 @@ export interface MachineRow {
   pairedAt: Date
   pausedAt: Date | null
   emptiedAt: Date | null
+  /** When everything that runs on it is stopped: an administrator gave whoever works there time to push. Null: nobody planned it. */
+  emptiesAt: Date | null
   poolId: string | null
   removedAt: Date | null
   lineId: string | null
@@ -62,7 +64,8 @@ const rowOf = (raw: Raw): MachineRow => ({ ...raw, clockMs: raw.clockMs === null
 
 const columns = (tx: OrgTx) => tx.fragment`
   m.id, m.org_id as "orgId", m.name, m.system, m.system_version as "systemVersion", m.facts, m.labels, m.isolation, m.image, m.version, m.protocol, m.load, m.update_state as "update", m.notice,
-  m.clock_ms as "clockMs", (m.trusted_only or m.isolation = 'none') as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt", m.emptied_at as "emptiedAt", m.pool_id as "poolId",
+  m.clock_ms as "clockMs", (m.trusted_only or m.isolation = 'none') as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt", m.emptied_at as "emptiedAt",
+  case when m.paused_at is not null and m.emptied_at is null then m.empties_at end as "emptiesAt", m.pool_id as "poolId",
   m.removed_at as "removedAt", m.line_id as "lineId", m.line_run as "lineRun", m.line_address as "lineAddress", m.line_seen_at as "lineSeenAt", m.last_seen_at as "lastSeenAt"`
 
 /** Not removed, by name. */

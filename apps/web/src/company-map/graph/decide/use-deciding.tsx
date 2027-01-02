@@ -166,7 +166,10 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       const [next] = listed.filter((one) => one !== entry).slice(Math.min(at, listed.length - 2))
       focusSoon(() => {
         const row = next && document.querySelector(`[data-proposal-line="${CSS.escape(graphKey(next))}"]`)
-        return row?.querySelector<HTMLElement>('[data-line-approve]:enabled') ?? row?.querySelector<HTMLElement>('[data-proposal-open]') ?? heading.current
+        const button = row?.querySelector<HTMLButtonElement>('[data-line-approve]')
+        // a button that is locked only until this answer is drawn is free in the next moment. One that waits for what its entry rests on may take long, and then the name is there
+        if (button?.disabled && button.dataset.lineApprove !== 'reads') return null
+        return (button?.disabled ? null : button) ?? row?.querySelector<HTMLElement>('[data-proposal-open]') ?? heading.current
       })
     } catch (error) {
       setSending(null)

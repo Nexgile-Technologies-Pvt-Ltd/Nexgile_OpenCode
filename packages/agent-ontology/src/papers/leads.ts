@@ -5,6 +5,7 @@
  * The model proposes and code decides. Only a sentence that names the field and the system counts, and only for a field that at least two systems of the thing have. What a person decided stands.
  */
 import { commonNames, leadingPart, sourceOfPart, type ThingPart } from '@nexgile/agent-spec/schema'
+import { isDense, writtenWords } from '@nexgile/agent-spec/writing'
 import type { Added, EntryContent } from '../entry/index.ts'
 import type { DraftModelRequest } from '../from-sql/model.ts'
 import { type PaperOrigin, sentenceSource } from './evidence.ts'
@@ -44,8 +45,8 @@ const record = (properties: Record<string, unknown>) => ({ type: 'object', addit
 const ANSWER = record({ leads: { type: 'array', items: record({ sentence: { type: 'integer' }, thing: text(200), field: text(200), system: text(200) }) } })
 
 /** They stand in the name of many a source, and say nothing about which one it is. */
-const PLAIN = new Set(['database', 'datenbank', 'system', 'source', 'data', 'db', 'prod', 'production', 'live', 'test', 'copy', 'new', 'old', 'the'])
-const wordsIn = (name: string): string[] => (name.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((word) => !PLAIN.has(word))
+const PLAIN = new Set(['database', 'datenbank', 'system', 'source', 'data', 'db', 'prod', 'production', 'live', 'test', 'copy', 'new', 'old', 'the', 'base', 'données', 'sistema', 'système', 'dati', 'datos', 'dados', 'システム', 'データ', 'データベース', '系统', '数据', '数据库', '시스템', '데이터', '데이터베이스'])
+const wordsIn = (name: string): string[] => writtenWords(name.toLowerCase()).filter((word) => (word.length > 1 || isDense(word)) && !PLAIN.has(word))
 type Entry = { kind: string; content: EntryContent }
 type Fields = Record<string, { title?: string }>
 

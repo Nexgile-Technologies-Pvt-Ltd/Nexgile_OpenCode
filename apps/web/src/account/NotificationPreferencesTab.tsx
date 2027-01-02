@@ -21,7 +21,7 @@ import { formatList } from '../format'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, KIND_SWITCHES, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
-import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
+import { browserNotifications, browserNotificationSwitch, inboxStores, toastError } from '../notifications/runtime'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
@@ -75,6 +75,7 @@ const FAILED_KEYS = {
   save: 'web.notifications.preferences.saveFailed',
   reset: 'web.notifications.preferences.saveFailed',
   load: 'web.notifications.error.load',
+  emailAgain: 'web.notifications.preferences.heldBack.failed',
 } as const
 
 function Switch({ checked, disabled, label, describedBy, onChange, name }: { checked: boolean; disabled?: boolean; label: string; describedBy?: string; onChange(next: boolean): void; name: string }) {
@@ -217,6 +218,18 @@ export default function NotificationPreferencesTab() {
       )}
 
       {snap.emailIsOff && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-preferences-no-email="">{t('web.notifications.preferences.noEmail')}</p>}
+
+      <div role="status" className="empty:hidden" data-press-result="">
+        {snap.heldBackAddress !== null ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm" data-preferences-held-back="">
+            <p className="min-w-0 flex-1 basis-64 wrap-anywhere">
+              <strong className="block font-semibold">{t('web.notifications.preferences.heldBack.title', { email: snap.heldBackAddress })}</strong>
+              {t('web.notifications.preferences.heldBack.body')}
+            </p>
+            <SecondaryButton className="min-h-9 max-sm:w-full" disabled={snap.resetting} onClick={() => void store.emailAgain().then(() => inboxStores.reload())} data-preferences-email-again="">{t('web.notifications.preferences.heldBack.again')}</SecondaryButton>
+          </div>
+        ) : snap.sendsAgain !== null && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm wrap-anywhere">{t('web.notifications.preferences.heldBack.done', { email: snap.sendsAgain })}</p>}
+      </div>
 
       <p id={mandatoryNote} className="sr-only">{t('web.notifications.mandatory')}</p>
 

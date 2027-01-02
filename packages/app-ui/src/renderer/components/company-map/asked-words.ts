@@ -27,7 +27,7 @@ export const cannotWords = (reasons: MapAnswer['reasons'], t: TFunction): string
 /** "200 customers", or null where the card has no single number. */
 export function numberWords({ kind, value, unit }: Pick<AnswerCard, 'kind' | 'value' | 'unit'>, language: string): string | null {
   if (kind !== 'number' || value === null) return null
-  const beside = unitBeside(unit)
+  const beside = unitBeside(unit, language)
   return `${numberInWords(value, unit, language)}${beside === null ? '' : ` ${beside}`}`
 }
 

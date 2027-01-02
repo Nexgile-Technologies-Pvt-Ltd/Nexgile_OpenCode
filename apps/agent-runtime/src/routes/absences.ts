@@ -31,8 +31,7 @@ export const absenceRoutes = [
     summary: 'You are away for some days, in every area in which you have a role: what waits goes to those who are here, and you hear of it when you are back. It takes the place of what was said before. Nobody is asked why.',
     body: Days,
     example: { ...example, answer: { areas: ['finance'] } },
-    errors: ['not_found'],
-    /** Where it holds. In an area in which that day is over already, it does not. */
+    /** Where it holds. In an area in which that day is over already it does not, and without any role there is none. */
     answer: z.object({ areas: z.array(Id) }),
     async handle({ runtime: { store, clock }, caller, body: { firstDay = null, lastDay } }) {
       const { id } = personOf(caller)
@@ -40,8 +39,8 @@ export const absenceRoutes = [
       checkDays({ lastDay, ...(firstDay !== null && { firstDay }) }, at)
       return await store.asAdministrator(async (tx) => {
         const areas = await sayAwayEverywhere(tx, { personId: id, firstDay, lastDay, by: id, at })
-        if (areas.length > 0) return { areas }
-        throw (await rolesInAreas(tx, id, at)).length > 0 ? dayOver() : new HttpError('not_found', 'You have no role in any area, so nothing here waits for you.')
+        if (areas.length === 0 && (await rolesInAreas(tx, id, at)).length > 0) throw dayOver()
+        return { areas }
       }, 'absences.mine')
     },
   }),

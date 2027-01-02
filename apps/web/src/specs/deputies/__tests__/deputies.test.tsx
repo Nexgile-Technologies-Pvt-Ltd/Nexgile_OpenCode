@@ -9,7 +9,7 @@ import type { PeopleLoad } from '../../components/PersonPicker'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { DeputyList } from '../DeputiesBlock'
 import { DeputyForm, MissingRoles, type DeputyFormProps } from '../DeputyDialog'
-import { changeBodyOf, dayIn, daysAfter, deputyProblem, draftOf, faultsOf, listed, setBodyOf, type DeputyDraft } from '../model'
+import { changeBodyOf, dayIn, daysAfter, deputyProblem, draftOf, faultsOf, listed, seenOf, setBodyOf, type DeputyDraft } from '../model'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const person = (n: number, name: string): Member => ({ userId: id(n), displayName: name, email: null, role: 'editor', joinedAt: '2026-12-01T00:00:00.000Z' }) as Member
@@ -75,6 +75,13 @@ describe('the form', () => {
     const all = changeBodyOf(draft(), entry({ projects: [CHECKOUT] }))!
     expect(all).toEqual({ projectIds: null })
     expect(ChangeSpecDeputyBody.safeParse(all).success).toBe(true)
+  })
+
+  test('a change says what the form showed of the entry; of projects that the reader does not see, nothing is said (#2523)', () => {
+    expect(seenOf(entry())).toEqual({ deputyUserId: entry().deputy.userId, from: entry().from, until: entry().until, timeZone: entry().timeZone, projectIds: null })
+    expect(seenOf(entry({ projects: [CHECKOUT] })).projectIds).toEqual([CHECKOUT.id])
+    expect(seenOf(entry({ projects: [CHECKOUT], otherProjects: 2 }))).not.toHaveProperty('projectIds')
+    expect(ChangeSpecDeputyBody.safeParse({ until: '2027-02-01', was: seenOf(entry()) }).success).toBe(true)
   })
 
   const people: PeopleLoad = { status: 'ready', value: { people: [KIM, DANA, OLIVIA], truncated: false } }

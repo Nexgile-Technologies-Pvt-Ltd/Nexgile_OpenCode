@@ -256,8 +256,8 @@ test('two operators at the same moment: both stops are listed, and it goes on on
   }
   // both take away the same one
   for (const page of [one, two]) {
-    await expect(holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button')).toHaveAccessibleDescription(/Otto stopped it on/)
-    await holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button').click()
+    await expect(holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button', { name: 'Let it go on' })).toHaveAccessibleDescription(/Otto stopped it on/)
+    await holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button', { name: 'Let it go on' }).click()
     await dialog(page).getByLabel('Why may it go on?').fill('Over')
   }
   await dialog(one).getByRole('button', { name: 'Take the stop away' }).click()

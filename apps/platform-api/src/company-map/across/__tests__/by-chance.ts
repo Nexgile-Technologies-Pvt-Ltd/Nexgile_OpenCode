@@ -6,10 +6,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
-import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import { askThree, dice, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
-import type { DataConnection, DataConnectionBody, DataSystem } from '@nexgile/platform-client'
+import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { type AnyShop, bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
@@ -37,6 +37,8 @@ export interface ChanceShop {
   make(id: string, fields: Fields, rows: Rows): Promise<unknown>
   /** What the map says about a table, and about a field whose column has another name. */
   lies(id: string, field?: string): string | undefined
+  /** The name of the column itself. */
+  column(id: string, field: string): string
   connect(a: AcrossWorld, name: string): Promise<DataConnection>
   close(): Promise<unknown>
 }
@@ -61,6 +63,7 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
     await shop.grant(placeOf(id))
   },
   lies: (id, field) => (field === undefined ? placeOf(id) : undefined),
+  column: (_, field) => columnIn(shop.system, field),
   connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
   close: () => shop.close(),
 })
@@ -117,6 +120,37 @@ function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, 
   return rows.map((row) => row.map((value, at) => (isName[at] && value?.startsWith('Debtor ') ? null : value)))
 }
 
+/** What somebody sees who gets only some rows: those with one of these values, and no row without a value. All rows of the others. */
+const SEEN: Readonly<Record<string, readonly [field: string, values: readonly string[]]>> = {
+  account: ['region', ['North', "L'Aquila", '100%', 'a_b', "'; DROP TABLE x; --"]], debtor: ['country', ['DE', 'AT']], invoice: ['state', ['open', 'waiting', '/* no */']], client: ['language', ['de', 'fr']], ticket: ['company', ['10']],
+}
+
+/** What nobody sees as it is: not at all, or only a part of it. */
+const HIDDEN: Readonly<Record<string, Readonly<Record<string, DataShown>>>> = {
+  account: { region: 'nothing', name: 'last_four', rating: 'whether' }, debtor: { credit: 'nothing', country: 'last_four' }, invoice: { state: 'last_four' }, client: { language: 'whether' }, ticket: { minutes: 'nothing', surname: 'last_four' },
+}
+const shownAs = (value: string | null, shown: DataShown | undefined): string | null =>
+  value === null || shown === undefined ? value : shown === 'nothing' ? null : shown === 'whether' ? 'yes' : value.length > 7 ? `...${value.slice(-4)}` : '...'
+/** What a question does with these columns. In a list a text stands there as it is, and for everything else a part of a value is not enough. */
+function usesHidden(question: CheckedQuestion, askable: Askable): { nothing: boolean; whole: boolean } {
+  const { tables, chosen, where, keys, isGrouped, columns, having, order } = question
+  const text = JSON.stringify([tables, chosen, where, isGrouped ? keys : keys.filter((key, at) => key.kind !== 'field' || order.some(({ by }) => 'key' in by && by.key === at)), columns, having, order])
+  const shown = keys.flatMap((key) => (key.kind === 'field' ? [key.field] : []))
+  const tableOf = (path: string) => {
+    const [as, field] = path.split('.') as [string, string]
+    const table = askable.tables.find(({ id }) => id === [...tables, ...(chosen ?? []).flatMap((one) => one.tables)].find((one) => one.as === as)?.id)!
+    return { table, field }
+  }
+  const isText = (path: string): boolean => { const { table, field } = tableOf(path); const { type, format } = table.fields[field]! as { type: string; format?: string }; return type === 'string' && format === undefined }
+  const isHidden = (path: string): DataShown | undefined => {
+    const { table, field } = tableOf(path)
+    const from = table.thing?.from[field]
+    return from ? HIDDEN[table.thing!.parts.find(({ name }) => name === from.part)!.table.id]?.[from.field] : HIDDEN[table.id]?.[field]
+  }
+  const whole = [...[...text.matchAll(/"(t\d+\.\w+)"/g)].map(([, path]) => path!), ...shown.filter((path) => !isText(path))]
+  return { nothing: [...shown, ...whole].some((path) => isHidden(path) === 'nothing'), whole: whole.some((path) => isHidden(path) !== undefined) }
+}
+
 export type OpenShops = () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>
 export interface Company {
   a: AcrossWorld
@@ -124,6 +158,10 @@ export interface Company {
   rows: Record<string, Rows>
   /** The connections to which `Open` and `open` are one state. */
   anyCapitals: string[]
+  /** From now on whoever asks gets only some rows of each source, and these are them. */
+  seesSome(): Promise<Record<string, Rows>>
+  /** From now on some columns are hidden from everybody, and these are the rows as they come out. */
+  hides(rows: Record<string, Rows>): Promise<Record<string, Rows>>
   close(): Promise<void>
 }
 /** An organisation with these three sources, and with this map approved in it. `given`: the rows of each table, by the name that it has in `world.ts`. */
@@ -138,14 +176,43 @@ export async function openCompany(own: MapEntries, given: Readonly<Record<string
     rows[id] = shop.held?.(id, fields, all) ?? all
     await shop.make(id, fields, rows[id]!)
   }
-  for (const [name, shop] of Object.entries(shops)) await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
+  const connections: Record<string, DataConnection> = {}
+  for (const [name, shop] of Object.entries(shops)) connections[name] = await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
   await takeInWhatIsNew(sourcesEnv(a.deps))
   for (const [key, content] of Object.entries(entriesOf(own, shops))) { await a.write(key, content); await a.approve(key) }
-  return { a, rows, anyCapitals, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
+  const seesSome = async (): Promise<Record<string, Rows>> => {
+    await a.fields(a.editor, Object.fromEntries(Object.entries(SEEN).map(([id, [, values]]) => [`of ${id}`, [...values]])))
+    for (const [name, connection] of Object.entries(connections)) {
+      const shop = shops[name]!
+      const there = (await a.x.call(a.admin, 'GET', `${a.x.at(connection.id)}/tables?limit=100`, undefined, 200)).items as Array<{ schema: string; name: string }>
+      const rules = Object.entries(own.objects).filter(([, { questions: asked }]) => asked!.connection === name).map(([id]): DataRowsTable => {
+        const place = there.find((one) => `${one.schema}.${one.name}`.toLowerCase() === shop.lies(id)!.toLowerCase())!
+        const field = SEEN[id]?.[0]
+        return { schema: place.schema, name: place.name, ...(field === undefined ? { sees: 'all', column: null, is: null, field: null } : { sees: 'own', column: shop.column(id, field), is: 'field', field: `of ${id}` }) }
+      })
+      await a.set(connection, { rows: { by: 'column', tables: rules } })
+    }
+    return Object.fromEntries(Object.entries(rows).map(([id, all]) => {
+      const [field, values] = SEEN[id] ?? []
+      if (field === undefined) return [id, all]
+      const [at, isAny] = [Object.keys(own.objects[id]!.fields).indexOf(field), anyCapitals.includes(own.objects[id]!.questions!.connection)]
+      return [id, all.filter((row) => values!.some((value) => (isAny ? value.toLowerCase() === row[at]?.toLowerCase() : value === row[at])))]
+    }))
+  }
+  const hides = async (rows: Record<string, Rows>): Promise<Record<string, Rows>> => {
+    for (const [name, connection] of Object.entries(connections)) {
+      const own_ = Object.entries(own.objects).filter(([, { questions: asked }]) => asked!.connection === name).map(([id]) => id)
+      await a.set(connection, { hidden: own_.flatMap((id) => Object.entries(HIDDEN[id] ?? {}).map(([field, shown]) => ({ schema: null, table: shops[name]!.lies(id)!.split('.').at(-1)!, column: shops[name]!.column(id, field), shown }))) })
+    }
+    // no answer has a part of a number in it
+    const comesOut = (id: string, value: string | null, [name, { type }]: [string, { type: string }]): string | null => { const shown = HIDDEN[id]?.[name]; return shownAs(value, shown && type !== 'string' ? 'nothing' : shown) }
+    return Object.fromEntries(Object.entries(rows).map(([id, all]) => { const fields = Object.entries(own.objects[id]!.fields); return [id, all.map((row) => row.map((value, at) => comesOut(id, value, fields[at]!)))] }))
+  }
+  return { a, rows, anyCapitals, seesSome, hides, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean } = {}): void {
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, seesSome = false, hides = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
   const own = inCowork(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
@@ -160,12 +227,13 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
     }, 240_000)
     afterAll(() => company?.close(), 60_000)
 
-    test('each has the lines of one database that has all tables', async () => {
-      const { a, rows, anyCapitals } = company
+    /** Asks so many questions of somebody to whom the sources give these rows. `isHiding`: with some of their columns hidden. */
+    const held = async (rows: Record<string, Rows>, isHiding: boolean, questions: number): Promise<void> => {
+      const { a, anyCapitals } = company
       const isAny = anyCapitals.length > 0
       const askable = askableOf(own, tables, () => true, ['boss'], { things: Object.keys(own.things!), connections: THREE_ACROSS.connections.map(keyOf) })
       const found: Array<{ text: string; question: CheckedQuestion }> = []
-      for (let at = SEED * 9_000_000; found.length < questions; at++) {
+      for (let at = SEED * 9_000_000 + (isHiding ? 1_000_000 : 0); found.length < questions; at++) {
         const plain = askThree(at).replaceAll('current_date', `date '${TODAY}'`)
         const text = isAny ? plain.replaceAll("'kern'", "'Kernig'") : plain
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
@@ -176,12 +244,22 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       const wrong: unknown[] = []
       const refused = new Map<string, number>()
       let several = 0
+      let [closed, said] = [0, 0]
       let next = 0
       const work = async (): Promise<void> => {
         for (let at = next++; at < found.length; at = next++) {
           const { text, question } = found[at]!
           const isFew = at % 3 === 1
           const { answer, question: asked } = await a.ask(text, isFew ? { env: { linesAtOnce: FEW_LINES } } : {})
+          const uses = isHiding ? usesHidden(question, askable) : null
+          if (uses?.nothing || uses?.whole) {
+            closed++
+            const isSaid = uses.nothing && /is hidden/.test(asked.message ?? '') || uses.whole && /^Only a part of /.test(asked.message ?? '')
+            if (isSaid) said++
+            // some have no plan at all, and hear that first
+            if (answer || (!isSaid && asked.reason !== 'not_possible')) wrong.push({ text, uses, why: `${asked.state} ${asked.reason}: ${asked.message}`, got: answer?.rows.slice(0, 3) })
+            continue
+          }
           if (!answer) {
             const why = `${asked.state} ${asked.reason}: ${asked.message}`
             refused.set(why, (refused.get(why) ?? 0) + 1)
@@ -202,10 +280,19 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
         }
       }
       await Promise.all(Array.from({ length: AT_ONCE }, work))
-      console.log(`[chance] ${title}: ${found.length} questions, ${several} of several sources, ${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
+      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
       expect(wrong.slice(0, 6)).toEqual([])
-      expect(several).toBeGreaterThan(questions / 2)
+      expect(several).toBeGreaterThan((questions - closed) / (isHiding ? 4 : 2))
+      if (isHiding) expect(said).toBeGreaterThan(Math.max(questions / 4, closed * 0.9))
       expect([...refused.values()].reduce((sum, one) => sum + one, 0)).toBeLessThan(questions / 20)
-    }, Math.max(120_000, questions * 2_000))
+    }
+    const MOST_MS = Math.max(120_000, questions * 2_000)
+    let rows: Record<string, Rows>
+    test('each has the lines of one database that has all tables', async () => {
+      rows = seesSome ? await company.seesSome() : company.rows
+      await held(rows, false, questions)
+    }, MOST_MS)
+    // most of these are about something that is hidden
+    if (hides) test('and with columns that are hidden or shown in part, no answer comes from them', async () => held(await company.hides(rows), true, questions), MOST_MS)
   })
 }

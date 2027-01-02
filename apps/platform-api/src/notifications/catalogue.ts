@@ -665,6 +665,14 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
     defaults: { inApp: true, email: true },
   },
+  // MCH-11: an administrator empties the machine on which the workspace runs, at endsAt: to everybody who may change files in it.
+  'workspace.machine_ending': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'MCH-11',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, endsAt: Moment }),
+    defaults: { inApp: true, email: true },
+  },
   // AUT-5: a limit of a scheduled task skipped starts (once a day for a task), or the task switched itself off (each time): to the workspace's
   // owner, who alone changes the limits. title: the task's name. count: how many starts; until: when there is room again.
   'workspace.task_full': {

@@ -149,6 +149,7 @@ export function SandboxSettingsSection() {
         </SettingsRow>
         <SettingsRow label={t('settings.sandbox.networkLabel')} description={t(`settings.sandbox.networkDesc.${settings.network}`)}>
           <SettingsSegmentedControl<NetworkMode>
+            aria-label={t('settings.sandbox.networkLabel')}
             value={settings.network}
             onValueChange={(network) => { void update({ network }) }}
             options={networkModes(inCloud).map(value => ({ value, label: t(`settings.sandbox.network.${value}`), disabled: readOnly }))}

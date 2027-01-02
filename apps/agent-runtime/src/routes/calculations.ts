@@ -29,7 +29,7 @@ export const calculationRoutes = [
     who: { kind: 'any_role', people: true },
     feature: 'sealed_box',
     summary: 'Runs a program that an agent has written once more in a sealed box, with the same files, and says whether the same comes out. The run and its record stay as they are. For whoever may see what the program printed; who did it stands in the record of the area.',
-    params: RunPath.extend({ /** Of its event `code.ended`. */ number: z.coerce.number().int().min(1) }),
+    params: RunPath.extend({ /** Of its event `code.ended`. */ number: z.coerce.number().int().min(1).max(2_147_483_647) }),
     answer: z.object({
       /** The same words, the same errors and the same files as in the run. */
       isSame: z.boolean(),

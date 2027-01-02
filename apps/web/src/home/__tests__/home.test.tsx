@@ -273,6 +273,10 @@ describe('the setup list', () => {
     expect([row(handover, at, true), row(opened, at, true)]).toEqual(Array(2).fill('The step is done. The link of it@acme.test still works until Dec 30, 2026.'))
     expect(row(finished, at, true)).toBe('kim@acme.test is done, since Dec 28, 2026.')
     expect(row(handover, late, true)).toBe(row(handover, late, false))
+    // its email never arrived: said while the step waits for them, and no longer once they opened the link, the time is over or the step is done (#2215)
+    const lost = { ...handover, notArrived: true as const }
+    expect(row(lost, at, false)).toStartWith('The email to it@acme.test did not arrive. Is the address right?')
+    expect([row(lost, late, false), row(lost, at, true)]).toEqual([row(handover, late, false), row(handover, at, true)])
     // done is said as done, whoever did it; who still has it can be taken off
     const connected = git([opened, finished], { git: { connections: 1, repositories: 12 } })
     expect([say(connected.state), connected.handed, connected.handovers.map(one => one.email)]).toEqual(['12 repositories are connected.', null, ['it@acme.test']])

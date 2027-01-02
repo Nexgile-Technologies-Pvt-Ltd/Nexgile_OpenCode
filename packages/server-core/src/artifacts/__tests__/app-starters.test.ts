@@ -213,9 +213,16 @@ describe('the starter apps work when used (ART-72)', () => {
       await slider.focus()
       await page.keyboard.press('End')
       expect(await saved.innerText()).not.toBe(before)
-      await page.getByRole('spinbutton', { name: 'Cost of an hour' }).fill('')
-      await expect(page.getByText('Write a number from 1 to 1,000.').count()).resolves.toBe(1)
-      expect(await page.locator('.ui-kpi').count()).toBe(0)
+      const rate = page.getByRole('textbox', { name: 'Cost of an hour' })
+      // two and a half, as much of the world writes it, is not 250
+      for (const wrong of ['', '2,50']) {
+        await rate.fill('')
+        await rate.pressSequentially(wrong)
+        await expect(page.getByText('Write a number from 1 to 1,000.').count()).resolves.toBe(1)
+        expect(await page.locator('.ui-kpi').count()).toBe(0)
+      }
+      await rate.fill('1,000')
+      expect(await page.locator('.ui-kpi').count()).toBeGreaterThan(0)
       expect(app.errors).toEqual([])
     } finally {
       await app.close()

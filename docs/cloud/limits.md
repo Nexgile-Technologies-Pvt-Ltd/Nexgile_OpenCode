@@ -6,7 +6,7 @@ Every limit of Nexgile Cloud, read from the code: what is limited, what it is co
 
 ## Every route
 
-The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits and the next table's (the local stack sets 100 for the end-to-end suites).
+The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per key; a person signed in through an API token is counted as that person. What is refused for a rule of one address or person does not count for an organisation or for all callers together. The WebSocket route is counted by the gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits and the next table's (the local stack sets 100 for the end-to-end suites).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -66,11 +66,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `audit.seal.prove` (POST /api/v1/orgs/:orgId/audit-events/seal/proof) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.things` (GET /api/v1/orgs/:orgId/audit-events/things) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.email.start` (POST /api/v1/auth/email/start) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.email.start` (POST /api/v1/auth/email/start) | all callers together | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start` (POST /api/v1/auth/email/start) | all callers together | 600, and 3 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.email.verify` (POST /api/v1/auth/email/verify) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.email.verify` (POST /api/v1/auth/email/verify) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify` (POST /api/v1/auth/email/verify) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.methods` (GET /api/v1/auth/methods) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -533,6 +533,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.hosted.list` (GET /api/v1/me/hosted) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.look` (GET /api/v1/me/hosted-doors/:doorId/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.withdraw` (POST /api/v1/me/hosted/:hostedId/windows/:windowId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.notificationPreferences.emailAgain` (POST /api/v1/me/notification-preferences/email-again) | person | 3 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -2499,7 +2500,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.writingStandard.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlAcs` (POST /api/v1/auth/sso/saml/acs) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlContinue` (POST /api/v1/auth/sso/saml/acs/continue) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlMetadata` (GET /api/v1/auth/sso/saml/metadata/:providerId) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -3239,7 +3240,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `sso.providers.disable`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `oauth.register`: OAuth client registrations of everyone together | all callers together | 5,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
+| `oauth.register`: OAuth client registrations of everyone together, without the first 20 of each address | all callers together | 5,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
 | `oauth.token`: token requests (code exchanges and refreshes) of one OAuth client id | OAuth client | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `specs.feedback.publicSubmit`: public feedback form posts from one address | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |
 | `specs.feedback.publicSubmit`: public feedback form posts to the organisation's forms | organisation | 2,000 | 1 day | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |

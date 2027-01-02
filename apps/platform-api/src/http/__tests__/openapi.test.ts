@@ -1,11 +1,15 @@
 /** The OpenAPI document (PLT-14 step 13): generation, the routes it lists, the snapshot. */
 import { describe, expect, spyOn, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { ROUTES, SETTINGS_KIND_NAMES, settingsScopes } from '@nexgile/platform-client'
+import { API_FILE_VERSIONS } from '@nexgile/agent-spec/api-file'
+import { openApiProblem } from '@nexgile/agent-spec/openapi'
+import { OPENAPI_VERSIONS, ROUTES, SETTINGS_KIND_NAMES, settingsScopes } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { OPENAPI_SNAPSHOT, openApiSnapshotText } from '../../../scripts/openapi.ts'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
-import { openApiDocument } from '../openapi.ts'
+import { STUDIO_ROUTE_WORDS } from '../../studio/programs/words.ts'
+import { groupOfRoute, openApiDocument } from '../openapi.ts'
+import { ROUTE_WORDS } from '../route-words.ts'
 
 const ops = (doc: ReturnType<typeof openApiDocument>) =>
   Object.entries(doc.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, op]) => ({ path, method, op: op as Record<string, any> })))
@@ -82,12 +86,72 @@ describe('OpenAPI document', () => {
     expect(readFileSync(OPENAPI_SNAPSHOT, 'utf8')).toBe(openApiSnapshotText())
   })
 
-  test('GET /api/v1/openapi.json: public, Cache-Control public max-age=300, the same document', async () => {
+  test('each operation says in a sentence what it does, and no sentence is left of a route that is gone', () => {
+    const all = ops(openApiDocument())
+    expect(all.filter(({ op }) => !/^[^\n]{5,300}$/.test(op.summary ?? '')).map(({ op }) => op.operationId)).toEqual([])
+    const known = new Set(all.map(({ op }) => op.operationId))
+    expect(Object.keys(ROUTE_WORDS).filter((id) => !known.has(id) || STUDIO_ROUTE_WORDS[id] !== undefined)).toEqual([])
+  })
+
+  test('GET /api/v1/openapi.json: public, Cache-Control public max-age=300, the same document with the address of this platform', async () => {
     const t = buildTestApp({})
     const res = await t.request('/api/v1/openapi.json')
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('public, max-age=300')
-    expect(await res.json()).toEqual(JSON.parse(openApiSnapshotText()))
+    expect(await res.json()).toEqual({ ...JSON.parse(openApiSnapshotText()), servers: [{ url: t.config.publicOrigin }] })
+  })
+
+  describe('for a program that somebody makes from it (docs/agents/programs-from-the-api.md)', () => {
+    const t = buildTestApp({})
+    type File = Record<string, any>
+    const read = async (query = ''): Promise<File> => (await (await t.request(`/api/v1/openapi.json?${query}`)).json()) as File
+    const idsOf = (file: File): string[] => Object.values<Record<string, any>>(file.paths).flatMap((methods) => Object.values(methods).map(({ operationId }) => operationId as string)).sort()
+
+    test('the versions are those of the module, and each is one that the standard knows, whole and with the routes of Studio', async () => {
+      expect([...OPENAPI_VERSIONS]).toEqual([...API_FILE_VERSIONS])
+      for (const query of ['', 'version=3.0', 'words=open', 'version=3.0&words=open', 'area=studio', 'area=studio&version=3.0']) expect({ query, problem: openApiProblem(JSON.stringify(await read(query))) }).toEqual({ query, problem: null })
+      const old = await read('version=2.0')
+      expect([old.swagger, old.openapi, old.components, old.securityDefinitions]).toEqual(['2.0', undefined, undefined, { bearerAuth: expect.objectContaining({ type: 'apiKey', in: 'header', name: 'Authorization' }) }])
+      expect(idsOf(old)).toEqual(idsOf(await read()))
+      expect((await read('area=studio')).info.title).toBe('Nexgile Studio API')
+    }, 60_000)
+
+    test('each route is in one group, and a group has at most a hundred of them', async () => {
+      const file = await read()
+      const groups: Record<string, number> = {}
+      for (const methods of Object.values<Record<string, any>>(file.paths)) for (const { operationId, tags } of Object.values(methods)) {
+        expect(tags).toEqual([groupOfRoute(operationId)])
+        groups[tags[0]] = (groups[tags[0]] ?? 0) + 1
+      }
+      expect(Object.entries(groups).filter(([, count]) => count > 100)).toEqual([])
+      expect(file.tags.map(({ name }: { name: string }) => name)).toEqual(Object.keys(groups).sort())
+      expect(['orgs.get', 'studio.pipeline.send', 'settingsApi.kinds', 'settingsApi.list.language', 'specs.testRuns.get', 'tasks.check.remove'].map(groupOfRoute)).toEqual(['orgs', 'studio.pipeline', 'settingsApi', expect.stringMatching(/^settings\.[a-z_]+$/), 'specs.testRuns', 'tasks'])
+    })
+
+    test('some groups are a small file, which an old gateway takes, and the first part of a name is all that begin with it', async () => {
+      const some = await read('groups=studio.pipeline, threads&version=2.0')
+      expect([...new Set(idsOf(some).map(groupOfRoute))].sort()).toEqual(['studio.pipeline', 'threads'])
+      expect(JSON.stringify(some).length).toBeLessThan(1_000_000)
+      expect(idsOf(await read('groups=studio'))).toEqual(idsOf(await read('area=studio')))
+      expect(idsOf(await read('area=studio&groups=studio.pipeline')).every((id) => id.startsWith('studio.pipeline.'))).toBe(true)
+    })
+
+    test('says which groups there are when one is not there', async () => {
+      const answer = async (query: string) => {
+        const res = await t.request(`/api/v1/openapi.json?${query}`)
+        const { error } = (await res.json()) as { error: { code: string; message: string; details?: unknown } }
+        return { status: res.status, code: error.code, details: error.details, message: error.message }
+      }
+      expect(await answer('groups=threads,thread')).toEqual({ status: 400, code: 'validation_failed', details: { reason: 'no_such_group' }, message: expect.stringMatching(/^There is no group "thread"\. These are there: activity, /) })
+      expect((await answer('area=studio&groups=threads')).message).toStartWith('There is no group "threads". These are there: studio.')
+      for (const query of ['version=3', 'version=3.2', 'words=all', 'groups=', `groups=${'a'.repeat(2_001)}`]) expect([query, (await t.request(`/api/v1/openapi.json?${query}`)).status]).toEqual([query, 400])
+    })
+
+    test('with open words a program goes on when a later version answers with a new one', async () => {
+      const state = async (query: string) => (await read(`groups=threads&${query}`)).paths['/api/v1/orgs/{orgId}/threads/{threadId}'].get.responses[200].content['application/json'].schema.properties.state
+      expect((await state('')).enum.length).toBeGreaterThan(2)
+      expect(await state('words=open')).toMatchObject({ type: 'string', 'x-extensible-enum': expect.any(Array), description: expect.stringMatching(/^Today one of "/) })
+    })
   })
 
   test('is written out and packed once, however many ask: nobody without an account keeps the service busy with it', async () => {

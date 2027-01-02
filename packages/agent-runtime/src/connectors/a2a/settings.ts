@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_SHAPES, type JsonObject } from '../../contracts/index.ts'
 import { HttpTokenServiceSchema } from '../http/sign-ins/settings.ts'
-import { addressSchema, AuthoritySchema, encryptionProblem, line, NumberHeaderSchema, problemIn, sameHeader, signInAddresses, TlsSchema } from '../settings.ts'
+import { addressSchema, AuthoritySchema, encryptionProblem, line, NumberHeaderSchema, PerDaySchema, problemIn, sameHeader, signInAddresses, TlsSchema } from '../settings.ts'
 
 const EXAMPLE = 'https://freight.example.com/.well-known/agent-card.json'
 
@@ -48,6 +48,8 @@ export const A2aSettingsSchema = z
     call_back: z.literal(true, { error: 'Write "call_back: true", or leave it out.' }).optional(),
     at_once: z.int().min(1).max(200).optional(),
     per_second: z.int().min(1).max(1000).optional(),
+    /** Calls of the Runtime in a day at most. */
+    per_day: PerDaySchema.optional(),
     number_header: NumberHeaderSchema.optional(),
   })
   .superRefine(({ url, agent_at: agentAt, sign_in, client_certificate: shows, tls, number_header }, ctx) => {

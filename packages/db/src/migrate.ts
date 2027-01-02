@@ -528,7 +528,7 @@ export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notifica
 export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events', 'approval_signatures']
 /**
  * Tables that the app only reads (SEE-6): what is counted from the audit log, and what a check of its seal found. A task of the platform writes them, so nobody who
- * is served by the app can make a broken log look whole. Triggers write `audit_names`, what a thing was called that an entry names (END-5). Of `audit_proofs` the app may insert the columns that ask for a check, and not the ones that say how it ended.
+ * is served by the app can make a broken log look whole. Triggers write `audit_names`, what a thing was called that an entry names (END-5, #2522). Of `audit_proofs` the app may insert the columns that ask for a check, and not the ones that say how it ended.
  */
 export const READ_ONLY_TABLES = ['audit_counted', 'audit_day_actors', 'audit_day_counts', 'audit_month_actors', 'audit_names', 'audit_person_countries', 'audit_person_quarters', 'audit_proofs']
 const APP_ROLE = 'nexgile_app'

@@ -3,12 +3,14 @@
  * other things than the question does, and that it asks back in another language than the person wrote in.
  */
 import { WHOM, wordsOf } from '@nexgile/agent-spec/asked'
+import { isArabicFormOf } from '@nexgile/agent-spec/writing'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import type { KeptNote } from '../../data-connections/notes.ts'
 import type { TableNames } from '../across/told.ts'
+import { withoutLooks } from './its-time.ts'
 
-/** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more. */
-const isSame = (one: string, other: string): boolean => one === other || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
+/** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more, or a form of it in Arabic. */
+const isSame = (one: string, other: string): boolean => isArabicFormOf(one, other) || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
 /** All words of `name` are among these, and it has more than one of them or is all that was said: "claims" alone explains nothing of "customers with an open claim". */
 const isNamed = (name: readonly string[], words: readonly string[]): boolean => name.length > 0 && (name.length > 1 || words.length === 1) && name.every((own) => words.some((word) => isSame(own, word)))
 
@@ -21,6 +23,11 @@ export function namedInMap(told: string, words: string): { name: string; title: 
   }
   return null
 }
+
+/** A span of time, as a unit. */
+const IN_DAYS = /^(?:hours?|days?|weeks?|months?|years?|stunden?|tagen?|wochen?|monaten?|jahren?|heures?|jours?|semaines?|mois|ans?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?|ore|giorni|settimane|mesi|anni)$/iu
+/** Days and money are never the same number, whatever it is called: "how many days on average from the order" is no "average order" in euros. Null: things, a share, or nobody said it. */
+const kindOf = (unit: string | null): 'time' | 'money' | null => (unit === null ? null : IN_DAYS.test(unit.trim()) ? 'time' : /^(?:[A-Z]{3}|[€$£¥]|euros?|dollars?)$/u.test(unit.trim()) ? 'money' : null)
 
 const TABLES = /\b(?:from|join)\s+"?([\p{L}\p{N}_]+)/giu
 const reads = (query: string, table: string | undefined): boolean => table !== undefined && [...query.matchAll(TABLES)].some(([, name]) => name!.toLowerCase() === table)
@@ -46,9 +53,28 @@ export function numberInMap(told: string, tables: readonly TableNames[], questio
     const [, name, counted, title, also] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line)) || []
     if (name === undefined || title === undefined || reads(query, whomIn(line)?.rows)) continue
     const length = Math.max(0, ...[name.replaceAll('_', ' '), title, ...(also?.split(', ') ?? [])].map(wordsOf).filter((own) => own.length > 1 && isNamed(own, said)).map((own) => own.length))
-    if (length > (found?.length ?? 1) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
+    if (length > (found?.length ?? 1) && (unit === null || counted === undefined || kindOf(unit) === kindOf(counted)) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
   }
   return found && { title: found.title, line: found.line, name: found.name }
+}
+
+/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". */
+export function callsNumber(told: string, number: string, question: string): boolean {
+  const said = wordsOf(question)
+  const line = told.split('\n').find((one) => one.startsWith(`- ${number} (`) || one.startsWith(`- ${number}:`)) ?? ''
+  const [, title = '', also = ''] = /^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line) ?? []
+  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && own.every((one) => said.some((word) => isSame(one, word))))
+}
+
+/** The number of the company that a question calls by one of its names, such as "For which regions is the turnover above a million?". Null: none of them. */
+export function numberAsked(told: string, question: string): string | null {
+  let isNumber = false
+  for (const line of told.split('\n')) {
+    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
+    const name = isNumber ? /^- ([\p{L}\p{N}_]+)/u.exec(line)?.[1] : undefined
+    if (name !== undefined && callsNumber(line, name, question)) return name
+  }
+  return null
 }
 
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
@@ -129,6 +155,22 @@ export function notLookedAt(tables: readonly TableNames[], question: string, que
   return null
 }
 
+/** "From the order to …", "zwischen der Bestellung und …": what stands right behind the word, and behind "the". */
+const BEGINS_WITH = /(?<!\p{L})(?:from|since|after|between|von|vom|ab|seit|nach|zwischen|du|des?|depuis|après|entre|desde|tras|del|dalla|dal|dopo|fra|tra)\s+(?:(?:the|an?|our|their|your|de[rmn]|die|das|eine[rmns]?|la|le|les|el|los|las|il|lo)\s+|l['’])?(\p{L}+)/giu
+/**
+ * "How many days passed from the order to the arrival of the parcel?" answered with the days between the sending and the arrival: the company has a number of days, and it begins on another day. What the
+ * question begins with is a table that the query never reads. `unit`: what is counted. Null: no span of time, or its table is read.
+ */
+export function beginsElsewhere(tables: readonly TableNames[], question: string, unit: string | null, read: readonly string[]): { name: string; words: string } | null {
+  if (!IN_DAYS.test(unit?.trim() ?? '')) return null
+  const names = new Set(read.flatMap((name) => [...wholeOf(tables, name), ...(tables.find((one) => one.name === name)?.parts ?? [])]))
+  for (const [, word] of question.matchAll(BEGINS_WITH)) {
+    const meant = tables.filter(({ words }) => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && isSame(only, word!.toLowerCase()) }))
+    if (meant.length > 0 && !meant.some(({ name, parts }) => names.has(name) || parts.some((part) => names.has(part)))) return { name: meant[0]!.name, words: word! }
+  }
+  return null
+}
+
 /** The thing and the tables that it brings together are one. */
 const wholeOf = (tables: readonly TableNames[], name: string): string[] => [name, ...tables.filter((thing) => thing.parts.includes(name)).map((thing) => thing.name)]
 /** What the links lead to from here, and what that is a part of. */
@@ -159,7 +201,10 @@ export function onlyThrough(tables: readonly TableNames[], question: string, que
   if (inside.size === 0) return null
   const isSaid = ({ words }: TableNames): boolean => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && said.some((word) => isSame(only, word)) })
   const named = tables.filter(isSaid)
-  for (const looked of named.filter(({ name }) => inside.has(name.toLowerCase()))) for (const counted of named.filter(({ name }) => !inside.has(name.toLowerCase()) && names.has(name))) {
+  // "orders" beside EXISTS counts them, also where one more EXISTS asks that there is one in this year
+  const beside = wordsOf(withoutLooks(query).replaceAll('_', ' '))
+  const isBeside = ({ words }: TableNames): boolean => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && beside.some((word) => isSame(only, word)) })
+  for (const looked of named.filter(({ name }) => inside.has(name.toLowerCase()))) for (const counted of named.filter((one) => one !== looked && names.has(one.name) && (!inside.has(one.name.toLowerCase()) || isBeside(one)))) {
     const [from, to, wholes, others] = [ledFrom(tables, counted), ledFrom(tables, looked), wholeOf(tables, counted.name), wholeOf(tables, looked.name)]
     if (wholes.some((name) => others.includes(name) || to.has(name)) || others.some((name) => from.has(name))) continue
     const both = tables.filter(({ name }) => from.has(name) && to.has(name))

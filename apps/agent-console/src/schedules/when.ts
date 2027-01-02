@@ -4,6 +4,7 @@
  */
 import type { Language, TextKey } from '../i18n/index.ts'
 import type { Texts } from '../i18n/index.ts'
+import { dayName, WEEK } from './days.ts'
 
 /** `lines`: a text of the person's own. */
 export const EVERY = ['hour', 'day', 'working_day', 'week', 'month', 'month_end', 'lines'] as const
@@ -25,7 +26,6 @@ export interface When {
   text: string
 }
 
-export const WEEK = [1, 2, 3, 4, 5, 6, 7] as const
 const WORKING_DAYS = [1, 2, 3, 4, 5] as const
 export const USUAL_WHEN: When = { every: 'working_day', times: ['07:00'], days: WORKING_DAYS, minute: '0', from: 0, to: 23, date: '1', text: '' }
 
@@ -112,12 +112,6 @@ function fieldOfDays(days: readonly number[]): string {
 
 // --- In words ---------------------------------------------------------------------------------------------------------------------------------
 
-/** `Monday`, or `Mo` with `short`. */
-export const dayName = (language: Language, day: number, width: 'long' | 'short' = 'long'): string => {
-  // the 5th of January 1970 was a Monday
-  const name = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { weekday: width, timeZone: 'UTC' }).format((3 + day) * 86_400_000)
-  return width === 'short' ? name.replace('.', '').slice(0, 2) : name
-}
 
 /** `Berlin` of `Europe/Berlin`: what people call the zone. */
 export const cityOf = (timeZone: string): string => timeZone.split('/').at(-1)!.replaceAll('_', ' ')

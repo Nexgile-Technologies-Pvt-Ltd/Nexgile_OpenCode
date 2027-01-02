@@ -8,6 +8,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Gauge, MetricsRegistry } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
@@ -29,6 +30,7 @@ export interface OwnMachinesOptions {
   config: PlatformConfig
   db: Db
   auditSink: AuditSink
+  notifier: Pick<Notifier, 'notify'>
   logger: Logger
   keys: Pick<KeyServices, 'signWithPlatformKey' | 'signing'>
   rateLimitStore: RateLimitStore
@@ -90,6 +92,7 @@ export class OwnMachineServices {
     this.service = new OwnMachines({
       db,
       auditSink: o.auditSink,
+      notifier: o.notifier,
       logger,
       now,
       enabled: o.enabled,

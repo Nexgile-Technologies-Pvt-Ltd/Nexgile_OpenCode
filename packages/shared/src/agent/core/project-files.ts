@@ -8,13 +8,14 @@
  * To write is the same the other way round: a note that somebody saves, a file that is put back as it was, would take the place of the runner's own settings,
  * such as the addresses to which the keys of the models go.
  */
-import { closeSync, constants, copyFileSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { realPlace } from '../../utils/file-place.ts';
 import { atomicWriteFileSync } from '../../utils/files.ts';
+import { overwriteFileSync, overwriteSync } from '../../utils/overwrite.ts';
 import { classifyCloudPath, classifyCloudSearchRoot, CLOUD_PATH_REFUSAL, isClosedInCloud } from './cloud-path-guard.ts';
 
 const FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
@@ -166,13 +167,12 @@ function openedToWrite(path: string, isClosed: IsClosed, tries = 0): number {
   }
 }
 
-/** As `writeFileSync(path, content)`. */
+/** As `writeFileSync(path, content)`, and what the file held stays in it when there is no room for the new. */
 export function writeProjectFile(path: string, content: string | Uint8Array, isClosed: IsClosed = isClosedInCloud): void {
-  if (!isSandboxForced()) return writeFileSync(path, content);
+  if (!isSandboxForced()) return overwriteFileSync(path, content);
   const fd = openedToWrite(path, isClosed);
   try {
-    ftruncateSync(fd);
-    writeFileSync(fd, content);
+    overwriteSync(fd, content);
   } finally {
     closeSync(fd);
   }

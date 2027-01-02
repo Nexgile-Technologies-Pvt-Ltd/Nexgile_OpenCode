@@ -110,6 +110,45 @@ describe('tables that belong to the same things', () => {
   })
 })
 
+describe('the number that people know, beside a key that nobody writes down', () => {
+  const no = (n: number) => `SW-${100_000 + n}`
+  const members = (numbers: (string | null)[], more: Partial<MadeTable> = {}) => ({ ...table('s.member', { member_id: 'integer', member_no: 'text?', town: 'text' }, { primaryKey: ['member_id'], data: numbers.map((member_no, n) => ({ member_id: n + 1, member_no, town: 'Ulm' })) }), ...more })
+  const calls = table('s.calls', { call_id: 'integer', member_no: 'text', minutes: 'integer' }, { primaryKey: ['call_id'], data: rows(60, (n) => ({ call_id: n, member_no: no(n % 20), minutes: n })) })
+  const all = Array.from({ length: 20 }, (_, n) => no(n))
+  const counted = async (tables: MadeTable[]) => { const { map, reader } = await draft(tables); return { links: linksOf(map), counted: reader.asked.filter((one) => one.method === 'isKey').map(({ about }) => about) } }
+  const ASKED = ['{"name":{"schema":"s","name":"member"},"names":["member_no"]}']
+
+  test('is found by other tables, although nothing says that it is unique', async () => {
+    expect(await counted([members(all), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: ASKED })
+    // somebody who only asked has no number yet
+    expect(await counted([members([...all, null, null]), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: ASKED })
+  })
+  test('is none when two rows have the same one, or none has one', async () => {
+    expect(await counted([members([...all, no(3)]), calls])).toEqual({ links: [], counted: ASKED })
+    expect(await counted([members([null, null]), calls])).toEqual({ links: [], counted: ASKED })
+  })
+  test('is counted only where another table holds it, and where the database does not say it', async () => {
+    const byKey = table('s.visits', { visit_id: 'integer', member_id: 'integer' }, { primaryKey: ['visit_id'], data: rows(40, (n) => ({ visit_id: n, member_id: (n % 20) + 1 })) })
+    expect(await counted([members(all), byKey])).toEqual({ links: ['visit.member_id → member.member_id (from)'], counted: [] })
+    expect(await counted([members(all, { uniqueKeys: [['member_no']] }), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: [] })
+  })
+  test('is counted once, also when the drafting goes on after a break', async () => {
+    const progress = emptyProgress()
+    const first = await draft([members(all), calls], { progress })
+    const again = await draft([members(all), calls], { progress: JSON.parse(JSON.stringify(progress)) as typeof progress })
+    expect(again.reader.asked).toEqual([])
+    expect(again.map).toEqual(first.map)
+  })
+})
+
+test('the type of a job beside the number of that job is the type of the job, and no question', async () => {
+  const jobs = (more: Partial<MadeTable>) => ({ ...table('s.job', { job_no: 'integer', job_type: 'text', done: 'boolean' }, { data: rows(30, (n) => ({ job_no: n, job_type: ['meter', 'repair'][n % 2], done: true })) }), ...more })
+  expect((await draft([jobs({ primaryKey: ['job_no'] })])).drafts.questions).toEqual([])
+  // in a list of what was written about jobs, each number stands several times, and nobody knows what of
+  const notes = table('s.note', { note_id: 'integer', job_no: 'integer', job_type: 'text' }, { primaryKey: ['note_id'], data: rows(30, (n) => ({ note_id: n, job_no: n % 7, job_type: ['meter', 'repair'][n % 2] })) })
+  expect((await draft([notes])).drafts.questions).toMatchObject([{ code: 'two_meanings', place: 's.note.job_no' }])
+})
+
 describe('a part of a key', () => {
   const vat = (n: number) => `XX${1000 + n}`
   const prices = table('s.prices', { vat_number: 'text', line: 'integer', price: 'decimal' }, { primaryKey: ['vat_number', 'line'], data: rows(40, (n) => ({ vat_number: vat(n % 10), line: n, price: n })) })

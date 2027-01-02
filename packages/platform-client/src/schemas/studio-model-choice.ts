@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson, StudioSaved } from './studio-projects.ts'
+import { STUDIO_RELEASE_LIMITS } from './studio-releases.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_MODEL_CHOICE_LIMITS = {
@@ -112,7 +113,7 @@ export type StudioModelHint = z.infer<typeof StudioModelHint>
 export const StudioModelChoice = z.strictObject({
   agent: z.strictObject({ id: Ref, title: z.string(), role: z.string().max(100) }),
   version: z.number().int().min(1),
-  places: z.array(StudioModelPlace).max(200),
+  places: z.array(StudioModelPlace).max(STUDIO_RELEASE_LIMITS.testPlaces),
   /** The one for which the rest is said. Null: no Runtime with an area for tests is connected. */
   place: z.strictObject({ runtimeId: Id, area: Area }).nullable(),
   /** All that the area has, also those that only work for the search. */

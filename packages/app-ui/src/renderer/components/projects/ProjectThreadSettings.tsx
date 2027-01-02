@@ -385,7 +385,7 @@ function CoordinatorSettings({ workspaceId, projectSlug, startPolicy, onSave }: 
   return (
     <>
       <Block label={t('projectSettings.coordinator.startPolicy')} testId="project-settings-start-policy">
-        <SettingsRadioGroup<ThreadStartPolicy> value={startPolicy} onValueChange={onSave}>
+        <SettingsRadioGroup<ThreadStartPolicy> label={t('projectSettings.coordinator.startPolicy')} value={startPolicy} onValueChange={onSave}>
           {THREAD_START_POLICIES.map(policy => (
             <SettingsRadioOption key={policy} value={policy} label={t(`projectSettings.coordinator.policy.${policy}`)} />
           ))}
@@ -424,7 +424,7 @@ function LandingSetting({ landing, landingPrompt, onSave }: {
         hint={`${t('projectSettings.landing.hint')} ${t('projectSettings.newThreadsOnly')}`}
         testId="project-settings-landing"
       >
-        <SettingsRadioGroup<ThreadLanding> value={landing} onValueChange={(next) => { void onSave({ landing: next }) }}>
+        <SettingsRadioGroup<ThreadLanding> label={t('projectSettings.landing.legend')} value={landing} onValueChange={(next) => { void onSave({ landing: next }) }}>
           {THREAD_LANDINGS.map(choice => (
             <SettingsRadioOption
               key={choice}
@@ -457,7 +457,7 @@ function StackUpdateSetting({ value, onChange }: { value: StackUpdate; onChange:
   const { t } = useTranslation()
   return (
     <Block label={t('projectSettings.stackUpdate.legend')} hint={t('projectSettings.stackUpdate.hint')} testId="project-settings-stack-update">
-      <SettingsRadioGroup<StackUpdate> value={value} onValueChange={onChange}>
+      <SettingsRadioGroup<StackUpdate> label={t('projectSettings.stackUpdate.legend')} value={value} onValueChange={onChange}>
         <SettingsRadioOption value="merge" label={t('projectSettings.stackUpdate.merge')} description={t('projectSettings.stackUpdate.mergeHint')} />
         <SettingsRadioOption value="rebase" label={t('projectSettings.stackUpdate.rebase')} description={t('projectSettings.stackUpdate.rebaseHint')} />
       </SettingsRadioGroup>
@@ -835,7 +835,7 @@ export function ProjectNotificationsSection({ workspaceId, project }: { workspac
           ))}
         </Group>
         <Block label={t('projectSettings.notifications.finished')} testId="project-notify-finished">
-          <SettingsRadioGroup<FinishedAlerts> value={notifications.finished} onValueChange={(finished) => { void store({ finished }) }}>
+          <SettingsRadioGroup<FinishedAlerts> label={t('projectSettings.notifications.finished')} value={notifications.finished} onValueChange={(finished) => { void store({ finished }) }}>
             {FINISHED_ALERTS.map(value => (
               <SettingsRadioOption key={value} value={value} label={t(`projectSettings.notifications.finishedWhen.${value}`)} />
             ))}

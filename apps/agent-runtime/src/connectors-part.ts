@@ -16,7 +16,7 @@ import { FactGraphSchema } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { DocumentSystemSchema } from '@nexgile/agent-runtime/connectors/document-systems'
 import { GitSettingsSchema } from '@nexgile/agent-runtime/connectors/git'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
-import { AreaAccess, type ConsentDeps, DayLimits, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
+import { AreaAccess, type ConsentDeps, DayCalls, DayLimits, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
@@ -560,11 +560,19 @@ export async function createConnectors({ now, botOf, settings, store, network, s
       }
     }
   }
-  const days = new DayLimits({ store, clock })
+  const limits = new DayLimits({ store, clock })
+  const days = new DayCalls({ store, clock, log })
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
-  const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, mayCall: network.mayCall, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, documentSession, eventsOf })
+  const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, limits.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, limits.works(area, connection)) }
+  const connectors = connectorsOf({ store, people, accounts, toolChanged, basesOf, days, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, mayCall: network.mayCall, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, documentSession, eventsOf })
+  return {
+    ...connectors,
+    async close() {
+      await connectors.close()
+      await days.write()
+    },
+  }
 }
 
 /**

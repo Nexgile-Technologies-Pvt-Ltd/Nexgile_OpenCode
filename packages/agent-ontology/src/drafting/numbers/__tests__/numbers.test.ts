@@ -154,6 +154,8 @@ describe('the draft', () => {
     const { content, open } = put()
     expect(content).toMatchObject({ id: 'umsatz', title: 'Umsatz', formula: 'sum(net)', unit: 'EUR', source: { kind: 'database', ref: 'shop', place: 'sales.v_sales_month.umsatz_eur', read_at: '2027-01-01T00:00:00Z' } })
     expect(open!.map(({ code, risk }) => [code, risk])).toEqual([['guessed_number', 'high'], ['known_answer', 'low']])
+    // a title of Chinese signs has no letters for an id, and the column has
+    expect(put({ title: '売上' }).content).toMatchObject({ id: 'umsatz-eur', title: '売上' })
   })
   test('with a title in letters that no id has, its id comes from the name that it has there', () => {
     expect(['売上高', 'Umsatz 売上', 'Καθαρά έσοδα', 'Größe', '2026'].map((title) => put({ title }).content.id)).toEqual(['umsatz-eur', 'umsatz-eur', 'umsatz-eur', 'groesse', '2026'])

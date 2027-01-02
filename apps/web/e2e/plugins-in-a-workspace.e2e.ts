@@ -17,6 +17,7 @@ import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts } fr
 import { setFlag } from './support/admin.ts'
 import { claudeEngine, claudeTurn, MADE_UP_CLAUDE, type ClaudeEngine } from './support/claude-engine.ts'
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
+import { killAndStart } from './support/killed-runner.ts'
 import { PLUGIN_RULES_FLAG, pluginRulesOn, sendPlugin, tarOf, zipOf } from './support/plugins.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
@@ -247,8 +248,7 @@ test('no way brings a forbidden plugin into a chat, with either engine', async (
     expect(await refused('plugins:setEnabled', at.engine, 'kestrel', true)).not.toBe('installed')
 
     // The machine is killed: after its start the same holds
-    docker(['kill', containerOf(at.workspace)])
-    await expect.poll(() => containerOf(at.workspace), { timeout: 120_000, message: 'its machine is there again' }).not.toBe('')
+    await killAndStart(org, at.workspace.id)
     await asOwner(org, (client) => holds(client, org))
     at.rpc = await openRpc(page, { orgId: org.id, workspaceId: at.workspace.id })
     expect(await both()).toEqual({ 'all models': [], Claude: [] })

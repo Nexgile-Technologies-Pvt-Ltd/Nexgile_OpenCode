@@ -3,6 +3,7 @@
  * words of the map (reads.ts). With `cloud.company_map` off for an organisation nothing is read there and nothing is written. No model is asked.
  */
 import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
+import { unlessHalted } from '../../authz/halted.ts'
 import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import { isOnItsWay } from '../../company-map/notes/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -40,13 +41,13 @@ export function registerMapReadJobs(registry: JobRegistry, envOf: () => MapReads
   registry.register(READ_MAP_WORDS_JOB, {
     samplePayload: {},
     maxAttempts: 2,
-    async handler(_payload, ctx) {
+    handler: unlessHalted(async (_payload, ctx) => {
       const env = envOf()
       const orgId = ctx.orgId
       if (!orgId || !isOn(env, orgId)) return
       const { read, using } = await readDocuments(env, (run) => env.db.withOrg(orgId, run, { name: 'spec_map_reads.read' }), ctx.signal)
       if (read > 0) ctx.log.info('Documents were read for the words of the company map', { event: READ_MAP_WORDS_JOB, read, using })
-    },
+    }),
   })
   registry.register(MAP_READS_DUE_JOB, {
     samplePayload: {},

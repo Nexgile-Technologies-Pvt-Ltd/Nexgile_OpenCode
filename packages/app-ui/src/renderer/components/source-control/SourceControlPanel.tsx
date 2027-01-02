@@ -66,9 +66,11 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { useTheme } from '@/hooks/useTheme'
+import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { folderName } from '@/components/app-shell/input/FolderTrustBanner'
 import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { branchNameParts, CREATE_BRANCH_VALUE, currentFirst, rankBranchRow } from './branch-match'
@@ -342,7 +344,9 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       ) : result === null ? (
         <div className="flex flex-1 items-center justify-center"><Spinner className="text-label" /></div>
       ) : result.kind === 'unavailable' ? (
-        <EmptyState>{t('sourceControl.unavailable', { reason: result.reason })}</EmptyState>
+        result.toTrust
+          ? <NotTrusted {...result.toTrust} onTrusted={refresh} />
+          : <EmptyState>{t('sourceControl.unavailable', { reason: result.reason })}</EmptyState>
       ) : result.kind === 'not-a-repo' && result.repositories?.length ? (
         <EmptyState>
           <p>{t('sourceControl.pickRepository')}</p>
@@ -826,6 +830,23 @@ function PaneButton({ label, onClick, disabled, children }: { label: string; onC
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * Git rests, because the repository names a program of its own and nobody trusts it. It is trusted here: the notice at the message box speaks of the chat's folder alone,
+ * which can be one inside the repository, and trusted already.
+ */
+function NotTrusted({ folder, program, onTrusted }: { folder: string; program: string; onTrusted: () => Promise<void> }) {
+  const { t } = useTranslation()
+  const { busy, trust } = useTrustFolder(React.useCallback(() => { void onTrusted() }, [onTrusted]))
+  return (
+    <EmptyState>
+      <p className="max-w-full [overflow-wrap:anywhere]" title={folder}>{t('sourceControl.trustFirst', { folder: folderName(folder), program })}</p>
+      <Button variant="secondary" className="mt-3" disabled={busy} onClick={() => { void trust(folder) }}>
+        {t('chat.folderTrust.action')}
+      </Button>
+    </EmptyState>
   )
 }
 

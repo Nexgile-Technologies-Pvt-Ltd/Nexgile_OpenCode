@@ -85,6 +85,10 @@ export interface ModelRequest {
   onePaid?: true
   /** Whoever ends the call by its signal wants to know what it has used until then: the answer is a failure `canceled` that says it, and no error. */
   tellsWhenCut?: true
+  /** Somebody sits in front of a screen and waits for the answer: where the maker takes only so many questions in a minute, this one goes before the others. */
+  isWatched?: true
+  /** Hears that the question waits for its turn now (`comesBackIn`), and that it does not wait any more. That is no time of whoever asks. */
+  waitsInLine?: (isWaiting: boolean) => void
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
   /**
@@ -259,6 +263,8 @@ type AnswerOfOne =
       message: string
       /** How long the vendor asks to wait, or null. */
       retryAfterMs: number | null
+      /** For `rate_limited`: nothing was sent in the end, because the vendor takes the questions of others meanwhile, as many as it can. The turn of this one comes in about `retryAfterMs`. */
+      inLine?: true
       model: ModelName | null
       /** What was used all the same, or null when the vendor did no work. */
       usage: ModelUsage | null
@@ -330,6 +336,16 @@ export interface ModelClient {
    * - Cancel: does not concern it.
    */
   levelsFor?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'releaseDigest' | 'role' | 'labels'> & { agentId: string }): Promise<{ hasHard: boolean; sureFrom: number } | null>
+
+  /**
+   * The vendor takes only so many questions in a minute, and others stand before this one: the turn of this one comes in about so many milliseconds, and whoever can wait without
+   * holding anything asks then. Null: it can be asked now, and waits some seconds at the most. Without this method: null.
+   *
+   * - Repeat: another number each time.
+   * - Restart: nothing is kept. Who asks again stands in the line by the age of their run.
+   * - Cancel: who does not come back is forgotten after two minutes.
+   */
+  comesBackIn?(request: ModelRequest): Promise<number | null>
 
   /**
    * This run has waited for somebody to repair what the settings say of its models. It began with others than those that hold now, and from

@@ -72,6 +72,7 @@ describe('what is wrong is said at its field', () => {
     [{ at: '' }, { at: 'time' }], [{ at: '24:00' }, { at: 'time' }], [{ timeZone: 'Mars/Base' }, { timeZone: 'zone' }],
     [{ kind: 'map' }, { number: 'missing' }], [{ kind: 'check' }, { check: 'missing' }], [{ kind: 'source' }, { source: 'missing', tool: 'missing' }], [{ kind: 'source', source: 's', tool: 't', input: '[1]' }, { input: 'json' }], [{ kind: 'source', source: 's', tool: 't', input: '{' }, { input: 'json' }],
     [{ measuredBy: Array.from({ length: 21 }, (_, i) => `f${i}`).join('\n') }, { measuredBy: 'many' }], [{ measuredBy: 'x'.repeat(301) }, { measuredBy: 'long' }],
+    [{ target: '2.000', guards: [{ ...newGuardDraft([]), name: 'Errors', command: 'bun test', from: '1.500' }] }, { target: 'twoWays', 'guards.0.from': 'twoWays' }],
     [{ guards: [{ ...newGuardDraft([]), from: 'many' }] }, { 'guards.0.name': 'missing', 'guards.0.command': 'missing', 'guards.0.from': 'number' }],
   ] as Array<[Partial<GoalDraft>, Record<string, GoalProblem>]>)('%j', (rest, problems) => {
     expect(problemsOf(rest)).toEqual(problems)
@@ -86,7 +87,7 @@ describe('what is wrong is said at its field', () => {
   })
 })
 
-test.each([['10', 10], ['10.5', 10.5], ['10,5', 10.5], ['1,000', 1000], ['12,345.5', 12_345.5], ['-3', -3], ['−3', -3], ['.5', 0.5], [' 7 ', 7], ['', NaN], ['1 0', NaN], ['0x10', NaN], ['1e3', NaN]])('%j is %p', (text, number) => {
+test.each([['10', 10], ['10.5', 10.5], ['10,5', 10.5], ['1,000', 1000], ['-1,500', -1500], ['1.000', NaN], ['1.1250', 1.125], ['1.234,5', 1234.5], ['12,345.5', 12_345.5], ['-3', -3], ['−3', -3], ['.5', 0.5], [' 7 ', 7], ['', NaN], ['1 0', NaN], ['0x10', NaN], ['1e3', NaN]])('%j is %p', (text, number) => {
   expect(typedNumber(text)).toBe(number)
 })
 test('lines', () => expect(linesOf('a\n\n b \na')).toEqual(['a', 'b']))

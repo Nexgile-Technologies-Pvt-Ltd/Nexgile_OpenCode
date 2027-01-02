@@ -18,15 +18,18 @@ import { GRANT, workerConnection } from './worker-calls.ts'
 setDefaultTimeout(120_000)
 
 const nested = (levels: number): unknown => Array.from({ length: levels }).reduce<unknown>((inner) => ({ a: [inner] }), 1)
+/** The `next` of a list of facts as somebody could make it themselves, with what the database does not hold. */
+const PLACES = [{ count: 2 ** 53 - 1, document: crypto.randomUUID() }, { part: 2 ** 53 - 1, id: '1' }, { key: 'a\0b', id: '1' }].map((place) => Buffer.from(JSON.stringify(place)).toString('base64url'))
 /** The first six are none that the database can hold, or name a time that it does not have. */
 const TEXTS = [
   '\0', 'a\0b', 'a\ud800', '\udc00\ud800', '0000-01-01', '+275760-09-13T00:00:00.000Z~x',
   '', ' ', '\n', '2026-02-30', '9999-12-31T23:59:59.999Z~x', '-1', '1e999', '9223372036854775808', '👩‍👩‍👧', '\u202eabc', "'; drop table runs; --", '%', '../../etc/passwd', '__proto__', 'constructor', 'x'.repeat(5_000),
+  ...PLACES,
 ]
 const VALUES: readonly unknown[] = [
   ...TEXTS, 'y'.repeat(200_000), null, true, 0, -1, 1.5, 2 ** 53, 1e308, [], {}, [null], ['\0'], { '\0': 1 }, { 'a\ud800': 'b' }, JSON.parse('{"__proto__":{"a":1}}'), { constructor: 1 }, Array(5_000).fill('a'), nested(10_000),
 ]
-const SEGMENTS = ['%00', 'a%00b', '%', '%ff', '%ED%A0%80', '%2E%2E', '..%2F..%2Fetc', "'", '%0a', '%F0%9F%91%A9', '__proto__', 'x'.repeat(5_000)]
+const SEGMENTS = ['9007199254740991', '%00', 'a%00b', '%', '%ff', '%ED%A0%80', '%2E%2E', '..%2F..%2Fetc', "'", '%0a', '%F0%9F%91%A9', '__proto__', 'x'.repeat(5_000)]
 const BODIES = ['', '{', '\0', '{}{}', 'NaN', '"\\ud800"', '['.repeat(100_000), `${'['.repeat(20_000)}${']'.repeat(20_000)}`, new Uint8Array([0xff, 0xfe, 0x7b]), new Uint8Array([0x1f, 0x8b, 0, 0])]
 /** What says how the program is made, or what the database said. */
 const INSIDE = /node_modules|\/home\/|\.ts:\d|SQLSTATE|PostgresError|relation "|violates|is not a function|undefined is not|\[object Object\]/
@@ -77,7 +80,7 @@ let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'memory' | 'anyone', TestCaller>
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n')
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
@@ -90,12 +93,16 @@ beforeAll(async () => {
 })
 afterAll(() => t?.drop())
 
-async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file: whole, pieces }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
+/** Whoever has no key comes from another network each time. Those of one network may ask so often in a minute, and behind that limit no route looks at what somebody sends. */
+let networks = 0
+const fromAnother = (): Record<string, string> => ({ 'x-forwarded-for': `10.${(++networks >> 16) & 255}.${(networks >> 8) & 255}.${networks & 255}` })
+
+async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file: whole, pieces, who }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
   const began = performance.now()
   const file = whole ?? pieces
   const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : [file?.type].flat()[0]
   const sent = raw ?? (body === undefined || body instanceof Blob ? body : body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body))
-  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers }, body: sent, redirect: 'manual' })
+  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers, ...(who.kind === 'anyone' && fromAnother()) }, body: sent, redirect: 'manual' })
   return { status: response.status, text: await wordsOf(response), ms: performance.now() - began }
 }
 
@@ -149,6 +156,7 @@ describe('a wrong request', () => {
       for (let from = 0; from < requests.length; from += 8) {
         await Promise.all(requests.slice(from, from + 8).map(async (wrong) => {
           const { status, text, ms } = await send(wrong, route, caller)
+          if (status === 429 && route.who.kind === 'anyone') bad.push(`${wrong.what}: a limit, so nobody has looked at it`)
           if (status >= 500 || (status >= 400 && INSIDE.test(text)) || ms > (wrong.what === 'without ?wait' ? WAITS_MS : 5_000)) bad.push(`${wrong.what}: ${status} after ${Math.round(ms)} ms: ${text.slice(0, 200)}`)
           if ([400, 413, 415].includes(status)) refused.push(wrong)
         }))
@@ -194,5 +202,6 @@ describe('a wrong request', () => {
 })
 
 test('nothing in the log says that the program failed', () => {
-  expect(t.lines.filter(({ level }) => level === 'error')).toEqual([])
+  // a page that says of itself that it broke is heard, whatever it says
+  expect(t.lines.filter(({ level, event }) => level === 'error' && event !== 'page_broke')).toEqual([])
 })

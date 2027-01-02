@@ -1,6 +1,6 @@
 /** The graph as the platform keeps it (GRF-1): what is asked and sent goes through the schemas of the routes, so nothing is tried here that the service would refuse. */
 import { expect, test } from 'bun:test'
-import { COMPANY_MAP_GRAPH_ROUTES, type CompanyMapGraph } from '@nexgile/platform-client'
+import { COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_OWNER_GONE, type CompanyMapGraph } from '@nexgile/platform-client'
 import { type GraphClient, platformSource } from '../platform-source'
 import { groupWord, ownerWord, sourceWord } from '../words'
 
@@ -34,6 +34,16 @@ test('an answer of the platform is the graph, with the names of people and of so
   // an account that was deleted has no name, and nobody reads an id
   expect(ownerWord(t, 'person:00000000-0000-4000-8000-000000000999', answer.names)).toBe('companyMap.card.ownerGone')
   expect(ownerWord(t, 'person:anna@acme.test', answer.names)).toBe('anna@acme.test')
+})
+
+test('whoever has no name any more is one in the graph: two accounts that were deleted make one group and one choice', async () => {
+  const [one, two] = ['person:00000000-0000-4000-8000-000000000998', 'person:00000000-0000-4000-8000-000000000999']
+  const order = GRAPH.entries[0]!
+  const graph = { ...GRAPH, entries: [{ ...order, owner: one }, { ...order, id: 'invoice', owner: two }, { ...order, id: 'customer' }] }
+  const { entries, names } = await platformSource(clientWith(graph).client, ORG).read(new AbortController().signal)
+  expect(entries.map(({ owner }) => owner)).toEqual([COMPANY_MAP_OWNER_GONE, COMPANY_MAP_OWNER_GONE, ANNA])
+  const t = ((key: string) => key) as unknown as Parameters<typeof ownerWord>[0]
+  expect([ownerWord(t, COMPANY_MAP_OWNER_GONE, names), groupWord(t, 'owner', COMPANY_MAP_OWNER_GONE, names)]).toEqual(['companyMap.card.ownerGone', 'companyMap.card.ownerGone'])
 })
 
 test('places go in one order, as whole numbers, 2,000 at once, and what no request takes is left out', async () => {

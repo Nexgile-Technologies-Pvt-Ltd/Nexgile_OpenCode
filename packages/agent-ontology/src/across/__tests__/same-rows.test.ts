@@ -8,9 +8,9 @@ const same = (left: string, right: string) => isSame(markOf(left)!, markOf(right
 
 describe('two values', () => {
   test.each([
-    ['Nordlicht GmbH', 'NORDLICHT'], ['Nordlicht GmbH & Co. KG', 'Nordlicht'], ['Café Müller', 'Café  Müller'], ['+49 30 1234567', '030/1234567'], ['100', '100.00'], ['Lampen Berger Hamburg', 'Berger Lampen Hamburg'], ['20260331', '20260331'], ['O\'Brien Lights', 'O Brien Lights'],
+    ['Nordlicht GmbH', 'NORDLICHT'], ['Nordlicht GmbH & Co. KG', 'Nordlicht'], ['Café Müller', 'Café  Müller'], ['+49 30 1234567', '030/1234567'], ['100', '100.00'], ['Lampen Berger Hamburg', 'Berger Lampen Hamburg'], ['20260331', '20260331'], ['O\'Brien Lights', 'O Brien Lights'], ['株式会社 ﾊﾞｽ', '株式会社 バス'], ['한빛 조명', '한빛 조명'],
   ])('%s is %s', (left, right) => expect(same(left, right)).toBe(true))
-  test.each([['Nordlicht GmbH', 'Südlicht GmbH'], ['+49 30 1234567', '+49 30 1234568'], ['100', '1000'], ['Lampen Berger', 'Lampen Kranz'], ['0', '00000001'], ['-5', '5']])('%s is not %s', (left, right) => expect(same(left, right)).toBe(false))
+  test.each([['Nordlicht GmbH', 'Südlicht GmbH'], ['+49 30 1234567', '+49 30 1234568'], ['100', '1000'], ['Lampen Berger', 'Lampen Kranz'], ['0', '00000001'], ['-5', '5'], ['バス', 'パス'], ['दिन', 'दान']])('%s is not %s', (left, right) => expect(same(left, right)).toBe(false))
   test('nothing is no value', () => { for (const text of [null, '', '  ']) expect(markOf(text)).toBeNull() })
   test('a mark holds nothing of the value', () => {
     const mark = JSON.stringify(markOf('Nordlicht GmbH, +49 30 1234567'))

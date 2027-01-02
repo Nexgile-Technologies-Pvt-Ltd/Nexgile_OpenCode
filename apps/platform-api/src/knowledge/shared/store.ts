@@ -22,6 +22,7 @@ import {
   type KnowledgeSharedSource,
   type KnowledgeSource,
   type KnowledgeSourceAsk,
+  type KnowledgeSourceAskBody,
   type KnowledgeSourceAskList,
   type KnowledgeSourceSharing,
   type KnowledgeSourceSharingBody,
@@ -36,6 +37,7 @@ import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../fi
 import { API_SOURCE } from '../source-kind.ts'
 import { getSource, recordSource } from '../sources.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 
 const iso = (d: Date) => d.toISOString()
 const ids = (list: readonly string[] | undefined): string[] => [...new Set((list ?? []).map((id) => id.toLowerCase()))]
@@ -165,12 +167,13 @@ export async function listAsks(tx: OrgTx): Promise<KnowledgeSourceAskList> {
 }
 
 /** The Admin of a project asks for documents. The same words again change nothing. */
-export async function askForSource(tx: OrgTx, notifier: Notifier, actor: KnowledgeActor, projectId: string, note: string, now: Date): Promise<{ ask: KnowledgeSourceAsk; changed: boolean }> {
+export async function askForSource(tx: OrgTx, notifier: Notifier, actor: KnowledgeActor, projectId: string, { note, was }: KnowledgeSourceAskBody, now: Date): Promise<{ ask: KnowledgeSourceAsk; changed: boolean }> {
   const [project] = await tx.named('knowledge.shared.asking')<{ key: string; actorName: string | null }>`
     select p.key, (select display_name from users where id = ${actor.userId}) as "actorName" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null for no key update of p`
   if (!project) throw new ApiError('not_found')
   const before = await askOf(tx, projectId)
   if (before?.note === note) return { ask: before, changed: false }
+  refuseOverwriting({ note: before?.note ?? null }, { note }, was)
   await tx.named('knowledge.shared.put_ask')`
     insert into knowledge_source_asks (org_id, project_id, note, asked_by, asked_at) values (${tx.orgId}, ${projectId}, ${note}, ${actor.userId}, ${now})
     on conflict (org_id, project_id) do update set note = excluded.note, asked_by = excluded.asked_by, asked_at = excluded.asked_at`

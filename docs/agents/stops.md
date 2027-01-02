@@ -21,7 +21,10 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 | --- | --- |
 | `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. `actions` counts the calls that were out at that moment: `running` is still there, and the others ended as `done`, `failed` or `unknown`. Every role may read it. Whoever has only roles that packages name gets the stops that hold a run of theirs, without the numbers |
 | `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `release`, `tool`, `connection`, `model` or `area` (without `id`) |
+| `PUT /api/v1/areas/<area>/stops/<stop>/until` with `{ "until": "2027-01-10T06:00:00+01:00", "reason": "…" }` | A pause ends at another time than it said. `null`: it no longer ends by itself |
 | `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away |
+
+A pause can have an end: `"until"` with the time and its zone, a year ahead at most. Then it ends by itself, and nobody has to come back for it. Without `until`, a stop holds until a person takes it away. What is known before can be [planned](#a-pause-that-is-planned).
 
 The same person who asks twice for the same stop gets the first one again.
 
@@ -40,11 +43,40 @@ The names are those of the packages that new runs take or that an open run has, 
 ```sh
 bun run apps/agent-runtime/src/main.ts stops set --everything --form end --reason "An attack." --by "Otto from IT"
 bun run apps/agent-runtime/src/main.ts stops set --area finance --tool book-refund --form pause --reason "Odd amounts."
+bun run apps/agent-runtime/src/main.ts stops set --area finance --connection ledger --form pause --until 2027-01-10T06:00:00+01:00 --reason "The ledger is moved."
 bun run apps/agent-runtime/src/main.ts stops list
 bun run apps/agent-runtime/src/main.ts stops lift --stop <id> --reason "It is repaired."
 ```
 
 Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. It also says when nothing in the area has the name that you wrote, after the stop is set. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
+
+## A pause that is planned
+
+Most systems are down at a time that somebody knows before: the ledger each Sunday from 2:00 to 6:00, the store system on the night of its new version. An operator plans a pause for it, in the Console on the page of the connection (**More**, then **Pauses and maintenance**), and for the whole area below the list of the agents. It begins and ends by itself.
+
+| Request | Does |
+| --- | --- |
+| `GET /api/v1/areas/<area>/planned-pauses` | What is planned, the next one first, each with its next three times. `stopId` is the stop that holds because of it now. `stopUntil` is when that stop ends, which somebody can have changed. `endedEarly` says that it has begun and that somebody has ended it before its planned end. Every role may read it. Whoever has only roles that packages name gets the plans for the whole area |
+| `POST /api/v1/areas/<area>/planned-pauses` with `{ "covers": "connection", "id": "ledger", "reason": "…" }` and one of `once` and `eachWeek` | Plans it. `covers` is `connection`, `tool`, `model`, `workflow`, `agent` or `area`. `allowsReserve` is as for a stop |
+| `DELETE /api/v1/areas/<area>/planned-pauses/<plan>` with `{ "reason": "…" }` | Deletes the plan. When it holds at this moment, that is over too |
+
+- `"once": { "from": "2027-01-10T20:00:00+01:00", "to": "2027-01-11T06:00:00+01:00" }` is one time of 31 days at most. It can begin in a year, and it can have begun already.
+- `"eachWeek": { "days": [7], "from": "02:00", "to": "06:00" }` comes each week. The days are those on which it begins, 1 is Monday. An end that is not later than the beginning is on the next day. With `"weeks": ["last"]` it comes only on the last one of these days in a month, such as the last Sunday. `first` to `fourth` are there too, and several together.
+- The times of each week are on the clock of the area. In the night in which the clock goes forward, a time that is not there is as much later. In the night in which it goes back, an hour is there twice: a pause begins with the first one and ends with the second one. When an administrator gives the area another time zone, the plans follow.
+- An area has 200 plans at most.
+
+While it holds, it is a stop like any other, with `until` and with the plan from which it comes:
+
+- **A step of a workflow** that needs the system waits, and no attempt of its `retry` is used.
+- **An agent in a run** waits for the end of a pause of its tool or connection too, when that comes before the deadline of the run. Its model is not told, and the record has no refusal. When the pause ends later than the run, or somebody takes its end away, the model hears that the system is paused, and until when.
+- **In a [conversation](conversations.md)** a person sits before the answer. So the agent does not wait. It hears until when the system is paused, on the clock of the area, and says it.
+- **New runs** are taken and wait. Checks and proofs of the connection are not made in this time, and what reads documents from it reads them afterwards. So nobody is called because of a system that is down as planned.
+- The page of a run says for what it waits and until when, and so does `waitsFor` of a run.
+- Somebody can change the end when the work takes longer, or take the pause away when it is done earlier. The plan does not begin again for this time. It comes again at its next one.
+
+A program that was away at the beginning begins the pause when it is back, if it is not over yet, and one that was away at the end ends it then. No program has to be there for the end to count, but waiting runs go on only when one runs. Several programs begin the same time once.
+
+A planned pause does not know whether the system is really there again. When it is not, the run finds out as on any other day: [a system that is away](gateway.md#when-a-system-is-away).
 
 ## What each one covers
 
@@ -99,19 +131,21 @@ When nobody trusts a [release](releases.md#when-a-key-is-revoked) any more, the 
 
 ## Approvals and questions
 
-Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and can say yes when it is over. An operator who takes an action back is held back only by a stop of the tool, its connection or the area, because taking back is often what the stop is for. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.
+Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and until when it holds if it has an end, and can say yes when it is over. An operator who takes an action back is held back only by a stop of the tool, its connection or the area, because taking back is often what the stop is for. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.
 
 ## What the record says
 
 - In the record of a run: `run.stopped` with the form, the person and the reason, when the run comes to the stop, and `run.continued` when it goes on, with who took the stop away and why. A run that never came to the stop has neither.
 - In the record of the area: `stop.set` and `stop.lifted`, with who and why. A stop of the whole Runtime is in the record of every area.
+- For a pause with an end: `until` stands in `stop.set` and in `run.stopped`, and `stop.until_changed` says who changed it and why. What ends by itself is ended by `system`.
+- For a plan: `stop.planned` and `stop.plan_deleted` with who and why, and `stop.plan_over` when the last time of a plan is over.
 - A run that waits at a stop has the state `paused`.
 
 A stop of one run ends itself when the run is over, and a stop of a release whose key was revoked when all its runs are.
 
 ## A stop that somebody forgot
 
-After 24 hours, who set the stop gets an email, once. When that person is no operator any more, or the stop came from the server, all operators of the area get it. For a stop that was set with an access key, it goes to the person who made the key. The email names no run and no reason, only the page where stops are taken away. The stop itself stays: only a person takes it away.
+After 24 hours, who set the stop gets an email, once. When that person is no operator any more, or the stop came from the server, all operators of the area get it. For a stop that was set with an access key, it goes to the person who made the key. The email names no run and no reason, only the page where stops are taken away. The stop itself stays: only a person takes it away. Nobody is reminded of a pause that ends by itself.
 
 ## For developers
 
@@ -121,7 +155,8 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 
 - `StoredStops.covering(question, place)` answers whether something may begin. With a place it also writes down that the run waits there (`stopped_runs`) and that it goes on. Whoever gets a stop back waits with `untilContinued` and asks again with `again: true`.
 - `StopSwitches` sets a stop, takes it away and lists them. After it is set, the route and the command ask `coveredBy` whether something has its name.
-- `StopKeeper` runs in every program: it cancels runs under a stop of the form `end`, tells waiting runs that their stop is over, and sends the reminder. That nothing new begins does not depend on it. It is woken when this program changes a stop, and looks every 2 seconds for those of other programs.
+- `PausePlans` adds, lists and deletes plans, and `planned-times.ts` works out when they begin and end. `PauseKeeper` begins and ends the pauses.
+- `StopKeeper` runs in every program and lets the `PauseKeeper` look too: it cancels runs under a stop of the form `end`, tells waiting runs that their stop is over, and sends the reminder. That nothing new begins does not depend on it. It is woken when this program changes a stop, and looks every 2 seconds for those of other programs.
 - Each place of a run waits for a signal of its own (`continueSignal`), because two branches of a run cannot wait for the same one. A place that nobody has told looks again by itself after 10 minutes.
 
 | Tests in `src/stops/__tests__` | What they show |
@@ -132,3 +167,7 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 | `stopped-runs.integration.ts` | Runs on the real engine: every kind of stop, two at once, a restart in the middle, deadlines, approvals, agents |
 | `fifty-runs.integration.ts` | 50 runs with the real gateway, ledger and connector against the log of the made-up finance system: a pause, an end, one tool of an agent, and a database that goes away directly before the call |
 | `keeper.integration.ts` | The engine or the database away, hundreds of runs, the reminder |
+| `planned-times.test.ts` | When plans begin and end, also each minute of two years in four zones, with both changes of the clocks |
+| `plans.integration.ts` | Plans from their first to their last time: several programs, a program that was away, another end, another time zone, runs that wait and go on |
+
+`apps/agent-runtime/src/__tests__/killed.integration.ts` kills the whole program before a planned pause begins and before it ends.

@@ -9,13 +9,14 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { readTemplate, writeText } from '@nexgile/agent-spec/file-templates'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { filesOf } from './support/code.ts'
+import { codePath, filesOf } from './support/code.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -42,6 +43,19 @@ const wordFile = (markdown: string): Buffer => {
   const written = writeText('docx', markdown, { timeZone: 'UTC' })
   if (!written.ok) throw new Error(written.message)
   return Buffer.from(written.bytes)
+}
+
+/** As Word saves it with “Save as, Word Template”. */
+function savedAsTemplate(word: Buffer): Buffer {
+  const parts = unzipSync(word)
+  const change = (name: string, from: string, to: string) => {
+    const text = strFromU8(parts[name]!)
+    if (!text.includes(from)) throw new Error(`${name} has no ${from}`)
+    parts[name] = strToU8(text.replace(from, to))
+  }
+  change('[Content_Types].xml', 'wordprocessingml.document.main+xml', 'wordprocessingml.template.main+xml')
+  change('word/document.xml', '<w:sectPr>', '<w:p><w:fldSimple w:instr=" MERGEFIELD Contact "><w:r><w:t>«Contact»</w:t></w:r></w:fldSimple></w:p><w:sectPr>')
+  return Buffer.from(zipSync(parts))
 }
 
 const step = (page: Page) => page.locator('[data-step-form]')
@@ -151,6 +165,27 @@ test('a file from this computer, one that is no template, and one that is too la
   await expect(places(form)).toContainText('It has no places. Write {{order}} where a value belongs.')
   await places(form).locator('input[type=file]').setInputFiles({ name: 'letter.docx', mimeType: WORD, buffer: wordFile('One {{order') })
   await expect(places(form).locator('[data-template-problems]')).toBeVisible()
+})
+
+test('a letter that Word saved as a template, with what colleagues noted and a field of an old mail merge', async ({ page, org }) => {
+  const project = await open(page, org, withFlow(NO_LETTER))
+  const form = step(page)
+  await form.locator('[data-more-field="template"]').click()
+  await field(form, 'template').getByRole('combobox').selectOption({ label: 'New…' })
+  await dialog(page).getByRole('radio', { name: 'With a file from this computer' }).check()
+  await expect(dialog(page).locator('input[type=file]')).toHaveAttribute('accept', /\.docx,\.dotx,/)
+  await dialog(page).locator('input[type=file]').setInputFiles({ name: 'Claim letter.dotx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template', buffer: savedAsTemplate(wordFile('Dear {{supplier.name}}, order {{order}}')) })
+  await expect(dialog(page).locator('[data-new-thing-id]')).toHaveValue('claim-letter.docx')
+  await dialog(page).getByRole('button', { name: 'Add it', exact: true }).click()
+  await expect(places(form)).toContainText('2 of 2 values are not filled in yet.')
+  await expect(places(form).locator('[data-template-problems]')).toHaveCount(0)
+  await isSaved(page)
+  // the check says what would go out with each letter
+  await page.goto(codePath(org, project, 'templates/claim-letter.docx'))
+  const findings = page.locator('[data-code-findings]')
+  await expect(findings).toHaveAttribute('data-check-state', 'ready', { timeout: 30_000 })
+  if (await findings.locator('[data-findings-list]').count() === 0) await findings.getByRole('button').first().click()
+  await expect(findings.locator('[data-findings-list]')).toContainText('“Contact” is a field of a mail merge. Nobody fills it, and the files have what stands there now.')
 })
 
 test('a text in Markdown has places too, and a template has a panel of its own with a name that can be changed', async ({ page, org }) => {

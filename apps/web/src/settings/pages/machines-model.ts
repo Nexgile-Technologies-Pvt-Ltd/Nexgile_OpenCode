@@ -139,10 +139,11 @@ export function awayText(since: string, now: number, locale: string): string {
 }
 
 /** The state in a few words, as the table's pill says it. What keeps it from working is said before that it works. */
-export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice' | 'emptiedAt' | 'running' | 'facts'>, now: number, locale: string): Said & { tone: Tone } {
+export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice' | 'emptiedAt' | 'emptiesAt' | 'running' | 'facts'>, now: number, locale: string): Said & { tone: Tone } {
   const time = m.awaySince ? awayText(m.awaySince, now, locale) : null
   if (m.state === 'paused') return time ? { tone: 'bad', key: 'web.settings.machines.state.pausedAway', values: { time } } 
     : m.emptiedAt ? (m.running > 0 ? { tone: 'busy', key: 'web.settings.machines.state.emptying' } : { tone: 'quiet', key: 'web.settings.machines.state.emptied' })
+    : m.emptiesAt ? { tone: 'busy', key: 'web.settings.machines.state.empties', values: { when: formatShortDateTime(m.emptiesAt, locale) ?? '' } }
     : { tone: 'quiet', key: 'web.settings.machines.state.paused' }
   if (m.state === 'away') return { tone: 'bad', key: 'web.settings.machines.state.away', values: { time: time ?? awayText(new Date(now).toISOString(), now, locale) } }
   if (m.state === 'outdated') return { tone: 'bad', key: 'web.settings.machines.state.outdated' }
@@ -165,6 +166,8 @@ export const LOAD_KEYS: Readonly<Record<LoadPart, string>> = {
   memory: 'web.settings.machines.load.memory',
   disk: 'web.settings.machines.load.disk',
 }
+/** In so many minutes a machine can be emptied; 0: now. The first one is what the window proposes while somebody works there. */
+export const EMPTY_IN_MINUTES = [10, 30, 60, 0] as const
 /** From here on the bar warns. */
 export const BUSY_PERCENT = 85
 
@@ -180,6 +183,7 @@ export function adviceOf(m: Machine, newestVersion: string | null, locale: strin
   const out: ReturnType<typeof adviceOf> = []
   const { update, notice } = m
   const at = update?.at ? formatShortDateTime(update.at, locale) : null
+  if (m.emptiesAt) out.push({ id: 'empties', tone: 'info', key: 'web.settings.machines.advice.empties', values: { when: formatShortDateTime(m.emptiesAt, locale) ?? '' } })
   if (m.emptiedAt) out.push({ id: 'emptied', tone: 'info', key: m.running > 0 ? 'web.settings.machines.advice.emptying' : 'web.settings.machines.advice.emptied' })
   if (notice?.kind === 'copy') out.push({ id: 'copy', tone: 'bad', key: 'web.settings.machines.advice.copy', values: { when: formatShortDateTime(notice.at, locale) ?? '' } })
   if (notice?.kind === 'clock') out.push({ id: 'clock', tone: 'bad', key: 'web.settings.machines.advice.clock' })

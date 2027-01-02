@@ -22,7 +22,7 @@ export interface ActivityAbout {
   isGone?: true
 }
 
-interface Named {
+export interface Named {
   from: SqlFragment
   name: SqlFragment
   number?: SqlFragment
@@ -34,10 +34,11 @@ interface Named {
 }
 
 /** Whose transaction it is. */
-const READER = (tx: OrgTx) => tx.fragment`coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid`
+export const READER = (tx: OrgTx) =>
+  tx.fragment`case when current_setting('app.service_token', true) = 'on' then null else coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid end`
 
-/** By the object types of the feed; `t` is the row. */
-const NAMED: Readonly<Record<string, (tx: OrgTx, projectId: string) => Named>> = {
+/** By the object types of the feed; `t` is the row. The audit log of the organisation reads the names from here too (audit/named-in-specs.ts). */
+export const NAMED: Readonly<Record<string, (tx: OrgTx, projectId: string) => Named>> = {
   // a programme that a project is in, or a project of a programme; the project itself needs no name in its own history. The key is in its address
   spec_project: (tx, projectId) => ({ from: tx.fragment`spec_projects`, name: tx.fragment`t.name`, number: tx.fragment`t.key`, project: tx.fragment`${projectId}::uuid`, only: tx.fragment`t.id <> ${projectId}` }),
   programme_release: (tx) => ({ from: tx.fragment`programme_releases`, name: tx.fragment`t.name`, project: tx.fragment`t.programme_id` }),

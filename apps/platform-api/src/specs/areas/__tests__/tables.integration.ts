@@ -24,7 +24,6 @@ afterAll(() => w?.close(), 60_000)
 const WITHOUT: Record<string, string> = {
   activity_events: 'about the organisation: people, workspaces, billing; what happens in a project is in spec_activity',
   audit_events: 'read by the organisation\'s Owners and Admins, who have a role on every project',
-  audit_names: 'what a thing of Studio was called, for the same readers of the audit log (END-5): the project is one of Studio, and whoever does not see it reads no name of it',
   data_exports: 'read by the person who asked for one, or by Owners and Admins',
   deletion_requests: 'read by the operators, and by Owners for the organisation',
   feature_comparison_features: 'ids only: the policy of feature_comparisons reads here which features it has, and hides the whole when one is hidden',
@@ -224,6 +223,7 @@ const AS_OWNER: Record<string, string> = {
   studio_releases_shut: 'the digests and names of packages of which only projects have a release that are shut to the reader: what a Runtime says of them is left out',
   own_right_held: 'yes or no: whether a person has a right through an own role of the organisation (CTL-3)',
   own_rights: 'the names of the rights that a person has through own roles, names of the code (CTL-3)',
+  own_rights_by_person: 'the same for everybody of the organisation at once, by the ids of its people: for the lists of who may do something (#2215)',
   own_roles_of: 'ids of the own roles that a person has, by themselves or through a group (CTL-3)',
   own_token_rights: 'the names of the rights of a service token\'s own roles (CTL-3)',
   people_with_own_right: 'ids of the people who have a right through an own role (CTL-3)',

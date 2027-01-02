@@ -60,7 +60,7 @@ describe('I am away', () => {
     const key = await addKey(program, 'finance', 'operator')
     for (const method of ['PUT', 'DELETE']) expect((await ask(key, method, '/api/v1/me/absence', method === 'PUT' ? { lastDay: inDays(2) } : undefined)).status).toBe(403)
     const nobody = await addPerson(program, 'Nobody')
-    expect((await ask(nobody, 'PUT', '/api/v1/me/absence', { lastDay: inDays(2) })).status).toBe(404)
+    expect(await ask(nobody, 'PUT', '/api/v1/me/absence', { lastDay: inDays(2) })).toMatchObject({ status: 200, body: { areas: [] } })
   })
 })
 

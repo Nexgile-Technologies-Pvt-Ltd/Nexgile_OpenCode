@@ -33,6 +33,7 @@ import { fileNameOf } from '../../file-name'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import { useOneAction } from '../../hooks/useOneAction'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { useOpened } from '../../../shell/opened'
 import { WithProject } from '../../pages/WithProject'
 import { aiTestSetPath, aiTestSetsPath, specPath, testRunPath } from '../../paths'
 import { onPartsOnly } from '../../permissions'
@@ -327,8 +328,8 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         <RenameDialog
           name={set.name}
           isNamed={set.targets.length > 0}
-          rename={async (name) => {
-            await client.call('specs.aiTestSets.rename', { params, body: { name } })
+          rename={async (name, was) => {
+            await client.call('specs.aiTestSets.rename', { params, body: { name, was } })
             await reload(true)
             say({ key: 'specs.ai.sets.renamed' })
           }}
@@ -374,9 +375,10 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
 }
 
 /** Another name. The notes of the targets keep the old one: the dialog says so when there are any. */
-export function RenameDialog({ name, isNamed, rename, onClose }: { name: string; isNamed: boolean; rename(name: string): Promise<void>; onClose(): void }) {
+export function RenameDialog({ name, isNamed, rename, onClose }: { name: string; isNamed: boolean; rename(name: string, was: { name: string }): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const { opened, send } = useOpened({ name })
   const [value, setValue] = useState(name)
   const [pressed, setPressed] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -392,9 +394,9 @@ export function RenameDialog({ name, isNamed, rename, onClose }: { name: string;
       onSubmit={() => {
         setPressed(true)
         if (isMissing) return field.current?.focus()
-        if (value.trim() === name) return onClose()
+        if (value.trim() === opened.name) return onClose()
         void run(async () => {
-          await rename(value.trim())
+          await send((was) => rename(value.trim(), was))
           onClose()
         })
       }}

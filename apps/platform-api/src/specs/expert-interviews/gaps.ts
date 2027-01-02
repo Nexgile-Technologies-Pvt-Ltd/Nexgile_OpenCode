@@ -99,29 +99,29 @@ export async function readGapRows(tx: OrgTx, projectId: string, documentIds: rea
   const every = documentIds === null
   const ids = documentIds ?? []
   const features = await tx.named('specs.expert_interviews.features')<{ id: string; title: string }>`
-    select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and (${every} or id in ${uuids(tx, ids)})`
+    select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and (${every} or id = any(${uuids(tx, ids)}))`
   const points = await tx.named('specs.expert_interviews.points')<PointGap>`
     select p.id, p.title, p.note, p.assumed, l.document_id as "documentId"
     from open_points p left join lateral (
       select k.document_id from open_point_links k join spec_documents d on d.org_id = k.org_id and d.id = k.document_id and d.deleted_at is null
-      where k.org_id = p.org_id and k.point_id = p.id and k.document_id is not null and (${every} or k.document_id in ${uuids(tx, ids)}) order by k.created_at, k.id limit 1) l on true
+      where k.org_id = p.org_id and k.point_id = p.id and k.document_id is not null and (${every} or k.document_id = any(${uuids(tx, ids)})) order by k.created_at, k.id limit 1) l on true
     where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.state in ('open', 'proposed') and (${every} or l.document_id is not null)
     order by p.state = 'open' desc, p.number desc limit ${GAPS_OF.point}`
   const comments = await tx.named('specs.expert_interviews.comments')<CommentGap>`
     select t.document_id as "documentId", t.anchor -> 'quote' ->> 'exact' as quote, c.body
     from spec_comment_threads t
       join lateral (select x.body, x.source, x.deleted_at from spec_comments x where x.org_id = t.org_id and x.thread_id = t.id order by x.seq limit 1) c on c.source = 'agent' and c.deleted_at is null and c.body <> ''
-    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open' and t.orphaned_at is null and t.document_id in ${uuids(tx, features.map((f) => f.id))}
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open' and t.orphaned_at is null and t.document_id = any(${uuids(tx, features.map((f) => f.id))})
     order by t.created_at desc, t.id limit ${GAPS_OF.comment}`
   const programs = await tx.named('specs.expert_interviews.programs')<ProgramGap>`
     select d.id as "documentId", p.name as program, n.text
     from lost_program_notes n join lost_programs p on p.org_id = n.org_id and p.id = n.program_id
       left join spec_documents d on d.org_id = p.org_id and d.id = p.document_id and d.deleted_at is null
-    where n.org_id = ${tx.orgId} and n.project_id = ${projectId} and n.kind = 'question' and n.done_at is null and (${every} or d.id in ${uuids(tx, ids)})
+    where n.org_id = ${tx.orgId} and n.project_id = ${projectId} and n.kind = 'question' and n.done_at is null and (${every} or d.id = any(${uuids(tx, ids)}))
     order by n.created_at desc, n.id limit ${GAPS_OF.program}`
   const reasons = await tx.named('specs.expert_interviews.reasons')<{ documentId: string; anchor: string }>`
     select distinct document_id as "documentId", anchor from requirement_sources
-    where org_id = ${tx.orgId} and project_id = ${projectId} and kind in ('change', 'statement') and removed_at is null and activated_at is not null and anchor_gone_at is null and document_id in ${uuids(tx, features.map((f) => f.id))}`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and kind in ('change', 'statement') and removed_at is null and activated_at is not null and anchor_gone_at is null and document_id = any(${uuids(tx, features.map((f) => f.id))})`
   return { points, comments, programs, rules: await checkableRules(tx, projectId, features.map((f) => f.id)), reasons: new Set(reasons.map((r) => reasonKey(r.documentId, r.anchor))), titles: new Map(features.map((f) => [f.id, f.title])) }
 }
 

@@ -6,8 +6,8 @@ import {
 } from '../store/index.ts'
 import { coveringStop } from './covering.ts'
 
-export const toStop = ({ id, covers, target, form, allowsReserve, reason, setBy, setAt }: StopRow): Stop => ({
-  stopId: id, covers, id: target === '' ? null : target, form, allowsReserve, reason, by: setBy, at: setAt.toISOString(),
+export const toStop = ({ id, covers, target, form, allowsReserve, reason, setBy, setAt, until, plannedId }: StopRow): Stop => ({
+  stopId: id, covers, id: target === '' ? null : target, form, allowsReserve, reason, by: setBy, at: setAt.toISOString(), until: until?.toISOString() ?? null, plan: plannedId,
 })
 
 export interface StoredStopsOptions {
@@ -67,6 +67,8 @@ export class StoredStops implements Stops {
     if (before !== null && before !== stop?.stopId) {
       const over = await getStop(tx, before)
       if (over?.endedBy != null) await tell(`run.continued:${before}`, { type: 'run.continued', v: 1, stopId: before, person: over.endedBy, reason: over.endReason! })
+      // an agent has waited for the end of a pause that has none any more
+      else if (over && !stop) await tell(`run.continued:${before}`, { type: 'run.continued', v: 1, stopId: before, person: 'system', reason: 'It goes on without what is paused.' })
     }
     if (stop) {
       await putStoppedRun(tx, { runId, step, stopId: stop.stopId, at: this.options.clock.now() })
@@ -76,4 +78,8 @@ export class StoredStops implements Stops {
   }
 }
 
-export const stoppedEvent = ({ stopId, form, by, reason }: Stop): RunEvent => ({ type: 'run.stopped', v: 1, stopId, form, person: by, reason })
+export function stoppedEvent({ stopId, form, by, reason, until, plan }: Stop): RunEvent {
+  const event = { type: 'run.stopped' as const, stopId, person: by, reason }
+  // a Runtime of before reads all others: only a pause with an end has the newer version
+  return form === 'pause' && until != null ? { ...event, v: 2, form, until, planned: plan != null } : { ...event, v: 1, form }
+}

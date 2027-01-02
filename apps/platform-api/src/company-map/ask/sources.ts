@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { isSameTerm, wordsOf } from '@nexgile/agent-ontology/sayings'
+import { isArabic, isArabicFormOf, isDense } from '@nexgile/agent-spec/writing'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapKind, MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
@@ -116,7 +117,7 @@ const shutIn = async (tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Sourc
   new Set((await Promise.all(sources.map(async ({ row, tables }) => [...(await shutTables(tx, row, tables, asker))].map((table) => `${row.name} ${table}`)))).flat())
 /** Whether it has an answer while this source gives none. */
 export const isWithout = (source: string, { connection, needs = [] }: Offer): boolean => connection !== source && !needs.some((names) => names.every((name) => name === source))
-const isShared = (word: string, own: readonly string[]): boolean => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))
+const isShared = (word: string, own: readonly string[]): boolean => (isDense(word) && own.includes(word)) || (isArabic(word) && own.some((one) => isArabicFormOf(one, word))) || (word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one)))))
 /**
  * What this person can ask, without a model: the pages that people kept, the words that they explained, and the tables. Each of them has an answer today. Those that share words
  * with `question` come first, for a question that cannot be answered.

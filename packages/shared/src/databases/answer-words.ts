@@ -57,7 +57,13 @@ export function heldInWords(value: string, against: string, unit: string | null,
   const shown = Number(parts.filter(({ type }) => type === 'integer' || type === 'decimal' || type === 'fraction' || type === 'minusSign').map((part) => part.value).join(''))
   return Math.sign(shown - Number(against)) === Math.sign(Number(value) - Number(against)) ? numberInWords(value, unit, language) : exactInWords(value, unit, language)
 }
-export const unitBeside = (unit: string | null): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unit)
+/** The programs that draft a number write these in English, because the formula says them (`days_between`). People read them as their language writes them after a number. */
+const OF_TIME = new Map([['days', 'day'], ['hours', 'hour'], ['minutes', 'minute']])
+export function unitInWords(unit: string, language: string): string {
+  const one = OF_TIME.get(unit)
+  return one === undefined ? unit : new Intl.NumberFormat(language, { style: 'unit', unit: one, unitDisplay: 'long' }).formatToParts(7).flatMap(({ type, value }) => (type === 'unit' ? [value] : [])).join(' ').trim()
+}
+export const unitBeside = (unit: string | null, language: string): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unitInWords(unit, language))
 export const isPercent = (unit: string | null): boolean => unit !== null && PERCENT.test(unit)
 
 const SIZES = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const

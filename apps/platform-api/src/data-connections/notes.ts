@@ -3,6 +3,7 @@
  * which of them fit a question. A note is what somebody of the organisation says that a table or a word means. It never changes what may be asked.
  */
 import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
+import { isDense } from '@nexgile/agent-spec/writing'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
@@ -146,7 +147,7 @@ interface DataNoteParts {
 /** What people have kept about the tables that may be asked and about words. A proposed note is given to nobody's agent. */
 export async function keptNotes(tx: OrgTx, connectionId: string): Promise<KeptNote[]> {
   const rows = await tx.named('data.notes_kept')<KeptNote>`
-    select n.id, n.schema_name as schema, n.table_name as "table", n.term, n.note, (select u.display_name from users u where u.id = coalesce(n.kept_by, n.person_id)) as person, n.updated_at as at from data_notes n
+    select n.id, n.schema_name as schema, n.table_name as "table", n.term, n.note, (select u.display_name from users u where u.id = case when n.kept_by is null then n.person_id else n.kept_by end) as person, n.updated_at as at from data_notes n
     where n.org_id = ${tx.orgId} and n.connection_id = ${connectionId} and n.state = 'kept' and ${isThere(tx)} order by n.updated_at desc, n.id desc`
   return rows.map((row) => ({ ...row }))
 }
@@ -165,7 +166,7 @@ export function fits({ schema, table, term, also = [] }: DataNoteParts, { words,
   }
   if (tables.some((one) => one.schema === schema && one.name === table)) return true
   const parts = wordsOf(table!)
-  return parts.some((part) => (part.length >= 4 || parts.length === 1) && holds(words, part))
+  return parts.some((part) => (part.length >= 4 || parts.length === 1 || (isDense(part) && part.length > 1)) && holds(words, part))
 }
 
 /** More words of the whole company than these are given only to a question that has them. */

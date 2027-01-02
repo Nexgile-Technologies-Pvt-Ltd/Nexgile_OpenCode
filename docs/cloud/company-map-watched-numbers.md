@@ -39,7 +39,7 @@ Where nobody filled the table last night, a number of yesterday falls to 0 too. 
 | **Over** | the days that the value is over: yesterday, the last 7 or 30 days, or everything that there is. The days end with yesterday, so that whole days are compared. A number that is looked at each hour has today in it. A number of the map without a day has one value, over everything |
 | **Look** | each hour, on days of the week, or on one day of each month, at a time of your time zone |
 | **Only after two times in a row** | one bad value alone says nothing. It is not there for a change, which is held against another value each time |
-| **Only when there are at least … rows** | the percentage of 2 orders on a Sunday says nothing. With fewer rows nothing is told, and the value is not compared with the next one |
+| **Only when there are at least … rows** | the percentage of 2 orders on a Sunday says nothing. With fewer rows nothing is told, and the value is not compared with the next one. Where a table ends and there is no row at all for a week, you hear once up to when it goes |
 | **Then be silent for** | so many days nothing more is said, also when the value goes up and down over the limit in between. When it is still not good after that, you hear it once more, and the message says "still" |
 
 Another limit, other days or a break begin anew: what was told before is forgotten. The looks of before stay in the list and are marked as looks with the limit of then.

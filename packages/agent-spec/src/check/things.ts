@@ -296,7 +296,10 @@ function checkThingLinks(known: Known, add: Add): void {
       const lead = partsOf(known, target).find(([name]) => name === leadingPart(target))
       if (lead === undefined) continue
       const types = end.fields.map((name) => (own !== undefined ? typeOfField(known, own, name) : object && fieldIn(object, name)))
-      const why = notAlike(keyOf(lead[1], lead[2]), withKey(end.fields, types, end.key_rule ?? {}, []))
+      // a link that goes by other fields of the thing is compared with those, by their own rule
+      const { fields: others, key_rule: rule = {} } = link[other]
+      if (others !== undefined && side === 'to') continue
+      const why = notAlike(others === undefined ? keyOf(lead[1], lead[2]) : withKey(others, others.map((name) => typeOfField(known, target, name)), rule, []), withKey(end.fields, types, end.key_rule ?? {}, []))
       if (why === null) continue
       add({
         code: 'KEYS_NOT_ALIKE', file, path: end.key_rule === undefined || why.at[0] === 'key' ? [side, 'fields'] : [side, 'key_rule', ...why.at],

@@ -1,9 +1,11 @@
-import { existsSync, readFileSync, statSync, writeFileSync, unlinkSync, mkdtempSync, renameSync } from './guarded-fs.ts';
+import { accessSync, chmodSync, constants, existsSync, lstatSync, readFileSync, statSync, writeFileSync, unlinkSync, mkdtempSync, renameSync } from './guarded-fs.ts';
 import { extname, basename, resolve, join, relative, sep } from 'path';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
+import { isSandboxForced } from '../sandbox/settings.ts';
+import { realPlace } from './file-place.ts';
 
 /**
  * Strip UTF-8 BOM (Byte Order Mark) from a string.
@@ -48,6 +50,32 @@ export function atomicWriteFileSync(filePath: string, data: string | Uint8Array)
     // Clean up temp file if rename failed
     try { unlinkSync(tmpPath); } catch {}
     throw error;
+  }
+}
+
+/** Why no file can take the place of another: Windows while a program has it open, a file that is a mount of its own, a folder that takes no new file. */
+const NOT_REPLACED = new Set(['EACCES', 'EBUSY', 'EPERM', 'EROFS', 'EXDEV']);
+
+/**
+ * As `writeFileSync(filePath, data)`, for a file in which the app keeps something: its settings, the scheduled tasks, a sign-in. Whoever reads it has the old one or the
+ * new one, and the old one stays when the disk has no room or the app stops (#2305). It keeps its rights, and a link that somebody made of it stays one; in the
+ * cloud, where a command may have put the link there, the file takes its place. `mode` is for a file that is not there yet.
+ */
+export function saveFileSync(filePath: string, data: string | Uint8Array, mode?: number): void {
+  const isLink = lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  const place = isLink && !isSandboxForced() ? realPlace(filePath) : filePath;
+  const before = isLink && isSandboxForced() ? undefined : statSync(place, { throwIfNoEntry: false });
+  if (before) accessSync(place, constants.W_OK);
+  const next = `${place}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    if (before && !before.isFile()) throw Object.assign(new Error(`EISDIR: illegal operation on a directory, open '${place}'`), { code: 'EISDIR' });
+    writeFileSync(next, data, { flag: 'wx', mode });
+    if (before) chmodSync(next, before.mode & 0o777);
+    renameSync(next, place);
+  } catch (error) {
+    try { unlinkSync(next); } catch { /* it was not made, or is the file now */ }
+    if (!NOT_REPLACED.has(String((error as NodeJS.ErrnoException).code))) throw error;
+    writeFileSync(place, data, { mode });
   }
 }
 

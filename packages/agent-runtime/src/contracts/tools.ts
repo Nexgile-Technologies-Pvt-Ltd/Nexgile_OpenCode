@@ -113,6 +113,8 @@ export interface ToolCall {
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
   isAskedAnew?: true
+  /** It goes also when the calls of a day are used up that the connection allows: it finds out whether something has happened that has left already, or a person tries one call with a button. */
+  isNeeded?: true
   /**
    * The run can wait for hours and days. A system whose work goes on after `timeoutMs` answers `not_known` with `waitsFor`, and the same call gets the
    * end later. Without it, this call is the only chance. An action always waits: the ledger does it.

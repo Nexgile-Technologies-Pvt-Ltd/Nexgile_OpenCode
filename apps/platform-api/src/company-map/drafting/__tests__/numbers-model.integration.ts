@@ -301,6 +301,16 @@ describe('a model that does not answer', () => {
     // the page says so when it was away, and an answer without a number is an answer
     expect(run.why).toBe('status' in says ? 'model' : null)
   }, 90_000)
+  test.each([['and then it has some', () => [LATE_ONES], 3], ['and it stays with it', () => [], 2]] as [string, () => Said[], number][])('says that there is nothing to count: it is asked once more, %s', async (_then, then, times) => {
+    const [none, some] = [model(() => []), model(then)]
+    w.model.says = (got) => (got.talk.join('\n').includes('These tables are in use') || got.talk.join('\n').includes('These numbers are there already') ? some(got) : none(got))
+    const before = w.model.asked.length
+    const run = await drafted()
+    expect(byTitle(run, 'Late deliveries')?.state).toBe(then().length > 0 ? 'proposed' : undefined)
+    const told = w.model.asked.slice(before).filter((got) => askedFor(got) === 'numbers').map(({ talk }) => talk.join('\n'))
+    expect([told.length, told.map((text) => text.includes('You said:\n{"numbers":[]}'))]).toEqual([times, [false, true, false].slice(0, times)])
+    expect([run.why, byTitle(run, 'Umsatz')?.state]).toEqual([null, 'proposed'])
+  }, 90_000)
   test('the money is spent before it is asked for numbers: those of the views are there, nothing more is spent, and the page says why. The next draft asks for them', async () => {
     const own = model((got) => [{ ...LATE_ONES, sentences: [sentence(got, 'came after')] }])
     w.model.says = (got) => ({ ...own(got), usage: { in: 30_000, out: 1_000 } })

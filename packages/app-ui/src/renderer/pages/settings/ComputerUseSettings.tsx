@@ -167,7 +167,7 @@ export function ComputerUseSettings() {
           )}
 
           {place === 'computer' && <SettingsRow label={t('settings.computerUse.mode')} inCard={false} />}
-          {place === 'computer' && <SettingsRadioGroup<ComputerUseMode> value={settings.mode} onValueChange={mode => void update({ mode })}>
+          {place === 'computer' && <SettingsRadioGroup<ComputerUseMode> label={t('settings.computerUse.mode')} value={settings.mode} onValueChange={mode => void update({ mode })}>
             <SettingsRadioCard
               value="background"
               label={t('settings.computerUse.modeBackground')}

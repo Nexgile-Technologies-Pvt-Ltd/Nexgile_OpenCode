@@ -31,6 +31,7 @@ import { listedModel, type ListedModel } from './price-list.ts'
 import { CallWatch, RequestWatch } from './measure.ts'
 import { costOf, costOfMore, highestCostOf, inProportion, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
 import { leadsElsewhere } from './repair.ts'
+import { type MyTurn, Pace, type Turn } from './pace.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
@@ -43,7 +44,7 @@ import { type ModelStates, statesInMemory } from './states.ts'
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
   areaId: string
-  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'not_tested' | 'not_for_agent' | 'no_pictures'
+  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'takes_turns' | 'not_tested' | 'not_for_agent' | 'no_pictures'
   /** The connection and the model, or the role that has none. */
   about: { connection: string; model: string } | { role: string }
   message: string
@@ -126,6 +127,12 @@ const MOST_TRIES = 3
 const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
+/** So long a question stands in the line here at the most, until the maker takes it. Who would wait longer comes back later. */
+const IN_LINE_MS = 20_000
+/** So long, where another model can answer. */
+const IN_LINE_BEFORE_ANOTHER_MS = 5_000
+/** One question that is refused so often, while the maker takes those of others, is too much for the account by itself. */
+const MOST_REFUSED = 6
 const SAME_NOTICE_MS = 60 * 60_000
 /** A model that answers is said so once in this time, because another copy of the program can have found it away. */
 const SAID_WELL_MS = 60_000
@@ -158,6 +165,8 @@ interface Asking {
   reader?: ModelWatch | undefined
   /** In seconds: a model that has not begun by then is given up. */
   slowAfter?: number | undefined
+  /** Its turn at a maker that takes only so many questions in a minute. */
+  mine?: MyTurn
   /** It gets the texts alone. */
   isBlind?: boolean
   /** Its vendor is asked how likely each word of `ModelRequest.chances` was. */
@@ -184,6 +193,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const azure = parts.azure ?? azureTokens({ fetch: parts.network.fetch, own: parts.secrets, now: () => parts.clock.now() })
   const random = parts.random ?? Math.random
   const general = new Map<string, number>()
+  /** What each account takes of each model in a minute, as far as somebody had to find out. */
+  const paces = new Map<string, Pace>()
   /** The models whose last calls all failed with something that may pass: since when, and who heard of it. */
   const away = new Map<string, { since: Date; told: Map<string, number> }>()
   const lastAnswers = new Map<string, Date>()
@@ -199,7 +210,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call, hasModel, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+  return { highestCost, takesPictures, call, hasModel, levelsFor, comesBackIn, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
 
   async function hasModel(about: Parameters<NonNullable<ModelClient['hasModel']>>[0]): Promise<boolean> {
     return (await chosenFor({ ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }, about.role)) !== null
@@ -334,12 +345,17 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   function inTurn(request: ModelRequest, main: Chosen, next: readonly NextChosen[], signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     const { areaId, role } = request
+    const line = lineFor(request, signal, reader)
     return askInTurn(
       {
         clock: parts.clock,
         stops: parts.stops,
         states,
-        ask: (chosen, tries, about, slowAfter) => ask(request, chosen, tries, about, { signal, reader, slowAfter }),
+        ask: (chosen, tries, about, slowAfter, mine) => ask(request, chosen, tries, about, { signal, reader, slowAfter, mine }).finally(mine.ends),
+        turn: (chosen, hasOther) => line(paceOf(chosen), hasOther ? 0 : IN_LINE_MS),
+        takesSome: (chosen) => paceOf(chosen).takesSome,
+        takesNothing,
+        inLine: (chosen, ms, tries) => inLine(request, chosen, paceOf(chosen), ms, tries),
         failed,
         endedEarly,
         whyNot: (one, isTested) => whyNot(request, main, one, isTested),
@@ -368,6 +384,66 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
+  function paceOf(chosen: Chosen): Pace {
+    // two connections of two areas can have the same name, and their accounts are two
+    const key = JSON.stringify([chosen.connectionId, chosen.choice.model, chosen.connection])
+    const known = paces.get(key)
+    if (known) return known
+    const pace = new Pace(parts.clock, random)
+    paces.set(key, pace)
+    return pace
+  }
+
+  /** The turns of one question. However often it asks for one, all of its time in the line together is no longer than `mostMs`. */
+  function lineFor(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): (pace: Pace, mostMs: number) => Promise<Turn> {
+    let waited = 0
+    return async (pace, mostMs) => {
+      const since = parts.clock.now().getTime()
+      const isWaiting = pace.hasLine
+      if (isWaiting) request.waitsInLine?.(true)
+      try {
+        return await pace.turn(asksOf(request, reader, Math.max(0, mostMs - waited)), oneOf([signal, reader?.enough]))
+      } finally {
+        if (isWaiting) request.waitsInLine?.(false)
+        waited += Math.max(0, parts.clock.now().getTime() - since)
+      }
+    }
+  }
+
+  /** Another question was refused just now, and this one was not sent: its answer would be the same. */
+  function takesNothing(chosen: Chosen, { ms, said }: Extract<Turn, { kind: 'shut' }>, tries: ModelTry[]): Failed {
+    return { ...failed('rate_limited', chosen, '', tries, null, ms), ...(said.message !== '' && { message: said.message }) }
+  }
+
+  /** The maker takes the questions of others meanwhile. */
+  async function inLine({ areaId }: ModelRequest, chosen: Chosen, pace: Pace, ms: number, tries: ModelTry[]): Promise<Failed> {
+    await tellOfLine(areaId, chosen, pace)
+    return { ...failed('rate_limited', chosen, '', tries, null, ms), inLine: true }
+  }
+
+  async function tellOfLine(areaId: string, chosen: Chosen, pace: Pace): Promise<void> {
+    const state = pace.state()
+    if (state === null || parts.clock.now().getTime() - state.since.getTime() < AWAY_MS) return
+    const { connection, model } = placeOf(chosen)
+    await tell({
+      areaId, code: 'takes_turns', about: placeOf(chosen),
+      message: `The account of the connection "${connection}" takes about ${state.perMinute} questions in a minute to the model "${model}", and more come. Since ${state.since.toISOString().slice(0, 16).replace('T', ' ')} UTC they wait for their turn, and about ${state.waiting} wait now. Somebody in front of a screen goes first. Nothing is lost, and each one goes on by itself. Ask the vendor for a higher limit when this takes too long.`,
+    })
+  }
+
+  async function comesBackIn(request: ModelRequest): Promise<number | null> {
+    if (paces.size === 0) return null
+    const main = await chosenFor(request, request.role)
+    if (!main || !paceOf(main).hasLine) return null
+    const pace = paceOf(main)
+    const ms = pace.comesBackIn(asksOf(request, undefined))
+    if (ms === null) return null
+    // another model may answer now, and the call finds it out
+    if ((await nextOf(request, main)).some(({ when }) => when.includes('limit')) || (await reserveFor(request, main)) !== null) return null
+    await tellOfLine(request.areaId, main, pace)
+    return ms
+  }
+
   /** `goesOn`: the reserve model may answer in its place. */
   async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal, reader?: ModelWatch): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     const begun = parts.clock.now()
@@ -377,18 +453,36 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       return { answer, goesOn: true }
     }
     const isCut = () => signal?.aborted === true && request.tellsWhenCut === true
+    const pace = paceOf(chosen)
+    const line = lineFor(request, signal, reader)
+    let refused = 0
     for (let count = 1; ; count++) {
       if (isCut()) return { answer: failed('canceled', chosen, '', tries), goesOn: false }
       if (reader?.enough.aborted) return { answer: endedEarly(chosen, tries), goesOn: false }
+      // the reserve model answers sooner than a long line
+      const hasReserve = pace.hasLine && request.role === 'main' && (await reserveFor(request, chosen)) !== null
+      const turn = await line(pace, hasReserve ? IN_LINE_BEFORE_ANOTHER_MS : IN_LINE_MS)
+      if (turn.kind === 'left') {
+        if (!isCut()) signal?.throwIfAborted()
+        continue
+      }
+      if (turn.kind === 'waits') return { answer: await inLine(request, chosen, pace, turn.ms, tries), goesOn: true }
+      if (turn.kind === 'shut') return isAwayNow(takesNothing(chosen, turn, tries), turn.said.forOperators)
+      const { mine } = turn
       try {
         const stop = await parts.stops.covering({ areaId: request.areaId, connection: chosen.connectionId, model: chosen.choice.model })
         // A person who stops a model can say that the reserve goes on
-        if (stop) return { answer: failed('stopped', chosen, `${stop.by} wrote: ${stop.reason}`, tries), goesOn: stop.allowsReserve, isStopped: true }
+        if (stop) {
+          mine.ends()
+          return { answer: failed('stopped', chosen, `${stop.by} wrote: ${stop.reason}`, tries), goesOn: stop.allowsReserve, isStopped: true }
+        }
       } catch {
+        mine.ends()
         return { answer: failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries), goesOn: false, isStopped: true }
       }
       const about = aboutCall()
-      const answer = await ask(request, chosen, tries, about, { signal, reader })
+      const answer = await ask(request, chosen, tries, about, { signal, reader, mine }).finally(mine.ends)
+      if (about.isLate) continue
       // that nobody waits any more says nothing about the model
       if (answer.kind === 'failed' && answer.code === 'canceled') return { answer, goesOn: false }
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
@@ -396,6 +490,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         lastAnswers.set(keyOf(chosen), parts.clock.now())
         await note(request, chosen, answer, begun, about.forOperators)
         return { answer, goesOn: false }
+      }
+      if (answer.code === 'rate_limited') {
+        // the next time stands in the line, for all that ask. As long as the maker takes what others ask, this one has its turn too
+        if (++refused < (pace.takesSome ? MOST_REFUSED : MOST_TRIES)) continue
+        return isAwayNow(answer, about.forOperators)
       }
       // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
       if (about.isSilent || count >= MOST_TRIES) return isAwayNow(answer, about.forOperators)
@@ -419,12 +518,21 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     let withChances = request.chances !== undefined && !thinks(chosen) && (noChances.get(keyOf(chosen)) ?? 0) < ASKED_FOR_CHANCES
     let refusedChances = 0
     let why = ''
+    let { mine } = asking
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
       // its time begins with its turn: a question that still stands in the line here says nothing about the vendor
       const end = await onTheirWay.turn(AbortSignal.any([asking.signal, asking.reader?.enough].filter((one) => one !== undefined)))
-      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances }).finally(end)
+      // while it stood there, the maker has refused another one
+      if (mine?.sends() === false) {
+        end()
+        about.isLate = true
+        return failed('rate_limited', chosen, '', tries)
+      }
+      const answer = await once(request, chosen, values, tries, about, { ...asking, mine, isBlind, withChances }).finally(end)
+      mine = undefined
+      if (answer.kind === 'failed' && answer.code === 'rate_limited') asking.mine?.refused(answer.retryAfterMs, { message: answer.message, forOperators: about.forOperators })
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
@@ -484,7 +592,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return { ...answer, measured, ...(chosen.choice.keepsThinking && answer.kind === 'answer' && { keepsThinking: true as const }) }
   }
 
-  async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
+  async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, mine, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; /** The call got no answer at all, and why. */ noAnswer: { error: unknown } | null; tooLarge: string | null; /** What the vendor calls this request: its people ask for it. */ number: string | null } = { status: null, retryAfterMs: null, noAnswer: null, tooLarge: null, number: null }
@@ -522,6 +630,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
             const stays = parts.staysAtItsAddress?.(request.areaId, chosen.connectionId) === true
             const response = await parts.network.fetch(input, stays ? { ...init, redirect: 'manual' } : init)
             seen.status = response.status
+            if (response.ok) mine?.taken()
             seen.retryAfterMs = retryAfterOf(response.headers, parts.clock.now())
             const number = numberThere(response.headers)
             // a server can send back what it got, such as the key
@@ -585,6 +694,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         maxTokens: tokensToWrite(request, chosen, vendor),
         onResponse: response => {
           seen.status = response.status
+          if (response.status >= 200 && response.status < 300) mine?.taken()
         },
         onProviderStreamEvent: piece => {
           pieces++
@@ -878,6 +988,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
 /** The model or its vendor has read the request. */
 const SAYS_IT_WORKS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['bad_request', 'too_long', 'filtered'])
+
+const asksOf = ({ runId, isWatched }: ModelRequest, reader: ModelWatch | undefined, patienceMs = IN_LINE_MS) => ({ run: runId ?? null, isWatched: isWatched === true || reader !== undefined, patienceMs })
+const oneOf = (signals: Array<AbortSignal | undefined>): AbortSignal => AbortSignal.any(signals.filter((one) => one !== undefined))
 
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 

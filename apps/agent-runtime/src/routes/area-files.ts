@@ -198,7 +198,7 @@ export const areaFileRoutes = [
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
     answer: {
-      own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
+      own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`, type: 'text/csv',
       json: { 200: Page },
     },
     async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query }, requestId }) {

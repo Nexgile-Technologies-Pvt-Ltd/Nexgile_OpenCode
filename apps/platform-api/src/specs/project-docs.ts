@@ -608,11 +608,12 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const design = doc.kind === 'system_design'
   if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.featureId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
-  for (const field of ['title', 'name'] as const) {
+  const others = (['title', 'name'] as const).filter((field) => {
     const was = input.from?.[field]
-    if (input[field] === undefined || input[field] === doc[field] || was === undefined || was === (doc[field] ?? '')) continue
-    throw new ApiError('stale_revision', 'Somebody else named it since.', { details: { title: doc.title, name: doc.name } })
-  }
+    return input[field] !== undefined && input[field] !== doc[field] && was !== undefined && was !== (doc[field] ?? '')
+  })
+  if (others.length > 0)
+    throw new ApiError('stale_revision', 'Somebody else named it since.', { details: { reason: 'changed_meanwhile', title: doc.title, name: doc.name, now: Object.fromEntries(others.map((field) => [field, doc[field]])) } })
   const exported = () => documentWasExported(tx, documentId)
   const fields: Array<'name' | 'title' | 'scope' | 'category' | 'feature' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {

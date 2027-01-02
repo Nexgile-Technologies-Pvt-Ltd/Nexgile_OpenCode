@@ -9,7 +9,7 @@ export const machine = (over: Partial<Machine> = {}): Machine => ({
   facts: { architecture: 'x64', processors: 32, memoryMiB: 128_600, diskGiB: 2_048, graphicsCards: [] },
   labels: ['data-centre'], load: { processors: 62, memory: 41, disk: 30, diskFreeGiB: 1_400 }, isolation: 'container', trustedOnly: false, version: '1.8.0',
   update: { state: 'current', version: null, at: null, problem: null }, notice: null, workspaces: 4, running: 2,
-  pairedBy: { userId: id(90), displayName: 'Olivia Owner' }, pairedAt: '2026-12-01T09:00:00.000Z', pausedAt: null, emptiedAt: null, poolId: null, ...over,
+  pairedBy: { userId: id(90), displayName: 'Olivia Owner' }, pairedAt: '2026-12-01T09:00:00.000Z', pausedAt: null, emptiedAt: null, emptiesAt: null, poolId: null, ...over,
 })
 export const pool = (over: Partial<MachinePool> = {}): MachinePool => ({
   id: id(70), name: 'Data centre', usedBy: 'asked', onlyHere: false, whenFull: 'wait', repositories: [], people: [], machines: 3, waiting: 0, version: 1, ...over,

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getPreferencesPath, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts, getWorkspaceByNameOrId, getDefaultThinkingLevel, setDefaultThinkingLevel } from '@nexgile/shared/config'
@@ -473,7 +474,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       JSON.parse(content) // Validate JSON
       const path = getPreferencesPath()
       mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path, content, 'utf-8')
+      saveFileSync(path, content)
       return { success: true }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }

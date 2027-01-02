@@ -525,7 +525,7 @@ export const startRoutes = [
       maxHere: ({ files, settings }, { address = '' }) => (hasFeature(settings, areaIn(address), 'event_addresses') ? MOST_OF_AN_EVENT : mostOfAnEvent(files.isOn(areaIn(address)))),
       anyTypeHere: ({ settings }, { address = '' }) => hasFeature(settings, areaIn(address), 'event_addresses'),
     },
-    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', json: { 200: TakenEvent, 202: TakenEvent } },
+    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', type: 'text/plain', json: { 200: TakenEvent, 202: TakenEvent } },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'unprocessable', 'too_many'],
     async handle({ runtime, request, params, query, file: body }) {
       const { headers } = request
@@ -561,7 +561,7 @@ export const startRoutes = [
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
     // the question whether somebody is there comes as an empty text
     file: { type: ['application/json', 'text/plain'], max: MAX_BODY },
-    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
+    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', type: 'text/plain', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
     errors: ['not_signed_in', 'unavailable'],
     async handle({ runtime, request: { headers }, params, query, file: body }) {
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []

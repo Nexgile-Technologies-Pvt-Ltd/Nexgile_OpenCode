@@ -41,11 +41,20 @@ export function kindOfTemplate(id: string): TemplateKind | null {
   return id.includes('.') && (TEMPLATE_KINDS as readonly string[]).includes(ending) ? (ending as TemplateKind) : null
 }
 
+/** Word, Excel and PowerPoint have endings of their own for what somebody saves there as a template or as a show. Inside it is the same file. */
+const SAVED_AS: Readonly<Record<string, TemplateKind>> = { dotx: 'docx', xltx: 'xlsx', potx: 'pptx', ppsx: 'pptx', htm: 'html' }
+/** The ending that a template has in a package: "Letter.DOTX" becomes "Letter.docx". */
+export const templateFileName = (file: string): string => file.replace(/\.([^./\\]*)$/, (ending, name: string) => `.${SAVED_AS[name.toLowerCase()] ?? name.toLowerCase()}`)
+/** What a person can choose for a template of these kinds, as a browser wants to have it: ".docx,.dotx". */
+export const filesForTemplates = (kinds: readonly TemplateKind[] = TEMPLATE_KINDS): string => kinds.flatMap((kind) => [kind, ...Object.keys(SAVED_AS).filter((other) => SAVED_AS[other] === kind)]).map((ending) => `.${ending}`).join()
+
 export function templateIdProblem(id: string): string | null {
   if (id.startsWith('~$')) return 'Word, Excel and PowerPoint put such a file beside one that they have open. Close it there, and this file is gone.'
   const kind = kindOfTemplate(id)
   if (kind !== null) return idProblem(id.slice(0, -kind.length - 1))
-  if (/\.(?:docm|dotm|dotx|xlsm|xltm|xltx|pptm|potm|potx|doc|xls|ppt)$/i.test(id)) return 'A template is a file .docx, .xlsx, .pptx, .html or .xml. Open this one in Word, Excel or PowerPoint, and save it as one of them.'
+  const [, other = ''] = /\.(dotx|xltx|potx|ppsx)$/i.exec(id) ?? []
+  if (other !== '') return `Here the name of this file ends with ".${SAVED_AS[other.toLowerCase()]}". Change the ending, and leave the file as it is.`
+  if (/\.(?:docm|dotm|xlsm|xltm|pptm|potm|ppsm|doc|dot|xls|xlt|ppt|pot|pps)$/i.test(id)) return 'A template is a file .docx, .xlsx, .pptx, .html or .xml. Open this one in Word, Excel or PowerPoint, and save it as one of them.'
   if (/\.(?:htm|xhtml)$/i.test(id)) return 'The name of a template of HTML ends with ".html".'
   return /\.(?:docx|xlsx|pptx|html|xml)$/i.test(id) ? 'The ending of a template has small letters: ".docx", ".xlsx", ".pptx", ".html" or ".xml".' : 'A template is a file of Word, Excel or PowerPoint, a page of HTML or a file of XML, and its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml".'
 }

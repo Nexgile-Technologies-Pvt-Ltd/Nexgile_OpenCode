@@ -40,6 +40,8 @@ import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeNam
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 import { toast } from 'sonner'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
+import { typedNumberWords } from '@/lib/typed-number-words'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -126,7 +128,12 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
   const sameOpening = useSameOpening(open)
   const handleSave = async () => {
     if (!canSave) return
-    const timeoutValue = Number(timeout)
+    const timeoutProblem = typedNumberWords(t, timeout, { least: 1, most: maxHookTimeoutMs(scope) / 1000 })
+    if (timeoutProblem) {
+      setError(`${t('hooks.form.timeout')}: ${timeoutProblem}`)
+      return
+    }
+    const timeoutRead = readTypedNumber(timeout)
     const input: HookDefinitionInput = {
       name: name.trim(),
       ...(description.trim() ? { description: description.trim() } : {}),
@@ -136,7 +143,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
       action: actionType === 'shell'
         ? { type: 'shell', command: command.trim(), ...(cwd.trim() ? { cwd: cwd.trim() } : {}) }
         : { type: 'agent', prompt: prompt.trim() },
-      ...(Number.isFinite(timeoutValue) && timeoutValue > 0 ? { timeout: timeoutValue } : {}),
+      ...(timeoutRead.is === 'number' ? { timeout: timeoutRead.value } : {}),
       ...(confirmToSave() !== undefined ? { confirm: confirmToSave() } : {}),
     }
     setSaving(true)
@@ -284,7 +291,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           <div className="flex items-end gap-4">
             <div className="w-40">
               <Field id="hook-timeout" label={t('hooks.form.timeout')}>
-                <Input id="hook-timeout" type="number" min={1} max={maxHookTimeoutMs(scope) / 1000} value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+                <Input id="hook-timeout" inputMode="decimal" autoComplete="off" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
               </Field>
             </div>
             <label className="flex h-control-lg items-center gap-2 text-label text-foreground">

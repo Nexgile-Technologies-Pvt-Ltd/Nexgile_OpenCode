@@ -173,6 +173,31 @@ test('among 500 people one is found by name, and looks after the entry', async (
   expect(ownerPerson && last.startsWith(ownerPerson.name ?? '')).toBe(true)
 })
 
+test('whoever is responsible is called by their name; when they have left, the page says so, and one press finds their entries', async ({ page, org, addMember }) => {
+  const [adam, eddie] = [await addMember(org, SECOND, 'admin'), await addMember(org, EDITOR, 'editor')]
+  const of = (id: string, title: string, owner: string) => { const { kind, content } = word(id, title); return { kind, content: { ...content, owner: `person:${owner}` } } }
+  await sendDrafts(page, org, [of('takings', 'Takings', adam), of('deposit', 'Deposit', eddie), of('basket', 'Basket', eddie)])
+  const names = async () => (await page.getByRole('combobox', { name: en('studio.map.filter.owner') }).locator('option').allTextContents()).slice(1).map((name) => name.trim()).sort()
+  const called = (await Promise.all(['word/takings', 'word/deposit'].map((key) => readEntry(page, org, key)))).map(({ ownerPerson }) => ownerPerson!.name!)
+  await openEntries(page, org)
+  await page.locator('[data-more-filters]').click()
+  await expect.poll(names).toEqual([`${called[0]} (1)`, `${called[1]} (2)`].sort())
+  await expect(page.locator('[data-map-start]')).toBeVisible()
+  await expect(page.locator('[data-map-gone]')).toHaveCount(0)
+
+  for (const userId of [adam, eddie]) await asOwner(org, (client) => client.call('orgs.members.remove', { params: { orgId: org.id, userId } }))
+  await openEntries(page, org)
+  await page.locator('[data-more-filters]').click()
+  const gone = en('companyMap.card.ownerGone')
+  await expect.poll(names).toEqual([`${gone} (3)`])
+  await page.getByRole('link', { name: en('companyMap.start.gone_other', { number: '3' }) }).click()
+  await expect(page.getByRole('combobox', { name: en('studio.map.filter.owner') }).locator('option:checked')).toHaveText(`${gone} (3)`)
+  await expect.poll(async () => (await rows(page)).sort()).toEqual(['word/basket', 'word/deposit', 'word/takings'])
+  // here it does not stand once more
+  await expect(page.locator('[data-map-gone]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+})
+
 /** Tab until this has the focus, which is always seen. */
 async function tabTo(page: Page, selector: string, most = 60): Promise<void> {
   for (let n = 0; n < most; n++) {

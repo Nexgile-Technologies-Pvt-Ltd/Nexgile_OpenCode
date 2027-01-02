@@ -22,6 +22,8 @@ test.afterEach(async ({ page, org }) => {
 })
 
 test('at the bottom: a table that somebody has changed', async ({ page, org }) => {
+  // so low that the field below the table can lie behind the bar, whichever parts are on
+  await page.setViewportSize({ width: 900, height: 440 })
   const project = await makeProject(page.request, org, 'Deliveries', example('delays'))
   await page.goto(tablesPath(org, project, { rule: 'delay-points' }))
   await checked(page)

@@ -82,6 +82,17 @@ describe('a question', () => {
     expect(numberOf(await w.ask('How many customers of Berlin have no number?'))).toBe('0')
   })
 
+  test('what a statement leaves out and nobody has seen in the source: the model is told once to look, and the same number stays when it is right', async () => {
+    const without = (city: string) => count({ sql: `select count(*) as n from sales.customers where city <> '${city}'`, check_sql: `select coalesce(sum(case when city <> '${city}' then 1 end), 0) as n from sales.customers` })
+    w.model.reset(first([without('Koeln')], [['look_at_rows', { source: 'shop', title: 'Cities', sql: 'select distinct city from sales.customers' }]], [without('Köln')]))
+    const got = await w.ask('How many customers do not live in Koeln?')
+    expect(w.model.asked[1]!.talk.at(-1)).toContain('leaves out "Koeln", and nobody has seen this in the source')
+    expect(got.steps).toEqual(['count', 'look', 'count'])
+    w.model.reset(first([without('Hamburg')], [without('Hamburg')]))
+    const all = await w.ask('How many customers do not live in Hamburg?')
+    expect([all.steps, Number(numberOf(all)) > Number(numberOf(got))]).toEqual([['count', 'count'], true])
+  })
+
   test('several numbers, and the largest of them', async () => {
     const sql = 'select city, count(*) as n from sales.customers group by city order by city'
     w.model.reset(first([count({ sql, check_sql: 'select city, count(distinct id) as n from sales.customers group by city order by city', label_column: 'city', row: 'all' })]))

@@ -6,18 +6,20 @@ import grayMatter from 'gray-matter';
 import matter, { SCRIPT_FRONT_MATTER_REFUSED } from './front-matter.ts';
 
 const ran = globalThis as { __frontMatterRan?: string };
+/** Read through a function: after the `delete` TypeScript would hold it for `undefined`, whatever ran meanwhile. */
+const whatRan = () => ran.__frontMatterRan;
 const program = (fence: string) => `---${fence}\n(globalThis.__frontMatterRan = ${JSON.stringify(fence)}, { name: 'x' })\n---\nbody\n`;
 
 it('runs in gray-matter itself, which is why this file is there', () => {
   delete ran.__frontMatterRan;
   expect(grayMatter(program('js'), {}).data).toEqual({ name: 'x' });
-  expect(ran.__frontMatterRan).toBe('js');
+  expect(whatRan()).toBe('js');
 });
 
 it.each(['js', ' js', 'JS', 'javascript', 'JavaScript', '  javascript  '])('a head that begins with "---%s" is refused, each time, and runs nothing', (fence) => {
   delete ran.__frontMatterRan;
   for (let time = 0; time < 2; time++) expect(() => matter(program(fence))).toThrow(SCRIPT_FRONT_MATTER_REFUSED);
-  expect(ran.__frontMatterRan).toBeUndefined();
+  expect(whatRan()).toBeUndefined();
 });
 
 it('reads YAML and JSON, and says each time that a broken head is broken', () => {
@@ -35,7 +37,7 @@ it('writes a head before a body that begins with one of its own, and runs nothin
   const written = matter.stringify(program('js'), { name: 'mine' });
   expect(written).toBe(`---\nname: mine\n---\n${program('js')}`);
   expect(matter(written)).toMatchObject({ data: { name: 'mine' }, content: program('js') });
-  expect(ran.__frontMatterRan).toBeUndefined();
+  expect(whatRan()).toBeUndefined();
 });
 
 it('is the only file of the product that asks gray-matter', async () => {

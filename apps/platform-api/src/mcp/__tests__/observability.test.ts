@@ -23,6 +23,9 @@ function checkingSink(fail?: Error): AuditSink & { events: AuditEventInput[] } {
   const events: AuditEventInput[] = []
   return {
     events,
+    async recordAll(all) {
+      for (const one of all) await this.record(one)
+    },
     async record(event) {
       const problems = auditEventProblems(AUDIT_ACTIONS[event.action], event)
       if (problems.length > 0) throw new AuditDetailsInvalidError(event.action, problems)

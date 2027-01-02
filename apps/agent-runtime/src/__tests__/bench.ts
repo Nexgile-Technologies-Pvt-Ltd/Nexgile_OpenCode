@@ -36,8 +36,9 @@ import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { CostsBesideRuns } from '@nexgile/agent-runtime/models'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, type BesideRun, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, type BesideRun, deleteConnection, endSettingProposal, getArea, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteCalls, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { talksIn } from '../conversations-part.ts'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -204,6 +205,8 @@ BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll', 'lounge', 'rotunda', 'parlour', 'turret', 'belfry', 'colonnade', 'dossier']
 // the table of the runs (#2195) has its own, because an area keeps the runs that it got first
 WITH_RUNS.push('scullery', 'larder', 'turnstile', 'belvedere', 'boardwalk', 'mezzanine', 'promenade')
+// the runs that are drawn by lot, drawn-runs.e2e.ts
+WITH_RUNS.push('tombola', 'ballot-box', 'straws')
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
@@ -259,6 +262,9 @@ const boxes = await madeUpBoxes()
 BOOKING_AREAS.push(...PLACE_AREAS)
 // and those in which runs are repeated (#2071), with the workflow and the finance system of repairs.ts. The buttons are pressed in the first
 const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw']
+/** Real runs with a refund, at which people look again (#2215): a wrong week, what its buttons do, and a thousand of them. */
+const RECHECK_AREAS = ['froe', 'drawknife', 'adze']
+REPEAT_AREAS.push(...RECHECK_AREAS)
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
@@ -425,6 +431,10 @@ for (const id of TURNED_AREAS) BUDGET_AREAS[id] = TURNED_OTHERWISE[id] ?? { part
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
 // nothing is installed there, and nobody has a role: the first day of a customer (#2215)
 BUDGET_AREAS.dayspring = { parts: [] }
+/** In these a system is down as planned (docs/agents/stops.md#a-pause-that-is-planned): one for each test. */
+for (const id of ['trestle', 'windlass', 'capstan']) BUDGET_AREAS[id] = { parts: ['connections', 'runs'] }
+/** In these the calls of a day are counted (docs/agents/connections.md#the-calls-of-a-day): one for each test. */
+for (const id of ['coinage', 'assayer']) BUDGET_AREAS[id] = { parts: ['connections', 'runs', 'settings'], settings: '    connectionHosts: [127.0.0.1, localhost]\n' }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -575,6 +585,7 @@ for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` 
 WITH_RUNS.push(...TIMED_AREAS)
 // and most of those with rounds of judging, which begin in the list of the runs
 WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio', 'bagatelle', 'canzona')
+WITH_RUNS.push(...RECHECK_AREAS)
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 MODEL_AREAS.cuisse = MODEL_AREAS.forge!
 for (const id of JUDGED_RULE_AREAS) MODEL_AREAS[id] = { roles: JUDGED_RULE_MODELS(id) }
@@ -1751,6 +1762,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const all = await everybodyInvitedTo(program!, about, id, area)
     return { links: all.map(({ id: invitation, link }) => ({ invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` })) }
   },
+  /** The mail server has taken none of the emails about this approval or question. */
+  async reachedNobody({ area, id }) {
+    await installation.owner`update notices set result = 'refused', ended_at = now(), next_at = null where area_id = ${area} and about_id = ${id}`
+  },
+  /** This person signs in again, and the sign-in service gives another address for them. */
+  async newAddress({ person, email }) {
+    await installation.owner`update people set email = ${email}, email_since = now() where id = ${person}`
+  },
   /** The mail server of this person has said that it takes no email for them. */
   async mailRefused({ area, invitation }) {
     await installation.owner`update outside_people set state = 'not_delivered', ended_at = now(), next_at = null where area_id = ${area} and id = ${invitation}`
@@ -2694,6 +2713,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    * `payers`: the people for whom, one after the other. Runs, cost and tokens are those of the line together, and half of the runs took less than `middle` milliseconds.
    */
   async worked({ area, day, lines }: { area: string; day: string; lines: Array<Record<string, any>> }) {
+    // a Runtime that has just started has not begun to count this area yet, and then nobody knows its clock
+    await program!.runtime.usage.ready(area)
     await installation.owner.begin(async (sql) => {
       await sql`set local session_replication_role = replica`
       for (const [index, line] of lines.entries()) {
@@ -2742,6 +2763,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
     await program!.runtime.store.inArea(area, (tx) => addTrouble(tx, { ...trouble, at: new Date() }))
+  },
+  /** So many calls of a connection on each day, today first: `{ area, connection, days, company }`. Those of today were made by the runs of the area and by nobody, half and half. `company`: what its system said last, `{ used, all }`. */
+  async dayCalls({ area, connection, days, company = null }) {
+    const { clock, store } = program!.runtime
+    const runs = (await installation.owner`select id from runs where area_id = ${area} limit 1`) as Array<{ id: string }>
+    await store.inArea(area, async (tx) => {
+      const today = dayOf(clock.now(), (await getArea(tx))!.timeZone)
+      const of = (back: number) => ({ connection, day: dayAfter(today, -back), isCounted: false })
+      const half = Math.floor((days[0] ?? 0) / 2)
+      const calls = [{ ...of(0), runId: null, calls: days[0] - half }, { ...of(0), runId: runs[0]?.id ?? null, calls: half }, ...days.slice(1).map((count: number, at: number) => ({ ...of(at + 1), runId: null, calls: count }))]
+      await noteCalls(tx, calls.filter((one) => one.calls > 0), company ? [{ connection, day: today, ...company, at: clock.now() }] : [])
+    })
   },
   /** Somebody gave the value of this named secret so many days ago. */
   async secretFrom({ area, name, daysAgo }) {

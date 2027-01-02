@@ -185,7 +185,7 @@ describe('what the forms send', () => {
     expect(settingsOf(v)).toEqual({ settings: { label: 'hotfix', workingDays: 3, blockAt: null } })
     expect(settingsOf({ ...v, blocks: true })).toEqual({ fault: 'blockAt' })
     expect(settingsOf({ ...v, blocks: true, blockAt: '5' })).toEqual({ settings: { label: 'hotfix', workingDays: 3, blockAt: 5 } })
-    for (const workingDays of ['', '0', '31', '2.5', '-1', '1e1']) expect(settingsOf({ ...v, workingDays })).toEqual({ fault: 'workingDays' })
+    for (const workingDays of ['', '0', '31', '2.5', '2,5', '-1', '1e', '5-', '1e1']) expect(settingsOf({ ...v, workingDays })).toEqual({ fault: 'workingDays' })
     expect(settingsOf({ ...v, label: '  ' })).toEqual({ fault: 'label' })
     expect(settingsOf({ ...v, label: 'x'.repeat(51) })).toEqual({ fault: 'label' })
   })

@@ -13,6 +13,7 @@
  *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
  *     bun run src/main.ts areas      which areas there are, what a closed one still holds, and its end with everything in it (areas-command.ts)
  *     bun run src/main.ts people     takes the list of a company whose people all get another email address (people-command.ts)
+ *     bun run src/main.ts report     how this installation is, without a name or a secret in it, for whoever helps when something is wrong (report-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts rules      the rules of the whole organisation: which version holds, and one from a signed file (rules-command.ts)
  *     bun run src/main.ts test       runs the tests of a package, with settings and a database for nothing else (test-command.ts). "nexgile-agents test" starts it
@@ -43,6 +44,7 @@ import { PEOPLE_USAGE, peopleCommand, readPeopleCommand } from './people-command
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import type { Environment } from './models-part.ts'
+import { readReportCommand, REPORT_USAGE, reportCommand } from './report-command.ts'
 import { readRulesCommand, RULES_USAGE, rulesCommand } from './rules-command.ts'
 import { DEFAULT_SETTINGS, readSettings, sayProblem, type Settings, SettingsError, settingsText } from './settings.ts'
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
@@ -61,7 +63,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -161,6 +163,13 @@ export async function main(args: string[], output: Output, env: Record<string, s
     const office = readOfficeCommand(rest)
     if (office) return await officeCommand(office, output, env, untilStopped)
     output.err(OFFICE_USAGE)
+    return 2
+  }
+  // also with settings that cannot be read: that can be what is wrong
+  if (command === 'report') {
+    const report = readReportCommand(rest)
+    if (report) return await reportCommand(report, output, env)
+    output.err(REPORT_USAGE)
     return 2
   }
   if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())

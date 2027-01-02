@@ -5,8 +5,10 @@ import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFi
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
+import { useOpened } from '../../shell/opened'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSending } from '../contents/useSending'
+import { changedTo } from '../meanwhile'
 import type { SpecsProblem } from '../specs-errors'
 import { folderNameKey, folderPath } from './folders-model'
 import { knowledgeProblem } from './model'
@@ -84,8 +86,9 @@ function whereWords(t: (key: string, values?: Record<string, unknown>) => string
 }
 
 /** The names of a folder: without `folder` it is a new one in `parentId`. */
-export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; /** `into`: the name of the folder that it goes in. */ save(name: string, into: string | undefined): Promise<SpecsProblem | void>; onClose(): void }) {
+export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; /** `into`: the name of the folder that it goes in. `was`: the name that the person saw, for another one. */ save(name: string, into: string | undefined, was: { name: string }): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
+  const opened = useOpened({ name: folder?.name ?? '' })
   // that folder may be deleted while the name is typed
   const [path] = useState(() => folderPath(folders, parentId))
   return (
@@ -98,7 +101,7 @@ export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = f
       saveLabel={t(folder ? 'specs.knowledge.folders.save' : 'specs.knowledge.folders.create')}
       check={(typed) => (folderNameKey(typed.trim()) === null ? typed.trim() : null)}
       invalid={(typed) => t(folderNameKey(typed.trim()) ?? '', { max: KNOWLEDGE_FOLDER_NAME_MAX_CHARS })}
-      save={(name) => save(name, path.at(-1))}
+      save={(name) => opened.send((was) => save(name, path.at(-1), was))}
       onClose={onClose}
     />
   )
@@ -122,11 +125,11 @@ export function PageDialog({ path, isPrivate = false, save, onClose }: { path: r
   )
 }
 
-export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string): Promise<SpecsProblem | void>; onClose(): void }) {
+export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string, was: { name: string }): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
   // the name that stood here when the dialog opened: saving it unchanged never takes back what somebody else called the file meanwhile
-  const [opened] = useState(file)
-  const { stem, ending } = nameParts(opened)
+  const { opened, heard } = useOpened({ name: file.name })
+  const [{ stem, ending }] = useState(() => nameParts(file))
   return (
     <NameDialog
       name="knowledge-rename"
@@ -138,7 +141,13 @@ export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFi
       check={(typed) => nameOf(typed, ending)}
       invalid={() => t('specs.knowledge.rename.nameInvalid')}
       save={async (name) => {
-        if (name !== opened.name) await save(name)
+        if (name === opened.name) return
+        try {
+          return await save(name, opened)
+        } catch (error) {
+          if (!heard(error)) throw error
+          return { ...changedTo(error, 'name')!, field: 'name' }
+        }
       }}
       onClose={onClose}
     />

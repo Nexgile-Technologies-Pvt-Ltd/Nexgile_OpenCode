@@ -28,6 +28,8 @@ import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { queryOf as triedAt, queryOfAgent } from '../try/place'
 import { AnswersNotRight } from './AnswersNotRight'
+import { withItsCode } from './change-words'
+import { ChangeForm } from './ChangeForm'
 import { Decisions } from './Decisions'
 import { EntryStore } from './entry-store'
 import { entryName } from './entry-name'
@@ -84,7 +86,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
 
   const calls = useMemo(() => projectMap(client, params), [client, params])
   const list = useMemo(() => new MapStore(calls, keptCount('map')), [calls])
-  const one = useMemo(() => new EntryStore(calls), [calls])
+  const one = useMemo(() => new EntryStore({ ...calls, get: withItsCode((key) => calls.get(key)) }), [calls])
   const tables = useMemo(() => new AskedStore(client, params), [client, params])
   const askedNow = useSyncExternalStore(tables.subscribe, tables.getSnapshot, tables.getSnapshot)
   const { asked, error: askedError } = askedNow
@@ -272,7 +274,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
                 {...(decidesHere && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={params.orgId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {decidesHere && <Decisions formOf={(props) => <ChangeForm {...props} />} ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={params.orgId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>

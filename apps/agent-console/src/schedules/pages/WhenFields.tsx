@@ -5,7 +5,8 @@ import { Button } from '../../ui/Button.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { useAfterPress } from '../../ui/use-after-press.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { dayName, EVERY, linesOf, MOST_TIMES, WEEK, type When, whenOf } from '../when.ts'
+import { dayName, WEEK } from '../days.ts'
+import { EVERY, linesOf, MOST_TIMES, type When, whenOf } from '../when.ts'
 
 const SMALL = 'min-h-9 pointer-coarse:min-h-11 rounded-lg border border-control bg-paper px-3 py-1.5 text-label-sm'
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)

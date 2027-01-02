@@ -21,6 +21,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
@@ -366,6 +367,7 @@ export function oldSystemProblem(error: unknown): OldSystemProblem {
   if (reason === 'no_repository') return { key: 'specs.oldSystem.error.noRepository', stale: true }
   if (reason === 'too_many_systems') return { key: 'specs.oldSystem.error.tooMany', values: { max: OLD_SYSTEM_LIMITS.systems }, stale: true }
   if (reason === 'too_many_sorts') return { key: 'specs.codeSort.error.tooMany', values: { max: CODE_SORT_LIMITS.sorts }, stale: true }
+  if (reason === 'changed_meanwhile') return CHANGED_MEANWHILE
   if (reason === 'sort_state') return { key: 'specs.codeSort.error.state', stale: true }
   if (reason?.startsWith('recovery_')) return recoveryProblem(error)
   const code = codeOf(error)

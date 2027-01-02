@@ -1,4 +1,5 @@
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync } from 'fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { ensureConfigDir } from './storage.ts';
 import { CONFIG_DIR } from './paths.ts';
@@ -98,7 +99,7 @@ export function loadPreferences(): UserPreferences {
 export function savePreferences(prefs: UserPreferences): void {
   ensureConfigDir();
   prefs.updatedAt = Date.now();
-  writeFileSync(PREFERENCES_FILE, JSON.stringify(prefs, null, 2), 'utf-8');
+  saveFileSync(PREFERENCES_FILE, JSON.stringify(prefs, null, 2));
 }
 
 export function updatePreferences(updates: Partial<UserPreferences>): UserPreferences {

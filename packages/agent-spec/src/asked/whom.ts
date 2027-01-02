@@ -4,7 +4,8 @@
  * way `overdue > 0` of a customer is an invoice that nobody has paid.
  */
 import { type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable, openColumns } from './askable.ts'
-import { conditionsOf, inAQuestion, NAME, NO_COLUMN } from './usual.ts'
+import { NAME, NO_COLUMN } from './names-in-text.ts'
+import { conditionsOf, inAQuestion } from './usual.ts'
 
 /** What the rows of such a number are called inside of EXISTS. */
 const ROW = 'counted'

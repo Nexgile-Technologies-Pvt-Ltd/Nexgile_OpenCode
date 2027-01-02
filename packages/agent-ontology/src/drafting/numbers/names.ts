@@ -1,7 +1,7 @@
 /** What a number is called where somebody counts it today: `UMSATZ_EUR` is "Umsatz" in euros. */
+import { CURRENCIES, isMoney } from '@nexgile/agent-spec/names'
 import { singular, wordsOf } from '../../from-sql/names.ts'
 
-const CURRENCIES = new Set('aed ars aud brl cad chf clp cny cop czk dkk egp eur gbp hkd huf idr ils inr jpy krw mxn myr ngn nok nzd pen php pln qar ron rub sar sek sgd thb try twd uah usd vnd zar'.split(' '))
 const UNITS: Readonly<Record<string, string>> = { pct: '%', percent: '%', percentage: '%', proz: '%', prozent: '%', hours: 'hours', hrs: 'hours', stunden: 'hours', std: 'hours', days: 'days', tage: 'days', minutes: 'minutes', minuten: 'minutes' }
 /** They say how it is worked out, and not what. */
 const GENERAL = new Set('count cnt anzahl anz total totals sum summe gesamt wert value val amount betrag number num nr qty quantity menge avg average mean mittel schnitt durchschnitt ratio share anteil rate quote result ergebnis n x y col column field kpi metric'.split(' '))
@@ -37,11 +37,7 @@ export function currencyOf(columns: readonly string[]): string | null {
   return named.size === 1 ? [...named][0]! : null
 }
 
-const QUANTITIES = new Set('qty quantity menge anzahl count cnt number pieces stueck stück stk units weight gewicht brgew ntgew kg gross_weight volume volumen hours stunden days tage minutes minuten points punkte score rating percent pct prozent rate'.split(' '))
-/** What is added up in this column is no money. */
-export const isQuantity = (column: string): boolean => wordsOf(column).some((word) => QUANTITIES.has(word))
-const MONEY = new Set('amount net gross price value worth revenue turnover sales cost fee charge total betrag nettobetrag umsatz preis wert erlös kosten netwr netto brutto summe'.split(' '))
-export const namesMoney = (column: string): boolean => !isQuantity(column) && wordsOf(column).some((word) => MONEY.has(word))
+export { isExchangeRate, isQuantity, namesMoney } from '@nexgile/agent-spec/names'
 
 const SHARES = new Set('ratio percent percentage pct proz prozent prozentsatz steuersatz zinssatz rabattsatz wechselkurs pourcentage porcentaje porcentagem percentuale procent'.split(' '))
 const MEANS = new Set('average avg durchschnitt mittelwert moyenne promedio latitude longitude rank rang'.split(' '))
@@ -52,5 +48,5 @@ const SHARES_IN_CJK = /百分比|比率|割合|비율|퍼센트/
 export function saysNothingAddedUp(column: string): boolean {
   const words = wordsOf(column)
   if (words.some((word) => MEANS.has(word))) return true
-  return (words.some((word, at) => SHARES.has(word) || RATES.test(`${word} ${words[at + 1] ?? ''}`)) || SHARES_IN_CJK.test(column) || column.trim() === '%') && !words.some((word) => MONEY.has(word) && word !== 'net' && word !== 'gross')
+  return (words.some((word, at) => SHARES.has(word) || RATES.test(`${word} ${words[at + 1] ?? ''}`)) || SHARES_IN_CJK.test(column) || column.trim() === '%') && !words.some((word) => isMoney(word) && word !== 'net' && word !== 'gross')
 }

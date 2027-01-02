@@ -47,7 +47,7 @@ describe('each source', () => {
     }
     expect(await said(0)).toEqual([])
     const [late, unknown] = [await said(12), await said('unknown')]
-    for (const [notes, how] of [[late, 'which is 12 s behind'], [unknown, 'which can be a little behind']] as const) for (const name of ['CRM', 'ERP']) expect(notes.some((note) => note.includes(name) && note.includes(how))).toBe(true)
+    for (const [notes, how] of [[late, 'which is up to 12 seconds behind'], [unknown, 'which can be a little behind']] as const) for (const name of ['CRM', 'ERP']) expect(notes.some((note) => note.includes(name) && note.includes(how))).toBe(true)
   })
 
   test('that does not say how much it would read: none of them is asked, or only when somebody allowed it', async () => {

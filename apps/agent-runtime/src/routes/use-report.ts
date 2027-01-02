@@ -214,7 +214,7 @@ export const useReportRoutes = [
     }),
     errors: ['conflict', 'unprocessable'],
     answer: {
-      own: `The report. With \`format=csv\` or \`xlsx\` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: ${useColumnsForPrograms('cost_centre', 'agent').join(', ')}`,
+      own: `The report. With \`format=csv\` or \`xlsx\` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: ${useColumnsForPrograms('cost_centre', 'agent').join(', ')}`, type: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
       json: { 200: Report, 202: Making },
     },
     example: { answer: EXAMPLE },

@@ -56,7 +56,7 @@ export function questionSetsEnv(deps: AppDeps, ctx?: RequestContext): QuestionSe
   }
 }
 
-type SetVerb = 'created' | 'deleted' | 'sent' | 'answered' | 'closed' | 'until_changed' | 'people_changed'
+type SetVerb = 'created' | 'deleted' | 'sent' | 'answered' | 'closed' | 'reminded' | 'until_changed' | 'people_changed'
 
 /** Writes what happened to a set. `actor` is null for the worker. */
 export async function recordSet<V extends SetVerb>(tx: OrgTx, env: Pick<QuestionSetsEnv, 'events'>, actor: SpecsChangeActor | null, set: { id: string; projectId: string }, verb: V, data: Omit<AuditDetailsOf<`specs.question_set.${V}`>, 'project_id'>): Promise<void> {

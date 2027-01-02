@@ -11,7 +11,8 @@ tried_with: made_up_service
 addresses: { api: "https://api.hubapi.com" }
 # 100 requests in ten seconds in the smallest plan, and five in a second for the search
 # (https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines)
-pace: { at_once: 4, per_second: 5 }
+# 250,000, 625,000 or 1,000,000 calls in a day, which all apps of the account share. An answer says how many are left, but not for an access over OAuth
+pace: { at_once: 4, per_second: 5, says_day: { all: X-HubSpot-RateLimit-Daily, left: X-HubSpot-RateLimit-Daily-Remaining } }
 
 sign_in:
   key:

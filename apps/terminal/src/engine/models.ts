@@ -5,8 +5,9 @@ import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
 import type { ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import type { EngineApi } from './connection'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { overwriteFileSync } from '@nexgile/shared/utils/overwrite'
 
 export interface Provider {
   id: string
@@ -107,7 +108,7 @@ export async function useKeyOfEnv(api: EngineApi, configDir: string, env: Record
   }
   if (wanted.length) {
     mkdirSync(join(configDir, 'terminal'), { recursive: true, mode: 0o700 })
-    writeFileSync(file, JSON.stringify(marks), { mode: 0o600 })
+    overwriteFileSync(file, JSON.stringify(marks), { mode: 0o600 })
   }
   return wanted[0] ?? null
 }

@@ -949,6 +949,23 @@ describe('links: who, what and how many', () => {
     expect(SpecRuleChange.parse((await link(spec.id, body)).body)).toMatchObject({ id: once.id, action: 'change', reason: 'The limit is gone' })
   })
 
+  test('#2523: two people say why from the same moment: the second one is told, and nothing is overwritten', async () => {
+    // a person makes at most 30 specs and documents an hour, and the tests before this one made theirs
+    w.clock.now += 3600_000
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const made = SpecRuleChange.parse((await link(spec.id, { criterionId: '1.1', ruleId: ruleOf(await rules(feature), 'REQ-PAY-001').id, action: 'change' })).body)
+    const say = (body: object) => w.call(P.editor, 'PATCH', `${org()}/specs/${spec.id}/rule-changes/${made.id}`, body)
+    const was = { action: 'change', reason: null }
+    for (let i = 0; i < 2; i++) expect((await say({ reason: 'The bank asks for it', was })).status).toBe(200)
+    const late = await say({ action: 'remove', reason: 'Nobody uses it', was })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { reason: 'The bank asks for it' } }])
+    expect((await changes(spec.id)).items[0]).toMatchObject({ action: 'change', reason: 'The bank asks for it' })
+    expect((await say({ action: 'replace', was: { action: 'change' } })).status).toBe(200)
+    expect((await say({ action: 'remove', was: { action: 'change' } })).body.error.details.now).toEqual({ action: 'replace' })
+  })
+
   test('bad input: a criterion the spec does not have, a rule of a feature it does not change, no reason for a removal, too long a reason', async () => {
     const projectId = await aProject()
     const feature = await aFeature(projectId)

@@ -1,5 +1,5 @@
 /** Markdown as slides: each heading begins one, and what has no room on it goes on on the next one. */
-import { markdownInSlide, paragraphInSlide, runsInSlide } from './powerpoint.ts'
+import { markdownInSlide, paragraphInSlide, runsInSlide } from './drawn.ts'
 import { type Block, blocksOf, plainWords, type Words } from './markdown.ts'
 import { OfficeFile } from './office-file.ts'
 import { escapeXml, mapXml, elementsNamed, attributeIn } from './xml-map.ts'

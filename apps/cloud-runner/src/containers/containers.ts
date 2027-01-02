@@ -5,6 +5,7 @@
  * the whole, docs/adr/0050-docker-in-a-workspace.md why it is built so.
  */
 import { existsSync, readFileSync, rmSync, statSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { connect, createServer, type Server, type Socket } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
@@ -115,7 +116,7 @@ export class WorkspaceContainers {
   /** The switch of this workspace; whether that changed it. */
   setTurnedOn(isOn: boolean): boolean {
     if (this.isTurnedOff === !isOn) return false
-    writeFileSync(this.options.settingsFile, `${JSON.stringify({ isOff: !isOn })}\n`, { mode: 0o600 })
+    saveFileSync(this.options.settingsFile, `${JSON.stringify({ isOff: !isOn })}\n`, 0o600)
     this.isTurnedOff = !isOn
     this.changed()
     return true
