@@ -31,6 +31,15 @@ test('the field of the case and the day become fixed values, and all else of the
   expect(whereOf({ field: 'valid from', is: 'at_most', today: true })).toEqual([{ field: 'valid from', is: 'at_most', value: '2027-06-01' }])
 })
 
+test('the day that the read names is a fixed value too, and counts in place of the day of the search (#2215)', () => {
+  const asks = { ...operation({ field: 'valid from', is: 'at_most', today: true }, { ...COUNTRY, case: 'country' }), holds_on: '${input.day}' }
+  const where = (day: string) => [{ field: 'valid from', is: 'at_most', value: day }, { ...COUNTRY, value: 'DE' }]
+  expect(operationFor(asks, { ...HERE, on: '2026-12-28' })).toEqual({ operation: { search: '${input.question}', limit: 5, where: where('2026-12-28'), holds_on: '2026-12-28' } })
+  // nobody has named one
+  for (const here of [HERE, { ...HERE, on: null }]) expect(operationFor(asks, here)).toEqual({ operation: { search: '${input.question}', limit: 5, where: where('2027-06-01') } })
+  expect(operationFor({ search: 'x', limit: 5, holds_on: '${input.day}' }, { ...HERE, on: '2026-12-28' })).toEqual({ operation: { search: 'x', limit: 5, holds_on: '2026-12-28' } })
+})
+
 describe('a case that does not say it finds nothing', () => {
   test('and never the documents of all', () => {
     for (const path of ['empty', 'nothing', 'missing', 'customer.missing', 'country.code', 'constructor', 'customer.constructor.name', '__proto__']) expect(problemOf({ ...COUNTRY, case: path })).toContain(`The field "${path}" of this case is empty`)

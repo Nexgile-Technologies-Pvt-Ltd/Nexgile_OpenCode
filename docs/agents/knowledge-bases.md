@@ -303,6 +303,7 @@ call:
 - **A field of the case never comes from a model.** The Runtime takes it from what the workflow gives the step, before anything is searched. An agent cannot say another one, leave it out or widen it.
 - **When the case does not say it, nothing is searched**, and never the documents of all countries. The agent or the workflow hears which field is empty, and that a person has to fill it in.
 - **A document without the field is not found**, unless the condition says `or_empty: true`.
+- **For an order of December what held in December:** [`holds_on`](which-day-counts.md#a-search-can-say-which-day-counts) names the day, also for documents that say it only in their first lines and not in a field. `today` is that day then.
 - The agent hears that it has searched only some of the documents, and by which fields. So it says "I found nothing in these" and not "there is no rule". The note names no value.
 - All conditions hold together, those of the base and those of the read. Rights hold beside them, as always.
 

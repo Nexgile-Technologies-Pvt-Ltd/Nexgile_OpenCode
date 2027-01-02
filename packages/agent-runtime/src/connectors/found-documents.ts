@@ -1,6 +1,6 @@
 /** From the documents that were read to the answer of a call: the parts that fit the question, each with what is needed to name it later. */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type NamedFields, saidNumbersIn, spansOfDocument, spansOfText } from '@nexgile/agent-spec/holding-days'
+import { holdsOn, type NamedFields, saidNumbersIn, spansOfDocument, spansOfText } from '@nexgile/agent-spec/holding-days'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { DocumentDays, DocumentPart, DocumentSpan, FoundDocument, Json, LeftOut } from '../contracts/index.ts'
 import { type AboutPart, lineOfAbout, rowsOfAbout } from '../document-records/in-search.ts'
@@ -51,6 +51,15 @@ export const openingOf = (document: Document): string => {
 }
 const spansOf = (document: Document, shown: readonly string[] = []): DocumentSpan[] => spansOfDocument({ ...(document.fields && { fields: document.fields }), opening: openingOf(document), shown })
 const isOfAll = ({ by }: DocumentSpan): boolean => by !== 'words'
+
+/**
+ * Whether it can be used for this day. What says nothing of days holds on each of them, and a sentence in the middle can speak of something else in it: so only what
+ * is said of all of it keeps it out, and a sentence of it that speaks of this day brings it back. `texts`: what is known of it.
+ */
+export function isHeldOn(document: Document, day: string | null, texts: readonly string[] = 'parts' in document ? document.parts.map(({ text }) => text) : []): boolean {
+  if (day === null) return true
+  return !spansOf(document).some(isOfAll) || holdsOn(spansOf(document, texts), day)
+}
 
 /** `shown`: its texts that stand in the answer. Null: nothing says on which days it holds. */
 function daysOf(document: Document, shown: readonly string[]): DocumentDays | null {

@@ -118,7 +118,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.about trigger.case_key trigger.from trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
-  ...all('browser.browse browser.steps call.about call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
+  ...all('browser.browse browser.steps call.about call.holds_on call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
   ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
   ...all('call.age', { as: v.searchAge }),

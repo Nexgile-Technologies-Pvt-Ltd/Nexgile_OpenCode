@@ -64,7 +64,7 @@ Only a read with `search` has `use`. A read with `decide` gives a list that can 
 | Its number in its system | Another name or another folder changes nothing. A copy is another page |
 | One version | A new version is not approved. From the moment on in which anybody sees it, with `explain` too, the page is not used until its owner has looked at it |
 | An owner | A role of the area |
-| A first and a last day | In the time zone of the area. Both count. Its owner [hears of the last one](#who-approves-a-page) before it comes. A first day that is still to come at the approval also says [of which orders it speaks](which-day-counts.md) |
+| A first and a last day | In the time zone of the area. Both count. Its owner [hears of the last one](#who-approves-a-page) before it comes. A first day that is still to come at the approval also says [of which orders it speaks](which-day-counts.md). A read can [name the day that counts](which-day-counts.md#a-search-can-say-which-day-counts) in place of today |
 | The cases for which it holds | For example `country: DE, AT`. It is compared with the input of the step, as the workflow gives it, and never with what a model writes. A case that does not have the field is none of these. Nothing: every case |
 
 A version that SharePoint does not tell cannot be approved. A draft that only its writers see does not end an approval.

@@ -1,12 +1,18 @@
 id: find-rule
 title: Find the rule for a refund
 connection: rules
-call: { search: "${input.question}", age: { counts: a_little, day: changed }, limit: 5 }
+call:
+  search: "${input.question}"
+  age: { counts: a_little, day: changed }
+  # an order of December has the rule of December, also when a newer one holds by now
+  holds_on: "${input.ordered_on}"
+  limit: 5
 use: decide
 input:
   type: object
   properties:
     question: { type: string, title: What to look for, minLength: 1, maxLength: 500 }
+    ordered_on: { type: string, title: Day of the order, format: date }
   required: [question]
 output:
   type: array

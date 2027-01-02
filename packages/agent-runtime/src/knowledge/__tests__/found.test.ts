@@ -122,6 +122,42 @@ describe('what a page needs its owner for', () => {
   })
 })
 
+describe('a search for one day (#2215)', () => {
+  const then = (on: string | null) => ({ ...NOW, on })
+  const december = approval({ until: '2026-12-31', from: '2026-01-01' })
+
+  test('what its owner has approved for that day counts, also when its last day is over', () => {
+    expect([usableOf([december], NOW), usableOf([december], then(null)), usableOf([december], then('2026-12-28')), usableOf([approval()], then('2026-12-28'))]).toEqual([[], [], [{ page: 'file/a/1', version: '1.0' }], []])
+    const why = (of: PageApproval) => sourcesOf([document({ why: 'not_approved' })], [of], 'decide', then('2026-12-28')).map(({ why, on }) => [why, on])[0]
+    expect([why(approval()), why({ ...december, holdsFor: { country: ['FR'] } })]).toEqual([['not_now', '2026-12-28'], ['other_case', '2026-12-28']])
+    expect(sourcesOf([document()], [december], 'explain', then('2026-12-28'))[0]).toMatchObject({ on: '2026-12-28', approval: { owner: 'support-lead', until: '2026-12-31' } })
+    expect(Object.hasOwn(sourcesOf([document()], [], 'explain', NOW)[0]!, 'on')).toBe(false)
+  })
+
+  test('before something is done with it, the same day counts once more', () => {
+    const seen = { page: 'file/a/1', version: '1.0', holdsFor: {} }
+    expect([isStillApproved(seen, [december], '2027-01-20'), isStillApproved({ ...seen, on: '2026-12-28' }, [december], '2027-01-20'), isStillApproved({ ...seen, on: '2026-12-28' }, [approval()], '2027-01-20')]).toEqual([false, true, false])
+    // withdrawn, and replaced by a newer one
+    expect([isStillApproved({ ...seen, on: '2026-12-28' }, [], '2027-01-20'), isStillApproved({ ...seen, on: '2026-12-28' }, [{ ...december, newerVersion: '2.0' }], '2027-01-20')]).toEqual([false, false])
+  })
+
+  test('a day that the workflow has named needs no comparison, and one that a model has named does', () => {
+    const holds = { spans: [{ from: null, until: '2026-12-31', by: 'field' as const }], says: ['30 days'] }
+    const given = sourcesOf([document({ holds })], [], 'explain', then('2026-12-28'))
+    const page = { page: 'file/a/1', version: '1.0', holdsFor: null, on: '2026-12-28' }
+    expect([pagesOf(given, 'explain', true), pagesOf(given, 'explain')]).toEqual([[page], [{ ...page, holds: holds.spans }]])
+    // what its owner has said afterwards stays there, and so does a day that nobody has named
+    expect(pagesOf(sourcesOf([document({ holds })], [], 'explain', then('2027-01-05')), 'explain', true)).toEqual([{ ...page, on: '2027-01-05', holds: holds.spans }])
+    expect(pagesOf(sourcesOf([document({ holds })], [], 'explain', NOW), 'explain', true)).toEqual([{ page: 'file/a/1', version: '1.0', holdsFor: null, holds: holds.spans }])
+  })
+
+  test('the words for the agent name this day', () => {
+    const left = (on?: string) => ({ ...document({ why: 'not_now' }), approval: null, ...(on && { on }) })
+    const words = (...all: Array<ReturnType<typeof left>>) => notesFor(all)[0]!.split(': ')[1]!.split('.')[0]
+    expect([words(left()), words(left('2026-12-28')), words(left('2026-12-28'), left('2026-12-28')), words(left(), left('2026-12-28'))]).toEqual(['it does not hold today', 'it does not hold on 2026-12-28', 'they do not hold on 2026-12-28', 'they do not hold on the day that counts'])
+  })
+})
+
 describe('on which pages an answer rests', () => {
   const holds = { owner: 'support-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } }
   const given = [

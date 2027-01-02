@@ -3551,7 +3551,8 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: You have 14 days.
-    Documents: Terms of sale Nobody has approved it for decisions · version 3.0 · holds from Friday, 1 January 2027 on · Prices Nobody has approved it for decisions · holds until Thursday, 31 December 2026 · holds from Monday, 1 February 2027 to Sunday, 28 February 2027"
+    Documents: Terms of sale Nobody has approved it for decisions · version 3.0 · holds from Friday, 1 January 2027 on · Old terms Nobody has approved it for decisions · version 2.0 · searched for Monday, 28 December 2026 · Prices Nobody has approved it for decisions · holds until Thursday, 31 December 2026 · holds from Monday, 1 February 2027 to Sunday, 28 February 2027
+    Found and not used: Next terms It does not hold on Monday, 28 December 2026"
 ,
   
 "results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
@@ -7965,7 +7966,8 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: You have 14 days.
-    Dokumente: Terms of sale Niemand hat es für Entscheidungen freigegeben · Version 3.0 · gilt ab Freitag, 1. Januar 2027 · Prices Niemand hat es für Entscheidungen freigegeben · gilt bis Donnerstag, 31. Dezember 2026 · gilt von Montag, 1. Februar 2027 bis Sonntag, 28. Februar 2027"
+    Dokumente: Terms of sale Niemand hat es für Entscheidungen freigegeben · Version 3.0 · gilt ab Freitag, 1. Januar 2027 · Old terms Niemand hat es für Entscheidungen freigegeben · Version 2.0 · gesucht für Montag, 28. Dezember 2026 · Prices Niemand hat es für Entscheidungen freigegeben · gilt bis Donnerstag, 31. Dezember 2026 · gilt von Montag, 1. Februar 2027 bis Sonntag, 28. Februar 2027
+    Gefunden und nicht verwendet: Next terms Es gilt nicht am Montag, 28. Dezember 2026"
 ,
   
 "results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.

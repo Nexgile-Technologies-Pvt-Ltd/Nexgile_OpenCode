@@ -81,6 +81,8 @@ export interface SourceDocument extends FoundDocument {
 /** A page whose text was in the answer of a read, and for which cases its owner had approved it then. Null: nobody had approved it. */
 export interface SeenPage extends ApprovedVersion {
   holdsFor: DocumentApproval['holdsFor'] | null
-  /** On which days it holds. Left out: nobody says so, or the read has said itself which day counts. */
+  /** The day for which it was searched. Left out: today. */
+  on?: string
+  /** On which days it holds. Left out: nobody says so, or the workflow has said itself which day counts. */
   holds?: DocumentSpan[]
 }

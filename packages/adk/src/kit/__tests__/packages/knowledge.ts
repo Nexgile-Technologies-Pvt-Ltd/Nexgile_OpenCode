@@ -1,5 +1,5 @@
 /** packages/agent-spec/fixtures/v1/knowledge in TypeScript: knowledge bases of the area, for a decision and with the rights of a person. */
-import { agent, agentPackage, document, integer, list, money, policy, read, role, testCase, text, workflow } from '@nexgile/adk'
+import { agent, agentPackage, date, document, integer, list, money, optional, policy, read, role, testCase, text, workflow } from '@nexgile/adk'
 
 const LEAD = role('finance-head')
 const EMPLOYEE = role('employee')
@@ -13,7 +13,7 @@ const FOUND = {
   owner: LEAD,
   valid: { from: '2027-01-01', until: null },
 } as const
-const findRule = read('find-rule', { title: 'Find the rule for a refund', connection: 'rules', call: ({ input }) => ({ search: input.question, age: { counts: 'a_little', day: 'changed' }, limit: 5 }), use: 'decide', ...FOUND })
+const findRule = read('find-rule', { title: 'Find the rule for a refund', connection: 'rules', call: ({ input }) => ({ search: input.question, age: { counts: 'a_little', day: 'changed' }, holdsOn: input.ordered_on, limit: 5 }), use: 'decide', ...FOUND, input: { ...FOUND.input, ordered_on: optional(date({ title: 'Day of the order' })) } })
 const lookIntoHandbook = read('look-into-handbook', { title: 'Look into the handbook', connection: 'handbook', call: ({ input }) => ({ search: input.question, by: 'both', where: [{ field: 'valid from', is: 'at_most', today: true, orEmpty: true }], age: { halfAfterDays: 365, neverBelow: 0.5, field: 'valid from' } }), use: 'explain', ...FOUND })
 
 const refundAnswers = agent('refund-answers', {

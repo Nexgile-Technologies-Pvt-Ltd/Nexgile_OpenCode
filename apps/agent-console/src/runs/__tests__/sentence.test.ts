@@ -390,6 +390,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.done', v: 6, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [], documents: [], used: null, before: false, leaves: null },
   { type: 'action.done', v: 7, requestKey: 'read', receipt: 'O-1', output: ['You have 14 days.'], allowedBy: [], saw: null, notes: [], used: null, before: false, leaves: null, documents: [
     { page: 'terms', title: 'Terms of sale', address: 'https://docs.acme.test/terms', version: '3.0', changedAt: null, why: null, approval: null, holds: { spans: [{ from: '2027-01-01', until: null, by: 'opening' }, { from: '2027-02-01', until: null, by: 'words' }], says: ['14 days'] } },
+    { page: 'old', title: 'Old terms', address: 'https://docs.acme.test/old', version: '2.0', changedAt: null, why: null, approval: null, on: '2026-12-28' },
+    { page: 'next', title: 'Next terms', address: 'https://docs.acme.test/next', version: '4.0', changedAt: null, why: 'not_now', approval: null, on: '2026-12-28' },
     { page: 'prices', title: 'Prices', address: 'https://docs.acme.test/prices', version: 'unknown', changedAt: null, why: null, approval: null, holds: { spans: [{ from: null, until: '2026-12-31', by: 'field' }, { from: '2027-02-01', until: '2027-02-28', by: 'owner' }], says: [] } },
   ] },
   { type: 'results.left', v: 1, systems: [{ name: 'Google Maps', docs: 'https://maps.acme.test/terms' }, { name: 'Trade fairs', docs: 'https://fairs.acme.test/terms' }], answers: 2, events: [7, 9, 12], steps: ['read', 'pay'], files: ['file-2'], stays: [{ receipt: 'O-1', values: ['place-of-ada-example'] }] },
@@ -668,6 +670,16 @@ test('a search in a knowledge base has the way to what it found, for whoever may
   expect(links(writes!)).toEqual([])
   expect(links(done!, NAMES)).toEqual([])
   for (const id of ['constructor', 'toString']) expect(links(done!, { ...NAMES, searches: { [id]: () => '/never' } })).toEqual([])
+})
+
+test('a search for one day says for which one, and what did not hold on it', () => {
+  const found = { address: 'https://docs.acme.test/terms', version: '1.0', changedAt: null, approval: null, on: '2026-12-28' }
+  const event = { type: 'action.done', v: 7, requestKey: 'read', receipt: 'O-1', output: [], allowedBy: [], saw: null, notes: [], used: null, before: false, leaves: null, documents: [
+    { ...found, page: 'old', title: 'Terms of 2026', why: null }, { ...found, page: 'new', title: 'Terms of 2027', why: 'not_now' }, { ...found, page: 'draft', title: 'A draft', why: 'not_approved' },
+  ] } as RunEvent
+  const said = (language: 'en' | 'de') => JSON.stringify(sentenceOf({ event, actor: person, at: deadline }, indexRun(events, NAMES), wordsFor(language, events)).facts)
+  for (const words of ['Nobody has approved it for decisions · version 1.0 · searched for Monday, 28 December 2026', '"Terms of 2027","value":"It does not hold on Monday, 28 December 2026"', '"A draft","value":"Nobody has approved it']) expect(said('en')).toContain(words)
+  for (const words of ['gesucht für Montag, 28. Dezember 2026', 'Es gilt nicht am Montag, 28. Dezember 2026']) expect(said('de')).toContain(words)
 })
 
 test('what is said about one file of thirty names it, for whoever may read the names', () => {

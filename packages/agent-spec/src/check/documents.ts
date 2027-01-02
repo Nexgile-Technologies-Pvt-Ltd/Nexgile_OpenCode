@@ -82,6 +82,9 @@ function checkOwn(known: Known, read: Read, add: Add): void {
   }
 }
 
+/** Their documents are read here, so the days on which one holds are known. */
+const HAS_DOCUMENTS: ReadonlySet<string> = new Set(['knowledge', 'documents', 'sharepoint'])
+
 /** The meaning is compared in the index of the Runtime, and only the documents of the package and the knowledge bases of the area are in there. Another system searches in its own way. */
 function checkWay(known: Known, { id, connection, call }: Read, add: Add): void {
   const kind = known.connection(connection)?.kind
@@ -107,6 +110,13 @@ function checkWay(known: Known, { id, connection, call }: Read, add: Add): void 
       code: 'WRONG_CONNECTION', file, path: ['call', 'age'],
       message: `The read "${id}" says how much newer documents count ("age"), and the connection "${connection}" ${leads}. Only a search in a knowledge base of the area knows how old its documents are.`,
       fix: `Take out "age" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
+    })
+  }
+  if (call.holds_on !== undefined && !HAS_DOCUMENTS.has(kind)) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'holds_on'],
+      message: `The read "${id}" says on which day a document has to hold ("holds_on"), and the connection "${connection}" ${leads}. Only the documents of the company say from when they hold.`,
+      fix: `Take out "holds_on" ${HERE}. Or search in the documents of this package, in a knowledge base of the area or in SharePoint.`,
     })
   }
   if (call.things !== undefined) {

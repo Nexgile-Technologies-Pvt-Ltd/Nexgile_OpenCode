@@ -897,6 +897,12 @@
               "additionalProperties": false,
               "description": "Only for a connection of the kind \"knowledge\": how much newer documents count more in this search. Left out, the settings of the knowledge base say it."
             },
+            "holds_on": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for documents, and not for the web: the day on which they have to hold, such as the day of the order: \"${input.day}\". Documents that say that they do not hold on that day are left out, and for a decision what its owner has approved for that day counts. Empty, or left out by whoever asks: every document is found, and for a decision what holds today."
+            },
             "limit": {
               "type": "integer",
               "minimum": 1,

@@ -64,15 +64,17 @@ export class WhichDayCounts {
    * What an agent hears beside what it has read just now: documents that hold on other days than the case is of, or the day of a case for which the documents
    * that it has read before do not hold. Null: there is nothing to say. `before`: these documents.
    */
-  async beside(asked: Now & { sources: readonly SourceDocument[]; output: Json; read: SeenThrough; forPerson: string | null; about: JsonObject; before: () => Promise<readonly DocumentRead[]> }): Promise<string | null> {
-    const { sources, output, read, forPerson, about, before, objectOf, isTheirs, timeZone, now } = asked
+  async beside(asked: Now & { sources: readonly SourceDocument[]; output: Json; read: SeenThrough; forPerson: string | null; about: JsonObject; /** The field in which it can name a day. */ askWith?: string | null; before: () => Promise<readonly DocumentRead[]> }): Promise<string | null> {
+    const { sources, output, read, forPerson, about, askWith = null, before, objectOf, isTheirs, timeZone, now } = asked
     const today = dayIn(now.toISOString(), timeZone)
     if (objectOf(read) === 'documents') {
       const found = sources.flatMap(({ why, holds }) => (why === null && holds ? [holds.spans] : []))
       if (found.length === 0) return null
       const days = [...daysIn(about, null, timeZone), ...(await this.days(asked))].map((one) => ({ ...one, isTheirs: false }))
-      const outside = outsideOf(found, days, today)
-      return outside && tellBesideDocuments(outside, sources.filter(({ why }) => why === null).length, today)
+      // whoever has named a day has asked for what held then
+      const on = sources.find((one) => one.on !== undefined)?.on ?? null
+      const outside = outsideOf(found, days, on ?? today)
+      return outside && tellBesideDocuments(outside, sources.filter(({ why }) => why === null).length, today, on, askWith)
     }
     const days = daysIn(output, objectOf(read), timeZone).map((one) => ({ ...one, isTheirs: isTheirs(read, forPerson) }))
     if (days.length === 0 || new Set(days.map(({ ids, day }) => ids[0] ?? day)).size > MOST_RECORDS) return null
@@ -227,16 +229,19 @@ function outsideOf(found: ReadonlyArray<readonly DocumentSpan[]>, days: readonly
 
 const THINGS: Record<CaseDay['kind'], string> = { order: 'order', purchase: 'purchase', contract: 'contract', booking: 'booking', trip: 'trip', expense: 'expense', damage: 'damage' }
 const spanWords = ({ from, until }: Pick<DocumentSpan, 'from' | 'until'>): string => (from === null ? `only until ${until}` : until === null ? `only from ${from} on` : `only from ${from} to ${until}`)
-const WHAT_THEN = 'Something else can have held on that day. Look for it, such as with the year in your words, or in what the systems say about this case. Where you find nothing that held then, say that you do not know, and do not tell anybody a period, a price or a right out of the other text.'
+/** `ask`: how it finds what held then. */
+const whatThen = (ask: string): string =>
+  `Something else can have held on that day. ${ask} Where you find nothing that held then, say that you do not know, and do not tell anybody a period, a price or a right out of the other text.`
+const WITH_WORDS = 'Look for it, such as with the year in your words, or in what the systems say about this case.'
 
 /** No title stands here: an agent takes this for our own words, and anybody can give a file any name. */
-function tellBesideDocuments({ span, count, of }: Outside, all: number, today: string): string {
+function tellBesideDocuments({ span, count, of }: Outside, all: number, today: string, on: string | null, askWith: string | null): string {
   const these = count === 1 ? (all === 1 ? 'This document holds' : 'One of these documents holds') : `${count} of these documents hold on other days. The first of them holds`
-  if (of === null) return `${these} ${spanWords(span)}, and today is ${today}. Do not take a period, a price or a right from it, unless what you work on is of a day on which it holds.`
-  return `${these} ${spanWords(span)}, and the ${THINGS[of.kind]} of this case is of ${of.day}. ${WHAT_THEN}`
+  if (of === null) return `${these} ${spanWords(span)}, and ${on === null ? `today is ${today}` : `you have asked for ${on}`}. Do not take a period, a price or a right from it, unless what you work on is of a day on which it holds.`
+  return `${these} ${spanWords(span)}, and the ${THINGS[of.kind]} of this case is of ${of.day}. ${whatThen(askWith === null || on === of.day ? WITH_WORDS : `Ask this once more with "${of.day}" as "${askWith}".`)}`
 }
 const tellBesideRecord = ({ span, count, of }: Outside): string =>
-  `The ${THINGS[of!.kind]} is of ${of!.day}, and ${count === 1 ? 'a document that you have read before holds' : 'documents that you have read before hold'} ${spanWords(span)}. ${WHAT_THEN}`
+  `The ${THINGS[of!.kind]} is of ${of!.day}, and ${count === 1 ? 'a document that you have read before holds' : 'documents that you have read before hold'} ${spanWords(span)}. ${whatThen(WITH_WORDS)}`
 
 /** What an agent hears before a person is asked. */
 export function tellOtherDay({ says, documents, of, day }: OtherDay): string {

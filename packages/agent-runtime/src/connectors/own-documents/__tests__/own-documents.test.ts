@@ -103,3 +103,37 @@ test('the largest package answers in seconds, and everything else goes on meanwh
     clearInterval(beat)
   }
 }, 40_000)
+
+describe('a search for one day (#2215)', () => {
+  const TERMS = all(
+    doc('terms-2026', '# Terms\n\nA lamp can be returned within 30 days.\n', { title: 'Terms of sale', fields: { 'valid until': '2026-12-31' } }),
+    doc('terms-2027', '# Terms\n\nValid from 1 January 2027.\n\nA lamp can be returned within 14 days.\n', { title: 'Terms of sale 2027' }),
+    doc('care', '# Care\n\nA lamp that was returned is cleaned within 3 days.\n', { title: 'Care' }),
+  )
+  const operation = { search: '${input.question}', holds_on: '${input.day}', limit: 5 }
+  const ask = async (day?: string, documents = TERMS) => {
+    const outcome = await createOwnDocuments(source(documents), { now: NOW }).read(call('lamp returned within days', { operation, input: { question: 'lamp returned within days', ...(day !== undefined && { day }) } }))
+    if (outcome.kind !== 'done') return outcome
+    return { read: (outcome.output as Array<{ title: string }>).map(({ title }) => title).sort(), why: Object.fromEntries(outcome.documents!.map(({ title, why }) => [title, why])), notes: outcome.notes! }
+  }
+
+  test('gives what held then, and what says no day at all', async () => {
+    expect(await ask('2026-12-28')).toEqual({ read: ['Care', 'Terms of sale'], why: { Care: null, 'Terms of sale': null, 'Terms of sale 2027': 'not_now' }, notes: [] })
+    expect(await ask('2027-01-05T09:00:00')).toEqual({ read: ['Care', 'Terms of sale 2027'], why: { Care: null, 'Terms of sale': 'not_now', 'Terms of sale 2027': null }, notes: [] })
+  })
+
+  test('without a day it finds all of them, as before', async () => {
+    for (const day of [undefined, '']) expect(await ask(day)).toMatchObject({ read: ['Care', 'Terms of sale', 'Terms of sale 2027'] })
+  })
+
+  test('a sentence of the new terms that speaks of older orders brings them back for an older order', async () => {
+    const both = all(doc('terms-2027', '# Terms\n\nValid from 1 January 2027.\n\nA lamp can be returned within 14 days.\n\n## Before\n\nFor orders placed before 1 January 2027, a lamp can be returned within 30 days.\n', { title: 'Terms of sale 2027' }))
+    expect(await ask('2026-12-28', both)).toMatchObject({ why: { 'Terms of sale 2027': null } })
+  })
+
+  test('when nothing held then, no note says that there is no such text, and a day that is none is refused', async () => {
+    const { care: _, 'terms-2026': __, ...only } = TERMS
+    expect(await ask('2026-12-28', only)).toEqual({ read: [], why: { 'Terms of sale 2027': 'not_now' }, notes: [] })
+    expect(await ask('last December')).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('such as 2026-12-28') })
+  })
+})

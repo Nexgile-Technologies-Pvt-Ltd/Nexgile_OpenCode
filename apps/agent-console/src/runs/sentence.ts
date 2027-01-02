@@ -733,18 +733,21 @@ function searchFact(read: string, receipt: string, words: Words): Fact | null {
   return page ? { label: words.t('runs.fact.search'), values: [], pages: [{ name: words.t('runs.fact.search.open'), to: page(receipt), is: 'search' }] } : null
 }
 
-/** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */
-function sourceLine({ owner, version, changedAt, until, holds = [] }: { owner: string | null; version: string; changedAt: string | null; until: string | null; holds?: ReadonlyArray<{ from: string | null; until: string | null }> }, words: Words): string {
-  const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+const dayIn = (at: string, words: Words): string => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+/** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". `on`: the day for which somebody has searched. */
+function sourceLine({ owner, version, changedAt, until, holds = [], on }: { owner: string | null; version: string; changedAt: string | null; until: string | null; holds?: ReadonlyArray<{ from: string | null; until: string | null }>; on?: string | undefined }, words: Words): string {
+  const day = (at: string) => dayIn(at, words)
   return [
     owner === null ? words.t('runs.source.notApproved') : words.t('runs.source.owner', { owner: words.role(owner) }),
     version === 'unknown' ? '' : words.t('runs.source.version', { version }),
     changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }),
     until === null ? '' : words.t('runs.source.until', { day: day(until) }),
     ...holds.map((one) => words.t(`runs.source.holds.${one.from === null ? 'until' : one.until === null ? 'from' : 'between'}`, { from: one.from === null ? '' : day(one.from), until: one.until === null ? '' : day(one.until) })),
+    on === undefined ? '' : words.t('runs.source.on', { day: day(on) }),
   ].filter((part) => part !== '').join(' · ')
 }
-const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
+const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut; on?: string | undefined }>, words: Words): Fact | null =>
+  named(words, 'runs.fact.notUsed', notUsed.map(({ title, why, on }) => ({ name: title, value: why === 'not_now' && on !== undefined ? words.t('runs.leftOut.notOn', { day: dayIn(on, words) }) : words.t(`runs.leftOut.${why}`) })))
 
 /** What a step has encrypted, opened, signed or checked, and with which keys. Neither the text nor the key is there. */
 function protectSentence({ step, does, way, keys, signers = [], count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
@@ -775,8 +778,8 @@ const daysOfAll = (holds: Extract<EventOf<'action.done'>, { v: 7 }>['documents']
 
 function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 7 }>['documents'], words: Words): Array<Fact | null> {
   return [
-    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval, holds }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null, holds: daysOfAll(holds) }, words) }))), documents.filter(({ why }) => why === null)),
-    notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
+    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval, holds, on }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null, holds: daysOfAll(holds), on }, words) }))), documents.filter(({ why }) => why === null)),
+    notUsedFact(documents.flatMap(({ title, why, on }) => (why === null ? [] : [{ title, why, on }])), words),
   ]
 }
 

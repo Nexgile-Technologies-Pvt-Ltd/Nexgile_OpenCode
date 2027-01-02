@@ -12,10 +12,10 @@ import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { type ReleaseIndex, type ShelvedDocument, USUAL_PARTS } from '../../search/index.ts'
 import type { FoundDocumentRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
-import { answerOf, type Document, foundOf, openingOf, type ReadDocument } from '../found-documents.ts'
-import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
+import { answerOf, type Document, foundOf, isHeldOn, openingOf, type ReadDocument } from '../found-documents.ts'
+import { type AboutRow, fromIndex, heldParts, LOOKED_AT_FOR_A_DAY, MOST_LEFT, notesOf } from '../from-index.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { operationOf, questionOf } from '../search.ts'
+import { heldOnIn, operationOf, questionOf } from '../search.ts'
 import { answerFacts, type FactSource } from './facts.ts'
 
 export const OWN_DOCUMENTS = 'documents'
@@ -83,13 +83,17 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()
-        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit, signal })
+        const on = heldOnIn(call.operation, call)
+        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit: on === null ? limit : Math.max(limit, LOOKED_AT_FOR_A_DAY), signal })
         const telling = tellingWords(words)
-        const found = answer ? fromIndex(answer.parts, answer.more, schema, aboutOf) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
+        const fits = answer ? [] : await fitting(telling, shelved(), signal)
+        const held = answer && on !== null ? heldParts(answer.parts, on, new Map(answer.parts.flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((row) => [row.id, aboutOf(row).opening ?? '']))) : { parts: answer?.parts ?? [], left: [] }
+        const left: Document[] = answer ? held.left.map((row) => ({ ...aboutOf(row), title: row.title, parts: [] })) : fits.filter((one) => !isHeldOn(one, on))
+        const found = answer ? fromIndex(held.parts.slice(0, limit), answer.more || held.parts.length > limit, schema, aboutOf) : await answerOf(telling.join(' '), fits.filter((one) => isHeldOn(one, on)), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
-          notes: notesOf(NOTHING, by, answer, found),
-          documents: [...found.shown].map((one) => foundOf(one, null, [], found)),
+          notes: left.length > 0 && found.shown.size === 0 ? [] : notesOf(NOTHING, by, answer, found),
+          documents: [...[...found.shown].map((one) => foundOf(one, null, [], found)), ...left.slice(0, MOST_LEFT).map((one) => foundOf(one, 'not_now'))],
         }
       }, outer, signal)
     },

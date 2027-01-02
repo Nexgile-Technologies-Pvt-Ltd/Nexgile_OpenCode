@@ -65,7 +65,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
+  searchCall: ['search', 'by', 'where', 'age', 'holdsOn', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -699,6 +699,11 @@ interface SearchCall extends SearchedOnTheWeb {
   where?: readonly DocumentCondition[]
   /** Only for a knowledge base: how much newer documents count more. Left out, its settings say it. */
   age?: SearchAge
+  /**
+   * Only for documents, and not for the web: the day on which they have to hold, such as the day of the order, a field of the input. Documents that say that they do
+   * not hold on that day are left out, and for a decision what its owner has approved for that day counts. Empty, or left out by whoever asks: as without it.
+   */
+  holdsOn?: string | AnyExpr
   /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
@@ -928,7 +933,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), holds_on: call.holdsOn === undefined ? undefined : templateText(call.holdsOn, 'call.holdsOn'), limit: call.limit, finds: call.finds, across: call.across,
       things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {

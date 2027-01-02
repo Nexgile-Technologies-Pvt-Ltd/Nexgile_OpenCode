@@ -33,6 +33,7 @@ import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a
 import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { type Askable, everyTableOf } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
+import { dayAsked, fieldOfDay } from '@nexgile/agent-spec/holding-days'
 import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { isMoved, looksBack, type MovingWord, type ReadAt, readAt, saySame } from '@nexgile/agent-spec/moved-days'
 import { chatWorkflowId } from '@nexgile/agent-spec/chats'
@@ -91,7 +92,7 @@ import { tellConfirmed } from './told-of-promises.ts'
 import { asTexts, colleaguesDetails, FOR_COLLEAGUES, forTheOneWhoDecides, type InTheLetter, tellOfColleagues } from './for-colleagues.ts'
 import { asUnfinished, OF_SOMEBODY_ELSE, type OfOthers, othersDetails, tellOfOthers } from './of-others.ts'
 import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several.ts'
-import { momentsIn, type Taken, takenIn } from './taken.ts'
+import { dayIn, momentsIn, type Taken, takenIn } from './taken.ts'
 import { PROMISED_THERE } from './told-of-promises.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
@@ -541,7 +542,7 @@ export class Gateway implements ActionGateway {
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
     await gate?.noteRead(seen.output)
-    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }), ...(tool.connection.kind === 'app' && { mailSender: senderDoubtIn(seen.output) }) })
+    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use, request.agentId === null) }), ...(tool.connection.kind === 'app' && { mailSender: senderDoubtIn(seen.output) }) })
     // a list is noted only for a package that takes files away there, or writes over them: such a list can come every few minutes
     const met = (seen.met ?? []).filter(({ digest }) => digest !== null || p.release.takesFilesOf(tool.connection.name))
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
@@ -557,7 +558,7 @@ export class Gateway implements ActionGateway {
     const danger = (await this.parts.dangers?.keep(request.scope, dangers, observationId)) ?? []
     const { sources, used = null, leaves = null } = seen
     // whoever works on a case of December hears that a document holds from January only
-    const otherDay = request.agentId === null ? null : ((await this.parts.whichDay?.beside({ ...this.inCase(p, who.timeZone), sources, output, read: request.tool, forPerson: request.forPerson, about: request.about ?? {}, before: async () => (await this.documentReads(p)).reads })) ?? null)
+    const otherDay = request.agentId === null ? null : ((await this.parts.whichDay?.beside({ ...this.inCase(p, who.timeZone), sources, output, read: request.tool, forPerson: request.forPerson, about: request.about ?? {}, askWith: fieldOfDay(tool.operation.holds_on), before: async () => (await this.documentReads(p)).reads })) ?? null)
     const notes = [...seen.notes, ...(otherDay === null ? [] : [otherDay]), ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : [])]
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 7, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
@@ -574,7 +575,9 @@ export class Gateway implements ActionGateway {
     const { pages } = this.parts
     const connection = p.accounts.get(tool.connection.name)!
     // the input of a read comes from the model when an agent asks, and no model says which pages are approved for the case
-    const here = { day: this.today(p), timeZone: p.run.timeZone, about: about ?? (agentId === null ? p.request.input : {}) }
+    const on = dayAsked(tool.operation.holds_on, input, (moment) => dayIn(moment, p.run.timeZone))
+    if (typeof on === 'object' && on !== null) return { kind: 'refused', code: 'bad_input', message: on.problem }
+    const here = { day: this.today(p), on, timeZone: p.run.timeZone, about: about ?? (agentId === null ? p.request.input : {}) }
     // and no model says in which documents of a base this case may look
     const fixed = operationFor(tool.operation, here)
     if ('problem' in fixed) return { kind: 'refused', code: 'not_for_case', message: fixed.problem }
@@ -585,7 +588,7 @@ export class Gateway implements ActionGateway {
     const sources = sourcesOf(seen.documents, [...approvals, ...approvalsIn(seen.documents)], tool.use, here)
     // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it
     await pages?.seen(areaId, connection, versionsOf(seen.documents)).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
-    return { ...seen, sources, notes: tool.use === 'decide' ? [...seen.notes, ...notesFor(sources)] : seen.notes }
+    return { ...seen, sources, notes: tool.use === 'decide' || on !== null ? [...seen.notes, ...notesFor(sources)] : seen.notes }
   }
 
   /**

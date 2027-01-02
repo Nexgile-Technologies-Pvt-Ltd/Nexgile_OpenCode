@@ -93,6 +93,12 @@ test('a question to a person stands apart, and each field of its email once for 
   }
 })
 
+test('how much newer documents count more, and on which day they have to hold, stands with the documents and not with the calls', () => {
+  const [documents, calls] = [formatHelp('documents'), formatHelp('calls')]
+  for (const field of ['age.counts', 'age.field', 'holds_on']) expect([field, documents.includes(`| \`${field}\` |`), calls.includes(`| \`${field}\` |`)]).toEqual([field, true, false])
+  expect(calls).toContain('| `age` |')
+})
+
 test('an action and its approval are two parts, and the action names only the field', () => {
   const [actions, approvals] = [formatHelp('actions'), formatHelp('approvals')]
   for (const field of ['stand_in', 'never_by', 'in_parts.same', 'as_before.for', 'outside.enough']) expect([field, approvals.includes(`| \`${field}\` |`), actions.includes(`| \`${field}\` |`)]).toEqual([field, true, false])

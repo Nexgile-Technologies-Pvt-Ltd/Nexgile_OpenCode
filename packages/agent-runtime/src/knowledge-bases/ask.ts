@@ -5,8 +5,8 @@ import { type DocumentSearch, EARLIER_SETTINGS, fixedConditions, type SearchAnsw
 import type { SearchSettings } from '../store/index.ts'
 import type { Draft, Drafts, NotDrafted } from './drafts.ts'
 
-/** For a decision, each document gives a part before one gets a second one. So many are looked at for that. */
-const LOOKED_AT_FOR_A_DECISION = 50
+/** For a decision, each document gives a part before one gets a second one. And for one day, those that do not hold on it are left out. So many are looked at for that. */
+export const LOOKED_AT = 50
 
 export interface AskParts {
   search: Pick<DocumentSearch, 'ask'>
@@ -35,6 +35,8 @@ export interface BaseQuestion {
   /** Only documents that name one of these records of the business map, by their marks. */
   marks?: readonly string[]
   isForDecision?: boolean
+  /** The day for which it is searched. Left out: today. Whoever asks leaves out what does not hold on it, and gets more parts for that. */
+  on?: string | null
   /** A person tries other settings, and waits until every model is awake. */
   isTry?: boolean
   /** The digest of the release whose run asks. */
@@ -62,7 +64,7 @@ export interface BaseAnswer {
   draftMs: number
 }
 
-export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, timeZone, isForDecision = false, isTry = false, drafted: before = null, where = [], marks, forRelease, withinMs, isOneOfMany = false, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, timeZone, isForDecision = false, on = null, isTry = false, drafted: before = null, where = [], marks, forRelease, withinMs, isOneOfMany = false, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
   const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
   const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
   const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
@@ -70,10 +72,10 @@ export async function askBase({ search, drafts }: AskParts, { areaId, base, vers
   // words are compared with the question itself. And what somebody decides must not hang on a text that a model has made up
   const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : before ?? ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })) ?? { why: 'no_model' as const })
   const answer = await search.ask({
-    areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], ...(marks && { marks }), isTry, ...(forRelease !== undefined && { forRelease }), ...(withinMs !== undefined && { withinMs }), ...(signal && { signal }),
-    limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
-    // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
-    ...((settings || isOneOfMany || age) && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort, age: age && { ...age, today: day, timeZone } } }),
+    areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, on ?? day), ...where], ...(marks && { marks }), isTry, ...(forRelease !== undefined && { forRelease }), ...(withinMs !== undefined && { withinMs }), ...(signal && { signal }),
+    limit: isForDecision || on !== null ? Math.max(limit, LOOKED_AT) : limit,
+    // for a decision and for one day nothing makes room for something else: two rules that sound the same can differ in the one number that counts
+    ...((settings || isOneOfMany || age) && { how: { meaning, least, once: alike === 'once' && !isForDecision && on === null, sort, age: age && { ...age, today: on ?? day, timeZone } } }),
     ...(isOneOfMany && { isOneOfMany }),
     ...(drafted && 'text' in drafted && { draft: drafted.text }),
   })

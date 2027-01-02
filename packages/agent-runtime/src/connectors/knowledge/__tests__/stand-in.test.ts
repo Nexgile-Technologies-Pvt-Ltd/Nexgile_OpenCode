@@ -40,6 +40,21 @@ describe('A stand-in', () => {
     expect((await asked({ half_after_days: 730, field: 'Valid from' })).pages).toEqual(['40', '42', '45'])
   })
 
+  test('leaves out what does not hold on the day that the read names, and compares its conditions with this day (#2215)', async () => {
+    const terms = (id: string, body: string, fields: Record<string, string> = {}) => ({ ...document(id, body), fields }) as PackageDocument
+    const shop = createStandIn({ base: 'terms', owner: 'finance-head', documents: [terms('old', 'A lamp comes back within 30 days.', { 'valid until': '2026-12-31' }), terms('new', 'Valid from 1 January 2027. A lamp comes back within 14 days.'), terms('later', 'A lamp comes back within 7 days.', { since: '2027-06-01' })] })
+    const ask = async (day: string, more: Partial<ToolCall> = {}, where?: object[]) => {
+      const answer = await shop.read(call('lamp comes back', { connection: baseAccount('terms'), input: { question: 'lamp comes back', day }, operation: { search: '${input.question}', holds_on: '${input.day}', limit: 5, ...(where && { where }) } as unknown as ToolCall['operation'], ...more }))
+      if (answer.kind !== 'done') throw new Error(JSON.stringify(answer))
+      return { days: (answer.output as string[]).map((text) => / (\d+) days/.exec(text)![1]).sort(), left: answer.documents!.filter(({ why }) => why === 'not_now').map(({ page }) => page) }
+    }
+    expect(await ask('2026-12-28')).toEqual({ days: ['30', '7'], left: ['knowledge/terms/new'] })
+    expect(await ask('2027-01-05', { onlyPages: [] })).toEqual({ days: ['14', '7'], left: ['knowledge/terms/old'] })
+    const since = [{ field: 'since', is: 'at_most', today: true, or_empty: true }]
+    expect(await ask('2027-05-31', {}, since)).toEqual({ days: ['14'], left: ['knowledge/terms/old'] })
+    expect(await ask('2027-06-01', {}, since)).toEqual({ days: ['14', '7'], left: ['knowledge/terms/old'] })
+  })
+
   test('knows no customers of the map: it says so, names none, and does not answer for one (USE-11)', async () => {
     const title = { type: 'string' as const }
     const outputSchema = { type: 'array', items: { type: 'object', properties: { text: title, about: { type: 'array', items: { type: 'object', properties: { key: title }, required: ['key'] } } }, required: ['text', 'about'] } } as unknown as ToolCall['outputSchema']

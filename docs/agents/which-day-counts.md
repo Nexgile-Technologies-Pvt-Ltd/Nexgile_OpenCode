@@ -53,9 +53,38 @@ Of several orders, the one counts whose number the agent writes into its action.
 
 Who decides is the role that the action names for its approval, or the owner of the action where it asks nobody. What was read with the access of a person stays with that person: others read neither the title nor the day.
 
+## A search can say which day counts
+
+With `holds_on`, a read finds what held on one day, such as the day of the order:
+
+```yaml
+call:
+  search: "${input.question}"
+  holds_on: "${input.ordered_on}"
+input:
+  type: object
+  properties:
+    question: { type: string }
+    ordered_on: { type: string, title: Day of the order, format: date }
+  required: [question]
+```
+
+- **What did not hold on that day is left out**, and the agent hears that there was something: "One more document was found that may not be used here: it does not hold on 2026-12-28." It does not hear what it says. The record names the document, the day and the reason.
+- **Others move up.** The Runtime looks at up to 50 parts that fit the question, so twenty new price lists do not hide the old one.
+- **A document that says no day is found as before.** So is one in which a sentence speaks of that day, "For orders placed before 1 January 2027 you have 30 days", also when its first line says something else.
+- **For a decision** (`use: decide`) counts what the owner had approved for that day. Terms that were approved until 31 December still decide about an order of 28 December when it is January, and the next step of the workflow goes on with them. The approval of today does not help for a day before it. When an owner takes an approval back, it is gone for every day.
+- **Who names the day.** When the workflow does (`with: { ordered_on: "${steps.order.ordered_on}" }`), nothing more is asked. When an agent does, its day is compared with the one that a system says for this case. Is it another one, or does no system say one, then a person looks at it before something is done, as [above](#what-happens).
+- **The agent is told how.** Did it ask without a day, and a document does not fit the order, then it hears: "Ask this once more with "2026-12-28" as "ordered_on"."
+- **Left out, or empty:** every document is found, and for a decision what holds today. So `ordered_on` can stay out of `required`.
+- **A day** has its year, its month and its day: `2026-12-28`, `20261228` or a moment with its zone, which is the day in the time zone of the area. With "last December" or "28.12.2026" nothing is searched, and whoever asks hears how it is written.
+- A condition of this read with [`today: true`](knowledge-bases.md#only-some-of-the-documents) is compared with this day as well.
+
+It works for the documents of a package, for a knowledge base and several of them as one, and for SharePoint. On the web nobody can say what held on a day, so there it is a mistake in the package (`WRONG_CONNECTION`).
+
 ## What you can do so that nobody has to be asked
 
 - **Keep the old terms.** Put "Terms 2026" with `valid until: 2026-12-31` beside the new ones. Then the agent finds what held, and writes "30 days".
+- **Let the workflow name the day** with [`holds_on`](#a-search-can-say-which-day-counts). Then the new terms are not even found for an old order.
 - **Write the day into the head**, and not only into the file name.
 - **Let a system say it.** When the shop keeps the period with the order (`return_days: 30`), this number counts before any document.
 - **Put what decides into a rule.** A [decision table](decision-tables.md) with a column for the day of the order gives the same answer each time, and no text has to be read for it.
@@ -73,3 +102,4 @@ Who decides is the role that the action names for its approval, or the owner of 
 - `@nexgile/agent-spec/holding-days` reads both: `spansOfDocument` and `spansOfText` say on which days something holds, `caseDaysIn` and `caseDaysOfText` of which day a case is, `saidNumbersIn` which numbers say what somebody gets. A new language belongs there, with one example that is found and one honest sentence that is not.
 - The connectors give `holds` with each found document (`packages/agent-runtime/src/connectors/found-documents.ts`), and `knowledge/found.ts` adds what its owner has said. The event `action.done` keeps it since version 7. Beside the answer itself only the days are kept, without the numbers.
 - The gateway compares in `packages/agent-runtime/src/gateway/which-day.ts`. The request keeps what it has found as `otherDay`, and so does the field `otherDay` of an approval in the REST API.
+- `dayAsked` of the same package reads `holds_on` for the gateway. The connectors get a day and never a template, and leave out what `isHeldOn` refuses. In the record each of these documents has the day as `on`.
