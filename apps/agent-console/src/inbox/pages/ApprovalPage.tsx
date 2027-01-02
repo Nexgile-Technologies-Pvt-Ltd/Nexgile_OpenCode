@@ -5,6 +5,7 @@
 import { moneyIn } from '@nexgile/agent-spec/values'
 import { useEffect, useState } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -140,7 +141,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
-      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} onShown={onFar} />}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} mayLetOut={maySee({ needs: 'runs.let_out' }, place.area.roles)} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)

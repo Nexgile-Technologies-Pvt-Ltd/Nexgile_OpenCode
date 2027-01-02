@@ -4019,6 +4019,26 @@
       },
       "private": null,
       "digest": "052200d1e760dfd717f410e9ee246c8bce38f6ee5b5eef8fa2e8710a66302d5b"
+    },
+    {
+      "number": 143,
+      "key": "example-143",
+      "at": "2026-12-04T10:02:23.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.let_out",
+      "v": 1,
+      "previousDigest": "052200d1e760dfd717f410e9ee246c8bce38f6ee5b5eef8fa2e8710a66302d5b",
+      "details": {
+        "type": "action.let_out",
+        "v": 1,
+        "requestKey": "remind/4",
+        "person": "person-4"
+      },
+      "private": "AAE0eeERu7Nyzis5TPd2o24WdWr20PODIOBG953qiOjLi5FV32JJ95RHnMgbdG5KKy7QoqR1lB+bdSrtwlb5/XH278oz/PvUTw==",
+      "digest": "e6741f46436b984497a3a6eccb56fb915fe0b2a19936076f8fd098cf570ca9e2"
     }
   ]
 }

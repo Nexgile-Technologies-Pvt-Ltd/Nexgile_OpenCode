@@ -1,11 +1,14 @@
 /** Not at night (docs/agents/night-rest.md): from when until when agents of an area may make a telephone ring, and which actions of its packages that is about. */
 import { FREE_DAYS, isNamedIn, mayReach, USUAL_FREE } from '@nexgile/agent-runtime/night-rest'
 import { nameOfPlace } from '@nexgile/agent-runtime/schedules'
-import { listWaitsForMorning } from '@nexgile/agent-runtime/store'
+import { getRun, listWaitsForMorning } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { Time } from '../http/fields.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { wordsAbout } from '../runs/words-about.ts'
+import { personOf } from './people.ts'
 
 const Words = z.object({ en: z.string(), de: z.string() })
 const ActionHere = z.object({
@@ -69,6 +72,27 @@ export const nightRestRoutes = [
         actions: [...new Map(actions.map((one) => [`${one.package}/${one.action}`, one])).values()],
         waiting: { count: waits.length, next: waits[0]?.until ?? null },
       }
+    },
+  }),
+  route({
+    id: 'runs.let_out',
+    method: 'POST',
+    path: '/api/v1/areas/:area/runs/:run/let-out',
+    who: { kind: 'roles', roles: ['operator', 'administrator'], people: true },
+    feature: 'flows',
+    summary: 'What this run has ready for the morning goes out now, because it cannot wait. Everything else is looked at as always. The name and the reason stand in the record of the run.',
+    params: z.object({ area: z.string(), run: Id }),
+    body: z.strictObject({
+      /** `waitsFor.id` of the run, where `waitsFor.key` is `not_at_this_hour`. */
+      step: z.string().min(1).max(1000),
+      reason: reason('say why it cannot wait'),
+    }),
+    errors: ['conflict'],
+    answer: null,
+    async handle({ runtime, area, caller, params: { run }, body: { step, reason: why } }) {
+      if (!(await runtime.store.inArea(area, (tx) => getRun(tx, run), 'night_rest.run'))) throw new HttpError('not_found', 'There is no such run in this area.')
+      const isLetOut = await runtime.morningWaits.letOut({ areaId: area, runId: run, requestKey: step, person: personOf(caller).id, reason: await wordsAbout(runtime, area, run, why) })
+      if (!isLetOut) throw new HttpError('conflict', 'It does not wait for another hour any more: it has gone out, or the run is over.', { reason: 'not_waiting' })
     },
   }),
 ]

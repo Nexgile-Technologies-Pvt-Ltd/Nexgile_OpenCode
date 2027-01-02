@@ -85,7 +85,7 @@ test('an administrator says from when until when, on which days not, and what ma
   await others.close()
 })
 
-test('a message that is ready at night: whoever is asked reads when it goes out, the run waits for it, and it goes out when an administrator lets it', async ({ page, context, bench, browser }) => {
+test('a message that is ready at night: whoever is asked reads when it goes out, the run waits for it, and somebody sends it at once', async ({ page, context, bench, browser }) => {
   test.setTimeout(120_000)
   const AREA = 'sandman'
   const text = 'Your invoice is open since Monday.'
@@ -131,12 +131,34 @@ test('a message that is ready at night: whoever is asked reads when it goes out,
 
   await admin.reload()
   await expect(part(admin)).toContainText('One message is ready and waits. It goes out on')
-  await part(admin).getByRole('group', { name: 'Goes out at any hour' }).getByRole('checkbox', { name: 'Send a text message about money' }).check()
-  await (await save(admin, 'This one cannot wait')).getByRole('button', { name: 'Save', exact: true }).click()
+
+  // it cannot wait, and who says that says why
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${id}`)
+  await main(page).getByRole('link', { name: 'It cannot wait? Send it from the page of the run' }).click()
+  await main(page).getByRole('button', { name: 'Send it now', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('A telephone rings there in a moment. Only this one message goes out')
+  await looksRight(page)
+  await dialog.getByRole('button', { name: 'Send it at once' }).click()
+  await expect(dialog).toBeVisible()
+  expect(await sent(bench, AREA, text)).toBe(0)
+  await dialog.getByRole('textbox').fill('The van stands at the door')
+  await dialog.getByRole('button', { name: 'Send it at once' }).click()
+  await expect(dialog).toHaveCount(0)
   await expect.poll(() => sent(bench, AREA, text), { timeout: 20_000 }).toBe(1)
-  await page.reload()
+  await expect(main(page)).toContainText('Olivia of the sand did not let “Send a text message about money” wait for the morning.')
+  await expect(main(page)).toContainText('The van stands at the door')
   await expect(main(page)).not.toContainText('so that it wakes nobody')
-  await expect(page.getByText('Done', { exact: true }).first()).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Send it now', exact: true })).toHaveCount(0)
   expect(await sent(bench, AREA, text)).toBe(1)
+
+  // the next one goes out because an administrator lets this action out of the rule
+  const second = 'Your second invoice is open too.'
+  await bench.tell('speaks', { area: AREA, workflow: 'text-at-once', input: { to: '+81 3 1234 5678', text: second } })
+  await expect.poll(async () => (await (await admin.request.get(`${bench.address}/api/v1/areas/${AREA}/night-rest`)).json()).waiting.count, { timeout: 20_000 }).toBe(1)
+  await admin.reload()
+  await part(admin).getByRole('group', { name: 'Goes out at any hour' }).getByRole('checkbox', { name: 'Send a text message (' }).check()
+  await (await save(admin, 'This one cannot wait')).getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => sent(bench, AREA, second), { timeout: 20_000 }).toBe(1)
   await admins.close()
 })

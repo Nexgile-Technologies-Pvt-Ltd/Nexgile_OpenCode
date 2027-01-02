@@ -31,6 +31,7 @@ export async function notNowFor(
   if (agent && isForVisitors(agent)) return null
   const input = (await runtime.content.reveal({ areaId: area, caseId: row.caseId, value: request.input, kinds: KINDS_FOR_WORK })).value
   const names = { id: request.actionId, title: action.title, connection: action.connection, app: pack!.connections?.connections[action.connection]?.app, operation: action.call }
+  if (row.state === 'given' && (await runtime.nightRests.isLetOut({ areaId: area, runId: row.runId }, row.requestKey))) return null
   const now = runtime.clock.now()
   const at = row.state === 'open' && row.goesAt !== null && row.goesAt > now ? row.goesAt : now
   const held = await runtime.nightRests.look(area, { areaId: area, caseId: row.caseId, runId: row.runId }, { package: pack!.manifest.name, action: names, input }, at)

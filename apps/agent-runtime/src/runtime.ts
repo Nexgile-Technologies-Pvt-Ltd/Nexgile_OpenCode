@@ -3,7 +3,7 @@ import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
-import type { NightRests } from '@nexgile/agent-runtime/night-rest'
+import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
@@ -199,6 +199,8 @@ export interface Runtime {
   readonly saidNo: SaidNoDesk
   /** Whether an agent may make a telephone ring at this hour. */
   readonly nightRests: NightRests
+  /** Messages that wait for the morning: somebody lets one of them out before. */
+  readonly morningWaits: MorningWaits
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */

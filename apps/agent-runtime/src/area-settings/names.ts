@@ -25,7 +25,6 @@ export const SETTINGS_OF_PAGES = {
   models: 'many',
   observationDays: 'one',
   outsidePlaces: 'many',
-  nightRest: 'one',
   pageOwners: 'one',
   pageReading: 'one',
   pageServices: 'many',
@@ -44,6 +43,7 @@ export const SETTINGS_OF_PAGES = {
   usage: 'one',
   work: 'one',
   workingTime: 'one',
+  nightRest: 'one',
   writing: 'one',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES

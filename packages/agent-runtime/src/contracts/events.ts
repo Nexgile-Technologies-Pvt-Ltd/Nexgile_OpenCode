@@ -102,6 +102,7 @@ export type RunEvent =
   | ActionUnknown
   | ActionLookedFor
   | ActionPutOff
+  | ActionLetOut
   | ApprovalAsked
   | ApprovalSaid
   | ApprovalDecided
@@ -1493,6 +1494,15 @@ interface ActionPutOff {
   clocks: string[]
 }
 
+/** Somebody who looks after the runs did not want it to wait for the morning: it may go out at this hour. */
+interface ActionLetOut {
+  type: 'action.let_out'
+  v: 1
+  requestKey: string
+  person: string
+  reason: string
+}
+
 /** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
 interface ActionLookedFor {
   type: 'action.looked_for'
@@ -2225,6 +2235,7 @@ export const RUN_EVENTS = {
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'action.put_off': [1],
+  'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],

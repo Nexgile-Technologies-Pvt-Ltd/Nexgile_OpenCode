@@ -48,6 +48,7 @@ import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { LeftBehindProps } from './LeftBehind.tsx'
+import type { LetOutProps } from './LetOut.tsx'
 import type { CameLaterProps } from '../../came/pages/CameLater.tsx'
 import { CAME_LATER } from '../../came/opens.ts'
 import type { PlanViewProps } from './PlanView.tsx'
@@ -87,6 +88,8 @@ const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(imp
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only while a run is open, and only for who may stop it. It comes right after the page, and not when somebody presses. */
 const STOP = { path: 'runs/stop', load: async () => (await withLateTexts(import('../../agents/pages/StopButton.tsx'), 'agents.stop', 'agents.stop.covers')).StopButton }
+/** Only while something waits for the morning. */
+const LET_OUT = { path: 'runs/let-out', load: async () => (await withLateTexts(import('./LetOut.tsx'), 'runs.letOut')).LetOut }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
 /** Only while a run waits for a budget. */
@@ -203,6 +206,9 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
+          {!isPrint && !isPicture && maySee({ needs: 'runs.let_out' }, area.roles) && run.waitsFor.map(({ id: step, key }) => key === 'not_at_this_hour' && (
+            <OpenPage<LetOutProps> key={step} page={LET_OUT} area={area.id} run={run.id} step={step} at={known.at} lastEventAt={run.lastEventAt} refresh={changed} onDone={changed} isQuiet />
+          ))}
           {(depth === '' || isPrint) && endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {(depth === '' || isPrint) && run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}

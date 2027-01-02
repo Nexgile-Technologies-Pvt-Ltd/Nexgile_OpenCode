@@ -1099,6 +1099,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.settle': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/runs/settled', body: { runs: [await failedTestRun(program)], reason: 'Mia has booked it by hand' } }) },
+  // nothing of this run waits for the morning. What they do with one that does is in night-rest.integration.ts
+  'runs.let_out': { who: ['operator', 'administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/let-out`, body: { step: 'book', reason: 'Somebody waits for it' } }) },
   'runs.retry_step': {
     who: ['operator'],
     keys: false,

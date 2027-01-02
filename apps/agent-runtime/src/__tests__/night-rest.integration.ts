@@ -131,3 +131,31 @@ test('a telephone in another country has its own clock', async () => {
   await isDone(id)
   expect([sent(text), (await rule()).numbers]).toEqual([1, 1])
 })
+
+test('an operator sends one that cannot wait: it alone goes out, once, and the record says who it was and why', async () => {
+  await say({ hours: laterThere('Asia/Tokyo'), freeDays: [] })
+  const [now1, other] = [await start('text-asked', TOKYO), await start('text-at-once', TOKYO)]
+  await waitsForMorning(other.id)
+  const letOut = (run: string, step: string, who = otto, reason = 'The van stands at the door') => world.ask(who, 'POST', `${AREA}/runs/${run}/let-out`, { step, reason })
+  // it waits for a yes, and nobody can send it past that
+  let asked: any
+  await until('somebody is asked', async () => (asked = (await world.ask(olivia, 'GET', `${AREA}/inbox?limit=100`)).body.entries.find((one: any) => one.run === now1.id)) !== undefined, 20_000)
+  expect(await letOut(now1.id, 'send')).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'not_waiting' } } })
+  await world.ask(olivia, 'POST', `${AREA}/approvals/${asked.id}/decide`, { answer: 'yes' })
+  await waitsForMorning(now1.id)
+  const { id: step } = (await waitsFor(now1.id))[0]
+  // the step of another run, one that is not there, no reason, and a run of nobody
+  expect([(await letOut(now1.id, `${step}/1`)).status, (await letOut(now1.id, step, otto, ' ')).status, (await letOut(crypto.randomUUID(), step)).status]).toEqual([409, 400, 404])
+  expect([sent(now1.text), sent(other.text)]).toEqual([0, 0])
+  // two people at the same moment
+  const answers = await Promise.all([letOut(now1.id, step), letOut(now1.id, step, olivia, 'I think so too')])
+  expect(answers.map(({ status }) => status).filter((status) => status === 204 || status === 409)).toHaveLength(2)
+  await isDone(now1.id)
+  expect([sent(now1.text), sent(other.text)]).toEqual([1, 0])
+  const told = (await events(now1.id)).filter(({ type }) => type === 'action.let_out')
+  expect(told).toMatchObject([{ requestKey: step, reason: expect.stringMatching(/van|think/) }])
+  expect((await letOut(now1.id, step)).status).toBe(409)
+  await waitsForMorning(other.id)
+  await say({})
+  await isDone(other.id)
+})

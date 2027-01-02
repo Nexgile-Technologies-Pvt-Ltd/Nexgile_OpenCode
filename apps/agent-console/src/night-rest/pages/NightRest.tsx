@@ -169,6 +169,7 @@ function Always({ draft, change, actions }: { draft: NightRestDraft; change(part
   const texts = useTexts()
   const { t } = texts
   const isNow = (action: Action): boolean => isNamed(draft.counts, action) || (action.reaches !== null && (action.reaches !== 'email' || draft.isEmails))
+  const id = useId()
   const shown = actions.filter(isNow)
   // a package that was taken away comes back with the next version, and whoever wonders can take its name out
   const gone = draft.always.filter((name) => !actions.some((one) => nameOf(one) === name || one.package === name))
@@ -177,11 +178,11 @@ function Always({ draft, change, actions }: { draft: NightRestDraft; change(part
     <div className="space-y-3">
       <Choices field="always" label={t('nightRest.always')} hint={t(shown.length === 0 ? 'nightRest.always.nothing' : 'nightRest.always.hint')} error={null}>
         <ul className="space-y-1">
-          {shown.map((action) => (
+          {shown.map((action, index) => (
             <li key={nameOf(action)} className="flex flex-wrap items-center gap-x-3">
-              <Check label={titleOf(texts, nameOf(action), actions)} isOn={isNamed(draft.always, action)} set={(isOn) => change({ always: withAction(draft.always, action, isOn, actions) })} />
+              <div id={`${id}-${index}`}><Check label={titleOf(texts, nameOf(action), actions)} isOn={isNamed(draft.always, action)} set={(isOn) => change({ always: withAction(draft.always, action, isOn, actions) })} /></div>
               {action.reaches === null ? (
-                <button type="button" className="min-h-7 text-label text-secondary underline underline-offset-2 pointer-coarse:min-h-11" onClick={() => change({ counts: withAction(draft.counts, action, false, actions) })}>
+                <button type="button" aria-describedby={`${id}-${index}`} className="min-h-7 text-label text-secondary underline underline-offset-2 pointer-coarse:min-h-11" onClick={() => change({ counts: withAction(draft.counts, action, false, actions) })}>
                   {t('nightRest.counts.remove')}
                 </button>
               ) : <span className="text-label text-secondary">{t(`nightRest.reaches.${action.reaches}`)}</span>}

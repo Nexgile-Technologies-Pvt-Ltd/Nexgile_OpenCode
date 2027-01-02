@@ -100,6 +100,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.ask_lower_class': 'case.class_asked',
   'runs.give_computer_back': 'computer.given_back',
   'runs.give_workbench_back': 'workbench.given_back',
+  'runs.let_out': 'action.let_out',
   'runs.program_again': 'code.run_again',
   'runs.raise_class': 'case.class_decided',
   'runs.read_came_again': 'case.looked_at',

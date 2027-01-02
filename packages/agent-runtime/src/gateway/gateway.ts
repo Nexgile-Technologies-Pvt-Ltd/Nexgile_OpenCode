@@ -1306,7 +1306,7 @@ export class Gateway implements ActionGateway {
     if (!nightRest || p.undoes !== null || p.run.isTry || p.by.kind === 'person' || (agentId !== null && p.release.forVisitors(agentId) !== null)) return
     const now = clock.now()
     const held = await nightRest.look(scope.areaId, scope, { package: p.release.name, action: namesOf(tool), input: value }, now)
-    if (!held) return
+    if (!held || (await nightRest.isLetOut(scope, requestKey))) return
     // a yes for a time at which nothing may go out there holds until something may
     if (approvalId !== null) await approvals.restsUntil?.({ areaId: scope.areaId, approvalId, runId: scope.runId, requestKey, until: held.until })
     throw new NotAtThisHour(heldWords(held, now), held)

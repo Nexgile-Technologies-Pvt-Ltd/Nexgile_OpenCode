@@ -31,7 +31,7 @@ areas:
 | `counts` | Actions that reach a telephone without having its number, because the other system looks it up |
 | `numbers` | Telephones that may ring at any hour, such as the one of whoever is on call |
 
-A change holds within five seconds, also for what waits already: what may go out with the new rule goes out at once. A package cannot make the rule looser. It is one rule for the area, and only an administrator lets an action out of it. The page lists the actions of your packages that look as if they reached a telephone, so nobody has to know how an action is called.
+A change holds within five seconds, also for what waits already: what may go out with the new rule goes out at once. A package cannot make the rule looser. It is one rule for the area, and only an administrator lets an action out of it. An operator can [send a single message at once](#what-you-see-meanwhile). The page lists the actions of your packages that look as if they reached a telephone, so nobody has to know how an action is called.
 
 ## Whose clock
 
@@ -65,6 +65,7 @@ Slack, Microsoft Teams and other programs of the company have their own hours of
 
 - **The run waits**, in the list and on its page: "Ready since 23:04. It goes out on 5 January 2027 at 08:00, so that it wakes nobody". Its story says why: "It is too late for today in Berlin." It waits over a restart of the program and costs nothing meanwhile.
 - **Whoever is asked for a yes** reads it above the buttons, and on the card in Slack or Teams, before they decide: after a yes of now it goes out in the morning. They need not stay up for it, and the yes holds until then. This is also so for a [yes for later](approvals.md#a-yes-for-later) whose time is in the night.
+- **"Send it now"** stands on the page of the run for operators and administrators, for the one message that cannot wait. It asks for a reason. That message alone goes out, with everything else looked at as always, and what other runs have ready still waits. Who it was and why stands in the record. What still waits for a yes cannot be sent that way.
 - **Everything is looked at once more in the morning**: the limits, the stops, [the data behind it](observations.md) and what somebody has said no to. When the customer has paid meanwhile, the reminder does not go out.
 - **The page "Not at night"** says how many wait now, and when the next one goes out.
 
@@ -78,6 +79,6 @@ When the time of the run is over before the morning, nothing waits. The step get
 
 ## For developers
 
-`GET /api/v1/areas/{area}/night-rest` says the rule, whose clock counts where no number says it, what the packages can send, and how many wait. The rule itself is the setting [`nightRest`](area-settings.md). The record has `action.put_off` with the time, the reason (`early`, `late`, `day`, `holiday`) and the clocks that counted, once for each time. In the answer of a run, `waitsFor` has an entry `time` with the key `not_at_this_hour`, and an approval has `notNow`.
+`GET /api/v1/areas/{area}/night-rest` says the rule, whose clock counts where no number says it, what the packages can send, and how many wait. The rule itself is the setting [`nightRest`](area-settings.md). The record has `action.put_off` with the time, the reason (`early`, `late`, `day`, `holiday`) and the clocks that counted, once for each time. In the answer of a run, `waitsFor` has an entry `time` with the key `not_at_this_hour`, and an approval has `notNow`. `POST /api/v1/areas/{area}/runs/{run}/let-out` with the `id` of that entry as `step`, and a `reason`, sends it now; the record then has `action.let_out`.
 
 The [gateway](gateway.md) looks at the hour right before the data behind the action, after everybody has said yes. The code is in `packages/agent-runtime/src/night-rest`: `places.ts` (number to clock), `reaches.ts` (what makes a telephone ring), `rule.ts` (may it go out now, and when), `look.ts` (all of it together).

@@ -3,8 +3,8 @@
  * asks right before it is done, after everybody has said yes, and so the rule of this very moment counts.
  */
 import { partyOf } from '@nexgile/agent-spec/mail-addresses'
-import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
-import { listHeardSince, type Store, whoIsOurs } from '../store/index.ts'
+import { type Json, type JsonObject, letOutKey, type RunScope } from '../contracts/index.ts'
+import { getRunEvent, listHeardSince, type Store, whoIsOurs } from '../store/index.ts'
 import { formsOf } from '../said-no/marks.ts'
 import { placeOfPhone } from './places.ts'
 import { type ActionNames, reachedBy, writersIn } from './reaches.ts'
@@ -66,6 +66,11 @@ export class NightRests {
     if (!rings) return (await this.areAllOurs(areaId, reached.emails)) ? null : { ...held, hours: said.hours, what: 'email' }
     if (scope !== null && (await this.hasJustWritten(scope, reached.asWritten, now))) return null
     return { ...held, hours: said.hours, what: 'phone' }
+  }
+
+  /** Somebody who looks after the runs said that this one cannot wait (`MorningWaits.letOut`). */
+  async isLetOut({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, requestKey: string): Promise<boolean> {
+    return (await this.parts.store.inArea(areaId, (tx) => getRunEvent(tx, runId, letOutKey(requestKey)), 'night_rest.is_let_out')) !== null
   }
 
   /** People of the company itself: an email at night wakes none of them. */

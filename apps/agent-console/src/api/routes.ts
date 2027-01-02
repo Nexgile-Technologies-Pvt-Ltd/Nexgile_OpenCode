@@ -29305,6 +29305,19 @@ export interface ApiRoutes {
       }
     }
   }
+  /** What this run has ready for the morning goes out now, because it cannot wait. Everything else is looked at as always. The name and the reason stand in the record of the run. */
+  'runs.let_out': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      reason: string
+    }
+    answer: null
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -39537,6 +39550,7 @@ conversations.agents 1chat-agents
 work.get 1work
 working_time.get 1working-time
 night_rest.get 1night-rest
+runs.let_out +1runs/{run}/* oa
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -

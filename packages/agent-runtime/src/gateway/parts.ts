@@ -379,7 +379,7 @@ export interface GatewayParts {
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
   /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
-  nightRest?: Pick<NightRests, 'look'>
+  nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
   recipients?: Pick<Recipients, 'strangers'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */

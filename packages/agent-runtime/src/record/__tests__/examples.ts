@@ -255,6 +255,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.unknown', v: 2, requestKey: 'pay/4', attemptId: 'attempt-4', problem: said, allowedBy: ['small-refund', 'approval-4'] },
   { type: 'action.looked_for', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', person: 'person-2', where: 'the list of payments', words: 'Two payments of this size, both to Ada Example.' },
   { type: 'action.put_off', v: 1, requestKey: 'remind/4', until: '2027-01-05T16:00:00.000Z', because: 'early', clock: 'America/Los_Angeles', clocks: ['America/New_York', 'America/Los_Angeles'] },
+  { type: 'action.let_out', v: 1, requestKey: 'remind/4', person: 'person-4', reason: 'Ada Example waits at the door.' },
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 2 },

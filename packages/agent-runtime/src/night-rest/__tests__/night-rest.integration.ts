@@ -123,7 +123,7 @@ describe('a text message that is ready at 23:00', () => {
     const runId = await begins([does('send-mail', ['mara@hill.test']), does('send-text', BERLIN)], { input: { invoiceId: `Write to mara@hill.test and ${BERLIN}.` } })
     await waits(runId)
     expect(c.mails).toHaveLength(1)
-    const morning = new MorningWaits({ store: c.w.t.store, engine: c.w.engine })
+    const morning = new MorningWaits({ store: c.w.t.store, engine: c.w.engine, record: c.w.record })
     // another change of the rule changes nothing for it: it asks, and waits again
     c.night = { hours: '09:00-20:00' }
     expect(await morning.askAgain('finance')).toBe(1)

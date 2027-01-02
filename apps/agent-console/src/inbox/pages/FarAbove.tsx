@@ -21,9 +21,11 @@ export interface FarAboveProps {
   area: string
   view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
+  /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
+  mayLetOut?: boolean
 }
 
-export function FarAbove({ area, view, times }: FarAboveProps) {
+export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
   const { farAbove, amount, inputFields, mailSender, notNow, readsAlike, twoWays, oneOf, unfinished, agent, cameAgain, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
@@ -44,7 +46,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
-      {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} />}
+      {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} run={mayLetOut && run.mayOpen ? areaPath(area, 'runs', run.id) : null} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>
@@ -112,7 +114,8 @@ function InTwoWays({ kind, written, took, other, writtenOn, timeZone }: Approval
 }
 
 /** It is ready, and the telephone over there would ring at night. */
-function AtNight({ until, because, zone, zones, isGiven, times }: NonNullable<Approval['notNow']> & { isGiven: boolean; times: Times }) {
+/** `run`: the page of the run, for whoever can send it from there at once. */
+function AtNight({ until, because, zone, zones, isGiven, times, run }: NonNullable<Approval['notNow']> & { isGiven: boolean; times: Times; run: string | null }) {
   const { t, language } = useTexts()
   const place = cityOf(zone)
   const there = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { timeZone: zone, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
@@ -123,6 +126,7 @@ function AtNight({ until, because, zone, zones, isGiven, times }: NonNullable<Ap
         {zone !== times.timeZone && ` ${t('inbox.far.notNow.there', { time: there })}`}
         {zones > 1 && ` ${t('inbox.far.notNow.clocks', { count: zones })}`}
       </p>
+      {isGiven && run !== null && <Link to={run} className="font-medium underline underline-offset-2">{t('inbox.far.notNow.run')}</Link>}
     </Notice>
   )
 }
