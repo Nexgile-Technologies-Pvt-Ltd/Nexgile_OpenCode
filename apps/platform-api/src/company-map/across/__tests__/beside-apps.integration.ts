@@ -112,7 +112,7 @@ const ask = (question: string): Promise<AskedAcross> =>
 const recorded = async (system: DataApp): Promise<number> => (await x.w.t.admin<Array<{ n: number }>>`select count(*)::int as n from data_questions where connection_name = ${system}`)[0]!.n
 /** What is only known of an app, or only of a table that somebody fills, is not compared. */
 const saidOf = ({ answer }: AskedAcross, id: string): string[] =>
-  answer!.notes.filter((note) => !/ was asked (?:once|\d+ times) and gave |^The newest /.test(note)).map((note) => note.replaceAll(` ${id}"`, '"'))
+  answer!.notes.filter((note) => !/ was asked (?:once|\d+ times) and gave |^The newest |^No row of .+ in the last 12 months, /.test(note)).map((note) => note.replaceAll(` ${id}"`, '"'))
 
 const QUESTIONS: ReadonlyArray<readonly [about: string, sql: string, says: RegExp | null]> = [
   ['credit notes without a minus', `select sum(amount) as turnover from "paper-S" where scenario = 'Actual'`, /without a minus, whatever "Kind of document" of "Paper" says: "Invoice" 16 and "Credit note" 8\.$/],

@@ -235,7 +235,8 @@ test('the time of the question is missing in a number of the company that has da
   const [all, ofMonth, rows] = ['SELECT turnover FROM invoice', "SELECT turnover FROM invoice WHERE during('last month')", 'SELECT count(*) AS n FROM invoice']
   const { told, card, rounds } = await ask('What was our turnover last month?', all, all)
   expect([told[0]!.includes('The question names a time ("last month"), and nothing in query chooses these days'), rounds, card.period, card.says]).toEqual([true, 2, null, ['The question says "last month", and what was counted never names it.']])
-  expect((await ask('What turnover did we have last month?', ofMonth, ofMonth)).card.says ?? []).toEqual([])
+  // the made-up invoices are of 2026: from 2028 on the card says beside it, and rightly, that none came in the last 12 months
+  expect(((await ask('What turnover did we have last month?', ofMonth, ofMonth)).card.says ?? []).filter((one) => !one.startsWith('No row of "Invoice" has a "sent_on" in the last 12 months'))).toEqual([])
   // of a year that is over, and of rows without a day, it is said in other words, and once
   expect((await ask('What was our turnover in 2024?', all, all)).card.says).toEqual(['The question names 2024, and nothing here is of that time: it counts what is there now.'])
   expect((await ask('How many invoices did we send last month?', rows, rows)).card.says).toEqual(['The question names "last month", and nothing here is of that time: it counts what is there now.'])
