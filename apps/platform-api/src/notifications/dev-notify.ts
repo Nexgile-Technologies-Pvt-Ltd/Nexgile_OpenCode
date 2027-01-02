@@ -52,6 +52,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'workspace.transferred':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
+    case 'workspace.machine_ending':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', endsAt: at(10 * 60_000) }
     case 'workspace.task_full':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
     case 'workspace.task_off':

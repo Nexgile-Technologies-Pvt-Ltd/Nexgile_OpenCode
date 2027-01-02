@@ -2215,10 +2215,16 @@ export const AUDIT_ACTIONS = {
     description: 'MCH-9: a person may have no new workspaces any more on a machine that is for trusted people only.',
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
   },
+  'machine.empty_planned': {
+    targetType: 'machine',
+    details: z.strictObject({ workspaces: Count, minutes: Count }),
+    description: 'MCH-11: somebody lets everything on a machine stop in so many `minutes`, and whoever works there was told. `workspaces`: how many run now. Then follows `machine.emptied`, or `machine.updated` by whoever called it off.',
+    sample: { workspaces: 3, minutes: 10 },
+  },
   'machine.emptied': {
     targetType: 'machine',
     details: z.strictObject({ workspaces: Count }),
-    description: 'MCH-10: somebody stopped everything on a machine. Nothing starts there until its pause ends. `workspaces`: how many ran, each with a row `workspace.stopped` of its own.',
+    description: 'MCH-10: somebody stopped everything on a machine, or the time that they gave was over (then by the system). Nothing starts there until its pause ends. `workspaces`: how many ran, each with a row `workspace.stopped` of its own.',
     sample: { workspaces: 3 },
   },
   'machine_pool.created': {

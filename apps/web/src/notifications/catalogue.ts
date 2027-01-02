@@ -32,7 +32,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.people_shown', 'company_map.note_asked', 'company_map.note_decided', 'company_map.source_repaired', 'guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.library.decided', 'studio.library.waits', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.promotion.decided', 'studio.promotion.waits', 'studio.proposal.decided', 'studio.proposal.waits', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.people_shown', 'company_map.note_asked', 'company_map.note_decided', 'company_map.source_repaired', 'guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.library.decided', 'studio.library.waits', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.promotion.decided', 'studio.promotion.waits', 'studio.proposal.decided', 'studio.proposal.waits', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for', 'workspace.machine_ending'])
 
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
@@ -45,6 +45,7 @@ export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 's
 export const SWITCHES_OF_KINDS: readonly (readonly [begins: string, switches: readonly FlagKey[]])[] = [
   ['workspace.task_asks', ['cloud.task_starts']],
   ['workspace.task_check_failed', ['cloud.task_starts']],
+  ['workspace.machine_ending', ['cloud.own_machines']],
   ['chat.shared', ['cloud.shared_chats']],
   ['budget.', ['cloud.person_budgets']],
   ['customer_key.', ['cloud.customer_keys']],
@@ -707,6 +708,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const when = typeof stopsAt === 'string' ? formatDateTime(stopsAt, { locale }) : null
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
     return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
+  },
+  // MCH-11: the workspace is the subject, and until when its people can push is all that counts
+  'workspace.machine_ending': ({ endsAt }, { locale }) => {
+    const when = moment(endsAt, locale)
+    return when ? { key: 'web.notifications.inbox.machineEnding', values: { when } } : null
   },
   // AUT-5: the task is the item's subject
   'workspace.task_full': ({ by, count, until }, { locale }) => {

@@ -88,6 +88,7 @@ import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './age
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
+import { MachineEndsNotice } from './MachineEndsNotice'
 import { NewerEnvironmentNotice } from './WorkspaceEnvironment'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
@@ -579,6 +580,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
+        {knownWorkspace && !creation && <MachineEndsNotice key={`ends-${knownWorkspace.id}`} workspace={knownWorkspace} orgId={org.orgId} />}
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         {workspace && !creation && workspace.repositories.length > 0 && <NewerEnvironmentNotice key={workspace.id} workspace={workspace} orgId={org.orgId} orgSlug={org.slug} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">

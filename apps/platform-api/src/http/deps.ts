@@ -572,6 +572,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       config,
       db: ownDb,
       auditSink,
+      notifier,
       logger,
       keys,
       rateLimitStore,

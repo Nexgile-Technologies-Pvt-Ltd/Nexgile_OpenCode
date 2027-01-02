@@ -361,9 +361,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // MCH-9: the machines that the organisation connected, the removed ones too: its workspaces say on which one they are
   own_machines: {
-    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
+    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'empties_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_own_machines')<Row>`
-      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, pool_id, removed_at, removed_by, last_seen_at, created_at
+      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, empties_at, pool_id, removed_at, removed_by, last_seen_at, created_at
       from own_machines where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

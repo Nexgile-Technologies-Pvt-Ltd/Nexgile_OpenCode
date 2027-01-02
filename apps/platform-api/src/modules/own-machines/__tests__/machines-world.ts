@@ -181,6 +181,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       config: { ...w.config, ...config },
       db: w.t.db,
       auditSink: w.deps.auditSink,
+      notifier: w.deps.notifier,
       logger: log.logger,
       keys: w.deps.keys,
       rateLimitStore,

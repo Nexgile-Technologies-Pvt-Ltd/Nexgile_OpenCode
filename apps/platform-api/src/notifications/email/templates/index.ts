@@ -896,6 +896,16 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.machine_ending': (data, ctx) => {
+    const subject: Msg = { key: `${P}.workspace.machine_ending.subject`, params: { workspaceName: data.workspaceName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.machine_ending.body`, params: { when: longTime(data.endsAt) } }, { key: `${P}.workspace.machine_ending.after` }],
+      action: { label: { key: `${P}.workspace.machine_ending.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.task_full': (data, ctx) => {
     const key = `${P}.workspace.task_full`
     const params = { workspaceName: data.workspaceName, count: data.count }

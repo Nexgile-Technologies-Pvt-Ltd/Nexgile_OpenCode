@@ -171,6 +171,8 @@ export const WorkspaceMachine = z.strictObject({
   state: z.enum(WORKSPACE_MACHINE_STATES),
   /** Since when it is away or removed; null while it works. */
   since: Timestamp.nullable(),
+  /** An administrator empties the machine then: what runs there stops, and what was not pushed waits on its disk. Absent: nobody planned it. */
+  endsAt: Timestamp.optional(),
   /** Which one: only for the owners and admins of the organisation. */
   machine: z.strictObject({ id: Id, name: z.string().max(100) }).optional(),
   /** MCH-10: the name of the pool that it was made for, which everybody may know. */
