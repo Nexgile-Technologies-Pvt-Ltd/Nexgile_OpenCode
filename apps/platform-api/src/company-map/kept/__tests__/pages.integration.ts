@@ -51,7 +51,7 @@ describe('a page over two sources', () => {
   test('says each time that what the question names is not in what was counted', async () => {
     const page = await k.keep({ look: { ...LOOK, question: 'What was the turnover with C-20 last month?' } })
     const says = 'The question says "C-20", and what was counted never names it.'
-    expect(page.kept.says).toContain(says)
+    expect(page.kept?.says).toContain(says)
     expect((await k.open(page.id)).card.says).toContain(says)
   })
 
