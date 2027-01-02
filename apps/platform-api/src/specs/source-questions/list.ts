@@ -3,12 +3,12 @@ import type { OrgTx } from '@nexgile/db'
 import { COMMENT_MENTION, SOURCE_QUESTION_LIMITS, type SourceQuestionReason, type WaitingSourceQuestion, type WaitingSourceQuestions } from '@nexgile/platform-client'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { readerOf, readRows, sourcesFor } from '../requirement-sources.ts'
 import { FIRST, QUESTIONS, WAITS } from './store.ts'
 
 const DAY_MS = 86_400_000
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const AT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/
 
 interface After {
   at: string
@@ -20,7 +20,7 @@ function decode(cursor: string | undefined): After | null {
   if (cursor === undefined) return null
   try {
     const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof at === 'string' && AT.test(at) && !Number.isNaN(Date.parse(at)) && typeof id === 'string' && ID.test(id)) return { at, id }
+    if (isMoment(at) && typeof id === 'string' && ID.test(id)) return { at, id }
   } catch {
     // answered below
   }

@@ -82,7 +82,7 @@ export async function checkOfJob(tx: OrgTx, jobId: string): Promise<DriftCheckRo
   return rows[0] ? readCheck(tx, rows[0].id, { lock: true }) : null
 }
 
-const CURSOR = /^(.+Z)\|([0-9a-f-]{36})$/
+const CURSOR = /^(.+Z)\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 
 /** One page of a project's checks, newest first (`cursor`: when the last row was made, and its id). */
 export async function listChecks(tx: OrgTx, projectId: string, limit: number, cursor?: string): Promise<{ rows: DriftCheckRow[]; nextCursor: string | null }> {

@@ -134,7 +134,7 @@ async function pagesOf(id: string, limit?: number): Promise<Json[]> {
 }
 
 beforeAll(async () => {
-  filled = await fillSpecs('every-list', HERE, {
+  filled = await fillSpecs('every-list', LISTS, {
     many, more,
     async before(c, at) {
       for (const [id, maker] of Object.entries(MADE_BY)) {
@@ -226,6 +226,31 @@ describe('the next page begins with the row after the last one that was read, al
         await tx.unsafe('set local session_replication_role = replica')
         for (const { name, row } of gone) await tx.unsafe(`insert into "${name}" overriding system value select * from jsonb_populate_record(null::"${name}", $1::text::jsonb)`, [JSON.stringify(row)])
       })
+    }
+  })
+})
+
+describe('a cursor that nobody made is refused or begins a page, and is never an error of the service', () => {
+  /** What somebody can make of a cursor, and of what stands in one. */
+  const madeOf = (cursor: string): string[] => {
+    const text = Buffer.from(cursor, 'base64url').toString('utf8')
+    const isText = Buffer.from(text, 'utf8').toString('base64url') === cursor
+    const other = [
+      (was: string) => `${was}\u0000`, (was: string) => was.slice(0, -2), (was: string) => was.replace(/\d/g, '9'), (was: string) => was.replace(/\d/g, '0'), (was: string) => was.replace(/\d+/, '99999999999999999999'), (was: string) => was.replace(/\d+/, '-1'),
+      (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '2027-02-30T'), (was: string) => was.replace(/T\d\d:/, 'T24:'), (was: string) => was.replace(/[0-9a-f]{8}-/g, "' or 1=1 --"), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '0000-00-00T'), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '+275760-09-13T'), (was: string) => was.replace(/[.,_|~]/g, ''), (was: string) => `${was}${was}`,
+      (was: string) => was.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '-'.repeat(36)), (was: string) => was.replace(/"[^"]*"/, '"\\u0000"'), (was: string) => was.replace(/"[^"]*"/g, 'null'), (was: string) => was.replace(/.$/, '\u0000$&'), (was: string) => was.replace(/\d+/, '5000000000'), (was: string) => was.replace(/\d+/, '1.5'),
+    ]
+    return [...new Set([...other.map((of) => of(cursor)), ...(isText ? other.map((of) => Buffer.from(of(text), 'utf8').toString('base64url')) : []), 'x', '!', '0', '-1', '[]', Buffer.from('[]').toString('base64url'), Buffer.from('null').toString('base64url'), Buffer.from('{}').toString('base64url'), '\u0000', 'x'.repeat(3_000)])].filter((one) => one !== cursor && one !== '')
+  }
+  // the places of a system of the customer come in the pages of that system, and its cursor is passed on
+  test.each(LISTS.filter((id) => id !== 'specs.knowledgeConnections.places'))('%s', async (id) => {
+    const limit = hasLimit(id) ? 1 : undefined
+    const first = await pageOf(id, limit, null)
+    // what has one page only is asked with the cursor of another list
+    const next = id in ELSEWHERE ? (first.nextCursor ?? first.next ?? Buffer.from('["2027-01-02T05:04:32.292456Z",7,"a name","01a2273d-97a2-7000-9e62-918f72541c90"]').toString('base64url')) : nextOf(id, first, rowsOf(id, first).length)
+    for (const cursor of madeOf(String(next))) {
+      const { status } = await filled.ask(id, { ...asked(id, limit), [wayOf(id)!]: cursor }, who(id))
+      expect({ cursor, text: Buffer.from(cursor, 'base64url').toString('utf8').slice(0, 200), status: [200, 400].includes(status) ? 'answered' : status }).toEqual({ cursor, text: expect.any(String), status: 'answered' })
     }
   })
 })

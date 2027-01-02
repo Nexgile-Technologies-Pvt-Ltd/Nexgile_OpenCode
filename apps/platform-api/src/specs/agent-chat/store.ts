@@ -375,7 +375,7 @@ export function decodeChatCursor(cursor: string): { pinned: boolean; updatedAt: 
   const text = Buffer.from(cursor, 'base64url').toString('utf8')
   const parts = text.split('|')
   const [group, at, id] = parts.length === 2 ? ['0', ...parts] : parts
-  if (parts.length > 3 || (group !== '0' && group !== '1') || !id || !/^[0-9a-f-]{36}$/.test(id) || !isMoment(at)) throw new RangeError('not a chat cursor')
+  if (parts.length > 3 || (group !== '0' && group !== '1') || !id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !isMoment(at)) throw new RangeError('not a chat cursor')
   return { pinned: group === '1', updatedAt: at, id }
 }
 

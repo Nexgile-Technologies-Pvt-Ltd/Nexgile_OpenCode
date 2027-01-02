@@ -181,7 +181,7 @@ export function encodeVersionCursor(v: { moment: string; id: string }): string {
 export function decodeVersionCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^v\.(.+Z)\.([0-9a-f-]{36})$/.exec(text)
+  const m = /^v\.(.+Z)\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(text)
   if (!m || !isMoment(m[1])) throw badCursor()
   return { at: m[1], id: m[2] as string }
 }

@@ -288,7 +288,7 @@ function readCursor(cursor: string | undefined): store.ObjectCursor | null {
   if (cursor === undefined) return null
   try {
     const [rank, name, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof rank === 'number' && Number.isInteger(rank) && typeof name === 'string' && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) return { rank, name, id }
+    if (typeof rank === 'number' && Number.isInteger(rank) && Math.abs(rank) < 100 && typeof name === 'string' && !name.includes('\0') && typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return { rank, name, id }
   } catch {
     // said below
   }
