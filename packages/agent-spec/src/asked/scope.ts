@@ -256,7 +256,7 @@ export class Scope {
       `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}${TODAY.has(wordOf(name)) ? ' The day of today is today().' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
       ...(elsewhere.length > 0 ? [`There is ${elsewhere.map((one) => `${one.name}.${name}`).join(' and ')}.`] : []),
-      ...this.withItsTable(name, tables, elsewhere),
+      ...(tables.some(({ called }) => wordOf(called) === wordOf(name)) ? [`${name} is the table here, and no column of it.`] : this.withItsTable(name, tables, elsewhere)),
       ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)

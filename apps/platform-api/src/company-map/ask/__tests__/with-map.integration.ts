@@ -228,6 +228,19 @@ describe('a question over two systems', () => {
     expect((await ask('Which region has the largest turnover?')).answer!.card).toMatchObject({ kind: 'number', value: largest, points: { labels: expect.any(Array) } })
   })
 
+  test('one line of several that nothing has put in an order: the model hears once that it is not the largest, and the newest one of a time needs no order', async () => {
+    const [byRegion, byMonth] = ["SELECT c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region", "SELECT date_trunc('month', sent_on) AS month, turnover FROM invoice GROUP BY date_trunc('month', sent_on)"]
+    for (const [query, row, label, isTold] of [
+      [byRegion, 'first', 'region', true], [byRegion, 'last', 'region', true], [byMonth, 'first', 'month', true], [byMonth, 'last', 'month', false], [byRegion, 'all', 'region', false], [`${byMonth} ORDER BY turnover DESC`, 'first', 'month', false], [`${byRegion} LIMIT 1`, 'first', 'region', false],
+      ["SELECT month(sent_on) AS month, turnover FROM invoice GROUP BY month(sent_on)", 'last', 'month', true],
+    ] as const) {
+      model.reset(first([withMap({ query, row, label_column: label })], [withMap({ query, row, label_column: label })]))
+      const { card } = (await ask(`Where do we sell the most, ${label}, ${row}, ${query.length}?`)).answer!
+      expect([query, row, told().includes(`and "row" takes the ${row} of them, whatever its number is.`)]).toEqual([query, row, isTold])
+      expect([query, row, card !== null]).toEqual([query, row, true])
+    }
+  })
+
   test('the best month of each region: each line says whose month it is, whichever column a model takes for its name, and a chart over time stays one', async () => {
     const from = "FROM invoice i JOIN customer c ON c.customer_no = i.customer_no"
     const best = `SELECT c.region, date_trunc('month', i.sent_on) AS month, turnover ${from} GROUP BY c.region, date_trunc('month', i.sent_on) QUALIFY rank() OVER (PARTITION BY c.region ORDER BY turnover DESC) = 1`
@@ -2334,6 +2347,13 @@ test('a line for each customer is more than the source gives, and the invoice it
     expect(told(model.asked[1])).toContain('customer.region lies further away than another column for the same: JOIN office ON invoice.office = office.code, group by a name of office in place of customer.region, and leave customer out.')
     expect(told()).not.toContain('When these fit the question better')
     expect([model.asked.length, [...card!.points!.labels].sort()]).toEqual([3, ['Nord', 'Süd']])
+    // who stays with too many lines has no answer, and the same words later are a question for the model again: its old query would be over the limit each time
+    model.reset(first([far], [far]))
+    expect((await ask('What did each region of ours bring?')).answer).toMatchObject({ result: 'no', no: { why: 'limit' } })
+    w.x.w.clock.now += 61_000
+    model.reset(first([near], [near]))
+    const again = (await ask('What did each region of ours bring?')).answer!
+    expect([model.asked.length > 0, again.result, [...(again.card?.points?.labels ?? [])].sort()]).toEqual([true, 'card', ['Nord', 'Süd']])
   } finally {
     await w.limits(w.erp, { rows: 1000 })
     await w.change('object/invoice', { fields })

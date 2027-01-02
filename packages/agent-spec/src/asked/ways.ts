@@ -22,9 +22,14 @@ export function withWays(query: AskedQuery, askable: Askable): AskedQuery[] {
   const homes = [...named(askable.numbers).map(({ table }) => [table]), ...named(askable.overThings?.numbers ?? []).map(({ table, number }) => [table, ...(number?.parts ?? []).map(({ object }) => object)])]
   const [first, ...others] = homes
   const isOf = (id: string): boolean => others.every((one) => one.includes(id))
-  const begin = first === undefined ? askable.tables.filter(({ name }) => query.from !== null && wordOf(name) === wordOf(query.from.name)) : askable.tables.filter(({ id }) => first.includes(id) && isOf(id))
+  const written = askable.tables.filter(({ name }) => query.from !== null && wordOf(name) === wordOf(query.from.name))
+  const own = first === undefined ? [] : askable.tables.filter(({ id }) => first.includes(id) && isOf(id))
+  // turnover by product: no order leads to one product, and only from the lines of the orders a check comes far enough to say so, and which number can be split by it
+  const begin = [...new Set([...own, ...written, ...askable.tables.filter((one) => own.some((whole) => isPartOf(one, whole, askable)))])]
   return begin.flatMap((home) => withWaysFrom(home, query, askable, names, first !== undefined || query.groupBy.length > 0) ?? [])
 }
+/** The lines of an order: their key has the one of the order in it, and something more. */
+const isPartOf = (part: AskableTable, whole: AskableTable, { links }: Askable): boolean => links.flatMap((link) => [[link.from, link.to], [link.to, link.from]] as const).some(([mine, theirs]) => mine.table === part.id && theirs.table === whole.id && mine.fields.length < part.key.length && mine.fields.every((field) => part.key.includes(field)))
 /** `isOfMany`: it gives sums or groups, so a table that would count a row several times is refused later. */
 function withWaysFrom(home: AskableTable, asked: AskedQuery, askable: Askable, names: readonly Name[], isOfMany: boolean): AskedQuery | null {
   const isCalled = ({ one, table }: { one: AskedTableName; table: AskableTable | null }, name: string): boolean => wordOf(one.as ?? one.name) === wordOf(name) || (one.as === null && table !== null && wordsOf(table).some((word) => wordOf(word) === wordOf(name)))
@@ -79,7 +84,11 @@ function withWaysFrom(home: AskableTable, asked: AskedQuery, askable: Askable, n
     }
   } else {
     put({ name: home.name, as: null, isBeside: true, from: query.items[0]!.from, to: query.items[0]!.to }, home.id)
-    let left = written.toSorted((a, b) => (ways.get(a.table!.id)?.length ?? Infinity) - (ways.get(b.table!.id)?.length ?? Infinity))
+    // `FROM order_line` behind a number that counts orders: no way leads from an order to one line, and where nothing names a column of it, it says nothing. Only of a part, as every order has lines:
+    // turnover FROM claim can mean that of the customers with a claim
+    const isNamed = (one: (typeof written)[number]): boolean => names.some(({ table, name }) => (table === null ? Object.keys(one.table!.fields).some((field) => wordOf(field) === wordOf(name)) : isCalled(one, table)))
+    const isPart = ({ one, table }: (typeof written)[number]): boolean => one === from && joins.length === 0 && isPartOf(table!, home, askable)
+    let left = written.filter((one) => ways.has(one.table!.id) || isNamed(one) || !isPart(one)).toSorted((a, b) => (ways.get(a.table!.id)?.length ?? Infinity) - (ways.get(b.table!.id)?.length ?? Infinity))
     while (left.length > 0) {
       // first what a join ties to a table that is there: FROM product_group JOIN product ON … is the same join the other way round
       const tied = left.flatMap((next) => conditions.flatMap((join) => (within(join.on!).every((one) => one.kind !== 'name' || (one.table !== null && (isCalled(next, one.table) || known(one.table)))) && within(join.on!).some((one) => one.kind === 'name' && one.table !== null && isCalled(next, one.table)) ? [{ next, join }] : [])))[0]

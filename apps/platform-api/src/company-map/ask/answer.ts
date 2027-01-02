@@ -263,7 +263,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const counted = before.source ? await countPlan(before.source, before.plan, { isAgain: before.isOld, hasMap: map !== null }) : await countMapPlan(before.plan, { isAgain: before.isOld, mark })
       if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
       // what was there when it was counted before and is not any more is counted anew, with what is there now. That it has gone just now is said
-      if ('no' in counted && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || ('reason' in counted && counted.reason?.startsWith('rows_')))) return finish(row, { result: 'no', no: counted.no, broken: 'broken' in counted ? counted.broken : undefined, connection: placeOf(before.source), isAgain: true })
+      // a query that is over a limit is over it each time, and a model can find one that is not
+      const isTooMuch = 'isTooMuch' in counted && counted.isTooMuch === true
+      if ('no' in counted && !isTooMuch && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || ('reason' in counted && counted.reason?.startsWith('rows_')))) return finish(row, { result: 'no', no: counted.no, broken: 'broken' in counted ? counted.broken : undefined, connection: placeOf(before.source), isAgain: true })
     }
     return byModel(row, { sources, map, mark, offers, earlier, putBack, hasSigns })
   }
@@ -422,6 +424,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfOne = false
     let isToldOfUnlike = false
     let isToldOfOrder = false
+    let isToldOfFirst = false
     let isToldOfGone = false
     let isToldOfTimes = false
     let isToldOfNames = false
@@ -775,7 +778,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -923,6 +926,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfOrder && isInOrder !== null) {
           isToldOfOrder = true
           hints.push(`${isInOrder} The largest are wanted of one alone: choose it in WHERE and say which one in because. For several, put the column that names it first in ORDER BY, and show it. When a number of the company changes all of them into one, take that. When the question wants the lines as they are, count again as it is.`)
+        }
+        if (!isToldOfFirst && isUnsorted !== null) {
+          isToldOfFirst = true
+          hints.push(`${isUnsorted} When the question wants the largest or the smallest, put them in order by the number: ORDER BY … DESC, or without DESC. When it wants all of them, row is "all". When it wants this one, count again as it is.`)
         }
         if (!isToldOfGone && isGone !== null) {
           isToldOfGone = true
