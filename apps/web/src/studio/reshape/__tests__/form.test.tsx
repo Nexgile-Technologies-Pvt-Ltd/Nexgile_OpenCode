@@ -124,7 +124,7 @@ describe('the form that shares out an amount', () => {
     expect([...shown({ share: 'quantity' }).text.matchAll(/EUR (\d+\.\d\d)/g)].map(([, part]) => part)).toEqual(['66.67', '16.67', '16.66'])
     expect(shown({ share: 'quantity' }).text).toContain(i18n.t('studio.reshape.share.shareAbout'))
     const pallets = shown({ amount: '${input.pallets}', field: 'pallets', share: 'quantity', digits: '0' })
-    expect(pallets.html.split('<tbody>')[1]!.split('</tbody>')[0]!.split('</tr>').slice(0, 3).map((row) => textOf(row).trim().split(' ').at(-1))).toEqual(['5', '1', '1'])
+    expect(pallets.html.split('<tbody>')[1]!.split('</tbody>')[0]!.split('</tr>').slice(0, 3).map((row) => textOf(row).trim().split(' ')[0])).toEqual(['5', '1', '1'])
   })
 
   test('says what is wrong with the name of the field', () => {
@@ -225,6 +225,7 @@ describe('what comes out', () => {
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
     expect(text).toContain(i18n.t('studio.reshape.outcome.firstOf', { shown: 5, count: 6 }))
     expect(columnsOf(null, [{ x: 1 }, { y: 2, x: 3 }])).toEqual(['x', 'y'])
+    expect([columnsOf(null, [{ x: 1, y: 2, z: 3 }], 'z'), columnsOf(null, [{ x: 1 }], 'z')]).toEqual([['z', 'x', 'y'], ['x']])
   })
   test('is said in words for one value, a list of values, nothing and an empty list', () => {
     expect(shown(3).text).toBe('3')

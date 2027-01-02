@@ -305,7 +305,8 @@ test('an amount is shared out over the lines, and no cent is missing', async ({ 
   await recipe(page).locator('[data-part-name]').fill('quantity')
   await expect(recipe(page).getByText(en('studio.form.nameTaken', { name: 'quantity' }))).toBeVisible()
   await recipe(page).locator('[data-part-name]').fill('freight')
-  const parts = async () => (await cells(recipe(page))).map((row) => row.at(-1))
+  // What it is about stands first, and not out of sight behind the fields that were there before
+  const parts = async () => (await cells(recipe(page))).map((row) => row[0])
   await expect.poll(parts).toEqual(['EUR 33.34', 'EUR 33.33', 'EUR 33.33'])
   // By the quantity: 4, 1 and 6 of 11
   await recipe(page).getByLabel(en('studio.reshape.share.share')).selectOption('quantity')

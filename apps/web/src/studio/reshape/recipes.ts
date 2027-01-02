@@ -242,6 +242,9 @@ export function recipeOf(result: unknown): Recipe | null {
   return languages.length <= 1 && zones.length <= 1 ? { kind: 'days', list: each, field: entry[0], pattern: text, zone: zones[0] ?? '', language: languages[0] ?? '' } : null
 }
 
+/** The field that a recipe makes, when it makes one: what comes out is looked at for it. */
+export const madeBy = (recipe: Recipe | null): string | undefined => (recipe?.kind === 'share' ? recipe.field.trim() : undefined)
+
 // --- What can be chosen -----------------------------------------------------------------------------------------------------------------
 
 export interface Choice {

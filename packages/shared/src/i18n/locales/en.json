@@ -53619,7 +53619,7 @@
   "studio.canvas.about.classify": "A model says which class something belongs to, and how sure that is. A score below what you choose can go to a person.",
   "studio.canvas.about.code": "Calls a function that your developers wrote. It reads or calculates, and changes nothing.",
   "studio.canvas.about.computer": "An agent works on a computer of its own, a sealed box with a browser: it opens only the sites of this step, and nothing else gets out. People watch it, stop it or take over. Before anything is sent, bought, deleted or accepted, a person sees the page and says yes.",
-  "studio.canvas.about.data": "Puts lists together, makes sums for groups, and writes dates and numbers in another way. The same data always gives the same result, and no model takes part.",
+  "studio.canvas.about.data": "Puts lists together, makes sums for groups, shares out an amount, and writes dates and numbers in another way. The same data always gives the same result, and no model takes part.",
   "studio.canvas.about.each": "Does the same steps for each item of a list.",
   "studio.canvas.about.end": "The run ends here with this result.",
   "studio.canvas.about.improve": "An agent answers several times, each answer gets a score, and the best one goes on. It stops when one is good enough, or when its budget is used up.",

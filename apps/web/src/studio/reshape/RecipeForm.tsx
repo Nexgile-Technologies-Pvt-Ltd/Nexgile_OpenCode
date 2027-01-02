@@ -21,7 +21,7 @@ import type { Editing } from '../edit/use-editing'
 import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
 import { BOXES, OPTION, Part, Parts, SMALL, type PartProps } from './parts'
-import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, isPartName, KEEPS, openIn, resultOf, TIME_PATTERNS, type Choice, type Days, type Keep, type Merge, type Recipe, type Share, type Sums, type Written } from './recipes'
+import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, isPartName, KEEPS, madeBy, openIn, resultOf, TIME_PATTERNS, type Choice, type Days, type Keep, type Merge, type Recipe, type Share, type Sums, type Written } from './recipes'
 import { RowsFields } from './RowsFields'
 import { rowsOfExamples, type Examples } from './use-examples'
 import type { ValuesHere } from './use-values'
@@ -180,7 +180,7 @@ export function RecipeForm({ editing, context, file, path, step, results, values
         <div className="flex min-w-0 flex-col gap-1.5" data-recipe-outcome="">
           <p className={PANEL_LABEL}>{t('studio.reshape.outcome.title')}</p>
           {seen.errors.map(({ path: at, message }) => <p key={`${at.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-recipe-error="">{message}</p>)}
-          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{isOnItsWay ? t('studio.reshape.rows.reading', { name: example.name }) : t(values.state === 'reading' ? 'studio.reshape.reading' : isOfFile ? 'studio.reshape.rows.unknown' : 'studio.reshape.outcome.unknown')}</p>}
+          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} first={madeBy(recipe)} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{isOnItsWay ? t('studio.reshape.rows.reading', { name: example.name }) : t(values.state === 'reading' ? 'studio.reshape.reading' : isOfFile ? 'studio.reshape.rows.unknown' : 'studio.reshape.outcome.unknown')}</p>}
         </div>
       )}
       {/* For a screen reader, which would not read the whole table after each choice */}

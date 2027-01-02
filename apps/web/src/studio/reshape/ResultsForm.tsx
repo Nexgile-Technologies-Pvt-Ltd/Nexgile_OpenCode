@@ -27,7 +27,7 @@ import { isGroup, keepUnsent, unsentOf } from '../unsent'
 import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
 import { RecipeForm, type Draft } from './RecipeForm'
-import { NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written } from './recipes'
+import { madeBy, NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written } from './recipes'
 import { rowsOfExamples, useExamples } from './use-examples'
 import { useValues, type TriesOf } from './use-values'
 
@@ -146,7 +146,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
                 <p className="flex min-w-0 flex-wrap items-baseline gap-x-2"><strong id={`${id}-result-${nth}`} dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{name}</strong>{now?.type && now.type.kind !== 'unknown' && <span className="text-label-sm text-secondary">{typeWord(t, now.type)}</span>}</p>
                 <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{results[name] === '' ? t('studio.reshape.empty') : resultWords(results[name] as Json | undefined, saying)}</p>
                 {now && results[name] !== '' && now.errors.map(({ path: where, message }) => <p key={`${where.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-result-error="">{message}</p>)}
-                {draft?.was === name ? form : now && <Outcome name={name} now={now} />}
+                {draft?.was === name ? form : now && <Outcome name={name} now={now} first={madeBy(recipeOf(results[name]))} />}
                 {byHand === name && (
                   <div className="min-w-0 rounded-md border border-accent p-3" data-by-hand="">
                     <ThingForm editing={editing} file={file} path={[...step.path, 'results', name]} title={name} asksWay onOpen={onOpen} onNew={onNew} onRenamed={() => {}} />
