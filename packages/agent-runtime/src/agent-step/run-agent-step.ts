@@ -22,7 +22,7 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
-import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished } from '@nexgile/agent-spec/unfinished'
+import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -68,7 +68,7 @@ import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
-import { NOT_FINISHED, notFromMemory, openInAnswer, UnfinishedTold } from './unfinished-text.ts'
+import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
 import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
@@ -497,6 +497,11 @@ class AgentStep {
     this.knownDay = dayIn(chat ? new Date(chat.sentAt) : now, timeZone)
     const last = this.messages.at(-1)
     if (!chat && last?.role === 'user') this.messages[this.messages.length - 1] = { ...last, text: `${last.text}\n\n${timeOfWork({ now, timeZone, startedAt: new Date(startedAt), happenedAt: happenedAt === undefined ? null : new Date(happenedAt) })}` }
+  }
+
+  /** The day on which it writes, where the people of the area are. */
+  private get today(): string {
+    return dayIn(this.services.ctx.now(), this.request.time.timeZone)
   }
 
   /** What to say behind an answer that came on another day than the one before it. */
@@ -1184,7 +1189,8 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
-        const open = ref.kind === 'action' ? this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds, this.wasGiven, this.use.modelCalls + 2 <= this.request.agent.limits.modelCalls + this.readingCalls) : null
+        const hasRoom = this.use.modelCalls + 2 <= this.request.agent.limits.modelCalls + this.readingCalls
+        const open = ref.kind === 'action' ? this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds, this.wasGiven, { hasRoom, today: this.today }) : null
         if (open !== null && open.text !== null) return this.notFinished(requestKey, ref.id, given, open.text)
         const more = open !== null && open.nowhere.length > 0 && { nowhere: open.nowhere }
         if (ref.kind === 'action' && (this.request.agent.sources?.deeds ?? this.request.agent.sources?.asks) !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, { ...more, ...(onWait && { onWait }) })
@@ -1877,7 +1883,7 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given), unread.length > 0 ? unreadInAnswer(unread) : null].filter((one) => one !== null).join('\n\n') : ''
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1927,11 +1933,11 @@ class AgentStep {
       return this.askAgain(madeUp, 'answer_invalid', madeUp)
     }
     const takesIt = () => this.takeWords(answer)
-    const [fromMemory, guessed] = this.mayHearOfOpen ? [this.fromMemory(answer.text), this.guessedIn(answer.text)] : [[], []]
-    if (fromMemory.length + guessed.length === 0) return takesIt()
+    const open = this.mayHearOfOpen ? { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) } : null
+    if (open === null || open.fromMemory.length + open.guessed.length + open.worked.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
-    this.tellOfOpen(notFromMemory(fromMemory.map(({ written }) => written), guessed), takesIt)
+    this.tellOfOpen(openInWords(open), takesIt)
   }
 
   private async takeWords(answer: ChatAnswer): Promise<void> {
@@ -1959,14 +1965,17 @@ class AgentStep {
     return given === null ? [] : salutationsOfTexts([{ path: '', text }], given)
   }
 
-  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, and one that is not whole yet. */
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, and a sum that is wrong. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
     // "Herr Ki" is no name yet
     const open = salutationBeginsAt(text)
     const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written))
-    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed]
-    if (forGood.length > 0) return { at: Math.min(...forGood), isForGood: true }
-    const waiting = [contactBeginsAt(text), open].filter((at) => at !== null)
+    const [worked] = workedOutWrongly(text, this.today)
+    const wrong = worked ? [worked.start] : []
+    // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
+    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
+    const waiting = [contactBeginsAt(text), open, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {

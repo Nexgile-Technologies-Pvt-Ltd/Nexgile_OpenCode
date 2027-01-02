@@ -253481,7 +253481,9 @@
                               "attachment",
                               "to_us",
                               "nowhere",
-                              "salutation"
+                              "salutation",
+                              "sum",
+                              "weekday"
                             ]
                           },
                           "written": {
@@ -253492,13 +253494,20 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "is": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "path",
                           "kind",
                           "written",
-                          "read"
+                          "read",
+                          "is"
                         ]
                       }
                     },
@@ -258402,7 +258411,9 @@
                                   "attachment",
                                   "to_us",
                                   "nowhere",
-                                  "salutation"
+                                  "salutation",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
@@ -258413,13 +258424,20 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
                               "written",
-                              "read"
+                              "read",
+                              "is"
                             ]
                           }
                         },
@@ -262336,7 +262354,9 @@
                                   "attachment",
                                   "to_us",
                                   "nowhere",
-                                  "salutation"
+                                  "salutation",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
@@ -262347,13 +262367,20 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
                               "written",
-                              "read"
+                              "read",
+                              "is"
                             ]
                           }
                         },
@@ -266251,7 +266278,9 @@
                                   "attachment",
                                   "to_us",
                                   "nowhere",
-                                  "salutation"
+                                  "salutation",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
@@ -266262,13 +266291,20 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
                               "written",
-                              "read"
+                              "read",
+                              "is"
                             ]
                           }
                         },

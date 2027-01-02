@@ -145,7 +145,7 @@
     "Approval.OneOf.Other": [[1,"key","string","r"],[2,"name","string","onr"],[3,"values","Struct","r"],[4,"puts",".Approval.OneOf.Other.PutsList","nrw"]],
     "Approval.OneOf.Other.Put": [[1,"path","string","lr"],[2,"value","Value","r"]],
     "Approval.OneOf.Other.PutsList": [[1,"items",".Approval.OneOf.Other.Put","lr"]],
-    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"]],
+    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"],[5,"is","string","onr"]],
     "Approval.Answered": [[1,"by","string","onr"],[2,"at","string","r"],[3,"text","string","r"]],
     "Approval.Unread": [[1,"path","string","lr"],[2,"address","string","r"],[3,"near","string","lr"]],
     "Approval.Earlier": [[1,"id","string","r"],[2,"state","string","r"],[3,"amount",".Inbox.Entry.Amount","nr"],[4,"askedAt","string","r"],[5,"endedReason","string","onr"],[6,"decisions",".Approval.Earlier.Decision","lr"]],

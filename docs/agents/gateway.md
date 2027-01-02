@@ -38,7 +38,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
 
-Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). With `not_finished` it refuses a text that [nobody has finished](unfinished-letters.md), such as "Dear [Customer Name]". And with `not_complete` a text for whoever asked that [leaves out something that they asked for](sources-of-answers.md#what-was-asked). The gateway is not asked then.
+Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). With `not_finished` it refuses a text that [nobody has finished](unfinished-letters.md), such as "Dear [Customer Name]", or in which a sum or a day of the week is wrong. And with `not_complete` a text for whoever asked that [leaves out something that they asked for](sources-of-answers.md#what-was-asked). The gateway is not asked then.
 
 Two refusals are only a word to the agent: `address_not_read`, when [it has read an address of the input nowhere](who-gets-it.md), and `strangers`, when people who do not know each other would read each other's addresses. Nothing happened, and nothing counts against a limit. When the agent sends exactly the same once more, a person is asked.
 

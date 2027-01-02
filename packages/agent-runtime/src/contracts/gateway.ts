@@ -178,7 +178,7 @@ export const REFUSALS = {
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
-  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number or a link that the agent has read nowhere, or addresses somebody as Mr or Ms without having read it',
+  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number or a link that the agent has read nowhere, addresses somebody as Mr or Ms without having read it, or has worked out a sum or a day of the week wrongly',
   not_complete: 'The text of the action is for whoever asked, and leaves out something that they asked for',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',

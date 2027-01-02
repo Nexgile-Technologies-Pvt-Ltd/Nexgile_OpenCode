@@ -172,7 +172,11 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
       ...view.oneOf.map((one) => severalOnCard(one, writer)),
-      ...view.unfinished.map(({ path, kind, written: there, read }) => say(read === null ? `open_${kind}` : 'open_salutation_read', { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there), read: written(read ?? '') })),
+      ...view.unfinished.map(({ path, kind, written: there, read, is }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
+        if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+        return say(read === null ? `open_${kind}` : 'open_salutation_read', { ...words, read: written(read ?? '') })
+      }),
       ...view.unread.map(({ path, address, near }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })

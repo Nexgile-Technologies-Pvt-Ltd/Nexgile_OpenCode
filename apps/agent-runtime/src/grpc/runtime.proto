@@ -1575,10 +1575,11 @@ message Approval {
 
   message Unfinished {
     repeated string path = 1;
-    // One of: gap, attachment, to_us, nowhere, salutation.
+    // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday.
     string kind = 2;
     string written = 3;
     optional string read = 4;
+    optional string is_what = 5 [json_name = "is"];
   }
 
   message Answered {

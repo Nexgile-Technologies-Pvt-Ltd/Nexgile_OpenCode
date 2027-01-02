@@ -1557,7 +1557,8 @@
       "path": [1,"list string"],
       "kind": [2,"string"],
       "written": [3,"string"],
-      "read": [4,"string"]
+      "read": [4,"string"],
+      "is_what": [5,"string"]
     },
     "Approval.ReadsAlike": {
       "at": [1,"string"],

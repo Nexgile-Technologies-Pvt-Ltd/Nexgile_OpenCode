@@ -16,7 +16,7 @@ import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
-const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read'> & { read?: string }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, ...one })) })
+const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read' | 'is'> & { read?: string; is?: string | null }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, is: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {
   const memory = createMemory()
@@ -53,6 +53,22 @@ test('somebody who may be addressed in the wrong way', () => {
   expect(read('en', open(wrong, { kind: 'nowhere', path: ['text'], written: '0800 123 4567' }))).toStartWith('Something in the text may be made up')
 })
 
+test('what does not add up stands there with what comes out, and the day of the week in the language of the reader', () => {
+  const sum = { kind: 'sum' as const, path: ['text'], written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' as string | null }
+  const day = { kind: 'weekday' as const, path: ['text'], written: 'Tuesday, 8 January 2027', is: '5' as string | null }
+  const of = open(sum, day)
+  expect(read('en', of)).toBe('Something in the text does not add up The letter: “3 × 49.90 EUR, that is 139.70 EUR”. Worked out again, it is 149.70. The letter: “Tuesday, 8 January 2027”. That day is a Friday. Say yes only when it is right as it stands. Otherwise change the text, or say no and write what is right.')
+  expect(read('de', of)).toBe('Etwas im Text geht nicht auf The letter: „3 × 49.90 EUR, that is 139.70 EUR“. Nachgerechnet sind es 149.70. The letter: „Tuesday, 8 January 2027“. Dieser Tag ist ein Freitag. Sagen Sie nur Ja, wenn es so stimmt, wie es dasteht. Sonst ändern Sie den Text, oder sagen Sie Nein und schreiben Sie, was richtig ist.')
+  // nobody can say what would be right
+  expect(read('en', open({ ...sum, is: null }, { ...day, is: null }))).toContain('The lines above it do not make that. The letter: “Tuesday, 8 January 2027”. That day is another day of the week.')
+  // each day of the week, from Monday on
+  expect([1, 2, 3, 4, 5, 6, 7].map((is) => /is an? (?<day>\w+)\./u.exec(read('en', open({ ...day, is: String(is) })))?.groups?.['day'])).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
+  expect(read('en', { ...of, agent: null })).toEndWith('That day is a Friday. Say yes only when it is right as it stands.')
+  // with a gap beside it, the letter is not finished
+  expect(read('en', open(sum, { kind: 'gap', path: ['text'], written: '[Name]' }))).toStartWith('The text is not finished')
+  expect(standsOut(of as never)).toBe(true)
+})
+
 test('a word that turns the text around does nothing here', () => {
   expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
 })
@@ -68,7 +84,7 @@ test('an address that the agent has read nowhere stands there, with the one that
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })

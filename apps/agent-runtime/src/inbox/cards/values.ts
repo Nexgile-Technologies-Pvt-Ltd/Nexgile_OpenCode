@@ -68,7 +68,6 @@ export class CardWriter {
     return decimalIn(this.language, number)
   }
 
-  /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
   /** What a clock shows somewhere, whoever reads it: "Friday, 8 January 2027 at 15:00" for `2027-01-08T15:00:00+01:00`. */
   onClock(moment: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${moment.slice(0, 19)}Z`))
@@ -79,6 +78,12 @@ export class CardWriter {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }
 
+  /** `1`: "Monday" */
+  dayOfWeek(number: number): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, number)) // the first of them was a Monday
+  }
+
+  /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
   longDay(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }

@@ -1,20 +1,22 @@
 /**
  * Letters that nobody has finished (docs/agents/unfinished-letters.md): a gap that nobody has filled in, an attachment that the text speaks of and that is
- * not there, and what a model has said to us and not to whoever gets the letter. A program finds them, so it costs nothing, and it is narrow on purpose:
- * whoever is asked about an honest letter three times does not read the fourth.
+ * not there, what a model has said to us and not to whoever gets the letter, and what it has worked out wrongly. A program finds them, so it costs nothing,
+ * and it is narrow on purpose: whoever is asked about an honest letter three times does not read the fourth.
  */
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
+import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { speaksOfAttachments } from './attachments.ts'
 import { type Contact, contactsIn, type Given } from './contacts.ts'
-import { gapsIn, withoutCode } from './gaps.ts'
+import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
 import { salutationsIn } from './salutations.ts'
 import { saidToUs } from './to-us.ts'
 
+export { type WorkedOut } from './adds-up.ts'
 export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -31,19 +33,23 @@ export interface Unfinished {
   written: string
   /** For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything. */
   read?: string
+  /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
+  is?: string | null
 }
 export interface AroundIt {
   /** `none`: nothing goes along with it. `unknown`: nobody can tell, so nothing is said about it. */
   attachments: 'none' | 'some' | 'unknown'
   /** The subject has a field of its own. */
   hasSubject: boolean
+  /** The day on which it is written, `2027-01-08`, for a day that says no year. Left out: nothing is said about one. */
+  today?: string
 }
 
 /** More of them nobody reads. */
 export const MOST_UNFINISHED = 10
 const LONGEST = 160
 
-export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSubject }: AroundIt): Unfinished[] {
+export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSubject, today }: AroundIt): Unfinished[] {
   const all: Unfinished[] = []
   for (const { path, text, isTemplate } of texts) {
     const own = withoutOlder(text)
@@ -58,8 +64,18 @@ export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSu
     if (!/\s/u.test(own.trim()) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}]{4}/u.test(own)) continue
     add('to_us', saidToUs(own, sentencesOf(own), hasSubject))
     if (attachments === 'none') add('attachment', speaksOfAttachments(withoutCode(own)))
+    for (const { kind, written: whole, is } of workedOutWrongly(own, today)) {
+      const written = cut(whole)
+      if (!all.some((one) => one.kind === kind && one.path === path && one.written === written)) all.push({ kind, path, written, is })
+    }
   }
   return all.slice(0, MOST_UNFINISHED)
+}
+
+/** Sums and days of the week that are wrong in a text. What is quoted, whoever wrote it has worked out. */
+export function workedOutWrongly(text: string, today?: string): WorkedOut[] {
+  const read = withoutCode(text)
+  return wronglyWorkedOut(read, today).filter(({ start, end }) => !isQuoted(read, start, end))
 }
 
 /**

@@ -12,6 +12,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **An attachment** that is not there | "Please find the label attached", "Anbei finden Sie die Rechnung", and the action has no file with it |
 | **A way to somebody that stands nowhere** | A telephone number, a bank account, an email address or a link that stands in nothing that the agent was given: see [below](#what-the-agent-has-read-nowhere) |
 | **Mr or Ms** where nothing says it | "Sehr geehrter Herr Kim", "Dear Mr Weber", "Chère Andrea": see [below](#how-somebody-is-addressed) |
+| **What does not add up** | "3 × 49.90 EUR, that is 139.70 EUR", a total that its lines do not make, "Tuesday, 8 January 2027", which is a Friday: see [below](#what-does-not-add-up) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 It knows the words of a dozen languages: English, German, French, Spanish, Italian, Dutch and Portuguese for all of it, and for attachments Polish, the Nordic languages, Japanese, Chinese and Korean too.
@@ -67,13 +68,43 @@ Nothing is said about "Dear Sir or Madam", "Sehr geehrte Damen und Herren", "Mr/
 
 **In an answer to a person in a conversation** it is the same, and the person reads nothing of the greeting until it is clear.
 
+## What does not add up
+
+"Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 8 January 2027." A model works such things out in its head, and nobody who reads the letter quickly sees that it is 149.70 EUR, and that this day is a Friday. The customer pays the wrong amount, or waits on the wrong day.
+
+So a program works it out again:
+
+| What | Examples |
+| --- | --- |
+| A sum in a sentence | `3 × 49.90 EUR = 149.70 EUR`, "3 nights at 120.00 EUR each are 360.00 EUR", `200.00 EUR + 15.00 EUR - 10 % = 193.50 EUR` |
+| A share | "19 % VAT on 200.00 EUR: 38.00 EUR", "12 of 48 orders (25 %)", "from 80 to 100 EUR (+25 %)" |
+| A list with a total below it | Lines with an amount each, as a list, as a table in Markdown or HTML, or with nothing but line breaks, and then "Total", "Summe", "Montant total" |
+| One line of a table | `Lamp, 3, 49.90, 149.70` where most of the other lines are such a product |
+| A day of the week | "Friday, 8 January 2027", "8 January (Friday)", "Fri, 8 Jan", "Fr., 08.01.2027". A day without a year is the one that was or the one that comes |
+
+It reads numbers as they are written in English and on the continent: `1,234.50`, `1.234,50`, `1 234,50`, `1'234.50`. The words around them it knows in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, and the days of the week in the Nordic languages and Czech too.
+
+**It says nothing where the text can be read so that it is right.** Cents that were rounded are right, and so is 33 % for a third. Shipping, a tax, a discount or a payment between the lines of a list can be in the total or not. A total can be what is in the middle of some marks, or one line of several, such as a new price below an old one. 03/04/2027 can be a day in March or in April. What is quoted, and a line that speaks of a mistake ("you wrote 139.70 EUR instead of 149.70 EUR"), is left alone.
+
+**What it does not see:**
+
+- a sum in words, such as "three lamps at 49.90 EUR cost 139.70 EUR", and a total that stands above its lines;
+- whether the numbers themselves are right. That 49.90 EUR is the price, [a source says](sources-of-answers.md);
+- a total with shipping or a tax between its lines is only held against what they can make together. Then it says that the lines do not make it, and not what would be right;
+- "in two weeks, on 18 January": the day is a day of the week of its own, and nobody counts the weeks;
+- two amounts in different currencies, and units that differ, such as "2 × 500 g = 1 kg".
+
+Let a [rule](decision-tables.md) or [code](calculate.md) do the sums that matter. This only finds what a model has worked out without them.
+
+**In the answer to a person in a conversation** it is looked at too, as with the number that stands nowhere: the agent hears of it once, and nobody reads the wrong sum while it is written.
+
 ## What happens then
 
-1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
-2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed). The request says at the top what is open. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. Of a sum it reads what comes out, and that the mistake can be in the numbers before it just as well. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
+2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
-**A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
+**A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, or the sum that is wrong, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
 
 **When a person is asked anyway**, because the package wants it, the request says it too, and it is never among those that people can [decide together](approvals.md#what-a-person-can-say). On a card in Slack, Teams or an email it stands as well. Somebody [outside of the company](approvals.md#somebody-outside-the-company) is not asked about a letter with a gap: it goes to the role first.
 
@@ -96,6 +127,6 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 
 - `salutationsIn(text)` finds how somebody is addressed, and `new Given(texts).people.holds(form, names)` says whether something says so, or the other. Its words stand in `salutations.ts`.
 - `contactsIn(text)` finds the telephone numbers, accounts, addresses and links. `new Given(texts).holds(contact)` says whether one stands in what the agent was given. What it insists on goes to the gateway as `nowhere` of the request, because only the step of the agent knows what it has read.
-- `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open.
+- `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

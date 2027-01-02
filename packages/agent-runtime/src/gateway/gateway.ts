@@ -724,7 +724,7 @@ export class Gateway implements ActionGateway {
     const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, { values: takenIn(tool.input, input.shown, who.timeZone), moments: momentsIn(tool.input, input.shown) }, request.approvalId !== undefined, { startedAt: p.run.startedAt, timeZone: who.timeZone })) ?? null) : null
     const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // a text that nobody has finished. Whoever was asked has read the same
-    const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, request.nowhere)) ?? []) : []
+    const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
     // a record that was taken out of several with one name. The agent hears it before a person is asked, and can look which one is meant
     const several = p.undoes === null ? await this.severalFit(p, tool, input, who) : null
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)

@@ -73024,7 +73024,7 @@
   "studio.try.ask.byAnswered": "Somebody else has answered the customer already, so a person decides whether this still goes out.",
   "studio.try.ask.byContent": "The check of what goes in and out asks for it.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
-  "studio.try.ask.byLetter": "Something in its text is open: a gap such as [Customer Name], an attachment that is not there, a telephone number or a link that the agent has read nowhere, or a Mr where the case says Ms.",
+  "studio.try.ask.byLetter": "Something in its text is open or does not add up: a gap such as [Customer Name], an attachment that is not there, a telephone number or a link that the agent has read nowhere, a Mr where the case says Ms, a sum, or a day of the week.",
   "studio.try.ask.byManyMessages": "Somebody who gets this has had many messages from agents already.",
   "studio.try.ask.byReading": "A day, a time or a number in it comes from a text where it can mean something else, such as 03/04/2027, or 3 pm by another clock.",
   "studio.try.ask.byReadsAlike": "The same was done for a number that reads like this one, such as RE 2027 O815 and RE-2027-0815.",

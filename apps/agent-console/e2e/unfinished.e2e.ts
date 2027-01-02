@@ -23,7 +23,7 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(title).toBeVisible()
   await expect(main.getByText('text: “[Customer Name]” is a gap that nobody has filled in.')).toBeVisible()
   await expect(main.getByText('text speaks of an attachment, and nothing is attached: “Please find the return label attached.”')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, so a person looks at it before it goes out.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open or does not add up, so a person looks at it before it goes out.')
   const change = main.getByRole('button', { name: 'Change the text' })
   expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -94,4 +94,41 @@ test('whoever is asked reads that the case says "Frau" and the letter "Herr"', a
   await page.getByLabel('Language').selectOption('de')
   await expect(main.getByText('Jemand wird vielleicht falsch angeredet', { exact: true })).toBeVisible()
   await fits(page)
+})
+
+test('whoever is asked reads what the agent has worked out wrongly, with what comes out', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Ada,\n\nthank you for your order. Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We bring them on Tuesday, 8 January 2027.\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-5', title: 'Write to the customer L-5', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('Something in the text does not add up', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text: “3 × 49.90 EUR, that is 139.70 EUR”. Worked out again, it is 149.70.')).toBeVisible()
+  await expect(main.getByText('text: “Tuesday, 8 January 2027”. That day is a Friday.')).toBeVisible()
+  await expect(main.getByText('Say yes only when it is right as it stands.')).toBeVisible()
+  const change = main.getByRole('button', { name: 'Change the text' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Etwas im Text geht nicht auf', { exact: true })).toBeVisible()
+  await expect(main.getByText('Dieser Tag ist ein Freitag.')).toBeVisible()
+  await fits(page)
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await change.click()
+  const right = text.replace('139.70', '149.70').replace('Tuesday', 'Friday')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(page.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'sum', is: '149.70' }, { kind: 'weekday', is: '5' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
