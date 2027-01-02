@@ -183,6 +183,7 @@
 	border-radius: var(--art-radius-md);
 	padding: var(--art-space-2);
 	overflow-x: auto;
+	overscroll-behavior-x: contain;
 }
 .art-document a {
 	color: var(--art-accent);
@@ -367,6 +368,7 @@
 	margin: var(--art-space-1) 0 0;
 	max-height: 320px;
 	overflow: auto;
+	overscroll-behavior-x: contain;
 	padding: var(--art-space-2);
 	background: var(--art-well);
 	color: var(--art-ink);
