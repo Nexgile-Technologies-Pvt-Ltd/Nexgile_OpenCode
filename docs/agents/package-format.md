@@ -2204,6 +2204,9 @@ the system shows now, and compares.
 | `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
 | `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
 | `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
+| `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
+| `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
+| `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
 
 <!-- end -->
 

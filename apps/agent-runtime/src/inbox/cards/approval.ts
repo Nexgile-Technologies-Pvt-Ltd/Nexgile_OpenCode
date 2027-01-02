@@ -61,9 +61,9 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, moving, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, moving, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
     checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ])
@@ -173,6 +173,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
       ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
+      ...(view.putsBack === null ? [] : changedBackOnCard(view.putsBack, view.inputFields, writer)),
       ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn, timeZone }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (kind === 'moment') return say(other === took ? 'two_whose' : 'two_moment', { ...words, zone: written(timeZone ?? ''), other: writer.onClock(other), took: writer.onClock(took) })
@@ -226,6 +227,17 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     fields: [],
   }
+}
+
+/** It would change back what somebody has changed since. */
+function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo }: NonNullable<ApprovalView['putsBack']>, inputFields: Fields, writer: CardWriter): string[] {
+  const say = writer.say.bind(writer)
+  const value = (field: string, one: string | null): string => (one === null ? say('changed_back_nothing') : writer.line(one, insideOf(field.split('.'), inputFields)))
+  return [
+    [takenBack ? say('changed_back_undone', { at: writer.moment(at), who: takenBack.person === null ? say('changed_back_somebody') : written(takenBack.person), undone: writer.moment(takenBack.at) }) : say('changed_back', { at: writer.moment(at) }), ...(fields.length > 0 ? [] : [say(isTheirs ? 'changed_back_theirs' : 'changed_back_list')])].join(' '),
+    ...fields.map(({ field, now, wanted }) => say(wanted === null ? 'changed_back_row' : 'changed_back_will', { field: written(nameOf(field.split('.'), inputFields)), now: value(field, now), wanted: value(field, wanted) })),
+    ...(saidNo ? [say('changed_back_no', { at: writer.moment(saidNo.at) })] : []),
+  ]
 }
 
 /** Somebody writes that this was promised to them. */

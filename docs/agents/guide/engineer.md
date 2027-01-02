@@ -104,6 +104,16 @@ as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }
 
 This line stands in `approval`, beside `when`. Then a person [is asked about each other account](../approvals.md#another-bank-account-than-before), however small the amount is.
 
+## What others change by hand
+
+An agent closes a ticket, and a colleague opens it again. An agent sets a credit limit, and finance lowers it. The next run does not simply change that back: the agent hears it, and about a value or money a person [is asked](../changed-by-hand.md). You write nothing for it. What counts is the `expect` of the check, so let it ask for the value that the action sets, and not only whether the record is there:
+
+```yaml
+check: { read: get-customer, with: { customerId: "${input.customerId}" }, expect: "decimal(${output.credit_limit}) == decimal(${input.limit})" }
+```
+
+Where others change the same field all day, such as the stock of an article, write why nobody has to be asked: `changed_since: { then: do_it, reason: "The stock changes all day." }`.
+
 ## The same invoice under another number
 
 An invoice comes by email, and a week later on paper. When the number on both is the same, it is paid once. When an agent reads it with another sign in it, a person [is asked](../gateway.md#a-number-that-reads-like-one-that-was-done). You write nothing for both.

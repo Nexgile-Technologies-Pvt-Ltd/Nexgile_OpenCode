@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { MAX_TOOL_TEXT, markAsData, shorten } from '../data-text.ts'
-import { buildFirstMessage, buildInstructions, type PromptParts } from '../prompt.ts'
+import { buildFirstMessage, buildInstructions, nowIs, type PromptParts, timeOfWork, withoutTimeTold } from '../prompt.ts'
 
 const textOf = (of: PromptParts): string => buildInstructions(of).text
 
@@ -122,4 +122,12 @@ describe('a long text', () => {
       expect(text.isWellFormed()).toBe(true)
     }
   })
+})
+
+test('two runs of the same work are held side by side without the hour at which each of them was told it', () => {
+  const at = (now: string, happenedAt: string | null) => timeOfWork({ now: new Date(now), timeZone: 'Europe/Berlin', startedAt: new Date('2027-01-01T09:00:00Z'), happenedAt: happenedAt === null ? null : new Date(happenedAt) })
+  const letter = 'The lamp is broken.\n\n[It is a lamp of 2026.]\nPlease come tomorrow.'
+  for (const time of [at('2027-01-01T09:03:58Z', null), at('2027-01-04T08:00:00Z', null), at('2027-01-04T08:00:00Z', '2027-01-01T17:30:00Z')]) expect(withoutTimeTold(`${letter}\n\n${time}`)).toBe(letter)
+  expect(withoutTimeTold(`{"amount":"10.00"}${nowIs(new Date('2027-01-04T08:00:00Z'), 'Asia/Tokyo')}`)).toBe('{"amount":"10.00"}')
+  expect(withoutTimeTold(letter)).toBe(letter)
 })

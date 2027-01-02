@@ -126,6 +126,15 @@ describe('build', () => {
     expect([...built([bookRefund, bookRefund, getInvoice, [getInvoice]]).files.keys()]).toHaveLength(5)
   })
 
+  test('what happens when somebody has changed it since is written down, and a wrong one says what to write', () => {
+    const since = (id: string, changedSince: unknown) => action(id, { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text' }, key: ['${input.id}'], keySentAs: 'none', effect: 'final', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true', changedSince: changedSince as never }, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY })
+    expect(text_(built([since('sets', { then: 'do_it', reason: 'The stock changes all day.' })]), 'ontology/actions/sets.yaml')).toContain('changed_since: { then: do_it, reason: The stock changes all day. }')
+    expect(text_(built([since('asks', { then: 'ask' })]), 'ontology/actions/asks.yaml')).toContain('changed_since: { then: ask }')
+    expect(messages([since('word', 'ask')])).toEqual([`The action "word": "check.changedSince" says what happens when it would change back what a person has changed: { then: 'ask' }, or { then: 'do_it', reason: 'The stock changes all day.' }.`])
+    expect(messages([since('other', { then: 'ask', role: 'x' })])).toEqual([expect.stringContaining('"check.changedSince" has no field "role". Its fields are: then, reason.')])
+    expect(messages([since('none', {})])).toEqual([expect.stringContaining('"then"')])
+  })
+
   test('two files that name each other work with a function, and say what to write without one', () => {
     const entries: { open?: ActionEntry; close?: ActionEntry } = {}
     const base = { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text' }, key: ['${input.id}'], keySentAs: 'none', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true' }, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY } as const

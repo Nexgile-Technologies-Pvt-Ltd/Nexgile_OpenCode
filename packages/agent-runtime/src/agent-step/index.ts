@@ -12,7 +12,7 @@ export { besideOf, textOfInput, type TextToFit, type TopicsByMeaning } from './f
 export { asMoney, moneyToBillionths, outOfTime, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
 export type { RulesInUse, RuleStanding, RunTime, StepRule, VariantStanding } from './own-tools.ts'
 export type { StepSkill } from './skills.ts'
-export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenName } from './prompt.ts'
+export { type KnowledgeEntry, type SourceText, type WithheldEntry, withoutTimeTold, type WrittenName } from './prompt.ts'
 export { TO_REPAIR, type ToRepair } from './model-step.ts'
 export type { CallAtWork, CallsAtWork, NamedEvent } from './calls-at-work.ts'
 export { isNothing, saidOfNothing } from './nothing-found.ts'

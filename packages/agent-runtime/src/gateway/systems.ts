@@ -339,11 +339,11 @@ export class Systems {
     return (await this.lookAndShow(...asked)).evidence
   }
 
-  /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. */
-  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
+  /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. `signed`: the same with signs in place of hidden values, null when a check lets nobody see it. */
+  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json; signed: Json }> {
     const { check } = tool
-    const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
-    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
+    const unclear = (code: string, message: string) => ({ evidence: { saw: 'unclear' as const, code, message }, shown: null, signed: null })
+    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null, signed: null }
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -354,12 +354,12 @@ export class Systems {
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
-    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output }
+    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output, signed: seen.shown?.value ?? null }
     const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output, signed: seen.shown?.value ?? null }
   }
 
   /** `ToolConnector.leavesNoTrace` */

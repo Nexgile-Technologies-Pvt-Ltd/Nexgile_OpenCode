@@ -363,6 +363,22 @@ export interface ApprovalRequest {
    * stands there, null when the values of that case are hidden or gone. `isDone`: false as long as nobody knows yet whether it happened.
    */
   readsAlike?: { attemptId: string; runId: string; at: Time; key: string | null; amount: { value: Decimal; currency: string } | null; isDone: boolean }
+  /**
+   * The same was left at this record before (`attemptId`, at `at`), and somebody has changed it since: done now, it would change that back. `askedBy` is `changed-back-check` when a
+   * person is asked because of it alone. `fields`: what stands there now, and what would stand there again, with signs in place of hidden values. None when it was on a list and is
+   * not any more, and with `isTheirs`, when the read was made with the own access of a person. `takenBack`: a person did it here, with the undo.
+   * `saidNo`: somebody was asked about the same, and there stands still what they wanted to stay. Somebody wants it again, so it is asked once more.
+   */
+  putsBack?: {
+    attemptId: string
+    runId: string
+    at: Time
+    about: 'value' | 'money' | 'state'
+    fields: Array<{ field: string; now: string | null; wanted: string | null }>
+    isTheirs?: true
+    takenBack?: { attemptId: string; person: string | null; at: Time }
+    saidNo?: { approvalId: string; at: Time }
+  }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**

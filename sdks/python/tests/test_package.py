@@ -956,6 +956,15 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
 
 
+def test_a_check_says_what_happens_when_somebody_has_changed_it_since() -> None:
+    since = lambda **more: check(a_read(), "true", **more).value.get("changed_since")  # noqa: E731
+    assert since() is None
+    assert since(changed_since="ask") == {"then": "ask"}
+    assert since(changed_since="do_it", because="The stock changes all day.") == {"then": "do_it", "reason": "The stock changes all day."}
+    wrong = says(lambda: check(a_read(), "true", because="The stock changes all day."))
+    assert wrong == '"because" is the reason of "changed_since", and that is not said here. Write changed_since="do_it" too.'
+
+
 # --- Simulated users ----------------------------------------------------------------------------------------------------------------------
 
 

@@ -15,7 +15,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
 const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read' | 'is'> & { read?: string; is?: string | null }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, is: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {

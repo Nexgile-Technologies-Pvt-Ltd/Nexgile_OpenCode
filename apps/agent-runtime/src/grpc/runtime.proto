@@ -1307,6 +1307,7 @@ message Approval {
   Moving moving = 81;
   optional string counts_at = 82;
   int64 take_back_seconds = 83;
+  PutsBack puts_back = 84;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1535,6 +1536,28 @@ message Approval {
     Inbox.Entry.Amount amount = 3;
     bool is_done = 4;
     optional string run_id = 5;
+  }
+
+  message PutsBack {
+    string at = 1;
+    // One of: value, money, state.
+    string about = 2;
+    repeated Field fields = 3;
+    bool is_theirs = 4;
+    TakenBack taken_back = 5;
+    SaidNo said_no = 6;
+    optional string run_id = 7;
+
+    message Field {
+      string field = 1;
+      optional string now = 2;
+      optional string wanted = 3;
+    }
+
+    message SaidNo {
+      string approval_id = 1;
+      string at = 2;
+    }
   }
 
   message Elsewhere {

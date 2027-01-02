@@ -5,7 +5,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import type { TopicsByMeaning } from '@nexgile/agent-runtime/agent-step'
+import { type TopicsByMeaning, withoutTimeTold } from '@nexgile/agent-runtime/agent-step'
 import { AT_WORK, type CameAlong, type DurableEngine, type JsonObject, type ModelAnswer, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
@@ -74,8 +74,10 @@ function withoutTimes({ measured: _, left, ...answer }: ModelAnswer): ModelAnswe
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
   const digest = (value: unknown): string => inputDigest(ordered(asAsked(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
-  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(withoutPictures(message)) })) }
+  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(withoutPictures(timeless(message))) })) }
 }
+/** The day and the hour, which the Runtime tells an agent, are of that moment. */
+const timeless = <Of extends ModelRequest['messages'][number]>(message: Of): Of => ('text' in message && typeof message.text === 'string' ? { ...message, text: withoutTimeTold(message.text) } : message)
 /** The text of a page says what stands in its picture, and another setting of the area lets the picture go along or not. */
 const withoutPictures = (message: ModelRequest['messages'][number]) => {
   if (message.role !== 'user') return message

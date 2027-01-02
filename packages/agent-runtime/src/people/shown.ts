@@ -126,6 +126,17 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
   return `Small ones are added up: ${size(before.sum)}${whom} went out without a yes since ${before.since}, in ${before.count} ${before.count === 1 ? 'action' : 'actions'}. With this one it is more than ${size(over)}.`
 }
 
+/** What would be changed back, with what stands there now beside it. */
+function backLines({ at, fields, isTheirs, takenBack, saidNo }: NonNullable<ApprovalRequest['putsBack']>): string[] {
+  const value = (one: string | null): string => (one === null ? 'nothing' : valueLine(one))
+  return [
+    `Changes back what somebody has changed since: the same was done here at ${at}${takenBack ? `, and taken back${takenBack.person === null ? '' : ` by ${line(takenBack.person)}`} at ${takenBack.at}` : ''}.`,
+    ...fields.map(({ field, now, wanted }) => `${line(field)} now: ${value(now)}.${wanted === null ? '' : ` After a yes: ${value(wanted)}.`}`),
+    ...(fields.length > 0 ? [] : [isTheirs ? 'What stands there now was read with the own access of a person, so it is not shown.' : 'What was done is not there any more.']),
+    ...(saidNo ? [`Somebody was asked about the same at ${saidNo.at} and said no, so that it stays as it is now.`] : []),
+  ]
+}
+
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
@@ -209,6 +220,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     const { key, amount, at, isDone } = request.readsAlike
     lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
   }
+  if (request.putsBack) lines.push(...backLines(request.putsBack))
   for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
     if (kind === 'moment') {
       lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)

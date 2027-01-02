@@ -159,6 +159,20 @@ export type NeededApproval = z.infer<typeof NeededApprovalSchema>
 export type NoApproval = z.infer<typeof NoApprovalSchema>
 export type Approval = z.infer<typeof ApprovalSchema>
 
+/** When somebody has changed in the other system what an earlier one of these has left there, and this one would leave the same once more. */
+const ChangedSinceSchema = z
+  .strictObject({
+    then: z
+      .enum(['ask', 'do_it'], { error: 'Write "ask", so that a person is asked, or "do_it" when others change this all the time.' })
+      .describe('"ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again.'),
+    reason: ReasonSchema.describe('Why, for whoever releases the package. "do_it" needs one.').optional(),
+  })
+  .superRefine(({ then, reason }, ctx) => {
+    if (then === 'do_it' && reason === undefined) ctx.addIssue({ code: 'custom', message: 'Say why what a person has changed may be changed back without a word: reason: "The stock changes all day".', path: ['reason'] })
+  })
+  .meta({ id: 'ChangedSince' })
+export type ChangedSince = z.infer<typeof ChangedSinceSchema>
+
 export const CheckSchema = z
   .strictObject({
     read: IdSchema.describe('The read that looks at the result: the name of a file in ontology/reads/.'),
@@ -169,6 +183,7 @@ export const CheckSchema = z
     expect: ExpressionSchema.describe('What is true when the action has happened: "${output.status} == \'booked\'". "output" is what the read gave.'),
     times: ExpressionSchema.describe('How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too.').optional(),
     late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it.').optional(),
+    changed_since: ChangedSinceSchema.describe('What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there.').optional(),
   })
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>

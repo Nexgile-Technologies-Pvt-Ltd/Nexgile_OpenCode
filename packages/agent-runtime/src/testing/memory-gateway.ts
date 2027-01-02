@@ -163,6 +163,7 @@ export class MemoryGateway implements ActionGateway {
     if (result.kind === 'key_reused') return refused('key_reused')
     if (result.kind === 'over_limit') return { ...refused('over_limit'), message: `${REFUSALS.over_limit}. ${result.left} is left.` }
     if (result.kind === 'adds_up' || result.kind === 'elsewhere') throw new Error('memory gateway: it adds nothing up and knows no places')
+    if (result.kind === 'reads_alike' || result.kind === 'left_before') throw new Error('memory gateway: it knows nothing of what else was done')
     if (result.kind === 'many_messages') throw new Error('memory gateway: it counts no messages')
     if (result.kind === 'refused') return { kind: 'refused', code: 'bad_input', message: result.message }
     if (approval) approval.state = 'used'

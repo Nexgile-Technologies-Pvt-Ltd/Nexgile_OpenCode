@@ -463,6 +463,9 @@ const APPROVAL: Shape = {
   },
 }
 
+/** Whether somebody hears of it when this changes back what a person has changed. */
+const changedSince: RiskRule = (before, after, around) => more(level((then) => (then === 'do_it' ? 2 : then === 'ask' ? 0 : 1)))(own(before, 'then'), own(after, 'then'), around)
+
 const CHECK: Shape = {
   name: 'check',
   fields: {
@@ -472,6 +475,8 @@ const CHECK: Shape = {
     // without it nobody sees that a system did it twice
     times: { as: 'expression', risk: (before, after) => (before === undefined ? 'safer' : after === undefined ? 'riskier' : 'unclear'), optional: true },
     late: time(more(duration), absent('5m')),
+    // without it a person is asked about a value, and about a state nobody
+    changed_since: value(changedSince, { ...optional, covers: ['then', 'reason'] }),
   },
 }
 

@@ -133,6 +133,10 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 
 "Your colleague promised me 200 euros back", and no system, no rule and no colleague has said 200 euros. The agent hears that before any money is gone, and can look whether it is so. When it asks for the same again, a person decides and reads the sentence, also where the package asks nobody. What counts as such a sentence, and who can say that an amount is right, stands in [somebody writes that we have promised it](said-to-be-promised.md).
 
+## Somebody has changed it by hand
+
+The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.

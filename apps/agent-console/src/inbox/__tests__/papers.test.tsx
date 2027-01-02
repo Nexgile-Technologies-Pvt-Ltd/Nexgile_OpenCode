@@ -41,7 +41,7 @@ test('when all of it stands in one of them, its page stands above the files, and
 })
 
 test('a mixed one stands out, and has to be read before the yes', () => {
-  const quiet = { danger: [], farAbove: [], mailSender: null, notNow: null, readsAlike: null, twoWays: [], oneOf: [], promised: null, unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open', cameAgain: null } as unknown as Parameters<typeof standsOut>[0]
+  const quiet = { danger: [], farAbove: [], mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], oneOf: [], promised: null, unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open', cameAgain: null } as unknown as Parameters<typeof standsOut>[0]
   expect([standsOut({ ...quiet, papers }), standsOut({ ...quiet, papers: { ...papers, isMixed: false } }), standsOut({ ...quiet, papers: null })]).toEqual([true, false, false])
 })
 

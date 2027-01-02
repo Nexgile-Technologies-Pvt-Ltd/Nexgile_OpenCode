@@ -206,7 +206,7 @@ describe('what counts', () => {
 
   test('a test of a package has a count of its own for each case, and takes nothing from the real one', async () => {
     const [one, two] = [await w.newRun(), await w.newRun()]
-    const of = async (scope: RunScope, isTry: boolean) => (await w.parts.messagesToOne!.of({ scope, input: { to: eva }, isTry }))!.use.to[0]!.kept[0]!
+    const of = async (scope: RunScope, isTry: boolean) => (await w.parts.messagesToOne!.of({ scope, input: { to: eva }, apart: isTry ? [`try:${scope.caseId}`] : [] }))!.use.to[0]!.kept[0]!
     expect(await of(one, false)).toBe(await of(two, false))
     expect(await of(one, true)).toBe(await of(one, true))
     expect(new Set([await of(one, false), await of(one, true), await of(two, true)]).size).toBe(3)

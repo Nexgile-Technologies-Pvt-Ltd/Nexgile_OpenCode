@@ -126,6 +126,26 @@ export interface Claim {
   place?: PlaceUse & { isAgreed?: boolean }
   /** To whom it goes, where a rule counts that over all agents. */
   messages?: MessagesUse
+  /** What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there. */
+  leaves?: LeftUse & { isSeen?: boolean }
+}
+
+/** The last action has left the same at a record, as another one would now. Nobody has looked yet whether it still stands there. */
+export interface SameLeft {
+  attemptId: string
+  runId: string
+  /** When it was known that it stands there. */
+  at: Date
+  /** What took it back: a person, with the undo. */
+  undoneBy: string | null
+  /** A person has said that what stood there then is to stay. `now`: a digest of it. */
+  kept: { at: Date; approvalId: string; now: string } | null
+}
+
+/** Where an action leaves something, and what. `record`: whatever says which fields of which record. */
+export interface LeftUse {
+  record: readonly string[]
+  value: readonly string[]
 }
 
 export type ClaimResult =
@@ -145,6 +165,8 @@ export type ClaimResult =
   | { kind: 'elsewhere'; found: { kind: 'another'; before: PlacesBefore } | { kind: 'first'; before: null } }
   /** Nothing was claimed: somebody who gets it has had as many messages as the rule lets go out. */
   | { kind: 'many_messages'; before: MessagesSent }
+  /** Nothing was claimed: the last one has left the same there, and nobody has looked yet whether it still stands there. */
+  | { kind: 'left_before'; before: SameLeft }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */
   | { kind: 'refused'; code: 'bad_amount' | 'other_currency'; message: string }
 

@@ -267,6 +267,9 @@ export function timeOfWork({ now, timeZone, startedAt, happenedAt }: { now: Date
 }
 /** For an agent that has waited, such as for the yes of a person: what it was told last of the day does not hold any more. */
 export const nowIs = (now: Date, timeZone: string): string => `\n[Time has gone by since the last message. It is ${inFull(now, timeZone)} now.]`
+const TIME_TOLD = /\n\n\[It is [^\n]*? A word such as "tomorrow" or "on Friday" in a text counts from [^\n]*?\]|\n\[Time has gone by since the last message\. It is [^\n]*? now\.\]/gu
+/** Without what the two above have written. Whoever holds side by side what two runs got for the same work leaves it out: a replay is at the same step a minute earlier, and nobody waits there for a yes until the next day. */
+export const withoutTimeTold = (text: string): string => text.replaceAll(TIME_TOLD, '')
 export const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */

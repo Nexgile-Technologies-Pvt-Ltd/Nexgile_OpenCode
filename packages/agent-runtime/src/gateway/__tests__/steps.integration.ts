@@ -15,7 +15,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 
 /** What each step asks. The third needs nobody: the package is known already. */
-const ASKS = ['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.find', 'approvals.get', 'observations.compare', 'ledger.claim', 'approvals.use', 'system.write', 'system.read'] as const
+const ASKS = ['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.findAndLeft', 'approvals.get', 'observations.compare', 'ledger.claim', 'approvals.use', 'system.write', 'system.read'] as const
 
 /** In their order, each once, without what is read again before the write. */
 const asked = (): string[] => {
@@ -64,7 +64,7 @@ test('with nothing wrong it passes all of them, in their order', async () => {
   expect(result).toEqual({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` }, receipt: expect.any(String) })
   expect(w.finance.writes).toHaveLength(1)
   // the second read is the one of the second check, the last one is the look at the result
-  expect(asked()).toEqual(['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.find', 'approvals.get', 'observations.compare', 'system.read', 'ledger.claim', 'approvals.use', 'system.write'])
+  expect(asked()).toEqual(['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.findAndLeft', 'approvals.get', 'observations.compare', 'system.read', 'ledger.claim', 'approvals.use', 'system.write'])
   expect(w.trace.lastIndexOf('system.read')).toBeGreaterThan(w.trace.indexOf('system.write'))
   // between taking the amount and the call, the stops are asked once more
   expect(w.trace.lastIndexOf('stops.covering')).toBeGreaterThan(w.trace.indexOf('ledger.claim'))
@@ -84,7 +84,7 @@ const STEPS: Array<[step: string, code: string, last: (typeof ASKS)[number], wro
     request = { ...request, input: { ...request.input, note: '4111 1111 1111 1111' } }
   }],
   ['6 policy', 'refused not_allowed', 'policy.decide', () => (w.policy = () => ({ allowed: false, decidedBy: [], errors: [] }))],
-  ['7 key: done with another input', 'refused key_reused', 'ledger.find', async () => {
+  ['7 key: done with another input', 'refused key_reused', 'ledger.findAndLeft', async () => {
     expect((await w.gateway.act({ ...request, requestKey: 'work/before', input: { ...request.input, amount: '10.00' }, observationIds: [] })).kind).toBe('done')
     w.trace.length = 0
     w.finance.writes.length = 0
@@ -109,7 +109,7 @@ describe('only this one is wrong, and nothing after it runs', () => {
     test(name, async () => {
       await wrong()
       expect(codeOf(await act())).toBe(code)
-      const order = ['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.find', 'approvals.get', 'observations.compare', 'system.read', 'ledger.claim', 'approvals.use', 'system.write']
+      const order = ['stops.covering', 'facts.person', 'facts.notUsable', 'content.check', 'policy.decide', 'ledger.findAndLeft', 'approvals.get', 'observations.compare', 'system.read', 'ledger.claim', 'approvals.use', 'system.write']
       const until = last === 'observations.compare' ? 'system.read' : last
       expect(asked()).toEqual(order.slice(0, order.indexOf(until) + 1))
       if (last !== 'system.write') expect(w.finance.writes).toHaveLength(0)

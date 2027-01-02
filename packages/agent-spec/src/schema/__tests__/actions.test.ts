@@ -199,6 +199,15 @@ describe('an action', () => {
     expect(places(ActionSchema, action({ check: { read: 'get-refund' } }))).toEqual(['check.expect missing'])
   })
 
+  test('what happens when somebody has changed it since: a person is asked, or it is done for a reason that is written down', () => {
+    const since = (changed_since: unknown) => action({ check: { read: 'get-refund', expect: 'true', changed_since } })
+    for (const good of [{ then: 'ask' }, { then: 'ask', reason: 'Finance sets this by hand.' }, { then: 'do_it', reason: 'The stock changes all day.' }]) valid(ActionSchema, since(good))
+    expect(onlyProblem(ActionSchema, since({ then: 'do_it' }), 'check.changed_since.reason')).toContain('Say why')
+    expect(onlyProblem(ActionSchema, since({ then: 'never' }), 'check.changed_since.then')).toContain('"do_it" when others change this all the time')
+    expect(places(ActionSchema, since('ask'))).toEqual(['check.changed_since wrong_type'])
+    expect(places(ActionSchema, since({ then: 'ask', role: 'role:lead' }))).toEqual(['check.changed_since.role unknown_field'])
+  })
+
   test('the fields that must not have changed', () => {
     valid(ActionSchema, action({ depends_on: ['status', 'open_amount', 'customer-account.country'] }))
     for (const field of ['a.b.c', 'a-b', '*', '']) expect(places(ActionSchema, action({ depends_on: [field] }))).toEqual(['depends_on[0] wrong_value'])

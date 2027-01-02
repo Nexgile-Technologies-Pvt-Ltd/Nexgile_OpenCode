@@ -32897,6 +32897,25 @@ export interface ApiRoutes {
         isDone: boolean
         runId: string | null
       } | null
+      putsBack: {
+        at: string
+        about: "value" | "money" | "state"
+        fields: Array<{
+          field: string
+          now: string | null
+          wanted: string | null
+        }>
+        isTheirs: boolean
+        takenBack: {
+          person: string | null
+          at: string
+        } | null
+        saidNo: {
+          approvalId: string
+          at: string
+        } | null
+        runId: string | null
+      } | null
       elsewhere: {
         kind: "another" | "first" | "unknown"
         to: Array<string>
@@ -33737,6 +33756,25 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        putsBack: {
+          at: string
+          about: "value" | "money" | "state"
+          fields: Array<{
+            field: string
+            now: string | null
+            wanted: string | null
+          }>
+          isTheirs: boolean
+          takenBack: {
+            person: string | null
+            at: string
+          } | null
+          saidNo: {
+            approvalId: string
+            at: string
+          } | null
+          runId: string | null
+        } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -34440,6 +34478,25 @@ export interface ApiRoutes {
             currency: string
           } | null
           isDone: boolean
+          runId: string | null
+        } | null
+        putsBack: {
+          at: string
+          about: "value" | "money" | "state"
+          fields: Array<{
+            field: string
+            now: string | null
+            wanted: string | null
+          }>
+          isTheirs: boolean
+          takenBack: {
+            person: string | null
+            at: string
+          } | null
+          saidNo: {
+            approvalId: string
+            at: string
+          } | null
           runId: string | null
         } | null
         elsewhere: {
@@ -35149,6 +35206,25 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        putsBack: {
+          at: string
+          about: "value" | "money" | "state"
+          fields: Array<{
+            field: string
+            now: string | null
+            wanted: string | null
+          }>
+          isTheirs: boolean
+          takenBack: {
+            person: string | null
+            at: string
+          } | null
+          saidNo: {
+            approvalId: string
+            at: string
+          } | null
+          runId: string | null
+        } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -35852,6 +35928,25 @@ export interface ApiRoutes {
             currency: string
           } | null
           isDone: boolean
+          runId: string | null
+        } | null
+        putsBack: {
+          at: string
+          about: "value" | "money" | "state"
+          fields: Array<{
+            field: string
+            now: string | null
+            wanted: string | null
+          }>
+          isTheirs: boolean
+          takenBack: {
+            person: string | null
+            at: string
+          } | null
+          saidNo: {
+            approvalId: string
+            at: string
+          } | null
           runId: string | null
         } | null
         elsewhere: {

@@ -40,7 +40,7 @@ export const MAP_FIELDS = {
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
-  check: ['read', 'with', 'expect', 'times', 'late'],
+  check: ['read', 'with', 'expect', 'times', 'late', 'changedSince'],
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
@@ -49,6 +49,7 @@ export const MAP_FIELDS = {
   notInParts: ['over', 'reason'],
   asBefore: ['to', 'for', 'within', 'first', 'name'],
   anywhere: ['to', 'reason'],
+  changedSince: ['then', 'reason'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -1443,6 +1444,11 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
     times?: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => IntegerExpr | UnknownExpr)
     /** How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. */
     late?: Duration
+    /**
+     * What happens when somebody has changed in the other system what this action left there before, and it would change that back. `ask`: a person is asked. `do_it`: it
+     * is done, and nobody hears of it, for this reason. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state.
+     */
+    changedSince?: { then: 'ask'; reason?: string } | { then: 'do_it'; reason: string }
   }
   /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */
   limit: SumLimit<I> | CountLimit | NoLimit | readonly (SumLimit<I> | CountLimit)[]
@@ -1518,7 +1524,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       undo,
       key,
       key_sent_as: spec.keySentAs,
-      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late }),
+      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late, changed_since: changedSinceOf(spec.check.changedSince) }),
       limit,
       approval: approvalOf(spec.approval, spec.input, known),
       ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
@@ -1567,6 +1573,15 @@ function inPartsOf(parts: unknown, input: Fields, known: () => object): unknown 
     sum_of: sumOf(parts.sumOf, at, input, known), currency: over.currency, over: over.amount, within: parts.within,
     same: sameOf(parts.same, `${at}.same`, known, `"${at}.same" is a list of what belongs together: ({ input }) => [input.customerId].`), name: parts.name,
   })
+}
+
+function changedSinceOf(since: unknown): unknown {
+  if (since === undefined) return undefined
+  const at = 'check.changedSince'
+  if (!isGroup(since)) throw new DescriptionError(`"${at}" says what happens when it would change back what a person has changed: { then: 'ask' }, or { then: 'do_it', reason: 'The stock changes all day.' }.`)
+  only(since, `"${at}"`, MAP_FIELDS.changedSince)
+  needs(since, 'then')
+  return said({ then: since.then, reason: since.reason })
 }
 
 function asBeforeOf(place: unknown, known: () => object): unknown {

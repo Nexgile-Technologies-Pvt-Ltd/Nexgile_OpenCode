@@ -1,6 +1,6 @@
 /**
  * What of a request somebody does not see by themselves: that a letter behind it may say that somebody was hurt, what else came for its case since the run began, that the same was done for a number that reads like
- * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
  * somebody writes that we have promised, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
@@ -21,19 +21,20 @@ import type { Approval } from '../words.ts'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { OpenTexts } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
+import { ChangedBack } from './ChangedBack.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
 }
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, twoWays, oneOf, promised, cameAgain, run, unread } = view
+  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, cameAgain, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -50,6 +51,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {danger.map((one) => <Danger key={one.id} area={area} danger={one} />)}
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
+      {putsBack !== null && <ChangedBack area={area} back={putsBack} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} run={mayLetOut && run.mayOpen ? areaPath(area, 'runs', run.id) : null} />}
       {mailSender !== null && (

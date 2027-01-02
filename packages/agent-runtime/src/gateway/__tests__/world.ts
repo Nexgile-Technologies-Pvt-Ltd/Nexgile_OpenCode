@@ -15,7 +15,7 @@ import { addConversation, addTurn, getRun } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { known } from '../../testing/index.ts'
-import { attemptEvents, Gateway, type GatewayOptions, type GatewayParts, StoredFacts } from '../index.ts'
+import { attemptEvents, ChangesBack, Gateway, type GatewayOptions, type GatewayParts, StoredFacts } from '../index.ts'
 import { refundsPackage } from './package.ts'
 
 export const RELEASE = 'a'.repeat(64)
@@ -259,6 +259,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean; meanings?: 
     rights: watched('rights', new StoredRights({ store: t.store, clock })),
     record: watched('record', record),
     connectors: { of: async (_, name) => (/^(ledgerly|own-access)/.test(name) ? watched('system', finance) : null) },
+    changesBack: new ChangesBack({ store: t.store, keys }),
     clock,
     log: deps.log,
   }

@@ -855,7 +855,8 @@
       "danger": [80,"list .Approval.Danger"],
       "moving": [81,".Approval.Moving"],
       "counts_at": [82,"string"],
-      "take_back_seconds": [83,"int64"]
+      "take_back_seconds": [83,"int64"],
+      "puts_back": [84,".Approval.PutsBack"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1740,6 +1741,24 @@
       "right_until": [7,"string"],
       "is_moved": [8,"bool"],
       "reads": [9,"string"]
+    },
+    "Approval.PutsBack": {
+      "at": [1,"string"],
+      "about": [2,"string"],
+      "fields": [3,"list .Approval.PutsBack.Field"],
+      "is_theirs": [4,"bool"],
+      "taken_back": [5,".Approval.TakenBack"],
+      "said_no": [6,".Approval.PutsBack.SaidNo"],
+      "run_id": [7,"string"]
+    },
+    "Approval.PutsBack.Field": {
+      "field": [1,"string"],
+      "now": [2,"string"],
+      "wanted": [3,"string"]
+    },
+    "Approval.PutsBack.SaidNo": {
+      "approval_id": [1,"string"],
+      "at": [2,"string"]
     }
   },
   "calls": {

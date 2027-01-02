@@ -5,7 +5,7 @@
 import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
-import { limitsOf, type Action, type AsBefore, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { limitsOf, type Action, type AsBefore, type ChangedSince, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
 import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
@@ -345,6 +345,10 @@ export function asBeforeWords(t: TFunction, place: AsBefore): string[] {
   const say = { to: list(place.to), whose: list(place.for), time: durationWords(t, place.within) }
   return [place.name === undefined ? t('studio.words.approval.asBefore', say) : t('studio.words.approval.asBeforeWith', { ...say, name: place.name }), ...(place.first === 'fine' ? [t('studio.words.approval.asBeforeFirst')] : [])]
 }
+
+/** What happens when somebody has changed in the other system what the action left there before. */
+export const changedSinceWords = (t: TFunction, { then, reason }: ChangedSince): string =>
+  [t(then === 'do_it' ? 'studio.words.changedSince.doIt' : 'studio.words.changedSince.ask'), ...(reason === undefined ? [] : [t('studio.words.changedSince.reason', { reason })])].join(' ')
 
 /** Who has to say yes to an action, and when. The first sentence says it all in short. */
 export function approvalWords(t: TFunction, approval: Action['approval']): string[] {

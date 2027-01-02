@@ -26,6 +26,7 @@ import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { PromisedByUs } from './promised.ts'
+import type { ChangesBack } from './changed-back.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
@@ -43,9 +44,13 @@ export interface RunFacts {
   timeZone: string
   /** The people who started it, through every run above it. They cannot approve what it does. */
   startedBy: string[]
+  /** A person has started it, or what it belongs to: it is what somebody wants now. Not so for a schedule, an event or a program. */
+  isWanted?: boolean
   release: { digest: string }
   /** Somebody tries a draft: it reaches only connections for tests, and its keys and limits count for this case alone. */
   isTry: boolean
+  /** In a replay of recorded runs: the state of the package that is replayed. What another state has done was never done for this one. */
+  replays?: string
   /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
   isTalk: boolean
   /** A schedule calls a web address by itself. */
@@ -411,6 +416,8 @@ export interface GatewayParts {
   promised?: Pick<PromisedByUs, 'look'>
   /** Without it, "tomorrow" goes out on each day on which the action does. */
   moving?: Pick<DaysThatMove, 'isHeard'>
+  /** Without it, nobody hears that an action would change back what somebody has changed since the last one. */
+  changesBack?: Pick<ChangesBack, 'isHeard'>
   clock: Clock
   log: GatewayLog
 }

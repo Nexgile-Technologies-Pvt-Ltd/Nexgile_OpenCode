@@ -329,6 +329,29 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that a yes changes back what somebody has changed, with what stands there now', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const back = { attemptId: '01a2d5c2-0000-7000-8000-000000000001', runId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-03T10:00:00.000Z', about: 'value' as const, fields: [{ field: 'limit', now: '5000.00', wanted: '10000.00' }, { field: 'state', now: null, wanted: 'open' }] }
+    const notes = async (language: 'en' | 'de', putsBack: object) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { limit: '10000.00' }, askedBy: 'changed-back-check', putsBack: { ...back, ...putsBack } })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /the same was done|The same was done|geändert:|wurde hier am|not there any more|steht dort nicht|said no|war Nein|own access|eigenen Zugang|now|jetzt/u.test(note))
+    }
+    const no = { saidNo: { approvalId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-04T10:00:00.000Z' } }
+    expect(await notes('en', no)).toEqual([
+      'Somebody has changed this since: the same was done here on 3 Dec 2026, 11:00. A yes changes it back.', 'limit: now 5000.00, after a yes 10000.00', 'state: now nothing, after a yes open',
+      'Somebody was asked about the same on 4 Dec 2026, 11:00 and said no, so that it stays as it is now.',
+    ])
+    expect(await notes('de', no)).toEqual([
+      'Das hat seitdem jemand geändert: Ausgeführt wurde es hier schon am 03.12.2026, 11:00. Wenn Sie zustimmen, wird die Änderung rückgängig gemacht.', 'limit: jetzt 5000.00, nach der Zustimmung 10000.00',
+      'state: jetzt nichts, nach der Zustimmung open', 'Am 04.12.2026, 11:00 wurde schon einmal danach gefragt, und die Antwort war Nein: Es soll bleiben, wie es jetzt ist.',
+    ])
+    const undone = { fields: [], takenBack: { attemptId: '01a2d5c2-0000-7000-8000-000000000001', person: null, at: '2026-12-04T10:00:00.000Z' } }
+    expect(await notes('en', undone)).toEqual(['The same was done here on 3 Dec 2026, 11:00, and somebody took it back on 4 Dec 2026, 11:00. A yes does it once more. What had been done is not there any more.'])
+    expect(await notes('de', undone)).toEqual(['Das wurde hier am 03.12.2026, 11:00 schon ausgeführt, und jemand hat es am 04.12.2026, 11:00 zurückgenommen. Wenn Sie zustimmen, geschieht es noch einmal. Was ausgeführt wurde, steht dort nicht mehr.'])
+    expect(await notes('en', { fields: [], isTheirs: true })).toEqual(['Somebody has changed this since: the same was done here on 3 Dec 2026, 11:00. A yes changes it back. What stands there now was read with the own access of a person, so it does not stand here.'])
+  })
+
   test('whoever is asked reads on the card what somebody writes that we have promised', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
