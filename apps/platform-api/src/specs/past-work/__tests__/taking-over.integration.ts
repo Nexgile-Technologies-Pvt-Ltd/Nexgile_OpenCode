@@ -632,7 +632,9 @@ describe('taken back', () => {
       const [comment, , link] = await Promise.all([said(), back(), waits()])
       const left = (await workItems(s)).map((i) => i.title)
       const written = [...(comment.status < 300 ? ['Keep a basket'] : []), ...(link.status < 300 ? ['Share a basket', 'Prices with tax'] : [])]
-      expect({ round, statuses: [comment.status, link.status].filter((status) => status >= 300 && status !== 404), left: written.filter((title) => !left.includes(title)) }).toEqual({ round, statuses: [], left: [] })
+      // the item is gone, or the other one is that it would wait for
+      const isRefused = ({ status, body }: typeof link) => status === 404 || (status === 400 && JSON.stringify(body).includes('body.waitsFor'))
+      expect({ round, wrong: [comment, link].filter((one) => one.status >= 300 && !isRefused(one)).map(({ status, body }) => ({ status, body })), left: written.filter((title) => !left.includes(title)) }).toEqual({ round, wrong: [], left: [] })
       await takenBack(s, { changedToo: true }, P.admin)
       expect(await workItems(s)).toEqual([])
     }
