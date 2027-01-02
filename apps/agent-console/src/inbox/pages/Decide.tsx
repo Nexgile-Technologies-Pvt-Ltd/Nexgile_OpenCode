@@ -308,7 +308,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
           </Button>
         )}
         {you.may && isOneRight && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
-          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : kind === 'phone' ? 'inbox.decide.other.phone' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : kind === 'phone' ? 'inbox.decide.other.phone' : kind === 'came' ? 'inbox.decide.other.came' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
             {along.length === 0 ? t('inbox.decide.other', { value: visible(value) }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
           </Button>
         ))}

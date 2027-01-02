@@ -1338,6 +1338,7 @@ message Approval {
   repeated Phone phones = 87;
   repeated string also_by = 88;
   NotAttached not_attached = 89;
+  CameIn came_in = 90;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1707,6 +1708,18 @@ message Approval {
     message Amount {
       string value = 1;
       optional string currency = 2;
+    }
+  }
+
+  message CameIn {
+    repeated Say says = 1;
+    repeated string late = 2;
+    repeated string came = 3;
+
+    message Say {
+      repeated string path = 1;
+      optional string written = 2;
+      string day = 3;
     }
   }
 

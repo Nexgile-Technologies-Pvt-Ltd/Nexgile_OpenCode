@@ -262916,6 +262916,61 @@
                         "amounts"
                       ]
                     },
+                    "cameIn": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "says": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "day": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "written",
+                              "day"
+                            ]
+                          }
+                        },
+                        "late": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "came": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "late",
+                        "came"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -264748,6 +264803,7 @@
                     "wanted",
                     "oneOf",
                     "promised",
+                    "cameIn",
                     "otherDay",
                     "notAttached",
                     "unfinished",
@@ -268773,6 +268829,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -270605,6 +270716,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -273616,6 +273728,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -275448,6 +275615,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -278458,6 +278626,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -280290,6 +280513,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -283301,6 +283525,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -285133,6 +285412,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
                         "notAttached",
                         "unfinished",

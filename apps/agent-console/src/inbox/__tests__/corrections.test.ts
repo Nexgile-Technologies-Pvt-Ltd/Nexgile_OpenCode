@@ -7,7 +7,7 @@ const record = (key: string, city: string) => ({ key, name: 'Anna Miller', value
 const day = { path: ['day'], kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing', by: null, writtenOn: null, timeZone: null }
 const view = {
   agent: 'desk', takesBack: false, input: { customer: 'K-1', to: 'ana@hill.test', day: '2027-04-03', lines: [{ day: 'Monday' }] },
-  twoWays: [day], unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'], phone: null }],
+  twoWays: [day], cameIn: null, unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'], phone: null }],
   oneOf: [{ by: 'name', name: 'Anna Miller', paths: [['customer']], took: record('K-1', 'Hamburg'), others: ['K-2', 'K-3'].map((key) => ({ ...record(key, 'Berlin'), puts: [{ path: ['customer'], value: key }] })) }],
 } as unknown as View
 
@@ -22,6 +22,16 @@ test('a telephone number in another country is one of them, with the right one i
   const phone = { path: ['phone'], address: '+441712345678', near: ['+491712345678'], phone: { is: 'added', country: 'GB', read: '0171 2345678' } }
   const both = { ...view, input: { ...view.input, phone: '+441712345678' }, unread: [...view.unread, phone] } as unknown as View
   expect(correctionsOf(both, 'en').filter(({ kind }) => kind === 'phone')).toEqual([{ kind: 'phone', written: '+441712345678', ways: [{ value: '+491712345678', name: '+491712345678', wanted: { ...both.input, phone: '+491712345678' } }] }])
+})
+
+test('the day on which a letter came in is one of them, for all the fields that have the wrong one', () => {
+  const cameIn = { says: ['received_on', 'from'].map((name) => ({ path: [name], written: null, day: '2026-12-02' })), late: [], came: ['2026-11-30'] }
+  const late = { ...view, input: { ...view.input, received_on: '2026-12-02', from: '2026-12-02' }, cameIn } as unknown as View
+  expect(correctionsOf(late, 'en').find(({ kind }) => kind === 'came')).toEqual({
+    kind: 'came', written: '2 December 2026', ways: [{ value: '30 November 2026', name: '30 November 2026', wanted: { ...late.input, received_on: '2026-11-30', from: '2026-11-30' } }],
+  })
+  const all = correctionsOf(late, 'en').map(({ ways }) => ways[0]!.wanted)
+  expect(allIn(late.input, all)).toMatchObject({ customer: 'K-2', to: 'anna@hill.test', day: '2027-03-04', received_on: '2026-11-30', from: '2026-11-30' })
 })
 
 test('two days that are written alike are two things', () => {

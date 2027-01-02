@@ -33820,6 +33820,15 @@ export interface ApiRoutes {
           currency: string | null
         }>
       } | null
+      cameIn: {
+        says: Array<{
+          path: Array<string>
+          written: string | null
+          day: string
+        }>
+        late: Array<string>
+        came: Array<string>
+      } | null
       otherDay: {
         says: Array<string>
         documents: Array<{
@@ -34744,6 +34753,15 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        cameIn: {
+          says: Array<{
+            path: Array<string>
+            written: string | null
+            day: string
+          }>
+          late: Array<string>
+          came: Array<string>
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -35532,6 +35550,15 @@ export interface ApiRoutes {
             value: string
             currency: string | null
           }>
+        } | null
+        cameIn: {
+          says: Array<{
+            path: Array<string>
+            written: string | null
+            day: string
+          }>
+          late: Array<string>
+          came: Array<string>
         } | null
         otherDay: {
           says: Array<string>
@@ -36324,6 +36351,15 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        cameIn: {
+          says: Array<{
+            path: Array<string>
+            written: string | null
+            day: string
+          }>
+          late: Array<string>
+          came: Array<string>
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -37112,6 +37148,15 @@ export interface ApiRoutes {
             value: string
             currency: string | null
           }>
+        } | null
+        cameIn: {
+          says: Array<{
+            path: Array<string>
+            written: string | null
+            day: string
+          }>
+          late: Array<string>
+          came: Array<string>
         } | null
         otherDay: {
           says: Array<string>

@@ -7,7 +7,9 @@ import { visible } from '../../ui/outside.ts'
 import { allIn, type Correction, correctionsOf } from '../corrections.ts'
 import type { Approval } from '../words.ts'
 
-const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', record: 'inbox.decide.other.record' } as const
+const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', came: 'inbox.decide.other.came', record: 'inbox.decide.other.record' } as const
+/** How the field is named in which the right one is chosen. */
+const NAMED = { reading: 'reading', address: 'address', phone: 'address', came: 'record', record: 'record' } as const
 
 export interface PutRightProps {
   view: Approval
@@ -35,7 +37,7 @@ export function PutRight({ view, isOff, onSend }: PutRightProps) {
       <p className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.right.own' : 'inbox.right.more')}</p>
       {all.map(({ kind, written, ways }, at) => (
         <label key={at} className="block min-w-0 text-label">
-          <span className="mb-1 block font-medium break-words">{t(`inbox.right.${kind === 'phone' ? 'address' : kind}`, { written: visible(written) })}</span>
+          <span className="mb-1 block font-medium break-words">{t(`inbox.right.${NAMED[kind]}`, { written: visible(written) })}</span>
           <select
             value={chosen[at] ?? ''}
             aria-invalid={isEmpty || undefined}

@@ -289,6 +289,16 @@ export interface SaidToBePromised {
   amounts: Array<{ value: Decimal; currency: string | null }>
 }
 
+/** The cancellation came on 30 November, and it is booked for 2 December (docs/agents/came-in.md). */
+export interface CameIn {
+  /** Where the input says another day, at most five. `written`: the sentence, with the signs for hidden values. Null: the field holds the day. */
+  says: Array<{ path: string; written: string | null; day: string }>
+  /** What its texts say about somebody who was too late, without the day on which that came in. Nobody is asked because of this alone. */
+  late: string[]
+  /** The last three days on which something of the case came in, by the clock of the workflow. Empty: only a person whose access was used may see them. */
+  came: string[]
+}
+
 /**
  * "14 days" stands in the terms that hold from 1 January, and the order is of December (docs/agents/which-day-counts.md). `says`: what the input takes from such
  * documents and from nowhere else. Empty: what was decided rests on them. What was read with the access of a person is for nobody else, and so its title, its
@@ -407,6 +417,8 @@ export interface ApprovalRequest {
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
+  /** It says another day than the one on which something of its case came in. `askedBy` is `received-check` when a person is asked because of that alone. */
+  cameIn?: CameIn
   /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */
   otherDay?: OtherDay
   /**

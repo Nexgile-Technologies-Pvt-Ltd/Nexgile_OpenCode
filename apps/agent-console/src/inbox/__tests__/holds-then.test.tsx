@@ -15,7 +15,7 @@ const AT = '2027-01-20T10:00:00.000Z'
 type OtherDay = NonNullable<Approval['otherDay']>
 const TERMS: OtherDay['documents'][number] = { title: 'Terms of sale', address: 'https://docs.acme.test/terms', from: '2027-01-01', until: null }
 const FOUND: OtherDay = { says: ['14 days'], documents: [TERMS], of: { kind: 'order', day: '2026-12-28' }, askedOn: null }
-const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, change: Partial<OtherDay> | null = {}): string {
   const memory = createMemory()
@@ -58,11 +58,11 @@ test('nobody has said a day, and a day that is for somebody else', () => {
 test('an address that is none of the web is no link, no sign turns the text around, and nobody says yes before it stands there', () => {
   for (const address of ['documents/terms.md', 'javascript:alert(1)']) expect(markup('en', { documents: [{ ...TERMS, address }] })).not.toContain('<a ')
   expect(markup('en', { documents: [{ ...TERMS, title: 'Terms \u202eof sale' }], says: ['14\u202e days'] })).not.toContain('\u202e')
-  expect([read('en', null), standsOut({ ...view, otherDay: FOUND }), standsOut(view)]).toEqual(['', true, false])
+  expect([read('en', null), standsOut({ ...view, otherDay: FOUND, cameIn: null }), standsOut(view)]).toEqual(['', true, false])
 })
 
 test('the text with the number can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'You have 14\n days to send it back.', subject: 'Your lamp', days: 14 }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, moving: null, unfinished: [], otherDay: FOUND }
-  expect([textsOf(of), textsOf({ ...of, otherDay: { ...FOUND, says: [] } }), textsOf({ ...of, otherDay: null }), textsOf({ ...of, agent: null })]).toEqual([['text'], [], [], []])
+  const of = { agent: 'writer', takesBack: false, input, shows: null, moving: null, unfinished: [], otherDay: FOUND, cameIn: null }
+  expect([textsOf(of), textsOf({ ...of, otherDay: { ...FOUND, says: [] } }), textsOf({ ...of, otherDay: null, cameIn: null }), textsOf({ ...of, agent: null })]).toEqual([['text'], [], [], []])
 })

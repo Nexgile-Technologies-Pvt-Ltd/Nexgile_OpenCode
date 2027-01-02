@@ -9,7 +9,7 @@ import { asWrittenIn, longDayIn } from '../ui/time.ts'
 import type { Approval } from './words.ts'
 
 export interface OtherReading {
-  kind: 'reading' | 'address' | 'phone'
+  kind: 'reading' | 'address' | 'phone' | 'came'
   written: string
   /** As people read it. */
   value: string
@@ -21,7 +21,7 @@ export interface OtherReading {
 type Reading = Approval['twoWays'][number]
 
 /** Without an agent nobody could take another value. */
-export function otherReadings({ agent, takesBack, input, twoWays, unread }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread'>, language: Language): OtherReading[] {
+export function otherReadings({ agent, takesBack, input, twoWays, unread, cameIn }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread' | 'cameIn'>, language: Language): OtherReading[] {
   if (agent === null || takesBack) return []
   return [
     // only of a field of its own: one in a list is changed below, where all of it stands
@@ -41,7 +41,17 @@ export function otherReadings({ agent, takesBack, input, twoWays, unread }: Pick
         return wanted === undefined ? [] : [{ kind: phone === null ? 'address' : 'phone', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
       }),
     ),
+    ...dayItCameIn(input, cameIn, language),
   ]
+}
+
+/** One for all fields that say when it came in. Of two days on which something came nobody knows which one is meant, and a sentence is written anew below. */
+function dayItCameIn(input: Record<string, unknown>, cameIn: Approval['cameIn'], language: Language): OtherReading[] {
+  const [came, ...more] = cameIn?.came ?? []
+  const fields = cameIn?.says.filter(({ written }) => written === null) ?? []
+  if (came === undefined || more.length > 0 || fields.length === 0 || fields.length < cameIn!.says.length) return []
+  const wanted = fields.reduce<unknown>((now, { path, day }) => now && changedAt(now, path, (one) => (one === day ? came : undefined)), input)
+  return wanted === undefined ? [] : [{ kind: 'came', written: longDayIn(language, fields[0]!.day), value: longDayIn(language, came), along: [], wanted: wanted as Record<string, unknown> }]
 }
 
 /** `value` with another one at `path`. Undefined when nothing like that stands there. */

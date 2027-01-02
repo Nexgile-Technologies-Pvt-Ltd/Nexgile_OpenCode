@@ -117,6 +117,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
 
+## It came in on another day
+
+A cancellation came in on 30 November, and the agent books it for 2 December, when it has read it. The agent hears the right day first. When it stays with the other one, a person decides, reads both days above the buttons, and gives the agent the right one with one press: "No, take 30 November 2026". How the Runtime knows when something came in, and which fields and sentences it looks at, stands in [It came in on 30 November, and it is booked for 2 December](came-in.md).
+
 ## A text that holds on other days
 
 The new terms hold from 1 January and say 14 days, and the order is of 28 December. The agent hears that beside the document and once more before it writes. When it stays with its "14 days", a person decides and reads both days above the buttons, also where the package asks nobody. How the Runtime knows on which days a document holds and of which day a case is, and what you can do so that nobody has to be asked, stands in [which day counts](which-day-counts.md).

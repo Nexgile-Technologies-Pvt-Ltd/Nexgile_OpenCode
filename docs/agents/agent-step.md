@@ -28,7 +28,7 @@ A model does not know what day it is, and a letter says "tomorrow". So behind th
 - **In a conversation** each message of the person has its time, as before.
 - **In a [test](tests.md#time)** it is the time of the test. `at` says which one.
 - **Where the rules of an area hide days** from its models ([content-rules.md](content-rules.md)), this one is hidden or moved like every other one. Where a day on its way to a model waits for a person or stops, the agent is not told what day it is, because nothing would go on.
-- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday) and [holds each time against the clock](approvals.md#at-three-by-another-clock).
+- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday) and [holds each time against the clock](approvals.md#at-three-by-another-clock). When the agent writes that something came in on another day, [it hears so](came-in.md).
 
 ### A file in the input
 

@@ -104,4 +104,10 @@ describe('a person has put a value right, and the text is still open', () => {
     expect(stillOpen({ input, unfinished: [gap] }, { day: '2027-03-04' })).toBe('')
     expect(stillOpen({ input }, input)).toBe('')
   })
+
+  test('a day in the text on which a letter did not come is still there too, and the one in a field is right by now', () => {
+    const cameIn = { says: [{ path: '/day', written: null, day: '2027-04-03' }, { path: '/text', written: 'came on 3 April', day: '2027-04-03' }], late: [], came: ['2027-03-04'] }
+    expect(stillOpen({ input, cameIn }, { ...input, day: '2027-03-04' })).toBe(' The text in it is still yours, and they want it put right too: what was odd about “came on 3 April”.')
+    expect(stillOpen({ input, cameIn }, { ...input, text: 'Dear Anna' })).toBe('')
+  })
 })

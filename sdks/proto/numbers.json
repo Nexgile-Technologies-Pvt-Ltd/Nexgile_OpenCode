@@ -867,7 +867,8 @@
       "other_day": [86,".Approval.OtherDay"],
       "phones": [87,"list .Approval.Phone"],
       "also_by": [88,"list string"],
-      "not_attached": [89,".Approval.NotAttached"]
+      "not_attached": [89,".Approval.NotAttached"],
+      "came_in": [90,".Approval.CameIn"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1847,6 +1848,16 @@
       "more": [2,"int64"],
       "is_theirs": [3,"bool"],
       "why": [4,"string"]
+    },
+    "Approval.CameIn": {
+      "says": [1,"list .Approval.CameIn.Say"],
+      "late": [2,"list string"],
+      "came": [3,"list string"]
+    },
+    "Approval.CameIn.Say": {
+      "path": [1,"list string"],
+      "written": [2,"string"],
+      "day": [3,"string"]
     }
   },
   "calls": {
