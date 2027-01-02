@@ -54,7 +54,7 @@ import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
-import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, RequestGuard } from './guards.ts'
+import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, noteTakenAway, RequestGuard } from './guards.ts'
 import { leaveWhenLoaded, rescueCutLoads } from './load.ts'
 import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
@@ -609,6 +609,8 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
     await pageEnds(page)
     await asBefore()
+    // On a busy machine a question that the page had asked before it left is answered after this
+    noteTakenAway(created.id)
     await deleteOrg(created)
   },
 
