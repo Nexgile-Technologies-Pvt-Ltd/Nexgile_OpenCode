@@ -76,6 +76,8 @@ export function SignInDialog({ orgId, list, one, cloud, onSaved, onStale, onClos
           : await platform.call('cloudSignIns.create', { params: { orgId }, body }, { idempotencyKey: key.current }),
       )
     } catch (error) {
+      // the suggested name goes by the list: once sent, it stays, so that pressed again it is the same sign-in
+      setForm((form) => ({ ...form, name }))
       if (isChangedMeanwhile(error)) onStale()
       const named = faultsSaid(error, t)
       setSaid(named)

@@ -10,8 +10,9 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber, startSentence } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
-import { mayStandThere } from '../../../shell/errors'
+import { isMaybeOwn, mayStandThere, wasMaybeDone } from '../../../shell/errors'
 import { platform } from '../../../shell/platform'
+import { useSession } from '../../../shell/session'
 import { Choice } from '../../components/form-fields'
 import { ProblemNotice } from '../../components/ProblemNotice'
 import { SettingsDialog } from '../../components/SettingsDialog'
@@ -60,6 +61,7 @@ export interface RuleDialogProps {
 export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: RuleDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const me = useSession().session?.user.id
   const [form, setForm] = useState<RuleForm>(() => formOf(rule))
   const [isTold, setTold] = useState(false)
   const [isBusy, setBusy] = useState(false)
@@ -73,6 +75,13 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
     setProblem(null)
     setSaid({})
     setForm((form) => ({ ...form, ...next }))
+  }
+
+  /** Nobody answered, now or the last time, and the rule is there. The secret of a service is shown once, and never came: that one is said to be there already. */
+  async function madeAllTheSame(name: string, kind: MessageRuleKind): Promise<MessageRule | null> {
+    if (kind === 'service') return null
+    const now = await platform.call('messageRules.get', { params: { orgId } }).catch(() => null)
+    return now?.items.find((one) => one.name === name && one.what.kind === kind && one.createdBy?.id === me && !list.items.some(({ id }) => id === one.id)) ?? null
   }
 
   async function submit() {
@@ -91,6 +100,10 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
           : await platform.call('messageRules.create', { params: { orgId }, body: { name: name.trim(), what, then, on: form.on, setId: form.setId } }),
       )
     } catch (error) {
+      // the suggested name goes by the list: with this rule on it, the next press would make the same one again under another name
+      setForm((form) => ({ ...form, name }))
+      const made = !rule && (wasMaybeDone(error) || isMaybeOwn(error)) ? await madeAllTheSame(name.trim(), form.kind) : null
+      if (made) return onSaved({ rule: made, secret: null })
       if (isChangedMeanwhile(error) || mayStandThere(error, 'name_taken')) onStale()
       const named = faultsSaid(error, t)
       setSaid(named)
