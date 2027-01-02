@@ -4,7 +4,7 @@
  * the parcels of a test account, and the lead of finance not its invoices. "Test accounts count nowhere" is the word of one department, so they are asked too where a model took it over into the tables
  * of another system, which knows nothing of that mark.
  */
-import { namesInText, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
+import { isWay, namesInText, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { overThings } from './homes.ts'
@@ -56,14 +56,16 @@ export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<
   const own = new Set(numbers.filter(({ limit }) => limit === null).map(({ id }) => id))
   // of one column the values that most of them leave out
   const columns = new Set<string>()
+  const reach = new Reach(map)
   return [...found.values()].filter(({ times, ...rows }) => times >= LEAVE_IT_OUT || (rows.values === null && sentences.some((text) => marksIn(wordOf(text), rows, map).length > 0))).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
     const column = `${rows.object}.${rows.field}`
     if (columns.has(column)) return []
     columns.add(column)
     // an invoice that leaves out "X" by its own column has said it, and its order says the same
     const isSaid = (leaves: readonly Rows[]): boolean => rows.values !== null && leaves.some(({ values }) => values?.join('\n') === rows.values!.join('\n'))
-    // a parcel belongs to a test account as its order does, and what was cancelled is the order and not the parcel
-    const isNear = ({ thing }: Home, { id }: BusinessObject): boolean => rows.values === null || id === rows.object || (thing !== null && [id, rows.object].every((each) => isPartOf(thing, map.objects[each]!)))
+    // A parcel belongs to a test account as its order does, and what was cancelled is the order and not the parcel. An account has many bills, and that one of them was reversed says nothing of the account
+    const isNear = ({ thing }: Home, { id }: BusinessObject): boolean => id === rows.object || (thing !== null && [id, rows.object].every((each) => isPartOf(thing, map.objects[each]!)))
+      || (rows.values === null && isWay(reach.to(id, rows.object)))
     const isOfOther = (table: BusinessObject): boolean => rows.values === null && table.questions?.connection !== map.objects[rows.object]!.questions?.connection
     const open = all.filter(({ one, home, table, used, leaves }) => own.has(one.id) && isNear(home, table) && (leaves.some((each) => keyOf(each) === rows.key)
       ? isOfOther(table) && !sentences.some((text) => speaksOf(text, rows, table, map))

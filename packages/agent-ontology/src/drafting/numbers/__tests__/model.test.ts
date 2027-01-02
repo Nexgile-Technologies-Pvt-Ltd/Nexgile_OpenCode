@@ -494,6 +494,21 @@ describe('the second look', () => {
   })
 })
 
+test('of a table that keeps what was valid once, those are counted that it is about, and not its rows', () => {
+  const office = (key: string[], fields: object) => object('address', 'Partner', key, fields, { questions: { connection: 'office', rows: [] } })
+  const valid = { no: key, VALID_FROM: day, VALID_TO: day, town: text }
+  const withOffice = (one: object, things: object[] = []): NumbersGiven => ({ ...given, map: { ...map, objects: { ...map.objects, ...byId(ObjectSchema, [one]) }, things: { ...map.things, ...byId(MapThingSchema, things) } } })
+  const formulaOf = (own: NumbersGiven, where = '') => one({ title: 'Partners', over: 'address', where }, { given: own }).said
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid)))).toEqual({ object: 'address', formula: 'count_different(no)' })
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid)), 'is_missing(VALID_TO) or VALID_TO >= today()')).toMatchObject({ formula: 'count_different(no)', where: 'is_missing(VALID_TO) or VALID_TO >= today()' })
+  // the pupils of the school lead, and the office knows partners who are none
+  const pupils = { ...map.things.pupil!, leading: 'school', in: { ...map.things.pupil!.in, office: { object: 'address', key: 'no' } } }
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid), [pupils]), 'not pupils.guest')).toMatchObject({ thing: 'pupil', formula: 'count_different(no)', where: 'not guest' })
+  // letters are written on a day and end on none, and a table with a key of its own has a row for each of them
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], { no: key, VALID_FROM: day, town: text })))).toEqual({ object: 'address', formula: 'count()' })
+  expect(formulaOf(withOffice(office(['no'], valid)))).toEqual({ object: 'address', formula: 'count()' })
+})
+
 describe('what a person is asked', () => {
   test('a limit stands open until somebody says it', () => {
     const number = one({ title: 'Long lessons', formula: 'count(minutes > {limit})', asks: { question: 'From how many minutes on is a lesson long?', choices: [45, 60, 90, 45, -1] } })
@@ -529,6 +544,15 @@ describe('what a person is asked', () => {
     expect(bills.slice(3).map((number) => withoutRows(number, open[0]!, map))).toEqual([
       { thing: 'lesson', formula: 'count_different(bill.no)', where: 'not pupil.guest', day: 'bill.sent_on' }, { thing: 'lesson', formula: 'average(days_between(bill.sent_on, bill.paid_on))', where: 'not is_missing(bill.paid_on) and not pupil.guest', day: 'bill.sent_on' },
     ])
+  })
+  test('a lesson has many bills, and that one of them was late says nothing of the lesson', () => {
+    const numbers = read([
+      { name: 'bills', title: 'Bills', over: 'bill', where: 'not late', day: 'sent_on' }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', where: 'not late', day: 'sent_on' },
+      { name: 'sent', title: 'Sent bills', over: 'bill', where: 'not is_missing(sent_on)', day: 'sent_on' }, { name: 'teachers', title: 'Teachers at work', over: 'lesson', formula: 'count_different(teacher.id)', where: 'state != "C"' },
+      { name: 'pieces', title: 'Pieces', over: 'part', formula: 'sum(pieces)' },
+    ]).numbers
+    expect(numbers.map(({ id }) => id)).toEqual(['bills', 'pay', 'sent', 'teachers', 'pieces'])
+    expect(openRows(numbers, [], map).filter(({ object }) => object === 'bill').map(({ key, numbers: ids }) => [key, ids])).toEqual([['bill.late marked over school', ['sent']]])
   })
   test('"guests count nowhere" is taken over into another system only after a person said so, and not where a sentence speaks of both', () => {
     const apart = { ...map, objects: { ...map.objects, bill: { ...map.objects.bill!, questions: { connection: 'office', rows: [] } } } }

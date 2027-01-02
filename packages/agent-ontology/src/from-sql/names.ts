@@ -8,13 +8,13 @@ import { nameWords as wordsOf } from '@nexgile/agent-spec/names'
 export { wordsOf }
 
 /** Words that say "this is a number or a key" and not of what. */
-const ID_WORDS = new Set(['id', 'ids', 'no', 'nr', 'num', 'nbr', 'number', 'nummer', 'code', 'cd', 'key', 'ref', 'reference', 'fk', 'pk', 'sk', 'uuid', 'guid', 'uid', 'kennung', 'schluessel', 'schlussel', 'kz', 'oid', 'fid', 'ident', 'identifier'])
+export const ID_WORDS: ReadonlySet<string> = new Set(['id', 'ids', 'no', 'nr', 'num', 'nbr', 'number', 'nummer', 'code', 'cd', 'key', 'ref', 'reference', 'fk', 'pk', 'sk', 'uuid', 'guid', 'uid', 'kennung', 'schluessel', 'schlussel', 'kz', 'oid', 'fid', 'ident', 'identifier'])
 /** Words that a table has beside its real name. */
 const TABLE_WORDS = new Set(['tbl', 'tb', 'tab', 'table', 'tabelle', 'vw', 'view', 'dim', 'fact', 'master', 'main', 'data', 'daten', 'info', 'stamm', 'header', 'head', 'hdr', 'kopf', 'list', 'liste', 't', 'v'])
 /** What may stand behind the name of a thing without making another thing of it: customer_accounts are the customers, order_items are not the orders. */
 const HOLDER_WORDS = new Set(['account', 'accounts', 'catalog', 'catalogue', 'register', 'registry', 'record', 'records', 'base', 'core', 'entity', 'entities', 'file', 'katalog', 'verzeichnis'])
 /** Names of columns that say nothing about another table, although many tables have them. */
-const PLAIN_WORDS = new Set(['name', 'title', 'titel', 'bezeichnung', 'description', 'beschreibung', 'text', 'type', 'typ', 'art', 'kind', 'status', 'state', 'value', 'wert', 'amount', 'betrag', 'date', 'datum', 'email', 'mail', 'phone', 'telefon', 'position', 'pos', 'line', 'sort', 'order', 'seq', 'level', 'version', 'year', 'jahr', 'month', 'monat', 'day', 'tag', 'comment', 'note', 'bemerkung', 'quantity', 'qty', 'menge', 'price', 'preis', 'created', 'updated', 'changed', 'active', 'deleted', 'language', 'sprache', 'client', 'mandant', 'mandt', 'tenant'])
+export const PLAIN_WORDS: ReadonlySet<string> = new Set(['name', 'title', 'titel', 'bezeichnung', 'description', 'beschreibung', 'text', 'type', 'typ', 'art', 'kind', 'status', 'state', 'value', 'wert', 'amount', 'betrag', 'date', 'datum', 'email', 'mail', 'phone', 'telefon', 'position', 'pos', 'line', 'sort', 'order', 'seq', 'level', 'version', 'year', 'jahr', 'month', 'monat', 'day', 'tag', 'comment', 'note', 'bemerkung', 'quantity', 'qty', 'menge', 'price', 'preis', 'created', 'updated', 'changed', 'active', 'deleted', 'language', 'sprache', 'client', 'mandant', 'mandt', 'tenant'])
 /** The same row of the same table, one step up or back. */
 const SELF_WORDS = new Set(['parent', 'superior', 'manager', 'supervisor', 'boss', 'predecessor', 'previous', 'prev', 'original', 'orig', 'replaces', 'replaced', 'supersedes', 'superseded', 'successor', 'root', 'vorgesetzter', 'vorgaenger', 'vorganger', 'nachfolger', 'uebergeordnet', 'ubergeordnet', 'eltern', 'ober', 'chef'])
 
@@ -120,6 +120,8 @@ const startsWith = (long: readonly string[], start: readonly string[], same: Com
 export class Names {
   readonly #tablePrefixes = new Map<string, string>()
   readonly #vocabulary: string[]
+  /** A column such as `customer_id` stands in hundreds of tables, and every step asks for its words again. */
+  readonly #ofColumns = new Map<string, readonly string[]>()
 
   constructor(tables: readonly { schema: string; name: string }[]) {
     const bySchema = new Map<string, string[][]>()
@@ -147,12 +149,16 @@ export class Names {
   }
 
   /** The words of a column, with a glued ending taken apart when the beginning is a word of this database: `KUNDENNR` in a database with KUNDEN. */
-  columnWords(column: string): string[] {
-    return wordsOf(column).flatMap((word) => {
+  columnWords(column: string): readonly string[] {
+    const before = this.#ofColumns.get(column)
+    if (before) return before
+    const words = wordsOf(column).flatMap((word) => {
       const glued = /^(\p{L}{3,}?)(id|no|nr|num|nummer|code|key|ref)$/u.exec(word)
       if (glued && this.#vocabulary.some((known) => sameWord(known, glued[1]!) || isShortFor(glued[1]!, known))) return [glued[1]!, glued[2]!]
       return [word]
     })
+    this.#ofColumns.set(column, words)
+    return words
   }
 
   /** What a column is about, without the words for "number" and "key": `fk_billing_customer_id` gives billing, customer. */

@@ -24,7 +24,7 @@ import { signedBy, termsIn, type Term } from './money.ts'
 import { leavesOutIn } from './left-out.ts'
 import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
 import { isOfLast, longAgoIn, saidBeside, speaksOfNone } from './nothing.ts'
-import { countedBy, onlyKey, thingsFrom } from './homes.ts'
+import { countedBy, onlyKey, onlyKeyOfHistory, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 import type { NumbersGiven } from './question.ts'
 import { isSame, measureIn, measureOf, type Measure } from './same.ts'
@@ -408,6 +408,8 @@ class Reader {
   }
   /** Over the order of an invoice, `count()` would count orders. */
   private counted(text: string, { thing, object }: Home): string {
+    const partner = onlyKeyOfHistory(object)
+    if (partner !== null && (thing === null || thing.in[leadingPart(thing)]!.object !== object.id)) return countedBy(text, this.names.column(object.id, partner))!
     if (thing === null || isPartOf(thing, object)) return text
     const key = onlyKey(object)
     return countedBy(text, key && this.names.column(object.id, key)) ?? stop(`Nobody can count the rows of "${this.names.table(object.id)}" over "${nameOfId(thing.id)}".`)

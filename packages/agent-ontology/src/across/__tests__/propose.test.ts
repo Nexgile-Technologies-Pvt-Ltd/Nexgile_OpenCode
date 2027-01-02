@@ -145,6 +145,16 @@ describe('things in several sources', () => {
   })
 
   const orders = Array.from({ length: 500 }, (_, at) => ({ order_no: String(50_000 + at * 7), total: String((at * 37) % 900), sent_on: `2026-${String((at % 12) + 1).padStart(2, '0')}-15` }))
+  test('the accounts of customers who have a row for each of their addresses lead to the customer, because no link inside ends at a part of a key', async () => {
+    const history = inErp(all.slice(0, 500)).flatMap((row, at): Row[] => [{ ...row, VALID_SINCE: '2019-01-01' }, ...(at % 9 === 0 ? [{ ...row, ORT01: 'Lübeck', VALID_SINCE: '2024-05-01' }] : [])])
+    const partners = (primaryKey: string[]) => table('partners', history, { primaryKey, types: { VALID_SINCE: { kind: 'date' } } })
+    const accounts = table('fi_accounts', all.slice(0, 480).map(({ number }, at) => ({ konto: String(200_000 + at * 7), KUNNR: String(number).padStart(10, '0'), method: 'debit' })))
+    const linksOf = async (primaryKey: string[]) => (await propose([memorySource('CRM', [table('accounts', inCrm(crm))]), { ...memorySource('ERP', [partners(primaryKey), accounts]), links: [] }])).links.map(({ from, to, share }) => [from.table.name, from.columns, to.source, to.table.name, share])
+    expect(await linksOf(['KUNNR', 'VALID_SINCE'])).toEqual([['fi_accounts', ['KUNNR'], 'CRM', 'accounts', 1]])
+    // the letters of a customer are no history: their own number tells them apart
+    expect(await linksOf(['KUNNR', 'NAME1'])).toEqual([])
+  })
+
   test('a parcel names its order and is none: a link, and no thing', async () => {
     const parcels = table('shipments', orders.slice(0, 450).map(({ order_no: order, sent_on: sent }, at) => ({ shipment_id: `S${at * 3}`, order_no: order, sent_on: sent })))
     const found = await propose([memorySource('ERP', [table('orders', orders)]), memorySource('STOCK', [parcels])])

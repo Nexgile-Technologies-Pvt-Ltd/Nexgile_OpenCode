@@ -5,13 +5,14 @@
  */
 import { canonicalText } from '../entry/canonical.ts'
 import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
+import { sameName } from '../from-sql/names.ts'
 import { LEAST_SURE, WITH_A_WARNING, type Against } from './judge.ts'
 import type { Meeting } from './meet.ts'
 import { findKeyRule } from './meet.ts'
 import { holdsShortWords, inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits, type Source } from './profile.ts'
 import type { SideRule } from './rule.ts'
 import type { ModelSays } from './with-model.ts'
-import { pointsTo } from './words.ts'
+import { isCalled, pointsTo } from './words.ts'
 
 /** Where a column can lead: a table with its key, in one source. */
 export interface Target {
@@ -23,6 +24,10 @@ export interface Target {
   sources: ReadonlySet<string>
   /** Other sources with a table that is called so. */
   named?: ReadonlySet<string>
+  /** How the company calls it, where no list of words knows it. */
+  called?: readonly (readonly string[])[]
+  /** Tables that hold this thing in several rows each, one for each time in which something about it was valid. No link inside of their source can end at one of them. */
+  histories?: readonly { source: string; table: TableDescription; column: string }[]
 }
 export interface LinkEnd { source: string; table: TableDescription; columns: string[]; rule: SideRule }
 export interface LinkProposal {
@@ -65,16 +70,27 @@ export async function linkAcross(from: { source: Source; table: TableDescription
 
 export async function linksAcross(profiles: readonly Profile[], targets: readonly Target[], { atOnce, until, counted = { links: 0 } }: Pick<ProfileLimits, 'atOnce' | 'until'> & { /** Columns that were tried. */ counted?: { links: number } }): Promise<LinkProposal[]> {
   const [main, others] = [Map.groupBy(targets, ({ profile }) => profile.about.things[0] ?? -1), Map.groupBy(targets, ({ profile }) => profile.about.things[1] ?? -1)]
+  const called = targets.filter((target) => target.called !== undefined)
+  const histories = targets.flatMap((target) => (target.histories ?? []).map((one) => ({ ...one, target })))
+  /** The accounts of a partner who has a row for each of their addresses: the key is no key there, and it is one of the thing. */
+  const behindHistory = (from: Profile) => from.table.columns.flatMap((column) => {
+    const found = histories.find(({ source, table, column: key }) => source === from.source.name && placeOf(table) !== placeOf(from.table) && sameName(column.name, key) && columnOf(table, key)!.kind === column.kind)
+    return found && !histories.some(({ source, table }) => source === from.source.name && placeOf(table) === placeOf(from.table)) ? [{ from, column, target: found.target, isNamed: false }] : []
+  })
   const tries = profiles.flatMap((from) => {
+    const behind = behindHistory(from)
     const inside = new Set(from.table.foreignKeys.flatMap(({ columns }) => columns))
     const isOpen = ({ sources, named }: Target) => !sources.has(from.source.name) && (from.source.links !== undefined || !named?.has(from.source.name))
     const own = new Set((from.source.links ?? []).filter((link) => placeOf(link.from) === placeOf(from.table)).flatMap((link) => link.from.columns))
-    return from.table.columns.filter((column) => (looksLikeKey(column) || holdsShortWords(column)) && !inside.has(column.name) && !own.has(column.name) && from.table.primaryKey?.join() !== column.name).flatMap((column) => {
+    return [...behind, ...from.table.columns.filter((column) => !behind.some((one) => one.column === column) && (looksLikeKey(column) || holdsShortWords(column)) && !inside.has(column.name) && !own.has(column.name) && from.table.primaryKey?.join() !== column.name).flatMap((column) => {
       const groups = pointsTo(column.name)
+      const known = groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(isOpen).slice(0, 1))
       // a table about the same thing has its own key there
-      return groups.some((group) => from.about.things[0] === group) ? [] : groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(isOpen).slice(0, 1)).map((target) => ({ from, column, target, isNamed: target.named?.has(from.source.name) ?? false }))
-    })
-  }).sort((a, b) => Number(a.isNamed) - Number(b.isNamed) || Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column)) || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
+      const leads = groups.length > 0 ? (groups.some((group) => from.about.things[0] === group) ? [] : known) : called.filter((target) => isCalled(column.name, target.called!) && isOpen(target)).slice(0, 1)
+      return leads.map((target) => ({ from, column, target, isNamed: target.named?.has(from.source.name) ?? false }))
+    })]
+  }).sort((a, b) => Number(a.isNamed) - Number(b.isNamed) || Number(a.target.called !== undefined) - Number(b.target.called !== undefined) || Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column))
+    || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
 
   const found = new Map<LinkProposal, { from: Profile; target: Target }>()
   await inTurns(tries, atOnce, async ({ from, column, target }) => {

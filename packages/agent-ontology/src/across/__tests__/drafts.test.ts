@@ -250,6 +250,18 @@ describe('a thing that a person wrote', () => {
     expect(not.map(sayNotDrafted)).toEqual(['accounts of CRM, clients of Support, and KNA1 of ERP: The map has them already as "buyer".'])
   })
 
+  test('has one key for each system, and a link goes by that of its own one', () => {
+    const [{ parts: [lead] }, [link]] = [proposals.things.find(({ name }) => name === 'customer')!, proposals.links]
+    const to = (columns: readonly string[]) => ({ source: lead!.source, table: lead!.table, columns: [...columns], rule: lead!.rule })
+    // the map has only the part of the ERP, whose key is written in another way
+    const drafted = (columns: readonly string[]) => draft(written({ in: { erp: parts.erp! }, leading: 'erp' }), { links: [{ ...link!, to: to(columns) }] })
+    expect(drafted(lead!.key).finds.find(({ kind }) => kind === 'link')!.content.to).toEqual({ thing: 'buyer' })
+    // a name fits too, and no number of a customer would be found by it
+    const { finds, not } = drafted(['name'])
+    expect(finds.filter(({ kind }) => kind === 'link')).toEqual([])
+    expect(not).toContainEqual({ why: 'other_rule', tables: ['accounts of CRM'], things: ['buyer'] })
+  })
+
   test('with another rule is not touched, because nobody tried whether the two rules meet', () => {
     const { not } = draft(written({ in: { crm: { object: 'account', key: 'account_no', capitals: true } } }))
     expect(not).toEqual([{ why: 'other_rule', tables: expect.any(Array), things: ['buyer'] }])
