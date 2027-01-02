@@ -985,6 +985,8 @@ test.describe('several tabs and several people', () => {
     // found. Chromium's text goes on with the error's stack, one line per frame, so the first line is matched whole
     // and the rest left out
     consoleGuard.allow(new RegExp(`^(${CONNECTION_LOST}|\\[ProjectInfoPage\\] Failed to load project: Error(: ${CONNECTION_LOST})?)(\\n|$)`))
+    // The same for the read of a chat that was made just before
+    consoleGuard.allow(CUT_OFF_CHAT_READ)
     test.setTimeout(300_000)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a
