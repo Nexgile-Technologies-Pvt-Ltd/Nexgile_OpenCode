@@ -880,7 +880,7 @@ describe('deleting an import', () => {
     /** Does `during` while another transaction holds what `holding` did. */
     const meanwhile = async <T>(holding: string, during: () => Promise<T>): Promise<T> => {
       const [begun, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
-      const held = w.t.admin.begin(async (tx: { unsafe(text: string): Promise<unknown> }) => {
+      const held = w.t.admin.begin(async (tx) => {
         await tx.unsafe(holding)
         begun.resolve()
         await goOn.promise
