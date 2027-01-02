@@ -1,46 +1,57 @@
-import { expect, test } from 'bun:test'
-import { download, hearsBreaks, whoHears } from '../http/downloads.ts'
+import { describe, expect, test } from 'bun:test'
+import { downloadAhead, hearsBreaks } from '../http/downloads.ts'
 
-async function* pieces(...made: Array<string | Uint8Array | Error>): AsyncGenerator<string | Uint8Array> {
-  for (const one of made) {
-    if (one instanceof Error) throw one
-    yield one
-  }
+const PIECE = 64 * 1024
+/** Pieces of which each begins with its number, and `breaksAt` cannot be read. */
+function source(count: number, breaksAt = Infinity) {
+  const seen = { made: 0, isLeft: false }
+  const pieces = (async function* () {
+    try {
+      for (let at = 0; at < count; at++) {
+        if (at === breaksAt) throw new Error('The object store is away.')
+        seen.made++
+        yield new Uint8Array(PIECE).fill(at)
+      }
+    } finally {
+      seen.isLeft = true
+    }
+  })()
+  return { seen, pieces }
 }
 
-test('the pieces leave one after the other, as text or as bytes', async () => {
-  expect(await new Response(download(pieces('a;b\n', new TextEncoder().encode('c;ü\n')))).text()).toBe('a;b\nc;ü\n')
-})
-
-test('an answer that breaks off in its middle does not look whole, and the reason is told once', async () => {
-  const heard: unknown[] = []
-  const away = new Error('away')
-  const body = hearsBreaks((err) => void heard.push(err), () => download(pieces('a', away)))
-  expect(await new Response(body).text().then(() => 'whole', (err: Error) => err.message)).toBe('away')
-  expect(heard).toEqual([away])
-})
-
-test('whoever makes the rest later tells the request that it began with, and without one nobody hears', () => {
-  const heard: string[] = []
-  const first = hearsBreaks(() => void heard.push('first'), whoHears)
-  const second = hearsBreaks(() => void heard.push('second'), whoHears)
-  first(new Error('x'))
-  second(new Error('x'))
-  whoHears()(new Error('x'))
-  expect(heard).toEqual(['first', 'second'])
-})
-
-test('who leaves in the middle ends the work on the rest', async () => {
-  let isOver = false
-  const endless = async function* (): AsyncGenerator<string> {
-    try {
-      for (;;) yield 'x'
-    } finally {
-      isOver = true
+describe('a download that is read ahead', () => {
+  test('has every piece once and in its order, whether it is whole at the beginning or not', async () => {
+    for (const count of [0, 1, 4, 5, 20]) {
+      const bytes = new Uint8Array(await new Response(await downloadAhead(source(count).pieces)).arrayBuffer())
+      expect(bytes.byteLength).toBe(count * PIECE)
+      expect(Array.from({ length: count }, (_, at) => bytes[at * PIECE])).toEqual(Array.from({ length: count }, (_, at) => at))
     }
-  }
-  const reader = download(endless()).getReader()
-  await reader.read()
-  await reader.cancel()
-  expect(isOver).toBe(true)
+  })
+
+  test('says what goes wrong before it begins, and breaks off when it goes wrong later', async () => {
+    const heard: unknown[] = []
+    await hearsBreaks((err) => heard.push(err), async () => {
+      const early = source(20, 3)
+      expect(downloadAhead(early.pieces)).rejects.toThrow('The object store is away.')
+      expect(heard).toEqual([])
+      const late = await downloadAhead(source(20, 9).pieces)
+      expect(new Response(late).arrayBuffer()).rejects.toThrow('The object store is away.')
+    })
+    await Bun.sleep(1)
+    expect(heard).toHaveLength(1)
+  })
+
+  test('reads no further than somebody takes it, and lets go when they leave', async () => {
+    const { seen, pieces } = source(1000)
+    const reader = (await downloadAhead(pieces)).getReader()
+    for (let at = 0; at < 10; at++) expect((await reader.read()).value![0]).toBe(at)
+    await Bun.sleep(5)
+    expect(seen.made).toBeLessThan(13)
+    await reader.cancel()
+    expect(seen).toMatchObject({ isLeft: true })
+
+    const other = source(1000)
+    await (await downloadAhead(other.pieces)).cancel()
+    expect(other.seen.isLeft).toBe(true)
+  })
 })

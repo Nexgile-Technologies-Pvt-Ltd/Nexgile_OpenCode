@@ -15,7 +15,7 @@ import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choice
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
-import { whoHears } from '../http/downloads.ts'
+import { downloadAhead, whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
@@ -441,7 +441,7 @@ export const runRoutes = [
       const runId = asked.params.run
       const record = await recordOf(asked, runId, 'runs.export')
       if (!record) throw noSuchRun()
-      return new Response(record.file(), { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${fileOfRun(runId)}"` } })
+      return new Response(await downloadAhead(record.file()), { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${fileOfRun(runId)}"` } })
     },
   }),
 ]
