@@ -295,10 +295,15 @@ function byHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[
     return column && isDay(column.field) && !said.has(column.name.toLowerCase()) && !isHabit(askable, [column.table], column.name, true) ? [{ title: column.table.title, by: [column.field.title ?? column.name], isMark: false, on: after === null || isNow ? null : after.day, isOne: false }] : []
   })
 }
-/** "How many key accounts did we have a year ago?": whoever asks for what had not ended by a day of the past, and for a mark beside it, gets the mark of today. */
+/**
+ * "How many key accounts did we have a year ago?": whoever asks for what had not ended by a day of the past, and for a mark beside it, gets the mark of today. And so does who takes everything that had begun
+ * by such a day, and forgets that some of it has ended since: 266 key accounts, and no word about it. A state is left alone there: "the orders before October that were cancelled" are right.
+ */
 function markedToday(question: CheckedQuestion, askable: Askable, all: readonly Expr[]): string[] {
-  if (!all.some((one) => (endsAfter(one)?.day ?? question.today) < question.today)) return []
-  const marks = all.flatMap((one) => (one.kind === 'logic' ? [] : columnsIn(one).flatMap((path) => { const found = columnAt(question, askable, [path]); return found && !isHabit(askable, [found.table], found.name, false) && (found.field.type === 'boolean' || isState(found.name, found.field)) ? [found.field.title ?? found.name] : [] })))
+  const isOpen = all.some((one) => (endsAfter(one)?.day ?? question.today) < question.today)
+  const from = new Set(all.flatMap((one) => daysAgainst(one, '>')).map(({ path }) => path))
+  if (!isOpen && !all.some((one) => daysAgainst(one, '<').some(({ path, day }) => day < question.today && !from.has(path)))) return []
+  const marks = all.flatMap((one) => (one.kind === 'logic' ? [] : columnsIn(one).flatMap((path) => { const found = columnAt(question, askable, [path]); return found && !isHabit(askable, [found.table], found.name, false) && (found.field.type === 'boolean' || (isOpen && isState(found.name, found.field))) ? [found.field.title ?? found.name] : [] })))
   return [...new Set(marks)].map((title) => `"${title}" ${MARK_OF_TODAY}`)
 }
 /** The day by which something had not ended: `closed_at IS NULL OR closed_at >= '2026-12-01'`, and also `closed_at IS NULL OR NOT during(closed_at, '2026-11-30')`. */

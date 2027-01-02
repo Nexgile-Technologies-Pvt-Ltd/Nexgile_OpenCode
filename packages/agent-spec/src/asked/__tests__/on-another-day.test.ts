@@ -273,3 +273,11 @@ test('a number of today with its own last day beside it, and without the day on 
   // of today after all, and without the number nothing is as of today
   for (const query of ['SELECT open_claims FROM claim', "SELECT open_claims FROM claim WHERE closed_at IS NULL OR closed_at >= '2027-01-01'", "SELECT count(*) AS n FROM claim WHERE closed_at IS NULL OR closed_at >= '2026-10-01'"]) expect([query, notes(query)]).toEqual([query, []])
 })
+test('a mark beside everything that had begun by a day is the mark of today, and a state chosen among it is no question of that day', () => {
+  const says = ['"Urgent" is as it is today here, and no day says since when.']
+  for (const where of ["urgent AND written_at < '2026-01-01'", "written_at <= '2025-12-31' AND urgent = TRUE", "not urgent AND written_at < '2026-01-01' AND kind = 'late'"]) expect([where, notes(`SELECT count(*) AS n FROM claim WHERE ${where}`)]).toEqual([where, says])
+  for (const query of [
+    "SELECT count(*) AS n FROM claim WHERE urgent AND written_at >= '2025-01-01' AND written_at < '2026-01-01'", 'SELECT count(*) AS n FROM claim WHERE urgent', "SELECT count(*) AS n FROM claim WHERE urgent AND written_at < '2027-01-01'",
+    "SELECT count(*) AS n FROM claim WHERE written_at < '2026-01-01' AND kind = 'late'", "SELECT count(*) AS n FROM deal WHERE stage = 'won' AND closes_on < '2026-01-01'",
+  ]) expect([query, notes(query)]).toEqual([query, []])
+})
