@@ -57,10 +57,18 @@ export function cutThing(content: EntryContent, open: OpenSources, objects: Read
   }
 }
 
-/** Each of these contents of `table` as somebody sees it who may ask the sources `open`. The rows themselves were chosen by what they need. */
-export async function withoutClosedParts(tx: OrgTx, open: OpenSources, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Cut[]> {
+/**
+ * Each of these contents of `table` as somebody sees it who may ask the sources `open`. The rows themselves were chosen by what they need. `inUse`: the approved text beside which the content waits.
+ * When that has a part which is not for them there is more, also when nothing of the change is hidden: whoever approves it takes that part out, and cannot see it.
+ */
+export async function withoutClosedParts(tx: OrgTx, open: OpenSources, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent; inUse?: { content: EntryContent } | undefined }>): Promise<Cut[]> {
   const shown = entries.map(({ kind, content }) => ({ kind, content: withoutPapers(content, open.closed) }))
   if (open.all || !entries.some(({ kind }) => kind === 'thing')) return shown.map(({ content }) => ({ content, more: false }))
-  const objects = await nodesOfObjects(tx, table, entries.flatMap(({ kind, content }) => (kind === 'thing' ? namesIn(kind, content).map(nameOf) : [])))
-  return shown.map(({ kind, content }) => (kind === 'thing' ? cutThing(content, open, objects) : { content, more: false }))
+  const objects = await nodesOfObjects(tx, table, entries.flatMap(({ kind, content, inUse }) => (kind === 'thing' ? [content, ...(inUse ? [inUse.content] : [])].flatMap((one) => namesIn(kind, one)).map(nameOf) : [])))
+  return shown.map(({ kind, content }, index) => {
+    if (kind !== 'thing') return { content, more: false }
+    const { inUse } = entries[index]!
+    const cut = cutThing(content, open, objects)
+    return inUse && !cut.more ? { ...cut, more: cutThing(inUse.content, open, objects).more } : cut
+  })
 }
