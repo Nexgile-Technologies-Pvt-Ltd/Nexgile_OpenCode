@@ -145,7 +145,7 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
       </div>
       {(canLieInside(content) || content.inside !== undefined) && (
         <label className="flex min-w-0 items-start gap-2 text-label-sm" data-change-group="inside" data-link-inside="">
-          <input type="checkbox" checked={content.inside === true} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'inside', target.checked || undefined))} className="mt-0.5 size-4 shrink-0 accent-[color:var(--accent)]" />
+          <input type="checkbox" checked={content.inside === true} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'inside', target.checked || undefined))} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
           <span className="min-w-0"><span className="block">{t('companyMap.write.link.inside', { name: nameOf('from') })}</span><span className="block text-secondary">{t('companyMap.write.link.insideHint')}</span></span>
         </label>
       )}
