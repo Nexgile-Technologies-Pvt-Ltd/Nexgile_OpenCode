@@ -12,7 +12,7 @@ import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
-import { beginOf, dayAfter, FAR, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
+import { beginOf, dayAfter, FAR, rulesOf, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
 import { commonKeySql, type KeyEngine, keyIsNear, keyIsOneOf } from './key-sql.ts'
 import { exactOf, written } from './exact.ts'
@@ -460,7 +460,7 @@ export class RowsWriter {
     return this.orNoDay(column, this.calendarDay(column))
   }
   private orNoDay(column: Column, day: string): string {
-    return (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? this.ifThere(column, day) : day
+    return this.daysOf(column).first === FAR.first ? this.ifThere(column, day) : day
   }
   private calendarDay(column: Column): string {
     if (this.sql.timeSort(this.timed(column)) === 'day') return this.sql.isEndless ? this.without(column, column.name, (day, sign) => ({ when: `${column.name} ${sign} ${this.sql.fixedDay(day)}`, then: this.sql.fixedDay(day) })) : column.name
@@ -475,12 +475,15 @@ export class RowsWriter {
     const shifts = this.shiftsOf(column)
     const only = shifts.length === 1 && !shifts[0]!.months ? shifts[0]!.minutes : null
     if (only !== null) return this.withinTime(column, time, only === 0 ? time : this.sql.later(time, String(only)), local)
-    return this.withinTime(column, time, this.inZone(column) ?? this.sql.later(time, this.shifted(column, shifts)), local)
+    return this.withinTime(column, time, this.inZone(column) ?? this.sql.later(time, this.shifted(column, this.clocksOf(column), this.daysOf(column))), local)
   }
   /** How the clock of the company differs from that of this column, on the days that the question asks for. */
   private shiftsOf(column: Column): Shift[] {
     const clocks = this.clocksOf(column)
-    return shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
+    return shiftsWithin(shiftsOf(clocks, this.asking.today), this.daysOf(column), clocks)
+  }
+  private daysOf({ id }: Column): DaysLeft {
+    return this.asking.daysOf?.(id) ?? EVERY
   }
   /** The time by the clock of the company, where the database itself knows that clock. */
   private inZone(column: Column): string | undefined {
@@ -509,7 +512,7 @@ export class RowsWriter {
   /** `shown`, and something else for what is as far away as the last day or the first one, if the conditions of the question let such a row in. */
   private without(column: Column, shown: string, far: (day: string, sign: '<' | '>') => { when: string; then: string }): string {
     if (column.digits) return shown
-    const { first, last } = this.asking.daysOf?.(column.id) ?? EVERY
+    const { first, last } = this.daysOf(column)
     const ends = [...(last === FAR.last ? [far(FAR.last, '>')] : []), ...(first === FAR.first ? [far(FAR.first, '<')] : [])]
     return ends.length === 0 ? shown : `(case ${ends.map(({ when, then }) => `when ${when} then ${then}`).join(' ')} else ${shown} end)`
   }
@@ -519,11 +522,19 @@ export class RowsWriter {
     const isInstant = this.sql.timeSort(this.timed(column)) === 'instant'
     return { time: isInstant ? this.sql.inUtc(column.name) : column.name, isInstant }
   }
+  /** So many minutes later is it by the other clock. Where the differences of both clocks together fill more of the statement than those of each one, it has each one: an hour of UTC lies between them. */
+  private shifted(column: Column, clocks: Clocks, days: DaysLeft): string {
+    const inText = (shifts: readonly Shift[]): string => this.chosenShift(column, shiftsWithin(shifts, days, clocks))
+    const together = inText(shiftsOf(clocks, this.asking.today))
+    if (clocks.from === 'UTC' || clocks.to === 'UTC') return together
+    const apart = `(${shiftsApart(clocks, this.asking.today).map(inText).join(' - ')})`
+    return apart.length < together.length ? apart : together
+  }
   /**
-   * So many minutes later is it by the other clock. Since 1916 many clocks were changed 250 times. Years of one rule are two lists of whole numbers, and the other changes stand in groups, and the
-   * groups in groups, so that no statement has all of them in one row: its check takes such a row for an attack, and refuses it.
+   * Since 1916 many clocks were changed 250 times. Years of one rule are two lists of whole numbers, and the other changes stand in groups, and the groups in groups, so that no statement has all of
+   * them in one row: its check takes such a row for an attack, and refuses it.
    */
-  private shifted(column: Column, shifts: readonly Shift[]): string {
+  private chosenShift(column: Column, shifts: readonly Shift[]): string {
     const { time, isInstant } = this.ownTime(column)
     if (shifts.length === 1) return this.ofShift(time, shifts[0]!)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
@@ -542,22 +553,32 @@ export class RowsWriter {
     if (!months || months.every((one) => one === minutes)) return String(minutes)
     return `(case ${this.sql.part('month', time)} ${months.flatMap((one, at) => (one === minutes ? [] : [`when ${at + 1} then ${one}`])).join(' ')} else ${minutes} end)`
   }
-  /** Most rows are of this year and of the ones before it, so a database finds them at the beginning of each list. In a year that is not in it nothing was changed. */
   private inSummers(time: string, { minutes, others }: Summers): string {
     const part = (unit: Parameters<QuestionSql['part']>[0]) => this.sql.part(unit, time)
-    const now = Number(this.asking.today.slice(0, 4))
     // nearly all clocks are changed at a full hour
     const isHours = others.every(({ years }) => years.every(({ spans }) => spans.every(([from, to]) => from % 100 === 0 && to % 100 === 59)))
     const hour = `(${part('month')} * 100 + ${part('day')}) * 100 + ${part('hour')}`
     const at = isHours ? hour : `(${hour}) * 100 + ${part('minute')}`
-    const spans = others.flatMap(({ minutes: other, years }) => {
-      const known = [...years.filter(({ year }) => year <= now), ...years.filter(({ year }) => year > now).reverse()]
-      return Array.from({ length: Math.max(...years.map((one) => one.spans.length)) }, (_, place) => {
-        const edge = (end: 0 | 1) => `(case ${part('year')} ${known.flatMap(({ year, spans }) => (spans[place] ? [`when ${year} then ${isHours ? Math.floor(spans[place][end] / 100) : spans[place][end]}`] : [])).join(' ')} end)`
-        return `when (${at}) between ${edge(0)} and ${edge(1)} then ${other}`
-      })
-    })
+    const spans = others.flatMap(({ minutes: other, years }) => Array.from({ length: Math.max(...years.map((one) => one.spans.length)) }, (_, place) => {
+      const edge = (end: 0 | 1) => this.inEachYear(part('year'), years.flatMap(({ year, spans }) => (spans[place] ? [{ year, at: isHours ? Math.floor(spans[place][end] / 100) : spans[place][end] }] : [])), isHours ? 100 : 10_000)
+      return `when (${at}) between ${edge(0)} and ${edge(1)} then ${other}`
+    }))
     return `(case ${spans.join(' ')} else ${minutes} end)`
+  }
+  /**
+   * The time in the year of each row, for these years. Forty years of "the last Sunday of March" are one rule and take the room of eight years. Most of the other rows are of this year and of the ones
+   * before it, so a database finds them at the beginning of the list. In a year that stands in neither nothing was changed.
+   */
+  private inEachYear(year: string, each: ReadonlyArray<{ year: number; at: number }>, day: number): string {
+    const now = Number(this.asking.today.slice(0, 4))
+    const { rules, rest } = rulesOf(each, day)
+    const ruled = rules.map(({ first, last, latest, offset }) => {
+      const days = `(floor(${year} * 1.25) + ${offset})`
+      return `when ${year} between ${first} and ${last} then ${latest} - ${day} * (${days} - 7 * floor(${days} / 7.0))`
+    })
+    const listed = [...rest.filter((one) => one.year <= now), ...rest.filter((one) => one.year > now).reverse()].map((one) => `when ${one.year} then ${one.at}`)
+    const list = listed.length === 0 ? '' : `(case ${year} ${listed.join(' ')} end)`
+    return ruled.length === 0 ? list : `(case ${ruled.join(' ')}${list && ` else ${list}`} end)`
   }
 
   /** The minutes from one time to the other. In the night in which the clock changes an hour is there twice, or not at all, so both are counted by the clock of UTC. */
@@ -587,10 +608,10 @@ export class RowsWriter {
     const own = this.ownTime(column)
     const time = this.withinTime(column, own.time, own.time, { kind: 'moment', type: own.isInstant ? '' : column.sort.type })
     const clocks = { from: this.sql.timeSort(column.sort) === 'instant' ? 'UTC' : column.clocks.from, to: 'UTC' }
-    const { first, last } = this.asking.daysOf?.(column.id) ?? EVERY
+    const { first, last } = this.daysOf(column)
     // the days are those of the company, and its midnight is another one than that of UTC
     const days = { first: first === EVERY.first ? first : dayAfter(first, -1), last: last === EVERY.last ? last : dayAfter(last) }
-    const shift = this.shifted(column, first > last ? [{ since: null, minutes: 0 }] : shiftsWithin(shiftsOf(clocks, this.asking.today), days, clocks))
+    const shift = this.shifted(column, clocks, first > last ? { first, last } : days)
     return { time, shift }
   }
 
@@ -624,7 +645,7 @@ export class RowsWriter {
     // its day, its hour and its minute are those of its own clock, so that the long list of the differences stands here once
     const { time, isInstant } = this.ownTime(column)
     const own = this.withinTime(column, time, time, { kind: 'moment', type: isInstant ? '' : column.sort.type })
-    return `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))} + ${this.withoutShift(column, this.shifted(column, shifts))})`
+    return `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))} + ${this.withoutShift(column, this.shifted(column, this.clocksOf(column), this.daysOf(column)))})`
   }
 
   /** Whether a column holds a time and not only a day. */

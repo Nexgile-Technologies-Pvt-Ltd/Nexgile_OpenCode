@@ -83,7 +83,7 @@ describe('the query of a question', () => {
     // that of Japan had four summers
     expect(written('Asia/Tokyo', 'moment')).toMatch(moved)
     // the clock of the database that changes twice a year is looked at for each of the two times, and each time for the beginning of the summer and for its end
-    expect(written('Europe/Berlin', 'moment').match(/when 2029 then/g)).toHaveLength(4)
+    expect(written('Europe/Berlin', 'moment').match(/ between 19\d\d and 203\d then/g)).toHaveLength(4)
     for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
     expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
   })
@@ -91,11 +91,11 @@ describe('the query of a question', () => {
   test('the times at which a clock changes stand in groups, and a time that is shown brings them once', () => {
     for (const engine of SQL_ENGINES) {
       const text = textOf(write('select order_no, order_day from order', { engine, clock: 'America/New_York' }))
-      // as many conditions as stand beside each other in one "case". The years of one rule are numbers in a list, and no conditions
+      // as many conditions as stand beside each other in one "case". The years of one rule are numbers in a list or a rule, and no conditions
       const beside = (inside: string): number => (inside.match(/ >= [^()]* then /g) ?? []).length
       expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6, tangleOf(text) < 100_000]).toEqual([engine, true, true])
       // PostgreSQL knows the clock itself. The others know when the summer begins, and when it ends
-      expect([engine, (text.match(/when 2029 then/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 2])
+      expect([engine, (text.match(/ between 2007 and 203\d then/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 2])
     }
   })
 
@@ -106,7 +106,7 @@ describe('the query of a question', () => {
       expect([engine, far(" where order_day >= '2026-01-01' and order_day < '2026-02-01'")]).toEqual([engine, expect.not.stringMatching(/9999-12-31|0001-01-02/)])
       // nothing comes after the last day
       expect([engine, far(" where order_day > '9999-12-31'")]).toEqual([engine, expect.stringContaining('1 = 0')])
-      expect([engine, far(" where order_day <= '9999-12-31'")]).toEqual([engine, expect.not.stringMatching(/10000|[+]01/)])
+      expect([engine, far(" where order_day <= '9999-12-31'")]).toEqual([engine, expect.not.stringMatching(/10000-|[+]01/)])
     }
   })
 
