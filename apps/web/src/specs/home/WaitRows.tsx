@@ -70,7 +70,7 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
               </ShellLink>
               <Details wait={wait} now={now} locale={locale} />
               {walks?.has(wait.id) && (
-                <ShellLink href={walks.get(wait.id)!} className={`${SPECS_LINK} w-fit text-label-sm text-accent max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-wait-walk="">
+                <ShellLink href={walks.get(wait.id)!} aria-label={t('specs.project.waits.of', { action: t('specs.project.waits.walkFindings'), name: title })} className={`${SPECS_LINK} w-fit text-label-sm text-accent max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-wait-walk="">
                   {t('specs.project.waits.walkFindings')}
                 </ShellLink>
               )}

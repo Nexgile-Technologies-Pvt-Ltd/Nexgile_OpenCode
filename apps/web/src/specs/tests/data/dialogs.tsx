@@ -224,9 +224,9 @@ export function UploadDialog({ way, params, client, send: upload = uploadTestDat
           <ul className="flex min-w-0 flex-col gap-1">
             {files.map(({ file, hasHeadings }, i) => (
               <li key={`${i} ${file.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 text-label-sm">
-                <bdi className="min-w-0 flex-1 basis-40 wrap-anywhere">{file.name}</bdi>
+                <bdi id={`${id}-file-${i}`} className="min-w-0 flex-1 basis-40 wrap-anywhere">{file.name}</bdi>
                 <label className="flex min-h-11 items-center gap-2">
-                  <input type="checkbox" className="size-4 accent-accent" checked={hasHeadings} disabled={busy} onChange={(event) => setFiles(files.map((f, j) => (j === i ? { ...f, hasHeadings: event.target.checked } : f)))} data-has-headings={i} />
+                  <input type="checkbox" className="size-4 accent-accent" checked={hasHeadings} disabled={busy} aria-describedby={`${id}-file-${i}`} onChange={(event) => setFiles(files.map((f, j) => (j === i ? { ...f, hasHeadings: event.target.checked } : f)))} data-has-headings={i} />
                   {t('specs.tests.data.upload.hasHeadings')}
                 </label>
               </li>

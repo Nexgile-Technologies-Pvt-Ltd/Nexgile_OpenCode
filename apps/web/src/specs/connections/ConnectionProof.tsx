@@ -2,7 +2,7 @@
  * What proves the line of a requirement (LNK-3), on the page of a box: the words of a meeting with who said them and when, and the recording
  * from there; the last run of a test with its comment and its evidence; the lines of code that a rule rests on.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, Play } from 'lucide-react'
 import type { ConnectionWords, Connections, OpenConnectionNode, RequirementSourceCode, TestCaseExecution, TestExecution } from '@nexgile/platform-client'
@@ -30,25 +30,26 @@ interface At {
 /** The sentences of a knowledge file, in the order they were said. */
 export function SaidWords({ at, fileId, said, hasPage, words }: { at: At; fileId: string; said: readonly ConnectionWords[]; hasPage: boolean; words: WordsAt }) {
   const { t } = words
+  const id = useId()
   const isMeeting = said.some((one) => one.second !== undefined)
   const recording = useRead(isMeeting ? fileId : null, () => at.client.call('specs.knowledge.get', { params: { orgId: at.orgId, fileId } }).then(({ file }) => file.recording ?? null))
   const kept = recording.status === 'ready' ? recording.value : null
   const canPlay = kept?.isKept === true && kept.state === 'written'
   return (
     <div className="flex min-w-0 flex-col gap-3" data-detail-said={said.length}>
-      {said.map((one) => (
+      {said.map((one, i) => (
         <figure key={one.passage} className="flex min-w-0 flex-col gap-1.5">
-          <blockquote className="border-s-2 border-accent ps-3 wrap-anywhere" dir="auto" data-detail-quote="">{one.quote}</blockquote>
+          <blockquote id={`${id}-${i}`} className="border-s-2 border-accent ps-3 wrap-anywhere" dir="auto" data-detail-quote="">{one.quote}</blockquote>
           {one.second !== undefined && (
             <figcaption className="ps-3 text-muted-foreground" data-detail-minute={one.second}>
               {one.speaker ? t('specs.connections.said.by', { name: one.speaker, time: clockOf(one.second) }) : t('specs.connections.said.unknown', { time: clockOf(one.second) })}
             </figcaption>
           )}
           <span className="flex flex-wrap items-center gap-2 ps-3 empty:hidden" data-print-hide="">
-            {canPlay && one.second !== undefined && <Recording path={recordingPath(at.orgId, fileId)} second={one.second} />}
+            {canPlay && one.second !== undefined && <Recording path={recordingPath(at.orgId, fileId)} second={one.second} saidId={`${id}-${i}`} />}
             {/* one sentence has the link of the page itself */}
             {said.length > 1 && hasPage && (
-              <ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, fileId, { passage: one.passage })} className="connections-action" data-detail-line-open="">
+              <ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, fileId, { passage: one.passage })} aria-describedby={`${id}-${i}`} className="connections-action" data-detail-line-open="">
                 <FileText aria-hidden="true" className="size-4 shrink-0" />
                 {t('specs.connections.detail.openLine')}
               </ShellLink>
@@ -62,7 +63,7 @@ export function SaidWords({ at, fileId, said, hasPage, words }: { at: At; fileId
 }
 
 /** The recording from this sentence on. Nothing of it is read before the press. */
-function Recording({ path, second }: { path: string; second: number }) {
+function Recording({ path, second, saidId }: { path: string; second: number; /** The sentence above it. */ saidId: string }) {
   const { t } = useTranslation()
   const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed')
   const player = useRef<HTMLAudioElement>(null)
@@ -72,11 +73,11 @@ function Recording({ path, second }: { path: string; second: number }) {
   if (state === 'open')
     return (
       // the words that are said stand above it
-      <audio ref={player} className="connections-player" controls autoPlay tabIndex={0} src={`${path}#t=${second}`} aria-label={t('specs.connections.said.player')} onError={() => setState('failed')} data-detail-player={second} />
+      <audio ref={player} className="connections-player" controls autoPlay tabIndex={0} src={`${path}#t=${second}`} aria-label={t('specs.connections.said.player')} aria-describedby={saidId} onError={() => setState('failed')} data-detail-player={second} />
     )
   return (
     <>
-      <button type="button" className="connections-action" onClick={() => setState('open')} data-detail-play={second}>
+      <button type="button" aria-describedby={saidId} className="connections-action" onClick={() => setState('open')} data-detail-play={second}>
         <Play aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.connections.said.play', { time: clockOf(second) })}
       </button>

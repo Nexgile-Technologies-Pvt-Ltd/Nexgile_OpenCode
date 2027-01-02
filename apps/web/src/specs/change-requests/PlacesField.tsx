@@ -142,7 +142,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
                     {t('common.remove')}
                   </SecondaryButton>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <div role="group" aria-label={name} className="flex min-w-0 flex-wrap items-end gap-2">
                   {p.change === 'added' ? (
                     <ChangeKindBadge change="added" />
                   ) : (

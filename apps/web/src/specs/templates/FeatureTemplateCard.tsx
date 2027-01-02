@@ -156,12 +156,12 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
               <div className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm">
                 <p className="font-medium">{t('specs.project.templates.feature.problem.title')}</p>
                 <ul className="mt-1 flex flex-col gap-1">
-                  {problems.map(one => {
+                  {problems.map((one, i) => {
                     const words = problemWords(one)
                     return (
                       <li key={`${one.kind}:${'line' in one ? one.line : ''}:${'placeholder' in one ? one.placeholder : 'id' in one ? one.id : ''}`} className="wrap-anywhere" data-template-problem={one.kind}>
-                        {t(words.key, words.values)}{' '}
-                        {'line' in one && <button type="button" className="rounded-sm underline underline-offset-2" onClick={() => { setChosen('markdown'); setLine(one.line) }}>{t('specs.project.templates.feature.problem.show')}</button>}
+                        <span id={`${id}-problem-${i}`}>{t(words.key, words.values)}</span>{' '}
+                        {'line' in one && <button type="button" aria-describedby={`${id}-problem-${i}`} className="rounded-sm underline underline-offset-2" onClick={() => { setChosen('markdown'); setLine(one.line) }}>{t('specs.project.templates.feature.problem.show')}</button>}
                       </li>
                     )
                   })}

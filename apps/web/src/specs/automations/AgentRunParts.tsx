@@ -103,7 +103,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
         <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[callStatusTone(call.status)]}`} data-run-call-badge="">
           {t(PENDING_CALL_STATUS_KEYS[call.status])}
         </span>
-        <span className="min-w-0 text-label-sm font-medium">{toolWords(call.tool, (k) => t(k))}</span>
+        <span id={`${id}-tool`} className="min-w-0 text-label-sm font-medium">{toolWords(call.tool, (k) => t(k))}</span>
         <code className="break-all text-label-sm text-foreground/65">{call.tool}</code>
       </div>
       <p className="text-label-sm text-foreground/70">
@@ -121,7 +121,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
       )}
       {args.length > 0 && (
         <details className="text-label-sm" open={callIsOpen(call)} data-run-call-arguments="">
-          <summary className="cursor-pointer text-label-sm font-medium text-foreground/70">{t('specs.automations.call.arguments')}</summary>
+          <summary aria-describedby={`${id}-tool`} className="cursor-pointer text-label-sm font-medium text-foreground/70">{t('specs.automations.call.arguments')}</summary>
           <dl className="mt-1 flex flex-col gap-1">
             {args.map((a) => (
               <div key={a.name} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[10rem_1fr]">
@@ -160,7 +160,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
         </div>
       )}
       {decidable && !rejecting && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-labelledby={`${id}-tool`} className="flex flex-wrap items-center gap-2">
           <PrimaryButton
             disabled={busy}
             onClick={() => {
@@ -186,6 +186,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
       )}
       {decidable && rejecting && (
         <form
+          aria-labelledby={`${id}-tool`}
           className="flex min-w-0 flex-col gap-1.5"
           onSubmit={(e) => {
             e.preventDefault()

@@ -299,7 +299,7 @@ export function LeftOut({ repositories, unusedHref = null, tree = false }: { rep
       <ul className="flex min-w-0 flex-col gap-3">
         {repositories.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-col gap-1" data-recovery-repository-of={r.fullName}>
-            <p className="break-all font-mono">{r.fullName}</p>
+            <p id={`left-out-${r.id}`} className="break-all font-mono">{r.fullName}</p>
             {r.error ? <p>{t(REPOSITORY_ERROR_KEYS[r.error])}</p> : r.files !== null && r.planned !== null && <p className="text-foreground/80">{t('specs.recovery.leftOut.planned', { count: r.files, files: formatNumber(r.files), planned: formatNumber(r.planned) })}</p>}
             {r.truncated && <p>{t('specs.recovery.leftOut.truncated')}</p>}
             {r.leftOut.length > 0 && (
@@ -317,7 +317,7 @@ export function LeftOut({ repositories, unusedHref = null, tree = false }: { rep
                       ) : (
                         l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.map((folder) => (folder === '/' ? t('specs.designDocs.coverage.rootFiles') : folder)).join(', ')}</span></>
                       )}
-                      {l.reason === 'unused' && unusedHref && <> <ShellLink href={unusedHref(r.id)} className={USES_LINK} data-recovery-unused-link="">{t('specs.recovery.leftOut.unusedOpen')}</ShellLink></>}
+                      {l.reason === 'unused' && unusedHref && <> <ShellLink href={unusedHref(r.id)} aria-describedby={`left-out-${r.id}`} className={USES_LINK} data-recovery-unused-link="">{t('specs.recovery.leftOut.unusedOpen')}</ShellLink></>}
                     </li>
                   )
                 })}

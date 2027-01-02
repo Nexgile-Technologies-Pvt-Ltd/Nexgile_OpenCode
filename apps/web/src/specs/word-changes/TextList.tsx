@@ -37,12 +37,12 @@ export function Sides({ text, stacked = false, waits = false }: { text: SidesOf;
 }
 
 /** Where the text stands, as a link where the reader can go there. */
-function Place({ text, at }: { text: WordChangeText; at: { orgSlug: string; projectKey: string } }) {
+function Place({ id, text, at }: { id: string; text: WordChangeText; at: { orgSlug: string; projectKey: string } }) {
   const { t } = useTranslation()
   const name = <span {...nameProps(text.title, 160)} dir="auto" />
   const href = text.kind === 'test' ? (text.caseNumber === null ? null : testCasePath(at.orgSlug, at.projectKey, text.caseNumber)) : text.documentName === null ? null : featurePath(at.orgSlug, at.projectKey, text.documentName)
   return (
-    <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere">
+    <p id={id} className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere">
       {text.ref && <><span className="font-medium text-foreground">{text.ref}</span> · </>}
       {text.kind === 'name' && <>{t(text.heading === null ? 'specs.wordChanges.text.isTitle' : 'specs.wordChanges.text.isHeading')} · </>}
       {href ? <ShellLink href={href} className={SPECS_LINK}>{name}</ShellLink> : name}
@@ -111,7 +111,7 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
   return (
     <li className="@container flex min-w-0 flex-col gap-2 py-3 first:pt-0" data-words-text={text.kind} data-words-state={text.state} data-words-why={text.reason ?? ''} data-words-ref={text.ref ?? ''} aria-busy={busy || undefined}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <Place text={text} at={at} />
+        <Place id={`${id}-place`} text={text} at={at} />
         <span className="flex min-w-0 flex-wrap gap-1.5">
           {text.isConfirmed && <span className={`${SPECS_BADGE} border-border`} data-words-was-confirmed="">{t('specs.wordChanges.text.confirmed')}</span>}
           {text.by === 'agent' && <span className={`${SPECS_BADGE} border-border`} data-words-by="agent">{t(change.way === 'rewrite' ? 'specs.wordChanges.text.writtenByAgent' : 'specs.wordChanges.text.byAgent')}</span>}
@@ -122,7 +122,7 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
       {text.reason && <p className="text-label-sm wrap-anywhere">{t(REASON_KEYS[text.reason])}</p>}
       {text.why && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-words-said="">{t('specs.wordChanges.text.said')} <span dir="auto">{text.why}</span></p>}
       {text.state === 'proposed' && text.suggestionId && text.documentName && (
-        <ShellLink href={suggestionHref(featurePath(at.orgSlug, at.projectKey, text.documentName), text.suggestionId)} className={`${SPECS_LINK} w-fit text-label-sm`} data-words-suggestion="">{t('specs.wordChanges.text.toSuggestion')}</ShellLink>
+        <ShellLink href={suggestionHref(featurePath(at.orgSlug, at.projectKey, text.documentName), text.suggestionId)} aria-describedby={`${id}-place`} className={`${SPECS_LINK} w-fit text-label-sm`} data-words-suggestion="">{t('specs.wordChanges.text.toSuggestion')}</ShellLink>
       )}
       {canDecide && typed === null && (
         <div ref={buttons} role="group" aria-label={t('specs.wordChanges.decide.label', { name: text.ref ?? text.title })} className="flex min-w-0 flex-wrap gap-2">
@@ -133,6 +133,7 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
       )}
       {typed !== null && (
         <form
+          aria-label={t('specs.wordChanges.decide.label', { name: text.ref ?? text.title })}
           className="flex min-w-0 flex-col gap-2"
           noValidate
           onSubmit={(event) => {

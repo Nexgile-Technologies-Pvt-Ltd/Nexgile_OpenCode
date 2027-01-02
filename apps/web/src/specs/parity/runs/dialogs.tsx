@@ -313,7 +313,7 @@ function RuleFields({ id, client, params, form, faults, busy, fixed, autoFocus =
       {form.kind === 'values' && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           {(['old', 'new'] as const).map((side) => (
-            <div key={side} className="flex min-w-0 flex-col gap-1.5">
+            <div key={side} role="group" aria-label={t(side === 'old' ? 'specs.parityRuns.rule.old' : 'specs.parityRuns.rule.new')} className="flex min-w-0 flex-col gap-1.5">
               <Field id={`${id}-${side}`} label={t(side === 'old' ? 'specs.parityRuns.rule.old' : 'specs.parityRuns.rule.new')} hint={t('specs.parityRuns.rule.valuesHint')} fault={fault(side)}>
                 <textarea {...props(side, true)} rows={2} className={AREA} value={form[side]} onChange={set(side)} />
               </Field>

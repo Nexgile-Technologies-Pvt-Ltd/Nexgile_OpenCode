@@ -273,7 +273,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           </a>
         )}
         {(source.kind === 'comment' || (source.said && !source.asked)) && source.refId && onOpenComment && (
-          <button type="button" className={LINK} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
+          <button type="button" className={LINK} aria-label={t('specs.sources.showCommentOf', { name })} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
             {t('specs.sources.showComment')}
           </button>
         )}

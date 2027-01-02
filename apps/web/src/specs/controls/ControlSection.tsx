@@ -149,6 +149,8 @@ function ProofRow({ client, params, proof: p, at, mayEdit, onDone }: { client: D
       )}
       {doing === 'renew' && (
         <div
+          role="group"
+          aria-label={t('specs.controls.proof.renewOf', { name: p.title })}
           className="flex min-w-0 flex-wrap items-end gap-2"
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return

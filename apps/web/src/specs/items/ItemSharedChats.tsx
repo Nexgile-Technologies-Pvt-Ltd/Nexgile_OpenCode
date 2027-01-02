@@ -157,7 +157,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
             {t('specs.workItems.sharedChats.messages', { count: share.messageCount })}
           </span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={title} className="flex flex-wrap gap-1.5">
           <SecondaryButton className="!px-3 text-label-sm" aria-expanded={open} aria-controls={`${id}-copy`} onClick={() => setOpen((o) => !o)} data-shared-chat-toggle="">
             {open ? t('specs.workItems.sharedChats.hide') : t('specs.workItems.sharedChats.show')}
           </SecondaryButton>
@@ -171,7 +171,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
       <div id={`${id}-copy`} hidden={!open}>
         {open && copy?.status === 'loading' && <LoadingStatus>{t('specs.workItems.sharedChats.loadingChat')}</LoadingStatus>}
         {open && copy?.status === 'error' && (
-          <div className="flex flex-wrap items-center gap-2 text-label-sm" data-shared-chat-problem="">
+          <div role="group" aria-label={title} className="flex flex-wrap items-center gap-2 text-label-sm" data-shared-chat-problem="">
             <span className="text-destructive">{t(copy.problem.key, copy.problem.values)}</span>
             <SecondaryButton className="!px-3 text-label-sm" onClick={() => setAttempt((n) => n + 1)}>
               {t('specs.workItems.sharedChats.retry')}

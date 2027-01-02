@@ -176,9 +176,10 @@ export function ApprovalsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: 
   if (!state || state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.approvals.panel.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
   return (
-    <section aria-label={t('specs.approvals.panel.title')} className="flex flex-col gap-2" data-approvals-panel="">
+    // the section around it has its name already
+    <div className="flex flex-col gap-2" data-approvals-panel="">
       {state.value.gated ? <PolicySummary policy={state.value.policy} phases={state.value.phases.map((p) => p.phase)} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
       <ApprovalsHistory approvals={state.value} now={serverNow()} impactHref={impactHref} />
-    </section>
+    </div>
   )
 }

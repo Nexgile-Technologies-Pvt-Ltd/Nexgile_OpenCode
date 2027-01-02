@@ -83,11 +83,11 @@ function Criterion({ criterion: c, point, at, me, mayTake, isBusy, goes, hasReco
           <StatementWords says={c} />
         </label>
         {isElsewhere && <p className={`${QUIET} wrap-anywhere`} dir="auto">{t('specs.knowledge.meeting.needs.on', { page: titleOfPlace(c.place!) })}</p>}
-        {outcome !== null && <p className={`${QUIET} wrap-anywhere`} data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} className={LINK} data-meeting-result={c.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}</p>}
+        {outcome !== null && <p className={`${QUIET} wrap-anywhere`} data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} aria-describedby={`${id}-text`} className={LINK} data-meeting-result={c.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}</p>}
         {c.problem !== null && c.state !== 'done' && <p className="text-label-sm text-destructive wrap-anywhere" data-meeting-why="">{t(PROBLEMS[c.problem])}</p>}
         {c.second === null && !isAsked && (
           <details className="text-label-sm">
-            <summary className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
+            <summary aria-describedby={`${id}-text`} className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
             <Said point={c} />
           </details>
         )}
@@ -170,7 +170,7 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
       {q.state === 'answered' && <p className="wrap-anywhere" data-meeting-answer=""><span dir="auto">{q.answer}</span> <span className={QUIET}>{t('specs.knowledge.meeting.needs.answeredBy', { name: q.answeredBy?.name ?? t('specs.knowledge.meeting.somebody') })}</span></p>}
       {q.state === 'skipped' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.skipped')}</p>}
       {q.state === 'open' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.nobody')}</p>}
-      {q.state === 'sent' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.sent')} {q.setId !== null && <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, q.setId)} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink>}</p>}
+      {q.state === 'sent' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.sent')} {q.setId !== null && <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, q.setId)} aria-describedby={`${id}-question`} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink>}</p>}
       {mayAnswer && isSettled && <SecondaryButton onClick={() => void send({ answer: 'none' })} disabled={isBusy} aria-label={t('specs.knowledge.meeting.needs.reopenOf', { question: q.text })} className={`self-start ${SMALL}`} data-meeting-reopen="">{t('specs.knowledge.meeting.needs.reopen')}</SecondaryButton>}
       {mayAnswer && !isSettled && (
         <div role="group" aria-labelledby={`${id}-question`} className="flex min-w-0 flex-wrap gap-1.5">
@@ -183,6 +183,7 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
       )}
       {mayAnswer && words !== null && (
         <form
+          aria-labelledby={`${id}-question`}
           onSubmit={sendWords}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || event.nativeEvent.isComposing) return

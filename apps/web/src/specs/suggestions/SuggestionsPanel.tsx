@@ -317,6 +317,7 @@ interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 
  */
 const PendingItem = memo(function PendingItem({ record, ago, shown, changed, chatHref, actions, ...props }: PendingItemProps) {
   const { t } = useTranslation()
+  const id = useId()
   const [isSayingWhy, setIsSayingWhy] = useState(false)
   const author = authorOf(record, t)
   const { note, pageHref } = noteOf(record)
@@ -343,11 +344,11 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
       {note !== '' && (
         <p className="break-words text-label-sm text-foreground/80" data-suggestion-note="">
           <span className="sr-only">{t('specs.suggestions.panel.note')} </span>
-          {shortText(note)}
+          <span id={`${id}-note`}>{shortText(note)}</span>
           {pageHref && (
             <>
               {' '}
-              <a href={pageHref} target="_blank" rel="noopener noreferrer nofollow" className="rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-suggestion-page="">
+              <a href={pageHref} target="_blank" rel="noopener noreferrer nofollow" className="rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-describedby={`${id}-note`} data-suggestion-page="">
                 {t('specs.publishing.edits.open')}
               </a>
             </>
