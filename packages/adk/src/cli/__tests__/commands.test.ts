@@ -447,16 +447,17 @@ test('the built file needs nothing beside it', () => {
 })
 
 test('no new package from outside is in the built file without a word', async () => {
-  const { metafile } = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], metafile: true })
+  const { metafile } = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], plugins: [...ONE_FILE.plugins], metafile: true })
   const outside = new Map<string, number>()
   for (const [path, { bytesInOutput }] of Object.values(metafile!.outputs).flatMap(({ inputs }) => Object.entries(inputs))) {
     const name = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1]
     if (name) outside.set(name, (outside.get(name) ?? 0) + bytesInOutput)
   }
-  // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. 1.4 MB are the drivers for
+  // 0.7 MB of them come with the driver for SQL Server, with every character set and without its ways to sign in at Azure. 1.4 MB are the drivers for
   // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1), and 0.1 MB reads the Python of a step with
   // code of its own (SBX-2), and 0.1 MB the Markdown and the HTML of the files that an agent writes from a template, which `check` holds
   // against its fields. The limit is a little above what there is, so whoever brings something larger decides here that it is worth it
   expect([...outside.keys()]).toContain('tedious')
-  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_300_000)
+  expect([...outside.keys()]).not.toContain('@azure/identity')
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(3_200_000)
 })

@@ -40,8 +40,24 @@ const systemsInside: BunPlugin = {
   },
 }
 
+/**
+ * The driver of SQL Server can ask Microsoft for a token in four ways of its own, with a library that is a tenth of the one file. We ask for the token ourselves
+ * (packages/agent-runtime/src/connectors/sql/sqlserver-access.ts) and give it to the driver, so none of that is ever called.
+ */
+const tokensAreOurs: BunPlugin = {
+  name: 'the library for tokens of Microsoft stays outside',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]tedious[\\/]lib[\\/]connection\.js$/ }, ({ path }) => {
+      const code = readFileSync(path, 'utf8')
+      const inside = code.replace('require("@azure/identity")', '{}')
+      if (inside === code) throw new Error(`${path} takes the library for tokens in another way than before`)
+      return { contents: inside, loader: 'js' }
+    })
+  },
+}
+
 /** What becomes one file, and how. */
-export const ONE_FILE = { entrypoints: [join(HERE, 'src/cli/main.ts')], target: 'node', format: 'esm', minify: { syntax: true, whitespace: true } } as const
+export const ONE_FILE = { entrypoints: [join(HERE, 'src/cli/main.ts')], target: 'node', format: 'esm', minify: { syntax: true, whitespace: true }, plugins: [tokensAreOurs] } as const
 
 /** The version that `nexgile-agents version` says. In the repository there is none. */
 const withVersion = (version: string): BunPlugin => ({
@@ -59,7 +75,7 @@ export interface CommandOptions {
 }
 
 export async function buildCommand(folder = join(HERE, 'dist'), { version, metafile }: CommandOptions = {}): Promise<string> {
-  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', metafile: metafile !== undefined, plugins: [cedarInside, systemsInside, ...(version === undefined ? [] : [withVersion(version)])] })
+  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', metafile: metafile !== undefined, plugins: [...ONE_FILE.plugins, cedarInside, systemsInside, ...(version === undefined ? [] : [withVersion(version)])] })
   if (!made.success) throw new AggregateError(made.logs, 'The command line could not be built')
   if (metafile !== undefined) writeFileSync(metafile, JSON.stringify(made.metafile))
   const path = join(folder, 'nexgile-agents.mjs')
