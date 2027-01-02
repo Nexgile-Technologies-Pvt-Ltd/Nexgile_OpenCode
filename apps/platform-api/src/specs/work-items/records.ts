@@ -468,7 +468,7 @@ export interface SpecInfo {
   type: string
   /** The connected repository's specs folder (`.nexgile/specs` unless the connection says otherwise). */
   specsRoot: string
-  documents: Array<{ kind: string; markdown: string }>
+  documents: Array<{ id?: string; kind: string; markdown: string }>
   /** The file names of its API contracts (DSI-1). */
   contracts?: string[]
 }
@@ -481,7 +481,7 @@ export async function specInfo(tx: OrgTx, specId: string): Promise<SpecInfo | nu
   const spec = rows[0]
   if (!spec) return null
   const documents = await tx.named('specs.work_items.spec_documents')<{ kind: string; markdown: string }>`
-    select kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind <> 'contract' and deleted_at is null order by kind`
+    select id, kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind <> 'contract' and deleted_at is null order by kind`
   // DSI-1: its API contracts by name (the brief names their files; a cloud run gets the texts as files)
   const contracts = await tx.named('specs.work_items.spec_contracts')<{ name: string }>`
     select name from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'contract' and deleted_at is null order by ${nameOrder(tx, tx.fragment`name`)}`

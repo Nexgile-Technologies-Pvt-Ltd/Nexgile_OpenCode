@@ -16,11 +16,11 @@
  *
  * Each of the two is written out the way the language of the text writes it, so that whoever takes one leaves nothing to be found. Pure and browser-safe.
  */
-import { daysIn } from './days.ts';
+import { daysIn, placedDaysIn } from './days.ts';
 import { proseLines, type TextLine } from './terms.ts';
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from './text-language.ts';
 import { specLanguageOf, writtenLanguage } from './ears-languages.ts';
-import { isMoney, valuesIn } from './written-values.ts';
+import { isMoney, valueKey, valuesIn } from './written-values.ts';
 
 export const SPEC_TWO_WAYS = 'SPEC_TWO_WAYS';
 /** The most that one document lists. */
@@ -35,6 +35,8 @@ export interface TwoWays {
   written: string;
   /** Both, written so that they can be one only, in the language of the text. Of a day the one with the day first stands first, of an amount the larger one. */
   readings: readonly [string, string];
+  /** The same two for a program: `2027-04-03` (`04-03` without a year), or the amount in the base of its unit (`1500 EUR`). */
+  values: readonly [string, string];
 }
 
 type DayOrder = 'day_first' | 'month_first';
@@ -123,12 +125,74 @@ function once<T>(read: (text: string) => T): (text: string) => T {
   };
 }
 
+const valueOfDay = ({ both, hasYear }: FoundDay, which: 0 | 1): string => both[which]!.toISOString().slice(hasYear ? 0 : 5, 10);
+
+/** Writes `2027-04-03`, or `04-03`, in words: in the calendar of whoever wrote the year, not another one. */
+function dayWriter(language: TextLanguage): (value: string) => string {
+  const locale = language === 'en' ? 'en-GB' : `${language}-u-ca-gregory`;
+  const without = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const withYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return (value) => (value.length > 5 ? withYear.format(new Date(value)) : without.format(new Date(`2000-${value}`)));
+}
+
+/** `1.500` as one and a half thousand and as one and a half, each in the way that can be one only in this language. */
+function bothAmounts(written: string, isPrice: boolean, language: TextLanguage): [string, string] {
+  const [whole, part] = written.split(/[.,]/) as [string, string];
+  const tail = part.replace(/0+$/, '');
+  const sign: PartSign = PARTS_BEHIND_POINT.has(language) ? '.' : ',';
+  return [new Intl.NumberFormat(language, { useGrouping: 'always' }).format(Number(whole + part)), tail === '' && !isPrice ? whole : `${whole}${sign}${isPrice ? tail.padEnd(2, '0') : tail}`];
+}
+
+/** Both readings of a value as a page in this language writes them. */
+export function readingsIn({ kind, written, values }: Pick<TwoWays, 'kind' | 'written' | 'values'>, language: TextLanguage): [string, string] {
+  if (kind === 'amount') return bothAmounts(written, isMoney(values[0].split(' ')[1] ?? ''), language);
+  const days = dayWriter(language);
+  return [days(values[0]), days(values[1])];
+}
+
+/** The language a page is written in, as far as it says or shows one. */
+export function shownLanguage(markdown: string): TextLanguage | null {
+  return specLanguageOf(writtenLanguage(markdown)?.value ?? '') ?? detectLanguage(markdown);
+}
+
+/** What a text says of a value that can be two: which of the two, and where it stands in it. */
+export interface Said {
+  reading: 0 | 1;
+  at: number;
+  written: string;
+}
+
+interface SaidPlace {
+  at: number;
+  length: number;
+  keys: readonly string[];
+}
+const PLACES: Record<TwoWays['kind'], (text: string) => SaidPlace[]> = {
+  day: (text) => placedDaysIn(text).flatMap(({ day, isSure, at, length }) => (isSure ? [{ at, length, keys: [day, day.slice(5)] }] : [])),
+  amount: (text) => valuesIn(text).map((value) => ({ at: value.number.from, length: value.number.to - value.number.from, keys: [valueKey(value)] })),
+};
+
+/**
+ * Where a text says one of the two in a way that can be that one only; null where it says neither, or both. A text is read once, however many
+ * values it is asked about.
+ */
+export function saidReader(): (value: Pick<TwoWays, 'kind' | 'values'>, text: string) => Said | null {
+  const places = { day: once(PLACES.day), amount: once(PLACES.amount) };
+  return ({ kind, values }, text) => {
+    const said = places[kind](text).flatMap(({ at, length, keys }) => {
+      const reading = values.findIndex((value) => keys.includes(value));
+      return reading === -1 ? [] : [{ reading: reading as 0 | 1, at, written: text.slice(at, at + length) }];
+    });
+    return said.length > 0 && said.every(({ reading }) => reading === said[0]!.reading) ? said[0]! : null;
+  };
+}
+
 const GROUPS_AND_PARTS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*(?!\1)([.,])\d{1,2}(?![.,]?\d)/gu;
 const SEVERAL_GROUPS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})+(?![.,]?\d)/gu;
 const SHORT_PARTS = /\d[.,]\d{1,2}(?!\d)/;
 
 /** How often the amounts of these lines show which sign stands before the parts: "1.234,50", "1,234,567", "EUR 12.50". */
-function signsIn(lines: readonly TextLine[], valuesOf: typeof valuesIn): Record<PartSign, number> {
+function signsIn(lines: readonly TextLine[], valuesOf: typeof valuesIn = valuesIn): Record<PartSign, number> {
   const signs = { '.': 0, ',': 0 };
   for (const { text } of lines) {
     for (const m of text.matchAll(GROUPS_AND_PARTS)) signs[m[2] as PartSign]++;
@@ -161,73 +225,105 @@ export interface TwoWaysOptions {
   within?: string;
 }
 
+/** What a text says of how days and amounts are written in it: none of its words. */
+export interface SettledText {
+  isEmpty: boolean;
+  orders: ReadonlySet<DayOrder>;
+  signs: Readonly<Record<PartSign, number>>;
+  /** The language its front matter names. */
+  stated: string;
+  language: TextLanguage | null;
+  isInAnother: boolean;
+}
+
+export function settledBy(text: string): SettledText {
+  const lines = linesWithValues(text);
+  const stated = writtenLanguage(text)?.value ?? '';
+  const language = specLanguageOf(stated) ?? detectLanguage(text);
+  return { isEmpty: text === '', orders: ordersIn(lines), signs: signsIn(lines), stated, language, isInAnother: language === null && isInAnother(text) };
+}
+
+/** Whether a text has anything that `twoWaysIn` looks at: false for nearly every one, and soon said. */
+export const mayBeTwoWays = (text: string): boolean => /\d\/\d|\d[.,]\d{3}(?!\d)/.test(text);
+
+function ordersIn(lines: readonly TextLine[]): Set<DayOrder> {
+  const orders = new Set<DayOrder>();
+  for (const { number, text } of lines) {
+    for (const day of daysWithSlashes(number, text)) {
+      const order = orderOf(text, day);
+      if (order) orders.add(order);
+    }
+    for (const m of text.matchAll(FORMAT)) orders.add(m[1] ? 'day_first' : 'month_first');
+  }
+  return orders;
+}
+
 /** Every day and amount of `markdown` that can be two and that nothing in it settles, in the order of the text. */
-export function twoWaysIn(markdown: string, { project = 'en', within = '' }: TwoWaysOptions = {}): TwoWays[] {
-  if (!/\d\/\d|\d[.,]\d{3}(?!\d)/.test(markdown)) return [];
-  const lines = linesWithValues(markdown);
-  const daysOf = (of: readonly TextLine[]) => of.flatMap(({ number, text }) => daysWithSlashes(number, text).map((day) => ({ ...day, text })));
-  const days = daysOf(lines);
-  const possible = days.filter(({ both: [first, second] }) => first !== null && second !== null && first.getTime() !== second.getTime());
-  const withAmounts = lines.filter(({ text }) => AMOUNT.test(text));
-  if (possible.length === 0 && withAmounts.length === 0) return [];
-  const stated = writtenLanguage(within || markdown)?.value ?? '';
-  const shown = specLanguageOf(stated) ?? detectLanguage(within) ?? detectLanguage(markdown);
-  // Russian, Arabic, Polish: the day comes first there too, and how they write their amounts is not known here
-  if (shown === null && isInAnother(within || markdown)) return [];
-  const language = shown ?? project;
-  const settling = [...lines, ...linesWithValues(within)];
-  const found: TwoWays[] = [];
+export const twoWaysIn = (markdown: string, options: TwoWaysOptions = {}): TwoWays[] => twoWaysReader(options)(markdown);
 
-  if (possible.length > 0) {
-    const orders = new Set((within ? daysOf(settling) : days).flatMap((day) => orderOf(day.text, day) ?? []));
-    for (const { text } of settling) for (const m of text.matchAll(FORMAT)) orders.add(m[1] ? 'day_first' : 'month_first');
-    const region = /^en[-_]([a-z]{2})$/i.exec(stated)?.[1]?.toUpperCase();
-    if (!SAYS_NO_ORDER.has(language) || (region && !['US', 'CA', 'PH'].includes(region))) orders.add('day_first');
-    if (region === 'US') orders.add('month_first');
-    if (orders.size !== 1) {
-      // the year as it was written, not that of another calendar
-      const locale = language === 'en' ? 'en-GB' : `${language}-u-ca-gregory`;
-      const without = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
-      const withYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-      const sureDays = once(sureDaysOf);
-      for (const day of possible) {
-        if (found.length >= MAX_TWO_WAYS) break;
-        if (byWeekday(day.text, day) !== null || isNamedBeside(sureDays(day.text), day)) continue;
-        const [first, second] = day.both.map((one) => (day.hasYear ? withYear : without).format(one!));
-        found.push({ kind: 'day', line: day.line, column: day.at + 1, written: day.written, readings: [first!, second!] });
+/** The same for several parts of one text, which is read once: a file, and the passages that are quoted from it. */
+export function twoWaysReader({ project = 'en', within = '' }: Omit<TwoWaysOptions, 'within'> & { within?: string | SettledText } = {}): (markdown: string) => TwoWays[] {
+  let settled = typeof within === 'string' ? undefined : within;
+  return (markdown) => {
+    if (!mayBeTwoWays(markdown)) return [];
+    const lines = linesWithValues(markdown);
+    const possible = lines.flatMap(({ number, text }) => daysWithSlashes(number, text).map((day) => ({ ...day, text })))
+      .filter(({ both: [first, second] }) => first !== null && second !== null && first.getTime() !== second.getTime());
+    const withAmounts = lines.filter(({ text }) => AMOUNT.test(text));
+    if (possible.length === 0 && withAmounts.length === 0) return [];
+    settled ??= settledBy(within as string);
+    const stated = !settled.isEmpty ? settled.stated : (writtenLanguage(markdown)?.value ?? '');
+    const shown = settled.language ?? specLanguageOf(stated) ?? detectLanguage(markdown);
+    // Russian, Arabic, Polish: the day comes first there too, and how they write their amounts is not known here
+    if (shown === null && (settled.isEmpty ? isInAnother(markdown) : settled.isInAnother)) return [];
+    const language = shown ?? project;
+    const found: TwoWays[] = [];
+
+    if (possible.length > 0) {
+      const orders = new Set([...ordersIn(lines), ...settled.orders]);
+      const region = /^en[-_]([a-z]{2})$/i.exec(stated)?.[1]?.toUpperCase();
+      if (!SAYS_NO_ORDER.has(language) || (region && !['US', 'CA', 'PH'].includes(region))) orders.add('day_first');
+      if (region === 'US') orders.add('month_first');
+      if (orders.size !== 1) {
+        const days = dayWriter(language);
+        const sureDays = once(sureDaysOf);
+        for (const day of possible) {
+          if (found.length >= MAX_TWO_WAYS) break;
+          if (byWeekday(day.text, day) !== null || isNamedBeside(sureDays(day.text), day)) continue;
+          const values = [valueOfDay(day, 0), valueOfDay(day, 1)] as const;
+          found.push({ kind: 'day', line: day.line, column: day.at + 1, written: day.written, readings: [days(values[0]), days(values[1])], values });
+        }
       }
     }
-  }
 
-  if (withAmounts.length > 0) {
-    const parts: PartSign = PARTS_BEHIND_POINT.has(language) ? '.' : ',';
-    const valuesOf = once(valuesIn);
-    const signs = signsIn(settling, valuesOf);
-    const thousandsSign = parts === '.' ? ',' : '.';
-    // one amount that somebody from elsewhere has written makes no riddle of the others
-    const isOtherwise = signs[thousandsSign] > signs[parts];
-    const isSettled = signs[parts] > 0 && signs[thousandsSign] === 0;
-    // in "1.234 EUR" of an English text nobody means parts of a cent, and its parts cannot be written any clearer
-    const canBe = isOtherwise ? new RegExp(`(?<![\\d.,])[1-9]\\d{0,2}(?:\\${parts}\\d{2}0|\\${thousandsSign}\\d{3})(?![.,]?\\d)`) : new RegExp(`(?<![\\d.,])[1-9]\\d{0,2}\\${parts}\\d{2}0(?![.,]?\\d)`);
-    const isOne = new RegExp(`^${canBe.source}$`);
-    const thousands = new Intl.NumberFormat(language, { useGrouping: 'always' });
-    let amounts = 0;
-    for (const { number: line, text } of withAmounts) {
-      if (amounts >= MAX_TWO_WAYS) break;
-      if (!canBe.test(text)) continue;
-      for (const { unit, number } of valuesOf(text)) {
-        const written = text.slice(number.from, number.to);
-        // "12.340 kg" beside "0.5 kg" are twelve kilograms and a bit
-        if (NO_AMOUNT.has(unit) || !isOne.test(written) || (isSettled && !isMoney(unit))) continue;
-        const [whole, part] = written.split(/[.,]/) as [string, string];
-        const tail = part.replace(/0+$/, '');
-        // where most of the page is written otherwise, a number without a sign is the only clear one
-        const large = isOtherwise ? `${whole}${part}` : thousands.format(Number(whole + part));
-        const small = tail === '' && !isMoney(unit) ? whole : `${whole}${parts}${isMoney(unit) ? tail.padEnd(2, '0') : tail}`;
-        found.push({ kind: 'amount', line, column: number.from + 1, written, readings: [large, small] });
-        amounts++;
+    if (withAmounts.length > 0) {
+      const parts: PartSign = PARTS_BEHIND_POINT.has(language) ? '.' : ',';
+      const valuesOf = once(valuesIn);
+      const own = signsIn(lines, valuesOf);
+      const signs = { '.': own['.'] + settled.signs['.'], ',': own[','] + settled.signs[','] };
+      const thousandsSign = parts === '.' ? ',' : '.';
+      // one amount that somebody from elsewhere has written makes no riddle of the others; where all are written so, "1.500" is clear as well
+      const isOtherwise = signs[thousandsSign] > signs[parts];
+      const isSettled = signs[parts] > 0 && signs[thousandsSign] === 0;
+      // in "1.234 EUR" of an English text nobody means parts of a cent, and its parts cannot be written any clearer
+      const canBe = isOtherwise ? new RegExp(`(?<![\\d.,])[1-9]\\d{0,2}(?:${signs[parts] > 0 ? `\\${parts}\\d{2}0|` : ''}\\${thousandsSign}\\d{3})(?![.,]?\\d)`) : new RegExp(`(?<![\\d.,])[1-9]\\d{0,2}\\${parts}\\d{2}0(?![.,]?\\d)`);
+      const isOne = new RegExp(`^${canBe.source}$`);
+      let amounts = 0;
+      for (const { number: line, text } of withAmounts) {
+        if (amounts >= MAX_TWO_WAYS) break;
+        if (!canBe.test(text)) continue;
+        for (const { unit, number, amount } of valuesOf(text)) {
+          const written = text.slice(number.from, number.to);
+          // "12.340 kg" beside "0.5 kg" are twelve kilograms and a bit
+          if (NO_AMOUNT.has(unit) || !isOne.test(written) || (isSettled && !isMoney(unit))) continue;
+          const [large, small] = bothAmounts(written, isMoney(unit), language);
+          // where most of the page is written otherwise, a number without a sign is the only clear one
+          const readings = [isOtherwise ? written.replace(/[.,]/, '') : large, small] as const;
+          found.push({ kind: 'amount', line, column: number.from + 1, written, readings, values: [valueKey({ amount, unit }), valueKey({ amount: amount / 1000, unit })] });
+          amounts++;
+        }
       }
     }
-  }
-  return found.toSorted((a, b) => a.line - b.line || a.column - b.column).slice(0, MAX_TWO_WAYS);
+    return found.toSorted((a, b) => a.line - b.line || a.column - b.column).slice(0, MAX_TWO_WAYS);
+  };
 }

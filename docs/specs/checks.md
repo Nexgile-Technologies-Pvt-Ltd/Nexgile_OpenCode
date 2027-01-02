@@ -107,6 +107,7 @@ and the traceability counts them the same way. A document whose sections follow 
 | Front matter that names a language the checks do not know ([below](#languages)) | requirements, bugfix | `SPEC_LANGUAGE_UNKNOWN` | warning |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>` and those of the other languages (`<Auslöser>`, `<déclencheur>`), outside code spans and fences. The analysis (`hasPlaceholder`) also finds a part of a team's own template, but not the parts of a message that a criterion quotes (`"Order <number> sent"`) | every document | `SPEC_PLACEHOLDER` | info |
 | Days and amounts that can be two (`twoWaysIn`, [below](#days-and-amounts-that-can-be-two)): `03/04/2027`, `1.500 EUR` | every document but a skill and an API contract | `SPEC_TWO_WAYS` | warning |
+| A place that says one of two things which its source can mean (`valuesTaken`, [sources.md](sources.md#when-a-passage-can-be-read-in-two-ways)) | every document but a skill and an API contract | `SPEC_SOURCE_TWO_WAYS` | warning; error when a person said that the other one is meant |
 | The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
 | The company map (`findTermUses`, `mapMeaningDifferences`, USE-5, [terms.md](terms.md#when-a-requirement-says-something-else)), while it is on: a word it says not to use, and a sentence that says something else of a word or a number than the map | every document but a skill | `SPEC_MAP_TERM`, `SPEC_MAP_MEANING` | info, warning |
 | Requirements without a source (TRC-7, [sources.md](sources.md#requirements-without-a-source)), only where the project's writing standard says **Every requirement needs a source** | requirements | `SPEC_NO_SOURCE` | warning |
@@ -170,6 +171,9 @@ neither days nor amounts. One document lists at most 200.
 Coding agents are told the same: `read_spec_document` says it on the first page (`twoWays`, [mcp.md](mcp.md)), and the brief of a work item has the
 section **Ask before you build**. Both tell the agent not to choose: to ask, and where nobody can answer now, to say in its answer and in the
 pull request which one it took. A value of a criterion that the rest of its specification settles is not in the brief.
+
+A day or an amount that is clear here can come from a source where it is not. That is found as well, and a person says which one is meant:
+[sources.md](sources.md#when-a-passage-can-be-read-in-two-ways).
 
 Kill switch: `specs.two_ways`.
 

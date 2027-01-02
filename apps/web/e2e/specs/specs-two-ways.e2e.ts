@@ -5,15 +5,19 @@
  *   keyboard. A press suggests that one: the document changes when somebody accepts it, and the finding goes. A refused request is said, and the
  *   other button still works. A Viewer reads the finding and has no button.
  * - What settles a value takes the finding away while somebody types: another day that can be one only, in the same document.
+ * - A requirement that says "3 April 2027" while the letter that it names says "03/04/2027" asks which one is meant, in **Checks** and in **Sources**: a
+ *   person says it, by pointer or by keyboard, and both pages of two people know it at once. Said otherwise, the requirement is wrong, and **Replace**
+ *   suggests the other day. Two people who answer differently; a refused request; who may not say it; dark, 320 px, axe.
  * - Corner cases: a table, a German and an Arabic document, the kill switch, dark, 320 px, axe.
  */
+import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
-import { clientOf, expect, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -173,5 +177,136 @@ test('the document settles it itself while somebody types; other languages, dark
     } finally {
       await setFlag('specs.two_ways', '--remove-deny-org', team.orgSlug)
     }
+  })
+})
+
+const EDITOR = 'editor@acme.test'
+const LETTER = 'Letter of the supplier.md'
+const DAY = 'The new prices hold from 03/04/2027 for every shop that buys from us.'
+const AMOUNT = 'An order above 1.500 EUR goes to the head of purchasing first.'
+const TAKEN = [
+  '# Requirements Document', '', '## Introduction', '', 'The prices of the shop.', '',
+  '### Requirement 1: New prices', '', '**User Story:** As a buyer, I want the right price, so that I pay what I agreed.', '', '#### Acceptance Criteria', '',
+  '1. WHEN an order is placed after 3 April 2027 THE SYSTEM SHALL take the new price list.',
+  '2. IF an order is above 1,500 EUR THEN THE SYSTEM SHALL ask the head of purchasing.',
+  '3. WHEN an order is placed after 4 March 2027 THE SYSTEM SHALL show its price.', '',
+].join('\n')
+
+/** The letter as a knowledge file of the project, Ready. */
+async function upload(team: SpecsTeam, projectId: string, text: string): Promise<string> {
+  const client = clientOf(team)
+  const bytes = Buffer.from(text)
+  const body = { files: [{ name: LETTER, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }] }
+  const made = (await client.call('specs.knowledge.project.upload', { params: { orgId: team.orgId, projectId }, body }, { idempotencyKey: randomUUID() })).uploads[0]!
+  expect((await fetch(made.url, { method: 'PUT', headers: made.headers, body: bytes })).ok).toBe(true)
+  await client.call('objects.complete', { params: { orgId: team.orgId, objectId: made.objectId } })
+  await expect.poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: made.fileId } })).file.status, { timeout: 60_000, intervals: [500] }).toBe('ready')
+  return made.fileId
+}
+
+const taken = (page: Page, criterion = '') => page.locator('[data-checks-panel] [data-check-code="SPEC_SOURCE_TWO_WAYS"]').filter({ hasText: criterion })
+const meant = (page: Page, value: string) => page.locator(`[data-source-means="${value}"]`)
+
+test('a requirement that took one of two readings from its source asks a person which one is meant', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'TWL')
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, TAKEN)
+  const fileId = await upload(team, target.project.id, `# Our new prices\n\n${DAY}\n\n${AMOUNT}\n`)
+  const client = clientOf(team)
+  for (const [anchor, quote] of [['1.1', DAY], ['1.2', AMOUNT], ['1.3', DAY]] as const)
+    await client.call('specs.sources.create', { params: { orgId: team.orgId, documentId }, body: { anchor, target: { kind: 'knowledge', fileId, quote } } }, { idempotencyKey: randomUUID() })
+
+  await openDocument(page, team, target, 'requirements')
+  await openChecks(page)
+  await expect(taken(page)).toHaveCount(3)
+  await expect(taken(page).first()).toContainText(en('specs.productDocs.checks.twoWays.source', { name: LETTER, passage: '03/04/2027', says: '3 April 2027', other: '4 March 2027' }))
+  await expect(editorContent(page).locator('[data-check-code~="SPEC_SOURCE_TWO_WAYS"]')).toHaveText(['3 April 2027', '1,500', '4 March 2027'])
+  await expect(taken(page).first().getByRole('group', { name: en('specs.sources.twoWays.choose', { written: '03/04/2027' }) }).getByRole('button')).toHaveText(['3 April 2027 is meant', '4 March 2027 is meant'])
+  await expect(page.locator('[data-check-replace]')).toHaveCount(0)
+  await expectNoSeriousViolations(page, { include: SIDE_PANEL })
+
+  await test.step('a Viewer reads it in both places and has nothing to press', async () => {
+    const viewer = team.people[VIEWER]!.page
+    await openDocument(viewer, team, target, 'requirements')
+    await openChecks(viewer)
+    await expect(taken(viewer)).toHaveCount(3)
+    await expect(viewer.locator('[data-source-means]')).toHaveCount(0)
+    await openPanel(viewer, 'sources')
+    await expect(viewer.locator('[data-source-two-ways]').first()).toContainText(en('specs.sources.twoWays.both', { written: '03/04/2027', first: '3 April 2027', second: '4 March 2027' }))
+    await expect(viewer.locator('[data-source-means]')).toHaveCount(0)
+  })
+
+  const editor = team.people[EDITOR]!
+  await test.step('by keyboard, after a request that was refused; the place that says the other day is wrong then', async () => {
+    const mine = editor.page
+    editor.consoleGuard.allow(/503/)
+    await openDocument(mine, team, target, 'requirements')
+    await openChecks(mine)
+    let isRefused = true
+    await mine.route('**/sources/*/confirm', (route) => (isRefused ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r' } }) }) : route.continue()))
+    const button = taken(mine).first().locator('[data-source-means="2027-04-03"]')
+    await button.focus()
+    await mine.keyboard.press('Enter')
+    await expect(taken(mine).first().getByRole('alert')).toBeVisible()
+    await expect(button).toBeFocused()
+    isRefused = false
+    await mine.keyboard.press('Enter')
+    await expect(mine.locator('[data-check-meant]')).toHaveText(en('specs.sources.twoWays.meant', { written: '03/04/2027', reading: '3 April 2027' }))
+    await expect(mine.locator('[data-check-meant]')).toBeFocused()
+    for (const shown of [mine, page]) {
+      await expect(taken(shown)).toHaveCount(2)
+      await expect(taken(shown, '4 March 2027')).toContainText(en('specs.productDocs.checks.twoWays.sourceOther', { passage: '03/04/2027', name: LETTER, other: '3 April 2027', says: '4 March 2027' }))
+    }
+  })
+
+  await test.step('Replace suggests the day that is meant', async () => {
+    await choice(page, '3 April 2027').click()
+    await expect(taken(page, '4 March 2027').locator('[data-check-replaced]')).toBeVisible()
+    const pending = (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+    expect(pending).toHaveLength(1)
+    await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: pending[0]!.id }, body: {} })
+    await untilStored(team, documentId, (text) => !text.includes('4 March 2027'), 'the day that the letter means')
+    await expect(taken(page)).toHaveCount(1)
+  })
+
+  await test.step('in Sources: who said it; the amount, in the dark and on a phone; and somebody who knows better', async () => {
+    await openPanel(page, 'sources')
+    const first = page.locator('[data-source-group="1.1"]').locator('xpath=ancestor::li[1]').locator('[data-source-two-ways]')
+    await expect(first).toContainText(en('specs.sources.twoWays.meant', { written: '03/04/2027', reading: '3 April 2027' }))
+    await expect(first.locator('[data-source-means-said]')).toContainText('said so on')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize({ width: 320, height: 800 })
+    if (!(await meant(page, '1500 EUR').isVisible())) await openPanel(page, 'sources')
+    await expect(meant(page, '1500 EUR')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    if (!(await meant(page, '1500 EUR').isVisible())) await openPanel(page, 'sources')
+    await test.step('somebody else answered otherwise a moment before: this person is told, and can still say it', async () => {
+      const list = '**/documents/*/sources?*'
+      const source = (await client.call('specs.sources.list', { params: { orgId: team.orgId, documentId }, query: {} })).items.find((one) => one.anchor === '1.2')!
+      team.owner.consoleGuard.allow(/409|ERR_FAILED|access control|NetworkError/)
+      await page.route(list, (route) => route.abort())
+      const isStale = page.waitForEvent('requestfailed', (request) => request.url().includes(`/documents/${documentId}/sources?`))
+      await clientOf(team, team.people[EDITOR]!).call('specs.sources.confirm', { params: { orgId: team.orgId, documentId, sourceId: source.id }, body: { reading: { written: '1.500', value: '1.5 EUR' } } })
+      await isStale
+      await page.unroute(list)
+      await meant(page, '1500 EUR').click()
+      await expect(page.locator('[data-source-confirm-problem]')).toContainText(en('specs.sources.errors.saidOtherwise'))
+      await expect(meant(page, '1.5 EUR')).toHaveCount(0)
+    })
+    await meant(page, '1500 EUR').click()
+    await expect(page.getByText(en('specs.sources.twoWays.meant', { written: '1.500', reading: '1,500' })).first()).toBeVisible()
+    await expect(meant(page, '1500 EUR')).toHaveCount(0)
+
+    // the day is the other one after all: the requirement is wrong now, and nobody had to read the letter again
+    await first.locator('[data-source-means="2027-03-04"]').click()
+    await expect(first).toContainText(en('specs.sources.twoWays.meant', { written: '03/04/2027', reading: '4 March 2027' }))
+    await openChecks(page)
+    await expect(taken(page)).toHaveCount(2)
+    await expect(taken(page).first()).toContainText(en('specs.productDocs.checks.twoWays.sourceOther', { passage: '03/04/2027', name: LETTER, other: '4 March 2027', says: '3 April 2027' }))
   })
 })

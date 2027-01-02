@@ -230,6 +230,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'ref_id', 'url', 'label', 'heading_path', 'quote', 'quote_sha256', 'origin', 'suggestion_id', 'text_changed', 'source', 'source_ref', 'created_by',
       'created_at', 'activated_at', 'removed_at', 'removed_by', 'wording_key', 'confirmed_at', 'confirmed_by', 'confirm_note',
       'valid_from', 'valid_to', 'valid_set_at', 'valid_set_by', 'said_by', 'said_at', 'passage_removed_at', 'part',
+      'read_as', 'read_as_by', 'read_as_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_requirement_sources')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.anchor, t.anchor_text, t.anchor_gone_at, t.kind, t.file_id, t.file_version, t.missing_file_id,
@@ -239,7 +240,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           t.created_at, t.activated_at, t.removed_at, t.removed_by, t.wording_key, t.confirmed_at, t.confirmed_by, t.confirm_note,
           case when k.hidden then null else to_char(t.valid_from, 'YYYY-MM-DD') end as valid_from,
           case when k.hidden then null else to_char(t.valid_to, 'YYYY-MM-DD') end as valid_to, t.valid_set_at, t.valid_set_by, t.said_by, t.said_at,
-          t.passage_removed_at, case when k.hidden then null else t.part end as part
+          t.passage_removed_at, case when k.hidden then null else t.part end as part, case when k.hidden then null else t.read_as end as read_as, t.read_as_by, t.read_as_at
         from requirement_sources t
         cross join lateral (select t.file_id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id) as hidden) k
         where t.org_id = ${tx.orgId}

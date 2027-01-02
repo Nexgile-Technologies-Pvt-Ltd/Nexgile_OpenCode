@@ -35,7 +35,9 @@ import { mayBeWrong } from './difference-from-source'
 import { FrameView } from './FrameView'
 import { askedOf, ASSUMPTION_KEYS, assumptionOf, commentName, groupName, HIDDEN_KEYS, kindKeyOf, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { MeasurementLines } from './MeasurementLines'
+import type { SourceValueOfTwo } from './means'
 import { PassageChange, StillRight } from './PassageChange'
+import { SourceTwoWays } from './SourceTwoWays'
 import { SourceEnds, SourceValidity } from './SourceValidity'
 import { SourceWithdrawn } from './SourceWithdrawn'
 import { workItemHref } from './work-item-href'
@@ -101,6 +103,8 @@ export interface SourceItemProps {
   onAsk?: ((source: RequirementSource) => void) | null
   /** TRC-4: the passage's own days, or with null its file's; answers why it failed, or null. Absent when this person may not say them. */
   onDays?: ((source: RequirementSource, body: KnowledgeValidityBody) => Promise<string | null>) | null
+  /** #2547: which of two a day or an amount of the passage means; null when this person may not say so. */
+  onMeans?: ((source: RequirementSource, value: SourceValueOfTwo, which: 0 | 1) => void) | null
   /** The source whose days are on their way. */
   dating?: string | null
   /** `specs.rule_evidence`: off, nothing is said of lines of code. */
@@ -121,7 +125,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onNoLonger = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onNoLonger = null, onReplace = null, onAsk = null, onDays = null, onMeans = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -249,6 +253,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {isNoSourceNamed(source.quote) ? t('specs.rules.certainty.noSourceNamed') : source.quote}
         </blockquote>
       )}
+      {source.twoWays && <SourceTwoWays twoWays={source.twoWays} busy={confirming === source.id} onMeans={onMeans ? (value, which) => onMeans(source, value, which) : null} />}
       {source.said && (
         <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-said="">
           {t(source.asked ? 'specs.sources.asked.by' : 'specs.sourceQuestions.said', { name: source.said.byName ?? t('specs.comments.deletedUser'), date: formatDate(source.said.at) })}

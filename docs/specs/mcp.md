@@ -310,7 +310,8 @@ with `release`, and while `specs.full_depth` is off.
 
 `twoWays` ([checks.md](checks.md#days-and-amounts-that-can-be-two)) says on the first page which days and amounts of the document can be
 read in two ways and are settled by nothing in it: `values`, at most 50, each with its `line` in the whole document, what is `written` (`03/04/2027`) and both
-`readings`; `total` counts them all. The text says to ask which is meant and never to choose. Absent when there is none, on later pages, with `release`, and while
+`readings`; `total` counts them all. One with a `source` is clear here and not there: the place says one of two things that the file, the ticket or the
+person can have meant ([sources.md](sources.md#when-a-passage-can-be-read-in-two-ways)). The text says to ask which is meant and never to choose. Absent when there is none, on later pages, with `release`, and while
 `specs.two_ways` is off.
 
 `codeToday` ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)) says on the first page where the code does something else today
@@ -3158,7 +3159,8 @@ Changes to the tools' names, descriptions or schemas, newest first. `tools-snaps
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
 - **2027-01 (#2547):** `read_spec_document` says on the first page which days and amounts can be read in two ways (`twoWays`), and the `brief` of
-  `get_work_item` has a section **Ask before you build** with those of the item. Kill switch `specs.two_ways`.
+  `get_work_item` has a section **Ask before you build** with those of the item. Both also name a value that is clear in the document and not in its
+  source (`source`). Kill switch `specs.two_ways`.
 - **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has the new code `files_attached` for a PDF with files: each that can be read is a
   file of its own beside the PDF ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)).
 - **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has three new codes: `form_answers`, `signatures` and `put_on_top`, for the answers of a

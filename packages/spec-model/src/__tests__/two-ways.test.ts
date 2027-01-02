@@ -9,7 +9,7 @@ const DAY = '03/04/2027: 3 April 2027 or 4 March 2027';
 
 describe('days', () => {
   test('a day with slashes that can be two, each written out', () => {
-    expect(twoWaysIn('WHEN an order is placed after 03/04/2027, THE Shop SHALL take the new price list.')).toEqual([
+    expect(twoWaysIn('WHEN an order is placed after 03/04/2027, THE Shop SHALL take the new price list.')).toMatchObject([
       { kind: 'day', line: 1, column: 31, written: '03/04/2027', readings: ['3 April 2027', '4 March 2027'] },
     ]);
     expect(found('The price holds from 1/2/2027 and, for the company, until 12/11/27.')).toEqual(['1/2/2027: 1 February 2027 or 2 January 2027', '12/11/27: 12 November 2027 or 11 December 2027'].slice(0, 1));
@@ -65,7 +65,7 @@ describe('days', () => {
 
 describe('amounts', () => {
   test('money with three digits behind the sign of the parts', () => {
-    expect(twoWaysIn('IF an order is above 1.500 EUR, THEN THE Shop SHALL ask the head of purchasing.')).toEqual([{ kind: 'amount', line: 1, column: 22, written: '1.500', readings: ['1,500', '1.50'] }]);
+    expect(twoWaysIn('IF an order is above 1.500 EUR, THEN THE Shop SHALL ask the head of purchasing.')).toEqual([{ kind: 'amount', line: 1, column: 22, written: '1.500', readings: ['1,500', '1.50'], values: ['1500 EUR', '1.5 EUR'] }]);
     expect(found('The order costs $1.250, or € 12.340 for the company.')).toEqual(['1.250: 1,250 or 1.25', '12.340: 12,340 or 12.34']);
     expect(found('The Shop SHALL refuse a parcel above 2.000 kg.')).toEqual(['2.000: 2,000 or 2']);
   });
@@ -134,7 +134,9 @@ describe('a part of a text', () => {
     ['nothing else', '', [DAY, '1.500: 1,500 or 1.50']],
     ['a text that says nothing of it', 'The order of the company waits for the head of purchasing.', [DAY, '1.500: 1,500 or 1.50']],
     ['another day in it', 'The order of the company waits until 28/03/2027.', ['1.500: 1,500 or 1.50']],
-    ['amounts that are otherwise', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR.', [DAY, '1.500: 1500 or 1.50']],
+    // whoever writes 12,50 and 1.234,50 writes a thousand and a half as 1.500
+    ['amounts that are otherwise', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR.', [DAY]],
+    ['amounts in both ways', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR, and weigh 2.5 kg.', [DAY, '1.500: 1500 or 1.50']],
     ['its language', 'Die Bestellung der Firma wartet auf den Einkauf, und das Paket wird nicht verschickt.', []],
     ['the language that it names', '---\nlanguage: de\n---\n\nx', []],
   ] as const)('within %s', (_name, within, expected) => {
