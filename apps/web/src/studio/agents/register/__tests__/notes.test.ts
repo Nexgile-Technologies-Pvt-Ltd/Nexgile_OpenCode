@@ -107,7 +107,7 @@ describe('from here to there', () => {
     expect([endsIn('money', ['12,50', null]), endsIn('number', [' -3 ', '4.5']), endsIn('days', ['2026-05-01', '2026-05-12']), endsIn('money', ['', null])]).toEqual([{ ends: ['12.50', null] }, { ends: ['-3', '4.5'] }, { ends: ['2026-05-01', '2026-05-12'] }, { ends: [null, null] }])
   })
   test('what is no number, what can be two numbers, and the wrong order', () => {
-    for (const typed of ['ten', '1,250', '1.250,00', '1e5', '-', '0x10', '٣']) expect(endsIn('number', [typed, null])).toEqual({ wrong: 'number' })
+    for (const typed of ['ten', '1,250', '1.250', '-1.250', '1.250,00', '1e5', '-', '0x10', '٣']) expect(endsIn('number', [typed, null])).toEqual({ wrong: 'number' })
     expect([endsIn('money', ['-1', null]), endsIn('money', ['10', '9.99']), endsIn('days', ['2026-05-12', '2026-05-01'])]).toEqual([{ wrong: 'number' }, { wrong: 'order' }, { wrong: 'order' }])
   })
 })

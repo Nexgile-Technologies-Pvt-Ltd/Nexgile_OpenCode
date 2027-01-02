@@ -11,6 +11,7 @@ import type { StudioSitting, StudioVersion, StudioVersionMark } from '@nexgile/p
 import { formatDateTime, formatDateTimeRange } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
+import { NumberInput } from '../../shell/NumberInput'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { useKeptOpen } from '../kept-place'
@@ -131,20 +132,23 @@ export function SittingRows({ sittings, openWith, ...context }: RowContext & { s
 export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: { from: number; to: number }; onCompare(pair: Pair): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState({ from: String(pair.from), to: String(pair.to) })
+  const [typed, setTyped] = useState<Record<'from' | 'to', number | undefined>>(pair)
   return (
     <form
       className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap rounded-xl border border-border bg-sunken p-3 sm:p-4"
       onSubmit={(event) => {
         event.preventDefault()
-        onCompare({ from: Number(typed.from), to: Number(typed.to) })
+        const { from, to } = typed
+        const isThere = (number: number | undefined): number is number => number !== undefined && number >= 1 && number <= newest
+        if (isThere(from) && isThere(to)) onCompare({ from, to })
+        else event.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       }}
       data-choose-versions=""
     >
       {(['from', 'to'] as const).map((end) => (
         <div key={end} className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-${end}`} className="text-label-sm font-medium">{end === 'from' ? t('studio.changes.versions.from') : t('studio.changes.versions.to')}</label>
-          <input id={`${id}-${end}`} type="number" inputMode="numeric" min={1} max={newest} step={1} required value={typed[end]} onChange={(event) => setTyped({ ...typed, [end]: event.target.value })} className={`h-9 w-full min-w-0 rounded-lg sm:w-32 border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
+          <NumberInput id={`${id}-${end}`} isWhole least={1} most={newest} required value={typed[end]} onChange={(number) => setTyped({ ...typed, [end]: number })} className={`h-9 w-full min-w-0 rounded-lg sm:w-32 border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
         </div>
       ))}
       <PrimaryButton type="submit" className="col-span-full h-9" data-compare="">{t('studio.changes.versions.compare')}</PrimaryButton>

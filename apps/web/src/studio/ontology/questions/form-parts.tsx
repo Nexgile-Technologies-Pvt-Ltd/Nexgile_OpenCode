@@ -1,7 +1,9 @@
 /** Small fields that the forms for tables and numbers share (DAT-4): several words, and a condition over the rows of a table. */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { numberProblemWords, readTypedNumber } from '@nexgile/ui/typed-number'
 import { useMapText } from '../map-text'
 import { FIELD, LABEL } from '../parts'
 import { amountWords } from './asked-words'
@@ -104,6 +106,29 @@ export interface ConditionFieldProps {
   name: string
 }
 
+/**
+ * A whole number that a column is compared with, also one below nought. What is none goes into the condition as it is when the person leaves the field: the condition is a text
+ * then, and refused. The number of before never stays without a word.
+ */
+function WholeValue({ value, onChange, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange(text: string): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [text, setText] = useState(value)
+  const whole = (typed: string): string | null => { const read = readTypedNumber(typed, { isWhole: true }); return read.is === 'number' ? read.text.replace(/\..*$/, '') : null }
+  useEffect(() => setText((now) => (whole(now) === value ? now : value)), [value])
+  const read = readTypedNumber(text, { isWhole: true })
+  const wrong = read.is === 'number' || read.is === 'empty' ? null : numberProblemWords(read.is, text, { isWhole: true })
+  return (
+    <>
+      <input
+        {...props} type="text" inputMode="numeric" dir="ltr" autoComplete="off" value={text} aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? id : undefined}
+        onChange={({ target }) => { setText(target.value); const next = whole(target.value); if (next !== null) onChange(next) }} onBlur={() => { if (read.is !== 'number') onChange(text.trim()) }}
+      />
+      <p id={id} role="alert" className="order-last basis-full text-label-sm text-destructive wrap-anywhere empty:hidden">{wrong && t(wrong.key, wrong.values)}</p>
+    </>
+  )
+}
+
 /** A line for each comparison, or the condition as text when it says more than such lines can. */
 export function ConditionField({ label, value, columns, disabled, withPerson = false, onChange, name }: ConditionFieldProps) {
   const t = useMapText()
@@ -133,6 +158,9 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
         const column = columns.find((one) => one.name === part.column)!
         const change = (next: Partial<ConditionPart>) => write(parts.map((one, at) => (at === index ? { ...one, ...next } : one)))
         const listId = `${id}-${index}`
+        const valueField = {
+          'aria-label': t('studio.map.questions.condition.value'), list: column.choices.length > 0 ? listId : undefined, placeholder: column.choices.slice(0, 3).join(', ') || undefined, disabled, className: `${FIELD} h-9 min-w-24 flex-1 basis-24`, 'data-condition-value': '',
+        }
         return (
           <div key={index} className="flex min-w-0 flex-wrap items-center gap-2" data-condition-line={index}>
             {index > 0 && <span className="text-label-sm text-secondary">{t('studio.map.questions.condition.and')}</span>}
@@ -155,10 +183,11 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
               </select>
             ) : part.value.kind !== 'person' && (
               <>
-                <input
-                  aria-label={t('studio.map.questions.condition.value')} type={column.type === 'integer' ? 'number' : 'text'} step={1} dir="auto" list={column.choices.length > 0 ? listId : undefined} placeholder={column.choices.slice(0, 3).join(', ') || undefined} value={part.value.text} disabled={disabled} className={`${FIELD} h-9 min-w-24 flex-1 basis-24`} data-condition-value=""
-                  onChange={({ target }) => (column.type === 'integer' ? /^-?\d+$/.test(target.value) && change({ value: { kind: 'whole', text: target.value } }) : change({ value: { kind: 'text', text: target.value } }))}
-                />
+                {column.type === 'integer' ? (
+                  <WholeValue {...valueField} value={part.value.text} onChange={(text) => change({ value: { kind: 'whole', text } })} />
+                ) : (
+                  <input {...valueField} type="text" dir="auto" value={part.value.text} onChange={({ target }) => change({ value: { kind: 'text', text: target.value } })} />
+                )}
                 {column.choices.length > 0 && <datalist id={listId}>{column.choices.map((one) => <option key={one} value={one} />)}</datalist>}
               </>
             )}
