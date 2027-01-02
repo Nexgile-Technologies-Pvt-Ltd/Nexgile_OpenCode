@@ -541,7 +541,7 @@ test('an ERP that writes its countries in another way: no column is gone, the nu
   await inBothThemes(page)
   expect(await layoutProblems(page)).toEqual([])
   await shot(page, 'cmp8-words')
-  await expectNoSidewaysScroll(page)
+  await expectNoSidewaysScroll(page, 'words')
 
   // whoever writes the new word into both is done: there is nothing to press
   await approved(page, org, [['number', german('DEU')], ['number', abroad('DEU')]], undefined, true)
