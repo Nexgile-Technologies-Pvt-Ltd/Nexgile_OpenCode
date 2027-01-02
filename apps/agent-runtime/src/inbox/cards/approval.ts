@@ -159,8 +159,9 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
-      ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by }) => {
+      ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
+        if (writtenOn !== null) return say('two_counted', { ...words, from: writer.weekday(writtenOn), other: writer.weekday(other), took: writer.weekday(took) })
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),

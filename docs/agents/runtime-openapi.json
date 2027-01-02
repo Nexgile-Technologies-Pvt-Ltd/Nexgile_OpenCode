@@ -250219,6 +250219,12 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "writtenOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -250228,7 +250234,8 @@
                           "took",
                           "other",
                           "tells",
-                          "by"
+                          "by",
+                          "writtenOn"
                         ]
                       }
                     },
@@ -254539,6 +254546,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "writtenOn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -254548,7 +254561,8 @@
                               "took",
                               "other",
                               "tells",
-                              "by"
+                              "by",
+                              "writtenOn"
                             ]
                           }
                         },
@@ -257877,6 +257891,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "writtenOn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -257886,7 +257906,8 @@
                               "took",
                               "other",
                               "tells",
-                              "by"
+                              "by",
+                              "writtenOn"
                             ]
                           }
                         },
@@ -261196,6 +261217,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "writtenOn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -261205,7 +261232,8 @@
                               "took",
                               "other",
                               "tells",
-                              "by"
+                              "by",
+                              "writtenOn"
                             ]
                           }
                         },

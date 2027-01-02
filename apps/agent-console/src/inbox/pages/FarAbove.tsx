@@ -8,7 +8,7 @@ import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { longDayIn } from '../../ui/time.ts'
+import { fullDayIn, longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
@@ -41,7 +41,8 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       {twoWays.map((one) => (
         <Notice key={one.path.join('/')} title={t('inbox.far.two', { field: visible(nameOf(wayOf(one.path), inputFields)) })}>
           <p className="break-words">
-            <InTwoWays {...one} /> {t(`inbox.far.two.${one.tells}`, { by: one.tells === 'language' && one.by !== null ? (new Intl.DisplayNames(language, { type: 'language' }).of(one.by) ?? one.by) : visible(one.by ?? '') })}
+            <InTwoWays {...one} />
+            {one.writtenOn === null && ` ${t(`inbox.far.two.${one.tells}`, { by: one.tells === 'language' && one.by !== null ? (new Intl.DisplayNames(language, { type: 'language' }).of(one.by) ?? one.by) : visible(one.by ?? '') })}`}
           </p>
         </Notice>
       ))}
@@ -62,8 +63,9 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   )
 }
 
-function InTwoWays({ kind, written, took, other }: Approval['twoWays'][number]) {
+function InTwoWays({ kind, written, took, other, writtenOn }: Approval['twoWays'][number]) {
   const { t, language } = useTexts()
+  if (writtenOn !== null) return t('inbox.far.two.counted', { written: visible(written), from: fullDayIn(language, writtenOn), other: fullDayIn(language, other), took: fullDayIn(language, took) })
   if (kind === 'day') return t('inbox.far.two.day', { written: visible(written), took: longDayIn(language, took), other: longDayIn(language, other) })
   const isWhole = !took.includes('.')
   return t(isWhole ? 'inbox.far.two.whole' : 'inbox.far.two.part', { written: visible(written), whole: isWhole ? took : other, part: decimalIn(language, isWhole ? other : took) })

@@ -32127,6 +32127,7 @@ export interface ApiRoutes {
         other: string
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
+        writtenOn: string | null
       }>
       unfinished: Array<{
         path: Array<string>
@@ -32799,6 +32800,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         unfinished: Array<{
           path: Array<string>
@@ -33341,6 +33343,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         unfinished: Array<{
           path: Array<string>
@@ -33881,6 +33884,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         unfinished: Array<{
           path: Array<string>

@@ -281,7 +281,7 @@ export class RunsWorld {
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -303,12 +303,12 @@ export class RunsWorld {
       })
       const triggerId = `refunds.${workflow}.by-hand`
       if (isStart) await putTrigger(tx, { id: triggerId, package: 'refunds', workflow, kind: 'manual', settings: {}, nextAt: null, at: startedAt })
-      if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false })
+      if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false, ...(happenedAt && { happenedAt }) })
       await giveFilesToRun(tx, Object.entries(files).map(([field, id]) => ({ field, id })), { runId, caseId })
       await beforeIt?.(tx)
     })
     const start: RunStart = {
-      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: null,
     }
     await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId

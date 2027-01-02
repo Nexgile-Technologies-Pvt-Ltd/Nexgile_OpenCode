@@ -48,6 +48,8 @@ export interface RunStart {
   content: ContentNote | null
   /** When the case was taken. The deadline of the workflow counts from here, and `today()` is this day. */
   startedAt: Time
+  /** When that happened which began the work, such as the mail of a customer that was fetched days later (`NewStart.happenedAt`). Left out: nobody knows it. */
+  happenedAt?: Time
   /** Of a run that repeats another one: when it began itself. Its deadline counts from here, and `startedAt` is still the time of the first run. */
   begunAt?: Time
   /** The run that this one repeats (`../repeats`). Left out: it repeats none. */

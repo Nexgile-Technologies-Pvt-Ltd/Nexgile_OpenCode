@@ -1,4 +1,7 @@
-/** A day or a number that an agent takes out of a text where it can be two (#2215): the letter says 03/04/2027, and the delivery is moved to 3 April or to 4 March. */
+/**
+ * A day or a number that an agent takes out of a text where it can be two (#2215): the letter says 03/04/2027, and the delivery is moved to 3 April or to 4 March.
+ * And "tomorrow" in a letter of Friday that somebody reads on Monday.
+ */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { analystPackage, type AnalystOptions } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
@@ -25,7 +28,7 @@ object: invoice
 connection: ledgerly
 call: { method: GET, path: /orders }
 input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
-output: { type: object, properties: { note: { type: string } }, required: [note] }
+output: { type: object, properties: { note: { type: string }, sentAt: { type: string, format: date-time }, free: { type: array, items: { type: string, format: date } } }, required: [note] }
 ${STANDS}`],
   ['ontology/actions/move-delivery.yaml', `id: move-delivery
 title: Move a delivery
@@ -58,9 +61,9 @@ const moves = (input: JsonObject): ScriptedAnswer => ({ calls: [{ name: 'move-de
 const reads: ScriptedAnswer = { calls: [{ name: 'get-order', input: { invoiceId: 'R-1' } }] }
 
 /** Runs until it is over, or until a person is asked. What was asked, and null when nobody was. */
-async function acts(script: readonly ScriptedAnswer[], said = 'R-1', pkg = mover()) {
+async function acts(script: readonly ScriptedAnswer[], said = 'R-1', pkg = mover(), more: Parameters<CalculatingWorld['start']>[2] = {}) {
   c.says([...script, over('moved')])
-  const runId = await c.start(pkg, { invoiceId: said })
+  const runId = await c.start(pkg, { invoiceId: said }, more)
   let open: Array<{ id: string }> = []
   await c.w.until(async () => {
     open = await c.w.sql`select id from approvals where run_id = ${runId} and state = 'open'`
@@ -200,4 +203,63 @@ test('lists and fields in others are looked at too, and a moment by its day in t
   const fields = '    parts: { type: array, maxItems: 9, items: { type: object, properties: { on: { type: string, format: date-time }, count: { type: integer } } } }\n'
   const { asked } = await acts([moves({ parts: [{ on: '2027-05-06T10:00:00Z' }, { on: '2027-04-02T22:30:00Z', count: 7 }] })], 'The second one on 03/04/2027.', mover(NEVER, {}, fields))
   expect(asked!.twoWays!.map(({ path, took }) => [path, took])).toEqual([['/parts/1/on', '2027-04-03']])
+})
+
+// ── "tomorrow" in a letter of Friday ────────────────────────────────────────
+
+// the clock of these tests stands at Monday, 4 January 2027
+const ON_FRIDAY = { isStart: true, happenedAt: new Date('2027-01-01T15:40:00Z') }
+const COME = 'Please deliver R-1 tomorrow.'
+const SATURDAY = { day: '2027-01-02' }
+const TUESDAY = { day: '2027-01-05' }
+const COUNTED = { path: '/day', kind: 'day', written: 'tomorrow', took: TUESDAY.day, other: SATURDAY.day, tells: 'text', writtenOn: '2027-01-01' } as const
+
+test('"tomorrow" in a mail of Friday is Saturday: whoever counts from Monday does nothing before a person has seen it', async () => {
+  const { runId, asked, decide } = await acts([moves(TUESDAY)], COME, mover(), ON_FRIDAY)
+  expect(asked).toMatchObject({ askedBy: 'reading-check', because: null, together: null, people: { role: 'role:finance-lead' }, twoWays: [COUNTED] })
+  expect(c.moved).toEqual([])
+  // the agent was told both days
+  expect(c.model.requests[0]!.messages[0]!.text).toMatch(/\[It is Monday, 4 January 2027 at \d\d:\d\d, Europe\/Berlin\. What this work is about came in on Friday, 1 January 2027 at 16:40\. /)
+  await decide('no', { invoiceId: 'R-1', ...SATURDAY })
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([])
+
+  expect((await acts([moves(SATURDAY)], COME, mover(), ON_FRIDAY)).asked).toBeNull()
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...SATURDAY }])
+})
+
+test('a mail of today, and one of which nobody knows when it was written, are asked about by nobody', async () => {
+  expect((await acts([moves(TUESDAY)], COME)).asked).toBeNull()
+  c.note = 'Please deliver it tomorrow.'
+  expect((await acts([reads, moves(TUESDAY)], 'R-1', mover(), ON_FRIDAY)).asked).toBeNull()
+  expect(c.moved).toHaveLength(2)
+})
+
+test('a run that began on Saturday and goes on today counts from when it was asked for', async () => {
+  const more = { startedAt: new Date('2027-01-03T10:00:00Z') }
+  expect((await acts([moves(TUESDAY)], COME, mover(), more)).asked).toMatchObject({ twoWays: [{ ...COUNTED, other: '2027-01-04', writtenOn: '2027-01-03' }] })
+  expect((await acts([moves({ day: '2027-01-04' })], COME, mover(), more)).asked).toBeNull()
+})
+
+test('a letter that a system gives has the time beside it, and the days that the system offers do not say why one was taken', async () => {
+  c.note = 'Please deliver it tomorrow, we need it.'
+  c.besideNote = { sentAt: '2027-01-01T15:40:00Z', free: ['2027-01-02', '2027-01-05', '2027-01-06'] }
+  expect((await acts([reads, moves(TUESDAY)])).asked).toMatchObject({ askedBy: 'reading-check', twoWays: [COUNTED] })
+  expect((await acts([reads, moves(SATURDAY)])).asked).toBeNull()
+  // one day by itself was said by the system
+  c.besideNote = { sentAt: '2027-01-01T15:40:00Z', free: ['2027-01-05'] }
+  expect((await acts([reads, moves(TUESDAY)])).asked).toBeNull()
+})
+
+test('a letter in a field says its own day above it, and that counts more than when it came', async () => {
+  const letter = `Kim Example\nHamburg, 1 January 2027\n\nDear Sirs,\n\n${COME}`
+  expect((await acts([moves(TUESDAY)], letter)).asked).toMatchObject({ twoWays: [COUNTED] })
+  expect((await acts([moves(SATURDAY)], letter)).asked).toBeNull()
+})
+
+test('nobody is asked twice about it, and whoever was asked has the last word', async () => {
+  const { runId, decide } = await acts([moves(TUESDAY), moves({ invoiceId: 'R-2', ...TUESDAY })], `${COME} R-2 too.`, mover(), ON_FRIDAY)
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...TUESDAY }, { invoiceId: 'R-2', ...TUESDAY }])
 })

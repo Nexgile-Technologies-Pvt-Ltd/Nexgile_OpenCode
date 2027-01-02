@@ -1,12 +1,12 @@
 /**
  * Days and numbers that somebody took out of a text where they can be two (#2215): "03/04/2027" is 3 April to some and 4 March to others. Whoever takes
  * one over has chosen, and an order that is moved by a month looks like every other one. What the case says elsewhere decides it, and where nothing does,
- * a person can.
+ * a person can. And "tomorrow", which is another day for whoever reads it days later.
  */
 import { z } from 'zod'
-import { canBeTwo, type ReadTwoWays, readTwoWays, type TakenValue } from '@nexgile/agent-spec/claims'
+import { canBeCounted, canBeTwo, countedFromAnotherDay, type ReadTwoWays, readTwoWays, type TakenValue } from '@nexgile/agent-spec/claims'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { Approvals, Json, RunScope } from '../contracts/index.ts'
+import type { Approvals, Clock, Json, RunScope } from '../contracts/index.ts'
 import { listDecisionsOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
 import type { SaidAmounts } from './said-amounts.ts'
@@ -34,7 +34,7 @@ export function takenIn(schema: DataSchema, value: Json | undefined, timeZone: s
 }
 
 /** "2027-04-02T22:00:00Z" is 3 April in Berlin. */
-function dayIn(moment: string, timeZone: string): string {
+export function dayIn(moment: string, timeZone: string): string {
   const at = new Date(moment)
   return Number.isNaN(at.getTime()) ? moment.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
@@ -42,7 +42,8 @@ function dayIn(moment: string, timeZone: string): string {
 export interface TakenParts {
   store: Store
   approvals: Pick<Approvals, 'get'>
-  said: Pick<SaidAmounts, 'texts'>
+  said: Pick<SaidAmounts, 'inCase'>
+  clock: Clock
   writtenIn: (areaId: string) => WrittenInArea
 }
 
@@ -57,17 +58,22 @@ export class TakenFromTexts {
 
   /**
    * `observationIds`: on what the action rests. `isAnswered`: a person was asked about this very action, and their word is looked for after this.
-   * Null: none of these values can be written so that it is another one too, or people have said each of them in this run already.
+   * `run`: when it began, since an agent can have counted from there as well as from today. Null: none of these values can be written so that it is another
+   * one too, or people have said each of them in this run already.
    */
-  async look(scope: RunScope, observationIds: readonly string[], values: readonly TakenValue[], isAnswered: boolean): Promise<Taken | null> {
-    let possible = values.filter(canBeTwo)
+  async look(scope: RunScope, observationIds: readonly string[], values: readonly TakenValue[], isAnswered: boolean, { startedAt, timeZone }: { startedAt: string; timeZone: string }): Promise<Taken | null> {
+    const readOn = [...new Set([dayIn(this.parts.clock.now().toISOString(), timeZone), dayIn(startedAt, timeZone)])]
+    let possible = values.filter((one) => canBeTwo(one) || canBeCounted(one, readOn))
     if (possible.length > 0 && !isAnswered) {
       const said = await this.saidByPeople(scope)
       possible = possible.filter(({ kind, value }) => !said.has(kind === 'day' ? value : plain(value)))
     }
     if (possible.length === 0) return null
     const { days, numbers } = this.parts.writtenIn(scope.areaId)
-    const all = readTwoWays(possible, await this.parts.said.texts(scope, observationIds), { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
+    const said = await this.parts.said.inCase(scope, observationIds)
+    const written = readTwoWays(possible, said.texts, { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
+    const counted = possible.some((one) => canBeCounted(one, readOn)) ? countedFromAnotherDay(possible, said.dated(timeZone), readOn) : []
+    const all = [...written, ...counted.filter(({ path }) => !written.some((one) => one.path === path))]
     return { all, asks: all.some(({ kind, tells }) => tells !== 'nothing' || (kind === 'day' ? days : numbers) === 'ask') }
   }
 

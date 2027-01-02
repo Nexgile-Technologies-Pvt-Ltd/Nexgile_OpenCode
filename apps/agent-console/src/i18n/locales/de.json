@@ -10379,6 +10379,7 @@
   "inbox.far.records.more": "Seit dem {{since}} wurde {{number}} solchen Anfragen zugestimmt. Die größte änderte {{highest}}, und die Hälfte {{half}} oder weniger.",
   "inbox.far.two": "{{field}}: Das lässt sich auf zwei Arten lesen",
   "inbox.far.two.area": "Die Einstellungen dieses Bereichs sagen, wie hier geschrieben wird, und danach ist die andere Lesart gemeint.",
+  "inbox.far.two.counted": "Im Text steht „{{written}}“, und er ist von {{from}}. Von da an gezählt ist das {{other}}. Diese Anfrage nimmt {{took}}.",
   "inbox.far.two.day": "Im Text steht „{{written}}“. Das kann {{took}} oder {{other}} heißen. Diese Anfrage nimmt {{took}}.",
   "inbox.far.two.language": "Der Text ist auf {{by}} geschrieben, und da steht der Tag vorn. Gemeint ist also die andere Lesart.",
   "inbox.far.two.nothing": "Nichts darin sagt, was gemeint ist. Sehen Sie im Text nach, oder fragen Sie, wer ihn geschrieben hat.",

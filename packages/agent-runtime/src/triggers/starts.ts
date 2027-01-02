@@ -499,7 +499,7 @@ export class Starts {
     }
     await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn, connections }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, passOn: asked.passOn, connections }))
     return result
   }
 
@@ -764,10 +764,11 @@ function withNumbers(shape: ObjectData, value: JsonObject, { places }: GivenFile
 export function runStart(from: {
   areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null; connections?: RunConnections | null
   repeats?: RepeatOf | null
+  happenedAt?: Date | null | undefined
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, connections, repeats, ...rest } = from
+  const { areaId, runId, caseId, releaseDigest, createdAt, happenedAt, passOn, connections, repeats, ...rest } = from
   return {
-    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), level: 1, parentRunId: null,
+    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: null,
     ...(repeats && { begunAt: createdAt.toISOString(), repeats: { runId: repeats.runId, origin: repeats.origin.runId, askedIn: runId, ...(repeats.from && { from: repeats.from }) } }),
   }
 }
