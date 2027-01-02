@@ -600,12 +600,20 @@ class Numbers {
       money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole: isWhole(number), isDay: false, unit: number.unit, title: one.ofField ? null : one.title, number: one.ofField ? null : { id: one.id }, digits: null,
     }
   }
-  /** Turnover by region adds up to the turnover. A share, and everything else that is worked out of several sums, does not. */
+  /** Turnover by region adds up to the turnover, also where credit notes are taken off or cents are divided by 100. A share, and everything else that is worked out of several sums, does not. */
   private howMade(expr: Expr): HowMade | null {
     const place = pathOf(expr)?.[2]
     if (place === undefined) return null
     const { number } = this.entries[Number(place)]!
+    const ofRows = (how: HowMade | null): how is 'sum' | 'count' => how === 'sum' || how === 'count'
     const callOf = (formula: Expr | undefined): HowMade | null => {
+      if (formula?.kind === 'minus') return ofRows(callOf(formula.of)) ? 'sum' : null
+      if (formula?.kind === 'math') {
+        const { op, left, right } = formula
+        const [a, b] = [callOf(left), callOf(right)]
+        if (op === '+' || op === '-') return !ofRows(a) || !ofRows(b) ? null : a === 'count' && b === 'count' && op === '+' ? 'count' : 'sum'
+        return (ofRows(a) && right.kind === 'literal') || (op === '*' && left.kind === 'literal' && ofRows(b)) ? 'sum' : null
+      }
       const path = pathOf(formula)
       if (path === null) return null
       const [first, second] = path
@@ -627,7 +635,7 @@ class Numbers {
         this.scope.unit('compare', inUnits(left), inUnits(right), expr, false)
         return compare(({ '=': '==', '<>': '!=' } as Record<string, '==' | '!='>)[expr.op] ?? (expr.op as '<'), left.expr, right.expr, expr)
       }
-      default: return this.fail('wrong_type', 'HAVING needs a comparison: HAVING turnover > 1000.', expr)
+      default: return this.fail('wrong_type', `HAVING needs a comparison: HAVING turnover > 1000.${ofTime(expr)}`, expr)
     }
   }
   /** Also by the name that a number has behind AS. */
@@ -901,6 +909,8 @@ function countedBy(scope: Scope): string {
   const number = countOf(scope)
   return number === null ? '' : `The rows of ${queryName(number.table)} are counted by ${number.name}: write that in place of count(*). `
 }
+/** `HAVING during('2026')` chooses rows, and no lines. */
+export const ofTime = (expr: AskedExpr): string => (expr.kind === 'call' && expr.name === 'during' ? ' A time chooses rows: it stands in WHERE, before GROUP BY.' : '')
 /** What stands directly in an expression. */
 function insideOf(expr: AskedExpr): AskedExpr[] {
   switch (expr.kind) {

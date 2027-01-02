@@ -3,16 +3,24 @@
  * approved, it needs no second way of counting, and nobody has to ask once more.
  */
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
+import { parseExpression } from '../expr/parse.ts'
+import type { Expr } from '../expr/tree.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
 import { calledIn, insideAll } from './numbers.ts'
-import type { AskedExpr, AskedQuery } from './parse.ts'
-import { numbersOfRows } from './rows.ts'
+import type { AskedExpr, AskedItem, AskedQuery } from './parse.ts'
+import { DAY_PARTS, isOwnSpan, numbersOfRows } from './rows.ts'
 import { wordOf } from './scope.ts'
 
 type Call = Extract<AskedExpr, { kind: 'call' }>
 type Name = Extract<AskedExpr, { kind: 'name' }>
-/** One sum, or a count of rows, and nothing worked out of it. */
-const ADDS_UP = /^(?:sum\([^()]*\)|count\(\))$/
+/** Sums and counts of rows, what they are together, and a fixed part of it: added up over the lines they give the whole. A share, an average and how many different ones there are do not. */
+function addsUp(expr: Expr): boolean {
+  if (expr.kind === 'call') return expr.name === 'sum' || expr.name === 'count'
+  if (expr.kind === 'minus') return addsUp(expr.of)
+  if (expr.kind !== 'math') return false
+  const { op, left, right } = expr
+  return op === '+' || op === '-' ? addsUp(left) && addsUp(right) : (addsUp(left) && right.kind === 'literal') || (op === '*' && left.kind === 'literal' && addsUp(right))
+}
 
 const tablesOf = ({ from, joins }: AskedQuery, { tables }: Askable): Array<{ called: string; table: AskableTable }> =>
   [...(from ? [from] : []), ...joins].flatMap(({ name, as }) => tables.filter((one) => wordOf(one.name) === wordOf(name)).map((table) => ({ called: as ?? name, table })))
@@ -38,16 +46,32 @@ const inPlaceOf = (call: Call, name: string): AskedExpr => (call.only === null ?
 
 /**
  * `sum(turnover)`, where turnover is a number of the company and adds up already. Nothing else can be meant, because a number brings its own rows. Not for a share, an average or how many different ones
- * there are: those cannot be added up, and the refusal says so.
+ * there are: those cannot be added up, and the refusal says so. `date_trunc('quarter', turnover)`, `month(turnover)`: of the day by which it counts, which goes without its name.
  */
 export function withoutDoubleSums(query: AskedQuery, askable: Askable): AskedQuery {
-  const names = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ written }) => ADDS_UP.test(written.formula)).map(({ name }) => wordOf(name)))
-  if (names.size === 0) return query
+  const numbers = [...askable.numbers, ...(askable.overThings?.numbers ?? [])]
+  const known = new Set(numbers.map(({ name }) => wordOf(name)))
+  if (known.size === 0) return query
+  const adding = new Set(numbers.filter(({ written }) => { const parsed = parseExpression(written.formula, { inRows: true, ofTables: true }); return parsed.ok && addsUp(parsed.expr) }).map(({ name }) => wordOf(name)))
   const tables = tablesOf(query, askable)
-  return changed(query, (call) => {
-    const [of, ...more] = call.args
-    return call.name === 'sum' && !call.isDistinct && more.length === 0 && of?.kind === 'name' && of.table === null && names.has(wordOf(of.name)) && !isColumnOf(tables, of.name) ? inPlaceOf(call, of.name) : null
-  })
+  const isNumber = (name: string): boolean => known.has(wordOf(name)) && !isColumnOf(tables, name)
+  const made = changed(query, (call) => numberInSum(call, (name) => isNumber(name) && adding.has(wordOf(name))) ?? ownDayIn(call, isNumber))
+  return { ...made, groupBy: made.groupBy.map((expr) => (expr.kind === 'call' ? (ownDayIn(expr, isNumber) ?? expr) : expr)) }
+}
+/** `sum(turnover)`, `sum(turnover())`: the number, with the FILTER of the sum. */
+export function numberInSum(call: Call, isNumber: (name: string) => boolean): AskedExpr | null {
+  const [of, ...more] = call.args
+  if (call.name !== 'sum' || call.isDistinct || more.length > 0) return null
+  const isBare = of?.kind === 'name' ? of.table === null : of?.kind === 'call' && of.args.length === 0 && of.only === null
+  return isBare && isNumber((of as Name | Call).name) ? inPlaceOf(call, (of as Name | Call).name) : null
+}
+/** The same function without the number. */
+export function ownDayIn(call: Call, isNumber: (name: string) => boolean): AskedExpr | null {
+  const isPart = Object.hasOwn(DAY_PARTS, call.name) && call.args.length === 1
+  const of = isPart ? call.args[0] : call.args[1]
+  if (of?.kind !== 'name' || of.table !== null || !isNumber(of.name)) return null
+  const own: AskedExpr = { ...call, args: isPart ? [] : call.args.slice(0, 1) }
+  return isPart || isOwnSpan(own) ? own : null
 }
 
 /**
@@ -55,10 +79,21 @@ export function withoutDoubleSums(query: AskedQuery, askable: Askable): AskedQue
  * name. That one is of all days: the regions of all years stood there, each with a turnover of December that is far below (#2478).
  */
 export function withNamesInHaving(query: AskedQuery): AskedQuery {
+  return query.having === null ? query : { ...query, having: withNames(query.having, query.items) }
+}
+/** `SELECT region, sum(net) AS now, count(*) AS orders, now / orders AS each`: what stands behind AS, further on in the same SELECT. A column of this name comes first, and so does a number of the company. */
+export function withNamesInItems(query: AskedQuery, askable: Askable): AskedQuery {
+  const tables = tablesOf(query, askable)
+  const numbers = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ name }) => wordOf(name)))
+  const items: AskedItem[] = []
+  for (const item of query.items) items.push({ ...item, expr: withNames(item.expr, items.filter(({ as }) => as !== null && !isColumnOf(tables, as) && !numbers.has(wordOf(as)))) })
+  return { ...query, items }
+}
+function withNames(whole: AskedExpr, items: readonly AskedItem[]): AskedExpr {
   const made = (expr: AskedExpr): AskedExpr => {
     switch (expr.kind) {
       case 'name': {
-        const item = expr.table === null ? query.items.find(({ as }) => as !== null && wordOf(as) === wordOf(expr.name)) : undefined
+        const item = expr.table === null ? items.find(({ as }) => as !== null && wordOf(as) === wordOf(expr.name)) : undefined
         return item === undefined ? expr : { ...item.expr, from: expr.from, to: expr.to }
       }
       case 'math': case 'compare': case 'logic': return { ...expr, left: made(expr.left), right: made(expr.right) }
@@ -69,7 +104,7 @@ export function withNamesInHaving(query: AskedQuery): AskedQuery {
       default: return expr
     }
   }
-  return query.having === null ? query : { ...query, having: made(query.having) }
+  return made(whole)
 }
 
 /**
