@@ -269,6 +269,7 @@ export const LATE = [
   'runs.rows',
   'runs.scored',
   'runs.sentences',
+  'runs.sentences.source',
   'runs.show',
   'runs.source',
   'runs.steps',
