@@ -5,6 +5,7 @@
  *
  * It says nothing where it cannot tell: when an answer has no list of records in it, when nobody in the case has said the name, or when it is not kept any more.
  */
+import { startOf } from '../cut/index.ts'
 import type { Json } from '../schema/index.ts'
 import { factsIn, isCurrency, isYear } from './facts.ts'
 
@@ -595,5 +596,5 @@ function shownOf({ key, rows }: Member, fields: readonly string[]): RecordFound 
   const names = [...values].filter(([field, value]) => typeof value === 'string' && isNameField(field))
   const parts = names.filter(([field]) => PARTS_OF_A_NAME.has(lastWord(field)))
   const name = parts.length > 1 ? parts.map(([, value]) => value).join(' ') : names[0]?.[1]
-  return { key, name: name === undefined ? null : String(name).slice(0, 200), values: fields.flatMap((field) => (values.has(field) ? [{ field, value: values.get(field)! }] : [])) }
+  return { key, name: name === undefined ? null : startOf(String(name), 200), values: fields.flatMap((field) => (values.has(field) ? [{ field, value: values.get(field)! }] : [])) }
 }
