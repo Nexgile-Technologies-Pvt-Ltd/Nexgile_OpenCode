@@ -7,7 +7,7 @@
  * read at any time is replaced instead (`saveFileSync` of `files.ts`).
  */
 import * as fs from 'node:fs';
-import type { FileHandle } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 
 export type FileContent = string | NodeJS.ArrayBufferView;
 
@@ -62,4 +62,14 @@ export async function overwrite(file: FileHandle, data: FileContent, encoding?: 
   }
   await put(0, shared);
   await file.truncate(bytes.length);
+}
+
+/** As `writeFile(path, data, encoding)`. */
+export async function overwriteFile(path: fs.PathLike, data: FileContent, encoding?: BufferEncoding | null): Promise<void> {
+  const file = await open(path, fs.constants.O_WRONLY | fs.constants.O_CREAT);
+  try {
+    await overwrite(file, data, encoding);
+  } finally {
+    await file.close();
+  }
 }
