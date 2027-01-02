@@ -1236,7 +1236,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
       limits.push({
         what,
         key: rule.callers ? `${KEY_NAMES[rule.key]}, ${CALLER_NAMES[rule.callers]}` : KEY_NAMES[rule.key],
-        limit: num(rule.limit),
+        limit: rule.eachAddress ? `${num(rule.limit)}, and ${num(rule.eachAddress)} of each IP address that do not count` : num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
         owner: owned(r.id),

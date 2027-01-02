@@ -85,7 +85,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
-| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `browserSignIns.end` (DELETE /api/v1/orgs/:orgId/browser-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `browserSignIns.list` (GET /api/v1/orgs/:orgId/browser-sign-ins) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `browserSignIns.offer` (GET /api/v1/orgs/:orgId/browser-sign-ins/offers/:offerId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
@@ -138,7 +138,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.claimLink` (POST /api/v1/orgs/:orgId/chat-links/claim) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.connect` (POST /api/v1/orgs/:orgId/chat-programs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.connectHome` (POST /api/v1/orgs/:orgId/chat-workstreams) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
-| `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200, and 20 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.homes` (GET /api/v1/orgs/:orgId/chat-workstreams) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.installed` (GET /api/v1/chat-programs/installed) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.list` (GET /api/v1/orgs/:orgId/chat-programs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
@@ -3121,19 +3121,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webEditor.forget` (DELETE /api/v1/orgs/:orgId/editor-settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
 | `webEditor.open` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/editor) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
 | `webEditor.state` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/editor) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
-| `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
-| `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.github_issues` (POST /api/v1/webhooks/github-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
-| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
-| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
-| `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
-| `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.github_issues` (POST /api/v1/webhooks/github-issues/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
+| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `wiki.delete` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.list` (GET /api/v1/orgs/:orgId/wikis) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |

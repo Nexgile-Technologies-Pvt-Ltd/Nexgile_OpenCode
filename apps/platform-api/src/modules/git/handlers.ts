@@ -326,7 +326,7 @@ export function gitHandlers(deps: AppDeps): {
     'webhooks.github': {
       // Anyone may call it: the handler verifies GitHub's HMAC signature over the raw body before reading it.
       authz: async () => 'allow',
-      rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 300, windowSeconds: 1, eachAddress: 30 },
       audit: { none: 'the github.webhook job audits what it changes' },
       async handle(ctx, { rawBody }) {
         // OPS-13: one installation's deliveries a minute, counted once the signature is good

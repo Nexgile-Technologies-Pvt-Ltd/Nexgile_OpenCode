@@ -317,6 +317,9 @@ export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']):
     if (!Number.isInteger(rule.windowSeconds) || rule.windowSeconds < 1 || rule.windowSeconds > 86_400) {
       throw new RouteBindingError(routeId, 'rate limit "windowSeconds" must be a whole number from 1 to 86400')
     }
+    if (rule.eachAddress !== undefined && (rule.key !== 'global' || !Number.isInteger(rule.eachAddress) || rule.eachAddress < 1 || rule.eachAddress >= rule.limit)) {
+      throw new RouteBindingError(routeId, 'rate limit "eachAddress" must be a whole number below the limit, of the key "global"')
+    }
   }
   return rules
 }
