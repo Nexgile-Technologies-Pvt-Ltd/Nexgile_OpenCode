@@ -3,6 +3,7 @@
  * parts, 300 columns, and names with a quote or a bracket in them, with which no question is asked.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { CompanyMapEntry } from '@nexgile/shared'
 import { untidy } from '../../across/__tests__/untidy-world.ts'
 import { type DraftWorld, draftWorld, type Shop } from './draft-world.ts'
 
@@ -40,8 +41,10 @@ test('each column is there as what it holds, each link and number is found, and 
   expect(orders.kind).toMatchObject({ type: 'string', enum: ['web', 'shop', `It's a gift`], agents_may: ['show', 'group', 'join'] })
   expect(orders.tags).toMatchObject({ type: 'array', items: { type: 'string' } })
   for (const name of ['net', 'gross']) expect([name, orders[name]]).toEqual([name, expect.objectContaining({ format: 'decimal', agents_may: ['show', 'add_up'] })])
-  // what nobody can say in a word or a number is no field
+  // what nobody can say in a word or a number is no field, and the draft says so
   expect(Object.keys(orders)).not.toContain('doc')
+  const entry = (await w.app.call(w.P.editor, 'GET', `/api/v1/orgs/${w.A}/company-map/entries/object/crm-order`)).body as CompanyMapEntry
+  expect(entry.open.filter(({ text }) => text.includes('"doc"'))).toEqual([expect.objectContaining({ kind: 'warning' })])
   // a day that is kept as a number is found, whatever the column beside it is called
   expect(entries.get('object/kind')!.fields).toMatchObject({ made_on: { format: 'date', written: 'yyyymmdd' }, Umsatz_EUR: { column: 'Umsatz [EUR]' } })
   expect([...entries].filter(([key]) => key.startsWith('link/')).map(([, { source }]) => source.place).toSorted()).toEqual([
