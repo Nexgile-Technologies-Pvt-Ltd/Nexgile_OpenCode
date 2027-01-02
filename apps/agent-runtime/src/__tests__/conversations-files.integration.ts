@@ -59,7 +59,8 @@ test('an employee hands in a file, sends it with a message, and gets it back fro
   const next = await mia.ask('POST', `/conversations/${sent.body.conversation}/messages`, { files: [more.id] })
   expect(next.status).toBe(201)
   await mia.answer(next.body)
-  expect(world.heard.at(-1)!.asked.at(-1)).toMatch(/It is green\.[^]*The lamp was broken\./)
+  // the one from before stands where the person has sent it
+  expect(world.heard.at(-1)!.asked).toEqual([expect.stringContaining('The lamp was broken.'), expect.stringContaining('It is green.')])
   const { body: talk } = await mia.ask('GET', `/conversations/${sent.body.conversation}/export`)
   expect(talk.messages.flatMap(({ parts }: { parts: Array<{ kind: string; name?: string }> }) => parts.filter(({ kind }) => kind === 'file').map(({ name }) => name))).toEqual(['Brief für Mia.txt', 'letter.txt'])
 })
