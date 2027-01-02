@@ -333,8 +333,12 @@ test('@speed a thousand of them, on a phone and with the keyboard', async ({ pag
   test.info().annotations.push({ type: 'view of 1,000', description: times.join(', ') })
   if (await budgetCounts(page)) expect(times.sort((a, b) => a - b)[2]).toBeLessThan(1_500)
   await expect(page.locator('[data-found="1000"]')).toBeVisible()
+  // each word counts for itself, in the name and in the path: piece 777, and the one after it, which lies in file-777.ts
   await page.locator('[data-find]').fill('piece 777')
+  await expect(rows(page)).toHaveCount(2)
+  await page.locator('[data-find]').fill('piece 777 file-776')
   await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page)).toContainText('made-up piece 777')
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await openList(page, org, '?area=unused')
