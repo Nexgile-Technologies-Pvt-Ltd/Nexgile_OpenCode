@@ -26,7 +26,7 @@ const folder = mkdtempSync(join(tmpdir(), 'opens-again-'))
 let files = 0
 
 /** Somebody writes another name in the window of a page and saves it. `saved`: what the page does when it is done, and `waits` whether the window waits for what the page asks then. */
-const oldWith = async ({ saved = '', waits = false, kind = 'dialog' }: { saved?: string; waits?: boolean; kind?: 'dialog' | 'div' } = {}): Promise<{ old: OldValue[]; isOpen: boolean }> => {
+const oldWith = async ({ saved = '', waits = false, kind = 'dialog' }: { saved?: string; waits?: boolean; kind?: 'dialog' | 'div' } = {}): Promise<{ old: OldValue[]; isOpen: boolean; opensThen: boolean }> => {
   const file = join(folder, `${++files}.jsonl`)
   const context = await withOpeningAgain(browser as Browser, file).newContext()
   // a browser opens its contexts as before for the next test
@@ -41,15 +41,19 @@ const oldWith = async ({ saved = '', waits = false, kind = 'dialog' }: { saved?:
         let asks = null
         const button = document.querySelector('#change')
         const ask = async () => { known = (await (await fetch('/api/thing')).json()).name }
+        // the page keeps for itself whether its window is open, as the web app does
+        let isOpen = false
         button.onclick = async () => {
+          if (isOpen) return
+          isOpen = true
           if (${String(waits)}) await asks
           const place = document.createElement('${kind}')
           place.setAttribute('role', 'dialog')
           place.innerHTML = '<label>Name <input id="name"></label><label>Note <input></label><label><input type="checkbox">Sure</label><button id="save">Save</button>'
           place.querySelector('#name').value = known
           document.body.append(place)
-          const close = () => { place.remove(); button.focus() }
-          place.addEventListener('close', close)
+          const close = () => { isOpen = false; place.remove(); button.focus() }
+          place.addEventListener('cancel', (event) => { event.preventDefault(); close() })
           place.onkeydown = ({ key }) => { if (key === 'Escape') close() }
           if (place.showModal) place.showModal()
           place.querySelector('#name').focus()
@@ -70,7 +74,10 @@ const oldWith = async ({ saved = '', waits = false, kind = 'dialog' }: { saved?:
     await page.getByLabel('Note').fill('Because')
     await page.locator('#save').click()
     await page.waitForTimeout(2_200)
-    return { old: existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as OldValue) : [], isOpen: (await page.getByRole('dialog').count()) > 0 }
+    const isOpen = (await page.getByRole('dialog').count()) > 0
+    await page.locator('#change').click()
+    const opensThen = await page.getByRole('dialog').waitFor({ timeout: 2_000 }).then(() => true, () => false)
+    return { old: existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as OldValue) : [], isOpen, opensThen }
   } finally {
     await context.close()
   }
@@ -83,13 +90,13 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_OPENS_AGAIN', () => {
     rmSync(folder, { recursive: true })
   })
 
-  test('a window that shows what stood there before the change is named, and is closed again', async () => {
-    for (const kind of ['dialog', 'div'] as const) expect([kind, await oldWith({ kind })]).toEqual([kind, { old: [LINE], isOpen: false }])
+  test('a window that shows what stood there before the change is named, and is closed again as with Escape, so that it can be opened later', async () => {
+    for (const kind of ['dialog', 'div'] as const) expect([kind, await oldWith({ kind })]).toEqual([kind, { old: [LINE], isOpen: false, opensThen: true }])
   }, 30_000)
 
   test('a page that keeps the answer to the change, and one whose next window waits for what holds, say nothing', async () => {
-    expect(await oldWith({ saved: 'known = wanted' })).toEqual({ old: [], isOpen: false })
-    expect(await oldWith({ waits: true })).toEqual({ old: [], isOpen: false })
+    expect(await oldWith({ saved: 'known = wanted' })).toEqual({ old: [], isOpen: false, opensThen: true })
+    expect(await oldWith({ waits: true })).toEqual({ old: [], isOpen: false, opensThen: true })
   }, 30_000)
 
   test('without a file the browser stays as it is', () => {

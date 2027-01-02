@@ -88,7 +88,8 @@ export function openAgain(mark: string): void {
           const shows = now.get(field)
           if (shows !== undefined && shows !== '' && shows === before && shows !== saved) console.debug(mark + JSON.stringify({ path, request, button: button.getAttribute('aria-label') ?? textOf(button), field, saved: saved.slice(0, 60), shows: shows.slice(0, 60) }))
         }
-        if (second instanceof HTMLDialogElement) second.close()
+        // as with Escape: a page that keeps for itself which window is open hears of it. Closed behind its back, the window would never open again
+        if (second instanceof HTMLDialogElement) { if (second.dispatchEvent(new Event('cancel', { cancelable: true }))) second.close() }
         else (second.contains(document.activeElement) ? document.activeElement! : second).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
       }
     }
