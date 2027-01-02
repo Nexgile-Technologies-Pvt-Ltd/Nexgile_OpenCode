@@ -156,7 +156,7 @@ export const visitorRoutes = [
     params: z.object(Place),
     // whoever passes a link on often hangs something of theirs behind it
     query: z.object({ ...From, /** Of a window: the colours of the website around it. */ look: z.enum(['light', 'dark']).optional() }),
-    answer: { own: 'The page' },
+    answer: { own: 'The page', type: 'text/html' },
     errors: [...ERRORS],
     async handle(ctx) {
       const { runtime: { publicAgents: { visits }, visitorPages }, request, params } = ctx
@@ -177,7 +177,7 @@ export const visitorRoutes = [
     who: ANYONE,
     summary: 'The line of script for a website of the company: a button that opens the talk in a window.',
     params: z.object(Place),
-    answer: { own: 'A script' },
+    answer: { own: 'A script', type: 'text/javascript' },
     errors: ['not_found'],
     async handle({ runtime, request, params }) {
       const { publicAgents: { windowOf, visits, limit }, visitorPages, settings } = runtime
@@ -263,7 +263,7 @@ export const visitorRoutes = [
     summary: 'Follows the answers of a talk while they are written, as text/event-stream.',
     params: TalkPath,
     query: z.strictObject({ ...From, /** `events` of the messages, or the number of the last event that came. */ after: z.coerce.number().int().min(0).optional() }),
-    answer: { own: 'A text/event-stream: each event has its type as its name, its number as its id, and as its data one of these without both.', json: { 200: Frame }, or: {} },
+    answer: { own: 'A text/event-stream: each event has its type as its name, its number as its id, and as its data one of these without both.', type: 'text/event-stream', json: { 200: Frame }, or: {} },
     errors: [...ERRORS],
     async handle(ctx) {
       const { runtime, request, query, params } = ctx

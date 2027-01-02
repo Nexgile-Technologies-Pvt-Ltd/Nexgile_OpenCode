@@ -187,7 +187,7 @@ export const channelSettingRoutes = [
     summary: 'The file that the administrator of the chat program installs there, with the name and the colour of the bot and the address of this Runtime. There is no secret in it.',
     params,
     errors: ['not_found'],
-    answer: { own: 'The file. For Microsoft Teams, a ZIP file with the manifest of the app and its pictures. For Slack, the manifest in JSON' },
+    answer: { own: 'The file. For Microsoft Teams, a ZIP file with the manifest of the app and its pictures. For Slack, the manifest in JSON', type: ['application/zip', 'application/json'] },
     async handle({ runtime, area, params: { channel } }) {
       assertOn(runtime, area)
       const file = await runtime.savedChannels.appFile(area, channel)

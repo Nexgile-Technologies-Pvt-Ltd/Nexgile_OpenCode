@@ -7,10 +7,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openApiDocument } from '../src/http/openapi.ts'
+import { openApiForOthers } from '../src/http/openapi.ts'
 
 export const OPENAPI_SNAPSHOT = join(import.meta.dir, '..', 'test', '__snapshots__', 'openapi.json')
-export const openApiSnapshotText = () => `${JSON.stringify(openApiDocument(), null, 2)}\n`
+export const openApiSnapshotText = () => `${JSON.stringify(openApiForOthers(), null, 2)}\n`
 
 if (import.meta.main) {
   const text = openApiSnapshotText()

@@ -575,7 +575,7 @@ const PUBLIC_TERMS = { name: 'help', byLink: true, byWindow: false, byA2a: false
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
-  'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
+  'api.describe': { who: 'anyone', status: 200, cache: 'public, max-age=300', request: at('/api/v1/openapi.json?groups=runs') },
   'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },

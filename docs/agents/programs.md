@@ -19,7 +19,7 @@ Everything here was tried with made-up programs on one machine, among them one w
 | Speak gRPC, with a certificate on both sides | [The gRPC interface](grpc.md): the same calls, rights and record |
 | Follow a task that your agent has given to one of ours over A2A | [The ways of that protocol](asked-by-others.md#waiting-for-the-end) |
 
-There is a [library for Python, TypeScript, Java and C#](program-libraries.md) that does all of this. The page **For programs** shows it with the names of your area, to copy. The same library [tells agents what your program knows](program-libraries.md#what-agents-remember), such as that a customer has 30 days to pay. All of these ways say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
+There is a [library for Python, TypeScript, Java and C#](program-libraries.md) that does all of this. For another language, [a generator makes a client](programs-from-the-api.md) from the description of the API. The page **For programs** shows it with the names of your area, to copy. The same library [tells agents what your program knows](program-libraries.md#what-agents-remember), such as that a customer has 30 days to pay. All of these ways say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
 
 ## Follow one run
 

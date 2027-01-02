@@ -132,7 +132,7 @@ export const runFileRoutes = [
     who: { kind: 'any_role' },
     summary: 'The file itself, when it is ready: for whoever asked for it, and only as long as they still see what is in it.',
     params: FilePath,
-    answer: { own: 'The file: text with commas, or a JSON object on each line' },
+    answer: { own: 'The file: text with commas, or a JSON object on each line', type: ['text/csv', 'application/jsonl'] },
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { file } }) {
       const found = await runtime.runFiles.get(area, ownerOf(caller), file)

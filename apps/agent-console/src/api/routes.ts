@@ -16549,7 +16549,7 @@ export interface ApiRoutes {
         one?: "from" | "to" | "both" | null
         about?: string
       }>
-      trusted?: Array<"hand" | string>
+      trusted?: Array<string>
       kindsVersion: number
     }
     answer: {
@@ -16676,7 +16676,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      sources?: Array<"hand" | string> | null
+      sources?: Array<string> | null
       documents?: Array<string> | null
       again?: boolean
       mostUsd: number
@@ -34785,10 +34785,15 @@ export interface OtherRoutes {
       parts: Record<string, "ok" | "full" | "down">
     }
   }
-  /** The description of this API in OpenAPI 3.1. */
+  /** The description of this API in OpenAPI, for a program that makes a client from it, a gateway or an automation tool. */
   'api.describe': {
     params: undefined
-    query: undefined
+    query: {
+      version?: "3.1" | "3.0" | "2.0"
+      for?: "everybody" | "programs"
+      words?: "fixed" | "open"
+      groups?: string
+    }
     body: undefined
     answer: unknown
   }

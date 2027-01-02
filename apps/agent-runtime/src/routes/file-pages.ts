@@ -133,7 +133,7 @@ export const filePageRoutes = [
     summary: 'One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen.',
     params: Page,
     query: z.object({ /** The longer side of the picture has at most so many dots. */ side: z.coerce.number().int().min(100).max(3000).default(2000) }),
-    answer: { own: 'The page as `image/webp`' },
+    answer: { own: 'The page as `image/webp`', type: 'image/webp' },
     errors: ['conflict', 'unavailable'],
     handle: async (ctx) => pictureOfPage(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file), ctx.params.page, ctx.query.side, ctx.request.signal),
   }),

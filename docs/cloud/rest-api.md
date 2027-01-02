@@ -162,10 +162,23 @@ route that takes API tokens. It is generated from `ROUTES` (`apps/platform-api/s
 - the error body is the `Error` component;
 - the settings (`…/config/<kind>`) have paths, a value and scopes of their own for each kind, made from the list of kinds
   (`apps/platform-api/src/modules/settings-api/openapi.ts`). `writeOnly` marks the fields that are never read;
-- each route of Studio has a sentence that says what it does, and an example of its body and its answer, made from its schemas (`examples.ts` beside it)
-  or written by hand (`apps/platform-api/src/studio/programs/words.ts`). A test reads each example with the schemas of its route.
+- each route has a sentence that says what it does: `apps/platform-api/src/http/route-words.ts`, and for Studio
+  `apps/platform-api/src/studio/programs/words.ts`. A test refuses a route without one;
+- each route of Studio also has an example of its body and its answer, made from its schemas (`examples.ts` beside it) or written by hand in `words.ts`. A
+  test reads each example with the schemas of its route.
 
-`GET /api/v1/openapi.json?area=studio` is the same document with the routes of Studio alone: [Studio for programs](../agents/studio-for-programs.md).
+What somebody else gets of it is written so that generators make a program from it that works and goes on with a later version
+(`packages/agent-spec/src/api-file`): [a program made from the description of the API](../agents/programs-from-the-api.md) has the lines for each
+language and says what a gateway takes. These settings stand behind the address:
+
+| Setting | What it does |
+| --- | --- |
+| `area=studio` | The routes of Studio alone: [Studio for programs](../agents/studio-for-programs.md) |
+| `groups=threads,studio.pipeline` | Only these groups. A group is a tag in the file, and the first part of the name of a route; those of `studio`, `specs` and `settings` have two parts, and the first one alone means all of them. A name that is not there answers 400 with the list of all |
+| `version=3.0` | `3.1` (when it is missing), `3.0` or `2.0` |
+| `words=open` | Where an answer has one of some words, a later version can have another one |
+
+The whole document is made and packed once for each version, for whoever asks first. Some groups of it are only put together.
 
 `apps/platform-api/test/__snapshots__/openapi.json` holds it, so every contract change shows in a pull request's
 diff. Regenerate it with:

@@ -131,17 +131,26 @@ export class WithStatus<T> {
 /** An answer that the handler has as JSON already, because most of it is kept so. Where answers are checked against their schema, it is read for that. */
 export class JsonText<T> {
   declare readonly of: T
-  constructor(readonly json: string) {}
+  constructor(private readonly written: string) {}
+  get json(): string {
+    return this.written
+  }
 }
 
-/** An answer that is the same for everybody who asks: written and packed once, not for each request. Its route needs no `packed`. */
+/**
+ * An answer that is the same for everybody who asks: written and packed once, not for each request. Its route is a GET and needs no `packed`. Its text is made only
+ * where somebody reads it: one of some megabytes would else lie there twice.
+ */
 export class KeptJson<T> extends JsonText<T> {
   readonly plain: Buffer<ArrayBuffer>
   readonly packed: Uint8Array<ArrayBuffer>
   constructor(json: string) {
-    super(wholeJson(json))
-    this.plain = Buffer.from(this.json)
+    super('')
+    this.plain = Buffer.from(wholeJson(json))
     this.packed = Bun.gzipSync(this.plain)
+  }
+  override get json(): string {
+    return this.plain.toString()
   }
 }
 
@@ -824,7 +833,7 @@ function buildResponse(
         headers.set('Content-Type', 'application/json; charset=utf-8')
         headers.append('Vary', 'Accept-Encoding')
         if (isPacked) headers.set('Content-Encoding', 'gzip')
-        return sent(new Response(isPacked ? out.packed : out.plain, { status, headers }), out.json)
+        return new Response(isPacked ? out.packed : out.plain, { status, headers })
       }
       let json: string
       try {

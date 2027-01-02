@@ -13,7 +13,7 @@ reaches Studio (403 `feature_disabled`), and none can be made with a right for i
 Tick what the program needs and press **Make a token**: the token shows once, so copy it into the secrets of your build server. Making one needs a
 sign-in of the last 15 minutes: when you are asked for it, the form is open afterwards with what you typed. What your role does not allow cannot be
 ticked. Under it stand [the request and the examples for a build server](build-server.md) with the address of your organisation, and the OpenAPI file
-with every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token
+with every request and an example of it (`/api/v1/openapi.json?area=studio`), from which [other programs make a client](programs-from-the-api.md). **All your tokens** leads to your account page, where you take a token
 back.
 
 **Libraries for your programs** on the same page is for another kind of program: a shop or an ERP that starts runs in a Runtime and uses what comes out.

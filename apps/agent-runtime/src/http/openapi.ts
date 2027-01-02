@@ -1,4 +1,5 @@
-/** The description of the API in OpenAPI 3.1, made from the table of routes. `docs/agents/runtime-openapi.json` is this text. */
+/** The description of the API in OpenAPI 3.1, made from the table of routes. `docs/agents/runtime-openapi.json` is the text of `openApiForOthers`. */
+import { type ApiFile, forOthers } from '@nexgile/agent-spec/api-file'
 import { z } from 'zod'
 import { HTTP_ERRORS, type HttpErrorCode } from './errors.ts'
 import { BudgetStop } from './fields.ts'
@@ -91,6 +92,19 @@ export function isDescribed(route: Route, status: number): boolean {
   return of.has(status)
 }
 
+/**
+ * Whether the description says that an answer with this status can be of this type. Null: it has no content. A program that was made of the description reads JSON where a file
+ * comes, or the other way round, and breaks off.
+ */
+export function isDescribedType({ answer }: Route, status: number, type: string | null): boolean {
+  // an error, a page for a person in its place, and the way to somewhere else are not what a program takes
+  if (type === null || status < 200 || status > 299) return true
+  const plain = type.split(';')[0]!.trim().toLowerCase()
+  if (answer === null || !('own' in answer)) return answer !== null && plain === 'application/json'
+  if (answer.json?.[status as 200]) return plain === 'application/json' || (status === 200 && [answer.type ?? []].flat().includes(plain))
+  return status !== (answer.status ?? 200) || [answer.type ?? []].flat().some((one) => one === plain || one === '*/*')
+}
+
 /** The example of a route is its first answer. Another status with another answer, such as "it is being made", has none. */
 export const answersWithExample = (json: Readonly<Record<string, z.ZodType>>): Array<[status: string, schema: z.ZodType]> => {
   const all = Object.entries(json)
@@ -107,10 +121,12 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     const responses: Record<string, JsonSchema> = {}
     if (answer === null) responses['204'] = { description: 'Done' }
     else if ('own' in answer) {
-      if (!answer.json) responses[String(answer.status ?? 200)] = { description: answer.own }
+      // what it is stands there without a shape: whoever reads the file sees a file, or any JSON
+      const files = answer.type === undefined ? {} : Object.fromEntries([answer.type].flat().map((type) => [type, {}]))
+      if (!answer.json) responses[String(answer.status ?? 200)] = { description: answer.own, ...(answer.type !== undefined && { content: files }) }
       for (const [status, description] of Object.entries(answer.or ?? {})) responses[status] = { description }
       const hasExample = new Set(answersWithExample(answer.json ?? {}).map(([status]) => status))
-      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output'), ...(hasExample.has(status) && shown(example?.answer)) } } }
+      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output'), ...(hasExample.has(status) && shown(example?.answer)) }, ...(Number(status) === 200 && files) } }
     }
     else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output'), ...shown(example?.answer) } } }
     const error = route.errorsAs === 'json-rpc' ? 'RpcError' : 'Error'
@@ -144,3 +160,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     },
   }
 }
+
+/** What everybody gets who asks for it: in groups, by the first part of the name of a route, and without what a program of somebody else stumbles over. */
+export const openApiForOthers = (routes: readonly Route[], { address = '/', hasOpenWords = false } = {}): ApiFile =>
+  forOthers({ ...openApi(routes), ...(address !== '/' && { servers: [{ url: address }] }) } as ApiFile, (id) => id.split('.')[0]!, hasOpenWords)

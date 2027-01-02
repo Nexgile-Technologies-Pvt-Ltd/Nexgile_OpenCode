@@ -305,7 +305,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stream_sessions_not_asked` | warn | Whether the people who follow are still signed in could not be asked | Nothing |
 | `request_failed` | error | A request was answered with 500 or 503: `route` and `code` | With a `code` from [above](#what-code-says) go by it. Else tell us, with `at` |
 | `answer_broke_off` | error | An answer, such as a download, ended in its middle | Whoever wanted it tries again. Go by the `code` |
-| `answer_not_described` | warn | A mistake of ours: an answer has a status that the interface does not describe | Nothing to repair for you. Tell us |
+| `answer_not_described` | warn | A mistake of ours: an answer has a status, or is of a `type`, that the interface does not describe | Nothing to repair for you. Tell us |
 | `answer_has_newer_words` | warn | An answer has words of a newer version in it | Nothing during an update ([install.md](install.md#updates)) |
 | `unused_files_left` | warn | A request was refused, and the files that came with it are still there | Nothing. They go when their time is over |
 | `grpc_failed` | error | A gRPC call was answered with a mistake | As `request_failed` |
@@ -401,6 +401,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `studio_clock_wrong` | warn | The clock of this server is far from that of Studio | Set it right |
 | `studio_failed` | error | The work with Studio ended with a mistake of ours | Nothing. Goes it on, then tell us |
 | `studio_numbers_left_out` | warn | Studio does not keep the numbers of so many agents. They are whole here | Nothing |
+| `studio_hears_of_some_areas` | warn | There are more areas than Studio takes of one Runtime (`most`). `says` names the first one that it does not hear of | [connect-studio.md](connect-studio.md#when-something-is-wrong) |
 | `studio_case_waits`, `studio_case_set_waits` | warn | A case for a test did not get to Studio | Nothing |
 | `studio_content_rules_not_taken`, `studio_mail_design_not_taken` | warn | A newer version of the content rules or of the design for emails does not hold here: `why` | The one of before holds. [content-rules.md](content-rules.md), [mail-designs.md](mail-designs.md) |
 | `studio_rule_unknown`, `studio_limit_unknown_zone` | warn | A unit asks for a rule or a time zone that this version does not know | Bring the Runtime up to date |

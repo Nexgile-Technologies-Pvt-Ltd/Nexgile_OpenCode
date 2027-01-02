@@ -433,7 +433,7 @@ export const runRoutes = [
     who: { kind: 'any_role' },
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
-    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
+    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so', type: 'application/json' },
     handle: async ({ runtime, requestId, area, caller, params }) => {
       const runId = params.run
       const about = { route: 'runs.export', request: requestId }

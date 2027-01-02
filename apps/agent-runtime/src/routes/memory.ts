@@ -561,7 +561,7 @@ export const memoryRoutes = [
     feature: FEATURE,
     summary: 'Everything that `my_memory.list` shows on all of its pages, as a file to take along: as JSON for programs, or as Markdown to read.',
     query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the entries in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
-    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', json: { 200: OwnFile } },
+    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', type: 'text/markdown', json: { 200: OwnFile } },
     async handle({ runtime, requestId, area, caller, query }) {
       const person = ownPerson(caller)
       const [entries, waiting, { objectedAt }] = await Promise.all([runtime.ownMemory.all(area, person), runtime.ownMemory.waiting(area, person), runtime.ownMemory.count(area, person)])

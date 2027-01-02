@@ -13,15 +13,22 @@
  * - `?area=studio` answers only Studio's routes: a build server needs no more, and the whole document has some megabytes.
  * - A kind of setting of the settings API (CLI-10) is a path of its own, with the fields that it has (`../modules/settings-api/openapi.ts`).
  *
- * `test/__snapshots__/openapi.json` holds the document, so every contract change shows in the diff; regenerate it
+ * `openApiDocument` says what the routes take and answer. What a program of somebody else gets is written so that such a program can be made from it
+ * (`@nexgile/agent-spec/api-file`, and docs/agents/programs-from-the-api.md): with groups, in the versions 3.1, 3.0 and 2.0, whole or some groups of it.
+ *
+ * `test/__snapshots__/openapi.json` holds that, so every contract change shows in the diff; regenerate it
  * with `cd apps/platform-api && bun scripts/openapi.ts`.
  */
-import { ApiErrorBodySchema, isNonJsonResponse, OpenApiDocumentSchema, ROUTES, type AnyRouteDef, type OpenApiArea, type RouteTable } from '@nexgile/platform-client'
+import { type ApiFile, ApiTexts, type AskedFile, forOthers, groupsOf } from '@nexgile/agent-spec/api-file'
+import { ApiErrorBodySchema, isNonJsonResponse, type OpenApiDocumentSchema, ROUTES, type AnyRouteDef, type SettingsKind, type OpenApiArea, type RouteTable } from '@nexgile/platform-client'
+import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { z } from 'zod'
 import { ofKind, settingsPaths } from '../modules/settings-api/openapi.ts'
 import { STUDIO_ROUTE_WORDS } from '../studio/programs/words.ts'
-import { KeptJson, type HandlerDef } from './bind-routes.ts'
+import { JsonText, KeptJson, type HandlerDef } from './bind-routes.ts'
+import { ApiError } from './errors.ts'
 import { exampleFor } from './examples.ts'
+import { ROUTE_WORDS } from './route-words.ts'
 
 type JsonSchema = Record<string, unknown>
 
@@ -89,7 +96,7 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
     const path = route.path.replace(/:([A-Za-z][A-Za-z0-9]*)/g, '{$1}')
     const op: Record<string, unknown> = {
       operationId: route.id,
-      ...(STUDIO_ROUTE_WORDS[route.id] && { summary: STUDIO_ROUTE_WORDS[route.id]!.says }),
+      summary: STUDIO_ROUTE_WORDS[route.id]?.says ?? ROUTE_WORDS[route.id],
       security: [{ bearerAuth: [...(route.scopes ?? [])] }],
       'x-required-scopes': [...(route.scopes ?? [])],
       parameters: [...parameters(route.params, 'path', isStudio(route)), ...parameters(route.query, 'query', isStudio(route))],
@@ -124,35 +131,61 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
   }
 }
 
-/** The served documents: each one once per process (ROUTES do not change at run time). */
-const served = new Map<OpenApiArea | 'all', OpenApiDocument>()
-export function servedOpenApiDocument(area: OpenApiArea | 'all' = 'all'): OpenApiDocument {
-  const known = served.get(area)
-  if (known) return known
-  const all = area === 'all' ? openApiDocument() : servedOpenApiDocument()
-  const document = area === 'all' ? all : { ...all, info: { ...all.info, title: 'Nexgile Studio API' }, paths: Object.fromEntries(Object.entries(all.paths).filter(([path]) => path.startsWith(`/api/v1/orgs/{orgId}/${area}`))) }
-  served.set(area, document)
-  return document
+/**
+ * The group of a route, by its name: `tasks.check.remove` is in `tasks`. Studio and the specs have some hundred routes each, and a program that sends a package
+ * needs few of them, so `studio.pipeline.send` is in `studio.pipeline`. Those of the settings API are in the group of their page: `settings.people`.
+ */
+export function groupOfRoute(id: string): string {
+  const [first, second, kind] = id.split('.') as [string, string?, string?]
+  if (first === 'settingsApi' && kind !== undefined) return `settings.${settingsKind(kind as SettingsKind).area}`
+  return (first === 'studio' || first === 'specs') && second !== undefined && kind !== undefined ? `${first}.${second}` : first
 }
 
-/** Five million characters that anybody may ask for: written out once per process, or a few callers without an account keep it busy. */
-const written = new Map<OpenApiArea | 'all', KeptJson<z.infer<typeof OpenApiDocumentSchema>>>()
-function writtenDocument(area: OpenApiArea | 'all' = 'all') {
-  const known = written.get(area) ?? new KeptJson<z.infer<typeof OpenApiDocumentSchema>>(JSON.stringify(servedOpenApiDocument(area)))
-  written.set(area, known)
-  return known
+/** The document for somebody who makes a program from it. `origin`: where this platform is. */
+export function openApiForOthers({ origin = '/', hasOpenWords = false, area = 'all' }: { origin?: string; hasOpenWords?: boolean; area?: OpenApiArea | 'all' } = {}): ApiFile {
+  const all = openApiDocument()
+  const some = area === 'all' ? all : { ...all, info: { ...all.info, title: 'Nexgile Studio API' }, paths: Object.fromEntries(Object.entries(all.paths).filter(([path]) => path.startsWith(`/api/v1/orgs/{orgId}/${area}`))) }
+  const { paths, components, ...head } = some
+  return forOthers({ ...head, servers: [{ url: origin }], paths, components } as unknown as ApiFile, groupOfRoute, hasOpenWords)
+}
+
+type Served = JsonText<z.infer<typeof OpenApiDocumentSchema>>
+/**
+ * What anybody may ask for, and the whole of it has five million characters: written out and packed once per process, or a few callers without an account keep it
+ * busy. Some groups of it are only put together (`ApiTexts`).
+ */
+export class ServedOpenApi {
+  readonly #texts = new Map<string, ApiTexts>()
+  readonly #whole = new Map<string, Served>()
+  constructor(private readonly origin: string) {}
+
+  answer(area: OpenApiArea | 'all', asked: AskedFile): Served {
+    const texts = this.#texts.get(area) ?? new ApiTexts((hasOpenWords) => openApiForOthers({ origin: this.origin, hasOpenWords, area }))
+    this.#texts.set(area, texts)
+    if (asked.groups.length > 0) {
+      const problem = texts.problem(asked)
+      if (problem !== null) throw new ApiError('validation_failed', problem, { details: { reason: 'no_such_group' } })
+      return new JsonText(texts.text(asked))
+    }
+    const name = `${area} ${asked.version} ${asked.hasOpenWords}`
+    const known = this.#whole.get(name) ?? new KeptJson<z.infer<typeof OpenApiDocumentSchema>>(texts.text(asked))
+    this.#whole.set(name, known)
+    return known
+  }
 }
 
 /** `openapi.get`. */
-export function openApiHandlers(): { 'openapi.get': HandlerDef<(typeof ROUTES)['openapi.get']> } {
+export function openApiHandlers(config: { publicOrigin: string }): { 'openapi.get': HandlerDef<(typeof ROUTES)['openapi.get']> } {
+  const served = new ServedOpenApi(config.publicOrigin)
   return {
     'openapi.get': {
       authz: { public: 'the contract of the token routes; no organisation data' },
       rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
       audit: null,
-      async handle(ctx, { query }) {
+      async handle(ctx, { query: { area, version = '3.1', words = 'fixed', groups = '' } }) {
+        const answer = served.answer(area ?? 'all', { version, hasOpenWords: words === 'open', groups: groupsOf(groups) })
         ctx.responseHeaders.set('Cache-Control', 'public, max-age=300')
-        return writtenDocument(query.area)
+        return answer
       },
     },
   }
