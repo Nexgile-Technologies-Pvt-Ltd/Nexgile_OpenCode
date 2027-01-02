@@ -49,6 +49,8 @@ export interface StoredCell {
   type: string
   style: number
   value: string | undefined
+  /** The XML of a text that stands in the cell itself, when its passages have looks of their own. */
+  rich?: string
   /**
    * `text` is missing in the cells a shared formula was copied to: `group` is the shared formula's number, and the first
    * cell with that number has the text. `range` is what one array formula fills.
@@ -73,12 +75,14 @@ export function* storedCells(xml: string): Generator<StoredCell> {
     const body = m[2] ?? ''
     const type = xmlAttribute(tag, 't') ?? 'n'
     const formula = /<f\b([^>]*)(?:\/>|>([\s\S]*?)<\/f>)/.exec(body)
-    const value = type === 'inlineStr' ? richText(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '') : /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
+    const inside = type === 'inlineStr' ? (/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '') : ''
+    const value = type === 'inlineStr' ? richText(inside) : /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
     yield {
       ref: xmlAttribute(tag, 'r'),
       type,
       style: Number(xmlAttribute(tag, 's') ?? 0),
       value: value === undefined || type === 'inlineStr' ? value : unescapeXml(value),
+      ...(/<rPr\b/.test(inside) && { rich: inside }),
       formula: formula ? formulaOf(`<f${formula[1]}>`, formula[2]) : undefined,
     }
   }

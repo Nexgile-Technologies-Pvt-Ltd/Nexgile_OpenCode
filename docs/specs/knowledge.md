@@ -933,6 +933,10 @@ the project's `Decision log` note.
 - **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
   shows them, so a requirement can be found and quoted by its number.
 - **Forms**: a box that is ticked is `☒`, one that is not is `☐`, and a list shows the entry that somebody chose.
+- **Ticks, crosses and other signs** are read as a person sees them: `☑ Express ☐ Standard`, `✗`, `≤ 3 μm`. Word keeps many of them as
+  letters in a font of signs, such as Wingdings, in which a tick is `ü`. A bullet that is a tick, a cross or a box stands in front of its
+  line, as it says something about it. This holds for Excel, PowerPoint and PDF files too. A whole sentence in such a font stays
+  a sentence, and a sign that Nexgile does not know stays as the file has it.
 - **Templates that a program filled**: a field that shows data beside the document reads as Word shows it, with the data, also when
   nobody has opened the file in Word since.
 - **A web page or another document that a program put into the text** for Word to take in, as report programs do, is read in its
@@ -945,6 +949,7 @@ the project's `Decision log` note.
 
 - **Each slide is a section**, "Slide 4: Refunds", with its number and its title, in the order that PowerPoint shows. A
   search hit names the slide it found.
+- **Ticks and crosses** in a font of signs are read as in [a Word file](#how-a-word-file-is-read).
 - **The boxes** of a slide are read from top to bottom and from left to right. Boxes that stand close together stay
   together, so two columns are read one after the other. Lists keep their levels, tables their rows and columns, and the
   boxes of a SmartArt graphic are read as a list.
@@ -977,6 +982,8 @@ the project's `Decision log` note.
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
   Excel stored in the table, or `(not calculated)` when the file has none. Programs that write such a file without Excel often
   put a 0 in its place, and that is shown as `(not calculated)` too: open the file in Excel and save it, and the results are there.
+- **Ticks and crosses** are read as such, also where the cell has a `ü` in Wingdings or a `P` in Wingdings 2, where a formula gives it, and
+  where a number format shows it in place of a 1 or a 0.
 - **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
   `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
   is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
@@ -1006,6 +1013,8 @@ order in which the page draws them.
   first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
   chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **Ticks, boxes and the signs of mathematics** are read as in [a Word file](#how-a-word-file-is-read), by the name of the font in the
+  PDF. In front of a line, any other sign is the point of a list: `•`.
 - **Struck-through text** is read as `~~2 days~~ (removed)`, as in a Word file, so also what a Word file printed with its open changes
   would take out, and words that somebody crossed out with the tools of a PDF program.
 - **The answers of a form** stand behind their questions: `Supplier: [filled in: Example Ltd]`. A box that is ticked is `☒` before its words,

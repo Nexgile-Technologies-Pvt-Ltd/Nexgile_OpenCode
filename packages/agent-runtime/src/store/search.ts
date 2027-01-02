@@ -39,7 +39,7 @@ export const cutName = ({ length, shared }: { length: number; shared: number }):
  * How well the program reads files. Whoever changes the parts that come out of a file makes it one more (`documents/__tests__/reading.test.ts` says
  * when), and a knowledge base then says how many of its documents were read with an earlier one. They stay as they are until a person has them read again.
  */
-export const READING = 7
+export const READING = 8
 
 export interface NewSearchDocument {
   id: string

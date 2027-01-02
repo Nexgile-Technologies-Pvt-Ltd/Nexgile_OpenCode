@@ -21,6 +21,7 @@
  * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. A picture's description stays in the text,
  * with a mark that says that nobody read the picture itself (`docx-pictures.ts`).
  */
+import { mayHoldSigns } from '@nexgile/agent-spec/page-looks'
 import { strToU8, zipSync } from 'fflate'
 import mammoth from 'mammoth'
 import { type FileBytes } from './bytes.ts'
@@ -222,7 +223,7 @@ export function openDocx(bytes: FileBytes, size = Infinity, isInside = false): O
       const { changes, gone } = markChanges(document)
       found.open_changes += changes
       found.struck_text += markStruck(document, strikes, gone)
-      looks.markUnseen(document)
+      looks.markUnseen(document, looks.hasSigns || mayHoldSigns(text))
       return document
     }
 

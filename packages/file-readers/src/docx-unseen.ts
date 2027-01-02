@@ -4,7 +4,10 @@
  * its cell's, its table's or the page's.
  *
  * What stands in a text box or in a table whose style has shading is on a colour that is not known here.
+ *
+ * And the letters that are signs in their font: a tick is an "ü" in Wingdings.
  */
+import { isSignFont, signsIn } from '@nexgile/agent-spec/page-looks'
 import { BLACK, hexColour, isSameColour, SMALLEST_POINTS, type Colour } from './unseen.ts'
 import { UNSEEN_END, UNSEEN_START } from './marks.ts'
 import { allOf, hasWords, isWord, MOST_BASED_ON, onOff, runsOf, runText, textRun } from './word-xml.ts'
@@ -43,12 +46,20 @@ function firstSaid<T>(all: ReadonlyArray<XmlElement | null>, read: (properties: 
   return undefined
 }
 
+/** Word has a font for the letters that every computer knows (`ascii`), and one for all others, as "ü" and the signs by their number. */
+const fontIn = (properties: XmlElement | null, kind: 'ascii' | 'hAnsi'): string | undefined => {
+  const fonts = child(properties, 'rFonts')
+  return attribute(fonts, `${kind}Theme`) === '' ? attribute(fonts, kind) || undefined : ''
+}
+
 export class WordLooks {
   readonly #styles = new Map<string, XmlElement>()
   readonly #chains = new Map<string, XmlElement[]>()
   readonly #defaults: XmlElement | null
   /** The style of a paragraph that names none. */
   readonly #plain: string = ''
+  /** Whether a style has a font of signs. */
+  readonly hasSigns: boolean = false
 
   constructor(
     styles: XmlDocument | null,
@@ -59,6 +70,7 @@ export class WordLooks {
       const id = attribute(style, 'styleId')
       if (!isWord(style, 'style') || !id || this.#styles.has(id)) continue
       this.#styles.set(id, style)
+      this.hasSigns ||= (['ascii', 'hAnsi'] as const).some((kind) => isSignFont(fontIn(child(style, 'rPr'), kind) ?? ''))
       if (attribute(style, 'type') === 'paragraph' && ['1', 'true', 'on'].includes(attribute(style, 'default'))) this.#plain = id
     }
     this.#defaults = child(child(child(styles?.documentElement, 'docDefaults'), 'rPrDefault'), 'rPr')
@@ -91,14 +103,40 @@ export class WordLooks {
     return this.page
   }
 
-  /** Puts the marks around each run of the document that nobody sees. */
-  markUnseen(document: XmlDocument): void {
+  /** What is said of a run, the nearest first. */
+  #saidOf(run: XmlElement, styles: readonly XmlElement[]): Array<XmlElement | null> {
+    const own = child(run, 'rPr')
+    return [own, ...this.#chain(attribute(child(own, 'rStyle'), 'val')).map((style) => child(style, 'rPr')), ...styles.map((style) => child(style, 'rPr')), this.#defaults]
+  }
+
+  /** Writes the signs that a person sees in place of their letters. */
+  #writeSigns(run: XmlElement, styles: readonly XmlElement[]): void {
+    for (const el of children(run)) {
+      if (isWord(el, 'sym')) {
+        const [font, number] = [attribute(el, 'font'), Number.parseInt(attribute(el, 'char'), 16)]
+        if (!(number > 0 && number <= 0xffff)) continue
+        // the number can stand there without the 0xf000 that belongs to it
+        const letter = String.fromCharCode(number <= 0xff && isSignFont(font) ? 0xf000 + number : number)
+        const sign = signsIn(font, letter)
+        if (sign === letter) continue
+        run.insertBefore(textRun(run, sign).firstChild!, el)
+        run.removeChild(el)
+      } else if (isWord(el, 't') || isWord(el, 'delText')) {
+        const text = el.textContent ?? ''
+        const font = firstSaid(this.#saidOf(run, styles), (p) => fontIn(p, /^[\0-\x7f]*$/.test(text) ? 'ascii' : 'hAnsi'))
+        const seen = signsIn(font ?? '', text)
+        if (seen !== text) el.textContent = seen
+      }
+    }
+  }
+
+  /** Puts the marks around each run of the document that nobody sees. `hasSigns`: some of its letters may be signs. */
+  markUnseen(document: XmlDocument, hasSigns = false): void {
     for (const paragraph of allOf(document, 'p')) {
       const styles = this.#chain(attribute(child(child(paragraph, 'pPr'), 'pStyle'), 'val') || this.#plain)
       let behind: Colour | null | undefined
       const isUnseen = (run: XmlElement): boolean => {
-        const own = child(run, 'rPr')
-        const said = [own, ...this.#chain(attribute(child(own, 'rStyle'), 'val')).map((style) => child(style, 'rPr')), ...styles.map((style) => child(style, 'rPr')), this.#defaults]
+        const said = this.#saidOf(run, styles)
         if (firstSaid(said, (p) => onOff(child(p, 'vanish')) ?? undefined)) return true
         const size = firstSaid(said, (p) => attribute(child(p, 'sz'), 'val') || undefined)
         // in half points
@@ -113,6 +151,7 @@ export class WordLooks {
         return isSameColour(colour, behind)
       }
       for (const run of runsOf(paragraph)) {
+        if (hasSigns) this.#writeSigns(run, styles)
         const text = runText(run)
         if ((!hasWords(text) && text.trim() === '') || !isUnseen(run)) continue
         run.parentNode!.insertBefore(textRun(run, UNSEEN_START), run)

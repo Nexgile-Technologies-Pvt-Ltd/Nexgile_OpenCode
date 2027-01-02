@@ -9,6 +9,7 @@
  *
  * In a line of another script, only the words from right to left are turned.
  */
+import type { SignsOfPage } from '@nexgile/file-readers/pdf-sign-letters'
 
 /** What is used of PDFium: a page of text is a number, and it writes what it says of a letter into its memory. */
 export interface LettersOfPage {
@@ -51,9 +52,9 @@ interface Sign {
 export const hasRightToLeft = (text: string): boolean => RIGHT_TO_LEFT.test(text)
 
 /** `text`: the page as PDFium writes it. A line that has nothing from right to left stays as it is there. */
-export function readRightToLeft(pdfium: LettersOfPage, page: number, text: string): string {
+export function readRightToLeft(pdfium: LettersOfPage, page: number, text: string, signs?: SignsOfPage): string {
   const lines = text.split('\r\n')
-  const letters = lettersOf(pdfium, page, text)
+  const letters = lettersOf(pdfium, page, text, signs)
   if (letters.length !== lines.length) return text
   const counts = lines.map(countOf)
   const whole = counts.reduce((sum, one) => ({ right: sum.right + one.right, all: sum.all + one.all }), { right: 0, all: 0 })
@@ -101,8 +102,8 @@ export interface Letter {
 }
 const END: Letter = { letter: ' ', left: 0, right: 0, height: 0, base: 0, isTurned: false }
 
-/** The letters of each line, as PDFium has put them. `written`: the page as PDFium writes it. */
-export function lettersOf(pdfium: LettersOfPage, page: number, written: string): Letter[][] {
+/** The letters of each line, as PDFium has put them. `written`: the page as PDFium writes it. `signs`: what a person sees in place of some of them. */
+export function lettersOf(pdfium: LettersOfPage, page: number, written: string, signs?: SignsOfPage): Letter[][] {
   // no page of a book has so many letters, and only a file that was made to do harm
   if (written.length > MOST_LETTERS) return []
   const text = pdfium._FPDFText_LoadPage(page)
@@ -118,7 +119,7 @@ export function lettersOf(pdfium: LettersOfPage, page: number, written: string):
       const box = new DataView(pdfium.HEAPU8.buffer, at, 32)
       const [side, top, right, bottom] = [0, 4, 8, 12].map((from) => box.getFloat32(from, true)) as [number, number, number, number]
       const angle = pdfium._FPDFText_GetCharAngle(text, index)
-      const letter = code >= 0xd800 && code < 0xe000 ? String.fromCharCode(code) : String.fromCodePoint(code)
+      const letter = signs?.get(index) ?? (code >= 0xd800 && code < 0xe000 ? String.fromCharCode(code) : String.fromCodePoint(code))
       // of some fonts the box is as wide as what is drawn, and the letter begins before that
       const left = Math.min(side, box.getFloat64(16, true))
       lines.at(-1)!.push({ letter, left, right, height: top - bottom, base: box.getFloat64(24, true), isTurned: letter.trim() !== '' && Math.min(angle, 2 * Math.PI - angle) > MOST_ANGLE })

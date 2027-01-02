@@ -3,8 +3,10 @@
  * and mammoth leaves them out, so nobody could find or quote "requirement 3.2.1" of a tender. They are written in front of
  * their paragraph as Word shows them.
  *
- * A list that Markdown shows with the same numbers (1., 2., 3. without a break) stays a list, and so do bullets.
+ * A list that Markdown shows with the same numbers (1., 2., 3. without a break) stays a list, and so do bullets. A bullet that is a tick, a cross or a box
+ * says something about its line, so it stands in the text too.
  */
+import { isAnswer, signsIn } from '@nexgile/agent-spec/page-looks'
 import { allOf, hasWords, isWord, MOST_BASED_ON, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, type XmlDocument, type XmlElement } from './xml.ts'
 
@@ -64,10 +66,13 @@ function written(count: number, format: string): string {
 }
 
 function levelOf(element: XmlElement): Level {
+  const fonts = child(child(element, 'rPr'), 'rFonts')
+  const format = attribute(child(element, 'numFmt'), 'val') || 'decimal'
+  const text = attribute(child(element, 'lvlText'), 'val')
   return {
     start: numberIn(child(element, 'start'), 0),
-    format: attribute(child(element, 'numFmt'), 'val') || 'decimal',
-    text: attribute(child(element, 'lvlText'), 'val'),
+    format,
+    text: format === 'bullet' ? signsIn(attribute(fonts, 'hAnsi') || attribute(fonts, 'ascii'), text) : text,
     isLegal: child(element, 'isLgl') !== null && !['0', 'false', 'off'].includes(attribute(child(element, 'isLgl'), 'val')),
     restartsAfter: child(element, 'lvlRestart') ? numberIn(child(element, 'lvlRestart'), 0) : null,
     style: attribute(child(element, 'pStyle'), 'val'),
@@ -195,9 +200,10 @@ const nextTo = (a: XmlElement, b: XmlElement) => {
   return at === b
 }
 
-/** The numbered paragraphs of a document in order, each with its label and its place in a list without a break. */
-function itemsOf(document: XmlDocument, numbering: Numbering, counter: Counter): Item[] {
+/** The numbered paragraphs of a document in order, each with its label and its place in a list without a break; and those whose bullet says yes or no. */
+function itemsOf(document: XmlDocument, numbering: Numbering, counter: Counter): { items: Item[]; answers: Array<[paragraph: XmlElement, sign: string]> } {
   const items: Item[] = []
+  const answers: Array<[paragraph: XmlElement, sign: string]> = []
   /** The paragraph before, and how many items of each level stand right above. */
   let last: XmlElement | null = null
   let places: number[] = []
@@ -210,9 +216,11 @@ function itemsOf(document: XmlDocument, numbering: Numbering, counter: Counter):
     if (!last || !nextTo(last, paragraph)) places = []
     places = [...Array.from({ length: at }, (_, i) => places[i] ?? 0), (places[at] ?? 0) + 1]
     last = paragraph
-    if (level.format !== 'bullet') items.push({ paragraph, counts: list.counts, level, label: counter.label(list, at), count, place: places[at]! })
+    if (level.format === 'bullet') {
+      if (isAnswer(level.text)) answers.push([paragraph, level.text])
+    } else items.push({ paragraph, counts: list.counts, level, label: counter.label(list, at), count, place: places[at]! })
   }
-  return items
+  return { items, answers }
 }
 
 /** The numbers of a file. A long one is read in parts (DRD-12), and its numbers go on from one part to the next. */
@@ -249,7 +257,8 @@ export class Numbers {
 /** Writes the numbers of headings, and of lists that Markdown would number in another way, into the text. */
 function writeNumbers(document: XmlDocument, numbering: Numbering, counter: Counter): void {
   const isHeading = (item: Item) => numbering.isHeading(attribute(child(child(item.paragraph, 'pPr'), 'pStyle'), 'val'))
-  const items = itemsOf(document, numbering, counter)
+  const { items, answers } = itemsOf(document, numbering, counter)
+  for (const [paragraph, sign] of answers) if (hasWords(paragraph.textContent ?? '')) paragraph.insertBefore(textRun(paragraph, `${sign} `), child(paragraph, 'pPr')?.nextSibling ?? paragraph.firstChild)
   const differs = new Set(items.filter((item) => !isHeading(item) && !showsItself(item)).map((item) => item.counts))
   for (const item of items) {
     if (!isHeading(item) && !differs.has(item.counts)) continue

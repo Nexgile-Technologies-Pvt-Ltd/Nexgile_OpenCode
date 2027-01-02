@@ -2,6 +2,7 @@
  * Lines of a PDF page whose letters stand apart, as in many headings, letterheads and forms: "I N V O I C E  N O". PDFium guesses a space behind each
  * letter, and one between two words is then like all others: "I N V O I C E N O". Where the letters stand says which one is a real one.
  */
+import type { SignsOfPage } from '@nexgile/file-readers/pdf-sign-letters'
 import { type Letter, type LettersOfPage, lettersOf } from './right-to-left.ts'
 
 /** Four letters alone, one after the other. */
@@ -17,9 +18,9 @@ const SAME_ROOM = 0.06
 export const hasSpacedLetters = (text: string): boolean => MAYBE_SPACED.test(text)
 
 /** `text`: the page as PDFium writes it. A line without such letters stays as it is there. */
-export function closeLetters(pdfium: LettersOfPage, page: number, text: string): string {
+export function closeLetters(pdfium: LettersOfPage, page: number, text: string, signs?: SignsOfPage): string {
   const lines = text.split('\r\n')
-  const letters = lettersOf(pdfium, page, text)
+  const letters = lettersOf(pdfium, page, text, signs)
   if (letters.length !== lines.length) return text
   const spaced = lines.map((line, at) => (hasSpacedLetters(line) ? wordsOf(letters[at]!) : null))
   // a line of digits alone may be a row of a table. Not where the letters of the page stand as far from each other

@@ -1,7 +1,9 @@
 /**
  * The text of a PowerPoint shape as HTML (DRD-7), for `html-markdown.ts`: paragraphs, lists with their levels, links,
- * raised numbers, and struck-through text and words that nobody sees (`pptx-unseen.ts`) between the marks of `marks.ts`.
+ * raised numbers, and struck-through text and words that nobody sees (`pptx-unseen.ts`) between the marks of `marks.ts`. Letters that are signs in their
+ * font, such as the "ü" of Wingdings, are the signs.
  */
+import { isAnswer, isSignFont, signsIn } from '@nexgile/agent-spec/page-looks'
 import { STRUCK_END, STRUCK_START } from './marks.ts'
 import { formulaText } from './office-math.ts'
 import { asUnseen } from './unseen.ts'
@@ -44,9 +46,17 @@ const formulas = (el: XmlElement): string =>
 
 const plainText = (text: string) => escapeHtml(text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' '))
 
+/** What a person sees of a run. `a:sym` is the font of those letters alone that have the number of a sign, `a:latin` that of all. */
+function wordsOf(run: XmlElement, styles: Array<XmlElement | null>): string {
+  const text = child(run, 't')?.textContent ?? ''
+  const font = (kind: 'latin' | 'sym'): string => [child(run, 'rPr'), ...styles].map((letters) => attribute(child(letters, kind), 'typeface')).find((name) => name !== '') ?? ''
+  const [all, some] = [font('latin'), font('sym')]
+  return isSignFont(all) || !isSignFont(some) ? signsIn(all, text) : signsIn(some, text, true)
+}
+
 function runHtml(run: XmlElement, { address, look }: TextContext, styles: Array<XmlElement | null>): string {
   const properties = child(run, 'rPr')
-  const said = plainText(child(run, 't')?.textContent ?? '')
+  const said = plainText(wordsOf(run, styles))
   if (said === '') return ''
   const text = said.trim() !== '' && look?.isUnseen(run, styles) ? asUnseen(said) : said
   const raised = Number(attribute(properties, 'baseline')) > 0 ? `<sup>${text}</sup>` : text
@@ -89,12 +99,18 @@ export interface Item {
 
 const levelOf = (paragraph: XmlElement) => Number(attribute(child(paragraph, 'pPr'), 'lvl')) || 0
 
-/** Whether a paragraph is an item of a list, from its own settings or the nearest style that says so. */
-function itemOf(paragraph: XmlElement, styles: Array<XmlElement | null>): { number: number | null } | null {
-  for (const settings of [child(paragraph, 'pPr'), ...styles.map((style) => child(style, `lvl${levelOf(paragraph) + 1}pPr`))]) {
+/** Whether a paragraph is an item of a list, from its own settings or the nearest style that says so. `sign`: a bullet that says yes or no. */
+function itemOf(paragraph: XmlElement, styles: Array<XmlElement | null>): { number: number | null; sign?: string } | null {
+  const all = [child(paragraph, 'pPr'), ...styles.map((style) => child(style, `lvl${levelOf(paragraph) + 1}pPr`))]
+  for (const settings of all) {
     for (const el of children(settings)) {
       if (el.localName === 'buNone') return null
-      if (el.localName === 'buChar' || el.localName === 'buBlip') return { number: null }
+      if (el.localName === 'buChar') {
+        const font = all.map((one) => attribute(child(one, 'buFont'), 'typeface')).find((name) => name !== '') ?? ''
+        const sign = signsIn(font, attribute(el, 'char'))
+        return { number: null, ...(isAnswer(sign) && { sign }) }
+      }
+      if (el.localName === 'buBlip') return { number: null }
       if (el.localName === 'buAutoNum') return { number: Number(attribute(el, 'startAt')) || 1 }
     }
   }
@@ -133,7 +149,7 @@ export function bodyHtml(body: XmlElement | null, context: TextContext): string 
     const text = paragraphHtml(paragraph, context, styles)
     if (text === '') continue
     const item = itemOf(paragraph, styles)
-    if (item) items.push({ level: levelOf(paragraph), number: item.number, html: text })
+    if (item) items.push({ level: levelOf(paragraph), number: item.number, html: item.sign ? `${item.sign} ${text}` : text })
     else {
       closeList()
       html += `<p>${text}</p>`
@@ -151,8 +167,9 @@ export const bodyLine = (body: XmlElement | null, look?: TextLook): string =>
       shownChildren(paragraph)
         .map((part) => {
           if (part.localName === 'br') return ' '
-          const text = isFilledIn(part) ? '' : (child(part, 't')?.textContent ?? '')
-          return text.trim() !== '' && look?.isUnseen(part, lettersOf(paragraph, [child(body, 'lstStyle')])) ? asUnseen(text) : text
+          const styles = lettersOf(paragraph, [child(body, 'lstStyle')])
+          const text = isFilledIn(part) ? '' : wordsOf(part, styles)
+          return text.trim() !== '' && look?.isUnseen(part, styles) ? asUnseen(text) : text
         })
         .join('')
         .replace(/[\s\u0000-\u001f]+/g, ' ')

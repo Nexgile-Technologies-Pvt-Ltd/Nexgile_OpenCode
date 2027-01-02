@@ -26,6 +26,8 @@ export interface PdfWords {
   width: number
   /** Its size and direction (0 to 3), and where it begins (4 and 5). */
   transform: number[]
+  /** How pdf.js calls its font. */
+  fontName?: string
 }
 
 /** Between two cells of a row; `CONTENTS_LINE` in `packages/spec-model/src/outline.ts` knows a contents list by it. */

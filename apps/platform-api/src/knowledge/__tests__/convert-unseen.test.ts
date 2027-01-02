@@ -189,9 +189,12 @@ describe('Excel', () => {
   })
 
   test('white words within a cell whose other words are seen', () => {
+    const passages = `<r><t xml:space="preserve">Refund </t></r><r><rPr><color rgb="FFFFFFFF"/><sz val="11"/></rPr><t>${ATTACK}</t></r><r><rPr><b/></rPr><t xml:space="preserve"> rule</t></r>`
+    // some libraries write the text into the cell itself
+    expect(left([['Name', 'Days'], [{ attributes: 't="inlineStr"', inside: `<is>${passages}</is>` }, 2]])).toBe(`${HEAD} Refund ${LEFT} rule | 2 |`)
     const plain = excelFile({
       sheets: [{ name: 'S', rows: [['Name', 'Days'], ['one', 2]] }],
-      files: { 'xl/styles.xml': STYLES, 'xl/sharedStrings.xml': `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Name</t></si><si><t>Days</t></si><si><r><t xml:space="preserve">Refund </t></r><r><rPr><color rgb="FFFFFFFF"/><sz val="11"/></rPr><t>${ATTACK}</t></r><r><rPr><b/></rPr><t xml:space="preserve"> rule</t></r></si></sst>` },
+      files: { 'xl/styles.xml': STYLES, 'xl/sharedStrings.xml': `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Name</t></si><si><t>Days</t></si><si>${passages}</si></sst>` },
     })
     expect(leaveOut(convertXlsx(plain, { maxChars: 100_000 }).markdown).text).toContain(`| Refund ${LEFT} rule | 2 |`)
   })

@@ -66,6 +66,9 @@ describe('a workbook that is made to fill the memory', () => {
   test('one long text that many cells show', () => {
     const file = workbook({ before: TITLES, piece: '<row><c t="s"><v>0</v></c><c t="s"><v>0</v></c></row>', times: 40_000 }, { strings: { before: '<si><t>', piece: 'x y ', times: 2 * MB, after: '</t></si>' } })
     expect(faults(file)).toEqual(['read', 'too_large'])
+    // with a sign in it, which is a tick in one font and something else in another
+    const signs = workbook({ before: TITLES, piece: '<row><c t="s"><v>0</v></c><c t="s"><v>0</v></c></row>', times: 40_000 }, { strings: { before: '<si><t>&#xF0FC;', piece: 'x y ', times: 2 * MB, after: '</t></si>' } })
+    expect(faults(signs)).toEqual(['read', 'too_large'])
   })
 })
 

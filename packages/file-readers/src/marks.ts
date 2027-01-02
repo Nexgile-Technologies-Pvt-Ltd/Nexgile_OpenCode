@@ -29,6 +29,8 @@ export const PICTURE_END = mark(16)
 /** Around words that a person who opens the file does not see (SRC-16). They stay in the converter's text: `leaveOut` (left-out/) takes the words out before they are stored. */
 export const UNSEEN_START = mark(17)
 export const UNSEEN_END = mark(18)
+/** In front of a sign of a PDF that is the point of a list when a line begins with it (`pdf-points.ts`). */
+export const POINT = mark(19)
 
 const ANY_MARK = /[\uFDD0-\uFDEF]/g
 /** The same characters written as `&#xFDD0;` or `&#64976;`. */

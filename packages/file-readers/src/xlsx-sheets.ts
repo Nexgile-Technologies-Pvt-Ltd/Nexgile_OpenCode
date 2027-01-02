@@ -4,7 +4,7 @@
  * one never moves the values beside it. Hidden sheets are read after all others, and hidden rows and columns are marked.
  * Words that nobody sees, such as white on white, stand between the marks of `unseen.ts` (`xlsx-unseen.ts`, SRC-16).
  */
-import { columnIndex, richText, shownNumber, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
+import { columnIndex, shownNumber, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
 import { type FileBytes } from './bytes.ts'
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
@@ -143,16 +143,17 @@ const NOT_CALCULATED = '(not calculated)'
 const isCalculated = ({ type, value }: Pick<StoredCell, 'type' | 'value'>) => type === 'str' || (value !== undefined && value !== '')
 
 /** A cell's value as Excel shows it; the place of its string for one that names a shared string. */
-function valueOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: WorkbookParts, words: (text: string) => string): Pick<Cell, 'text' | 'kind'> | { string: number } {
+function valueOf({ type, style, value, rich, formula }: StoredCell, { formats, since1904, looks }: WorkbookParts, words: (text: string) => string): Pick<Cell, 'text' | 'kind'> | { string: number } {
   const text = (value: string) => ({ text: value, kind: 'text' as const })
   if (type === 's') return value === undefined ? text('') : { string: Number(value) }
   if (value === undefined || value === '') return text(formula && !isCalculated({ type, value }) ? NOT_CALCULATED : '')
   if (type === 'b') return text(isOn(value) ? 'TRUE' : 'FALSE')
   // a date as text, with a time only when it has one
   if (type === 'd') return { text: value.replace(/T00:00(:00(\.0+)?)?Z?$/, '').replace('T', ' '), kind: 'date' }
-  if (type !== 'n' || !Number.isFinite(Number(value))) return text(words(value))
+  if (type !== 'n' || !Number.isFinite(Number(value))) return text(rich ? looks.asSeen(rich, style, words) : looks.signed(words(value), style))
   const shown = shownNumber(Number(value), formats[style], since1904)
-  return { text: shown.text, kind: shown.isDate ? 'date' : 'number' }
+  // a format can show a tick for a 1 and a cross for a 0
+  return { text: /\d/.test(shown.text) ? shown.text : looks.signed(shown.text, style), kind: shown.isDate ? 'date' : 'number' }
 }
 
 /**
@@ -165,7 +166,7 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
   /** The cells that wait for a shared string, by the string's place. */
   const waiting = new Map<number, Cell[]>()
   /** The cells of text, by the style that says how they look and the sheet's areas that something else may colour. */
-  const looks = new Map<Cell, { style: number; row: number; coloured: Area[] }>()
+  const looks = new Map<Cell, { style: number; row: number; coloured: Area[]; rich?: string }>()
   let filled = 0
   const room = { lines: MAX_FORMULA_LINES }
   const inOrder = [...workbook.sheets.filter((s) => !s.hidden), ...workbook.sheets.filter((s) => s.hidden)]
@@ -199,6 +200,7 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
       const cells: Cell[] = []
       const formulas: Array<[column: number, cell: StoredCell]> = []
       const places: Array<[place: number, cell: Cell]> = []
+      const rich = new Map<Cell, string>()
       let column = -1
       for (const given of storedCells(xml)) {
         const stored = withOwnResult(given, workbook)
@@ -208,6 +210,7 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
         if (column < 0 || ('text' in value && value.text === '')) continue
         const cell: Cell = 'text' in value ? { column, ...value, style: stored.style } : { column, text: '', kind: 'text', style: stored.style }
         cells.push(cell)
+        if (stored.rich) rich.set(cell, stored.rich)
         if ('string' in value) places.push([value.string, cell])
       }
       if (cells.length === 0 && formulas.length === 0) return
@@ -219,7 +222,7 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
       }
       filled += cells.length
       // only now: what is left out may be millions of cells
-      if (unseen) for (const cell of cells) if (cell.kind === 'text') looks.set(cell, { style: cell.style!, row: number, coloured })
+      if (unseen) for (const cell of cells) if (cell.kind === 'text') looks.set(cell, { style: cell.style!, row: number, coloured, rich: rich.get(cell) })
       if (cells.length > 0) sheet.rows.push({ number, hidden: isOn(xmlAttribute(tag, 'hidden') ?? ''), cells })
       for (const [at, stored] of formulas) sheet.formulas.add(number, at, stored.formula!, isCalculated(stored), areaOf(stored.formula!.range ?? ''))
       for (const [place, cell] of places) {
@@ -237,16 +240,19 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
     eachElement(bytes, workbook.stringsPath, ['si'], (_, xml) => {
       const cells = waiting.get(place++)
       if (!cells) return
-      const text = words(richText(xml))
+      const text = workbook.looks.ofString(xml, words)
       for (const cell of cells) {
         const look = looks.get(cell)
         const passages = look && workbook.looks.passages(xml, look.style, isColoured(cell, look))
-        cell.text = passages ? words(passages) : text
+        cell.text = passages ? words(passages) : typeof text === 'string' ? text : text(cell.style)
         if (passages) looks.delete(cell)
       }
     })
   }
-  for (const [cell, look] of looks) cell.text = workbook.looks.shown(cell.text, look.style, isColoured(cell, look))
+  for (const [cell, look] of looks) {
+    const passages = look.rich && workbook.looks.passages(look.rich, look.style, isColoured(cell, look))
+    cell.text = passages ? words(passages) : workbook.looks.shown(cell.text, look.style, isColoured(cell, look))
+  }
   // text of spaces alone is a blank cell; the file may name them in any order
   for (const sheet of sheets) {
     sheet.rows = sheet.rows.flatMap((row) => {

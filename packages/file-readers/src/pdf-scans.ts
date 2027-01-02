@@ -8,6 +8,8 @@
 
 import type { PDFiumLibrary } from '@hyzyla/pdfium'
 import { type OnTop, onTopOf, type PdfiumOnTop } from './pdf-on-top.ts'
+import { SIGN_NUMBERS, withPoints } from './pdf-points.ts'
+import { type PdfiumFonts, signsOn, withSigns } from './pdf-sign-letters.ts'
 
 /** Letters and digits that a page with a scan on it may have of its own. */
 export const SCAN_MAX_CHARS = 200
@@ -19,7 +21,7 @@ const IMAGE = 3
 const FORM = 5
 
 /** What is used of PDFium beyond the types of @hyzyla/pdfium: an object is a number, a box four floats of its memory. */
-interface Pdfium extends PdfiumOnTop {
+interface Pdfium extends PdfiumFonts, PdfiumOnTop {
   _FPDFPage_CountObjects(page: number): number
   _FPDFPage_GetObject(page: number, index: number): number
   _FPDFPageObj_GetType(object: number): number
@@ -103,7 +105,16 @@ export class ScanFinder {
 
   /** The text of a page that pdf.js cannot read; null when there is nothing on it here either. */
   async textOf(number: number): Promise<string | null> {
-    return this.#onPage(number, (page) => (page.getObjectCount() > 0 ? page.getText().replaceAll('\r\n', '\n') : null))
+    return this.#onPage(number, (page, pdfium) => {
+      if (page.getObjectCount() === 0) return null
+      const [at, written] = [page['pageIdx'], page.getText()]
+      return withPoints(withSigns(pdfium, at, written, signsOn(pdfium, at, written)).replaceAll('\r\n', '\n'))
+    })
+  }
+
+  /** The letters of a page that have the number of a sign, in their order. Null for a page that PDFium cannot open. */
+  async signsOf(number: number): Promise<string[] | null> {
+    return this.#onPage(number, (page) => page.getText().match(SIGN_NUMBERS) ?? [])
   }
 
   /** What stands on top of a page. Nothing for a page that PDFium cannot open. */

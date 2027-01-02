@@ -9,6 +9,8 @@ import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { attachedTo } from '@nexgile/file-readers/pdf-attached'
 import { PdfFile, PdfNotOpened } from '@nexgile/file-readers/pdf-file'
 import type { PdfiumOnTop } from '@nexgile/file-readers/pdf-on-top'
+import { withPoints } from '@nexgile/file-readers/pdf-points'
+import { type PdfiumFonts, signsOn, withSigns } from '@nexgile/file-readers/pdf-sign-letters'
 import { mended } from './broken-words.ts'
 import { OnPages } from './on-top.ts'
 import { type Noticed, sentenceOf } from './whole/said.ts'
@@ -28,7 +30,7 @@ const DEPTH = 5
 const MOST_MS = 8_000
 
 /** What is used of PDFium beyond the types of the package: an object is a number, a box four floats of its memory. */
-interface Pdfium extends LettersOfPage, PdfiumOnTop {
+interface Pdfium extends LettersOfPage, PdfiumFonts, PdfiumOnTop {
   _FPDFPage_GetObject(page: number, index: number): number
   _FPDFPageObj_GetType(object: number): number
   _FPDFPageObj_GetBounds(object: number, left: number, bottom: number, right: number, top: number): number
@@ -122,13 +124,14 @@ export async function pagesOfPdf(bytes: FileBytes): Promise<number> {
 }
 
 function textOf(pdfium: Pdfium, page: Page): string {
-  const read = page.getText()
-  const text = hasRightToLeft(read) ? readRightToLeft(pdfium, page['pageIdx'], read) : hasSpacedLetters(read) ? closeLetters(pdfium, page['pageIdx'], read) : read
-  return plainWords(text).replaceAll('\r\n', '\n')
-    .replace(/[\uF02A\uF0D3\uF0E0\uF0E3]/g, (sign) => DRAWN[sign]!).replace(/^[\uF020-\uF0FF](?=\s*\S)/gm, '•')
+  const [at, written] = [page['pageIdx'], page.getText()]
+  const signs = signsOn(pdfium, at, written)
+  const read = withSigns(pdfium, at, written, signs)
+  const text = hasRightToLeft(read) ? readRightToLeft(pdfium, at, read, signs) : hasSpacedLetters(read) ? closeLetters(pdfium, at, read, signs) : read
+  return withPoints(plainWords(text).replaceAll('\r\n', '\n')).replace(UNKNOWN_POINT, '•')
 }
-/** Symbol and Wingdings, the fonts of Word for signs, have no letters. One of them at the beginning of a line is the point of a list, whatever it looks like. */
-const DRAWN: Readonly<Record<string, string>> = { '\uF02A': '*', '\uF0D3': '©', '\uF0E0': '→', '\uF0E3': '©' }
+/** A sign that only its font knows. At the beginning of a line it is the point of a list, whatever it looks like. */
+const UNKNOWN_POINT = /^[\uF020-\uF0FF](?=\s*\S)/gm
 
 function isPicture(pdfium: Pdfium, page: Page, letters: number): boolean {
   if (letters > SCAN_MOST_LETTERS) return false

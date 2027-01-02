@@ -1,6 +1,6 @@
 /** Checked by hand against a browser, with thousands of random pages: what these rules hide here is hidden there. */
 import { describe, expect, test } from 'bun:test'
-import { isSeen, isSignFont, lookOf, ownOf, PLAIN, Sheet, signsIn, styleOf, type Tag } from '../index.ts'
+import { canBeSigns, isAnswer, isSeen, isSignFont, isWrittenOut, lookOf, mayHoldSigns, ownOf, PLAIN, Sheet, signsIn, styleOf, type Tag } from '../index.ts'
 
 interface Made extends Tag { last: Made | null }
 /** "div.a.b#x[data-k=one]" below `around`, behind what stands there already. */
@@ -134,13 +134,45 @@ describe('fonts that hold signs in place of letters', () => {
     ['Wingdings', '€', '€'], ['Symbol', '\u00a0', '\u00a0'], ['Wingdings', '', ''], ['Wingdings', '😀', '😀'], ['Wingdings', '\uf0f6', '\uf0f6'],
     // a sentence of somebody who took the wrong font
     ['Wingdings', 'Hello', 'Hello'], ['Symbol', 'We agree to this.', 'We agree to this.'], ['Wingdings', 'JJJJ', '☺☺☺☺'],
+    // a rating, and a word of few letters
+    ['Wingdings', 'lllmm', '●●●❍❍'], ['Wingdings', 'JLJLx', 'JLJLx'], ['Wingdings', '\uf06c\uf06c\uf06c\uf0a1\uf0a1\uf0fc\uf04a', '●●●○○✓☺'], ['Wingdings', 'We agree \uf04a', 'We agree ☺'],
+    // as a PDF writes the names
+    ['ABCDEF+Wingdings-Regular', 'ü', '✓'], ['ABCDEF+Wingdings2', 'P', '✓'], ['SymbolMT', '\uf0b1', '±'], ['Symbol,Bold', '\uf0a3', '≤'], ['ZapfDingbats', '4', '✔'], ['Marlett', 'a', '✓'],
+    // a program has put another font in place of it, and nobody wrote this number by hand
+    ['BAAAAA+OpenSymbol', '\uf0fc', '✓'], ['Calibri', '\uf0fe', '☑'], ['OpenSymbol', '\uf06d', 'μ'], ['OpenSymbol', '\uf0a8', '☐'], ['', '\uf0b7', '•'], ['OpenSymbol', 'ü', 'ü'],
+    // fonts of web pages have their own numbers
+    ['FontAwesome', '\uf00c', '✓'], ['ABCDEF+FontAwesome5Free-Solid', '\uf00d', '✗'], ['FontAwesome', '\uf0fc', '\uf0fc'], ['MaterialIcons-Regular', '\ue5ca', '✓'], ['icomoon', '\uf0fc', '✓'], ['Glyphicons', '\uf0fc', '\uf0fc'],
+    // Adobe has numbers of its own for the signs that stand in Symbol twice
+    ['Symbol', '\uf6da', '®'], ['ABCDEF+SymbolMT', '\uf8e9', '©'],
     ['Arial', 'J', 'J'], ['', 'J', 'J'], ['constructor', 'J', 'J'], ['Wingdings', 'constructor', 'constructor'],
   ])('%s: %j is %j', (font, letters, seen) => {
     expect(signsIn(font, letters)).toBe(seen)
   })
   test('is asked only for these', () => {
-    expect(['Wingdings', 'wingdings 3', 'Symbol', '"Webdings"'].map(isSignFont)).toEqual([true, true, true, true])
+    expect(['Wingdings', 'wingdings 3', 'Symbol', '"Webdings"', 'ABCDEF+Wingdings-Regular'].map(isSignFont)).toEqual([true, true, true, true, true])
     expect(['Arial', '', 'toString', 'Symbols', 'Segoe UI Symbol'].map(isSignFont)).toEqual([false, false, false, false, false])
+  })
+  test('the quick look misses none of them', () => {
+    for (const font of ['Wingdings', 'ABCDEF+Wingdings2', 'Webdings', 'SymbolMT', 'Marlett', 'ZapfDingbats', 'Monotype Sorts']) expect([font, mayHoldSigns(font)]).toEqual([font, true])
+    for (const text of ['<w:t>\uf0fc</w:t>', '<t>&#xF0FC;</t>', '<t>&#61692;</t>', '\uf6da']) expect([text, mayHoldSigns(text)]).toEqual([text, true])
+    for (const text of ['Arial', '<w:t>Tür, 5 × 3</w:t>', 'Helvetica-Bold']) expect([text, mayHoldSigns(text)]).toEqual([text, false])
+  })
+  test('a sign in front of a line says yes or no, or only that a line begins', () => {
+    expect([...'✓✗☑☒☐👍'].map(isAnswer)).toEqual(Array.from({ length: 6 }, () => true))
+    expect(['•', '▪', '➢', '→', '★', '✓✓', ''].map(isAnswer)).toEqual(Array.from({ length: 7 }, () => false))
+  })
+  test('a PDF can say itself what the signs are, and then "×" is no "⋅"', () => {
+    expect(['≤ 3', '×', '3 × 4', 'μ', '✓', '±'].map((all) => isWrittenOut('ABCDEF+SymbolMT', all))).toEqual([true, true, true, true, true, true])
+    expect(['£', 'm', 'a×', '®', '£×'].map((all) => isWrittenOut('ABCDEF+SymbolMT', all))).toEqual([false, false, false, false, false])
+    expect([isWrittenOut('Wingdings', '✓'), isWrittenOut('Wingdings', 'ü'), isWrittenOut('Wingdings', '—'), isWrittenOut('Wingdings', '\uf0fc')]).toEqual([true, false, false, false])
+    expect([signsIn('Symbol', '× ≤', true), signsIn('Symbol', '\uf0b4', true)]).toEqual(['× ≤', '×'])
+  })
+  test('a long text is not worked through for each cell that shows it', () => {
+    expect(['ü', 'JJJJJJJJJJ', 'Thank you \uf04a'].map(canBeSigns)).toEqual([true, true, true])
+    const long = 'x y '.repeat(2_000_000)
+    const begin = performance.now()
+    for (let at = 0; at < 10; at++) expect(canBeSigns(`abc${long}`)).toBe(false)
+    expect(performance.now() - begin).toBeLessThan(3_000)
   })
 })
 

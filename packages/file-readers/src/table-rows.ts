@@ -5,7 +5,7 @@
  *
  * What a cell shows and what it holds are two things: `00471` in a part number is the number 471 with a format, and `5%` is 0.05.
  */
-import { columnIndex, dayAndTimeOf, plainNumber, richText, shownNumber, storedCells, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
+import { columnIndex, dayAndTimeOf, plainNumber, shownNumber, storedCells, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
 import type { FileBytes } from './bytes.ts'
 import { csvTable } from './csv.ts'
 import { linesIn, openText } from './text-pieces.ts'
@@ -50,11 +50,11 @@ export const eachRowOfWorkbook = (bytes: FileBytes, sheet: string | number, onRo
 /** For more than one sheet of a workbook, or one sheet twice: the workbook is opened once, and its texts are read once. */
 export function rowsOfWorkbook(bytes: FileBytes): (sheet: string | number, onRow: (row: SheetRow) => void) => void {
   const workbook = openWorkbook(bytes)
-  let strings: string[] | null = null
-  return (sheet, onRow) => rowsOfSheet(bytes, workbook, () => (strings ??= stringsOf(bytes, workbook.stringsPath)), sheet, onRow)
+  let strings: SharedText[] | null = null
+  return (sheet, onRow) => rowsOfSheet(bytes, workbook, () => (strings ??= stringsOf(bytes, workbook)), sheet, onRow)
 }
 
-function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => string[], sheet: string | number, onRow: (row: SheetRow) => void): void {
+function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => SharedText[], sheet: string | number, onRow: (row: SheetRow) => void): void {
   const shown = workbook.sheets.filter(({ hidden }) => !hidden)
   const found = typeof sheet === 'number' ? shown[sheet - 1] : (workbook.sheets.find(({ name }) => name === sheet) ?? workbook.sheets.find(({ name }) => name.trim().toLowerCase() === sheet.trim().toLowerCase()))
   if (!found) throw new NoSuchSheet(shown.length)
@@ -132,13 +132,16 @@ function* cellsOf(lines: Iterable<string>): Generator<string[]> {
   for (const line of lines) yield [line.length > 1 && line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1).replaceAll('""', '"') : line]
 }
 
-function stringsOf(bytes: FileBytes, path: string | null): string[] {
-  const strings: string[] = []
+/** One with fonts of its own can look different in each cell. */
+type SharedText = string | ((style?: number) => string)
+
+function stringsOf(bytes: FileBytes, { stringsPath: path, looks }: WorkbookParts): SharedText[] {
+  const strings: SharedText[] = []
   let left = MOST_STRINGS
   if (path) eachElement(bytes, path, ['si'], (_, xml) => {
     // here and not for each cell: many cells can show the same long one
-    const text = allLines(richText(xml))
-    left -= text.length
+    const text = looks.ofString(xml, allLines)
+    left -= (typeof text === 'string' ? text : text()).length
     if (left < 0) throw new TooManyTexts()
     strings.push(text)
   })
@@ -164,10 +167,11 @@ function joinedIn(bytes: FileBytes, path: string): { downwards: Joined; across: 
 }
 
 /** Null: nothing stands in it. */
-function cellOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: WorkbookParts, strings: readonly string[]): SheetCell | null {
-  const written = (text: string | undefined): SheetCell | null => (text ? { kind: 'text', text: allLines(text) } : null)
+function cellOf({ type, style, value, rich, formula }: StoredCell, { formats, since1904, looks }: WorkbookParts, strings: readonly SharedText[]): SheetCell | null {
+  const written = (text: string | undefined): SheetCell | null => (text ? { kind: 'text', text: rich ? looks.asSeen(rich, style, allLines) : looks.signed(allLines(text), style) } : null)
   if (type === 's') {
-    const text = value === undefined ? '' : (strings[Number(value)] ?? '')
+    const given = value === undefined ? '' : (strings[Number(value)] ?? '')
+    const text = typeof given === 'string' ? given : given(style)
     return text === '' ? null : { kind: 'text', text }
   }
   if (value === undefined || value === '') return formula && type !== 'str' ? { kind: 'not_calculated' } : null
@@ -185,5 +189,5 @@ function cellOf({ type, style, value, formula }: StoredCell, { formats, since190
   // a time alone, or a length of time, is on no day, although days counted from 1904 begin with 0
   if (clock && /^\d+:/.test(text)) clock.day = null
   // a format can hide a number, and it is there all the same
-  return { kind: 'number', shown: text.endsWith(' (hidden)') ? exact : text, exact, ...clock }
+  return { kind: 'number', shown: text.endsWith(' (hidden)') ? exact : /\d/.test(text) ? text : looks.signed(text, style), exact, ...clock }
 }

@@ -4,6 +4,8 @@
  *
  * What a page draws says also which words have a line through them (`pdf-struck.ts`); each such passage counts in `struck_text`.
  *
+ * It also says the names of the fonts, and so which letters are signs, such as the ticked boxes of a form (`pdf-fonts.ts`).
+ *
  * To find the pictures the reader has to unpack them, so what a page draws is asked for at most `LOOK_MS`, and not for a file with a
  * picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
  *
@@ -19,10 +21,12 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { FileLocked, hasRightsInPdf } from './locked.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
+import { inSigns, type MeantSigns, type PdfFonts } from './pdf-fonts.ts'
 import { type ComesIn, linesOf, type PdfWords } from './pdf-lines.ts'
 import { namesAttached } from './pdf-attached.ts'
 import { codeOf, type OnTop } from './pdf-on-top.ts'
 import { listed, placedOn } from './pdf-placed.ts'
+import { withPoints } from './pdf-points.ts'
 import { ScanFinder } from './pdf-scans.ts'
 import { linesDrawn, struckThrough, times, type Matrix, type PdfLine } from './pdf-struck.ts'
 import type { AttachmentRules } from './message-parts.ts'
@@ -37,7 +41,7 @@ interface PdfSteps {
   argsArray: unknown[][]
 }
 /** What is used of pdf.js, the version pdf-parse brings along. */
-interface PdfPage {
+interface PdfPage extends PdfFonts {
   view: [number, number, number, number]
   /** So many degrees to the right it is turned when it is shown. */
   rotate: number
@@ -97,10 +101,14 @@ function picturesIn(bytes: Uint8Array): 'none' | 'some' | 'too_large' {
 const GOES_ON_STRUCK = new RegExp(`${STRUCK_END}\\s*${STRUCK_START}`, 'g')
 const withoutMarksOr = (text: string | null): string | null => (text === null ? null : withoutMarks(text))
 
-/** The text of a page, with marks around what is struck through by one of these lines. */
-async function textOf(page: PdfPage, lines: readonly PdfLine[], comesIn?: ComesIn): Promise<string> {
+/** What a page draws, as far as its text needs it. Null: nobody has asked for it. `meant`: see `inSigns`. */
+type Drawn = { lines: readonly PdfLine[]; meant: MeantSigns } | null
+
+/** The text of a page, with the signs that a person sees, and with marks around what is struck through by one of the lines on it. */
+async function textOf(page: PdfPage, drawn: Drawn, comesIn?: ComesIn): Promise<string> {
   const { items } = await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
-  return linesOf(struckThrough(items.map((item) => ({ ...item, str: withoutMarks(item.str) })), lines), comesIn)
+  const words = await inSigns(items.map((item) => ({ ...item, str: withoutMarks(item.str) })), page, drawn?.meant ?? null)
+  return withPoints(linesOf(struckThrough(words, drawn?.lines ?? []), comesIn))
 }
 
 /** A link and the window of a note say nothing of their own. */
@@ -110,7 +118,7 @@ const SIGNS = { struckStart: STRUCK_START, struckEnd: STRUCK_END }
 const NOTHING_ON_TOP: { things: OnTop[]; hidden: number } = { things: [], hidden: 0 }
 
 /** The text of a page with what stands on top of it. A scan has no letters of its own beside which it could stand, so it comes in lines behind it. */
-async function withOnTop(own: string, page: PdfPage, drawn: readonly PdfLine[], things: readonly OnTop[], scanned: boolean): Promise<string> {
+async function withOnTop(own: string, page: PdfPage, drawn: Drawn, things: readonly OnTop[], scanned: boolean): Promise<string> {
   let isPlaced = false
   const text = scanned ? null : await textOf(page, drawn, {
     direction: page.rotate,
@@ -246,7 +254,7 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
         const start = performance.now()
         const steps = page && time > 0 ? await page.getOperatorList().catch(() => null) : null
         time -= performance.now() - start
-        const drawn = page && steps ? linesDrawn(steps, OPS) : []
+        const drawn = page && steps ? { lines: linesDrawn(steps, OPS), meant: () => scans.signsOf(number) } : null
         const own = (page && (await textOf(page, drawn).catch(() => null))) ?? withoutMarksOr(await scans.textOf(number))
         if (own === null) {
           yield null
