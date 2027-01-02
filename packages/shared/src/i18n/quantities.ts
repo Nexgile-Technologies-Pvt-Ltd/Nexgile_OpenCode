@@ -8,28 +8,23 @@
  */
 import type { FormatterModule } from "i18next";
 
-/** The names whose number is always how many there are of something. */
+/**
+ * The names whose number is always how many there are of something, or its place among them ("1,200 of 8,420"). Text under
+ * such a name is not touched, so a name may hold a number in one sentence and words in another. #2527: a name that stands
+ * beside one of these in a sentence is one of these too, or `quantities.test.ts` says why not.
+ */
+// prettier-ignore
 export const QUANTITY_NAMES: ReadonlySet<string> = new Set([
-  "all",
-  "calls",
-  "cases",
-  "characters",
-  "count",
-  "documents",
-  "done",
-  "files",
-  "found",
-  "hits",
-  "items",
-  "kept",
-  "left",
-  "limit",
-  "max",
-  "min",
-  "shown",
-  "total",
-  "used",
-  "words",
+  "accepted", "added", "affected", "agree", "all", "allFeatures", "answered", "areas", "at", "calls", "cases",
+  "changed", "characters", "chars", "chosen", "claims", "columns", "concluded", "confirmed", "count", "covered",
+  "criteria", "different", "documents", "done", "dropped", "ears", "failed", "features", "files", "fits", "folders",
+  "found", "given", "going", "gone", "good", "has", "held", "hits", "index", "indexed", "items", "judged", "kept",
+  "left", "limit", "lines", "linked", "listed", "live", "matched", "matches", "max", "min", "missing", "moved",
+  "needed", "nth", "observed", "of", "on", "open", "pages", "part", "parts", "passed", "place", "planned", "position",
+  "proved", "questions", "ran", "read", "ready", "removed", "renumbered", "repositories", "required", "requirements",
+  "right", "rounds", "rows", "rules", "running", "runs", "same", "searched", "sent", "shown", "skipped", "steps",
+  "sure", "tables", "taken", "tested", "tests", "texts", "there", "tickets", "total", "unchanged", "unchecked",
+  "used", "waiting", "well", "whole", "with", "withSource", "without", "words", "written",
 ]);
 
 const writers = new Map<string, Intl.NumberFormat>();

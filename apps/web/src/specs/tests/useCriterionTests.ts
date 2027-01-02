@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { formatNumber } from '../../format'
 import { codeOf, statusOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
@@ -63,7 +64,7 @@ export function criterionCountsOf(answer: { specSlug: string; counts: ReadonlyAr
     text: (count, changed) => {
       if (count === 0) return t('specs.tests.criterion.none')
       const tests = t('specs.tests.criterion.count', { count })
-      return changed > 0 ? t('specs.tests.criterion.toCheck', { tests, n: changed }) : tests
+      return changed > 0 ? t('specs.tests.criterion.toCheck', { tests, n: formatNumber(changed) }) : tests
     },
     label: (id, count, changed) => {
       if (count === 0) return t('specs.tests.criterion.noneLabel', { id })
