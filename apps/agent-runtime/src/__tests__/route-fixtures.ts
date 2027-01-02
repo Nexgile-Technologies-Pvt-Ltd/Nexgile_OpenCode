@@ -448,6 +448,10 @@ async function untouchedRelease(program: Program): Promise<string> {
   return releaseId
 }
 
+const comparedWith = new WeakMap<Program, Promise<string>>()
+/** One to compare the untouched one with. The same for everybody who asks: a new one for each of them took two seconds each, and about 50 ask. */
+const otherRelease = (program: Program): Promise<string> => comparedWith.get(program) ?? comparedWith.set(program, installedRelease(program)).get(program)!
+
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
 /** A run whose decision the people with this role look at again. */
 async function decidedRun(program: Program, reviewer = 'finance-head'): Promise<string> {
@@ -972,7 +976,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
   // with `from`: when no release is active, there is nothing to compare, and no file is read
-  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes?from=${await installedRelease(program)}` }) },
+  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes?from=${await otherRelease(program)}` }) },
   'releases.stands_still': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/stands-still?by=activate` }) },
   'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/report` }) },
   'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
