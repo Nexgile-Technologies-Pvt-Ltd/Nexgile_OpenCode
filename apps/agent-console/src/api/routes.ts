@@ -10895,10 +10895,12 @@ export interface ApiRoutes {
         run: {
           id: string
           package: string
+          packageTitle: string | null
           workflow: string
         }
         state: "open" | "looked_after" | "done" | "none"
         note: string | null
+        isNoteHidden: boolean
         decidedBy: {
           id: string
           name: string | null
@@ -10909,12 +10911,17 @@ export interface ApiRoutes {
       open: number
       notRead: Array<{
         package: string
+        title: string | null
         reason: string
         by: {
           id: string
           name: string | null
         }
         at: string
+      }>
+      packages: Array<{
+        package: string
+        title: string | null
       }>
     }
   }
@@ -10944,10 +10951,12 @@ export interface ApiRoutes {
       run: {
         id: string
         package: string
+        packageTitle: string | null
         workflow: string
       }
       state: "open" | "looked_after" | "done" | "none"
       note: string | null
+      isNoteHidden: boolean
       decidedBy: {
         id: string
         name: string | null
@@ -10963,6 +10972,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
+      was: "open" | "looked_after" | "done" | "none"
       state: "open" | "looked_after" | "done" | "none"
       note?: string | null
     }
@@ -32707,6 +32717,7 @@ export interface ApiRoutes {
         came: string | null
         sentences: Array<string> | null
         state: "open" | "looked_after" | "done" | "none" | null
+        mayOpen: boolean
       }>
       answered: Array<{
         by: string | null
@@ -33490,6 +33501,7 @@ export interface ApiRoutes {
           came: string | null
           sentences: Array<string> | null
           state: "open" | "looked_after" | "done" | "none" | null
+          mayOpen: boolean
         }>
         answered: Array<{
           by: string | null
@@ -34142,6 +34154,7 @@ export interface ApiRoutes {
           came: string | null
           sentences: Array<string> | null
           state: "open" | "looked_after" | "done" | "none" | null
+          mayOpen: boolean
         }>
         answered: Array<{
           by: string | null
@@ -34792,6 +34805,7 @@ export interface ApiRoutes {
           came: string | null
           sentences: Array<string> | null
           state: "open" | "looked_after" | "done" | "none" | null
+          mayOpen: boolean
         }>
         answered: Array<{
           by: string | null
@@ -39293,8 +39307,8 @@ evidence.get 1evidence au
 .exceptions 2* au
 .changes 2* au
 .files 2* au
-danger_reports.list 1danger-reports ou
-.get 2{report} ou
+danger_reports.list 1danger-reports oua
+.get 2{report} oua
 .decide =3state o
 .read_package =1danger-not-read/{package} a
 person_requests.list 1person-requests ou

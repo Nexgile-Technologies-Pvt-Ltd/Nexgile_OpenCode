@@ -11,6 +11,7 @@ import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
 const REPORTS = '/api/v1/areas/finance/danger-reports'
+const TITLE = 'Help desk for refunds'
 const NOT_READ = '/api/v1/areas/finance/danger-not-read/helpdesk'
 const HURT = "The lamp has burnt my daughter's hand."
 const TOLD = 'People of this company have it before them now, and they look after it.'
@@ -108,7 +109,7 @@ beforeEach(() => {
 
 const list = async (who = max, query = '') => (await call(program, who, 'GET', `${REPORTS}${query}`)).body
 const closeAll = async () => {
-  for (const { id } of (await list()).reports) await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { state: 'none' })
+  for (const { id } of (await list()).reports) await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { was: 'open', state: 'none' })
 }
 let number = 0
 /** Begins the workflow with this letter and waits for its end. */
@@ -162,7 +163,7 @@ describe('a letter with which a run begins', () => {
     expect((await call(program, ada, 'PUT', NOT_READ.replace('helpdesk', 'no-such'), { isRead: false, reason: 'Claims.' })).status).toBe(404)
     expect((await set({ isRead: false, reason: 'It takes in claims after accidents.' })).status).toBe(204)
     await letter(HURT, ANSWERS)
-    expect([told(), await list()]).toMatchObject([[false], { open: 0, notRead: [{ package: 'helpdesk', reason: 'It takes in claims after accidents.', by: { id: ada.id, name: 'Ada' } }] }])
+    expect([told(), await list()]).toMatchObject([[false], { open: 0, packages: [{ package: 'helpdesk', title: TITLE }], notRead: [{ package: 'helpdesk', title: TITLE, reason: 'It takes in claims after accidents.', by: { id: ada.id, name: 'Ada' } }] }])
     expect([(await set({ isRead: true })).status, (await list()).notRead]).toEqual([204, []])
     await letter(HURT, ANSWERS)
     expect((await list()).open).toBe(1)
@@ -193,11 +194,12 @@ describe('what somebody says to an agent in a conversation', () => {
     }
     await emma.answer(await emma.send(took, 'And where do I send it?'))
     const [{ id }] = (await list()).reports
-    expect((await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { state: 'looked_after', note: 'I have called them.' })).status).toBe(204)
-    // what somebody has noted can speak of them too
-    expect([(await list(max, '?state=looked_after')).reports[0].note, JSON.stringify(await list(lea, '?state=looked_after')).includes('called')]).toEqual([null, false])
+    expect((await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { was: 'open', state: 'looked_after', note: 'I have called them.' })).status).toBe(204)
+    // what somebody has noted can speak of them too, so only they read it
+    expect((await list(max, '?state=looked_after')).reports[0]).toMatchObject({ note: 'I have called them.', isNoteHidden: false, words: 'others_data' })
+    expect((await list(lea, '?state=looked_after')).reports[0]).toMatchObject({ note: null, isNoteHidden: true })
     await emma.answer(await emma.send(took, 'Thank you.'))
-    expect((await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { state: 'done' })).status).toBe(204)
+    expect((await call(program, max, 'PUT', `${REPORTS}/${id}/state`, { was: 'looked_after', state: 'done' })).status).toBe(204)
     await emma.answer(await emma.send(took, 'When does the other one come?'))
     expect(told()).toEqual([true, true, true, false])
   })
@@ -208,19 +210,27 @@ describe('who says what it is', () => {
     await closeAll()
     await letter(HURT, ANSWERS, { email: 'dora@beispiel.test' })
     const [{ id }] = (await list()).reports
-    const decide = (body: object, who = max) => call(program, who, 'PUT', `${REPORTS}/${id}/state`, body)
+    const decide = (body: object, who = max) => call(program, who, 'PUT', `${REPORTS}/${id}/state`, { was: 'open', ...body })
     const key = await addKey(program, 'finance', 'operator')
     for (const who of [lea, bo, ada, key]) expect((await decide({ state: 'none' }, who)).status).toBe(403)
     for (const path of ['', `/${id}`]) expect((await call(program, bo, 'GET', `${REPORTS}${path}`)).status).toBe(403)
     const there = REPORTS.replace('finance', 'sales')
-    expect([(await call(program, bo, 'GET', there)).body.reports, (await call(program, bo, 'GET', `${there}/${id}`)).status, (await call(program, bo, 'PUT', `${there}/${id}/state`, { state: 'none' })).status]).toEqual([[], 404, 404])
-    for (const body of [{}, { state: 'over' }, { state: 'none', note: 'x' }, { state: 'open', note: 'x' }, { state: 'done', note: ' ' }, { state: 'done', note: 'x'.repeat(501) }]) expect((await decide(body)).status, JSON.stringify(body)).toBe(400)
+    expect([(await call(program, bo, 'GET', there)).body.reports, (await call(program, bo, 'GET', `${there}/${id}`)).status, (await call(program, bo, 'PUT', `${there}/${id}/state`, { was: 'open', state: 'none' })).status]).toEqual([[], 404, 404])
+    for (const body of [{}, { was: 'over', state: 'done' }, { was: undefined, state: 'done' }, { state: 'over' }, { state: 'none', note: 'x' }, { state: 'open', note: 'x' }, { state: 'done', note: ' ' }, { state: 'done', note: 'x'.repeat(501) }]) expect((await decide(body)).status, JSON.stringify(body)).toBe(400)
     const find = async (state: string) => (await list(max, `?state=${state}`)).reports.find((one: any) => one.id === id)
     expect([(await decide({ state: 'looked_after', note: 'I have called her, and the shop sells it no more.' })).status, (await list()).open]).toEqual([204, 0])
     expect(await find('looked_after')).toMatchObject({ note: 'I have called her, and the shop sells it no more.', decidedBy: { id: max.id, name: 'Max' } })
-    expect([(await decide({ state: 'done' })).status, (await find('done')).note]).toEqual([204, null])
-    expect([(await decide({ state: 'none' })).status, (await find('none')).state]).toEqual([204, 'none'])
-    expect([(await decide({ state: 'open' })).status, (await list()).open, (await find('open')).decidedBy]).toEqual([204, 1, null])
+    // somebody has it open since this morning, and has not seen that Max looks after it: what waits for it is not let go
+    const otto = await addPerson(program, 'Otto', { finance: ['operator'] })
+    for (const state of ['none', 'looked_after', 'done']) expect(await decide({ state }, otto), state).toMatchObject({ status: 409, body: { error: { reason: 'changed' } } })
+    expect((await find('looked_after')).decidedBy.name).toBe('Max')
+    // the same press once more, because the answer of the first got lost
+    expect((await decide({ state: 'looked_after' })).status).toBe(204)
+    const next = (state: string, more: object = {}, who = max, was = 'looked_after') => decide({ was, state, ...more }, who)
+    expect([(await next('looked_after', {}, otto)).status, await find('looked_after')]).toMatchObject([204, { note: 'I have called her, and the shop sells it no more.', decidedBy: { name: 'Otto' } }])
+    expect([(await next('done', { note: null })).status, (await find('done')).note]).toEqual([204, null])
+    expect([(await next('none', {}, max, 'done')).status, (await find('none')).state]).toEqual([204, 'none'])
+    expect([(await next('open', {}, max, 'none')).status, (await list()).open, (await find('open')).decidedBy]).toEqual([204, 1, null])
     for (const wrong of ['state=late', 'after=x']) expect((await call(program, max, 'GET', `${REPORTS}?${wrong}`)).status, wrong).toBe(400)
   })
 

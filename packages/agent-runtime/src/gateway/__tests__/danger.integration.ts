@@ -113,7 +113,7 @@ describe('a letter that an agent has read', () => {
 
   test('whoever was asked has the last word, also when somebody has said meanwhile that it is none', async () => {
     const { runId, decide } = await acts([mail(ROSA, HURT)], [reads, answers(ROSA), answers(ROSA, 'Is there something else?', 'More')])
-    expect(await desk.decide('finance', (await reports())[0]!.id, { state: 'none', note: null }, { kind: 'person', id: 'lea' })).toBe('done')
+    expect(await desk.decide('finance', (await reports())[0]!.id, { was: 'open', state: 'none', note: null }, { kind: 'person', id: 'lea' })).toBe('done')
     expect(c.mails).toEqual([])
     await decide('yes')
     // and the next one waits for nobody
@@ -140,7 +140,7 @@ describe('a letter that an agent has read', () => {
     expect([await reports(), c.mails.length]).toEqual([[], 2])
     c.readsDangers = true
     const first = await acts([mail(ROSA, HURT)], [reads, answers(ROSA)])
-    await desk.decide('finance', (await reports())[0]!.id, { state: 'done', note: null }, { kind: 'person', id: 'lea' })
+    await desk.decide('finance', (await reports())[0]!.id, { was: 'open', state: 'done', note: null }, { kind: 'person', id: 'lea' })
     await first.decide('yes')
     await c.w.over(first.runId)
     expect((await acts([mail(ROSA, HURT)], [reads, answers(ROSA)])).asked).toBeNull()

@@ -5,19 +5,21 @@
 import { DANGERS } from '@nexgile/agent-spec/danger'
 import type { ShownDanger } from '@nexgile/agent-runtime/danger'
 import { todayIn } from '@nexgile/agent-runtime/person-requests'
-import { DANGER_STATES, getActiveRelease, talkersOfRuns } from '@nexgile/agent-runtime/store'
+import { DANGER_STATES, getActiveRelease, listActiveReleases, talkersOfRuns } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Day, Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { DANGER_READERS } from '../inbox/danger.ts'
 import type { Runtime } from '../runtime.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
+import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const FEATURE = 'organization_rules'
 const LIMIT = 50
-const READERS = { kind: 'roles', roles: ['operator', 'auditor'] } as const
+const READERS = { kind: 'roles', roles: DANGER_READERS } as const
 
 const Report = {
   id: z.uuid(),
@@ -37,10 +39,11 @@ const Report = {
   /** When the program has found it. */
   foundAt: Time,
   by: z.enum(['email', 'page']),
-  run: z.object({ id: z.string(), package: z.string(), workflow: z.string() }),
+  run: z.object({ id: z.string(), package: z.string(), /** Null: nobody knows its title now. */ packageTitle: z.string().nullable(), workflow: z.string() }),
   state: z.enum(DANGER_STATES),
-  /** What whoever looks after it has done. Null: nothing stands there, or this caller may not read it. */
+  /** What whoever looks after it has done. Null: nothing stands there, or this caller may not read it (`isNoteHidden`). */
   note: z.string().nullable(),
+  isNoteHidden: z.boolean(),
   decidedBy: ChangedBy.nullable(),
   decidedAt: Time.nullable(),
 }
@@ -52,11 +55,14 @@ async function reportsOf(runtime: Runtime, area: string, caller: Caller, reports
   const names = await namesIn(runtime, area, reports.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
   const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
   const zone = zoneOf(runtime, area)
+  const titles = titlesIn(reports.length === 0 ? [] : await packagesForTitles(runtime, area))
   return reports.map((one) => {
     const { id, kinds, said, note, cameAt, foundAt, cameBy, runId, package: pkg, workflow, state, decidedBy, decidedAt } = one
     const may = words.get(runId)!
+    // whoever has written it reads it, also of a letter that only somebody else can read
+    const mayNote = may === 'shown' || (caller.kind === 'person' && caller.id === decidedBy)
     const { sentences = null, name = null, contact = null } = (may === 'shown' && said) || {}
-    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, by: cameBy, run: { id: runId, package: pkg, workflow }, state, note: may === 'shown' ? note : null, decidedBy: personOfId(decidedBy), decidedAt }
+    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, by: cameBy, run: { id: runId, package: pkg, packageTitle: titles.package(pkg), workflow }, state, note: mayNote ? note : null, isNoteHidden: note !== null && !mayNote, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const zoneOf = (runtime: Runtime, area: string): string => runtime.settings.areas.find(({ id }) => id === area)!.timeZone
@@ -80,14 +86,21 @@ export const dangerRoutes = [
       /** So many wait for a person. */
       open: z.number().int(),
       /** The packages whose letters are not read for it, because their work is about such things. */
-      notRead: z.array(z.object({ package: z.string(), reason: z.string(), by: ChangedBy, at: Time })),
+      notRead: z.array(z.object({ package: z.string(), title: z.string().nullable(), reason: z.string(), by: ChangedBy, at: Time })),
+      /** The packages at work here, for whoever leaves one out. */
+      packages: z.array(z.object({ package: z.string(), title: z.string().nullable() })),
     }),
     async handle({ runtime, area, caller, query: { state, after } }) {
       const { reports, open, notRead } = await runtime.dangers.list(area, { state, after: after ?? null, limit: LIMIT })
       const page = reports.slice(0, LIMIT)
       const last = page.at(-1)
-      const names = await namesIn(runtime, area, notRead.map(({ by }) => by))
-      return { reports: await reportsOf(runtime, area, caller, page), next: last && reports.length > LIMIT ? cursorOf(last.cameAt, last.id) : null, open, notRead: notRead.map(({ by, ...one }) => ({ ...one, by: { id: by, name: names.get(by) ?? null } })) }
+      const [names, found, atWork] = await Promise.all([namesIn(runtime, area, notRead.map(({ by }) => by)), packagesForTitles(runtime, area), runtime.store.inArea(area, listActiveReleases, 'danger.packages')])
+      const titles = titlesIn(found)
+      return {
+        reports: await reportsOf(runtime, area, caller, page), next: last && reports.length > LIMIT ? cursorOf(last.cameAt, last.id) : null, open,
+        notRead: notRead.map(({ by, ...one }) => ({ ...one, title: titles.package(one.package), by: { id: by, name: names.get(by) ?? null } })),
+        packages: atWork.map((one) => ({ package: one.package, title: titles.package(one.package) })),
+      }
     },
   }),
   route({
@@ -113,11 +126,14 @@ export const dangerRoutes = [
     feature: FEATURE,
     summary: 'Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.',
     params,
-    body: z.strictObject({ state: z.enum(DANGER_STATES), /** What was done about it: for `looked_after` and `done`. */ note: z.string().trim().min(1, 'is empty').max(500, 'is longer than 500 characters').nullable().default(null) })
-      .refine(({ state, note }) => note === null || state === 'looked_after' || state === 'done', { path: ['note'], message: 'belongs to "looked_after" or "done"' }),
+    body: z.strictObject({ /** As it stood when this person read it. It stands in another way by now: `changed`. */ was: z.enum(DANGER_STATES), state: z.enum(DANGER_STATES), /** What was done about it: for `looked_after` and `done`. Without it, what stands there stays. Null: nothing stands there any more. */ note: z.string().trim().min(1, 'is empty').max(500, 'is longer than 500 characters').nullable().optional() })
+      .refine(({ state, note }) => note == null || state === 'looked_after' || state === 'done', { path: ['note'], message: 'belongs to "looked_after" or "done"' }),
+    errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, caller, params: { report }, body }) {
-      if ((await runtime.dangers.decide(area, report, body, personOf(caller))) === 'not_there') throw new HttpError('not_found', NO_REPORT)
+      const became = await runtime.dangers.decide(area, report, body, personOf(caller))
+      if (became === 'not_there') throw new HttpError('not_found', NO_REPORT)
+      if (became === 'changed') throw new HttpError('conflict', 'Somebody else has done something with it meanwhile.', { reason: 'changed' })
     },
   }),
   route({

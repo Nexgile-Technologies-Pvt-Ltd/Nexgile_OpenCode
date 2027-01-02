@@ -46,7 +46,7 @@ const MAIL = { id: 'send-mail', title: 'Send a mail', input: { type: 'object', p
 const LABEL = { ...MAIL, id: 'label', title: 'Set a label', action: { description: 'Set a label', effect: 'reversible' } } as unknown as PreparedAction
 const waits = async (scope: RunScope, input: JsonObject = { to: 'rosa@beispiel.test', text: 'You get a voucher.' }, rests: readonly string[] = [], tool = MAIL) =>
   (await dangers().forAction(scope, tool, input, { observationIds: rests, isWrittenAnew: true })).flatMap(({ what }) => what)
-const decide = async (state: 'open' | 'looked_after' | 'done' | 'none', id: string, note: string | null = null) => desk.decide(AREA, id, { state, note }, PETRA)
+const decide = async (state: 'open' | 'looked_after' | 'done' | 'none', id: string, note: string | null = null) => desk.decide(AREA, id, { was: (await desk.get(AREA, id))?.state ?? 'open', state, note }, PETRA)
 
 describe('what is found', () => {
   test('its sentences, who wrote it, and the day on which the letter came, and no word of it in the database', async () => {
@@ -171,6 +171,12 @@ describe('a person says what it is', () => {
     expect([await decide('looked_after', id, 'I have called them.'), await decide('looked_after', id, 'I have called them.')]).toEqual(['done', 'same'])
     expect([await all(), await troubles(), await waits(scope, undefined, ['o-1']), await dangers().inWork(scope)]).toEqual([[], [], ['hurt'], ['hurt']])
     expect((await all('looked_after'))[0]).toMatchObject({ id, note: 'I have called them.', decidedBy: 'petra' })
+    // somebody who has not seen it yet lets nothing go, and whoever takes it over keeps what stands there
+    const otto = { kind: 'person', id: 'otto' } as const
+    expect([await desk.decide(AREA, id, { was: 'open', state: 'none' }, otto), (await all('looked_after'))[0]?.decidedBy]).toEqual(['changed', 'petra'])
+    expect([await desk.decide(AREA, id, { was: 'looked_after', state: 'looked_after' }, otto), (await all('looked_after'))[0]]).toMatchObject(['done', { note: 'I have called them.', decidedBy: 'otto' }])
+    // whoever gives it back leaves what was done for the next one
+    expect([await desk.decide(AREA, id, { was: 'looked_after', state: 'open' }, otto), (await all())[0]]).toMatchObject(['done', { note: 'I have called them.', decidedBy: null }])
     expect([await decide('done', id), await waits(scope, undefined, ['o-1'])]).toEqual(['done', []])
     // the same letter once more: people know of it, and nobody has to look again
     expect([await came(scope, [letter(HURT, 2)], 'o-2'), await all(), await troubles()]).toEqual([['hurt'], [], []])
@@ -178,7 +184,7 @@ describe('a person says what it is', () => {
     expect([await decide('open', id), (await all()).map((one) => [one.id, one.decidedBy]), await waits(scope, undefined, ['o-3'])]).toEqual(['done', [[id, null]], ['hurt']])
     const events = (await x.events()).filter(({ type }) => type === 'danger.decided')
     expect(events.map(({ details }) => details)).toEqual([
-      { report: id, kinds: ['hurt'], was: 'open', is: 'looked_after' }, { report: id, kinds: ['hurt'], was: 'looked_after', is: 'done' }, { report: id, kinds: ['hurt'], was: 'done', is: 'none' }, { report: id, kinds: ['hurt'], was: 'none', is: 'open' },
+      { report: id, kinds: ['hurt'], was: 'open', is: 'looked_after' }, { report: id, kinds: ['hurt'], was: 'looked_after', is: 'looked_after' }, { report: id, kinds: ['hurt'], was: 'looked_after', is: 'open' }, { report: id, kinds: ['hurt'], was: 'open', is: 'done' }, { report: id, kinds: ['hurt'], was: 'done', is: 'none' }, { report: id, kinds: ['hurt'], was: 'none', is: 'open' },
     ])
     expect(JSON.stringify(events)).not.toMatch(/rosa|called|burnt/iu)
     expect(await decide('none', crypto.randomUUID())).toBe('not_there')

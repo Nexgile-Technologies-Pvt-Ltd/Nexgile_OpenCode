@@ -87219,7 +87219,7 @@
         ],
         "operationId": "danger_reports.list",
         "summary": "Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.",
-        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -87362,6 +87362,12 @@
                               "package": {
                                 "type": "string"
                               },
+                              "packageTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "workflow": {
                                 "type": "string"
                               }
@@ -87369,6 +87375,7 @@
                             "required": [
                               "id",
                               "package",
+                              "packageTitle",
                               "workflow"
                             ]
                           },
@@ -87386,6 +87393,9 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "isNoteHidden": {
+                            "type": "boolean"
                           },
                           "decidedBy": {
                             "type": [
@@ -87431,6 +87441,7 @@
                           "run",
                           "state",
                           "note",
+                          "isNoteHidden",
                           "decidedBy",
                           "decidedAt"
                         ]
@@ -87453,6 +87464,12 @@
                         "properties": {
                           "package": {
                             "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "reason": {
                             "type": "string"
@@ -87482,9 +87499,31 @@
                         },
                         "required": [
                           "package",
+                          "title",
                           "reason",
                           "by",
                           "at"
+                        ]
+                      }
+                    },
+                    "packages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "title"
                         ]
                       }
                     }
@@ -87493,7 +87532,8 @@
                     "reports",
                     "next",
                     "open",
-                    "notRead"
+                    "notRead",
+                    "packages"
                   ]
                 }
               }
@@ -87580,7 +87620,8 @@
         ],
         "x-roles": [
           "operator",
-          "auditor"
+          "auditor",
+          "administrator"
         ],
         "x-feature": "organization_rules"
       }
@@ -87592,7 +87633,7 @@
         ],
         "operationId": "danger_reports.get",
         "summary": "One of these letters.",
-        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -87715,6 +87756,12 @@
                         "package": {
                           "type": "string"
                         },
+                        "packageTitle": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "workflow": {
                           "type": "string"
                         }
@@ -87722,6 +87769,7 @@
                       "required": [
                         "id",
                         "package",
+                        "packageTitle",
                         "workflow"
                       ]
                     },
@@ -87739,6 +87787,9 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "isNoteHidden": {
+                      "type": "boolean"
                     },
                     "decidedBy": {
                       "type": [
@@ -87784,6 +87835,7 @@
                     "run",
                     "state",
                     "note",
+                    "isNoteHidden",
                     "decidedBy",
                     "decidedAt"
                   ]
@@ -87872,7 +87924,8 @@
         ],
         "x-roles": [
           "operator",
-          "auditor"
+          "auditor",
+          "administrator"
         ],
         "x-feature": "organization_rules"
       }
@@ -87911,6 +87964,15 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "was": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "looked_after",
+                      "done",
+                      "none"
+                    ]
+                  },
                   "state": {
                     "type": "string",
                     "enum": [
@@ -87926,11 +87988,11 @@
                       "null"
                     ],
                     "minLength": 1,
-                    "maxLength": 500,
-                    "description": "Without it: null."
+                    "maxLength": 500
                   }
                 },
                 "required": [
+                  "was",
                   "state"
                 ],
                 "additionalProperties": false
@@ -87974,6 +88036,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -254553,6 +254625,9 @@
                               "none",
                               null
                             ]
+                          },
+                          "mayOpen": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -254560,7 +254635,8 @@
                           "says",
                           "came",
                           "sentences",
-                          "state"
+                          "state",
+                          "mayOpen"
                         ]
                       }
                     },
@@ -259544,6 +259620,9 @@
                                   "none",
                                   null
                                 ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -259551,7 +259630,8 @@
                               "says",
                               "came",
                               "sentences",
-                              "state"
+                              "state",
+                              "mayOpen"
                             ]
                           }
                         },
@@ -263548,6 +263628,9 @@
                                   "none",
                                   null
                                 ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -263555,7 +263638,8 @@
                               "says",
                               "came",
                               "sentences",
-                              "state"
+                              "state",
+                              "mayOpen"
                             ]
                           }
                         },
@@ -267533,6 +267617,9 @@
                                   "none",
                                   null
                                 ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -267540,7 +267627,8 @@
                               "says",
                               "came",
                               "sentences",
-                              "state"
+                              "state",
+                              "mayOpen"
                             ]
                           }
                         },

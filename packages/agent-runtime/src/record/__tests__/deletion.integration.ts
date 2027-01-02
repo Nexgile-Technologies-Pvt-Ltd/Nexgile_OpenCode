@@ -222,7 +222,7 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   const dangers = new LetterDangers({ store, clock: w.clock, keys: w.keys, isOn: () => true })
   await dangers.keep({ areaId, caseId, runId }, dangers.find(areaId, () => [{ text: 'The lamp has burnt my hand, says Kay Lamont.', at: null, by: 'email', sender: `${runId}@example.test`, name: 'Kay Lamont', contact: 'kay@example.test' }]), 'o-1')
   const desk = new DangerDesk({ store, clock: w.clock, keys: w.keys })
-  for (const { id, runId: of } of (await desk.list(areaId, { state: 'open', after: null, limit: 50 })).reports) if (of === runId) await desk.decide(areaId, id, { state: 'looked_after', note: 'I have called Kay Lamont.' }, { kind: 'person', id: 'sam' })
+  for (const { id, runId: of } of (await desk.list(areaId, { state: 'open', after: null, limit: 50 })).reports) if (of === runId) await desk.decide(areaId, id, { was: 'open', state: 'looked_after', note: 'I have called Kay Lamont.' }, { kind: 'person', id: 'sam' })
   // somebody has looked at it again and wrote what they did (#2215)
   const recheck = crypto.randomUUID()
   await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`

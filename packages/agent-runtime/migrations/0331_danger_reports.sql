@@ -13,15 +13,14 @@ create table danger_reports (
   run_id text not null,                            -- the first one that was given the letter
   said bytea,                                      -- the sentences and the sender, encrypted with the key of the case. Null: the data of the case is deleted
   state text not null default 'open' check (state in ('open', 'looked_after', 'done', 'none')), -- none: a person says that nobody is in danger
-  note bytea,                                      -- what whoever looks after it has done, encrypted in the same way
+  note bytea,                                      -- what somebody has done about it, encrypted in the same way. It stays when they give it back
   decided_by text,
   decided_at timestamptz,
   found_at timestamptz not null,
   primary key (area_id, id),
   foreign key (area_id, run_id) references runs (area_id, id),
   check ((state = 'open') = (decided_by is null)),
-  check ((decided_by is null) = (decided_at is null)),
-  check (note is null or state in ('looked_after', 'done'))
+  check ((decided_by is null) = (decided_at is null))
 );
 create index danger_reports_words_idx on danger_reports (area_id, words);
 create index danger_reports_state_idx on danger_reports (area_id, state, came_at, id);

@@ -1658,7 +1658,8 @@
       "says": [2,"list string"],
       "came": [3,"string"],
       "sentences": [4,".Strings"],
-      "state": [5,"string"]
+      "state": [5,"string"],
+      "may_open": [6,"bool"]
     }
   },
   "calls": {

@@ -1591,6 +1591,7 @@ message Approval {
     Strings sentences = 4;
     // One of: open, looked_after, done, none.
     optional string state = 5;
+    bool may_open = 6;
   }
 
   message Answered {

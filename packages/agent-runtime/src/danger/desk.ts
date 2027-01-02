@@ -47,15 +47,19 @@ export class DangerDesk {
     return new Map([...kept].map(([caseId, key]) => [caseId, unwrapUnlessLost(this.options.keys, { areaId, caseId }, key)]))
   }
 
-  /** `same`: it stands so, with the same note. Of a case whose data is deleted no note is kept. */
-  decide(areaId: string, id: string, { state, note }: { state: DangerState; note: string | null }, actor: Person): Promise<'done' | 'same' | 'not_there'> {
+  /** `same`: it stands so, with the same note of the same person. `changed`: it does not stand any more as this person saw it (`was`). Without a `note` the one that is there stays. Of a case whose data is deleted none is kept. */
+  decide(areaId: string, id: string, { was, state, note: written }: { was: DangerState; state: DangerState; note?: string | null | undefined }, actor: Person): Promise<'done' | 'same' | 'not_there' | 'changed'> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const row = await getDangerReport(tx, id, { hold: true })
       if (!row) return 'not_there'
       const key = (await this.keysOf(tx, areaId, [row.caseId])).get(row.caseId)
       const place = placeOfNote(areaId, id)
-      if (row.state === state && openWords<string>(key, place, row.note) === (key ? note : null)) return 'same'
+      const before = openWords<string>(key, place, row.note)
+      const note = written === undefined ? before : written
+      if (row.state === state && (row.decidedBy ?? actor.id) === actor.id && before === (key ? note : null)) return 'same'
+      // somebody else has taken it meanwhile, or has said that it is done
+      if (row.state !== was) return 'changed'
       await decideDangerReport(tx, id, { state, note: key && note !== null ? closeWords(key, place, note) : null, by: actor.id }, clock.now())
       await addAreaEvent(tx, clock, { type: 'danger.decided', v: 1, actor, details: { report: id, kinds: row.kinds, was: row.state, is: state } })
       if ((await countOpenDangers(tx)) === 0) await deleteTrouble(tx, { code: DANGER_MAY_HAVE_COME, about: {} })
