@@ -31,6 +31,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'own-documents': () => import('./own-documents.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),
   pinned: () => import('./pinned.integration.ts'),
+  'reads-alike': () => import('./reads-alike.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),
   'several-sources': () => import('./several-sources.integration.ts'),
   shared: () => import('./shared.integration.ts'),

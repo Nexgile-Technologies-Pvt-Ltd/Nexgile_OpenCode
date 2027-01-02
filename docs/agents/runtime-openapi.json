@@ -250067,6 +250067,60 @@
                         "same"
                       ]
                     },
+                    "readsAlike": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "key": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "amount": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "currency"
+                          ]
+                        },
+                        "isDone": {
+                          "type": "boolean"
+                        },
+                        "runId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "key",
+                        "amount",
+                        "isDone",
+                        "runId"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -251488,6 +251542,7 @@
                     "push",
                     "takenBack",
                     "inParts",
+                    "readsAlike",
                     "because",
                     "neverBy",
                     "isAboutYou",
@@ -254387,6 +254442,60 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -255808,6 +255917,7 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
                         "neverBy",
                         "isAboutYou",
@@ -257725,6 +257835,60 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -259146,6 +259310,7 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
                         "neverBy",
                         "isAboutYou",
@@ -261044,6 +261209,60 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -262465,6 +262684,7 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
                         "neverBy",
                         "isAboutYou",

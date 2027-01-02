@@ -12,7 +12,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { farAbove: [], amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, twoWays: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { farAbove: [], amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
 const open = (...unfinished: Approval['unfinished']) => ({ ...view, unfinished })
 
 function read(language: Language, of: typeof view): string {

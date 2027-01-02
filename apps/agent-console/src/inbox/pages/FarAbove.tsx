@@ -1,11 +1,13 @@
 /**
- * What of a request somebody does not see by themselves: that a colleague has answered the customer already, that nothing proves who has sent the email behind
- * it, which day or number of it can be read in two ways in the text that it comes from, what in its text nobody has finished, and what of it is far above the ones
+ * What of a request somebody does not see by themselves: that the same was done for a number that reads like this one, that a colleague has
+ * answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in two ways in the text that it comes from, what in its text nobody has finished, and what of it is far above the ones
  * before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
+import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { longDayIn } from '../../ui/time.ts'
@@ -14,12 +16,12 @@ import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.ts
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, twoWays, unfinished, agent } = view
+  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent } = view
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -32,6 +34,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   })
   return (
     <>
+      {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
@@ -59,6 +62,22 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       )}
       {far}
     </>
+  )
+}
+
+/** The same invoice can come twice, once by email and once on paper, with another sign in its number. */
+function ReadsAlike({ area, before: { at, key, amount, isDone, runId }, times }: { area: string; before: NonNullable<Approval['readsAlike']>; times: Times }) {
+  const { t, language } = useTexts()
+  const what = [...(key === null ? [] : [visible(key)]), ...(amount === null ? [] : [moneyIn(language, amount)])]
+  return (
+    <Notice title={t('inbox.far.alike')}>
+      <p className="break-words">
+        {t('inbox.far.alike.at', { at: times.moment(at) })} <bdi className="font-semibold">{what.length > 0 ? what.join(', ') : t('inbox.far.alike.hidden')}</bdi>
+        {runId !== null && <> <Link to={areaPath(area, 'runs', runId)} className="font-medium underline underline-offset-2">{t('inbox.far.alike.run')}</Link></>}
+      </p>
+      {!isDone && <p>{t('inbox.far.alike.open')}</p>}
+      <p>{t('inbox.far.alike.more')}</p>
+    </Notice>
   )
 }
 

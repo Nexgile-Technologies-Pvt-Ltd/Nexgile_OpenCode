@@ -50,6 +50,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'answered-check', NAMES)).toStartWith('Somebody else has answered the customer already')
   expect([askerOf(en, 'system-check', NAMES), askerOf(de, 'system-check', NAMES)]).toEqual(['Before this change, a person always says yes first.', 'Vor dieser Änderung sagt immer zuerst ein Mensch Ja.'])
   expect(askerOf(de, 'taken-back-check', NAMES)).toStartWith('Ein Mensch muss')
+  expect([askerOf(en, 'reads-alike-check', NAMES), askerOf(de, 'reads-alike-check', NAMES)]).toEqual([expect.stringContaining('its number reads like one that was done already'), expect.stringContaining('Nummer')])
 })
 
 test('a role of the Runtime has its name, and one of a package is read as words', () => {

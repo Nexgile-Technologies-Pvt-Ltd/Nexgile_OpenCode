@@ -25,6 +25,7 @@ A decision cannot be taken back. It says so when the action cannot be undone eit
 ## What to know
 
 - **You started the case yourself?** Then somebody else decides, unless the package allows it and says why.
+- **"This looks like something that was done already"?** The same was done for a number that reads like this one, such as `RE 2027 0815` and `RE-2027-0815`. Press **Open that run** and compare. When it is the paper of an invoice that came by email before, say no. A yes pays it once more.
 - **Two people are asked?** The first yes waits for the second. If somebody was faster, the page says so and nothing happens twice.
 - **You do nothing?** The request has a time. After it, nobody answered, and that is a no. Before that, a stand-in is asked, if the package names one.
 - **You work in several areas?** An inbox is of one area. When something waits for you in another one, **2 wait in other areas** stands at the top of every page. Press it, and choose where to go.

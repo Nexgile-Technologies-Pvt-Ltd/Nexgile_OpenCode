@@ -831,7 +831,8 @@
       "is_answer": [68,"bool"],
       "never_by": [69,"list string"],
       "is_about_you": [70,"bool"],
-      "unfinished": [71,"list .Approval.Unfinished"]
+      "unfinished": [71,"list .Approval.Unfinished"],
+      "reads_alike": [72,".Approval.ReadsAlike"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1540,6 +1541,13 @@
       "path": [1,"list string"],
       "kind": [2,"string"],
       "written": [3,"string"]
+    },
+    "Approval.ReadsAlike": {
+      "at": [1,"string"],
+      "key": [2,"string"],
+      "amount": [3,".Inbox.Entry.Amount"],
+      "is_done": [4,"bool"],
+      "run_id": [5,"string"]
     }
   },
   "calls": {

@@ -231,6 +231,12 @@ export interface ApprovalRequest {
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
    */
   takenBack?: { attemptId: string; person: string | null; at: Time }
+  /**
+   * Money goes out with it, and the same action was done for a number that reads like this one: `RE 2027 0815` after `RE-2027-0815`. So a person says whether it is
+   * the same work, also when the package does not ask for one. `askedBy` is `reads-alike-check` then, unless there is another reason too. `key`: how the number
+   * stands there, null when the values of that case are hidden or gone. `isDone`: false as long as nobody knows yet whether it happened.
+   */
+  readsAlike?: { attemptId: string; runId: string; at: Time; key: string | null; amount: { value: Decimal; currency: string } | null; isDone: boolean }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**

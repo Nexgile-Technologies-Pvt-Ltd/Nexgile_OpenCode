@@ -72876,6 +72876,7 @@
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
   "studio.try.ask.byLetter": "Its text is not finished: it has a gap such as [Customer Name], or speaks of an attachment that is not there.",
   "studio.try.ask.byReading": "A day or a number in it comes from a text where it can be read in two ways, such as 03/04/2027.",
+  "studio.try.ask.byReadsAlike": "The same was done for a number that reads like this one, such as RE 2027 O815 and RE-2027-0815.",
   "studio.try.ask.bySaidNo": "Somebody whom it is about has said no to what agents do with them.",
   "studio.try.ask.bySystem": "The system wants a person to say yes first, because everybody can see it, it goes to many people, or it cannot be brought back.",
   "studio.try.ask.byTakenBack": "It was done before, and a person took it back.",

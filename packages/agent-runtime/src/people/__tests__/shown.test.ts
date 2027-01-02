@@ -147,6 +147,14 @@ test('it was done before, and somebody took it back', () => {
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
 })
 
+test('the same was done for a number that reads like this one', () => {
+  const readsAlike = { attemptId: 'attempt-2', runId: 'run-2', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 0815\nCase: case-9', amount: { value: '48.07', currency: 'EUR' }, isDone: true }
+  const lineOf = (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>) => shownText({ ...request, askedBy: 'reads-alike-check', readsAlike: { ...readsAlike, ...change } }).split('\n')[4]
+  expect(lineOf({})).toBe('The same was done for a number that reads like this one: RE 2027 0815\\nCase: case-9, 48.07 EUR, at 2027-01-04T09:00:00.000Z.')
+  // the values of that case are hidden or gone, and nobody knows yet whether it happened
+  expect(lineOf({ key: null, amount: null, isDone: false })).toBe('The same was done for a number that reads like this one: at 2027-01-04T09:00:00.000Z. Nobody knows yet whether it happened.')
+})
+
 test('a day or a number that can be read in two ways stands there with both, and with what speaks for the other one', () => {
   const twoWays = [
     { path: '/day', kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const },

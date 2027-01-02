@@ -1217,6 +1217,7 @@ message Approval {
   repeated string never_by = 69;
   bool is_about_you = 70;
   repeated Unfinished unfinished = 71;
+  ReadsAlike reads_alike = 72;
 
   message Limit {
     string name = 1;
@@ -1428,6 +1429,14 @@ message Approval {
       int64 count = 2;
       optional string since = 3;
     }
+  }
+
+  message ReadsAlike {
+    string at = 1;
+    optional string key = 2;
+    Inbox.Entry.Amount amount = 3;
+    bool is_done = 4;
+    optional string run_id = 5;
   }
 
   message FarAbove {

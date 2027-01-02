@@ -149,6 +149,11 @@ export const ApprovalView = z.object({
   inParts: z.object({
     before: z.object({ sum: z.string(), count: z.int(), since: Time.nullable() }).nullable(), over: z.string(), currency: z.string().nullable(), same: z.array(z.string()),
   }).nullable(),
+  /**
+   * The same was done for a number that reads like this one, as an invoice that came by email and comes once more on paper. `key`: as it stands there, null when its values are
+   * hidden or gone. `isDone`: false as long as nobody knows whether it happened. `runId`: null when this person may not open that run.
+   */
+  readsAlike: z.object({ at: Time, key: z.string().nullable(), amount: Money.nullable(), isDone: z.boolean(), runId: Id.nullable() }).nullable(),
   because: z.string().nullable(),
   /** Who must not decide, because it is about them: the email addresses that the package takes out of the data. They are not asked and find nothing of it. */
   neverBy: z.array(z.string()),
@@ -319,7 +324,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, twoWays: shows && request ? twoWaysView(request) : [], unfinished: shows && request ? unfinishedView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -367,6 +372,16 @@ async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequ
   if (person === null) return { person, at }
   const { people } = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'inbox.taken_back')
   return { person: people[person] ?? person, at }
+}
+
+async function readsAlikeOf(runtime: Runtime, area: string, person: Found['person'], request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['readsAlike']> {
+  if (!request?.readsAlike) return null
+  const { at, key, amount, isDone, runId } = request.readsAlike
+  const mayOpen = await runtime.store.inArea(area, async (tx) => {
+    const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
+    return run !== undefined && (await runOf(tx, run, person)).mayOpen
+  }, 'inbox.reads_alike')
+  return { at: new Date(at), key, amount, isDone, runId: mayOpen ? runId : null }
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {

@@ -220,6 +220,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `connector_failed` | warn | A call to a system ended with a mistake in our connector | The run shows it as an action without a clear end: [runbook](../runbooks/agent-action-unknown.md). Tell us |
 | `action_answer_does_not_fit` | warn | The answer of a system is not as the tool describes it: `problem` says where. The action was done, and the agent gets no answer | Correct `output` of the tool in the package |
+| `answered_not_known` | warn | Before an answer went out to a customer, the system could not say whether a colleague has answered already (`code`) | Nothing for one: the answer goes its way, and whoever has to say yes reads that it is not known. When it goes on, look at the connection |
 | `action_answer_not_checked` | warn | The answer of a system came, and could not be looked at before the agent reads it | Look at `problem`. The action was done, the agent gets no answer, and nobody does it again |
 | `action_result_not_written` | warn | An action was done, and its end could not be written down. It is looked up later | Nothing. When it stays open: [runbook](../runbooks/agent-action-unknown.md) |
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |

@@ -1,7 +1,7 @@
 /** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
@@ -287,6 +287,18 @@ describe('what stands on a card', () => {
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
       'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“',
     ])
+  })
+
+  test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const readsAlike = { attemptId: 'attempt-1', runId: 'run-1', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 O815', amount: { value: '1048.07', currency: 'EUR' }, isDone: true }
+    const notesOf = async (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, readsAlike: { ...readsAlike, ...change } }), { language })).card.notes.join('\n')
+    expect(await notesOf({})).toMatch(/The same was done for a number that reads like this one: RE 2027 O815, EUR\s1,048\.07,? and 4 Jan.* Look whether it is the same/)
+    expect(await notesOf({})).not.toContain('Nobody knows yet')
+    expect(await notesOf({ key: null, amount: null, isDone: false })).toMatch(/reads like this one: 4 Jan.*Nobody knows yet whether that happened\./s)
+    expect(await notesOf({}, 'de')).toMatch(/Das wurde schon für eine Nummer ausgeführt, die sich genauso liest: RE 2027 O815, 1\.048,07\s€|EUR/)
   })
 
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
