@@ -44,7 +44,8 @@ export function repositoryMountPaths(repos: ReadonlyArray<{ provider: string; fu
 
 /**
  * Keeps the folders of repositories that have another name from now on, in the workspaces of people: chats, workstreams, threads and what nobody
- * has committed yet live in them. A workspace of the platform's own agents clones again, under the new name.
+ * has committed yet live in them. So does the machine that builds an environment, whose disk others begin with (`takeFolders`). A workspace of the
+ * platform's own agents clones again, under the new name.
  */
 export async function keepFolders(tx: OrgTx, earlier: readonly EarlierName[]): Promise<void> {
   if (earlier.length === 0) return
@@ -52,7 +53,17 @@ export async function keepFolders(tx: OrgTx, earlier: readonly EarlierName[]): P
     update workspace_repositories wr set folder_name = x.full_name
     from jsonb_to_recordset((${{ rows: earlier.map((e) => ({ id: e.id, full_name: e.fullName })) }}::jsonb) -> 'rows') as x(id uuid, full_name text), workspaces w, repositories r
     where wr.org_id = ${tx.orgId} and wr.repository_id = x.id and wr.folder_name is null
-      and w.org_id = wr.org_id and w.id = wr.workspace_id and w.kind = 'interactive' and r.org_id = wr.org_id and r.id = x.id and r.full_name <> x.full_name`
+      and w.org_id = wr.org_id and w.id = wr.workspace_id and w.kind in ('interactive', 'environment_build') and r.org_id = wr.org_id and r.id = x.id and r.full_name <> x.full_name`
+}
+
+/** MCH-3: a disk that begins as the one of a build has the folders that its repositories had there; an empty one (null) has none yet. */
+export async function takeFolders(tx: OrgTx, workspaceId: string, buildId: string | null): Promise<void> {
+  await tx.named('runners.take_folders')`
+    update workspace_repositories wr set folder_name = built.folder_name
+    from workspace_repositories mine left join environment_builds b on b.org_id = mine.org_id and b.id = ${buildId}::uuid
+      left join workspace_repositories built on built.org_id = b.org_id and built.workspace_id = b.disk_of and built.repository_id = mine.repository_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and mine.org_id = wr.org_id and mine.workspace_id = wr.workspace_id and mine.repository_id = wr.repository_id
+      and wr.folder_name is distinct from built.folder_name`
 }
 
 /** The folder of a repository in a workspace of people, as its runner gets it. */

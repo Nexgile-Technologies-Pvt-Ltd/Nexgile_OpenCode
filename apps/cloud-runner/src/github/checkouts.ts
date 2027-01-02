@@ -143,9 +143,9 @@ export interface CheckoutsOptions {
   /**
    * MCH-3: the checkouts that a build made ahead, by their path: the commit that each is at. They are moved to the newest
    * commit of the default branch once (`done`), before anybody works in them. `newDisk`: this is the first start on the
-   * disk, so a file that is in the way is the build's and nobody's work.
+   * disk, so a file that is in the way is the build's and nobody's work. `nameOf`: the name that the repository had then.
    */
-  prepared?: { commitOf(path: string): string | null; done(path: string, commit: string): void; newDisk: boolean }
+  prepared?: { commitOf(path: string): string | null; done(path: string, commit: string): void; newDisk: boolean; nameOf?(id: string, path: string): string | null }
   /** RPO-11: true while the switch `specs.submodules` is off: no submodule is fetched, and none is spoken of. */
   submodulesOff?: () => boolean
   /**
@@ -529,6 +529,11 @@ export class Checkouts {
    * kept under the new name. Returns each with the key that it had.
    */
   private takeRenames(repos: readonly RunnerRepository[]): Array<[string, RunnerRepository]> {
+    for (const repo of repos) {
+      const [key, path] = [repositoryKey(repo), resolve(repo.mountPath)]
+      const built = this.remembered.has(key) ? null : this.opts.prepared?.nameOf?.(repo.id, path)
+      if (built && built.toLowerCase() !== repo.fullName.toLowerCase()) this.remembered.set(`build:${repo.id}`, { nameWithOwner: built, path, lastFetchedAt: null, id: repo.id })
+    }
     const found = repos.flatMap((repo): Array<[string, RunnerRepository, Remembered]> => {
       if (repo.readOnlyCopy || validateRepository(repo, this.opts) !== null) return []
       const key = repositoryKey(repo)

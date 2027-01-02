@@ -1,6 +1,6 @@
 /**
  * QAL-1: what somebody does to a repository in its settings on GitHub (`POST /_dev/repos/:owner/:repo/change`): another name or account,
- * another default branch, archived; and the list of what the App was sent (`GET /app/hook/deliveries`), with one of them sent once more.
+ * another default branch, archived, deleted; and the list of what the App was sent (`GET /app/hook/deliveries`), with one of them sent once more.
  */
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { existsSync } from 'node:fs'
@@ -91,6 +91,17 @@ describe('a repository is another one', () => {
     expect(received.map((r) => [r.body.action, r.body.repository.default_branch])).toEqual([['edited', 'trunk']])
     expect([git(['symbolic-ref', 'HEAD'], { cwd }).stdout.trim(), git(['rev-parse', 'refs/heads/trunk'], { cwd }).stdout.trim(), gh.state.sha('acme-dev/hello-world', 'main') ?? null]).toEqual(['refs/heads/trunk', sha, null])
     expect((await call('GET', `/repos/acme-dev/hello-world/pulls/${number}`, undefined, auth)).body.base.ref).toBe('trunk')
+  })
+
+  it('is deleted: the App is told, and nobody finds it any more', async () => {
+    const auth = await token()
+    const { id } = gh.state.repo('acme-dev/hello-world')!
+    expect((await change('acme-dev/hello-world', { deleted: true })).body).toMatchObject({ repository: 'acme-dev/hello-world', told: ['deleted'] })
+    expect(received.map((r) => [r.event, r.body.action, r.body.repository.id])).toEqual([['repository', 'deleted', id]])
+    expect((await call('GET', '/repos/acme-dev/hello-world', undefined, auth)).status).toBe(404)
+    expect((await call('GET', '/installation/repositories', undefined, auth)).body.repositories.map((r: { full_name: string }) => r.full_name)).not.toContain('acme-dev/hello-world')
+    expect((await fetch(`${gh.apiUrl}/acme-dev/hello-world.git/info/refs?service=git-upload-pack`, { headers: { authorization: auth } })).status).toBe(404)
+    expect((await change('acme-dev/hello-world', { archived: true })).status).toBe(404)
   })
 
   it('is archived: everybody reads it, nobody writes to it; and is taken out of the archive again', async () => {

@@ -452,6 +452,8 @@ stays when the repository gets another name or another account (LST, #2305):
 - The runner hears of it with its next heartbeat (30 seconds). It knows the repository again by its id and gives the checkout its new
   address: its remotes, which its worktrees share, and the branches that name an address. An address that somebody set themselves stays.
   Then it fetches, and everything there is pushed to the new address.
+- A new workspace that begins with the disk of an [environment](environments.md) from before finds the repository in the folder that the build
+  had, with what was installed there, and asks at the new address too. The next build has the new name.
 - The pull requests of threads and those pinned to chats get their new addresses. So their checks and reviews are told as before, and
   **Merge when ready** still merges. The index of the code is built again under the new name, and the earlier one is deleted.
 - A runner that is stopped does all of this when it starts. What fails is tried again after the next fetch.

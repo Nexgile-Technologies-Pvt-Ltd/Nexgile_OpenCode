@@ -120,6 +120,10 @@ export interface FakeGithubHelpers {
   setDefaultBranch(repo: string, branch: string): Promise<void>
   /** The same address: the default branch has another name from now on, and the earlier one is gone. */
   renameDefaultBranch(repo: string, name: string): Promise<void>
+  /** The same address: the repository is put into the archive, so that it can only be read, or taken out of it. */
+  archiveRepository(repo: string, isArchived?: boolean): Promise<void>
+  /** The same address: the repository is gone. */
+  deleteRepository(repo: string): Promise<void>
   /** The same route: how it may be merged, and whether the branch of a merged pull request is deleted (PRQ-10). */
   setMerging(repo: string, how: { merge_methods?: Array<'merge' | 'squash' | 'rebase'>; delete_branch_on_merge?: boolean }): Promise<void>
   /** The id that GitHub gave the repository. */
@@ -391,6 +395,14 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async renameDefaultBranch(repo, name) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rename_default_branch: name }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async archiveRepository(repo, isArchived = true) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ archived: isArchived }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async deleteRepository(repo) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ deleted: true }) })
       await json(r, `POST /_dev/repos/${repo}/change`)
     },
     async setMerging(repo, how) {

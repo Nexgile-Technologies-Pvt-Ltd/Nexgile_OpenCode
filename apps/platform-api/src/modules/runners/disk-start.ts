@@ -8,6 +8,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { RESOURCE_CLASSES, type RunnerVolumeSpec, volumeSpec } from './provider.ts'
+import { takeFolders } from './repository-folders.ts'
 import type { WorkspaceRow } from './store.ts'
 
 export interface DiskStart {
@@ -37,6 +38,7 @@ export async function diskStartOf(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'kind
 /** Null: an empty disk. */
 export async function setDiskStart(tx: OrgTx, workspaceId: string, buildId: string | null): Promise<void> {
   await tx.named('runners.disk_start_set')`update workspaces set environment_build_id = ${buildId} where org_id = ${tx.orgId} and id = ${workspaceId}`
+  await takeFolders(tx, workspaceId, buildId)
 }
 
 /** The volume of a runner: made from the copy as long as the workspace has none. */

@@ -698,12 +698,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ repository: repo.fullName, private: repo.private })
     }
 
-    // QAL-1: what somebody does to a repository in its settings on GitHub: another name or account, another default branch, archived. Tells the App.
+    // QAL-1: what somebody does to a repository in its settings on GitHub: another name or account, another default branch, archived, deleted. Tells the App.
     if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'change' && seg.length === 5) {
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
       if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; rename_default_branch?: unknown; archived?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; rename_default_branch?: unknown; archived?: unknown; deleted?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
       const told: string[] = []
       try {
         if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
@@ -738,7 +738,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         repo.archived = body.archived
         told.push(body.archived ? 'archived' : 'unarchived')
       }
+      if (body.deleted === true) told.push('deleted')
       const inst = state.fixtures.installations.find(i => state.installationRepos(i).some(r => r.id === repo.id))
+      // Gone before anybody hears of it, as there
+      if (body.deleted === true) state.fixtures.repositories.splice(state.fixtures.repositories.indexOf(repo), 1)
       if (inst) for (const action of told) await sendWebhook(`repository.${action}`, { action, repository: repoJson(state, repo, b), installation: { id: inst.id }, sender: { login: 'acme-owner' } })
       log(`repository ${repo.fullName}: ${told.join(', ') || 'as it was'}`)
       return json({ repository: repo.fullName, default_branch: repo.defaultBranch, archived: repo.archived === true, told })

@@ -61,6 +61,7 @@ export function environmentOf(cfg: Dirs, o: { newDisk: boolean }): EnvironmentAt
     prepared: {
       newDisk: o.newDisk,
       commitOf: (path) => (followed.has(path) ? null : marker.repositories.find((r) => r.path === path)?.commit ?? null),
+      nameOf: (id, path) => marker.repositories.find((r) => r.id === id && r.path === path)?.fullName ?? null,
       done(path) {
         followed.add(path)
         const { formatVersion: _version, ...rest } = marker

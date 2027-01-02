@@ -624,6 +624,27 @@ describe('checkouts that a build made', () => {
     expect(git(b.path, 'branch', '--format=%(refname:short)')).toBe('trunk')
   }, 60_000)
 
+  test('a repository that has another name since the build: its folder stays, and it asks at the new address', async () => {
+    const root = freshRoot('built-other-name')
+    const path = join(root, 'acme-dev', 'earlier')
+    mkdirSync(path, { recursive: true })
+    git(path, 'clone', '-q', fake.state.gitDir('acme-dev/hello-world'), '.')
+    git(path, 'remote', 'set-url', 'origin', `${fake.webUrl}/acme-dev/earlier.git`)
+    git(path, 'remote', 'set-head', 'origin', 'main')
+    mkdirSync(join(path, 'node_modules'))
+    const commit = git(path, 'rev-parse', 'HEAD')
+    const newest = push('since the build', { 'SINCE.md': 'x' })
+    const { checkouts } = make(root, { prepared: { newDisk: true, commitOf: p => (p === path ? commit : null), done: () => {}, nameOf: (id, p) => (p === path && id === 'r-9' ? 'acme-dev/earlier' : null) } })
+    checkouts.setRepositories([repo('acme-dev/hello-world', root, { id: 'r-9', mountPath: path })], '1')
+    expect((await checkouts.sync()).repositories[0]).toMatchObject({ nameWithOwner: 'acme-dev/hello-world', path, state: 'ready' })
+    expect(git(path, 'remote', 'get-url', 'origin')).toBe(repo('acme-dev/hello-world', root).cloneUrl)
+    expect([git(path, 'rev-parse', 'HEAD'), existsSync(join(path, 'node_modules'))]).toEqual([newest, true])
+    // and after the next start, when the build is only what the disk began as
+    const again = make(root, { prepared: { newDisk: false, commitOf: () => null, done: () => {}, nameOf: () => 'acme-dev/earlier' } }).checkouts
+    again.setRepositories([repo('acme-dev/hello-world', root, { id: 'r-9', mountPath: path })], '1')
+    expect((await again.sync()).repositories[0]).toMatchObject({ path, state: 'ready' })
+  }, 60_000)
+
   test('a first fetch that fails: a later one moves them, unless somebody began to work', async () => {
     const quiet = await built('built-late')
     const busy = await built('built-late-busy')
