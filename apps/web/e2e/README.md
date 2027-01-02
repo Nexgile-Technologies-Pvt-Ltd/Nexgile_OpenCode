@@ -153,6 +153,9 @@ A test that is about a part says first how it is without it. So each switch that
 organisation of that test until the test turns it on. Nothing has to be written for that. But a test that says "there is no link to
 this page" can find the link of another part: it asks `partsOn()` whether others are on, and then
 looks for the part itself and not for the page, or it says which parts have to be off for it: `test.use({ partsOff: ['cloud.terminal_program'] })`.
+Each night GitHub runs all of them this way, in ten parts (**Every part on**, [`docs/ci.md`](../../../docs/ci.md)); one of the parts here:
+`NEXGILE_TEST_PARTS=cowork bun apps/web/e2e/scripts/stack-part.ts 3/10 --area=cowork --project=chromium`.
+
 The tests of Studio have a word of their own, `all` ([new-parts.md](../../../docs/agents/new-parts.md#tests-with-every-part-on)).
 
 ### Every page, with every part on and off

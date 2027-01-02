@@ -5,8 +5,10 @@
 # - runtime: a tenth of the integration tests of apps/agent-runtime in each job, among them the ready packages with their own tests.
 # - console: a twelfth of the browser tests of the Console in each job, in Chromium. What a browser does otherwise, agents-e2e.yml sees.
 # - studio: a sixth of Studio's browser tests in each job, in Chromium, on the local stack.
+# - cowork: a tenth of the browser tests of Cowork, Settings and the sign-in in each job, in Chromium, on the local stack, with every switch `cloud.…` on
+#   (`NEXGILE_TEST_PARTS: cowork`, apps/web/e2e/README.md).
 #
-# It runs each night and by hand, not for each push: together the jobs need about 18 hours of machines. At most ten run at a time, so that the
+# It runs each night and by hand, not for each push: together the jobs need about 28 hours of machines. At most ten run at a time, so that the
 # checks which a merge waits for find one. A job comes into GitHub's queue when one before it has ended: with five at a time and two hours in the
 # queue for each, a run needed days (1 January 2027: five jobs in nine hours).
 name: Every part on
@@ -260,6 +262,97 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: every-part-on-studio-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 7
+
+  cowork:
+    name: Every part on, Cowork and Settings (${{ matrix.shard }}/10)
+    # After the Runtime and Studio, on the machines of those two: together the jobs take at most ten
+    needs: [runtime, studio]
+    if: ${{ !cancelled() }}
+    # Docker runs here
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # The spreadsheet and Word tools run with uv, as in web-e2e.yml
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # `--web=tests`: the development version of the app in a few files, as in web-e2e.yml
+      - name: Start the local stack
+        run: bun run cloud:dev --detach --gitlab=fake --web=tests
+
+      # The files beside the folders of Specs and Studio, shared out by the time they take (`--area=cowork` of stack-part.ts). What needs a runner container
+      # skips itself (web-e2e-workspaces.yml has those)
+      - name: Cowork and Settings in a browser
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_TEST_PARTS: cowork
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/10 --area=cowork --project=chromium --grep-invert "@nightly|@quarantine|@security|@perf|@speed|@phase4" --pass-with-no-tests
+
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      # Every value this job holds that must not reach an artifact, as in web-e2e.yml
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results
+          infra/.data/logs
+
+      - name: Upload the report, traces and stack logs
+        if: failure() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: every-part-on-cowork-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             apps/web/e2e/playwright-report/
             apps/web/e2e/test-results/
