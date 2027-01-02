@@ -5,7 +5,7 @@ import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsNotAttached, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsGrants, FindsNotAttached, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -416,6 +416,8 @@ export interface InterpreterServices {
   papers?: PapersOfValues
   /** Whether an agent's answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
   confirmed?: ConfirmedPromises
+  /** Whether an agent's answer gives something at our cost that nothing of ours allows. Left out: nobody looks. */
+  grants?: FindsGrants
   /** Whether a letter speaks of a file that did not come (`../not-attached`). Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */

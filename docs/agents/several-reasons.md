@@ -29,6 +29,7 @@ In the order in which a person reads it:
 | An amount is without the tax, in cents or in another currency, and the text does not say so | Yes | [Right amounts](right-amounts.md) |
 | Only the letter itself says that you have promised it | Yes | [Said to be promised](said-to-be-promised.md) |
 | The text says "as my colleague promised you", and only the customer says so | Yes | [Said to be promised](said-to-be-promised.md) |
+| The text gives somebody a discount, a voucher or something for nothing, and nothing of yours allows it | Yes | [What an agent gives away](what-an-agent-gives-away.md) |
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |
 | Somebody writes for a customer, nothing says that they may, and this tells them something about the customer or changes something | Yes | ["I am writing for my mother"](for-somebody-else.md) |
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |

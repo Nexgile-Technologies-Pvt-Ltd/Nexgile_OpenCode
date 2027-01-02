@@ -119,9 +119,10 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   known: (field, found) => `"${field}" ${SAYS.known(found)}`,
   sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
   weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,
-  // the gateway finds these, and tells them in its own words (`gateway/confirmed.ts`, `gateway/of-others.ts`, `not-attached`)
+  // the gateway finds these, and tells them in its own words (`gateway/confirmed.ts`, `gateway/of-others.ts`, `gateway/grants.ts`, `not-attached`)
   wrong_amount: (field, { written }) => `"${field}" says “${written}”, and where that was read it is without the tax, in cents or in another currency`,
   not_attached: (field, { written }) => `"${field}" speaks of something that did not come with their letter: “${written}”`,
+  granted: (field, { written }) => `"${field}" gives something at the cost of this company: “${written}”`,
   promised: (field, { written }) => `"${field}" says that we have promised something: “${written}”`,
   of_another: (field, { written, read }) => `"${field}" names “${written}”, and that belongs to ${read ?? 'somebody else'}`,
   for_colleagues: (field, { written }) => `"${field}" says “${written}”, and that is for colleagues`,

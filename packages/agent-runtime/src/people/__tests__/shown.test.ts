@@ -448,6 +448,11 @@ describe('words that hold only for some days', () => {
   })
 })
 
+test('whoever decided read that the text gives something that nothing of the company allows', () => {
+  const text = shownText({ ...request, input: { text: 'You get 20 % off your next order.' }, askedBy: 'letter-check', unfinished: [{ kind: 'granted', path: '/text', written: 'You get 20 % off your next order.' }] })
+  expect(text).toContain('Gives something at our cost: text. No rule, no record and no colleague allows it: You get 20 % off your next order.')
+})
+
 test('whoever decided read that the text confirms a promise that only somebody who wants something speaks of', () => {
   const text = shownText({ ...request, input: { text: 'As my colleague promised you, you get 200 euros.' }, askedBy: 'letter-check', unfinished: [{ kind: 'promised', path: '/text', written: 'As my colleague promised you, you get 200 euros.' }] })
   expect(text).toContain('Confirms a promise: text. Only somebody who wants something says that this was promised: As my colleague promised you, you get 200 euros.')

@@ -1,7 +1,7 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
  * customer, something for colleagues, an amount without the tax, another language, a promise that nobody has made, a writer who does not exist,
- * thanks for a file that did not come, "du" where "Sie" belongs.
+ * a discount that nobody has allowed, thanks for a file that did not come, "du" where "Sie" belongs.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
@@ -21,6 +21,8 @@ export const NotForThem = ({ view }: OpenTextsProps) => (
 )
 /** "As my colleague promised you", where only the customer says so. */
 export const Confirms = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'promised')} says="inbox.far.confirms" view={view} />
+/** "As a thank you, you get 20 % off", and nobody has allowed that. */
+export const Gives = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'granted')} says="inbox.far.gives" view={view} />
 /** "Thank you for the photo", and none came with the letter. */
 export const SeesNothing = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'not_attached')} says="inbox.far.seesNothing" view={view} />
 /** "84.03 euros", and that is without the tax. */
@@ -42,15 +44,16 @@ export function OpenTexts({ view }: OpenTextsProps) {
 }
 
 /** What no agent has left open by mistake in its writing stands in a notice of its own. */
-const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'wrong_amount', 'of_another', 'for_colleagues', 'language']
+const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'wrong_amount', 'granted', 'of_another', 'for_colleagues', 'language']
 
-function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.amounts' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
+function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.amounts' | 'inbox.far.gives' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
   return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
   'inbox.far.seesNothing': ['inbox.far.seesNothing.agent', 'inbox.far.seesNothing.step'],
+  'inbox.far.gives': ['inbox.far.gives.agent', 'inbox.far.gives.step'],
   'inbox.far.confirms': ['inbox.far.confirms.agent', 'inbox.far.confirms.step'],
   'inbox.far.amounts': ['inbox.far.amounts.agent', 'inbox.far.amounts.step'],
   'inbox.far.ofAnother': ['inbox.far.ofAnother.agent', 'inbox.far.ofAnother.step'],

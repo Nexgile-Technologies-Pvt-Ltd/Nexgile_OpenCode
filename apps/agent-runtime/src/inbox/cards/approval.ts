@@ -199,7 +199,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...openIn(({ kind }) => kind === 'of_another' || kind === 'for_colleagues'),
       ...(view.speaksFor === null ? [] : [speaksForOnCard(view.speaksFor, writer)]),
       ...(view.promised === null ? [] : [promisedOnCard(view.promised, writer)]),
-      ...openIn(({ kind }) => kind === 'promised'),
+      ...openIn(({ kind }) => kind === 'promised' || kind === 'granted'),
       ...openIn(({ kind }) => kind === 'wrong_amount'),
       ...(view.otherDay === null ? [] : [otherDayOnCard(view.otherDay, writer)]),
       ...(view.notAttached === null ? [] : [notAttachedOnCard(view.notAttached, writer)]),
@@ -221,7 +221,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
-      ...openIn(({ kind }) => !['of_another', 'for_colleagues', 'promised', 'not_attached', 'wrong_amount'].includes(kind)),
+      ...openIn(({ kind }) => !['of_another', 'for_colleagues', 'promised', 'granted', 'not_attached', 'wrong_amount'].includes(kind)),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })

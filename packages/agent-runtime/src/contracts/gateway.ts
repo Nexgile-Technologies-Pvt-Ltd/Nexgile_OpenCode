@@ -249,6 +249,7 @@ export const REFUSALS = {
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',
   speaks_for: 'Somebody writes for a customer, and nothing says that they may',
+  nobody_allowed: 'The text of the action gives somebody something at the cost of the company, and nothing of the company allows it',
   not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
   would_be_cut: 'The business system keeps only the beginning of such a text, as the last times have shown',
   over_limit: 'The limit does not leave this amount',

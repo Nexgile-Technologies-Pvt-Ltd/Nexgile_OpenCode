@@ -58,6 +58,7 @@ Left out on purpose, because they stand in many letters that want nothing:
 ## What it does not see
 
 - A promise without a word for it: "You owe me 200 euros." No system says the amount there either. Whoever wants to be asked about that gives the action an [approval](approvals.md), or a limit.
+- Something that the agent gives away by itself, with no word of a promise: [what an agent gives away](what-an-agent-gives-away.md) is about that.
 - A letter that says something untrue about itself: "I have sent the parcel back already."
 - Whether the promise was made. Only the colleague knows it, and the request says so.
 - An amount that a system says for another reason. The order costs 200 euros, and somebody writes that they were promised 200 euros: nobody is asked because of the amount.

@@ -5,6 +5,7 @@
  */
 import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
+import { type Granted, grantsIn } from '../grants/index.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { asksAgain, lettersIn } from './asks-again.ts'
 import { speaksOfAttachments } from './attachments.ts'
@@ -23,7 +24,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'form_of_you', 'wrong_amount'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -140,6 +141,15 @@ export const confirmedIn = (texts: readonly WrittenText[]): Unfinished[] =>
   texts.flatMap(({ path, text, isTemplate }) => {
     const own = withoutOlder(text)
     return isTemplate ? [] : promisesConfirmed(own).map(({ start, end }): Unfinished => ({ kind: 'promised', path, written: cut(own.slice(start, end).replace(/\s+/gu, ' ').trim()) }))
+  }).slice(0, MOST_UNFINISHED)
+/** Where a text gives whoever reads it something at our cost. Whether it may, only the company can say (`Allowances` of `../grants`). `sentence`: all of it. */
+export const grantedIn = (texts: readonly WrittenText[]): Array<Unfinished & { granted: Granted; sentence: string }> =>
+  texts.flatMap(({ path, text, isTemplate }) => {
+    const own = withoutOlder(text)
+    return isTemplate ? [] : grantsIn(own).map((granted) => {
+      const sentence = own.slice(granted.start, granted.end).replace(/\s+/gu, ' ').trim()
+      return { kind: 'granted' as const, path, written: cut(sentence), granted, sentence }
+    })
   }).slice(0, MOST_UNFINISHED)
 /**
  * Where a text asks whoever gets it for something that people have written in this case already: "Please tell us your order number", and it stands in their

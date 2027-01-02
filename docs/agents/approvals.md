@@ -159,6 +159,10 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 
 The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
 
+## The text gives something away
+
+"As a small thank you, you get 20 % off your next order", and no rule, no record and no colleague allows it. The agent hears that before its letter goes out. When it writes it again, a person reads the letter first, with the sentence above the buttons, also where the package asks nobody. What counts as giving something, what allows it, and how to tell an agent what it may give, stands in [what an agent gives away](what-an-agent-gives-away.md).
+
 ## Something was to be attached, and it is not here
 
 "The receipt is attached", and no file came with the letter. Whoever decides reads that above the buttons, before they decide on what the receipt would show. An agent that thanks for the receipt all the same hears it first. When it writes it again, a person reads the letter before it goes out. What counts as such a sentence, and when a file came after all, stands in ["the receipt is attached", and it is not](not-attached.md).

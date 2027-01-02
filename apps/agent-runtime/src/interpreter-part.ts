@@ -94,6 +94,8 @@ export interface InterpreterBase {
   letters: NonNullable<InterpreterServices['letters']>
   /** Knows whether an answer confirms a promise of which only somebody else speaks. */
   confirmed: NonNullable<InterpreterServices['confirmed']>
+  /** Knows whether an answer gives something away that nothing of the company allows. */
+  grants: NonNullable<InterpreterServices['grants']>
   notAttached: NonNullable<InterpreterServices['notAttached']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>

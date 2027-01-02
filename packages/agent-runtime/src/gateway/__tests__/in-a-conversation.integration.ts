@@ -64,7 +64,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'yes-taken-back': () => import('./yes-taken-back.integration.ts'),
 }
 /** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, one that has the whole program for itself (`calculations/__tests__/world.ts`), and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`, `one-of-several.integration.ts`). */
-const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'confirmed', 'at-once', 'came-in', 'document-records', 'document-records-later', 'in-a-conversation', 'not-attached', 'of-person', 'over-lines', 'passed-away', 'promised', 'recipients', 'records-around', 'repairs', 'several', 'speaks-for', 'speed', 'taken']
+const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'confirmed', 'at-once', 'came-in', 'document-records', 'document-records-later', 'grants', 'in-a-conversation', 'not-attached', 'of-person', 'over-lines', 'passed-away', 'promised', 'recipients', 'records-around', 'repairs', 'several', 'speaks-for', 'speed', 'taken']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

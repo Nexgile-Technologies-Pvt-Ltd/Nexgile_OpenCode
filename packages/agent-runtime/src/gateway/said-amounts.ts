@@ -93,6 +93,8 @@ export interface Said {
   at?: Date
   read?: { tool: SeenThrough; forPerson: string | null }
   isOutside?: true
+  /** The rule that has decided, or the title of the question that somebody has answered. */
+  about?: string
 }
 /**
  * `texts`: each by itself, since each has a writer of its own. `dated`: with the day on which it was written. `times`: where a time of day can stand, and the
@@ -205,7 +207,7 @@ export class SaidAmounts {
     for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), read: { tool: answer.tool, forPerson: answer.forPerson }, ...(answer.output !== undefined && { value: answer.output }) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
-      const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.answered'])
+      const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.asked', 'question.answered'])
       const first = []
       const turns = []
       for (const id of firstRunIds) {
@@ -215,10 +217,15 @@ export class SaidAmounts {
       }
       return { key: await readCaseKey(keys, tx, scope), events, first, turns, given: (await listFilesBehind(tx, runId)).filter(({ step }) => step === null) }
     }, 'gateway.said')
+    const titles = new Map<string, string>()
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output), value: event.output }
-      if (event.type === 'question.answered') yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at, ...(event.person === null && { isOutside: true as const }) }
+      if (event.type === 'question.asked') titles.set(event.questionId, event.title)
+      if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output), value: event.output, about: event.rule }
+      if (event.type === 'question.answered') {
+        const about = titles.get(event.questionId)
+        yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at, ...(event.person === null && { isOutside: true as const }), ...(about !== undefined && { about }) }
+      }
     }
     for (const { input, at } of first) {
       const value = await store.load(areaId, input)

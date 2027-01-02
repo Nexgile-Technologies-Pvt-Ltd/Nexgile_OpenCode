@@ -36,6 +36,7 @@ import type { DaysOfReceipt } from './came-in.ts'
 import type { SpokenFor } from '../speaks-for/index.ts'
 import type { MailboxesOfNobody } from './nobody-reads.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
+import type { GrantsOfAgents } from './grants.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
 import type { KeptBefore } from './kept-before.ts'
@@ -446,6 +447,8 @@ export interface GatewayParts {
   changesBack?: Pick<ChangesBack, 'isHeard' | 'disagree'>
   /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
   confirmed?: Pick<PromisesConfirmed, 'look'>
+  /** Without it, nobody looks whether a text of an agent gives something at our cost that nothing of ours allows. */
+  grants?: Pick<GrantsOfAgents, 'look'>
   /** Without it, nobody hears that a letter says that something is attached, and that nothing came. */
   notAttached?: Pick<LettersWithoutFile, 'look' | 'ofAction'>
   /** Without it, whoever writes "for my mother" is taken for the customer. */

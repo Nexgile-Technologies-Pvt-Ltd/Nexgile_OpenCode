@@ -160,8 +160,9 @@ export interface UnfinishedText {
    * `form_of_you`: it says "du" where "Sie" belongs, or both. No person is asked because of it.
    * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    * `wrong_amount`: where the agent has read this amount, it is without the tax, in cents or in another currency, and nothing here says so (docs/agents/right-amounts.md).
+   * `granted`: it gives somebody something at our cost, and nothing of ours allows it (docs/agents/what-an-agent-gives-away.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount' | 'granted'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */

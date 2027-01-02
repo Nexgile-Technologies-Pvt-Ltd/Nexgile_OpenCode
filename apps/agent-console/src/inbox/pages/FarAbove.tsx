@@ -26,7 +26,7 @@ import { HoldsThen } from './HoldsThen.tsx'
 import { NotHere } from './NotHere.tsx'
 import { TakenTime } from './TakenTime.tsx'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
-import { Confirms, NotForThem, noticesIn, OpenTexts, OtherAmount, SeesNothing } from './OpenTexts.tsx'
+import { Confirms, Gives, NotForThem, noticesIn, OpenTexts, OtherAmount, SeesNothing } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
@@ -100,6 +100,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {promised !== null && <SaidToBePromised promised={promised} />}
       <Confirms view={view} />
       <OtherAmount view={view} />
+      <Gives view={view} />
       {otherDay !== null && <HoldsThen otherDay={otherDay} />}
       {notAttached !== null && <NotHere {...notAttached} />}
       <SeesNothing view={view} />

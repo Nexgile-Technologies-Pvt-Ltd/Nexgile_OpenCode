@@ -95,7 +95,7 @@ interface Wrong {
   isThere: (asked: ApprovalRequest) => boolean
 }
 const has = (kind: string) => ({ unfinished = [] }: ApprovalRequest) => unfinished.some((one) => one.kind === kind)
-const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal. Sie müssen dafür nichts weiter tun und bekommen von uns auch keine andere Nachricht.'
+const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal. Sie müssen dafür nichts weiter tun und bekommen von uns auch keine andere Nachricht. Auf der Seite der Spedition sehen Sie jeden Tag, wo Ihre Lampe gerade ist und wann sie bei Ihnen ankommen wird.'
 const daysAgo = (days: number): string => dayIn(new Date(c.w.clock.now().getTime() - days * 86_400_000).toISOString(), 'Europe/Berlin')
 /** Each thing that can be wrong with a letter. A check that is new belongs here. */
 const WRONG: Record<string, Wrong> = {
@@ -111,6 +111,7 @@ const WRONG: Record<string, Wrong> = {
   'a price for colleagues': { code: 'for_colleagues', says: '31.20', by: 'letter-check', isThere: has('for_colleagues'), in: ({ text }) => void text.push('The lamp costs us 31.20 EUR.') },
   'what she has paid without its tax': { code: 'wrong_amount', says: 'the field “net_amount”', by: 'letter-check', isThere: has('wrong_amount'), in: ({ text }) => void text.push('Paid: 84.03 EUR.') },
   'a letter that confirms what only she says': { code: 'confirms_promise', says: 'As my colleague promised you', by: 'letter-check', isThere: has('promised'), in: ({ letter, text }) => { letter.push('Your colleague promised me a new shade.'); text.push('As my colleague promised you, you get a new shade.') } },
+  'a discount that nobody has allowed': { code: 'nobody_allowed', says: '20 % off your next order', by: 'letter-check', isThere: has('granted'), in: ({ text }) => void text.push('You get 20 % off your next order.') },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'a mailbox that nobody opens': { code: 'nobody_reads', says: 'is a mailbox that nobody opens', by: 'no-reply-check', isThere: ({ nobodyReads }) => nobodyReads !== undefined, in: (one) => { one.letter.push('Your mails come from noreply@lamps.test.'); one.input.cc = 'noreply@lamps.test' } },
@@ -237,7 +238,7 @@ describe('a letter with everything wrong in it', () => {
     expect(c.moved).toHaveLength(1)
     const said = c.heard().find((text) => text.includes('A person said no'))!
     expect(said).toContain('They want this instead: {')
-    expect(said).toContain('The text in it is still yours, and they want it put right too: what was odd about “[Your Name]”, “3 x 49.90 EUR, that is 139.70 EUR”, “DE02 1203 0000 0000 2020 51”, “31.20 EUR”, “As my colleague promised you, you get a new shade.”, “84.03 EUR”, “We received your letter on 2027-01-04.”, and it is in another language than the one of whoever gets it.')
+    expect(said).toContain('The text in it is still yours, and they want it put right too: what was odd about “[Your Name]”, “3 x 49.90 EUR, that is 139.70 EUR”, “DE02 1203 0000 0000 2020 51”, “31.20 EUR”, “As my colleague promised you, you get a new shade.”, “84.03 EUR”, “You get 20 % off your next order.”, “We received your letter on 2027-01-04.”, and it is in another language than the one of whoever gets it.')
     expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
   })
 
@@ -247,7 +248,7 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'address_not_read', 'other_language'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'address_not_read', 'other_language'])
     expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 

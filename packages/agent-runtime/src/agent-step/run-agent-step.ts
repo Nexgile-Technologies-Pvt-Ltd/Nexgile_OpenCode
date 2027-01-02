@@ -22,9 +22,10 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
+import { Allowances, grantsIn } from '@nexgile/agent-spec/grants'
 import { saysSeen } from '@nexgile/agent-spec/not-attached'
 import { readsLikeProof } from '@nexgile/agent-spec/speaks-for'
-import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, formsOfTexts, formWaitsFrom, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
+import { asksAgain, confirmedIn, grantedIn, type Contact, contactBeginsAt, contactsIn, formsOfTexts, formWaitsFrom, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -76,6 +77,7 @@ import type { PromisedInWork } from '../promises/told.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { type AlsoOdd, holdTextOfAction, refusal, told } from './text-of-action.ts'
 import { answerConfirms } from '../gateway/told-of-promises.ts'
+import { answerGrants } from '../gateway/grants.ts'
 import { kindsOf, type NotAttachedLetter, notAttachedIn, notAttachedInWords } from '../not-attached/letters.ts'
 import { answerSeenNothing, tellNotAttached } from '../not-attached/told.ts'
 import { letterInWords, lettersIn } from '../speaks-for/letters.ts'
@@ -296,6 +298,8 @@ class AgentStep {
   private hasAskedTables = false
   /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
   private readonly toldByTools: string[] = []
+  /** What of it the company has written for its agents. */
+  private readonly knowHow: string[] = []
   /** The day of which it knows: as `dayIn` writes it. */
   private knownDay: string | null = null
   /** What it was told before its first word, with what it has answered before in the conversation. */
@@ -647,6 +651,7 @@ class AgentStep {
     const tool = this.tools.get(name)
     const said = tool?.helper ? [...this.helpersNowhere].reduce((text, one) => text.replaceAll(one, ''), outcome.text) : outcome.text
     this.toldByTools.push(said)
+    if (tool?.gives === 'know_how' && !outcome.isError) this.knowHow.push(said)
     if (!outcome.ofAddresses && (tool?.ref?.kind !== 'action' || !outcome.isError || outcome.byPerson)) this.readByTools.push(said)
     if (tool?.asks && !outcome.isError) this.hasAskedTables = true
     if (!tool || tool.helper) return
@@ -2063,7 +2068,7 @@ class AgentStep {
     const [spokenFor, other] = [later.filter(({ kind }) => kind === 'of_another'), later.filter(({ kind }) => kind !== 'of_another')]
     const [inside, amounts] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind === 'wrong_amount')]
     const ofLanguage = other.filter(({ kind }) => kind !== 'for_colleagues' && kind !== 'wrong_amount')
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, amounts.length > 0 ? amountsInAnswer(amounts) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, amounts.length > 0 ? amountsInAnswer(amounts) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.givesIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -2113,6 +2118,27 @@ class AgentStep {
     }, TOOL_OPTIONS)
   }
   private lookedForPromises = 0
+
+  /** What it hears when its answer gives something at our cost, and nothing that it was told or has read allows it. Null: it gives nothing, or it may. */
+  private async givesIn(texts: readonly WrittenText[]): Promise<string | null> {
+    const { ctx, grants } = this.services
+    const { key, scope, agent } = this.request
+    if (!grants || grantedIn(texts).length === 0) return null
+    return ctx.step(`${key}/grants-${++this.lookedForGrants}`, async (): Promise<string | null> => {
+      const found = await grants.unallowed(scope, texts, { observationIds: this.hasSeen, told: [this.system, ...this.knowHow], isVisitor: agent.isPublic !== undefined })
+      return found.length === 0 ? null : answerGrants(found)
+    }, TOOL_OPTIONS)
+  }
+  private lookedForGrants = 0
+  /** Where its answer gives something that its instructions do not allow. What a rule or a record says is looked up when the answer is whole. */
+  private givesFrom(text: string): number[] {
+    const found = this.services.grants && this.mayHearOfOpen ? grantsIn(text) : []
+    if (found.length === 0) return []
+    if (this.toldAllows?.of !== this.knowHow.length) this.toldAllows = { of: this.knowHow.length, allows: new Allowances({ texts: [this.system, ...this.knowHow], fields: [], done: [], orders: [] }) }
+    const { allows } = this.toldAllows
+    return found.filter((one) => !allows.allow(one, text.slice(one.start, one.end))).map(({ start }) => start)
+  }
+  private toldAllows: { of: number; allows: Allowances } | null = null
 
   /** What it hears when its answer speaks of a file as if it were here, and none came. Null: it does not, or one is here. */
   private async seesNothingIn(texts: readonly WrittenText[]): Promise<string | null> {
@@ -2169,7 +2195,7 @@ class AgentStep {
     const takesIt = () => this.takeWords(answer)
     if (!this.mayHearOfOpen) return takesIt()
     const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: [...this.guessedIn(answer.text), ...this.formsIn(answer.text)], worked: workedOutWrongly(answer.text, this.today), known: this.knownIn(answer.text) }
-    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, this.amounts?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }]), await this.seesNothingIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
+    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, this.amounts?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }]), await this.givesIn([{ path: '', text: answer.text }]), await this.seesNothingIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
     if (hears.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
@@ -2213,7 +2239,7 @@ class AgentStep {
     return given === null ? [] : knownIn([{ path: '', text }], given)
   }
 
-  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, a promise that it confirms, a question that the person has answered already, and "du" where "Sie" belongs. */
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, a promise that it confirms, something that it gives away, a question that the person has answered already, and "du" where "Sie" belongs. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
     const waits = this.language.waitsWith(text)
     if (waits !== false) return { at: 0, isForGood: waits === true }
@@ -2228,7 +2254,7 @@ class AgentStep {
     const inside = this.inside?.waitsFrom(text) ?? null
     const held = [inside, this.amounts?.waitsFrom(text) ?? null].filter((one) => one !== null)
     const [kept, notYet] = [held.flatMap(({ at, isForGood }) => (isForGood ? [at] : [])), held.flatMap(({ at, isForGood }) => (isForGood ? [] : [at]))]
-    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(this.without.length > 0 ? saysSeen(text, kindsOf(this.without)).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(form?.isForGood ? [form.at] : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...this.givesFrom(text), ...(this.without.length > 0 ? saysSeen(text, kindsOf(this.without)).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(form?.isForGood ? [form.at] : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
     const waiting = [contactBeginsAt(text), open, ...notYet, form?.at ?? null, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }

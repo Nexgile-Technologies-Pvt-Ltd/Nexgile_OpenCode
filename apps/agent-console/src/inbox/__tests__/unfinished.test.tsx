@@ -63,6 +63,14 @@ test('a promise that the text confirms and that nobody of the company has made s
   expect(read('en', open(confirms, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^The text confirms a promise .* The text is not finished /u)
 })
 
+test('something that the text gives away and that nobody has allowed stands by itself, and the one sentence says it in full', () => {
+  const gives = { kind: 'granted' as const, path: ['text'], written: 'You get 20 % off your next order.' }
+  expect(read('en', open(gives))).toBe('The text gives something at your cost The letter says: “You get 20 % off your next order.” No rule, no record and no colleague allows it. In writing, it counts as a promise of your company. Say yes only when they may have it. Otherwise change the text, or say no and write what the answer should say.')
+  expect(read('de', open({ ...gives, written: 'Sie erhalten 20 % Rabatt.' }))).toStartWith('Der Text verschenkt etwas auf Ihre Kosten The letter sagt: „Sie erhalten 20 % Rabatt.“ Keine Regel, kein Eintrag und niemand aus Ihrer Firma erlaubt das.')
+  expect(read('en', { ...open(gives), agent: null })).toEndWith('Say yes only when they may have it.')
+  expect(read('en', open(gives, { kind: 'promised', path: ['text'], written: 'As promised, you get 200 euros.' }, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^3 things stand out here\. .* The text confirms a promise .* The text gives something at your cost .* The text is not finished /u)
+})
+
 test('a question that they have answered already stands there with what they have written', () => {
   const asks = { kind: 'known' as const, path: ['text'], written: 'Please tell us your order number.', read: 'K-4711' }
   expect(read('en', open(asks))).toBe('It asks for something that they have written already The letter asks: “Please tell us your order number.” They have written “K-4711”. Change the text, or say no and write what stands in their message. Then the agent can write it anew.')

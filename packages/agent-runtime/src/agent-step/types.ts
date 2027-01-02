@@ -426,6 +426,12 @@ export interface ConfirmedPromises {
   unfounded(scope: RunScope, texts: readonly WrittenText[], observationIds: readonly string[]): Promise<Unfinished[]>
 }
 
+/** Finds the sentences of an answer that give something at our cost which nothing of ours allows (docs/agents/what-an-agent-gives-away.md). */
+export interface FindsGrants {
+  /** As `unfounded` of `ConfirmedPromises`. `told`: what the company has told the agent. `isVisitor`: whoever talks with it is nobody of the company. */
+  unallowed(scope: RunScope, texts: readonly WrittenText[], asked: { observationIds: readonly string[]; told: readonly string[]; isVisitor: boolean }): Promise<Unfinished[]>
+}
+
 /** Finds the sentences of an answer that speak of a photo or a receipt as if it were here, when it did not come with the letter that says so (docs/agents/not-attached.md). */
 export interface FindsNotAttached {
   /** The sentences of these letters for which no file has come to the case since. `isTalk`: a file of before can be the one that they mean. */
@@ -463,6 +469,8 @@ export interface AgentStepServices {
   papers?: PapersOfValues
   /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
   confirmed?: ConfirmedPromises
+  /** Whether its answer gives something at our cost that nothing of ours allows. Left out: nobody looks. */
+  grants?: FindsGrants
   /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
