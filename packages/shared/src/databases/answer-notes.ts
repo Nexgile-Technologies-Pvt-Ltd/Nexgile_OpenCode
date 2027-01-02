@@ -205,9 +205,9 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.judged', isBeside: true, is: /^The question says "(.+)", and nothing that was counted says what it means\.$/, read: ([, said]) => ({ said: said! }) },
   { key: 'dataAnswer.says.onlyYes', isBeside: true, is: /^Only rows with yes at "(.+?)" of "(.+?)" are counted, and the question does not name it\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.notNamed', isBeside: true, is: /^The question says "(.+)", and what was counted never names it\.$/, read: ([, said]) => ({ said: said! }) },
-  { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
-  { key: 'dataAnswer.says.neverThereAny', isBeside: true, is: /^No row of "(.+)" has one of (".+") as "(.+)", and so this counts to 0\.$/, read: ([, of, texts, field], language) => ({ of: of!, texts: quotedList(texts!, language), field: field! }) },
-  { key: 'dataAnswer.says.neverLeftOut', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
+  { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverThere' : 'dataAnswer.says.neverThereSeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, , text, field]) => ({ of: of!, text: text!, field: field! }) },
+  { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverThereAny' : 'dataAnswer.says.neverThereAnySeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has one of (".+") as "(.+)", and so this counts to 0\.$/, read: ([, of, , texts, field], language) => ({ of: of!, texts: quotedList(texts!, language), field: field! }) },
+  { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverLeftOut' : 'dataAnswer.says.neverLeftOutSeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, , text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {
     key: 'dataAnswer.says.noLineMany', is: /^Nothing was found for (\d+) of (\d+) from "(.+)" to "(.+)", so they have no line\.$/,
@@ -331,10 +331,12 @@ export const onlyOne = (shown: string, others: readonly string[]): string => { c
 export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`;
 /** A number of today below a question for 2025. */
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
+/** `isPartly`: they get only some rows of this table, and the customer that they look for can be one of the others. */
+const rowOf = (table: string, isPartly: boolean): string => `No row of "${table}"${isPartly ? ' that this person may see' : ''}`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */
-export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
+export const neverThere = (table: string, text: string, field: string, isPartly = false): string => `${rowOf(table, isPartly)} has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
 /** 0 for the North and the South, where the source writes "Nord" and "Süd". */
-export const neverThereAny = (table: string, texts: readonly string[], field: string): string => `No row of "${table}" has one of ${texts.slice(0, 10).map((text) => `"${text.slice(0, 100)}"`).join(', ')} as "${field}", and so this counts to 0.`;
+export const neverThereAny = (table: string, texts: readonly string[], field: string, isPartly = false): string => `${rowOf(table, isPartly)} has one of ${texts.slice(0, 10).map((text) => `"${text.slice(0, 100)}"`).join(', ')} as "${field}", and so this counts to 0.`;
 /** Claims by the country that Support has typed in, where the one of the ERP counts. */
 export const leadsElsewhere = (field: string, table: string, from: string): string => `"${field}" is taken from "${table}" here, and the company takes it from "${from}".`
 /** "Who are our best customers?", counted by turnover: a small model reads such a word in its own way. */
@@ -358,7 +360,7 @@ export const wordLeftOut = (field: string, table: string, values: readonly strin
 /** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */
 export const closedInPlace = (closed: readonly string[], by: string): string => `${closed.slice(0, 5).map((one) => `"${one}"`).join(', ')} ${closed.length === 1 ? 'is' : 'are'} closed for every question, and so the lines here are by "${by}".`;
 /** "Without the cancelled ones", where the source writes another word for it. */
-export const neverLeftOut = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
+export const neverLeftOut = (table: string, text: string, field: string, isPartly = false): string => `${rowOf(table, isPartly)} has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
 /** Of five customers that were named, one has nothing, and so no line. */
 export const noLineFor = (names: readonly string[]): string => `Nothing was found for ${names.slice(0, 20).map((name) => `"${name.slice(0, 80)}"`).join(', ')}.`;
 

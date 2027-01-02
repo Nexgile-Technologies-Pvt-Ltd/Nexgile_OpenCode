@@ -1541,6 +1541,26 @@ describe('whose answer it is', () => {
     expect(partInWords(await partFor([w.editor.userId, w.owner.userId]))).toBe('region North and customer no 0000000026 and 0000000039')
   })
 
+  test('a customer that is not among the rows of this person is not said to be nowhere', async () => {
+    await w.fields(w.editor, { region: ['North'] })
+    await w.fields(w.owner, { region: ['North', "South's"] })
+    await w.set(w.crm, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'accounts', sees: 'own', column: 'region', is: 'field', field: 'region' }, { schema: 'sales', name: 'complaints', sees: 'all', column: null, is: null, field: null }] } })
+    const count = (where: string) => withMap({ query: `SELECT count(*) AS n FROM customer WHERE ${where}`, no_check: 'One way.' })
+    // the seventh customer is in the South
+    for (const [where, value, says] of [
+      ["name = 'Customer 7'", '0', 'has "Customer 7" as "name", and so this counts to 0.'],
+      ["name IN ('Customer 7', 'Customer 9')", '0', 'has one of "Customer 7", "Customer 9" as "name", and so this counts to 0.'],
+      ["name <> 'Customer 7'", '200', 'has "Customer 7" as "name", so leaving it out changes nothing.'],
+    ] as const) {
+      for (const [who, isSaid] of [[w.editor, true], [w.owner, false]] as const) {
+        model.reset(first([count(where)], [count(where)]))
+        const { card } = (await ask(`How many customers are there where ${where}?`, { who })).answer!
+        const own = (card?.says ?? []).filter((one) => one.startsWith('No row of'))
+        expect([where, isSaid, isSaid ? card?.value : null, own]).toEqual([where, isSaid, isSaid ? value : null, isSaid ? [`No row of "Customer" that this person may see ${says}`] : []])
+      }
+    }
+  })
+
   test('a right that ends, another word of the map, and another choice in the middle: no number', async () => {
     const during = async (change: () => Promise<unknown>): Promise<Got> => {
       const open = await w.hold(w.erpShop)
