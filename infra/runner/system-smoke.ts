@@ -19,7 +19,8 @@
  *
  * One PASS or FAIL line per check; exit 1 on any FAIL.
  */
-import { writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Checks, docker, haveImages, IMAGE, now, option, sleep, startWorkspace, waitFor, type Member, type Workspace } from './workspace-container.ts'
 
@@ -177,8 +178,10 @@ async function main(): Promise<number> {
 
     console.log('6. a newer image')
     const build = (tag: string, changes: string) => {
-      const folder = docker('build', '-q', '-t', tag, '-f', written(changes), '/var/empty').code === 0
-      if (!folder) throw new Error('the made-up newer image could not be built')
+      const folder = written(changes)
+      const made = docker('build', '-q', '-t', tag, folder)
+      rmSync(folder, { recursive: true, force: true })
+      if (made.code !== 0) throw new Error(`the made-up newer image could not be built: ${made.err.trim().slice(-600)}`)
     }
     build(same, 'RUN echo "echo version two" > /usr/local/bin/ours && chmod 755 /usr/local/bin/ours && echo two > /etc/ours.conf && rm /usr/local/bin/pnpx')
     build(other, 'RUN printf \'Package: of-the-image\\nStatus: install ok installed\\nMaintainer: A <a@acme.test>\\nArchitecture: all\\nVersion: 1\\nDescription: made up\\n\\n\' >> /var/lib/dpkg/status && touch /var/lib/dpkg/info/of-the-image.list /var/lib/dpkg/info/of-the-image.md5sums')
@@ -223,11 +226,11 @@ async function main(): Promise<number> {
   return checks.end('system-smoke', option('--json'))
 }
 
-/** A Dockerfile for an image on top of the one that is tried. */
+/** A folder with nothing but a Dockerfile for an image on top of the one that is tried. */
 function written(changes: string): string {
-  const file = join('/tmp', `system-smoke-${process.pid}.dockerfile`)
-  writeFileSync(file, `FROM ${IMAGE}\nUSER 0\n${changes}\nUSER 10001:10001\n`)
-  return file
+  const folder = mkdtempSync(join(tmpdir(), 'system-smoke-'))
+  writeFileSync(join(folder, 'Dockerfile'), `FROM ${IMAGE}\nUSER 0\n${changes}\nUSER 10001:10001\n`)
+  return folder
 }
 
 if (import.meta.main) process.exit(await main())

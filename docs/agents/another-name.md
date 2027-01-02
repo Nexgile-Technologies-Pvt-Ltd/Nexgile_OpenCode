@@ -44,6 +44,7 @@ An organisation that the person has left does not get to know the new name. It k
 | --- | --- | --- |
 | A signature on a version in Studio, and the paper of an approval with it | It says who signed, by the name of that day | A new signature, on the next version |
 | A [release](release.md) of agents, and a version of the [rules of your organisation](content-rules.md) that a Runtime gets | It is signed, and says inside who released or approved it, by the email address of that day. Changed, the signature would be wrong | The next one has the address of today |
+| The text that somebody saw when they said yes or no to an [approval](approvals.md) | The record keeps it word for word, because it proves what the yes was for. A name can stand in it, such as of a colleague who was asked back | Nothing. It goes with the data of its case |
 | A run that had begun already and speaks of its person ([`${run.person.name}`](expressions.md)) | All steps of a run speak of the same, also after weeks of waiting | For a letter that goes out after an [approval](approvals.md), whoever approves reads the name before |
 | A commit at your Git host | It has the name and the address that the host had then. It cannot be changed without changing every commit after it | Change the name at the Git host. New commits have it. Some hosts show the account of today beside old commits |
 | Emails and files that went out | They are not with us any more | Send or save them again |
@@ -53,7 +54,7 @@ An organisation that the person has left does not get to know the new name. It k
 | The [report of use over all Runtimes](all-runtimes.md), for a time before the change | The Runtimes told the name of each day | For a time that ends after the change, the new name stands at all of it. With another email address too, the report has two lines for the person, because it finds them by it |
 | Backups | They are as on their day | They go after their time |
 
-The [record](record.md) of a Runtime and the audit log of Studio hold numbers of people and not their names. They need no change, and their proof stays whole. What somebody typed as a reason stays there for ever. So does the name of somebody without an account who was [asked by email](outside-answers.md), because there it says who was asked.
+The [record](record.md) of a Runtime and the audit log of Studio hold numbers of people where they say who did something. They need no change, and their proof stays whole. What somebody typed as a reason stays there for ever. So does the name of somebody without an account who was [asked by email](outside-answers.md), because there it says who was asked.
 
 ## Look for the old name
 
