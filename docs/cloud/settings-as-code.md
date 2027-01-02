@@ -66,7 +66,8 @@ for [secrets that stand nowhere](#secrets) 1.11 of either. Tried with OpenTofu 1
 
 ## The token
 
-Make an API token (Account settings, **API tokens**) with the scopes of what the files set: `settings_budgets:write` for budgets, `settings_people:write` for people, and so on.
+Make an API token with the scopes of what the files set. One of your own stands under **Account**, **API tokens**, and ends when you leave. One that goes on without you is a
+service token, which an Owner or Admin makes under **Settings**, **API tokens**. Its scopes, for example: `settings_budgets:write` for budgets, `settings_people:write` for people, and so on.
 With `org:read` besides, the provider finds the organisation by its name; without it, give the id. Each page of the documents names its scope. Where the page asks for a fresh sign-in, the token also needs `settings_protected:write`, which lasts a day at most:
 make such a token for one run.
 

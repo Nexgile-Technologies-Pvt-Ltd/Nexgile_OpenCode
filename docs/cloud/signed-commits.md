@@ -14,7 +14,7 @@ done.
    your repositories.
 2. Under **Settings**, **Git**, **Signed commits**, press **Make a key**, and enter the name and the address of that account. If you have a key already, you
    can bring its private half instead: Ed25519, RSA from 2,048 bits or ECDSA, without a passphrase.
-3. Press **Copy**, and **Where to enter it**. Signed in as that account, add the key there:
+3. The page shows where the key belongs (later under **Where to enter it**). Press **Copy**. Signed in as that account, add the key there:
 
 | Git server | Where | What to choose |
 | --- | --- | --- |

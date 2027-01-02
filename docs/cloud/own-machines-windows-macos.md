@@ -65,7 +65,7 @@ Node.js, Bun and gh come with the program. Memory, processors and disk are count
 
 ## Set up a Windows computer
 
-An Owner or Admin opens **Settings, Your own machines**, presses **Pair a machine**, chooses **Windows**, and says yes to the sentence about trusted people. Then somebody runs the lines that the page shows, in PowerShell **as an
+An Owner or Admin opens **Settings, Machines**, presses **Pair a machine**, chooses **Windows**, and says yes to the sentence about trusted people. Then somebody runs the lines that the page shows, in PowerShell **as an
 administrator**:
 
 ```powershell

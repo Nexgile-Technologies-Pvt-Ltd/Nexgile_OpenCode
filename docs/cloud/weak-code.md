@@ -13,7 +13,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 ## The list of findings
 
-**Where:** **Cowork**, **Security**.
+**Where:** **Cowork**, **Overviews**, **Security**.
 
 - One weakness is one entry, whoever found it and however often: our own search, the review of a pull request, a scanner, the list of known weaknesses, an attack test. The entry names all of them.
 - It stays the same entry when its lines move or its file gets another name. What a person said of it ("Not a problem", with a reason) holds from then on, and nobody is told of it again.
@@ -23,7 +23,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 ## Searches of a whole repository
 
-**Where:** **Cowork**, **Searches**. **What it needs:** an AI connection that the organisation may use.
+**Where:** **Cowork**, **Overviews**, **Searches**. **What it needs:** an AI connection that the organisation may use.
 
 - Five searches: weaknesses, slow places, unused code, missing tests, and barriers for people who use a keyboard or a screen reader.
 - A second agent tries to disprove each suspicion. Only what holds is written down, with the way line by line, and a program looks up every line in the code.
@@ -33,7 +33,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 ## Scanners that you have already
 
-**Where:** **Cowork**, **Security**, **Scanners**. **What it needs:** for GitHub and GitLab nothing but the connection that you have; for SonarQube and Snyk a token; for any other one a file in the format SARIF.
+**Where:** **Cowork**, **Overviews**, **Security**, **Scanners**. **What it needs:** for GitHub and GitLab nothing but the connection that you have; for SonarQube and Snyk a token; for any other one a file in the format SARIF.
 
 - Each scanner is read every hour. When one is away, the list stays as it was read last, and the page says so.
 - **Write states back** carries "not a problem" in both directions. It is off until you turn it on.
@@ -42,7 +42,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 ## A new weakness this morning
 
-**Where:** **Cowork**, **Security**, **Are we affected?**
+**Where:** **Cowork**, **Overviews**, **Security**, **Are we affected?**
 
 - Write a package with its versions, such as `left-stream before 2.4.1`, or the number of a weakness. The answer for all repositories is there in less than a second, with the version, since when, and who looks after it.
 - **Let agents repair all** gives each affected repository a thread and a pull request of its own.
@@ -59,7 +59,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 ## Passages of public code
 
-**Where:** **Cowork**, **Searches**, the card **Copied from public code?**. An Owner or Admin turns it on there.
+**Where:** **Cowork**, **Overviews**, **Searches**, the card **Copied from public code?**. An Owner or Admin turns it on there.
 
 - Before a thread opens a pull request, its new lines are compared with open source projects. You say for each kind of licence what happens: nothing, name it in the pull request, or write it anew.
 - It uses no AI model and costs nothing.

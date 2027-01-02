@@ -556,9 +556,21 @@ test('nothing there yet, exactly one, and names of every kind', async ({ page, o
   await benefitOn(org)
   await open(page, pagePath(org))
   // an organisation of today: the numbers come by themselves
-  await expect(page.locator('main')).toContainText(new RegExp(`${w('firstTime.title')}|${w('empty.title')}`))
+  await expect(page.locator('main')).toContainText(new RegExp(`${w('firstTime.title')}|${w('firstDay.title')}|${w('empty.title')}`))
   await expectNoSeriousViolations(page)
   await shot(page, 'first')
+  // counted, and its first day is not over: it does not say "up to half an hour" any more
+  const report = (url: URL) => url.pathname.endsWith(`/orgs/${org.id}/benefit`)
+  await page.route(report, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...((await answer.json()) as BenefitReport), isCounting: false, countedAt: new Date().toISOString(), countedUntil: null, firstMonth: null } })
+  })
+  await page.reload()
+  await expect(page.locator('[data-benefit-first-day]')).toContainText(w('firstDay.title'))
+  await expect(page.locator('main')).not.toContainText(w('firstTime.text'))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'first-day')
+  await page.unroute(report)
   const yesterday = Math.floor(Date.now() / DAY) * DAY - DAY
   await seedPast(org, { repositories: ['acme-shop/web'] })
   await page.reload()

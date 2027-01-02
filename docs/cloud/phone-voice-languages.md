@@ -44,7 +44,7 @@ For administrators. Five things bring Cowork to people who have no laptop open, 
 
 ## The language of the app
 
-**Where:** each person chooses it under Account, **Profile**, **Language of the app**. The language in which the app starts for people who chose none stands under **Settings**, **Languages**.
+**Where:** each person chooses it under Account, **Profile and sessions**, **Language of the app**. The language in which the app starts for people who chose none stands under **Settings**, **Languages**.
 
 - German, French, Spanish, Brazilian Portuguese, Italian, Japanese, Korean and Simplified Chinese. The page says for each one how much is translated, and whether a person has read it. So far a machine translated all of them.
 - It changes the pages, dates, numbers, emails and messages. An agent answers in the language in which somebody writes to it, whatever the pages say.

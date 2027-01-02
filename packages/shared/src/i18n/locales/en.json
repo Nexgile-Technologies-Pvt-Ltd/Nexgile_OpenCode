@@ -77020,6 +77020,8 @@
   "web.benefit.empty.text": "The numbers begin with the first pull request of an agent.",
   "web.benefit.empty.title": "No agent has worked here yet",
   "web.benefit.file": "As a file",
+  "web.benefit.firstDay.text": "They hold whole days only. The first day ends at midnight ({{zone}}), and soon after that the numbers stand here.",
+  "web.benefit.firstDay.title": "The numbers begin when the first day is over",
   "web.benefit.firstTime.text": "This can take up to half an hour. The page shows them by itself when they are there.",
   "web.benefit.firstTime.title": "The numbers are worked out for the first time",
   "web.benefit.gone.group": "This group was deleted",
