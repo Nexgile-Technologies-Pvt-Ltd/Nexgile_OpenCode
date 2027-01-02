@@ -5,7 +5,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
@@ -138,6 +138,8 @@ interface ShownNow {
   output: ShownBefore
   shown: ShownBefore | null
 }
+/** What nobody could see, and why. */
+export type NotSeen = NotDone | (Refusal & { said?: undefined })
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
@@ -639,7 +641,7 @@ export class Systems {
    * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
    * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
    */
-  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotDone | (Refusal & { said?: undefined }) | null> {
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSeen | null> {
     // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
     if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
@@ -654,6 +656,32 @@ export class Systems {
     await this.tellIfRefused(asking, to.call, outcome)
     if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /** Whether this action answers a customer, and its system can say who else has. */
+  async answers(asking: Asking, tool: PreparedAction): Promise<boolean> {
+    if (tool.connection.kind !== 'app') return false
+    const found = await this.connectorFor(asking, tool)
+    return !('code' in found) && found.connector.answered?.isFor(tool.operation) === true
+  }
+
+  /** Who has answered them since (`ToolConnector.answered`). `shown`: with signs in place of what the area hides; what a check refuses to show says only that it is there. */
+  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
+    const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if ('code' in to) return to
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    const { answered } = to.connector
+    if (!answered?.isFor(tool.operation)) return null
+    const look = () => answered.since(told, asked, asking.signal)
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, look) : look())))
+    this.noteUse(asking, to.call, outcome)
+    await this.tellIfRefused(asking, to.call, outcome)
+    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
+    const output = outcome.output as unknown as AnsweredSince
+    const shown = (await this.shown(asking, outcome.output))?.value as unknown as AnsweredSince | undefined
+    return { kind: 'done', output, shown: shown ?? { ...output, answers: output.answers.map((one) => ({ ...one, by: null, text: '' })) } }
   }
 
   /**

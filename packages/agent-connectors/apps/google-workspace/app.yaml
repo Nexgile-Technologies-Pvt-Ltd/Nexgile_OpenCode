@@ -316,6 +316,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_write
     input:
       type: object
@@ -2416,6 +2417,7 @@ older:
       code: send-mail
   answer-mail:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       part: mail
       title: { en: Answer a mail, de: Eine E-Mail beantworten }
       about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }

@@ -8,6 +8,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
+import { type Answered, answersOf, type FoundThere, isOfCompany } from '../answered.ts'
 import { wholeOf } from '../files.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { isByProgram } from '../automatic.ts'
@@ -274,6 +275,31 @@ const sendMail = (isAnswer: boolean): AppFunction => async (parts) => {
   if (mail === null) parts.note('The mail went out before, but it is no longer among the sent ones, so nobody can say its number.')
   return (mail === null ? {} : { mail: mail.id, conversation: mail.threadId }) as JsonObject
 }
+
+/** Their lines say whether a program has written a mail (`isByProgram`). */
+const OF_PROGRAMS = ['Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'Precedence', 'X-Auto-Response-Suppress', 'Return-Path', 'Content-Type']
+/** What has gone to those who get ours since, in the same conversation: from this mailbox, or from a colleague who has answered from an address of their own. */
+const answeredSince: Answered = async (parts) => {
+  const mail = await parts.ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format: 'minimal' } }, { id: parts.input.mail! }, { takes: [404] })
+  // there is nothing to answer any more, and the answer itself says so
+  if (mail.status === 404) return { conversation: '', answers: [] }
+  const { threadId: thread } = mail.value as unknown as Mail
+  const { value } = await parts.ask({ method: 'GET', path: '/users/me/threads/{thread}', query: { format: 'metadata', metadataHeaders: [...HEAD, ...OF_PROGRAMS] } }, { thread: inAnswer(thread, 'the number of the conversation') })
+  // the rights for mail are enough for it, also where a service account acts for somebody: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile
+  const own = async (): Promise<string> => String(((await parts.ask({ method: 'GET', path: '/users/me/profile' })).value as { emailAddress?: string }).emailAddress ?? '')
+  const found: FoundThere[] = []
+  for (const one of (value as unknown as { messages: Mail[] }).messages) {
+    const [labels, at, from] = [one.labelIds ?? [], Number(one.internalDate ?? 0), peopleIn(headOf(one, 'From'))[0]]
+    if (labels.includes('DRAFT') || at <= Date.parse(parts.since) || from === undefined) continue
+    // an agent of ours writes as a program too, and its answer counts
+    if (headOf(one, MARK) === undefined && isByProgram((name) => headOf(one, name))) continue
+    const to = ['To', 'Cc'].flatMap((name) => peopleIn(headOf(one, name)).map(({ mail: address }) => address))
+    if (!(await isOfCompany({ from: from.mail, to, isSent: labels.includes('SENT') }, addressesIn(parts.input.to), own))) continue
+    found.push({ message: one.id, by: from.name ?? from.mail, text: withoutNames(one.snippet ?? ''), at, mark: headOf(one, MARK) ?? null })
+  }
+  return answersOf(thread, found, parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
 // ── Labels ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

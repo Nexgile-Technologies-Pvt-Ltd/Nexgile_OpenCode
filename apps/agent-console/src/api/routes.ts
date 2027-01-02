@@ -32018,6 +32018,12 @@ export interface ApiRoutes {
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
       }>
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }>
+      isAnswer: boolean
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32238,6 +32244,11 @@ export interface ApiRoutes {
         now?: unknown
       }>
       isCut: boolean
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }> | null
     }
   }
   /** What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval. */
@@ -32667,6 +32678,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33191,6 +33208,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33713,6 +33736,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean

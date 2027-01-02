@@ -824,7 +824,9 @@
       "far_above": [63,"list .Approval.FarAbove"],
       "mail_sender": [64,"string"],
       "two_ways": [65,"list .Approval.TwoWay"],
-      "in_parts": [66,".Approval.InParts"]
+      "in_parts": [66,".Approval.InParts"],
+      "answered": [67,"list .Approval.Answered"],
+      "is_answer": [68,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1519,6 +1521,11 @@
       "sum": [1,"string"],
       "count": [2,"int64"],
       "since": [3,"string"]
+    },
+    "Approval.Answered": {
+      "by": [1,"string"],
+      "at": [2,"string"],
+      "text": [3,"string"]
     }
   },
   "calls": {

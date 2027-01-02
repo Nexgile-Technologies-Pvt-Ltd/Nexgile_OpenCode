@@ -1100,6 +1100,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [conversations.write, conversations.read]
     input:
       type: object
@@ -4080,6 +4081,7 @@ older:
       look: { code: noted-on-ticket, answer: { list: found, fields: { note: id } } }
   answer-customer:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       part: tickets
       title: { en: Answer the customer, de: Dem Kunden antworten }
       about:

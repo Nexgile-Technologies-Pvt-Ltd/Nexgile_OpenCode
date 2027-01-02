@@ -72775,6 +72775,7 @@
   "studio.try.ask.amount": "It is about {{amount}}.",
   "studio.try.ask.answer": "Answer",
   "studio.try.ask.back": "Back",
+  "studio.try.ask.byAnswered": "Somebody else has answered the customer already, so a person decides whether this still goes out.",
   "studio.try.ask.byContent": "The check of what goes in and out asks for it.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
   "studio.try.ask.byReading": "A day or a number in it comes from a text where it can be read in two ways, such as 03/04/2027.",

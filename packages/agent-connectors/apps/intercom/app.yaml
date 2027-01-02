@@ -170,6 +170,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
     input:
@@ -549,6 +550,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: ticket-answered-since, shown_by: [read-ticket] }
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
     input:
@@ -1149,6 +1151,7 @@ older:
   # they knew no text with a form, and every sign stayed as it was typed
   answer-customer:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       title: { en: Answer the customer, de: Dem Kunden antworten }
       about:
         en: "The customer gets this text. It cannot be taken back. A closed conversation is open again afterwards."
@@ -1195,6 +1198,7 @@ older:
       look: { code: noted, answer: { list: found } }
   answer-ticket:
     - version: "1"
+      answered: { code: ticket-answered-since, shown_by: [read-ticket] }
       title: { en: Answer the customer on a ticket, de: Dem Kunden in einem Ticket antworten }
       about:
         en: "The customer gets this text. It cannot be taken back. A ticket that only colleagues see takes no answers."

@@ -779,6 +779,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRestsOfSteps: { call: (tx, ids) => store.listRestsOfSteps(tx, ids.runId), answer: { rests: new Map(), tooLarge: [] } },
   listAskedRequests: { call: (tx, ids) => store.listAskedRequests(tx, [ids.runId]), answer: [] },
   startOfRun: { call: (tx, ids) => store.startOfRun(tx, ids.runId), answer: null },
+  beginningOf: { call: (tx, ids) => store.beginningOf(tx, ids.runId), answer: null },
   listStartedOf: { call: (tx, ids) => store.listStartedOf(tx, ids.runId, [ids.runId]), answer: new Set() },
   listStartsOfRuns: { call: (tx, ids) => store.listStartsOfRuns(tx, ids.runId), answer: [] },
   inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: { actionId: null, input: undefined, taken: null, hasLeft: false } },
@@ -1370,6 +1371,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endWorkOf: { call: (tx, ids) => store.endWorkOf(tx, ids.runId, at), answer: false },
   // run-left.ts
   listDoneBefore: { call: (tx, ids) => store.listDoneBefore(tx, ids.runId, ['book-refund']), answer: [] },
+  listWrittenSince: { call: (tx, ids) => store.listWrittenSince(tx, ids.runId, ['book-refund'], new Date(0)), answer: [] },
   listActionsOfRun: { call: (tx, ids) => store.listActionsOfRun(tx, ids.runId).then(({ actions }) => actions), answer: [] },
   runsWithSomethingLeft: { call: (tx, ids) => store.runsWithSomethingLeft(tx, [ids.runId]), answer: new Set() },
   settledRuns: { call: (tx, ids) => store.settledRuns(tx, [ids.runId]), answer: new Set() },

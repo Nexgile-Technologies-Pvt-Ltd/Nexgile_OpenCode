@@ -34,6 +34,7 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   ...talk, ...talkRead, ...talkWrite, ...talkCame, ...teams, ...meetings,
 }
 
+export { ANSWERED } from './microsoft/mail.ts'
 export const SHOW: AppShows[string] = { ...sheetsShown, ...tablesShown, ...chartsShown, ...talkShown, ...teamsShown, ...sitesShown, ...pagesShown, ...fileCareShown, ...rightsShown, ...listCareShown, ...mailCareShown }
 
 /** Every list of SharePoint has columns of its own. */
