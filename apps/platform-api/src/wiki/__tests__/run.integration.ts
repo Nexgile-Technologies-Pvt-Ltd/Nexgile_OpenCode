@@ -426,6 +426,21 @@ describe('money', () => {
     expect((await w.pages(id)).length).toBeGreaterThan(there)
   })
 
+  test('a second question with more room is set aside too, and is not asked where the limit has no room for it', async () => {
+    const [one, two] = [await w.repository(madeUpRepository(30)), await w.repository(madeUpRepository(30))]
+    Object.assign(w.model, { mostUsd: 0.2, usd: 0.15, thinksFor: 0.6 })
+    try {
+      expect(await w.write(one.id)).toMatchObject({ state: 'done', problem: null, reservedUsd: 0 })
+      // a question fits with its US$0.20, and both together with their US$0.60 do not
+      await w.t.admin`update repository_wikis set monthly_usd = 0.5 where repository_id = ${two.id}`
+      const run = await w.write(two.id)
+      expect(run).toMatchObject({ state: 'failed', problem: 'limit', written: 0, reservedUsd: 0 })
+      expect(run.costUsd).toBeLessThanOrEqual(0.5)
+    } finally {
+      Object.assign(w.model, { mostUsd: USD * 2, usd: USD, thinksFor: null })
+    }
+  })
+
   test('the limit of the organisation holds for all its wikis together', async () => {
     const [one, two] = [await w.repository(madeUpRepository(30)), await w.repository(madeUpRepository(30))]
     await w.tx((tx) => store.putOrgSettings(tx, 0, { isAutomatic: true, monthlyUsd: 0.5 }, w.person, new Date(w.clock.now)))

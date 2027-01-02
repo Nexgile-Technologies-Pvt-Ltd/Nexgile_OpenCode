@@ -109,6 +109,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - A thread in Auto no longer waits for you because a text speaks of a push or an install: the words of a pull request or a commit, a line in a guide, a search for `git push`. Its agent is told to say it another way, and asks you only when it has to be that command. A real push or install asks you as before.
 - A thread that tries something in a folder of its own (`T=$(mktemp -d)`, a repository cloned into it) removes that folder again without waiting for you, also when it worked in a folder below it.
 - In a cloud workspace run with Docker, an agent reads web pages again: the addresses that the organisation allows. For any other address it learns that an owner or admin can allow it in Settings > Network access, instead of a network error.
+- "Write it for me" for an environment, the wiki of a repository, explanations of pull requests and the checks of scheduled tasks no longer stand still with a model that thinks until its answer is full and writes nothing. Such a model is asked once more, with more room. When that does not help either, the page says so at once. Before, the service asked the same question again and again, paid for each time, and said that the provider did not answer.
 
 ## Breaking Changes
 

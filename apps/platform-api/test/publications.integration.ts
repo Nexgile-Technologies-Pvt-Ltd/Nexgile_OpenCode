@@ -894,13 +894,14 @@ describe('a body that is not right', () => {
 })
 
 describe('a page that asks a model', () => {
-  const says = (text: string) => () => {
+  const streams = (delta: object, end: 'stop' | 'length') => () => {
     const line = (data: unknown) => `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`
     const chunk = (over: object) => ({ id: 'one', object: 'chat.completion.chunk', created: 1, model: 'x', ...over })
     return new Response(
-      line(chunk({ choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }] })) + line(chunk({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }))
+      line(chunk({ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] })) + line(chunk({ choices: [{ index: 0, delta: {}, finish_reason: end }] }))
         + line(chunk({ choices: [], usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 } })) + line('[DONE]'), { headers: { 'content-type': 'text/event-stream' } })
   }
+  const says = (text: string) => streams({ content: text }, 'stop')
   const question = (who: Person | null, name: string, prompt = 'Which shop sold most?') => at(who, 'ask', { name, prompt, system: 'Answer in one word.', maxTokens: 50 })
 
   test('in the name of who published it, for people of the organisation, when both switches are on', async () => {
@@ -929,6 +930,11 @@ describe('a page that asks a model', () => {
     answers = says(' ')
     const empty = await question(P.stranger, one.name)
     expect([empty.status, empty.body.error.details]).toEqual([503, { reason: 'empty' }])
+    // the page said how much an answer may have: a model that only thought is not asked again with more
+    const before = asked.length
+    answers = streams({ reasoning_content: 'Well. ' }, 'length')
+    const thought = await question(P.stranger, one.name)
+    expect([thought.status, thought.body.error.details, asked.length - before]).toEqual([503, { reason: 'empty' }, 1])
     const used = await w.t.admin`select user_id, source from usage_events where org_id = ${A} and source = 'published_page' limit 1`
     expect(used[0]).toMatchObject({ user_id: P.owner.userId })
 

@@ -16,7 +16,7 @@ import { costOfCall, mostOfCall, type ListCost } from '@nexgile/shared/config/li
 import { ownTexts } from '../modules/message-rules/own-texts.ts'
 import { type AskedFor, modelsAllowedFor } from '../modules/rule-sets/hold.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
-import { askModel, chatModelNamed, chatModelsOf, ChatProblem, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
+import { askModel, chatModelNamed, chatModelsOf, ChatProblem, MOST_TOKENS, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
 import { FAKE_PROVIDER, scriptedName, toFake } from '../modules/ai-settings/made-up-model.ts'
 import type { Question } from './prompts.ts'
 
@@ -29,18 +29,27 @@ export interface ModelAnswer {
   isCut: boolean
 }
 
+export interface AskOfModel {
+  signal: AbortSignal
+  maxTokens: number
+  /** The most for a model that thought until its answer was full and wrote nothing: it is asked once more, with so much room. As long as `maxTokens`: it is not. */
+  mostToThink?: number
+  /** Whether that second question may be asked, for a caller with a limit of money of its own: what both cost at most. */
+  mayCost?: (usd: number) => boolean | Promise<boolean>
+}
+
 export interface WikiModel {
   name: string
   /** The most that a question can cost. */
   mostUsd(question: Question, maxTokens: number): number
-  ask(question: Question, opts: { signal: AbortSignal; maxTokens: number }): Promise<ModelAnswer>
+  ask(question: Question, opts: AskOfModel): Promise<ModelAnswer>
   /** A rule of the organisation names this file (CTL-13), so nothing of it belongs into a question. Left out: no rule names any. */
   leavesOut?(path: string): boolean
 }
 /** Whether nothing of a file goes to this model. */
 export const isKeptFrom = (model: WikiModel, path: string): boolean => model.leavesOut?.(path) ?? false
 
-/** The model did not answer. `isPassing`: later it may; `againAt`: when, where that is known. `usd`: what the provider counted all the same. */
+/** The model did not answer. `isPassing`: later it may; `againAt`: when, where that is known. `usd`: what the provider counted all the same. `isOnlyThought`: all its room went into thinking. */
 export class ModelRefused extends Error {
   override readonly name = 'ModelRefused'
   constructor(
@@ -48,8 +57,9 @@ export class ModelRefused extends Error {
     readonly isPassing: boolean,
     readonly usd: number,
     readonly againAt: Date | null = null,
+    readonly isOnlyThought = false,
   ) {
-    super(`The model did not answer: ${problem}`)
+    super(`The model did not answer: ${problem}${isOnlyThought ? ' (it only thought)' : ''}`)
   }
 }
 
@@ -64,6 +74,7 @@ const UNKNOWN_PRICE: ListCost = { input: 5, output: 25, cacheRead: 5, cacheWrite
 /** Bytes of a token at the least: code with many signs and numbers has about this much. */
 const BYTES_OF_A_TOKEN = 2.5
 const LONGEST_MS = 300_000
+const BRIEFLY = 'You were asked this before and thought for so long that there was no room left for your answer. Think briefly this time, then write the answer.'
 
 const PASSING: ReadonlySet<ChatProblem['code']> = new Set(['limited', 'timeout', 'provider'])
 const PROBLEMS: Readonly<Record<ChatProblem['code'], WikiProblem>> = { credentials: 'credentials', balance: 'balance', limited: 'busy', timeout: 'busy', provider: 'busy', model: 'model', too_long: 'answer', filtered: 'answer' }
@@ -174,45 +185,67 @@ export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
   const reach = (question: Question, written: number) => mostOfCall(price, tokensOf(question.instructions) + tokensOf(question.message) + 100, written)
   const certainUsd = (question: Question) => reach(question, 0)
   const mostUsd = (question: Question, maxTokens: number) => reach(question, Math.min(maxTokens, asked.maxTokens))
+  /** One question. Without an answer it throws, and what a model that only thought has cost comes back. */
+  const once = async (question: Question, { signal, maxTokens, until }: { signal: AbortSignal; maxTokens: number; until: number }): Promise<ModelAnswer & { isOnlyThought: boolean }> => {
+    const { instructions, message } = question
+    const purseId = await how.hold({ most: mostUsd(question, maxTokens), certain: certainUsd(question) }, signal)
+    let text = ''
+    const answerOf = async (usage: ChatReply['usage'], isCut: boolean): Promise<ModelAnswer> => {
+      // a provider that does not count is counted by the letters that went and came
+      const counted = usage.input + usage.cacheRead + usage.cacheWrite + usage.output > 0
+      const tokensIn = counted ? usage.input + usage.cacheRead + usage.cacheWrite : tokensOf(instructions) + tokensOf(message)
+      const tokensOut = counted ? usage.output : tokensOf(text)
+      const usd = counted ? usdOf(model, usage) : costOfCall(price, { input: tokensIn, output: tokensOut, cacheRead: 0, cacheWrite: 0 })
+      await how.counted(counted ? usage : { ...usage, input: tokensIn, output: tokensOut }, usd, purseId)
+      return { text, usd, tokensIn, tokensOut, isCut }
+    }
+    try {
+      const reply = await askModel(asked, { turns: [], message }, {
+        instructions, apiKey: how.apiKey, isPlain: true, maxTokens,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, until - performance.now()))]),
+        onText: (part) => {
+          text += part
+        },
+        ...(how.fetch ? { fetch: how.fetch } : {}),
+      })
+      return { ...(await answerOf(reply.usage, reply.cut)), isOnlyThought: false }
+    } catch (cause) {
+      const problem = cause instanceof ChatProblem ? cause : null
+      // one that refused counted nothing; of one that was cut off without a count nobody knows it
+      const isRefused = problem !== null && problem.status !== null && problem.status >= 400
+      if (problem?.isOnlyThought && problem.usage) return { ...(await answerOf(problem.usage, true)), isOnlyThought: true }
+      let usd = 0
+      if (isRefused) await how.counted(NOTHING_USED, 0, purseId)
+      else if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
+      else {
+        usd = text === '' ? 0 : costOfCall(price, { input: tokensOf(message), output: tokensOf(text), cacheRead: 0, cacheWrite: 0 })
+        await how.counted(null, usd, purseId)
+      }
+      throw new ModelRefused(problem ? PROBLEMS[problem.code] : 'busy', !problem || PASSING.has(problem.code), usd)
+    }
+  }
   return {
     name,
     mostUsd,
-    async ask(question, { signal, maxTokens }) {
-      const { instructions, message } = question
-      const purseId = await how.hold({ most: mostUsd(question, maxTokens), certain: certainUsd(question) }, signal)
-      let text = ''
-      const answerOf = async (usage: ChatReply['usage'], isCut: boolean): Promise<ModelAnswer> => {
-        // a provider that does not count is counted by the letters that went and came
-        const counted = usage.input + usage.cacheRead + usage.cacheWrite + usage.output > 0
-        const tokensIn = counted ? usage.input + usage.cacheRead + usage.cacheWrite : tokensOf(instructions) + tokensOf(message)
-        const tokensOut = counted ? usage.output : tokensOf(text)
-        const usd = counted ? usdOf(model, usage) : costOfCall(price, { input: tokensIn, output: tokensOut, cacheRead: 0, cacheWrite: 0 })
-        await how.counted(counted ? usage : { ...usage, input: tokensIn, output: tokensOut }, usd, purseId)
-        return { text, usd, tokensIn, tokensOut, isCut }
-      }
-      try {
-        const reply = await askModel(asked, { turns: [], message }, {
-          instructions, apiKey: how.apiKey, isPlain: true, maxTokens,
-          signal: AbortSignal.any([signal, AbortSignal.timeout(LONGEST_MS)]),
-          onText: (part) => {
-            text += part
-          },
-          ...(how.fetch ? { fetch: how.fetch } : {}),
-        })
-        return await answerOf(reply.usage, reply.cut)
-      } catch (cause) {
-        const problem = cause instanceof ChatProblem ? cause : null
-        // one that refused counted nothing; of one that was cut off without a count nobody knows it
-        const isRefused = problem !== null && problem.status !== null && problem.status >= 400
-        let usd = 0
-        if (isRefused) await how.counted(NOTHING_USED, 0, purseId)
-        else if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
-        else {
-          usd = text === '' ? 0 : costOfCall(price, { input: tokensOf(message), output: tokensOf(text), cacheRead: 0, cacheWrite: 0 })
-          await how.counted(null, usd, purseId)
+    async ask(question, { signal, maxTokens, mostToThink = MOST_TOKENS, mayCost }) {
+      // both questions together take no longer than one may: the callers hold their work for so long
+      const until = performance.now() + LONGEST_MS
+      const { isOnlyThought, ...first } = await once(question, { signal, maxTokens, until })
+      if (!isOnlyThought) return first
+      const again = { ...question, message: `${question.message}\n\n${BRIEFLY}` }
+      const room = Math.min(mostToThink, asked.maxTokens)
+      let usd = first.usd
+      if (room > maxTokens && ((await mayCost?.(usd + mostUsd(again, room))) ?? true)) {
+        try {
+          const { isOnlyThought: isNothingAgain, ...second } = await once(again, { signal, maxTokens: room, until })
+          usd += second.usd
+          if (!isNothingAgain) return { ...second, usd, tokensIn: first.tokensIn + second.tokensIn, tokensOut: first.tokensOut + second.tokensOut }
+        } catch (error) {
+          throw error instanceof ModelRefused ? new ModelRefused(error.problem, error.isPassing, usd + error.usd, error.againAt) : error
         }
-        throw new ModelRefused(problem ? PROBLEMS[problem.code] : 'busy', !problem || PASSING.has(problem.code), usd)
       }
+      // the same question a minute later would only cost the same again
+      throw new ModelRefused('answer', false, usd, null, true)
     },
   }
 }

@@ -10,7 +10,7 @@ import { HELD_MS, orderProposals, PROPOSE_JOB, workOnProposal } from '../src/env
 import { claimProposal, dueProposals } from '../src/environments/propose/store.ts'
 import { pullRequestTold, pushed } from '../src/environments/pushes.ts'
 import { InMemoryGitHostClient } from '../src/specs/repo-sync/__tests__/memory-host.ts'
-import { ModelRefused, type ModelAnswer, type WikiModel } from '../src/wiki/model.ts'
+import { type AskOfModel, ModelRefused, type ModelAnswer, type WikiModel } from '../src/wiki/model.ts'
 import type { Question } from '../src/environments/propose/question.ts'
 import { environmentsWorld, GOOD, lineOf, stepsOf, type EnvironmentsWorld, type Script } from './helpers/environments-world.ts'
 import type { Answer } from './helpers/two-orgs.ts'
@@ -28,7 +28,7 @@ const OTHER = 'steps:\n  - npm install\ncheck: npm test\n'
 const said = (file: string, why = 'npm, because of the lock file', hosts = '') => `<environment>\n${file}</environment>\n<why>\n- ${why}\n</why>\n<hosts>\n${hosts}\n</hosts>`
 
 /** The model of a test: what it answers to its n-th question. */
-const model = { asked: [] as Question[], answers: (_n: number, _q: Question): string | Error | Promise<string | Error> => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true, leavesOut: (_path: string): boolean => false }
+const model = { asked: [] as Question[], answers: (_n: number, _q: Question, _opts: AskOfModel): string | Error | Promise<string | Error> => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true, leavesOut: (_path: string): boolean => false }
 const hosts = new Map<string, MergingHost>()
 /** What a build says of the text that it tries: null when it goes well, or the message of its failure. */
 let verdict: (text: string) => { code?: string; message: string; log?: string[] } | null = () => null
@@ -67,9 +67,10 @@ beforeAll(async () => {
     name: 'made-up',
     mostUsd: () => model.mostUsd,
     leavesOut: (path) => model.leavesOut(path),
-    async ask(question, { signal }): Promise<ModelAnswer> {
+    async ask(question, opts): Promise<ModelAnswer> {
+      const { signal } = opts
       model.asked.push(question)
-      const answer = await model.answers(model.asked.length, question)
+      const answer = await model.answers(model.asked.length, question, opts)
       if (signal.aborted) throw new ModelRefused('busy', true, 0.001)
       if (answer instanceof Error) throw answer
       return { text: answer, usd: model.usd, tokensIn: 100, tokensOut: 20, isCut: false }
@@ -283,6 +284,24 @@ describe('the model', () => {
     model.answers = () => new ModelRefused(problem, false, 0)
     expect(await finish(await begin(r.id))).toMatchObject({ state: 'failed', failure, tries: [] })
     expect(model.asked).toHaveLength(1)
+  })
+
+  test('a model that only thought: it ends at once, says so, and its cost is counted', async () => {
+    const r = await repository()
+    model.answers = () => new ModelRefused('answer', false, 0.03, null, true)
+    const p = await finish(await begin(r.id))
+    expect(p).toMatchObject({ state: 'failed', failure: 'model', message: expect.stringContaining('no room left for its answer') })
+    expect(p.usd).toBeCloseTo(0.03, 6)
+    expect(model.asked).toHaveLength(1)
+  })
+
+  test('a second question with more room has to fit into what one proposal may cost', async () => {
+    const r = await repository()
+    const may: unknown[] = []
+    model.answers = (n, _, { mayCost }) => (may.push([0.3, LIMITS.usd - 0.005, LIMITS.usd].map((usd) => mayCost!(usd))), n === 1 ? 'No.' : new ModelRefused('answer', false, 0, null, true))
+    await finish(await begin(r.id))
+    // the first answer cost US$0.01
+    expect(may).toEqual([[true, true, true], [true, false, false]])
   })
 
   test('the most that it may cost holds before a question is asked', async () => {

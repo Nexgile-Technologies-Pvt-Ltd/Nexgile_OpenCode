@@ -217,6 +217,8 @@ const ASK_MS = 90_000
 /** Asked for a person of the organisation, in the name of who published the page: their budgets count, and the models that they may use. */
 export async function ask(deps: VisitDeps, who: Visitor, body: { name: string; prompt: string; system?: string; maxTokens: number }, log: Logger, signal: AbortSignal): Promise<{ text: string }> {
   const refused = (reason: string, message: string) => new ApiError('forbidden', message, { details: { reason } })
+  // All its tokens went into thinking: a page would show an empty answer as one
+  const empty = () => new ApiError('unavailable', 'The model gave no answer. Ask for a shorter one, or for more tokens.', { details: { reason: 'empty' } })
   // As in the app: a prompt with a key in it goes to no model
   if (credentialsInText(`${body.system ?? ''}\n${body.prompt}`).length > 0) throw new ApiError('validation_failed', 'The question holds something that looks like a key, so it was not asked.', { details: { reason: 'bad_request' } })
   const { orgId, maker, title } = await visit(deps, who, body.name, 'ask', async (v) => {
@@ -229,13 +231,13 @@ export async function ask(deps: VisitDeps, who: Visitor, body: { name: string; p
   const model = await wikiModels(deps, { work: 'other', source: 'published_page', fakeModel: 'nexgile-fake-page' }).of(orgId, null, { userId: maker })
   if (!model) throw refused('no_model', 'The organisation has no model for this page.')
   try {
-    const { text } = await model.ask({ instructions: artifactAiSystemPrompt(title, body.system), message: artifactAiPrompt(body.prompt) }, { signal: AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]), maxTokens: body.maxTokens })
-    // All its tokens went into thinking: a page would show an empty answer as one
-    if (text.trim() === '') throw new ApiError('unavailable', 'The model gave no answer. Ask for a shorter one, or for more tokens.', { details: { reason: 'empty' } })
+    const { text } = await model.ask({ instructions: artifactAiSystemPrompt(title, body.system), message: artifactAiPrompt(body.prompt) }, { signal: AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]), maxTokens: body.maxTokens, mostToThink: body.maxTokens })
+    if (text.trim() === '') throw empty()
     return { text }
   } catch (err) {
     if (!(err instanceof ModelRefused)) throw err
     log.info('A published page got no answer of a model', { event: 'publication_ask_failed', problem: err.problem, org_id: orgId })
+    if (err.isOnlyThought) throw empty()
     if (err.problem === 'budget') throw refused('budget', 'The budget for this page is used up.')
     throw new ApiError('unavailable', 'The model did not answer. Try again.', { details: { reason: err.problem } })
   }

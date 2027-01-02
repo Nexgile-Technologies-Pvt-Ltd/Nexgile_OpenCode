@@ -320,13 +320,14 @@ class Slice {
   private readonly ask = async (question: Question, maxTokens: number): Promise<ModelAnswer> => {
     const model = await this.model()
     this.signal.throwIfAborted()
-    const aside = Math.ceil(model.mostUsd(question, maxTokens) * 1_000_000) / 1_000_000
-    const setAside = () =>
+    const upTo = (usd: number) => Math.ceil(usd * 1_000_000) / 1_000_000
+    let aside = upTo(model.mostUsd(question, maxTokens))
+    const setAside = (usd = aside) =>
       this.save('money.aside', async (tx) => {
         const run = await store.runById(tx, this.runId)
         const wiki = run && (await store.wikiById(tx, run.repositoryId))
         if (!run || !wiki) return 'gone' as const
-        return store.setAside(tx, run, aside, { wiki: wiki.monthlyUsd, all: (await store.orgSettings(tx)).monthlyUsd }, this.now())
+        return store.setAside(tx, run, usd, { wiki: wiki.monthlyUsd, all: (await store.orgSettings(tx)).monthlyUsd }, this.now())
       })
     let refused = await setAside()
     // what is set aside for the questions beside this one is mostly not spent: when they are paid there may be room
@@ -341,7 +342,15 @@ class Slice {
     const going = new Promise<void>((resolve) => (isPaid = resolve))
     this.going.add(going)
     try {
-      const answer = await model.ask(question, { signal: this.signal, maxTokens })
+      const answer = await model.ask(question, {
+        signal: this.signal, maxTokens,
+        mayCost: async (usd) => {
+          const more = Math.max(0, upTo(usd - aside))
+          if (await setAside(more)) return false
+          aside = upTo(aside + more)
+          return true
+        },
+      })
       await pay(answer.usd, answer.tokensIn, answer.tokensOut)
       return answer
     } catch (err) {

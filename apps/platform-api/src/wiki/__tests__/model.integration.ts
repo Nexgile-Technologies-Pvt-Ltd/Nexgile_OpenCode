@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { madeUpWiki } from '../../../../../infra/dev/made-up-wiki.ts'
 import { BUDGETS_FLAG } from '../../modules/usage/budgets.ts'
-import { ModelRefused, wikiModels, type WikiModel, type WikiModels } from '../model.ts'
+import { type AskOfModel, ModelRefused, wikiModels, type WikiModel, type WikiModels } from '../model.ts'
 import type { Question } from '../prompts.ts'
 import { madeUpRepository } from './made-up-repository.ts'
 import { wikiWorld, type WikiWorld } from './wiki-world.ts'
@@ -19,6 +19,7 @@ const TOKENS = { in: 2_000, out: 2_000 }
 const PRICE = (TOKENS.in * 1 + TOKENS.out * 4) / 1_000_000
 const does = { answer: null as null | ((n: number) => Response | Promise<Response> | null) }
 let asks = 0
+let bodies: Array<{ messages: Array<{ role: string; content: unknown }>; max_tokens?: number }> = []
 
 const line = (data: unknown) => `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`
 const chunk = (over: object) => ({ id: 'one', object: 'chat.completion.chunk', created: 1, model: 'nexgile-fake-wiki', ...over })
@@ -36,7 +37,8 @@ beforeAll(async () => {
     port: 0,
     hostname: '127.0.0.1',
     async fetch(req) {
-      const body = (await req.json()) as { messages: Array<{ role: string; content: unknown }> }
+      const body = (await req.json()) as (typeof bodies)[number]
+      bodies.push(body)
       const special = does.answer?.(++asks)
       if (special) return special
       const [instructions, message] = [body.messages[0]!, body.messages.at(-1)!].map((one) => textOf(one.content)) as [string, string]
@@ -59,6 +61,7 @@ afterAll(async () => {
 beforeEach(async () => {
   does.answer = null
   asks = 0
+  bodies = []
   for (const table of ['spend_notices', 'spend_budgets', 'spend_entries', 'spend_buckets', 'spend_purses', 'spend_orgs', 'usage_events', 'usage_daily']) await x.w.t.admin.unsafe(`delete from ${table}`)
 })
 
@@ -68,7 +71,7 @@ function modelsWith(over: { fakeUrl?: string }): WikiModels {
   return wikiModels(deps)
 }
 const QUESTION: Question = { instructions: 'You check sentences.', message: 'Is it so?' }
-const ask = (model: WikiModel, over: { signal?: AbortSignal; maxTokens?: number } = {}) => model.ask(QUESTION, { signal: over.signal ?? new AbortController().signal, maxTokens: over.maxTokens ?? 1_000 })
+const ask = (model: WikiModel, over: Partial<AskOfModel> = {}) => model.ask(QUESTION, { signal: new AbortController().signal, maxTokens: 1_000, ...over })
 const refused = async (asked: Promise<unknown>): Promise<ModelRefused> => {
   try {
     await asked
@@ -132,6 +135,52 @@ describe('each question', () => {
     expect((await purses()).every((purse) => purse.isClosed)).toBe(true)
     expect((await spent()).reduce((sum, row) => sum + Number(row.usd), 0)).toBe(0)
   }, 60_000)
+
+  describe('of a model that thinks until its answer is full and writes nothing', () => {
+    const onlyThought = () =>
+      stream(
+        line(chunk({ choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: 'The package, or the other one? ' }, finish_reason: null }] })) +
+          line(chunk({ choices: [{ index: 0, delta: {}, finish_reason: 'length' }] })) + line(chunk({ choices: [], usage })) + line('[DONE]'),
+      )
+
+    test('is asked once more with more room, and both count', async () => {
+      await budget(5)
+      does.answer = (n) => (n === 1 ? onlyThought() : null)
+      const one = await ask((await models.of(x.A, null))!)
+      expect(one).toEqual({ text: expect.any(String), usd: expect.closeTo(2 * PRICE, 8), tokensIn: 2 * TOKENS.in, tokensOut: 2 * TOKENS.out, isCut: false })
+      expect(one.text.length).toBeGreaterThan(3)
+      expect(bodies.map((body) => [body.max_tokens, textOf(body.messages.at(-1)!.content).includes('Think briefly this time')])).toEqual([[1_000, false], [16_000, true]])
+      expect(textOf(bodies[1]!.messages.at(-1)!.content)).toStartWith(QUESTION.message)
+      expect((await spent()).map((row) => row.usd)).toEqual([PRICE, PRICE])
+      expect(await purses()).toMatchObject([{ isClosed: true }, { isClosed: true }])
+    })
+
+    test('ends when more room does not help either: the same a minute later would cost the same again', async () => {
+      does.answer = onlyThought
+      const err = await refused(ask((await models.of(x.A, null))!))
+      expect(err).toMatchObject({ problem: 'answer', isPassing: false, isOnlyThought: true, usd: expect.closeTo(2 * PRICE, 8) })
+      expect(asks).toBe(2)
+    })
+
+    test('is not asked again where the caller allows no more money or no more room', async () => {
+      const model = (await models.of(x.A, null))!
+      does.answer = onlyThought
+      const most: number[] = []
+      for (const over of [{ mayCost: (usd: number) => (most.push(usd), false) }, { mayCost: async () => false }, { mostToThink: 1_000 }, { maxTokens: 16_000 }]) {
+        asks = 0
+        expect(await refused(ask(model, over))).toMatchObject({ problem: 'answer', isOnlyThought: true, usd: expect.closeTo(PRICE, 8) })
+        expect(asks).toBe(1)
+      }
+      // what the first one cost and what the second one can cost
+      expect(most[0]!).toBeGreaterThan(PRICE + model.mostUsd(QUESTION, 16_000))
+      expect(most[0]!).toBeLessThan(PRICE + model.mostUsd({ ...QUESTION, message: 'x'.repeat(1_000) }, 16_000))
+    })
+
+    test('a second question that is refused says why, with what both cost', async () => {
+      does.answer = (n) => (n === 1 ? onlyThought() : Response.json({ error: { message: 'insufficient balance' } }, { status: 402 }))
+      expect(await refused(ask((await models.of(x.A, null))!))).toMatchObject({ problem: 'balance', isPassing: false, isOnlyThought: false, usd: expect.closeTo(PRICE, 8) })
+    })
+  })
 
   test('that is stopped in the middle is counted with what it had read and said', async () => {
     await budget(5)

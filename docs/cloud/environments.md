@@ -153,7 +153,8 @@ It ends without a pull request, and says why, when
   **Network access**, and **Try again** begins anew;
 - the repository needs nothing that has to be installed;
 - four builds failed. The newest text stays on the page to copy and go on with by hand;
-- the model does not answer, or one proposal cost US$2.
+- the model does not answer, or one proposal cost US$2. A model that thinks until its answer is full, and writes nothing, is asked once more with more room.
+  When that does not help, let the organisation use a model that answers sooner.
 
 What it may use is decided by Nexgile and not by the model: a secret only when it is marked **Also for builds** and a file of the repository uses it, system
 packages only where your organisation has them on, and a check that says something. A text that turns off the check of certificates or signatures is never

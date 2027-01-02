@@ -118,7 +118,7 @@ async function failedStep(held: Held, error: unknown): Promise<Next> {
   }
   const refused = error instanceof ModelRefused ? error : null
   const source = error instanceof SourceError ? error : null
-  const why = refused ? refused.problem : source ? source.problem : 'failed'
+  const why = refused ? (refused.isOnlyThought ? 'thought' : refused.problem) : source ? source.problem : 'failed'
   env.logger.warn('A step of a proposal for an environment did not go well', {
     event: 'environment_proposal_step_failed', org_id: orgId, proposal_id: p.id, state: p.state, reason: why, ...(refused || source ? {} : { error_message: error instanceof Error ? error.message.slice(0, 500) : 'error' }),
   })
@@ -144,6 +144,7 @@ const SAYS: Readonly<Record<string, string>> = {
   busy: 'The AI provider did not answer, again and again.',
   model: 'The AI provider does not know the model of the connection.',
   answer: 'The AI provider did not answer the question.',
+  thought: 'The model thought for so long that there was no room left for its answer. Try again, or let the organisation use a model that answers sooner.',
   budget: 'A budget for AI is used up.',
   host: 'The Git host did not answer, again and again.',
   host_access: 'The Git host does not let Nexgile do this with the repository.',
@@ -197,7 +198,7 @@ async function write(held: Held): Promise<Next> {
 /** One question. `so`: the proposal with what the questions before it cost, which is kept also when this one breaks off. */
 async function ask(held: Held, model: WikiModel, question: Question, so: ProposalRow): Promise<ModelAnswer> {
   try {
-    return await model.ask(question, { signal: held.signal, maxTokens: ANSWER_TOKENS })
+    return await model.ask(question, { signal: held.signal, maxTokens: ANSWER_TOKENS, mayCost: (usd) => so.usd + usd <= LIMITS.usd })
   } catch (error) {
     held.proposal = { ...so, questions: so.questions + (error instanceof ModelRefused && error.usd > 0 ? 1 : 0) }
     throw error

@@ -28,6 +28,8 @@ export function testModel() {
     mostUsd: USD * 2,
     usd: USD,
     isThere: true,
+    /** What a second question with more room can cost together with the first one, for a model that only thought. */
+    thinksFor: null as number | null,
     /** The files that a rule of the organisation keeps from models. */
     leavesOut: (_path: string): boolean => false,
   }
@@ -35,12 +37,13 @@ export function testModel() {
     name: 'made-up',
     mostUsd: () => model.mostUsd,
     leavesOut: (path) => model.leavesOut(path),
-    async ask(question, { signal }): Promise<ModelAnswer> {
+    async ask(question, { signal, mayCost }): Promise<ModelAnswer> {
       const one = { ...question, kind: kindOf(question) }
       asked.push(one)
       const said = await model.answer(one)
       if (signal.aborted) throw new ModelRefused('busy', true, 0)
       if (said instanceof Error) throw said
+      if (model.thinksFor !== null && !(await mayCost!(model.thinksFor))) throw new ModelRefused('answer', false, model.usd, null, true)
       return { text: said ?? madeUpWiki(question)!, usd: model.usd, tokensIn: 100, tokensOut: 20, isCut: false }
     },
   }
