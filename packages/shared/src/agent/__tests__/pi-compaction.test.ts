@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { PiAgent } from '../pi-agent.ts';
 import { AbortReason } from '../backend/types.ts';
+import { ensureConfigDir } from '../../config/storage.ts';
 import { nothingToCompactNote } from '../pi-agent/chat.ts';
 import { setSideUsageListener, type SideUsage } from '../side-usage.ts';
+
+// A turn reads the default settings (config-defaults.json) before its prompt goes out
+ensureConfigDir();
 
 const agents: PiAgent[] = [];
 function makeAgent(): any {
