@@ -258,7 +258,7 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     setup.internal = internal.slice(0, 2).map(port => `http://127.0.0.1:${port}`)
     /** The played workspaces ask here for the commit that they read. */
     const heads = Bun.serve({
-      hostname: '127.0.0.1', port: 0,
+      hostname: '127.0.0.1', port: 0, idleTimeout: 0,
       fetch: (request) => {
         const [owner, repo, number] = new URL(request.url).pathname.slice(1).split('/')
         const pull = github.state.pull(`${owner}/${repo}`, Number(number))
