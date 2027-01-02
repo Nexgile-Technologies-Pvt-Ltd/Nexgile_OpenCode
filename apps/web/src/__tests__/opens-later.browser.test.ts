@@ -67,12 +67,24 @@ const closed = (shows) => {
   })
 }
 closed()
+// a bar that decides one thing after the other: its buttons are off until the answer is there, and the page asks again then
+const decisions = [...document.querySelectorAll('#bar button')]
+decisions.forEach((button) => button.addEventListener('click', async () => {
+  if (button.getAttribute('aria-disabled') === 'true') return
+  at.pressed.push(button.textContent)
+  decisions.forEach((one) => one.setAttribute('aria-disabled', 'true'))
+  await wait(300)
+  noteAnswer('POST', 200)
+  void call('list')
+  decisions.forEach((one) => one.removeAttribute('aria-disabled'))
+}))
 draw()
 document.body.dataset.ready = ''
 `
 const BODY = `<ul><li><span id="name0"></span> <button class="row" data-row="0">Change one</button></li><li><span id="name1"></span> <button class="row" data-row="1">Change two</button></li></ul>
 <button class="other" data-says="other">Other</button><button class="row" aria-expanded="false" data-says="menu">Menu</button><div role="menu"><div role="menuitem" tabindex="0" data-says="item">Item</div></div>
 <a href="#there" data-says="link">Link</a><button id="inline" class="row">Inline</button><button class="row" data-says="same">Same look</button><div id="place"></div>
+<div id="bar"><button class="bar">Accept</button><button class="bar">Reject</button><button class="bar">Accept all</button></div><div popover="auto" role="dialog" id="closed">What it remembers <button>Forget</button></div>
 <dialog><input aria-label="Name"><button id="save">Save</button></dialog>`
 
 let code = ''
@@ -186,6 +198,38 @@ for (const [engine, browser] of browsers) {
       await press(page, 'Change it here')
       expect(await here.count()).toBe(1)
       expect(await page.locator('[aria-busy]').count()).toBe(0)
+      await page.context().close()
+    })
+
+    test('a press on a button that is off is not kept for later, and the next one on another button counts', async () => {
+      const page = await open()
+      await set(page, { slowMs: 500 })
+      await press(page, 'Accept')
+      for (const name of ['Accept all', 'Accept']) await page.getByText(name, { exact: true }).dispatchEvent('click')
+      await page.waitForFunction(() => document.querySelector('#bar [aria-disabled]') === null)
+      await press(page, 'Reject')
+      expect(await pressed(page)).toEqual(['Accept', 'Reject'])
+      await page.waitForTimeout(1_500)
+      expect(await pressed(page)).toEqual(['Accept', 'Reject'])
+      expect(await page.locator('[aria-busy]').count()).toBe(0)
+      await page.context().close()
+    })
+
+    test('what decides by itself goes on at once, each time, also beside a window that is closed or that the person is not in', async () => {
+      const page = await open()
+      await set(page, { slowMs: 1_000 })
+      const decide = async (...names: string[]) => {
+        for (const name of names) {
+          await page.waitForFunction(() => document.querySelector('#bar [aria-disabled]') === null)
+          const had = (await pressed(page)).length
+          await press(page, name)
+          expect((await pressed(page)).slice(had)).toEqual([name])
+        }
+      }
+      await decide('Accept', 'Accept', 'Reject', 'Accept', 'Accept all', 'Accept')
+      await page.evaluate(() => document.getElementById('closed')!.setAttribute('popover', 'manual'))
+      await page.evaluate(() => (document.getElementById('closed') as HTMLElement & { showPopover(): void }).showPopover())
+      await decide('Reject', 'Accept', 'Reject')
       await page.context().close()
     })
 
