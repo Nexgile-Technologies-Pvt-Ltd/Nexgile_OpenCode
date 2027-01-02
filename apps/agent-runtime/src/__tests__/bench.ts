@@ -210,8 +210,8 @@ BOOKING_AREAS.push('dairy', 'mill')
 BOOKING_AREAS.push('ramp')
 // and that of the many starts, among which a person looks for one (#1712)
 BOOKING_AREAS.push('fort')
-// and those in which a run begins for each line of a table (#2215)
-const TABLE_AREAS = ['seedbed', 'rockery', 'hedgerow', 'compost', 'windbreak', 'espalier']
+// and those in which a run begins for each line of a table (#2215). The buttons are pressed in `cloche`, where each run waits at a stop, so a list goes on as long as a test wants
+const TABLE_AREAS = ['seedbed', 'rockery', 'hedgerow', 'compost', 'windbreak', 'espalier', 'cloche']
 BOOKING_AREAS.push(...TABLE_AREAS)
 // and those in which one sender sends very many (#2215)
 BOOKING_AREAS.push('millpond', 'tidepool', 'heronry')

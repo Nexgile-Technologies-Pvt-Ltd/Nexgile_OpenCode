@@ -78,6 +78,21 @@ async function manyOfOne(bench: Bench, context: BrowserContext, label: string, q
   return { page, ...form, shows: isGone(() => line), count: async () => ((await held()).some(({ runId }) => runId === mine) ? 0 : 1) }
 }
 
+/**
+ * A list of starts with three lines, of which the first one has begun. Its run waits at a stop, so the list neither ends nor asks for anybody by itself. `isHeld`: somebody holds it already.
+ */
+async function startList(bench: Bench, context: BrowserContext, { isHeld = false } = {}) {
+  const [list, order] = [crypto.randomUUID(), unique('L')]
+  await bench.tell('starts', { area: LIST_AREA, triggers: '- { id: desk, kind: manual, title: Taken back at the desk }', heldSince: new Date().toISOString() })
+  const { page, get } = await at(bench, context, LIST_AREA, `starts/lists/${list}`, ['operator'], {
+    first: async (send) => {
+      await send('POST', 'start-lists', { start: 'orders.returns.desk', columns: ['order'], lines: [2, 3, 4].map((line) => ({ line, cells: [`${order}-${line}`] })), id: list, name: `Orders of ${order}`, first: 1 })
+      if (isHeld) await send('POST', `start-lists/${list}/hold`)
+    },
+  })
+  return { page, main: main(page), count: (state: 'going' | 'held' | 'over') => async () => ((await get(`start-lists/${list}`)).list.state === state ? 1 : 0) }
+}
+
 /** The page of somebody outside the company, in the browser of a phone that has never been in the Console. `isOpen`: the code is typed. */
 async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, area = AREA, ...more }: { isOpen?: boolean; area?: string; about?: string; rule?: object } = {}) {
   const email = `${unique('jonas')}@weber.test`
@@ -131,6 +146,7 @@ const uniqueQuestions = (): string => `Questions about ${[...crypto.getRandomVal
 const euro = (value: string) => ({ value, currency: 'EUR' })
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 const AREA = 'echo'
+const LIST_AREA = 'cloche'
 
 /** Sends a request of the person, as another window of theirs would. */
 type Send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', of: string, data?: object) => Promise<void>
@@ -2534,6 +2550,48 @@ export const BUTTONS: Record<string, PressedButton> = {
       await written().fill(order)
       await settled(page)
       return { page, written, words: order, button: () => page.getByRole('button', { name: 'Start the run' }), shows: async () => expect(page.getByRole('heading', { level: 1, name: order }).or(page.getByText('This case has a run already'))).toBeVisible(), count: async () => (await get(`runs?search=${order}`)).runs.length }
+    },
+  },
+  'a run for each line of a table': {
+    route: 'start_lists.begin',
+    hears: /^The list has begun\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      await bench.tell('starts', { area: LIST_AREA, triggers: '- { id: desk, kind: manual, title: Taken back at the desk }', heldSince: new Date().toISOString() })
+      const { page, get } = await at(bench, context, LIST_AREA, 'starts/orders.returns.desk/table', ['operator'])
+      const name = `Orders of ${unique('May')}`
+      await page.getByLabel('A file').setInputFiles({ name: 'Orders.csv', mimeType: 'text/csv', buffer: Buffer.from(`order\n${unique('M')}\n${unique('M')}\n`) })
+      const written = (): Locator => page.getByLabel('Name of the list')
+      await written().fill(name)
+      const button = (): Locator => page.getByRole('button', { name: 'Start 2 runs' })
+      await expect(button()).toBeEnabled()
+      await settled(page)
+      return { page, written, words: name, button, shows: async () => expect(page.getByRole('heading', { level: 1, name })).toBeVisible(), count: async () => (await get('start-lists?mine=true')).lists.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'a list of starts that is held': {
+    route: 'start_lists.hold',
+    hears: /^The list waits\./,
+    async open(bench, context) {
+      const { page, main, count } = await startList(bench, context)
+      return { page, button: () => main.getByRole('button', { name: 'Hold it' }), count: count('held'), shows: async () => expect(main.locator('[data-why="person"]')).toBeVisible() }
+    },
+  },
+  'a list of starts that goes on': {
+    route: 'start_lists.go_on',
+    hears: /^The list goes on\./,
+    async open(bench, context) {
+      const { page, main, count } = await startList(bench, context, { isHeld: true })
+      return { page, button: () => main.getByRole('button', { name: 'Go on' }), count: count('going'), shows: async () => expect(main.getByRole('button', { name: 'Hold it' })).toBeVisible() }
+    },
+  },
+  'a list of starts that is stopped': {
+    route: 'start_lists.stop',
+    hears: /^The list is stopped\./,
+    async open(bench, context) {
+      const { page, main, count } = await startList(bench, context)
+      await main.getByRole('button', { name: 'Stop it' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Stop the list' }), count: count('over'), shows: async () => expect(main.locator('[data-why="stopped"]')).toBeVisible() }
     },
   },
   'the many runs of one sender go on': {
