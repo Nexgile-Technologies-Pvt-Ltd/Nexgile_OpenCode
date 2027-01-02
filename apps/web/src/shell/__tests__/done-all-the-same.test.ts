@@ -35,12 +35,12 @@ test('the second press may hear that it is not allowed any more: that is the sam
 })
 
 test('it was not done, or nobody can tell: the person hears what was wrong', async () => {
-  for (const after of [mine('owner'), null]) expect(orDoneAllTheSame(Promise.reject(lost), isHandedOver, session(after))).rejects.toBe(lost)
+  for (const after of [mine('owner'), null]) await expect(orDoneAllTheSame(Promise.reject(lost), isHandedOver, session(after))).rejects.toBe(lost)
 })
 
 test('a refusal of its own stays one, also when somebody else took the right away', async () => {
   const s = session(mine('admin'))
   const refused = new PlatformApiError({ status: 403, code: 'forbidden', message: 'no' })
-  expect(orDoneAllTheSame(Promise.reject(refused), isHandedOver, s)).rejects.toBe(refused)
+  await expect(orDoneAllTheSame(Promise.reject(refused), isHandedOver, s)).rejects.toBe(refused)
   expect(s.reads()).toBe(0)
 })

@@ -480,6 +480,8 @@ export function ssoProviderHandlers(deps: AppDeps): {
             params.orgId,
             async (tx) => {
               const current = await found(ctx, tx, params.providerId, true, true)
+              // pressed again after an answer that got lost: it is on, and nobody has to test it first
+              if (current.state === 'active') return current
               if (current.state !== 'tested') throw conflict('not_tested', 'Only a tested provider can be activated: test it first.')
               const soon = deps.now() + SSO_SAML_CERTIFICATE_MIN_DAYS * DAY_MS
               const last = lastCertificate(current.samlCertificates)

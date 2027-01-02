@@ -272,5 +272,6 @@ export const GIT_IDENTITY_ROUTES = {
     response: RemindedPeople,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

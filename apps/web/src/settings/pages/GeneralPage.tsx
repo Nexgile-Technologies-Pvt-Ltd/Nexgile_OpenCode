@@ -372,7 +372,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
           describe={generalProblem}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
-            await orDoneAllTheSame(platform.call('orgs.transfer', { params: { orgId: org.orgId }, body: { toUserId: target.userId } }), (mine) => mine.some(({ orgId, role }) => orgId === org.orgId && role !== 'owner'))
+            await orDoneAllTheSame(platform.call('orgs.transfer', { params: { orgId: org.orgId }, body: { toUserId: target.userId } }), (mine) => mine.some((one) => one.orgId === org.orgId && !memberAllows(one, 'org.transfer')))
             setConfirming(false)
             onTransferred(memberName(target))
             // The person is an admin now: the session gives the new role, and the page drops this section

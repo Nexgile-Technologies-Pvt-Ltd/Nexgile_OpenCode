@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { AudioLines, CheckCircle2 } from 'lucide-react'
 import { type OrgDictationPlace, type OrgTalk, TALK_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../pages/page-parts'
+import { wasMaybeDone } from '../shell/errors'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -172,6 +173,13 @@ function TalkCard({ orgId, reads }: { orgId: string; reads: number }) {
       setNow({ stored, choice: choiceOf(stored) })
       setIsSaved(true)
     } catch (error) {
+      // nobody answered: it may be stored all the same
+      const there = wasMaybeDone(error) ? await platform.call('talk.get', { params: { orgId } }).catch(() => null) : null
+      if (there && isSame(now.choice, choiceOf(there))) {
+        setNow({ stored: there, choice: choiceOf(there) })
+        setIsSaved(true)
+        return
+      }
       const found = aiProblem(error)
       if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'ai')
       setProblem(found)

@@ -202,6 +202,10 @@ describe('a provider: created, tested, activated, and a sign-in routed to it (ac
 
     const active = await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/activate`, undefined)
     expect([active.status, active.body.state]).toEqual([200, 'active'])
+    // pressed again after an answer that got lost: it is on, nobody reads that it has to be tested first, and it was turned on once (#2305)
+    const again = await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/activate`, undefined)
+    expect([again.status, again.body]).toEqual([active.status, active.body])
+    expect(await orgAudit(o.org.id, 'sso.provider.activated')).toHaveLength(1)
 
     // a person of the verified domain is sent to Acme's provider and lands where they were going
     const dev = await ssoSignIn(`dev@${o.domain}`, `/o/${o.org.slug}/projects`)
