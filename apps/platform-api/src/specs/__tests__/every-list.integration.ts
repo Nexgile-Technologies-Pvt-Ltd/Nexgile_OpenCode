@@ -102,6 +102,8 @@ const more = ({ c, at }: Pick<FilledSpecs, 'c' | 'at'>): readonly string[] => {
 }
 
 let filled: FilledSpecs
+/** The statements of the request that goes on, by name. */
+let statements = new Map<string, number>()
 const who = (id: string): Person => (id === 'specs.shares.mine' ? filled.c.members.A.viewer : filled.c.members.A.owner)
 const hasLimit = (id: string) => 'limit' in fieldsOf(routeOf(id).query)
 /** What the list is asked for, without what says which page. */
@@ -135,7 +137,7 @@ async function pagesOf(id: string, limit?: number): Promise<Json[]> {
 
 beforeAll(async () => {
   filled = await fillSpecs('every-list', LISTS, {
-    many, more,
+    many, more, onQuery: (name) => void statements.set(name, (statements.get(name) ?? 0) + 1),
     async before(c, at) {
       for (const [id, maker] of Object.entries(MADE_BY)) {
         const { input } = await (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[maker]!.setup!(c)
@@ -182,6 +184,19 @@ describe('each row is there once, in the same order, and the last page has somet
       for (const { total } of pages) if (typeof total === 'number') expect(total).toBe(all.length)
       if (limit === 1 || !hasLimit(id)) expect(pages.length).toBeGreaterThan(1)
     }
+  })
+})
+
+// `test/question-per-row.integration.ts` asks every route that reads; here the rows stand in the list that is asked, also where they belong to one thing
+describe('a page asks the database for all of its rows at once', () => {
+  test.each(HERE)('%s', async (id) => {
+    const asks = async (limit: number | undefined) => {
+      statements = new Map()
+      return { rows: rowsOf(id, await pageOf(id, limit, null)).length, statements }
+    }
+    const [one, whole] = [hasLimit(id) ? await asks(1) : { rows: 0, statements: new Map<string, number>() }, await asks(undefined)]
+    const often = [...whole.statements].filter(([name, times]) => times - (one.statements.get(name) ?? 0) >= (whole.rows - one.rows) / 2 && times > 2)
+    expect(often).toEqual([])
   })
 })
 

@@ -18,7 +18,7 @@ import { automationLines, switchLine, type LinesEnv } from './lines.ts'
 import { askedMonth, automationFacts, automationFigures, firstBarDay, listProjectRuns, monthsOf } from './overview.ts'
 import { withMonths } from './offers/months.ts'
 import { AUTOMATION_EDITS, AUTOMATION_READS, AUTOMATIONS_OWN_AUDIT, envOf, personOf } from './routes.ts'
-import { listProjectAutomations, runJson } from './service.ts'
+import { listProjectAutomations, runsJson } from './service.ts'
 
 /** What the lines need of a request. */
 export function linesEnvOf(deps: AppDeps): (ctx: RequestContext) => LinesEnv {
@@ -71,8 +71,8 @@ export function automationOverviewHandlers(deps: AppDeps): Handlers<typeof SPECS
         traceProject(ctx, params.projectId)
         const asked = askedMonth(query.month, deps.now())
         const page = await listProjectRuns(tx, params.projectId, { ...query, start: asked.start, end: asked.end })
-        const items = []
-        for (const { run: { automationName, ...run }, waits } of page.items) items.push({ run: await runJson(tx, run), waits, automation: { id: run.automationId, name: automationName } })
+        const runs = await runsJson(tx, page.items.map(({ run: { automationName: _name, ...run } }) => run))
+        const items = page.items.map(({ run, waits }, i) => ({ run: runs[i]!, waits, automation: { id: run.automationId, name: run.automationName } }))
         return { items, nextCursor: page.nextCursor, month: asked.month, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown }
       },
     },

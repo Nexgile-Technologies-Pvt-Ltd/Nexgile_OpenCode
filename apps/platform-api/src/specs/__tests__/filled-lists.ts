@@ -23,8 +23,8 @@ export interface FilledSpecs {
 }
 
 /** `many`: of which tables each row is repeated how often. `more`: statements that make or change rows at the end. */
-export async function fillSpecs(name: string, lists: readonly string[], { many, more, before }: { many: (table: string) => number; /** What is made first, by other requests than those of the lists. */ before?: (c: TwoOrgContext, at: Map<string, FixtureRequest>) => Promise<void>; more: (filled: Pick<FilledSpecs, 'c' | 'at'>) => readonly string[] }): Promise<FilledSpecs> {
-  const w = await orgsWorld({ config: { rateLimitFactor: 100_000 } })
+export async function fillSpecs(name: string, lists: readonly string[], { many, more, before, onQuery }: { /** Hears each statement of the service. */ onQuery?: (name: string) => void; many: (table: string) => number; /** What is made first, by other requests than those of the lists. */ before?: (c: TwoOrgContext, at: Map<string, FixtureRequest>) => Promise<void>; more: (filled: Pick<FilledSpecs, 'c' | 'at'>) => readonly string[] }): Promise<FilledSpecs> {
+  const w = await orgsWorld({ config: { rateLimitFactor: 100_000 }, ...(onQuery && { observer: { onQuery } }) })
   const c = await twoOrgs(w, name)
   const { admin } = w.t
   const at = new Map<string, FixtureRequest>()

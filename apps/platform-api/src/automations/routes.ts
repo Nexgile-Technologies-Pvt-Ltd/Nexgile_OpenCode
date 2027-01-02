@@ -57,6 +57,7 @@ import {
   removeAutomation,
   resumeAll,
   runJson,
+  runsJson,
   runNow,
   setEnabled,
   updateAutomation,
@@ -341,9 +342,7 @@ export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Ha
         const { tx } = orgScope(ctx)
         const row = await found(ctx, params.automationId)
         const page = await listRuns(tx, row.id, query)
-        const items = []
-        for (const run of page.items) items.push(await runJson(tx, run))
-        return { items, nextCursor: page.nextCursor }
+        return { items: await runsJson(tx, page.items), nextCursor: page.nextCursor }
       },
     },
 

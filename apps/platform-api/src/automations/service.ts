@@ -99,6 +99,7 @@ import {
   type AutomationChange,
   type AutomationRow,
   type OrgPauseRow,
+  type PersonName,
   type RunEnd,
   type RunRow,
 } from './store.ts'
@@ -561,8 +562,17 @@ export async function automationJson(tx: OrgTx, row: AutomationRow, orgPaused: b
   return one
 }
 
-export async function runJson(tx: OrgTx, r: RunRow): Promise<z.input<typeof AutomationRun>> {
-  const names = await peopleNames(tx, [r.requestedBy])
+export async function runJson(tx: OrgTx, run: RunRow): Promise<z.input<typeof AutomationRun>> {
+  return (await runsJson(tx, [run]))[0]!
+}
+
+/** In the same order. The people of all of them are read at once. */
+export async function runsJson(tx: OrgTx, runs: readonly RunRow[]): Promise<z.input<typeof AutomationRun>[]> {
+  const names = await peopleNames(tx, runs.map((r) => r.requestedBy))
+  return runs.map((r) => runView(r, names))
+}
+
+function runView(r: RunRow, names: ReadonlyMap<string, PersonName>): z.input<typeof AutomationRun> {
   const perms = 'runAsUserId' in r.effectivePermissions ? (r.effectivePermissions as AutomationEffectivePermissions) : null
   return {
     id: r.id,

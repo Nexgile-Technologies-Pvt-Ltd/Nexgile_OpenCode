@@ -47,24 +47,19 @@ export interface DriftCheckRow {
 export const shownStatus = (row: Pick<DriftCheckRow, 'status' | 'staleFrom'>): Exclude<DriftStatus, 'stale'> =>
   row.status === 'stale' ? (row.staleFrom ?? 'queued') : row.status
 
+const CHECKS = (tx: OrgTx) => tx.fragment`
+  select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
+    d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
+    d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
+    d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
+  from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
+  where d.org_id = ${tx.orgId}`
+
 export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<DriftCheckRow | null> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
   const rows = opts.lock
-    ? await tx.named('drift.check_lock')<DriftCheckRow>`
-        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
-          d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
-          d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
-          d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
-        from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
-        where d.org_id = ${tx.orgId} and d.id = ${id}
-        for no key update of d`
-    : await tx.named('drift.check')<DriftCheckRow>`
-        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
-          d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
-          d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
-          d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
-        from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
-        where d.org_id = ${tx.orgId} and d.id = ${id}`
+    ? await tx.named('drift.check_lock')<DriftCheckRow>`${CHECKS(tx)} and d.id = ${id} for no key update of d`
+    : await tx.named('drift.check')<DriftCheckRow>`${CHECKS(tx)} and d.id = ${id}`
   return rows[0] ?? null
 }
 
@@ -99,11 +94,8 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
     : await tx.named('drift.list')<{ id: string; moment: string }>`
         select id, ${momentOf(tx, tx.fragment`created_at`)} as moment from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId}
         order by created_at desc, id desc limit ${limit + 1}`
-  const rows: DriftCheckRow[] = []
-  for (const r of ids.slice(0, limit)) {
-    const row = await readCheck(tx, r.id)
-    if (row) rows.push(row)
-  }
+  const page = ids.slice(0, limit)
+  const rows = page.length === 0 ? [] : await tx.named('drift.checks')<DriftCheckRow>`${CHECKS(tx)} and d.id = any(${`{${page.map(({ id }) => id).join(',')}}`}::uuid[]) order by d.created_at desc, d.id desc`
   const last = ids[limit - 1]
   const nextCursor = ids.length > limit && last ? Buffer.from(`${last.moment}|${last.id}`, 'utf8').toString('base64url') : null
   return { rows, nextCursor }
