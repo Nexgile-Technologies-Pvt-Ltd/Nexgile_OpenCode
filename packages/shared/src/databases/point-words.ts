@@ -227,6 +227,8 @@ export const SAYS: Readonly<Record<string, string>> = {
   onlyAPart: '{table:table} is very large, and only a part of it was looked at.',
   leadsRight: 'Is {table:table} right about which ones there are?',
   leadsWhy: '{table:table} leads: {reasons:leads}.',
+  openHere: 'Agents may show {fields:and}, and the same is kept back from them as personal in another system: {others:and}.',
+  closedInOne: 'Close it in both, or open it in both when it is not about people.',
   whoCounts: 'Which system is right when they say different things about {fields:and}? Until you say it, an answer shows both. {lines:fields}.',
   looksTheSame: '{table:table} looks the same and was left out, because {other:table} fits better.',
   linkToThing: 'Does {fields} in {table:table} hold the number of "{thing}"?',

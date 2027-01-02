@@ -388,12 +388,12 @@ function closedInOne({ fields }: ThingProposal, parts: readonly Placed[]): OpenP
     const there = parts.flatMap(({ part, object: { content } }) => columns.filter(({ source }) => source === part.source).flatMap(({ column }) => {
       const field = fieldForColumn(content, column)
       const { agents_may: may, personal } = (field === null ? {} : (content.fields as Record<string, { agents_may?: unknown; personal?: unknown }>)[field]) ?? {}
-      return [{ name: `"${column}" in ${nameOf(part)}`, isClosed: may === 'never' && personal === true, isOpen: Array.isArray(may) && may.includes('show') }]
+      return [{ name: `"${column} (${nameOf(part)})"`, isClosed: may === 'never' && personal === true, isOpen: Array.isArray(may) && may.includes('show') }]
     }))
     const [closed, open] = [there.filter(({ isClosed }) => isClosed), there.filter(({ isOpen }) => isOpen)].map((some) => some.map(({ name }) => name)) as [string[], string[]]
-    return closed.length > 0 && open.length > 0 ? [`${listed(open)} ${open.length === 1 ? 'says' : 'say'} the same as ${listed(closed)}`] : []
+    return closed.length > 0 && open.length > 0 ? [`Agents may show ${listed(open)}, and the same is kept back from them as personal in another system: ${listed(closed)}.`] : []
   })
-  return all.length === 0 ? [] : [{ kind: 'warning', code: 'closed_in_one', field: 'in', risk: 'middle', text: `Agents may show what they may not show in another system, where it is kept back as personal: ${all.join('; ')}. Close it in both, or open it in both when it is not about people.` }]
+  return all.length === 0 ? [] : [{ kind: 'warning', code: 'closed_in_one', field: 'in', risk: 'middle', text: `${all.join(' ')} Close it in both, or open it in both when it is not about people.` }]
 }
 
 function pointsOfLink(link: LinkProposal, goal: Goal, model: string | null, isByAnother: boolean): OpenPoint[] {

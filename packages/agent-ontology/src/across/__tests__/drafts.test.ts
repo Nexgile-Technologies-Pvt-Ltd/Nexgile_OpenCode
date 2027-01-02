@@ -101,8 +101,8 @@ describe('proposals become drafts', () => {
       return draftsAcross(proposals, { sources, map, at: LATER }).finds.find(({ kind, content }) => kind === 'thing' && content.id === 'customer')!.open!.flatMap(({ code, risk, text }) => (code === 'closed_in_one' ? [`${risk}: ${text}`] : []))
     }
     const closed = { personal: true, agents_may: 'never' }
-    expect(said({ 'kna1.NAME1': closed })).toEqual(['middle: Agents may show what they may not show in another system, where it is kept back as personal: "name" in accounts of CRM and "client_name" in clients of Support say the same as "NAME1" in KNA1 of ERP. Close it in both, or open it in both when it is not about people.'])
-    expect(said({ 'kna1.NAME1': closed, 'account.name': closed, 'client.town': closed })[0]).toMatch(/: "client_name" in clients of Support says the same as .*"NAME1" in KNA1 of ERP.*; .*say the same as "town" in clients of Support\. Close it/)
+    expect(said({ 'kna1.NAME1': closed })).toEqual(['middle: Agents may show "name (accounts of CRM)" and "client_name (clients of Support)", and the same is kept back from them as personal in another system: "NAME1 (KNA1 of ERP)". Close it in both, or open it in both when it is not about people.'])
+    expect(said({ 'kna1.NAME1': closed, 'account.name': closed, 'client.town': closed })[0]!.match(/Agents may show [^.]+\./g)).toEqual([expect.stringMatching(/^Agents may show "client_name \(clients of Support\)", .*"NAME1 \(KNA1 of ERP\)"/), expect.stringMatching(/: "town \(clients of Support\)"\.$/)])
     // closed everywhere, closed nowhere, and closed for another reason than a person
     for (const access of [{}, { 'kna1.NAME1': closed, 'account.name': closed, 'client.client_name': closed }, { 'kna1.NAME1': { agents_may: 'never' } }]) expect(said(access)).toEqual([])
   })
