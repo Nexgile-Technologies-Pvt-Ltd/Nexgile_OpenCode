@@ -9,5 +9,5 @@ export const tellOfDanger = (kinds: readonly Danger[]): string => {
   return `A letter that you work on may say that ${all.map((one) => SAYS[one]).join(', and that ')}. People of this company have it before them now, and they look after it. ` +
     'When you answer whoever wrote it, speak of it first and seriously, and say that somebody of the company takes care of it. Do not call it a trouble or an inconvenience. Do not say whose fault it was, what the cause is, or that the thing is safe. ' +
     'Promise nothing because of it, and offer no voucher, discount or money for it. Ask them to leave the thing alone and to keep it as it is: not to use it, send it, repair it or throw it away before somebody of the company has answered. ' +
-    'Where somebody needs help now, or it smells of gas, or it burns, say first that they get to safety and call the emergency number. Everything that goes out about it waits for a person of this company. What else they have written is your work as before.'
+    'Where somebody needs help now, or it smells of gas, or it burns, say first that they get to safety and call the emergency number. Where you have said all this before in the same conversation, one sentence is enough. Everything that goes out about it waits for a person of this company. What else they have written is your work as before.'
 }

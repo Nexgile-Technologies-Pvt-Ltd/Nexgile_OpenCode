@@ -7,7 +7,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { addPersonAsk, addPersonRequest, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addDangerReport, addPersonAsk, addPersonRequest, addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, changePersonRequest, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -224,6 +224,16 @@ export class AlertsWorld {
   /** Somebody has looked at it, and nobody asked for anything. */
   async askedNothing(id: string, at: Date): Promise<void> {
     await this.sql`update person_asks set state = 'none', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
+  }
+
+  /** A letter says that somebody was hurt. */
+  async mayBeHurt(id: string, at: Date): Promise<void> {
+    const run = await this.begun(at)
+    await this.over(run, at, 1)
+    await this.inFinance((tx) => addDangerReport(tx, { id, kinds: ['hurt'], cameAt: at, cameBy: 'email', foundAt: at, said: new Uint8Array(1), senders: [id], words: [id], place: { caseId: run, runId: run } }))
+  }
+  async looksAfter(id: string, at: Date): Promise<void> {
+    await this.sql`update danger_reports set state = 'looked_after', decided_by = 'otto', decided_at = ${at} where id = ${id}::uuid`
   }
 
   /** A person of the company has noted that somebody asks this, and the law gives until this day for it. */

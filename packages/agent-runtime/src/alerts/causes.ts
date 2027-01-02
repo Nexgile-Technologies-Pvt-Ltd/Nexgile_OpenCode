@@ -15,7 +15,7 @@ import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listDangerReports, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -75,6 +75,8 @@ export const FOUND_WITHIN_MS = 36 * 60 * MINUTE
 export const TOLD_AT_HOUR = 8
 /** After quiet days, or when the Runtime was off, one message says what was found in up to so many days. */
 const MOST_DAYS_TOLD = 7
+/** More letters than this at one time are one alert anyway. */
+const MOST_DANGERS = 50
 /** That message names so many of them, and counts the others. */
 const MOST_NAMED = 5
 
@@ -203,6 +205,9 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
         ...(await listRequestsDue(tx, until)).map(({ number, what, dueOn }): Cause => ({ about: { what: 'noted', request: String(number) }, found: { asked: what, due: dueOn }, since: null })),
       ])
     }
+    case 'danger_reported':
+      // each letter by itself, and never a word of it
+      return known((await listDangerReports(tx, { state: 'open', limit: MOST_DANGERS })).map(({ id, kinds, cameAt, foundAt }) => ({ about: { report: id }, found: { says: kinds[0]!, came: dayOf(cameAt, timeZone) }, since: foundAt })))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])

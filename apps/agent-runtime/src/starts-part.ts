@@ -51,6 +51,7 @@ export interface StartsBase {
   asks: boolean
   budgets: BudgetDesk
   ownData: NonNullable<StartsOptions['ownData']>
+  dangers: NonNullable<StartsOptions['dangers']>
   /** The limits of the whole Runtime, where it has some. */
   whole: Pick<Whole, 'places' | 'hasRoom'> | null
   others: StartsOptions['others']
@@ -65,7 +66,7 @@ const LOOK_MS = 60_000
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, classes, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, ownData, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, classes, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, ownData, dangers, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, places: whole?.places, room: engine, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
   /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
@@ -97,6 +98,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     ...line,
     budgets,
     ownData,
+    dangers,
     room: whole ?? undefined,
     others,
     isTest,

@@ -13,7 +13,7 @@ create table danger_reports (
   run_id text not null,                            -- the first one that was given the letter
   said bytea,                                      -- the sentences and the sender, encrypted with the key of the case. Null: the data of the case is deleted
   state text not null default 'open' check (state in ('open', 'looked_after', 'done', 'none')), -- none: a person says that nobody is in danger
-  note text check (length(note) between 1 and 500), -- what whoever looks after it has done
+  note bytea,                                      -- what whoever looks after it has done, encrypted in the same way
   decided_by text,
   decided_at timestamptz,
   found_at timestamptz not null,
@@ -49,7 +49,7 @@ create index danger_places_case_idx on danger_places (area_id, case_id);
 create table danger_not_read (
   area_id text not null references areas (id),
   package text not null,
-  reason text not null check (length(reason) between 1 and 500),
+  reason text not null check (length(reason) between 1 and 2000),
   by_person text not null,
   at timestamptz not null,
   primary key (area_id, package)

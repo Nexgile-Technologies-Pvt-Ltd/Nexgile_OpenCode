@@ -5,11 +5,12 @@ import {
   type AreaActor, type AreaTx, countOpenDangers, type DangerNotReadRow, type DangerReportRow, type DangerState, decideDangerReport, deleteTrouble, getDangerReport, isDangerRead, leaveOutOfDanger, listCaseKeys, listDangerNotRead, listDangerReports, listDangerReportsOf, readForDangerAgain, type Store,
 } from '../store/index.ts'
 import { DANGER_MAY_HAVE_COME } from './reports.ts'
-import { openSaid, placeOfDanger, type SaidOfDanger } from './said.ts'
+import { closeWords, openWords, placeOfDanger, placeOfNote, type SaidOfDanger } from './said.ts'
 
-export interface ShownDanger extends Omit<DangerReportRow, 'said'> {
+export interface ShownDanger extends Omit<DangerReportRow, 'said' | 'note'> {
   /** Null: the data of its case is deleted, or nobody can open it. */
   said: SaidOfDanger | null
+  note: string | null
 }
 type Person = AreaActor & { id: string }
 
@@ -34,22 +35,28 @@ export class DangerDesk {
 
   private async show(tx: AreaTx, areaId: string, rows: readonly DangerReportRow[]): Promise<ShownDanger[]> {
     const cases = [...new Set(rows.map(({ caseId }) => caseId))].toSorted()
-    const kept = cases.length === 0 ? new Map<string, Uint8Array>() : await listCaseKeys(tx, cases)
-    const opened = new Map([...kept].map(([caseId, key]) => [caseId, unwrapUnlessLost(this.options.keys, { areaId, caseId }, key)]))
-    return rows.map(({ said, ...row }) => {
-      const key = opened.get(row.caseId)
-      return { ...row, said: said && key ? openSaid(key, placeOfDanger(areaId, row.id), said) : null }
+    const keys = await this.keysOf(tx, areaId, cases)
+    return rows.map(({ said, note, ...row }) => {
+      const key = keys.get(row.caseId)
+      return { ...row, said: openWords<SaidOfDanger>(key, placeOfDanger(areaId, row.id), said), note: openWords<string>(key, placeOfNote(areaId, row.id), note) }
     })
   }
 
-  /** `same`: it stands so, with the same words. */
+  private async keysOf(tx: AreaTx, areaId: string, cases: readonly string[]): Promise<Map<string, Uint8Array | null>> {
+    const kept = cases.length === 0 ? new Map<string, Uint8Array>() : await listCaseKeys(tx, cases)
+    return new Map([...kept].map(([caseId, key]) => [caseId, unwrapUnlessLost(this.options.keys, { areaId, caseId }, key)]))
+  }
+
+  /** `same`: it stands so, with the same note. Of a case whose data is deleted no note is kept. */
   decide(areaId: string, id: string, { state, note }: { state: DangerState; note: string | null }, actor: Person): Promise<'done' | 'same' | 'not_there'> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const row = await getDangerReport(tx, id, { hold: true })
       if (!row) return 'not_there'
-      if (row.state === state && row.note === note) return 'same'
-      await decideDangerReport(tx, id, { state, note, by: actor.id }, clock.now())
+      const key = (await this.keysOf(tx, areaId, [row.caseId])).get(row.caseId)
+      const place = placeOfNote(areaId, id)
+      if (row.state === state && openWords<string>(key, place, row.note) === (key ? note : null)) return 'same'
+      await decideDangerReport(tx, id, { state, note: key && note !== null ? closeWords(key, place, note) : null, by: actor.id }, clock.now())
       await addAreaEvent(tx, clock, { type: 'danger.decided', v: 1, actor, details: { report: id, kinds: row.kinds, was: row.state, is: state } })
       if ((await countOpenDangers(tx)) === 0) await deleteTrouble(tx, { code: DANGER_MAY_HAVE_COME, about: {} })
       return 'done'

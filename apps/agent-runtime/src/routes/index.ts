@@ -116,6 +116,7 @@ import { heldCaseRoutes } from './held-cases.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
+import { dangerRoutes } from './danger.ts'
 import { personRequestRoutes } from './person-requests.ts'
 import { saidNoRoutes } from './said-no.ts'
 import { studioRoutes } from './studio.ts'
@@ -188,6 +189,7 @@ export const ROUTES: readonly Route[] = [
   ...recoveryRoutes,
   ...organizationRulesRoutes,
   ...evidenceRoutes,
+  ...dangerRoutes,
   ...personRequestRoutes,
   ...saidNoRoutes,
   ...studioPageRoutes,

@@ -8,11 +8,11 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { ApprovalRequest, Clock, Json, JsonObject, RunScope } from '../contracts/index.ts'
 import type { PreparedAction } from '../gateway/release.ts'
 import type { Letter } from '../person-requests/letters.ts'
-import { encrypt, openCaseKey, type RuntimeKeys, unwrapUnlessLost } from '../record/index.ts'
+import { openCaseKey, type RuntimeKeys, unwrapUnlessLost } from '../record/index.ts'
 import { addDangerReport, addTrouble, type AreaTx, type DangerNear, getRun, isDangerRead, listDangerNear, type Store } from '../store/index.ts'
 import { goesOut } from './goes-out.ts'
 import { amongOthers, type NamedLetter, namedByInput } from './names.ts'
-import { placeOfDanger, type SaidOfDanger } from './said.ts'
+import { closeWords, placeOfDanger, type SaidOfDanger } from './said.ts'
 
 export const DANGER_MAY_HAVE_COME = 'danger.may_have_come'
 /** Whoever reads an old conversation finds what people have looked after long ago. */
@@ -77,7 +77,7 @@ export class LetterDangers {
       const said: SaidOfDanger = { sentences, name, contact }
       const { isNew, isWithPeople } = await addDangerReport(tx, {
         // a clock over there that goes fast gives no day that has not been yet
-        id, kinds, cameAt: at === null || at > now ? now : at, cameBy: by, foundAt: now, said: encrypt(key, placeOfDanger(areaId, id), new TextEncoder().encode(JSON.stringify(said))),
+        id, kinds, cameAt: at === null || at > now ? now : at, cameBy: by, foundAt: now, said: closeWords(key, placeOfDanger(areaId, id), said),
         senders: sender === null ? [] : this.sealer.digests(sender.toLowerCase(), ['sender of a danger', areaId]), words,
         place: { runId, caseId, ...(readIn !== undefined && { readIn }), among: among && { names: this.names(areaId, among.names, 1), others: this.names(areaId, among.others, 1) } },
       })

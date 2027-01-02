@@ -1279,6 +1279,7 @@ message Approval {
   repeated Unread unread = 74;
   Elsewhere elsewhere = 75;
   repeated OneOf one_of = 76;
+  repeated Danger danger = 77;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1580,6 +1581,16 @@ message Approval {
     string written = 3;
     optional string read = 4;
     optional string is_what = 5 [json_name = "is"];
+  }
+
+  message Danger {
+    string id = 1;
+    // One of: hurt, gas, fire, shock, could.
+    repeated string says = 2;
+    optional string came = 3;
+    Strings sentences = 4;
+    // One of: open, looked_after, done, none.
+    optional string state = 5;
   }
 
   message Answered {

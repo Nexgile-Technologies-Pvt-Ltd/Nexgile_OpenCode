@@ -85,6 +85,8 @@ export interface InterpreterBase {
   filesToSend: NonNullable<InterpreterServices['filesToSend']>
   /** Knows what somebody asks about their own data in what an agent works on. */
   ownData: NonNullable<InterpreterServices['ownData']>
+  /** And what says that somebody was hurt, or can be. */
+  dangers: NonNullable<InterpreterServices['dangers']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */

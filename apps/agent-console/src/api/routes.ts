@@ -4659,7 +4659,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "danger_reported" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -10865,6 +10865,123 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: unknown
+  }
+  /** Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time. */
+  'danger_reports.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "looked_after" | "done" | "none"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      reports: Array<{
+        id: string
+        says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+        sentences: Array<string> | null
+        name: string | null
+        contact: string | null
+        words: "shown" | "hidden" | "others_data"
+        person: {
+          id: string
+          name: string | null
+        } | null
+        came: string
+        cameAt: string
+        foundAt: string
+        by: "email" | "page"
+        run: {
+          id: string
+          package: string
+          workflow: string
+        }
+        state: "open" | "looked_after" | "done" | "none"
+        note: string | null
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string | null
+      }>
+      next: string | null
+      open: number
+      notRead: Array<{
+        package: string
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }>
+    }
+  }
+  /** One of these letters. */
+  'danger_reports.get': {
+    params: {
+      area: string
+      report: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+      sentences: Array<string> | null
+      name: string | null
+      contact: string | null
+      words: "shown" | "hidden" | "others_data"
+      person: {
+        id: string
+        name: string | null
+      } | null
+      came: string
+      cameAt: string
+      foundAt: string
+      by: "email" | "page"
+      run: {
+        id: string
+        package: string
+        workflow: string
+      }
+      state: "open" | "looked_after" | "done" | "none"
+      note: string | null
+      decidedBy: {
+        id: string
+        name: string | null
+      } | null
+      decidedAt: string | null
+    }
+  }
+  /** Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note. */
+  'danger_reports.decide': {
+    params: {
+      area: string
+      report: string
+    }
+    query: undefined
+    body: {
+      state: "open" | "looked_after" | "done" | "none"
+      note?: string | null
+    }
+    answer: null
+  }
+  /** The letters to this package are not read for it any more, because its work is about such things, or are read for it again (`isRead`). The record says who and why. What stands before people already stays there. */
+  'danger_reports.read_package': {
+    params: {
+      area: string
+      package: string
+    }
+    query: undefined
+    body: {
+      isRead: true
+    } | {
+      isRead: false
+      reason: string
+    }
+    answer: null
   }
   /** What people have asked about their own data, what is due first in front, or of those that are over what was done last, 50 at a time. */
   'person_requests.list': {
@@ -32584,6 +32701,13 @@ export interface ApiRoutes {
         read: string | null
         is: string | null
       }>
+      danger: Array<{
+        id: string
+        says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+        came: string | null
+        sentences: Array<string> | null
+        state: "open" | "looked_after" | "done" | "none" | null
+      }>
       answered: Array<{
         by: string | null
         at: string
@@ -33360,6 +33484,13 @@ export interface ApiRoutes {
           read: string | null
           is: string | null
         }>
+        danger: Array<{
+          id: string
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          came: string | null
+          sentences: Array<string> | null
+          state: "open" | "looked_after" | "done" | "none" | null
+        }>
         answered: Array<{
           by: string | null
           at: string
@@ -34005,6 +34136,13 @@ export interface ApiRoutes {
           read: string | null
           is: string | null
         }>
+        danger: Array<{
+          id: string
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          came: string | null
+          sentences: Array<string> | null
+          state: "open" | "looked_after" | "done" | "none" | null
+        }>
         answered: Array<{
           by: string | null
           at: string
@@ -34647,6 +34785,13 @@ export interface ApiRoutes {
           written: string
           read: string | null
           is: string | null
+        }>
+        danger: Array<{
+          id: string
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          came: string | null
+          sentences: Array<string> | null
+          state: "open" | "looked_after" | "done" | "none" | null
         }>
         answered: Array<{
           by: string | null
@@ -39148,6 +39293,10 @@ evidence.get 1evidence au
 .exceptions 2* au
 .changes 2* au
 .files 2* au
+danger_reports.list 1danger-reports ou
+.get 2{report} ou
+.decide =3state o
+.read_package =1danger-not-read/{package} a
 person_requests.list 1person-requests ou
 .add +2 o
 .days 1person-request-days ou

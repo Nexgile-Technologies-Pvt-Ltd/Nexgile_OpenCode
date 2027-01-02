@@ -52,6 +52,7 @@ export interface ConversationsBase {
   log: Log
   budgets: BudgetDesk
   ownData: NonNullable<ConstructorParameters<typeof Conversations>[0]['ownData']>
+  dangers: NonNullable<ConstructorParameters<typeof Conversations>[0]['dangers']>
   room?: WholeRoom | undefined
   outside: TalksElsewhere
   closedAreas: ReadonlyMap<string, DaysOfArea>
@@ -59,10 +60,10 @@ export interface ConversationsBase {
   runtime(): Runtime
 }
 
-export function createConversations({ settings, closedAreas, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, ownData, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, closedAreas, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, ownData, dangers, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ownData, room, outside, ...line,
+    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ownData, dangers, room, outside, ...line,
     passesOn: headersPassedOn(connectionsNow), choices: choicesNow(settings, areaSettings), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
     // an area that was closed keeps what it has until its time is over, by the days that it had last
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: closedAreas.get(id)?.messageDays ?? null, summaryDays: closedAreas.get(id)?.summaryDays ?? null }), recordDays: (areas.get(id) ?? closedAreas.get(id))?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),

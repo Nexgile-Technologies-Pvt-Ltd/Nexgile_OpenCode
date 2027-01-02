@@ -9,7 +9,7 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { newAsk } from './person-request-things.ts'
+import { newAsk, newDanger } from './person-request-things.ts'
 import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
@@ -31,7 +31,7 @@ export const LISTS = ROUTES.filter(({ method, query, answer }) => method === 'GE
 const ROWS: Record<string, string> = {
   'secrets.list': 'secrets', 'releases.list': 'releases', 'knowledge_bases.documents': 'documents', 'knowledge_bases.compare': 'documents', 'memory.list': 'memories', 'memory.entries': 'entries', 'my_memory.list': 'entries',
   'memory.proposals': 'proposals', 'kept.list': 'values', 'schedules.history': 'starts', 'inbox.list': 'entries', 'conversations.messages': 'messages', 'visitors.messages': 'messages', 'runs.events': 'events', 'conversations.events': 'events', 'events.follow': 'events',
-  'said_no.list': 'list', 'person_asks.list': 'asks', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
+  'said_no.list': 'list', 'danger_reports.list': 'reports', 'person_asks.list': 'asks', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
 }
 /** Those without a field `next`: whoever reads goes on behind the last one that they have, as long as a page is full. */
 const byNumber = (rows: Json[], _: Json, limit: number): unknown => (rows.length === limit ? rows.at(-1)!.number : null)
@@ -52,7 +52,7 @@ const NEEDED: Record<string, readonly string[]> = {
   'knowledge_bases.compare': ['limit'], 'knowledge_facts.of_document': ['limit', 'state'], 'memory.findings': [], 'events.follow': [],
 }
 /** Lists of which a page has fifty, whoever asks. */
-const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs', 'person_asks'])
+const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs', 'danger_reports', 'person_asks'])
 /** What lies in these is encrypted for the one row alone, and nobody can read the one beside it. */
 const WITH_KEYS = new Set(['conversations', 'person_requests', 'said_no', 'said_no_marks', 'said_no_prints'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */
@@ -147,6 +147,7 @@ export async function fillLists(lists: readonly Route[], more: readonly string[]
   }
   // the one of the good request is decided at once
   await newAsk(first)
+  await newDanger(first)
   await first.stop()
   await repeatRows(t.owner, (table, rows) => (WITH_KEYS.has(table) ? 0 : LONG.has(table) ? 60 : rows > 200 ? 1 : 4), {
     also: {

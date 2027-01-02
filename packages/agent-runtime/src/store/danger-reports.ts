@@ -19,8 +19,8 @@ export interface DangerReportRow {
   /** Null: the data of its case is deleted. */
   said: Uint8Array | null
   state: DangerState
-  /** What whoever looks after it has done. */
-  note: string | null
+  /** What whoever looks after it has done, encrypted in the same way. */
+  note: Uint8Array | null
   decidedBy: string | null
   decidedAt: Date | null
   foundAt: Date
@@ -31,7 +31,7 @@ export interface DangerReportRow {
   forPerson: string | null
 }
 type Raw = DangerReportRow
-const rowOf = (row: Raw): DangerReportRow => ({ ...row, said: row.said && new Uint8Array(row.said) })
+const rowOf = (row: Raw): DangerReportRow => ({ ...row, said: row.said && new Uint8Array(row.said), note: row.note && new Uint8Array(row.note) })
 const columns = (tx: AreaTx) => partOf(tx)`
   d.id::text as id, d.kinds, d.came_at as "cameAt", d.came_by as "cameBy", d.case_id as "caseId", d.run_id as "runId", d.said, d.state, d.note, d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.found_at as "foundAt",
   r.package, r.workflow, (select s.for_person from starts s where s.area_id = d.area_id and s.run_id = d.run_id) as "forPerson"`
@@ -133,7 +133,7 @@ export async function getDangerReport(tx: AreaTx, id: string, { hold = false }: 
 }
 
 /** The caller holds the row. */
-export async function decideDangerReport(tx: AreaTx, id: string, { state, note, by }: { state: DangerState; note: string | null; by: string }, at: Date): Promise<void> {
+export async function decideDangerReport(tx: AreaTx, id: string, { state, note, by }: { state: DangerState; note: Uint8Array | null; by: string }, at: Date): Promise<void> {
   const isOpen = state === 'open'
   await sqlOf(tx)`update danger_reports set state = ${state}, note = ${note}, decided_by = ${isOpen ? null : by}, decided_at = ${isOpen ? null : at} where area_id = ${tx.area} and id = ${id}::uuid`
 }

@@ -51,7 +51,7 @@ const EN = ((): WordsOfDanger => {
   const body = '(?:hands?|fingers?|fingertips?|thumbs?|arms?|legs?|foot|feet|toes?|face|eyes?|eyebrows?|eyelashes|lips?|mouth|tongue|tooth|teeth|throat|stomach|skin|head|back|neck|knees?|chest|ears?|wrists?|ankles?|hips?|shins?|ribs?|cheeks?|chin|shoulders?|palms?|nose|forehead|elbow|gums?)'
   const whose = String.raw`(?:my|our|his|her|their|${people}['’]s?|\p{L}+['’]s (?=(?:left|right|whole|little)))`
   const which = String.raw`(?:(?:left|right|whole|entire|little|small|big|index|middle|ring|upper|lower|own|both|bare|two|three|\p{L}+[- ]year[- ]old|${people}['’]s?) )*`
-  const ofBody = String.raw`(?:${whose} ${which}${body}|(?:the )?${which}${body} of (?:my|our|his|her|their) <2> ?${people}|a (?:finger|tooth|rib|fingertip|toe)|${people} in the (?:face|eyes?|head|back|stomach|neck|chest|arm|leg))`
+  const ofBody = String.raw`(?:${whose} ${which}${body}|(?:the )?${which}${body} of (?:one of )?(?:my|our|his|her|their|an?|the) <2> ?${people}|a (?:finger|tooth|rib|fingertip|toe)|${people} in the (?:face|eyes?|head|back|stomach|neck|chest|arm|leg))`
   const they = String.raw`(?:i|we|he|she|they|who|${people})`
   const them = String.raw`(?:me|us|him|her|them|(?:my|our|his|her|their|the|a) <2> ?${people}|${people})`
   const harmed = '(?:hurt|injured|burnt|burned|scalded|poisoned|wounded|hospitali[sz]ed|electrocuted|unconscious|bleeding|concussed|crushed|blinded|bitten|strangled)'

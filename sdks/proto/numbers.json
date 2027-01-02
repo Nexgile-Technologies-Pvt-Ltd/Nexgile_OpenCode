@@ -845,7 +845,8 @@
       "came_again": [73,".CameAgain"],
       "unread": [74,"list .Approval.Unread"],
       "elsewhere": [75,".Approval.Elsewhere"],
-      "one_of": [76,"list .Approval.OneOf"]
+      "one_of": [76,"list .Approval.OneOf"],
+      "danger": [77,"list .Approval.Danger"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1651,6 +1652,13 @@
     },
     "Approval.OneOf.Other.PutsList": {
       "items": [1,"list .Approval.OneOf.Other.Put"]
+    },
+    "Approval.Danger": {
+      "id": [1,"string"],
+      "says": [2,"list string"],
+      "came": [3,"string"],
+      "sentences": [4,".Strings"],
+      "state": [5,"string"]
     }
   },
   "calls": {
