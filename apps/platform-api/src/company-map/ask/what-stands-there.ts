@@ -27,6 +27,13 @@ const ASKING = new Set((
   + 'wie viel viele wieviel wieviele gibt gab was wann welche welcher welches welchen wir haben hatten hatte sind waren wurden wurde unser unsere unserer unseren mit nach von vom bis seit zwischen pro jede jeder jedem alle aller heute aktuell derzeit '
   + 'gerade letzten letzte letzter jahr jahre quartal monat monate woche tage gesamt anzahl durchschnitt hoechsten hochsten meisten groessten grossten dazu davon '
   + 'january february march april june july august september october november december januar februar marz maerz mai juni juli oktober dezember'
+  // "Through which channel did the most complaints come?" is asked for no kind of customer, and came split by one because of "come" (#2481)
+  + ' about above across again against alone along already also always among another anybody anyone around because become behind being below beside besides between beyond both came come comes coming could doing done down either else enough even ever everybody everyone '
+  + 'further gave gets getting give given gives goes going gone having here higher however itself just keep kept lower made make makes making might must near need never nobody none nothing often once only onto other others overall per perhaps please rather really same seen '
+  + 'several should show shown some somebody something still such take taken takes tell than them then they thing things through throughout together took toward towards under upon very want wanted went whether while whole will within without would your '
+  + 'aber allein also auch beide beiden dabei dadurch dann dass denn dessen diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines einmal etwas ganz ganze ganzen gegen gegeben genau habe hier hinter ihre ihrem ihren ihrer immer insgesamt jetzt jemand '
+  + 'kamen kann kein keine keinen koennen konnen kommen kommt liegen liegt machen macht manche mehr meiste mindestens muessen mussen nicht nichts niemand noch oder ohne schon sehr sein seine selbst sich sogar solche sollen sonst sowie stehen steht ueber uber ueberhaupt uberhaupt '
+  + 'unter waehrend wahrend warum weil weniger wenigsten wenn werden wieder wird wohl wollen worden zusammen'
 ).split(' '))
 
 export interface StandsThere {
