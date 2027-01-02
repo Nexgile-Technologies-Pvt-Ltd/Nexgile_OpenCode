@@ -109,10 +109,15 @@ describe('the page opened anew', () => {
         contentType: 'text/html',
         body: `<main><h1>${name}</h1><p id="count">${count}</p>
           <button onclick="fetch('/api/count', { method: 'POST' })">Count</button><button onclick="fetch('/api/name', { method: 'POST' })">Name</button>
+          <a href="/help" target="_blank">Help</a>
           <script>setInterval(async () => { document.querySelector('#count').textContent = await (await fetch('/api/now')).text() }, 2000)</script></main>`,
       })
     })
     await page.goto('http://made-up.test/o/acme/shops')
+    // the first press opens the tab beside, and whoever waits for the page of a link gets that page
+    const [help] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Help' }).click()])
+    await help.waitForURL('http://made-up.test/help')
+    await help.close()
     for (const which of ['Count', 'Name']) {
       await Promise.all([page.waitForEvent('requestfinished', (request) => request.method() === 'POST'), page.getByRole('button', { name: which }).click()])
       expect(context.pages()).toHaveLength(2)

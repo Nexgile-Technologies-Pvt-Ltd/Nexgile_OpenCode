@@ -123,6 +123,9 @@ export function onlyIn(all: readonly string[], others: readonly string[]): strin
   })
 }
 
+type IsIt = (page: Page) => boolean | Promise<boolean>
+type WaitHow = IsIt | { predicate?: IsIt; timeout?: number }
+
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 /** Every page of the browser is compared after each change. Without a log it is the browser as it was. */
@@ -310,6 +313,13 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
   const { newContext } = browser
   browser.newContext = async (options) => {
     const context: BrowserContext = await newContext.call(browser, options)
+    // a test that waits for the page that a link opens does not get one of ours
+    const waitForEvent = context.waitForEvent.bind(context) as (event: string, how?: WaitHow) => Promise<unknown>
+    context.waitForEvent = ((event: string, how?: WaitHow) => {
+      if (event !== 'page') return waitForEvent(event, how)
+      const { predicate, ...rest } = typeof how === 'function' ? { predicate: how } : (how ?? {})
+      return waitForEvent(event, { ...rest, predicate: (page: Page) => !second.has(page) && (predicate?.(page) ?? true) })
+    }) as typeof context.waitForEvent
     context.on('page', (page) => {
       watch(page)
       holdTheTest(page)
