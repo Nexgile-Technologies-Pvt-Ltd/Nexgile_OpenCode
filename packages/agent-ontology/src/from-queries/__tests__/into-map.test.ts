@@ -54,6 +54,14 @@ test('with a table of rates it is a number of the thing, and the objects say wha
   expect(told(IN_EUROS, { at: known })).toMatchObject({ ok: true, said: { unit: 'CHF' } })
 })
 
+test('a sum over kilograms and pieces is none, and with one unit it is', () => {
+  // (the shop has no column with units, so the channel of an order plays one)
+  const order = { ...map.objects['order-record']!, fields: { ...map.objects['order-record']!.fields, net: { ...amount, column: 'amount', title: 'Ordered', unit_field: 'channel' } } }
+  const at = { ...map, objects: { ...map.objects, 'order-record': ObjectSchema.parse(order) } }
+  expect(told('select sum(amount) x from orders', { at })).toEqual({ ok: false, why: { code: 'does_not_fit', name: expect.stringContaining('"Ordered" is counted in the unit that "channel" names in each row') } })
+  expect(told("select sum(amount) x from orders where channel = 'kg'", { at })).toMatchObject({ ok: true, said: { object: 'order-record', formula: 'sum(net)', where: 'channel == "kg"' } })
+})
+
 test('over several tables it is a number of the thing to which they belong', () => {
   expect(told("select sum(o.amount) x from orders o join customers c on c.id = o.customer where c.country = 'DE' and not c.is_test")).toMatchObject({ said: { thing: 'order', formula: 'sum(net)', where: 'customer.country == "DE" and not customer.is_test' } })
   expect(told("select sum(l.pieces * p.cost) x from lines l join orders o on o.id = l.order_id join products p on p.id = l.product where o.state = 'done'")).toMatchObject({ said: { thing: 'order', formula: 'sum(order_line.pieces * product.cost)', where: 'state == "done"' } })

@@ -70,6 +70,17 @@ describe('a column', () => {
     for (const [right, problems] of [['show', 0], ['group', 1], ['join', 1], ['add_up', 1]] as const) expect([right, order(({ fields }) => { fields.labels = { ...list, agents_may: [right] } }).length]).toEqual([right, problems])
   })
 
+  test('a unit is that of a number: no text, no day and no amount of money has one, and nobody says both', () => {
+    const NUMBER = { type: 'string', format: 'decimal', title: 'Weight' }
+    const of = (more: Any) => order(({ fields }) => { fields.weight = more })
+    for (const one of [{ type: 'integer' }, NUMBER]) for (const more of [{ unit: 'kg' }, { unit_field: 'region' }, { unit_field: 'material.unit' }]) expect(of({ ...one, ...more })).toEqual([])
+    expect(of({ type: 'string', unit: 'kg' })[0]).toStartWith('fields.weight.unit ')
+    expect(of({ type: 'string', format: 'date', unit_field: 'region' })[0]).toContain('Only a number is counted in something.')
+    expect(of({ ...NUMBER, currency: 'EUR', unit: 'kg' })[0]).toContain('"weight" is an amount of money, and it is counted in its currency.')
+    expect(of({ ...NUMBER, unit: 'kg', unit_field: 'region' })[0]).toContain('Say either the unit of all rows or the field that holds the one of each row, not both.')
+    expect(of({ type: 'boolean', unit: 'kg' })).toHaveLength(1)
+    expect(of({ type: 'integer', unit: '' })).toHaveLength(1)
+  })
   test('values are written down only for texts and numbers, and never for personal data', () => {
     expect(field('sales_person', { examples: ['x'] })).toHaveLength(1)
     expect(field('sales_person', { examples: ['x'] })[0]).toContain('says something about a person, and its values would stand here for everybody who reads the package')

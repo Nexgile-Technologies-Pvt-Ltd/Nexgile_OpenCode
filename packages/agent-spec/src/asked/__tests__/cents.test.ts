@@ -43,7 +43,7 @@ describe('a column that is kept in cents', () => {
     for (const title of ['Per cent of the price', 'Price, pro Cent', 'Net amount']) expect([title, is('x', { title })]).toEqual([title, false])
     for (const description of ['Without the cents.', 'Rounded, so that no cents stand there', 'A hundred is one percent']) expect([description, is('x', { description })]).toEqual([description, false])
     // somebody has said in the map what it is, and a text or a day is no amount
-    for (const more of [{ type: 'string', format: 'decimal', currency: 'EUR' }, { type: 'string' }, { type: 'string', format: 'date' }, { type: 'boolean' }]) expect([more, is('NETTO_CT', more)]).toEqual([more, false])
+    for (const more of [{ type: 'string', format: 'decimal', currency: 'EUR' }, { type: 'string' }, { type: 'string', format: 'date' }, { type: 'boolean' }, { unit: 'pcs' }, { unit_field: 'uom' }]) expect([more, is('NETTO_CT', more)]).toEqual([more, false])
   })
 })
 

@@ -9,7 +9,7 @@ import { type Columns } from '@nexgile/agent-spec/meanings'
 import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import type { PlanPart } from '../plan/types.ts'
 import type { PartToLook, ToLook } from './look.ts'
-import { heldIn } from './same.ts'
+import { heldIn, holderIn } from './same.ts'
 
 type Field = Columns[string]
 const kindOf = (field: Field): CheckedColumn['kind'] => (field.type === 'integer' ? 'whole' : field.type === 'boolean' ? 'flag' : field.type !== 'string' ? 'text' : field.format === 'decimal' ? 'number' : field.format === 'date-time' ? 'time' : field.format === 'date' ? 'day' : 'text')
@@ -76,7 +76,7 @@ export function wholeOf({ thing, fields: all }: AskableTable, { columnsOf, today
   const made = used.map((part, at) => {
     const { table, key } = part
     const own = fields.map(({ here }) => here.find((one) => one.part === part.name)?.field ?? null)
-    const currencyOf = (name: string | null): string | null => { const field = name === null ? undefined : table.fields[name]; const currency = field?.type === 'string' ? field.currency_field : undefined; return currency !== undefined && sees(columnsOf, table, [currency]) ? currency : null }
+    const currencyOf = (name: string | null): string | null => { const currency = name === null ? undefined : holderIn(table.fields[name]); return currency !== undefined && sees(columnsOf, table, [currency]) ? currency : null }
     const changed = lastChangeIn(columnsOf(table.id)!.map((column) => { const written = digitsOf(table, column.name); return written ? { ...column, kind: 'date' as const, written } : column }))
     // of two rows of the same time the one whose own key comes first
     const then = saysWhichRow(key) ? table.key.filter((name) => sees(columnsOf, table, [name])) : []

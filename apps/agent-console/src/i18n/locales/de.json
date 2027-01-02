@@ -1079,6 +1079,8 @@
   "agents.change.object_field.ignore_changes": "Ob Änderungen daran ignoriert werden",
   "agents.change.object_field.personal": "Ob es personenbezogene Daten sind",
   "agents.change.object_field.tax": "Ob die Steuer in diesem Betrag enthalten ist",
+  "agents.change.object_field.unit": "Die Einheit dieser Zahl",
+  "agents.change.object_field.unit_field": "Feld mit der Einheit jeder Zeile",
   "agents.change.object_field.value_words": "Wörter für seine Werte",
   "agents.change.object_field.written": "Wie die Quelle den Tag schreibt",
   "agents.change.only_topics.away": "Solange niemand sagen kann, worum es geht",

@@ -81,6 +81,11 @@ describe('numbers', () => {
     // the currency of a row comes before the one of the field
     expect([numbers('100', '100', ['EUR', 'USD']), numbers('100', '100.0', ['EUR', 'EUR']), numbers('100', '100.0', [null, 'EUR']), money('1', '2', ['USD', null])]).toEqual(['apart', 'same', 'same', 'different'])
   })
+  test('quantities in two units are neither the same nor another one, and one unit has several names', () => {
+    const inUnits = { ...NUMBER, isInUnits: true as const }
+    const pieces = comparing({ ...inUnits, currency: 'ST' }, { ...inUnits, currency: 'pcs' })
+    expect([pieces('100', '100.0'), pieces('100', '110'), pieces('100', '100', ['KGM', null]), comparing(inUnits, inUnits)('100', '100', ['mW', 'MW'])]).toEqual(['same', 'different', 'apart', 'apart'])
+  })
   test('one that somebody typed as a text', () => {
     const typed = comparing(NUMBER, TEXT)
     expect([typed('1234.5', '1.234,50 €'), typed('1234.5', '1,234.50'), typed('12000', '12 000 EUR'), typed('1234.5', '1234.6'), typed('5', 'five')]).toEqual(['spelling', 'spelling', 'spelling', 'different', 'different'])
@@ -126,4 +131,7 @@ test('what a field of the map holds', () => {
   expect(heldIn({ type: 'string', format: 'decimal', currency: 'EUR' }, 'Europe/Berlin')).toEqual({ sort: 'number', currency: 'EUR', zone: 'Europe/Berlin' })
   expect([heldIn({ type: 'string' }, null)?.sort, heldIn({ type: 'integer' }, null)?.sort, heldIn({ type: 'boolean' }, null)?.sort, heldIn({ type: 'string', format: 'date' }, null)?.sort, heldIn({ type: 'string', format: 'date-time' }, null)?.sort]).toEqual(['text', 'number', 'flag', 'day', 'time'])
   expect(heldIn({ type: 'array', items: { type: 'string' } }, null)).toBeNull()
+  expect([heldIn({ type: 'integer', unit: 'kg' }, null), heldIn({ type: 'string', format: 'decimal', unit_field: 'uom' }, null)]).toEqual([{ sort: 'number', currency: 'kg', isInUnits: true, zone: null }, { sort: 'number', currency: null, isInUnits: true, zone: null }])
+  // the unit or the currency stands in another table
+  expect([heldIn({ type: 'integer', unit_field: 'material.unit' }, null), heldIn({ type: 'string', format: 'decimal', currency_field: 'order.currency' }, null)]).toEqual([null, null])
 })

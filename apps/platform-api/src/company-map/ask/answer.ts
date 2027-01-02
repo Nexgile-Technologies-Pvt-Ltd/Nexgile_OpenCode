@@ -429,6 +429,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfFlags = false
     let isToldOfLead = false
     let isToldOfCurrency = false
+    let isToldOfUnits = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
     /** The conditions of most numbers that a query left out, as they were told last. */
@@ -956,6 +957,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfCurrency && stands.currencies.length > 0) {
           isToldOfCurrency = true
           hints.push(`query adds up amounts of several currencies as if they were one: ${stands.currencies.join(' ')} When a column there says what one unit is worth, change each amount with it inside of sum(), and look first which way it is meant. When there is none, take one currency and say so in the title, or group by the currency. When neither can be done, count again as it is.`)
+        }
+        if (!isToldOfUnits && stands.units.length > 0) {
+          isToldOfUnits = true
+          hints.push(`query adds up quantities in several units as if they were one: ${stands.units.join(' ')} Take one unit and say so in the title, or group by the unit. When a column there says how much of one unit another one has, change each quantity with it inside of sum(). When none of it can be done, count again as it is.`)
         }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true

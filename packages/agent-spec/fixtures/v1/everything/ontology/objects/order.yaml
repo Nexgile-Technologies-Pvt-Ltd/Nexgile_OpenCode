@@ -9,6 +9,11 @@ fields:
   other: { type: string, format: decimal, currency_field: currency, tax: excluded }
   vat: { type: string, format: decimal, currency: EUR, tax: alone }
   currency: { type: string }
+  weight: { type: string, format: decimal, unit: kg }
+  quantity: { type: integer, unit_field: uom }
+  loaded: { type: string, format: decimal, unit_field: uom }
+  pallets: { type: integer, unit: pallets }
+  uom: { type: string, title: Unit }
   line: { type: integer, title: Line, description: Its place., nullable: false, enum: [1, 2], minimum: 1, maximum: 2, column: LINE_NO, personal: false, ignore_changes: false }
   open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
   asked: { type: string, format: sql, database: postgres, maxLength: 4000 }

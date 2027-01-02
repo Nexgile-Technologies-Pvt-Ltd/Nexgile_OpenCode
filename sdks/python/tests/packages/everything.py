@@ -103,6 +103,11 @@ order = business_object(
         "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
         "vat": data.field(data.decimal("EUR"), tax="alone"),
         "currency": data.text(),
+        "weight": data.field(data.decimal(), unit="kg"),
+        "quantity": data.field(data.integer(), unit_field="uom"),
+        "loaded": data.field(data.decimal(), unit_field="uom"),
+        "pallets": data.field(data.integer(), unit="pallets"),
+        "uom": data.text(title="Unit"),
         "line": data.field(
             data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False
         ),

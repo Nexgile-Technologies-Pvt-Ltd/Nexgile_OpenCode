@@ -1,7 +1,7 @@
 /** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
 import { closest } from '../expr/problem.ts'
 import type { Expr, MathOp, Spot } from '../expr/tree.ts'
-import { isNever, mixedTax, rightsOf, type TaxOf, type TaxSaid, unsaidTax } from '../meanings/index.ts'
+import { isNever, isOpenUnit, mixedTax, mixedUnit, rightsOf, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
@@ -12,6 +12,7 @@ import { TODAY } from './days.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
+import { howToChoose } from './units.ts'
 import { whomItCounts } from './whom.ts'
 
 export interface UsedTable {
@@ -70,8 +71,8 @@ export class Scope {
   readonly askable: Askable
   /** Nobody reads the lines, and only how many there are is wanted: there a line may also stand for a number of a customer, which the map lets nobody group by because each has a line of its own. */
   isCounted = false
-  /** Of what was worked out of an amount with the tax or without it, and of one of which nobody has said it. */
-  readonly unsaidTax = new Set<string>()
+  /** Of what was worked out of two numbers, and only of one the map says whether the tax is in it, or in what it is counted. */
+  readonly unsaid = new Set<string>()
   /** One number may be worked out of all lines, behind FROM. */
   mayWorkOn = false
   /** So many tables of the query have a name already. */
@@ -86,8 +87,16 @@ export class Scope {
   tax(op: MathOp | 'compare', a: TaxOf | null, b: TaxOf | null, spot: Spot, isRate = false): TaxOf | null {
     const { tax, wrong, unsaid } = mixedTax(op, a, b, isRate)
     if (wrong !== undefined) return fail('wrong_tax', `${wrong} ${this.sameTax(a!, b!)}`, spot)
-    if (unsaid) this.unsaidTax.add(unsaidTax(unsaid))
+    if (unsaid) this.unsaid.add(unsaidTax(unsaid))
     return tax
+  }
+  /** In what the result of two numbers is counted, or a sentence about kilograms and pieces. `isOneRow`: both stand in one row. */
+  unit(op: MathOp | 'compare', left: UnitSide, right: UnitSide, spot: Spot, isOneRow: boolean): UnitOf | null {
+    const { unit, wrong, unsaid } = mixedUnit(op, left, right)
+    const open = [left.unit, right.unit].find(isOpenUnit)
+    if (wrong !== undefined) return fail('wrong_unit', `${wrong} ${open ? howToChoose(this.used, open.holder, isOneRow) : 'Show both beside each other, each in a column of its own.'}`, spot)
+    if (unsaid) this.unsaid.add(unsaidUnit(unsaid))
+    return unit
   }
   /** What the map has of the other kind, in place of each of the two. */
   private sameTax(a: TaxOf, b: TaxOf): string {
