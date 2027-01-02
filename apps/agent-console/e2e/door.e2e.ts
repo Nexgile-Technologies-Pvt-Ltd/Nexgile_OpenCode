@@ -25,7 +25,7 @@ async function open(bench: Bench, context: BrowserContext, area: string, address
 }
 
 test('an agent of another kit is "governed": the list, its page and its runs say what that means, and that calls came without a case', async ({ context, bench }) => {
-  await bench.tell('bookings', { area: 'moor', sponsor: 'Paula Sponsor' })
+  await bench.tell('bookings', { area: 'moor', sponsor: 'Paula Sponsor', perCase: true })
   const page = await open(bench, context, 'moor', agentsAt(bench, 'moor'))
   // as long as nothing of it has a key for the door, it is an agent of this Runtime like the others
   await expect(booker(page)).toContainText(/Bookings 1\.0\.\d+ · native/)

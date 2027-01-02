@@ -107,6 +107,8 @@ export interface BookingOptions {
   readers?: number
   /** In place of 5000.00 euros a day for each agent. */
   limit?: string
+  /** Books a refund once for each case, and not once for each invoice. */
+  perCase?: boolean
   /** With the workflow `look`, which reads an invoice and tries it again when that fails. */
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
@@ -132,11 +134,12 @@ export interface BookingOptions {
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, agent, late, until, personal = false, talks = false, byProgram = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, perCase = false, looks = false, looksOnce = false, looksTwice = false, pays = false, action, agent, late, until, personal = false, talks = false, byProgram = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
   if (limit !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^limit: .*$/m, `limit: ${limit}`))
+  if (perCase) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^key: .*$/m, 'key: ["${run.caseId}"]'))
   if (late !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^(check: .*) }$/m, `$1, late: ${late} }`))
   if (until !== undefined) for (const path of files.keys()) if (path.startsWith('ontology/')) change(path, (text) => text.replace(/^valid: .*$/m, `valid: { from: 2026-01-01, until: ${until} }`))
   if (personal) change('ontology/objects/invoice.yaml', (text) => text.replace('title: Number of the customer }', 'title: Number of the customer, personal: true }'))
