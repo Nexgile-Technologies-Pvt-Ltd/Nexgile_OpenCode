@@ -788,8 +788,9 @@ describe('the personal data of a case', () => {
 
     // a second time changes nothing, and says it once
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
-    expect((await w.sql`select actor_id, details from area_events`).map((row: object) => ({ ...row }))).toEqual([{ actor_id: 'operator-1', details: { case: scope.caseId, runs: 1, reason: 'Request 17' } }])
-    expect(await verifyArea(check, 'finance')).toMatchObject({ runs: 2, deletedRuns: 0, events: 10, areaEvents: 1, problems: [] })
+    expect((await w.sql`select actor_id, details from area_events where type <> 'danger.decided'`).map((row: object) => ({ ...row }))).toEqual([{ actor_id: 'operator-1', details: { case: scope.caseId, runs: 1, reason: 'Request 17' } }])
+    // and that somebody has looked after a letter that says that somebody was hurt, of each of the two
+    expect(await verifyArea(check, 'finance')).toMatchObject({ runs: 2, deletedRuns: 0, events: 10, areaEvents: 3, problems: [] })
     expect(await deletePersonalData(options, 'finance', 'nowhere', by)).toBeNull()
     expect(await deletePersonalData(options, 'sales', other.caseId, by)).toBeNull()
   })
