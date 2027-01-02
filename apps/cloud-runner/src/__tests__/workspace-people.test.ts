@@ -165,6 +165,31 @@ describe('right before a merge the platform is asked once more (LST-3)', () => {
     expect([people.refusal([EDDIE], 'merge'), people.known()]).toEqual([undefined, true])
   })
 
+  it('somebody who came after the list was written is asked about when they open the workspace, and nothing is refused to them before', async () => {
+    const SAM = '01a00000-0000-7000-8000-000000000004'
+    const { people, asked } = asking({ people: [...LIST, { id: SAM }] })
+    expect([people.isNew([EDDIE, OWNER]), people.isNew([EDDIE, SAM])]).toEqual([false, true])
+    people.cameIn(EDDIE)
+    expect(asked()).toBe(0)
+    people.cameIn(SAM)
+    people.cameIn(SAM)
+    await people.askNow([SAM])
+    expect([asked(), people.isNew([SAM]), people.refusal([SAM], 'sources')]).toEqual([1, false, undefined])
+    people.cameIn(SAM)
+    expect(asked()).toBe(1)
+    // where everybody who works here has every right there is no list, so nobody is missing from it
+    people.onHeartbeat({})
+    expect(people.isNew([SAM])).toBe(false)
+  })
+
+  it('whoever is not on the list has left when the platform says it again, and not while it does not answer', async () => {
+    const { people } = asking(new Error('away'), { people: LIST })
+    await people.askNow([GONE])
+    expect(people.refusal([GONE], 'sources')).toMatch(/could not be read/)
+    await people.askNow([GONE])
+    expect([people.isNew([GONE]), people.refusal([GONE], 'sources')]).toEqual([true, expect.stringMatching(/does not work in this workspace any more/)])
+  })
+
   it('nobody is asked where one person works without a platform', async () => {
     const people = createWorkspacePeople({ hasPlatform: false, ask: () => { throw new Error('asked') } })
     await people.askNow()

@@ -206,6 +206,15 @@ describe('what is asked of the host', () => {
     expect([rightsOfNow('s', { command: 'gh pr merge 1' }), await mayStillMerge('mia')]).toEqual([undefined, 'yes'])
   })
 
+  it('a source for somebody of whom the host has not heard yet waits until it asked', async () => {
+    const known = new Set(['mia'])
+    setPersonRights({ behind: (id) => [id], refusal: (people) => (people.every((one) => known.has(one)) ? undefined : 'left'), known: () => true, isNew: (people) => people.some((one) => !known.has(one)), askNow: async () => void known.add('sam') })
+    expect([rightsOfNow('mia', { source: 'desk', tool: 'write_ticket' }), rightsOfNow('sam', { command: 'ls' })]).toEqual([undefined, undefined])
+    await rightsOfNow('sam', { source: 'desk', tool: 'write_ticket' })
+    expect(personToolRefusal('sam', { source: 'desk', tool: 'write_ticket' })).toBeUndefined()
+    setPersonRights(null)
+  })
+
   it('what happens later is asked for whoever wanted it, or for nobody known', () => {
     const asked = host([])
     expect(stillMay('mia', 'merge')).toBe('yes')

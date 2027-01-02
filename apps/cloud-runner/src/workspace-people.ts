@@ -6,7 +6,8 @@
  * have all of them. A role that changes therefore holds for work that is going on within one period of the heartbeat (30 seconds). A merge cannot be taken
  * back, so the platform is asked once more right before it, and while it does not answer nothing is merged.
  *
- * - Somebody who is not on the list has left the workspace or the organisation: nothing more is done for them.
+ * - Somebody who is not on the list has left the workspace or the organisation: nothing more is done for them. Or they came after it was written: the platform
+ *   is asked again as soon as they open the workspace (`cameIn`), and before a source is used for them (`isNew`).
  * - Without a list everybody who works here has every right: the organisation has no roles of its own. Who of those for whom something is done left all the same
  *   is asked by their ids (`doneFor`, `left`), with each heartbeat and right before a merge. Until the platform says it, as also while it is away or
  *   older than this question, the work goes on.
@@ -44,6 +45,10 @@ export interface WorkspacePeople {
   doneFor(): string[] | undefined
   /** Asks the platform now, right before a merge for these people; without an answer `refusal` says so. Several that ask at once share one question that began after them. */
   askNow(people?: readonly string[]): Promise<void>
+  /** Whether the list does not name one of these. They can have come after it was written, so the platform is asked before anything is refused to them. */
+  isNew(people: readonly string[]): boolean
+  /** Somebody opened the workspace: the platform let them in, so a list that does not name them is from before they came. */
+  cameIn(person: string): void
   /** Why this is not done for these people (none: for whoever the workspace belongs to), or undefined. */
   refusal(people: readonly string[], act: PersonAct): string | undefined
   /** False before the first answer of the platform, and when the last one is too old. */
@@ -115,19 +120,25 @@ export function createWorkspacePeople({ hasPlatform, ask, now = Date.now, staleM
       isInDoubt = true
     }
   }
+  const isNew = (people: readonly string[]) => known !== null && people.some((id) => !known!.has(id))
+  const askNow = (people: readonly string[] = []): Promise<void> => {
+    if (!hasPlatform || !ask) return Promise.resolve()
+    remember(people)
+    return next ??= (async () => {
+      await asking
+      next = null
+      asking = askOnce().finally(() => { asking = null })
+      await asking
+    })()
+  }
   return {
     known: () => isKnown() && !isInDoubt,
     onHeartbeat: (answer, sent) => hear(answer, sent?.doneFor),
     doneFor,
-    askNow(people = []) {
-      if (!hasPlatform || !ask) return Promise.resolve()
-      remember(people)
-      return next ??= (async () => {
-        await asking
-        next = null
-        asking = askOnce().finally(() => { asking = null })
-        await asking
-      })()
+    askNow,
+    isNew,
+    cameIn(person) {
+      if (isNew([person])) void askNow([person])
     },
     refusal(people, act) {
       remember(people)
@@ -138,7 +149,7 @@ export function createWorkspacePeople({ hasPlatform, ask, now = Date.now, staleM
       if (asked.length === 0) return GONE
       for (const id of asked) {
         const person = known.get(id)
-        if (!person) return GONE
+        if (!person) return isInDoubt ? NOT_KNOWN : GONE
         if (person.rights && !person.rights.includes(RIGHT[act])) return NO_RIGHT[act]
       }
       return undefined

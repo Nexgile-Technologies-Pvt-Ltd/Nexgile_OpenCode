@@ -744,6 +744,7 @@ setPersonRights({
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
   askNow: asked => people.askNow(asked),
+  isNew: asked => people.isNew(asked),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
@@ -2010,6 +2011,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // `window:switchWorkspace` (`sessions:export` reads the request's workspace). Set before the client's first request.
     if (info.principal?.kind === 'platform' && info.workspaceId === null && engineWorkspaceId) rpcServer?.updateClientWorkspace?.(info.clientId, engineWorkspaceId)
     activity.clientConnected(info.clientId, info.principal)
+    if (info.principal?.kind === 'person') people.cameIn(info.principal.sub)
   },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
