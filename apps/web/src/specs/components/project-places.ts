@@ -28,7 +28,7 @@ import {
   ruleChecksPath, ruleReasonsPath, scopePath, securityFindingsPath, sharedRequirementsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, whatChangedPath, workItemsPath,
 } from '../paths'
 import { OUTSIDE_ACTIONS_FLAG } from '../outside-actions/flag'
-import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
+import { projectAllows, readsRecords, seesLess, visibleSettingsTabs } from '../permissions'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { START_SAYS, START_TITLE } from '../recovery/start-words'
@@ -121,7 +121,7 @@ export const PLACES: readonly Place[] = [
   // SCP-6: what people were asked and what they said
   {
     id: 'questionSets', name: 'specs.menu.tool.questionSets', says: 'specs.menu.tool.questionSetsSays', icon: MessageCircleQuestion, path: (org, { key }) => questionSetsPath(org, key),
-    shownWhen: ({ project, isOn }) => isOn('specs.question_sets') && projectAllows(project, 'document.edit'),
+    shownWhen: ({ project, isOn }) => isOn('specs.question_sets') && readsRecords(project),
     tab: { words: 'specs.project.tabs.questionSets', icon: MessageCircleQuestion },
   },
   // SCP-12: what its documents speak of and what is missing
@@ -169,7 +169,7 @@ export const PLACES: readonly Place[] = [
   { id: 'upgrades', name: 'specs.upgrades.title', says: 'specs.menu.tool.upgradesSays', also: 'specs.menu.tool.upgradesAlso', icon: Cloud, path: (org, { key }) => platformUpgradesPath(org, key), shownWhen: inDepth(PLATFORM_UPGRADES_FLAG) },
   { id: 'whatChanged', name: 'specs.whatChanged.title', says: 'specs.menu.tool.whatChangedSays', icon: RefreshCw, path: (org, { key }) => whatChangedPath(org, key), shownWhen: inDepth('specs.feature_rechecks') },
   { id: 'ruleChecks', name: 'specs.ruleChecks.title', says: 'specs.menu.tool.ruleChecksSays', icon: ClipboardCheck, path: (org, { key }) => ruleChecksPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.suggest')) },
-  { id: 'ruleCheckProgress', name: 'specs.ruleChecks.overview.title', says: 'specs.menu.tool.ruleCheckProgressSays', icon: ListChecks, path: (org, { key }) => ruleCheckProgressPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.edit')) },
+  { id: 'ruleCheckProgress', name: 'specs.ruleChecks.overview.title', says: 'specs.menu.tool.ruleCheckProgressSays', icon: ListChecks, path: (org, { key }) => ruleCheckProgressPath(org, key), shownWhen: inDepth('specs.rule_checks', readsRecords) },
   { id: 'ruleReasons', name: 'specs.ruleReasons.title', says: 'specs.menu.tool.ruleReasonsSays', also: 'specs.menu.tool.ruleReasonsAlso', icon: MessageSquareQuote, path: (org, { key }) => ruleReasonsPath(org, key), shownWhen: on('specs.full_depth') },
   { id: 'sharedRequirements', name: 'specs.shared.title', says: 'specs.menu.tool.sharedRequirementsSays', icon: Files, path: (org, { key }) => sharedRequirementsPath(org, key), shownWhen: inDepth(SHARED_REQUIREMENTS_FLAG) },
   { id: 'places', name: 'specs.places.title', says: 'specs.menu.tool.placesSays', also: 'specs.menu.tool.placesAlso', icon: MapPin, path: (org, { key }) => placesPath(org, key), shownWhen: inDepth('specs.places') },

@@ -166,6 +166,7 @@ export const BROWSER_SIGN_IN_ROUTES = {
     response: One,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'browserSignIns.uses': defineRoute({
     id: 'browserSignIns.uses',
@@ -187,6 +188,7 @@ export const BROWSER_SIGN_IN_ROUTES = {
     response: One,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'browserSignIns.end': defineRoute({
     id: 'browserSignIns.end',
@@ -196,5 +198,6 @@ export const BROWSER_SIGN_IN_ROUTES = {
     response: One,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

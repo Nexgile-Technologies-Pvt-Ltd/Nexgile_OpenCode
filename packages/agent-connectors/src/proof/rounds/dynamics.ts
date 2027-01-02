@@ -64,6 +64,8 @@ export const dynamics: Round = {
     await change('resolve-case', { case: one, subject: name('is over') })
     await read('read-case', { case: one }, { has: { state: 'resolved' } })
     await start('mail-came', {}, null)
+    // a check puts no two records together: nobody could take them apart again
+    await start('records-merged', { object: 'contacts' }, null)
 
     await part(async () => {
       const { object } = pick(kinds, (kind: any) => kind.isOwn, 'a kind of record that the company has added')

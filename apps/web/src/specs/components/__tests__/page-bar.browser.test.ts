@@ -245,6 +245,27 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
     })
   }, 60_000)
 
+  test('with nothing to choose, only words that the line has no room for, it is no menu: a screen reader hears the words', async () => {
+    await open(async page => {
+      const title = 'Checkout with saved cards for customers who come back to the shop'
+      await show(page, { hasMenu: false, buttons: 0, people: 0, title, fact: 'Version 3, changed two days ago', width: 640 })
+      expect(await page.locator('[data-page-bar-menu]').getAttribute('aria-haspopup')).toBe('dialog')
+      await page.locator('[data-page-bar-menu]').focus()
+      await page.keyboard.press('Enter')
+      await isOpen(page)
+      expect(await page.getByRole('menu').count()).toBe(0)
+      const box = page.getByRole('dialog', { name: 'More actions', description: /Version 3, changed two days ago/ })
+      expect(await box.evaluate(one => one.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Escape')
+      await box.waitFor({ state: 'detached' })
+      expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.pageBarMenu)).toBe('')
+      // with one entry it is a menu again, and the words above it are said with it
+      await show(page, { buttons: 2, width: 390 })
+      await openMenu(page)
+      expect(await page.getByRole('menu', { description: /Version 3, changed two days ago/ }).count()).toBe(1)
+    })
+  }, 60_000)
+
   test('the keys of a menu: arrows go round, Home, End, a letter, Enter once, Escape gives the focus back', async () => {
     await open(async page => {
       const dots = page.locator('[data-page-bar-menu]')

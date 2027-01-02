@@ -125,12 +125,12 @@ run "the_url_map_follows_web_serve" {
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
-      one(r.match_rules).regex_match == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
-      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
+      one(r.match_rules).regex_match == "^(/o(/[^/.][^/]*)+|(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?))/?$" &&
+      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/o(/[^/.][^/]*)+|(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?))/?$" &&
       one(one(one(r.route_action).url_rewrite).regex_rewrite).path_substitution == "/index.html" &&
       one(one(r.route_action).url_rewrite).path_prefix_rewrite == null
     ) if r.priority == 50000])
-    error_message = "A shell route (no extension in its last segment, no dot segment) gets index.html."
+    error_message = "A shell route (a page of an organisation, or no extension in its last segment; no dot segment) gets index.html."
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
@@ -314,7 +314,7 @@ run "the_buckets_edge_policy_refuses_what_web_serve_never_serves" {
   assert {
     condition = alltrue([for r in google_compute_security_policy.files.rule : (
       r.action == "deny(404)" && strcontains(one(one(r.match).expr).expression, "_headers\\\\.json") && strcontains(one(one(r.match).expr).expression, "bundle-report\\\\.json") &&
-      strcontains(one(one(r.match).expr).expression, "request.path.endsWith('.map')") && strcontains(one(one(r.match).expr).expression, "request.path.contains('\\\\')")
+      strcontains(one(one(r.match).expr).expression, "(request.path.endsWith('.map') && !request.path.startsWith('/o/'))") && strcontains(one(one(r.match).expr).expression, "request.path.contains('\\\\')")
     ) if r.priority == 1000])
     error_message = "Build files, source maps and backslashes are a 404."
   }

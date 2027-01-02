@@ -7,7 +7,7 @@ import type { PlatformApiError } from '@nexgile/platform-client'
 import { isPageRefused } from './address-refusals'
 import { isPageLocked } from './key-refusals'
 
-type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds' | 'method'>>
+type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds' | 'method' | 'isMaybeOwn'>>
 
 function asError(error: unknown): ErrorLike {
   return error && typeof error === 'object' ? (error as ErrorLike) : {}
@@ -67,6 +67,16 @@ export function isUnanswered(error: unknown): boolean {
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
+/** Nobody answered a press so that it could be read: the line broke, or the platform restarts. What was asked for may have been done all the same. */
+export function wasMaybeDone(error: unknown): boolean {
+  const { code, status } = asError(error)
+  return code === 'network' || code === 'timeout' || code === 'invalid_response' || (status !== undefined && [502, 503, 504].includes(status) && requestIdOf(error) === undefined)
+}
+
+/** What is said to have changed meanwhile may be what the person's own last press did, which nobody answered: no word about somebody else then. */
+export const isMaybeOwn = (error: unknown): boolean => asError(error).isMaybeOwn === true
+export const MAYBE_OWN = 'web.common.changedMaybeByYou'
+
 /** Why the service itself changes nothing now, whatever was asked (`details.reason` of 503 `unavailable`): its disk is full, or its database can only be read. */
 const SERVICE_KEYS: Readonly<Record<string, string>> = { disk_full: 'web.common.noRoom', no_changes: 'web.common.noChanges' }
 
@@ -92,10 +102,12 @@ export function wasDoneUnread(error: unknown): boolean {
 export const unreadWords = (error: unknown): { key: string } | null =>
   (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
 
-/** What is left when a page has no words of its own for a refusal: nobody expected this, and support asks for the id. */
+/** What is left when a page has no words of its own for a refusal: nobody answered, or nobody expected this, and support asks for the id. */
 export function lastWords(error: unknown): { key: string; values?: { requestId: string } } {
   const known = serviceWords(error) ?? unreadWords(error)
   if (known) return known
+  const code = codeOf(error)
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }

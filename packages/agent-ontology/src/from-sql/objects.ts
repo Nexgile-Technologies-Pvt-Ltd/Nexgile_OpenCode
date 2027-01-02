@@ -4,6 +4,7 @@ import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
+import { keptsIn, withKept } from '../columns/kept.ts'
 import { taxesIn } from '../columns/tax.ts'
 import { unitsIn } from '../columns/units.ts'
 import { codesIn, type CodeWord } from './codes.ts'
@@ -11,6 +12,7 @@ import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type Databa
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
+import { amountsOfDays, periodsOf } from './kept-days.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
 import { DAY_AS } from './written-days.ts'
 
@@ -119,12 +121,16 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     // The words of the people who made the table count more than those of a model, unless the readers of the map may not understand them
     if (said.description !== undefined && (field.description === undefined || said.isBetter)) field.description = said.description
   }
-  for (const [amount, currency] of meaning?.currencies ?? []) {
-    const field = fields[fieldNames.get(amount) ?? '']
-    const other = fieldNames.get(currency)
-    if (field?.type === 'string' && field.format === 'decimal' && other !== undefined) field.currency_field = other
-  }
   const ofColumn = new Map([...fieldNames].map(([column, name]) => [name, column]))
+  // a whole number of cents is an amount as well, and the column beside it has its currency. A number that says which row it is stays one
+  const isPart = (name: string): boolean => { const column = ofColumn.get(name) ?? name; return linked.has(column) || key?.columns.includes(column) === true }
+  const currencyOf = new Map([...(meaning?.currencies ?? [])].flatMap(([amount, currency]) => { const [own, other] = [fieldNames.get(amount), fieldNames.get(currency)]; return own !== undefined && other !== undefined ? [[own, other] as const] : [] }))
+  const { kepts, guess: ofKept } = keptsIn(Object.fromEntries(Object.entries(fields).flatMap(([name, field]) => (isPart(name) ? [] : [[name, { ...field, ...(currencyOf.has(name) && { currency_field: currencyOf.get(name) }) }] as const]))), (name) => ofColumn.get(name) ?? name)
+  for (const [name, kept] of Object.entries(kepts)) fields[name] = withKept(fields[name]!, kept)
+  for (const [name, other] of currencyOf) {
+    const field = fields[name]!
+    if (field.type === 'string' && field.format === 'decimal') field.currency_field = other
+  }
   const { taxes, guess: ofTax } = taxesIn(fields, (name) => ofColumn.get(name) ?? name)
   for (const [name, tax] of Object.entries(taxes)) fields[name]!.tax = tax
   const byName = new Map(table.columns.map((column) => [column.name, column]))
@@ -147,6 +153,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
   if (ofTax !== null) open.push({ kind: 'guess', code: 'tax', field: 'fields', risk: 'middle', ...ofTax })
   if (ofUnit !== null) open.push({ kind: 'guess', code: 'unit', field: 'fields', risk: 'middle', ...ofUnit })
+  if (ofKept !== null) open.push({ kind: 'guess', code: 'kept_in', field: 'fields', risk: 'middle', ...ofKept })
   const days = writtenDaysIn(table, fieldNames)
   if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {
@@ -204,11 +211,17 @@ function noticedIn({ columns, list }: TableDescription, names: ReadonlyMap<strin
 function addRights(table: TableDescription, fields: Record<string, FieldDraft>, names: ReadonlyMap<string, string>, joins: ReadonlySet<string>, meaning: TableMeaning | undefined): OpenPoint[] {
   const unsaid: string[] = []
   const times: string[] = []
+  const standing = amountsOfDays(table)
+  const periods = periodsOf(table)
   for (const column of table.columns) {
     const name = names.get(column.name)
     const field = name === undefined ? undefined : fields[name]
     if (!field) continue
-    const right = proposedRight(table, column, joins.has(column.name))
+    // whole cents are an amount, and no number of something
+    const proposed = proposedRight(table, field.kept_in === undefined ? column : { ...column, kind: 'decimal' }, joins.has(column.name))
+    // a whole number is only shown as long as nothing says that it counts something, and here the table says it
+    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const]
+      : periods.has(column.name) && Array.isArray(proposed) && !proposed.includes('group') ? ['show' as const, 'group' as const, ...proposed.filter((one) => one === 'join')] : proposed
     // An amount with more digits than a package has is a text there, and texts are not added up
     const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
     if (right === null) unsaid.push(name!)
@@ -278,6 +291,7 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
     content: {
       id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
       title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      ...(link.reason === 'versions' && { description: 'There is one row for each version. Choose the one of today, or the one of a day.' }),
       ...(link.reason === 'texts' && { description: 'There is one row for each language. Choose one of them.' }),
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
@@ -310,12 +324,13 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     together: `They belong to the same tables as the key of the other table.`,
     key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     same_number: `"${column}" has the name of a number of the other table to which one more table points.`,
+    versions: `The other table has a row for each version, and "${column}" is the number of what they are versions of.`,
     texts: `The other table has one row for each language, and "${column}" is the other part of its key.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
-  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts')
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts' && link.reason !== 'versions')
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {

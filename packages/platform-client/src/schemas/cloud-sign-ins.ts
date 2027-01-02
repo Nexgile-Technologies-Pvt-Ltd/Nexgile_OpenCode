@@ -331,7 +331,7 @@ export const IDENTITY_PATHS = { configuration: '/.well-known/openid-configuratio
 export const CLOUD_SIGN_IN_ROUTES = {
   'cloudSignIns.list': defineRoute({ id: 'cloudSignIns.list', method: 'GET', path: '/api/v1/orgs/:orgId/cloud-sign-ins', params: Org, response: CloudSignInList, ...reads }),
   'cloudSignIns.create': defineRoute({ id: 'cloudSignIns.create', method: 'POST', path: '/api/v1/orgs/:orgId/cloud-sign-ins', params: Org, body: CreateCloudSignInBody, response: CloudSignIn, status: 201, idempotency: 'supported', ...writes }),
-  'cloudSignIns.update': defineRoute({ id: 'cloudSignIns.update', method: 'PUT', path: '/api/v1/orgs/:orgId/cloud-sign-ins/:signInId', params: One, body: UpdateCloudSignInBody, response: CloudSignIn, ...writes }),
+  'cloudSignIns.update': defineRoute({ id: 'cloudSignIns.update', method: 'PUT', path: '/api/v1/orgs/:orgId/cloud-sign-ins/:signInId', params: One, body: UpdateCloudSignInBody, response: CloudSignIn, ...writes, idempotency: 'supported' }),
   'cloudSignIns.delete': defineRoute({ id: 'cloudSignIns.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/cloud-sign-ins/:signInId', params: One, query: DeleteCloudSignInQuery, response: z.undefined(), status: 204, ...writes }),
   'cloudSignIns.check': defineRoute({ id: 'cloudSignIns.check', method: 'POST', path: '/api/v1/orgs/:orgId/cloud-sign-ins/:signInId/check', params: One, body: CheckCloudSignInBody, response: CloudSignInCheck, ...writes }),
 } as const

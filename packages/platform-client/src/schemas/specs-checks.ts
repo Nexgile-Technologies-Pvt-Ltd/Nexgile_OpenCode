@@ -21,7 +21,7 @@ import { QUALITY_ENTRY_TOPICS } from './specs-quality.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'ai', 'terms', 'sources', 'frontMatter', 'secret', 'contract'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'values', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'ai', 'terms', 'sources', 'frontMatter', 'secret', 'contract'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({
@@ -43,6 +43,8 @@ export const SpecCheckFinding = z.strictObject({
   suggestion: z.string().max(4000).optional(),
   /** What the text at `column` can be replaced by (`SPEC_TERM`, DSI-4). */
   replacement: z.string().max(4000).optional(),
+  /** What the text at `column` can mean, each as it can be written instead (`SPEC_TWO_WAYS`: "3 April 2027", "4 March 2027"). */
+  readings: z.tuple([z.string().max(100), z.string().max(100)]).readonly().optional(),
   /** SCP-5: the topic of the quality targets that puts a number to the vague word (`QUALITY_ENTRY_TOPICS`). */
   qualityTopic: z.enum(QUALITY_ENTRY_TOPICS).optional(),
   /** TRC-7: the place a source is missing at (`SPEC_NO_SOURCE`). */

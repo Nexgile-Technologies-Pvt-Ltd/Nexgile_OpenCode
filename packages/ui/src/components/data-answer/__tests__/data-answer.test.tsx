@@ -10,7 +10,8 @@ import { renderChartSvg } from '../../charts/chart-svg'
 import { Markdown } from '../../markdown/Markdown'
 import { changeOf, formOf, isInTime, numberInWords, priceInWords, sizeInWords, timeOfDay, unitBeside } from '../answer-format'
 import { DataAnswerEntryContext, type DataAnswerEntryProps, DataAnswerWorkedOutContext } from '../actions'
-import { DataAnswerCard, rowsForFile } from '../DataAnswerCard'
+import { rowsForFile } from '../answer-file'
+import { DataAnswerCard } from '../DataAnswerCard'
 
 const LOOK: AnswerLook = { question: 'How many <b>customers</b> bought something?', unit: 'customers', period: '28 December to 3 January', dataUntil: 'today 6:00', why: 'Two shops were closed.', valueColumn: null, labelColumn: 'week', seriesColumn: null, row: 'last', checkColumn: null, checkedHow: 'from the payments', because: null }
 const source = (statement: string, rows: Array<Array<string | null>>, names = ['week', 'n']) => ({ id: 'aaaaaaaaaaaa', connection: 'sales', statement, at: '2026-12-31T08:00:00.000Z', tables: ['sales.orders'], bytes: 8e8, usd: 0.004, rows: { columns: names.map((name) => ({ name, kind: 'integer' })), rows, isCut: false } })

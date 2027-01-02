@@ -341,6 +341,7 @@ export const ENVIRONMENT_ROUTES = {
   'environments.get': defineRoute({ id: 'environments.get', method: 'GET', path: ONE, params: EnvironmentParams, response: EnvironmentAnswer, scopes: READ, ...base }),
   'environments.update': defineRoute({
     id: 'environments.update', method: 'PATCH', path: ONE, params: EnvironmentParams, body: UpdateEnvironmentBody, response: EnvironmentAnswer, maxBodyBytes: 256 * 1024, scopes: WRITE, ...base,
+    idempotency: 'supported',
   }),
   'environments.delete': defineRoute({ id: 'environments.delete', method: 'DELETE', path: ONE, params: EnvironmentParams, response: z.undefined(), status: 204, scopes: WRITE, ...base }),
   'environments.build': defineRoute({
@@ -357,7 +358,7 @@ export const ENVIRONMENT_ROUTES = {
     id: 'environments.builds.log', method: 'GET', path: `${ONE}/builds/:number/log`, params: BuildParams, query: LogQuery, response: EnvironmentLogAnswer, scopes: WRITE, ...base,
   }),
   'environments.pin': defineRoute({ id: 'environments.pin', method: 'PUT', path: `${ONE}/pin`, params: EnvironmentParams, body: PinEnvironmentBody, response: EnvironmentAnswer, scopes: WRITE, ...base }),
-  'environments.unpin': defineRoute({ id: 'environments.unpin', method: 'DELETE', path: `${ONE}/pin`, params: EnvironmentParams, response: EnvironmentAnswer, scopes: WRITE, ...base }),
+  'environments.unpin': defineRoute({ id: 'environments.unpin', method: 'DELETE', path: `${ONE}/pin`, params: EnvironmentParams, response: EnvironmentAnswer, scopes: WRITE, ...base, idempotency: 'supported' }),
   'environments.compare': defineRoute({
     id: 'environments.compare', method: 'GET', path: `${ONE}/compare`, params: EnvironmentParams, query: CompareQuery, response: EnvironmentComparison, scopes: WRITE, ...base,
   }),

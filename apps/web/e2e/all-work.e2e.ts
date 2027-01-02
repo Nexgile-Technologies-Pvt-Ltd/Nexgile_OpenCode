@@ -199,6 +199,8 @@ test('an answer that comes late, is refused or cut off: the words stay, and "Try
   const [shop] = await madeUpWorkspaces(org, org.owner.userId, ['shop-demo'])
   await tellWork(org, shop!.id, [asking('c1', 'Which colour has the till?', 'Which colour should it have at night?')])
   const came = await takesAnswers(page, [{ status: 500, code: 'internal' }, 'cut', { status: 409, code: 'conflict', reason: 'workspace_outdated' }, { status: 503, code: 'unavailable', reason: 'workspace_starting' }, 'over'], undefined, 1_500)
+  const keys: (string | undefined)[] = []
+  page.on('request', request => { if (/\/work\/answer$/.test(request.url())) keys.push(request.headers()['idempotency-key']) })
   await page.goto(pathOf(org))
   const words = card(page).getByTestId('all-work-words')
   // It sleeps, so its answer starts it
@@ -217,6 +219,9 @@ test('an answer that comes late, is refused or cut off: the words stay, and "Try
   await expect(card(page).getByTestId('all-work-answered')).toHaveText(en('allWork.answered.over'))
   await expect(card(page).getByTestId('all-work-lost-words')).toContainText('A dark blue')
   expect(came).toHaveLength(5)
+  // An answer that nobody said anything about goes on with its key, so that it cannot be taken for that of somebody else; what was answered gets a new one
+  expect(keys.every(key => key !== undefined)).toBe(true)
+  expect(keys.map(key => keys.indexOf(key))).toEqual([0, 1, 1, 3, 3])
 
   // The next question of the same chat is not the one that was typed for
   await tellWork(org, shop!.id, [asking('c1', 'Which colour has the till?', 'And in the morning?', [], { ask: { id: 'words:other', kind: 'question', text: 'And in the morning?', choices: [] } })])

@@ -13,10 +13,12 @@ export interface EndedCertificate { asked: string; key: string; out: string; ca?
 export function endedCertificate({ asked, key, out, ca, more }: EndedCertificate): void {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-ended-'))
   try {
-    const at = (name: string) => join(folder, name)
+    // openssl takes a "\" in its settings for the begin of another sign
+    const own = folder.replaceAll('\\', '/')
+    const at = (name: string) => `${own}/${name}`
     writeFileSync(at('index'), '')
     writeFileSync(at('settings'), [
-      '[ca]', 'default_ca = own', '[own]', `database = ${at('index')}`, `new_certs_dir = ${folder}`, 'rand_serial = yes', 'default_md = sha256', 'policy = any', 'unique_subject = no',
+      '[ca]', 'default_ca = own', '[own]', `database = ${at('index')}`, `new_certs_dir = ${own}`, 'rand_serial = yes', 'default_md = sha256', 'policy = any', 'unique_subject = no',
       '[any]', 'commonName = supplied', '[more]', more ?? 'basicConstraints = CA:FALSE', '',
     ].join('\n'))
     const signer = ca ? ['-cert', ca.certificate, '-keyfile', ca.key] : ['-selfsign', '-keyfile', key]

@@ -236,7 +236,7 @@ export const DATA_PAGE_ROUTES = {
   'data.keepPage': defineRoute({ id: 'data.keepPage', method: 'POST', path: at, params: Org, body: DataPageBody, response: z.strictObject({ page: DataPage.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people }),
   'data.page': defineRoute({ id: 'data.page', method: 'GET', path: `${at}/:pageId`, params: OfPage, response: Answer, ...people }),
   'data.updatePage': defineRoute({ id: 'data.updatePage', method: 'PATCH', path: `${at}/:pageId`, params: OfPage, body: DataPagePatch, response: Answer, ...people }),
-  'data.deletePage': defineRoute({ id: 'data.deletePage', method: 'DELETE', path: `${at}/:pageId`, params: OfPage, response: z.strictObject({ ok: z.literal(true) }), ...people }),
+  'data.deletePage': defineRoute({ id: 'data.deletePage', method: 'DELETE', path: `${at}/:pageId`, params: OfPage, response: z.strictObject({ ok: z.literal(true) }), ...people, idempotency: 'supported' }),
   /** Asks again, with the rights of whoever opens it. `keep`: its numbers take the place of the kept ones. */
   'data.openPage': defineRoute({
     id: 'data.openPage', method: 'POST', path: `${at}/:pageId/answers`, params: OfPage, body: z.strictObject({ keep: z.boolean().default(false) }), response: z.strictObject({ page: DataPage, card: DataAnswerCard.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people,

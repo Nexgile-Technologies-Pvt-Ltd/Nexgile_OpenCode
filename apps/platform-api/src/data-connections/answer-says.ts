@@ -2,8 +2,9 @@
 import { plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { changeOf, EMPTY_LINE, type MapChange, mapChangesInWords, noteInLine, numberInWords, olderInWords, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
-import { restsInWords } from '@nexgile/shared/databases/missing'
+import { changeOf, EMPTY_LINE, lineName, type MapChange, mapChangesInWords, noteInLine, numberInWords, olderInWords, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
+import { moreRowsThan } from '@nexgile/shared/databases/answer-notes'
+import { MISSING_LIMITS, restsInWords } from '@nexgile/shared/databases/missing'
 import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { emailTranslator } from '../notifications/email/templates/layout.ts'
 import type { Missing, ToldChanges } from './clock.ts'
@@ -19,15 +20,24 @@ const cut = (text: string, most: number): string => (text.length > most ? `${tex
 /** The first rows of the answer, one after the other. */
 export function rowsOf({ points }: Pick<DataAnswerCard, 'points'>, most = ROWS_SAID): { rows: Array<{ label: string; value: string | null }>; more: number } {
   if (!points) return { rows: [], more: 0 }
-  const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: [label.trim() || EMPTY_LINE, ...(name || points.series.length > 1 ? [name.trim() || EMPTY_LINE] : [])].join(', '), value: values[at] ?? null })))
+  const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: [lineName(label, () => EMPTY_LINE), ...(name || points.series.length > 1 ? [name.trim() || EMPTY_LINE] : [])].join(', '), value: values[at] ?? null })))
   return { rows: all.slice(0, most), more: Math.max(0, all.length - most) }
+}
+
+/** Where its rows are not all of them, it says so. A card shows that below its chart, and a message has only the sentences. */
+export const withAllSaid = (card: DataAnswerCard): DataAnswerCard => (card.points?.isCut ? { ...card, says: [moreRowsThan(card.points.labels.length), ...(card.says ?? [])].slice(0, MISSING_LIMITS.missing) } : card)
+
+/** The card as somebody reads it who has only the message: also with what two systems do not say the same about, and which of them counts. */
+const forMessage = (asKept: DataAnswerCard): DataAnswerCard => {
+  const card = withNames(asKept, 'en')
+  return withAllSaid(card.differs ? { ...card, says: [...(card.says ?? []), ...card.differs].slice(0, MISSING_LIMITS.missing) } : card)
 }
 
 /** The first and the last one say it. */
 const endsOf = (labels: readonly string[]): string[] => (labels.length > 1 ? [labels[0]!, labels.at(-1)!] : [...labels])
 type AnswerPayload = Omit<NotificationPayload<'data.answer'>, 'pageId' | 'title' | 'timeZone'>
 export function payloadOf(asKept: DataAnswerCard): AnswerPayload {
-  const card = withNames(asKept, 'en')
+  const card = forMessage(asKept)
   const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
   return {
     connection: card.connection, value: card.value && cut(card.value, 100), unit: card.unit, period: card.period, askedAt: card.askedAt!, change: card.change && { ...card.change, value: cut(card.change.value, 100), label: cut(card.change.label, 200) },
@@ -73,7 +83,7 @@ function changesInChat(told: ToldChanges, { change, points }: Pick<DataAnswerCar
 }
 
 export function answerInChat(title: string, asKept: DataAnswerCard, timeZone: string, told: ToldChanges = { changes: [], more: 0 }, { isForOthers = false }: { isForOthers?: boolean } = {}): string {
-  const card = withNames(asKept, 'en')
+  const card = forMessage(asKept)
   const change = changeOf(card, 'en')
   const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
   const number = card.value === null ? null : `${withUnit(card.value, card.unit)}${change ? `, ${said(String(emailTranslator()(change.key, change.values)))}` : ''}`

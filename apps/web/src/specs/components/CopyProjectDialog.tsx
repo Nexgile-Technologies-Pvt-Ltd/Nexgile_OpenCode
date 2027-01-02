@@ -19,7 +19,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import type { KeyCheck } from '../hooks/useKeyCheck'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import type { KeyField } from '../key-suggest'
+import { ownLettersWords, type KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
 import { copyOutcome, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyOutcome, type CopyValues, type ProjectCopyPart } from '../project-copy'
@@ -61,7 +61,8 @@ export function CopyProjectFields({ values, keyField, keyCheck, personal, faults
   const said = (found: CopyFault | undefined) => (found ? t(found.key, found.values) : null)
   const nameError = said(fault('name')) ?? (problem?.field === 'name' ? t(problem.key, problem.values) : null)
   const keyTaken = keyCheck?.key === values.key && keyCheck.state === 'taken'
-  const keyError = said(fault('key')) ?? (problem?.field === 'key' ? t(problem.key, problem.values) : keyTaken ? t('specs.project.errors.keyTaken') : null)
+  const own = ownLettersWords(values.key)
+  const keyError = said(fault('key')) ?? (problem?.field === 'key' ? t(problem.key, problem.values) : own ? t(own.key, own.values) : keyTaken ? t('specs.project.errors.keyTaken') : null)
   const descriptionError = said(fault('description'))
   const partsError = said(fault('parts'))
   const describedKey = [`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')

@@ -150,7 +150,7 @@ The key of an action is the same for two pieces of work, such as a key of the da
 ```diff
  undo: null
 -key: ["refund", "${run.startedAt}"]
-+key: ["${run.caseId}", "${input.invoiceId}"]
++key: ["${input.invoiceId}"]
  key_sent_as: { header: Idempotency-Key }
 ```
 
@@ -2689,6 +2689,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `wrong_tax` | An amount with the tax in it and one without it are put together. | `formula: sum(paid) + sum(net_amount)` | "Paid" has the tax in it, and "Net amount" is without the tax. They are never added up, taken from each other, divided or compared: what comes out is wrong by the tax. At "formula" in ontology/numbers/turnover.yaml: use amounts that all have the tax in them, or amounts that are all without it. |
 | `wrong_unit` | Numbers in two units, such as kilograms and pieces, are added or compared. | `formula: sum(weight) + sum(parcels)` | "Weight" is counted in kg, and "Parcels" in pcs. They are never added up, taken from each other or compared, because nothing is converted. At "formula" in ontology/numbers/turnover.yaml: use numbers that are counted in the same unit, because nothing is converted. |
+| `made_twice` | A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more. | `formula: sum(net_amount) / 100` | "Net amount" comes in full, in EUR: the map knows in what its source keeps it. Take "/ 100" out. At "formula" in ontology/numbers/turnover.yaml: take "/ 100" out. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Write average(pieces), take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: write average(pieces), take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
@@ -3273,6 +3274,38 @@ them leads to a person. A word for nothing, such as `none`, is not reported: no 
 
 - **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
 - **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+### APPROVAL_IN_PARTS
+
+**A warning.** A person is asked from a certain amount on, and nothing adds up what goes out in smaller parts. Five refunds of 499 to one customer are 2,495, and nobody is asked. Somebody does it on purpose, or an agent does it because the smaller one worked.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] } }
+ state: approved
+```
+
+- **The check says:** A person is asked about "book-refund" when "amount" is large (500 EUR), and each one is looked at alone. Several smaller ones for the same customer go out, and nobody is asked.
+- **Repair:** Write beside "when" in line 23 of ontology/actions/book-refund.yaml what is added up: in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500", within: 30d, same: ["${input.customerId}"] }. "same" names the field that says for whom it is. When several small ones are fine, write in_parts: { over: none, reason: "..." } with the true reason.
+
+### PARTS_DO_NOT_MEET
+
+Two actions say that they are added up with each other, and they never can be. They have the same name there, and one counts euros and the other dollars, or one says the customer and the other also the order. Each then has a sum of its own, and nobody notices.
+
+`ontology/actions/give-voucher.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}", "${run.caseId}"], name: money-back } }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"], name: money-back } }
+ state: approved
+```
+
+- **The check says:** "give-voucher" and "book-refund" are added up as "money-back", and one has 2 values in "same", the other 1 value in "same". So each of them has a sum of its own.
+- **Repair:** Write the same values into "same" of both, in the same order, such as the number of the customer alone.
 
 ### APPROVAL_NOT_BELOW_ZERO
 

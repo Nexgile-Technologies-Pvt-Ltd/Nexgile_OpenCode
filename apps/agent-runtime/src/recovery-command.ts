@@ -2,7 +2,8 @@
  * `recovery check`, `recovery since`, `recovery status`, `recovery restored` and `recovery open`: after the database came back from a backup, for whoever may use
  * the server. They need the settings, the database and the object store and nothing else. docs/agents/restore.md is the guide.
  *
- * `recovery moved` and `recovery apart` say what it means that the database names another address than the settings: docs/agents/copies.md.
+ * `recovery moved` and `recovery apart` say what it means that the database names another address than the settings: docs/agents/copies.md. `recovery hand-over`
+ * is the last step before a copy goes to another company: docs/agents/part-of-a-company.md.
  */
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
@@ -12,6 +13,7 @@ import { type AreaRecovery, askDatabaseBefore, type AskedBefore, checkRestored, 
 import { listAreas, openStore, readInstallation, type RecoveryReason, type Store, type TakenApart } from '@nexgile/agent-runtime/store'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { csvRow } from '@nexgile/agent-runtime/usage'
+import { type HandOverCommand, handOverCommand } from './hand-over-command.ts'
 import { reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
@@ -29,7 +31,10 @@ export const RECOVERY_USAGE = `Usage: recovery check [--area <area>]      is eve
        recovery moved                       the Runtime has another address in the browser now: the one in the settings
        recovery apart --from <address> [--by <your name>]   this is a copy of the Runtime at that address, for example to try something. Every key, bot and open
                                             run of the first one goes out of the copy, and cannot be brought back. Before the first start of the copy
-Each takes --settings <file> too. A time looks like 2027-01-31T08:00:00Z.`
+       recovery hand-over [--sure] [--by <your name>] [--owner-on-input]   this copy goes to another company. Says what it still has that belongs to no area, and with
+                                            --sure deletes that for good: designs, the rules of the organization, trusted keys, and people whom none of its areas names
+Each takes --settings <file> too. A time looks like 2027-01-31T08:00:00Z. With --owner-on-input the address of the database with the login of the owner of the tables comes
+on the standard input.`
 
 const text = { type: 'string' } as const
 const OPTIONS = {
@@ -40,15 +45,16 @@ const OPTIONS = {
   open: { settings: text, area: text, reason: text, by: text },
   moved: { settings: text },
   apart: { settings: text, from: text, by: text },
+  'hand-over': { settings: text, sure: { type: 'boolean' }, by: text, 'owner-on-input': { type: 'boolean' } },
 } as const
 
-export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string; list: boolean } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string } | { what: 'moved' } | { what: 'apart'; from: string; by: string })
+export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string; list: boolean } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string } | { what: 'moved' } | { what: 'apart'; from: string; by: string } | HandOverCommand)
 
 /** Null: this is no such command, or it does not say clearly what it wants. */
 export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
   const [what, ...rest] = args
   if (what === undefined || !Object.hasOwn(OPTIONS, what)) return null
-  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; list?: boolean; 'back-to'?: string; from?: string }
+  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; list?: boolean; 'back-to'?: string; from?: string; sure?: boolean; 'owner-on-input'?: boolean }
   try {
     values = parseArgs({ args: rest, options: OPTIONS[what as keyof typeof OPTIONS], allowPositionals: false }).values as typeof values
   } catch {
@@ -65,6 +71,10 @@ export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
     return backTo === null || Number.isNaN(backTo.getTime()) || backTo.getTime() > Date.now() ? null : { what, backTo, ...common }
   }
   if (what === 'moved') return { what, ...common }
+  if (what === 'hand-over') {
+    const { sure: isSure = false, 'owner-on-input': ownerOnInput = false } = values
+    return by.trim() === '' || (ownerOnInput && !isSure) ? null : { what, isSure, by: by.trim(), ownerOnInput, ...common }
+  }
   // without its scheme, nobody knows whether a word is an address
   if (what === 'apart') return /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/.test(values.from ?? '') ? { what, from: values.from!.replace(/\/+$/, ''), by, ...common } : null
   const { success, data: reason } = reasonField('is missing').safeParse(values.reason)
@@ -72,7 +82,7 @@ export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
 }
 
 /** Runs the command; the answer is the exit code. 1: it was refused, or there is nothing of that name. */
-export async function recoveryCommand(command: RecoveryCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
+export async function recoveryCommand(command: RecoveryCommand, settings: Settings, output: Output, env: Environment, input: () => Promise<string> = () => Bun.stdin.text()): Promise<number> {
   const { values: objects, copies } = await objectsForCommand(settings, env)
   const store = await openStore({ url: settings.database.url, objects, connections: Math.min(settings.database.connections, 6) })
   try {
@@ -108,6 +118,8 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
         return await moved(store, settings, output)
       case 'apart':
         return await apart(store, settings, command, output)
+      case 'hand-over':
+        return await handOverCommand(store, settings, command, output, input)
     }
   } finally {
     await store.close()

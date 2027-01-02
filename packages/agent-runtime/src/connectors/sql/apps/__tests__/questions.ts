@@ -25,4 +25,8 @@ export const QUESTIONS: ReadonlyArray<readonly [asks: string, sql: string]> = [
   ['seats by stage, and how many say nothing about them', 'select StageName, sum(Seats) as seats, count(*) - count(Seats) as unknown from Opportunity group by StageName'],
   ['the share of each stage', 'with s as (select StageName, sum(Amount) as worth from Opportunity group by StageName) select StageName, round(100 * worth / sum(worth) over (), 1) as share from s'],
   ['the worth of won deals against the one of lost ones', "select sum(Amount) filter (where StageName = 'Won') as won, sum(Amount) filter (where StageName = 'Lost') as lost from Opportunity"],
+  // how a question asks for the last day of a stock that is kept for each day (#2481)
+  ['the worth on the last day of a time', "select sum(d.Amount) as worth from Opportunity d where d.CloseDate = (select max(d.CloseDate) from Opportunity d where d.CloseDate >= DATE '2026-01-01' and d.CloseDate <= DATE '2026-06-30')"],
+  ['the worth on the last day of each month', "select date_trunc('month', d.CloseDate) as month, sum(d.Amount) as worth from Opportunity d where d.CloseDate in (select max(d.CloseDate) from Opportunity d where d.CloseDate <= DATE '2026-12-31' group by date_trunc('month', d.CloseDate)) group by 1"],
+  ['the worth of those with the most seats, as a year and a month are one number', 'select sum(d.Amount) as worth from Opportunity d where (d.Seats * 100 + 1) = (select max((d.Seats * 100 + 1)) from Opportunity d where d.Seats <= 40)'],
 ]

@@ -1,7 +1,7 @@
 import * as React from "react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
-import { leaveFocusInDialog, useCollisionPadding } from "@nexgile/ui"
+import { leaveFocusWhereItIs, useCollisionPadding } from "@nexgile/ui"
 
 import { cn } from "@/lib/utils"
 
@@ -105,7 +105,7 @@ function DropdownMenuContent({
         )}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
-          leaveFocusInDialog(event)
+          leaveFocusWhereItIs(event)
         }}
         {...props}
       />

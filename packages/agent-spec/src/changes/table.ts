@@ -169,6 +169,8 @@ const OBJECT_FIELD: NamedShape = {
     written: value(unclear, { ...optional, types: ['string'] }),
     // with it, sums that nobody had refused before are refused, and the other way round
     tax: value(unclear, { ...optional, types: ['string'] }),
+    // every sum and every limit is another number with it
+    kept_in: value(unclear, { ...optional, types: ['string'] }),
     unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
     unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },
@@ -402,6 +404,15 @@ const answerClock = value(more(rank('all_time', ...ANSWER_CLOCKS)), absent('all_
 /** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
 const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
 
+/** A smaller sum over a longer time brings in a person more often. Of what is added up, and for whom, nobody can say that. */
+const addedUp: RiskRule = (before, after, around) => {
+  const [from, to] = [before, after].map((one) => (own(one, 'over') === 'none' ? undefined : one))
+  if (from === undefined || to === undefined) return guards('neutral')(from, to, around)
+  if (['sum_of', 'currency', 'same', 'name'].some((name) => canonical(own(from, name)) !== canonical(own(to, name)))) return 'unclear'
+  const risks = new Set([more(level((value) => Number(value)))(own(from, 'over'), own(to, 'over'), around), less(duration)(own(from, 'within'), own(to, 'within'), around)])
+  return risks.has('riskier') && risks.has('safer') ? 'unclear' : risks.has('riskier') ? 'riskier' : risks.has('safer') ? 'safer' : 'neutral'
+}
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -420,6 +431,7 @@ const APPROVAL: Shape = {
           stand_in: value(unclear),
           give_up: giveUp,
           clock: answerClock,
+          in_parts: value(addedUp, { ...optional, covers: ['sum_of', 'currency', 'over', 'within', 'same', 'name', 'reason'] }),
           own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {

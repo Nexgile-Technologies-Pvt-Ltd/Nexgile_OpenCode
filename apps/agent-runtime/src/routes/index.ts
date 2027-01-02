@@ -60,6 +60,7 @@ import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeAroundRoutes } from './knowledge-around.ts'
 import { knowledgeRecordRoutes } from './knowledge-records.ts'
 import { knowledgeScanRoutes } from './knowledge-scans.ts'
+import { wholeBaseRoutes } from './knowledge-whole.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
@@ -115,6 +116,7 @@ import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
 import { personRequestRoutes } from './person-requests.ts'
+import { saidNoRoutes } from './said-no.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
@@ -186,6 +188,7 @@ export const ROUTES: readonly Route[] = [
   ...organizationRulesRoutes,
   ...evidenceRoutes,
   ...personRequestRoutes,
+  ...saidNoRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,
@@ -198,6 +201,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeGraphRoutes,
   ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
+  ...wholeBaseRoutes,
   ...knowledgeFactRoutes,
   ...wholeFactRoutes,
   ...knowledgeSourceRoutes,

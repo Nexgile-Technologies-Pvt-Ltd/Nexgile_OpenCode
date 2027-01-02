@@ -17,10 +17,14 @@ const MAP = figureMap()
 interface FieldType { type: string; format?: string }
 const typeOf = (table: FigureTable, name: string): FieldType => MAP.objects[table]!.fields[name] as FieldType
 
+const fitsInt32 = (of: FigureValue): boolean => Math.abs(Number(of)) < 2 ** 31
+/** A floating number has 15 digits for certain, and no program that keeps more of them in one can have them back. */
+const asDouble = (of: FigureValue): Double | Decimal128 => (String(of).replace(/\D/g, '').length > 15 ? Decimal128.fromString(String(of)) : new Double(Number(of)))
+
 /** As a program should keep it. */
 export function flatValue({ type, format }: FieldType, of: FigureValue): unknown {
   if (of === null) return null
-  if (type === 'integer') return new Int32(Number(of))
+  if (type === 'integer') return fitsInt32(of) ? new Int32(Number(of)) : Long.fromString(String(of))
   if (format === 'decimal') return Decimal128.fromString(String(of))
   return format === 'date-time' || format === 'date' ? new Date(String(of)) : of
 }
@@ -30,9 +34,9 @@ export function grownValues(): (type: FieldType, of: FigureValue) => unknown {
   const next = (count: number): number => (turn = (turn * 31 + 7) % 9973) % count
   return ({ type, format }, of) => {
     if (of === null) return [null, undefined, '', ' '][next(format === undefined && type === 'string' ? 4 : 2)]
-    if (type === 'integer') return [new Int32(Number(of)), Long.fromNumber(Number(of)), new Double(Number(of)), String(of)][next(4)]
+    if (type === 'integer') return [fitsInt32(of) ? new Int32(Number(of)) : Long.fromString(String(of)), Long.fromString(String(of)), asDouble(of), String(of)][next(4)]
     if (type === 'boolean') return [of, of ? new Int32(1) : new Int32(0)][next(2)]
-    if (format === 'decimal') return [Decimal128.fromString(String(of)), new Double(Number(of)), String(of), new Double(Number(of))][next(4)]
+    if (format === 'decimal') return [Decimal128.fromString(String(of)), asDouble(of), String(of), asDouble(of)][next(4)]
     if (format === 'date') return [new Date(String(of)), String(of), `${String(of)}T00:00:00Z`][next(3)]
     if (format === 'date-time') return [new Date(String(of)), new Date(String(of)), String(of), String(of).replace('Z', '+00:00')][next(4)]
     return of

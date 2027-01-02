@@ -69,6 +69,7 @@ actions:
           mimeType: multipart/mixed
           filename: ""
           headers:
+            - {name: Authentication-Results, value: "mx.google.com; dkim=pass header.i=@northwind.test header.s=s1 header.b=Zr2Qm1Xb; spf=pass (google.com: domain of otto@northwind.test designates 192.0.2.25 as permitted sender) smtp.mailfrom=otto@northwind.test; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=northwind.test"}
             - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
             - {name: To, value: '"Mia Member" <member@acme.test>'}
             - {name: Subject, value: Invoice 4711}
@@ -99,6 +100,8 @@ actions:
         conversation: 19e3cf780f998098
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
         subject: Invoice 4711
@@ -110,6 +113,8 @@ actions:
           Hello Mia,
 
           here is the invoice.
+        older: []
+        passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
   read-conversation:
@@ -158,6 +163,8 @@ actions:
           conversation: 19e3cf780f998098
           from: otto@northwind.test
           fromName: Otto Outside
+          sender: not_proven
+          answersTo: []
           to: [member@acme.test]
           cc: []
           subject: Invoice 4711
@@ -169,6 +176,8 @@ actions:
             Hello Mia,
 
             here is the invoice.
+          older: []
+          passesOn: false
           files: [4711.pdf]
     - input: {conversation: 19e3cf780f998098}
       request: {method: GET, path: /users/me/threads/19e3cf780f998098, query: {format: full}}
@@ -7114,10 +7123,10 @@ starts:
               id: 19eee17598213590
               threadId: 19ca26e6c5071598
               labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
-              snippet: Two more, please.
+              snippet: "Two more, please. On Mon, 29 Mar 2027 at 16:20, Mia Member &lt;member@acme.test&gt; wrote:"
               historyId: "1005"
               internalDate: "1806400800123"
-              sizeEstimate: 319
+              sizeEstimate: 435
               payload:
                 partId: ""
                 mimeType: text/plain
@@ -7125,13 +7134,13 @@ starts:
                 headers:
                   - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
                   - {name: To, value: '"Mia Member" <member@acme.test>'}
-                  - {name: Subject, value: Order 4712}
+                  - {name: Subject, value: "Re: Order 4712"}
                   - {name: Date, value: "Tue, 30 Mar 2027 10:00:00 +0000"}
                   - {name: Message-ID, value: <43ff4e34876605d53b533f6f@northwind.test>}
                   - {name: MIME-Version, value: "1.0"}
                   - {name: Content-Type, value: text/plain; charset="UTF-8"}
                   - {name: Content-Transfer-Encoding, value: base64}
-                body: {size: 17, data: VHdvIG1vcmUsIHBsZWFzZS4=}
+                body: {size: 133, data: VHdvIG1vcmUsIHBsZWFzZS4KCk9uIE1vbiwgMjkgTWFyIDIwMjcgYXQgMTY6MjAsIE1pYSBNZW1iZXIgPG1lbWJlckBhY21lLnRlc3Q+IHdyb3RlOgo+IFlvdXIgb3JkZXIgNDcxMiBpcyBvbiBpdHMgd2F5OiB0aHJlZSBjaGFpcnMuCg==}
             takes: [404]
         nothing: {resultSizeEstimate: 0}
       renew:
@@ -7142,14 +7151,20 @@ starts:
         conversation: 19ca26e6c5071598
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: not_proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
-        subject: Order 4712
+        subject: "Re: Order 4712"
         at: 2027-03-30T10:00:00.123Z
-        about: Two more, please.
+        about: "Two more, please. On Mon, 29 Mar 2027 at 16:20, Mia Member <member@acme.test> wrote:"
         isUnread: true
         labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
         text: Two more, please.
+        older:
+          - head: "On Mon, 29 Mar 2027 at 16:20, Mia Member <member@acme.test> wrote:"
+            text: "Your order 4712 is on its way: three chairs."
+        passesOn: false
         files: []
         isAutomatic: false
   document-changed:

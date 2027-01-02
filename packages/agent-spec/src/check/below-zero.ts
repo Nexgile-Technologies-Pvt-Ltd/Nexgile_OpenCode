@@ -3,7 +3,7 @@
  * note as -4000.00 has an amount that is not above 500, so nobody is asked, although it is as much money as 4000.00.
  */
 import { type Expr, parseExpression } from '../expr/index.ts'
-import { type Action, type DataSchema, filePath, limitsOf } from '../schema/index.ts'
+import { type Action, addedUpIn, type DataSchema, filePath, limitsOf } from '../schema/index.ts'
 import { type Add, HERE } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -87,8 +87,9 @@ function canBeBelowZero(schema: DataSchema | undefined): boolean {
   return schema?.type === 'string' && schema.format === 'decimal' && !(Number(schema.minimum) >= 0)
 }
 
-/** A limit counts amounts of zero and more, and refuses each other one (docs/agents/gateway.md). */
-const isCounted = (action: Action, { path }: Measured): boolean => limitsOf(action).some((limit) => 'sum_of' in limit && limit.sum_of.replace(/\s/g, '') === `\${input.${path.join('.')}}`)
+/** A limit counts amounts of zero and more, and refuses each other one (docs/agents/gateway.md). Where small ones are added up, a person is asked about each that is below zero. */
+const isCounted = (action: Action, { path }: Measured): boolean =>
+  [...limitsOf(action), addedUpIn(action.approval)].some((one) => one !== null && 'sum_of' in one && one.sum_of.replace(/\s/g, '') === `\${input.${path.join('.')}}`)
 
 /** An example that is well beyond it. */
 const larger = (than: string): string => (Number(than) < 1 ? '4000' : String(BigInt(than.split('.')[0]!) * 8n))

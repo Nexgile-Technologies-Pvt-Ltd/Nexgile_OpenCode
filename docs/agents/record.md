@@ -130,7 +130,7 @@ The events stay, and the check of the chain holds as before. The record says `re
 
 ## When a person asks for their data
 
-"Which data about me do you have? Send me a copy. Then delete it." In an area with the part `organization_rules` an operator does all of this on the page [Requests of people](requests-of-people.md), which counts the days of the law, looks into the memory, the kept values, the knowledge bases and the channels too, and keeps the proof.
+"Which data about me do you have? Send me a copy. Then delete it." In an area with the part `organization_rules` an operator does all of this on the page [Requests of people](requests-of-people.md), which counts the days of the law, looks into the memory, the kept values, the knowledge bases and the channels too, and keeps the proof. Somebody who says "no agent writes to me" stands in [a list that agents ask before each action](said-no.md): the record has `no.said` and `no.ended` with its number, and no name.
 
 Without it, whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
 

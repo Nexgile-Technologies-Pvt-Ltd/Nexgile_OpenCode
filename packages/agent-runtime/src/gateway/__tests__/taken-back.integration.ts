@@ -9,7 +9,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { listActionsOfRun } from '../../store/index.ts'
 import { Gateway, type UndoResult } from '../index.ts'
 import { refundsPackage } from './package.ts'
-import { book, type GatewayWorld, gatewayWorld } from './world.ts'
+import { book, type GatewayWorld, gatewayWorld, work } from './world.ts'
 
 let w: GatewayWorld
 let scope: RunScope
@@ -288,7 +288,7 @@ describe('what the package takes back itself', () => {
     expect(await takesBack(canceled)).toBe(first)
     const { actions, numbers } = await leftOf()
     expect(numbers).toEqual({ stand: 1, unknown: 0, atWork: 0, takenBack: 1 })
-    expect(actions.map(({ id, takenBack }) => [id, takenBack])).toEqual([[second, null], [first, { id: canceled, action: 'cancel-refund', state: 'done', by: 'run', person: null, at: expect.any(Date) }]])
+    expect(actions.map(({ id, takenBack }) => [id, takenBack])).toEqual([[second, null], [first, { id: canceled, action: 'cancel-refund', state: 'done', by: 'run', person: work.isTalk ? 'sam' : null, at: expect.any(Date) }]])
     // an undo of a person for the same booking finds that it was done
     expect(await undo(first)).toMatchObject({ kind: 'undone_before', attemptId: canceled })
 
@@ -312,14 +312,14 @@ describe('what the package takes back itself', () => {
   test('the ledger does not answer while it looks for it: the action waits, and is not done without a word about it', async () => {
     const invoiceId = newInvoice()
     receiptOf(await act(book(scope, { invoiceId })))
-    const { doneBefore } = w.ledger
-    w.ledger.doneBefore = async () => {
+    const { requestAndBefore } = w.ledger
+    w.ledger.requestAndBefore = async () => {
       throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' })
     }
     const writes = w.finance.writes.length
     expect(codeOf(await w.gateway.act(book(scope, { requestKey: 'cancel', ...cancelInput(invoiceId) })))).toBe('refused unavailable')
     expect(w.finance.writes).toHaveLength(writes)
-    w.ledger.doneBefore = doneBefore
+    w.ledger.requestAndBefore = requestAndBefore
     receiptOf(await act(book(scope, { requestKey: 'cancel', ...cancelInput(invoiceId) })))
   })
 })

@@ -14,6 +14,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TRACKER_LIMITS, type Tracker } from '@nexgile/platform-client'
 import { jiraText } from '../../../test/fakes/fake-jira.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { startDueReads } from '../read.ts'
 import { A, add, answers, app, apps, c, call, capture, choicesOf, clear, closed, closeWorld, cloud, connect, connections, drain, get, items, jobs, metrics, nextJob, ofProject, one, openWorld, own, P, project, rateLimitStore, reader, readDeps, runJob, runRemovals, server, tokens, w } from './trackers-world.ts'
@@ -599,6 +600,53 @@ describe('pausing and letting go', () => {
     await drain(t.id)
     expect(await get(t.id)).toMatchObject({ tickets: 60, run: { read: 60 } })
     expect((await audits('updated')).slice(-2).map((r) => r.details.changed)).toEqual([['paused'], ['resumed']])
+  })
+
+  test('RPL-9: a project whose system was switched off takes no tracker and reads none; its open run stops, a tracker can be removed there, and the rest goes on once it is open again', async () => {
+    const [shop, app2, next] = [cloud.project('SHOP', 'Web shop'), cloud.project('APP', 'App'), cloud.project('NEXT', 'Next')] as const
+    shop.fill({ tickets: 60 })
+    app2.fill({ tickets: 2 })
+    const connectionId = await connect()
+    const [t, other] = [await add(connectionId, shop.id), await add(connectionId, app2.id)]
+    await drain(other.id)
+    const job = (await nextJob(t.id))!
+    server.fail({ path: '/search/jql', skip: 1 }, { kind: 'slow', ms: 300 })
+    const running = runJob(job, { pageSize: 20 })
+    await Bun.sleep(200)
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      // the page that was on its way is the last
+      await running
+      await drain(t.id, { pageSize: 20 })
+      const held = await get(t.id)
+      expect(held.run).toMatchObject({ state: 'stopped', errorCode: 'stopped' })
+      expect(held.tickets).toBeLessThan(60)
+      server.forget()
+      w.clock.now += 48 * 60 * MINUTE
+      expect(await due()).toEqual({ started: 0, lost: 0 })
+      const before = JSON.stringify([await get(t.id), await get(other.id)])
+      for (const who of [P.owner, P.admin]) {
+        for (const [method, path, body] of [
+          ['POST', ofProject(), { connectionId, externalId: next.id }],
+          ['POST', `${one(t.id)}/read`],
+          ['PATCH', one(t.id), { paused: true }],
+          ['PATCH', one(t.id), { readComments: 'none' }],
+        ] as const) {
+          const refused = await call(who, method, path, body)
+          expect([method, path, refused.status, refused.body.error.code, refused.body.error.details]).toEqual([method, path, 403, 'forbidden', { reason: 'project_read_only' }])
+        }
+      }
+      expect(JSON.stringify([await get(t.id), await get(other.id)])).toBe(before)
+      expect(server.requests).toBe(0)
+      // what is there is seen, and can be taken out
+      expect((await call(P.viewer, 'GET', ofProject())).body.trackers).toHaveLength(2)
+      expect((await call(P.owner, 'DELETE', `${one(other.id)}?copy=delete`)).status).toBeLessThan(300)
+    } finally {
+      await turnOn()
+    }
+    expect((await due()).started).toBe(1)
+    await drain(t.id)
+    expect(await get(t.id)).toMatchObject({ tickets: 60, run: { state: 'done' } })
   })
 
   test("the connection's pause and resume take its projects along; one that a person paused stays paused", async () => {

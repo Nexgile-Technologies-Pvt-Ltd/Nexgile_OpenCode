@@ -212,8 +212,8 @@ describe('more is riskier, less is safer', () => {
 
   test('the other safety fields of an action', () => {
     says(ACTION, [['effect: final ', 'effect: reversible '], ['undo: null', 'undo: take-back']], ['safer action.effect changed', 'safer action.undo changed'])
-    says(ACTION, [['key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.invoiceId}"]']], ['safer action.key changed'])
-    says(ACTION, [['key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.invoiceId}", "${input.amount}"]']], ['unclear action.key changed'])
+    says(ACTION, [['key: ["${input.invoiceId}"]', 'key: ["${run.caseId}", "${input.invoiceId}"]']], ['riskier action.key changed'])
+    says(ACTION, [['key: ["${input.invoiceId}"]', 'key: ["${run.caseId}", "${input.amount}"]']], ['unclear action.key changed'])
     says(ACTION, [['key_sent_as: { header: Idempotency-Key }', 'key_sent_as: none']], ['riskier action.key_sent_as changed'])
     says(ACTION, [["== 'booked'\"", "== 'booked' or ${output.status} == 'open'\", late: 1h"]], ['riskier check.expect changed', 'riskier check.late changed'])
     says(ACTION, [["== 'booked'\"", "== 'booked'\", times: \"1\""]], ['safer check.times added'])

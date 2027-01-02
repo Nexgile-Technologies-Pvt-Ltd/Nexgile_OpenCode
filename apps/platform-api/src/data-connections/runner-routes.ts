@@ -31,6 +31,7 @@ import { askableTables } from '../company-map/across/map.ts'
 import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
 import { type DataEnv, dataEnv, isThere } from './env.ts'
+import { aboutWithDays } from './how-it-stood.ts'
 import { countNotes, fits, insertNote, type KeptNote, notesFor, sameNote } from './notes.ts'
 import { isHeardOutside } from './rows-of-person.ts'
 import { costOf, ofTheDay } from './steps.ts'
@@ -144,7 +145,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, map, row.id, { question: body.question }), map: null }
           if (body.table !== undefined) {
             const found = await store.tablesCalled(tx, row.id, body.table, RUNNER_DATA_LIMITS.sameName)
-            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, map, row.id, { tables: found }), map: null }
+            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state, primaryKey }) => ({ schema, name, kind, about: aboutWithDays({ name, about, columns, hidden, primaryKey }), rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, map, row.id, { tables: found }), map: null }
           }
           const items = await store.pageOfTables(tx, row.id, { isAsked: true, limit: RUNNER_DATA_LIMITS.tables + 1, ...(body.query ? { query: body.query } : {}) })
           return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, map, row.id, { question: body.query ?? '' }), map: null }

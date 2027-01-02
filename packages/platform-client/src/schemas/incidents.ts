@@ -333,17 +333,17 @@ const person = { auth: 'session', scope: 'org' } as const
 export const INCIDENT_ROUTES = {
   'incidents.agents.list': defineRoute({ id: 'incidents.agents.list', method: 'GET', path: AGENTS, params: OrgParams, response: IncidentAgents, ...read }),
   'incidents.agents.choices': defineRoute({ id: 'incidents.agents.choices', method: 'GET', path: `${AGENTS}/choices`, params: OrgParams, response: IncidentAgentChoices, ...person }),
-  'incidents.agents.add': defineRoute({ id: 'incidents.agents.add', method: 'POST', path: AGENTS, params: OrgParams, body: AddIncidentAgentBody, response: IncidentAgent, status: 201, ...person, idempotency: { refuse: 'the body can hold the address of a webhook, which is a secret, and the same name twice is refused as already there' } }),
-  'incidents.agents.change': defineRoute({ id: 'incidents.agents.change', method: 'PUT', path: `${AGENTS}/:agentId`, params: AgentParams, body: ChangeIncidentAgentBody, response: IncidentAgent, ...person }),
+  'incidents.agents.add': defineRoute({ id: 'incidents.agents.add', method: 'POST', path: AGENTS, params: OrgParams, body: AddIncidentAgentBody, response: IncidentAgent, status: 201, ...person, idempotency: 'supported' }),
+  'incidents.agents.change': defineRoute({ id: 'incidents.agents.change', method: 'PUT', path: `${AGENTS}/:agentId`, params: AgentParams, body: ChangeIncidentAgentBody, response: IncidentAgent, ...person, idempotency: 'supported' }),
   'incidents.agents.remove': defineRoute({ id: 'incidents.agents.remove', method: 'DELETE', path: `${AGENTS}/:agentId`, params: AgentParams, response: z.undefined(), status: 204, ...person }),
-  'incidents.agents.test': defineRoute({ id: 'incidents.agents.test', method: 'POST', path: `${AGENTS}/:agentId/test-message`, params: AgentParams, response: IncidentTestMessage, ...person }),
+  'incidents.agents.test': defineRoute({ id: 'incidents.agents.test', method: 'POST', path: `${AGENTS}/:agentId/test-message`, params: AgentParams, response: IncidentTestMessage, ...person, idempotency: 'supported' }),
   'incidents.list': defineRoute({ id: 'incidents.list', method: 'GET', path: PATH, params: OrgParams, query: IncidentsQuery, response: Incidents, ...read }),
   'incidents.get': defineRoute({ id: 'incidents.get', method: 'GET', path: `${PATH}/:incidentId`, params: IncidentParams, response: Incident, ...read }),
   'incidents.look': defineRoute({ id: 'incidents.look', method: 'POST', path: `${PATH}/:incidentId/look`, params: IncidentParams, response: Incident, status: 202, ...write, idempotency: { refuse: 'an incident is looked into once, however often somebody asks at the same moment' } }),
   'incidents.say': defineRoute({ id: 'incidents.say', method: 'POST', path: `${PATH}/:incidentId/messages`, params: IncidentParams, body: IncidentMessageBody, response: Incident, status: 202, ...person, idempotency: 'supported' }),
   'incidents.repair': defineRoute({ id: 'incidents.repair', method: 'POST', path: `${PATH}/:incidentId/repair`, params: IncidentParams, response: Incident, status: 202, ...person, idempotency: { refuse: 'one repair of an incident works at a time, however often somebody asks' } }),
   'incidents.draft.make': defineRoute({ id: 'incidents.draft.make', method: 'POST', path: `${PATH}/:incidentId/draft`, params: IncidentParams, response: Incident, ...write }),
-  'incidents.draft.save': defineRoute({ id: 'incidents.draft.save', method: 'PUT', path: `${PATH}/:incidentId/draft`, params: IncidentParams, body: IncidentDraftBody, response: Incident, ...write }),
+  'incidents.draft.save': defineRoute({ id: 'incidents.draft.save', method: 'PUT', path: `${PATH}/:incidentId/draft`, params: IncidentParams, body: IncidentDraftBody, response: Incident, ...write, idempotency: 'supported' }),
 } as const
 
 export type IncidentAgent = z.infer<typeof IncidentAgent>

@@ -201,8 +201,8 @@ export interface JobQueue {
   now(): Promise<Date>
   /** Of which kinds a job is due, or one whose worker died: a worker with many lines asks once, and claims only where something waits. */
   dueKinds(): Promise<ReadonlySet<string>>
-  /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
-  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[]): Promise<ClaimedJob[]>
+  /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. None of the organisations in `without`. */
+  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[], without?: readonly string[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
   extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
   /**
@@ -284,7 +284,7 @@ export function createJobQueue(db: Db): JobQueue {
       )
       return new Set(rows.map((r) => r.kind))
     },
-    async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = []) {
+    async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = [], without = []) {
       if (kinds.length === 0 || limit < 1) return []
       return db.system(
         'jobs.claim',
@@ -310,6 +310,7 @@ export function createJobQueue(db: Db): JobQueue {
                 coalesce(case when j.org = ${PLATFORM}::uuid then rk.jobs else ro.jobs end, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
               from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
+                      and (org_id is null or org_id <> all(${[...without]}::uuid[]))
                       -- CTL-9: whose own key was taken away, its work waits as it is until the key is back
                       and (not exists (select 1 from organizations where key_locked_at is not null) or kind = any(${[...evenLocked]}::text[])
                         or coalesce(org_id::text, payload->>'org_id', payload->>'orgId', '') not in (select id::text from organizations where key_locked_at is not null))

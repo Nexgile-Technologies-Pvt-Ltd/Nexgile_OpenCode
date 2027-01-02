@@ -138,6 +138,7 @@ describe('programmes', () => {
     const make = (body: Record<string, unknown>, who = P.fay) => w.call(who, 'POST', orgPath('/programmes'), { name: 'Second', key: 'SEC', visibility: 'private', ...body })
     expect(refused(await make({ key: 'PAY' })).slice(0, 2)).toEqual([409, 'key_taken'])
     expect(refused(await make({ key: 'x' })).slice(0, 2)).toEqual([422, 'invalid_key'])
+    expect(refused(await make({ key: 'OP' })).slice(0, 2)).toEqual([422, 'key_reserved'])
     for (const body of [{ name: '' }, { name: '   ' }, { name: 'x'.repeat(121) }, { visibility: 'public' }, { kind: 'project' }]) expect(refused(await make(body)).slice(0, 2)).toEqual([400, 'validation_failed'])
     expect((await make({}, P.lou)).status).toBe(403)
     expect((await make({}, P.outsider)).status).toBe(404)

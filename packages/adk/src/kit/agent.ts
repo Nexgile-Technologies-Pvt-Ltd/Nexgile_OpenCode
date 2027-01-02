@@ -64,7 +64,7 @@ export interface CalculateSpec {
 export interface AnswerSourcesSpec {
   /** A program compares numbers, days and names, and a model says whether a source says the same. `false` in a step switches it off there. */
   everySentence: boolean
-  /** What the answer says that was done, or that somebody will do, has to be true: "I have refunded you EUR 200", "A colleague will call you". It is held against the actions of this answer, those before it, and the steps behind it. */
+  /** What the answer says that was done, or that somebody will do, has to be true: "I have refunded you EUR 200", "A colleague will call you". It is held against the actions of this answer, those before it, and the steps behind it. So is the text of an action, such as a mail, before it goes out. */
   whatWasDone?: boolean
   /** The share of the sentences that need a source: `'0.8'` for 80 %, which holds when nothing is written. "Kind regards" does not count. */
   least?: string

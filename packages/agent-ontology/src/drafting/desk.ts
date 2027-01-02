@@ -111,7 +111,7 @@ Programs have read the catalogues, found the keys, tried the links against the v
 3. Leave out what is no thing of the business, with leave_out: a table that a program keeps for itself, a list for one evening, sums out of other tables. ${areas.length > 0 ? `This draft is only about: ${areas.join(', ')}. Each table that you write belongs to one of them. Leave out every other table.` : 'When you are not sure, keep the table: a person can take it out.'}
 4. Look for a link that no name shows: a column that holds the key of another table and has no link yet. Try it with try_link. Only one that holds is written.
 5. Ask a person with ask_person, only when two readings are possible and the data cannot decide it, at most ${MOST_QUESTIONS} times. Go on with everything else meanwhile.
-6. Write down with note what you could not find out and a person has to decide or look up: what is open, and what hangs on it. Not what you did, what you did not check, or what a person was asked already.
+6. Write down with note what you could not find out and a person has to decide or look up: what is open, and what hangs on it. Not what you did, what you did not check, or what a person was asked already. Nor that a link is missing: programs write every link that holds as soon as both of its tables are written.
 When nothing is left, call finish.
 
 Rules:

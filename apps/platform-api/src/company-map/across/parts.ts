@@ -136,7 +136,8 @@ type Notes = Map<string, Set<string>>
 
 export interface PartsSource extends Source {
   /** A question to one source alone: its lines, and whether there are more. */
-  alone(part: PlanPart, signal: AbortSignal): Promise<{ rows: Array<Array<string | null>>; isCut: boolean }>
+  /** `next`: the first row behind those that were asked for. */
+  alone(part: PlanPart, signal: AbortSignal): Promise<{ rows: Array<Array<string | null>>; isCut: boolean; next?: Array<string | null> }>
   /** What each source said beside its rows, in the order of the parts. */
   notes(): string[]
   /** Of which tables only the rows of this person were read, and which those are. */
@@ -253,7 +254,8 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
       const answer = (await one(part, statement, signal, false))!
       records.get(part.id)!.state = 'ok'
       onChange()
-      return { rows: answer.rows.slice(0, part.asks.limit).map((row) => statement.written.read(row)), isCut: answer.isCut || answer.rows.length > part.asks.limit }
+      const next = answer.rows[part.asks.limit]
+      return { rows: answer.rows.slice(0, part.asks.limit).map((row) => statement.written.read(row)), ...(next && { next: statement.written.read(next) }), isCut: answer.isCut || answer.rows.length > part.asks.limit }
     },
     notes: () => [...new Set([...records.keys()].flatMap((id) => [...(notes.get(id) ?? [])]))],
     part: () => [...ownRows.values()],

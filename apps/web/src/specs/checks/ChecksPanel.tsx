@@ -38,7 +38,7 @@ import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
 import { startAddingSource } from '../sources/useRequirementSources'
 import { findingsAt, saidOnce, type CheckAt } from './CheckDecorations'
-import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
+import { checksStore, choicesOf, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
 import { DocumentLanguage } from './DocumentLanguage'
 import { TraceabilityPanel } from './TraceabilityPanel'
 
@@ -50,6 +50,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   bugfix: 'specs.productDocs.checks.source.bugfix',
   migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',
+  values: 'specs.productDocs.checks.source.values',
   terms: 'specs.productDocs.checks.source.terms',
   sources: 'specs.productDocs.checks.source.sources',
   quality: 'specs.productDocs.checks.source.quality',
@@ -119,12 +120,12 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
             {group.findings.map((finding) => (
               <li key={finding.id} data-check-code={finding.code} data-check-line={finding.line} data-check-file={finding.file}>
                 <FindingRow finding={finding} own={finding.file === view.kind} onGo={() => checksStore.reveal(ctx.documentId, finding.id)} />
-                {finding.file === view.kind && finding.replacement !== undefined && finding.underlined && (maySuggest || finding.suggested) && (
+                {finding.file === view.kind && choicesOf(finding).length > 0 && finding.underlined && (maySuggest || finding.suggested) && (
                   <ReplaceFinding
                     // another word at this place in the list starts fresh
                     key={`${finding.text}:${finding.line}:${finding.column}`}
                     finding={finding}
-                    onReplace={() => checksStore.replace(ctx.documentId, finding.id)}
+                    onReplace={(text) => checksStore.replace(ctx.documentId, finding.id, text)}
                   />
                 )}
                 {finding.file === view.kind && finding.anchor !== undefined && addSource && (
@@ -186,39 +187,45 @@ function FindingRow({ finding, own, onGo }: { finding: ShownFinding; own: boolea
   )
 }
 
-/** **Replace** under a finding that names the word to write instead, or that it is already proposed. */
-function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onReplace: () => Promise<void> }) {
+/** **Replace** under a finding that names the word to write instead, a button for each thing that its words can mean, or that one is already proposed. */
+function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onReplace: (text: string) => Promise<void> }) {
   const { t } = useTranslation()
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  const [state, setState] = useState<{ busy: string | null; error: string | null }>({ busy: null, error: null })
+  const { readings } = finding
   if (finding.suggested) {
     return (
       <p className="px-1 text-label-sm text-foreground/70" role="status" data-check-replaced="">
-        {t('specs.terms.checks.replaced', { term: finding.replacement })}
+        {t('specs.terms.checks.replaced', { term: finding.proposed || choicesOf(finding).join(' / ') })}
       </p>
     )
   }
-  const press = async () => {
-    if (state.busy) return
-    setState({ busy: true, error: null })
+  const press = async (text: string) => {
+    if (state.busy !== null) return
+    setState({ busy: text, error: null })
     try {
-      await onReplace()
-      setState({ busy: false, error: null })
+      await onReplace(text)
+      setState({ busy: null, error: null })
     } catch (error) {
-      setState({ busy: false, error: suggestionErrorKey(error) })
+      setState({ busy: null, error: suggestionErrorKey(error) })
     }
   }
   return (
     <div className="flex flex-col items-start gap-1 px-1 pb-1">
-      <button
-        type="button"
-        className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]"
-        aria-disabled={state.busy || undefined}
-        aria-label={t('specs.terms.checks.replaceNamed', { found: finding.values?.found ?? '', term: finding.replacement })}
-        onClick={() => void press()}
-        data-check-replace={finding.replacement}
-      >
-        {t(state.busy ? 'specs.terms.checks.replacing' : 'specs.terms.checks.replace')}
-      </button>
+      <div className="flex flex-wrap gap-1" {...(readings ? { role: 'group', 'aria-label': t('specs.productDocs.checks.twoWays.choose') } : {})}>
+        {choicesOf(finding).map((text) => (
+          <button
+            key={text}
+            type="button"
+            className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]"
+            aria-disabled={state.busy !== null || undefined}
+            aria-label={t('specs.terms.checks.replaceNamed', { found: finding.values?.found ?? '', term: text })}
+            onClick={() => void press(text)}
+            data-check-replace={text}
+          >
+            {state.busy === text ? t('specs.terms.checks.replacing') : readings ? text : t('specs.terms.checks.replace')}
+          </button>
+        ))}
+      </div>
       {state.error && <p role="alert" className="text-label-sm text-destructive" data-check-replace-error={state.error}>{t(state.error)}</p>}
     </div>
   )

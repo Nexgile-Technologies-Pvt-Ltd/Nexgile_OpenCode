@@ -1454,7 +1454,7 @@ actions:
     look: { code: deleted-opportunity, answer: { list: found } }
 
   read-case-messages:
-    version: "1"
+    version: "2"
     part: cases
     title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
     words:
@@ -1476,7 +1476,12 @@ actions:
               message: { type: string, title: Number of the message }
               kind: { type: string, title: Mail or comment, enum: [mail, comment] }
               subject: { type: string, title: Subject of the mail, nullable: true }
-              text: { type: string, title: Text }
+              text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+              older:
+                type: array
+                title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+                items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+              passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
               from: { type: string, title: Name of whoever wrote it, nullable: true }
               mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
               to: { type: string, title: To whom the mail went, nullable: true }
@@ -1484,15 +1489,15 @@ actions:
               isPublic: { type: boolean, title: The customer can see it }
               hasFiles: { type: boolean, title: The mail has files }
               at: { type: string, title: Written at, format: date-time }
-            required: [message, kind, text, isFromCustomer, isPublic, hasFiles, at]
+            required: [message, kind, text, older, passesOn, isFromCustomer, isPublic, hasFiles, at]
       required: [messages]
     code: read-case-messages
     answer:
       fields:
-        messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
+        messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: said, older: older, passesOn: passesOn, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
 
   answer-case:
-    version: "1"
+    version: "2"
     part: cases
     title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
     about:
@@ -1506,12 +1511,14 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-case-messages] }
     right: api
     input:
       type: object
       properties:
         case: { type: string, title: Number of the case, maxLength: 18 }
         text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
         from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
       required: [case, text]
@@ -3022,7 +3029,7 @@ actions:
     answer: { fields: *from_template }
 
   send-email:
-    version: "1"
+    version: "2"
     part: emails
     added: 2026-12-30
     title: { en: "Send an email to contacts and leads", de: "Kontakten und Leads eine E-Mail senden" }
@@ -3046,6 +3053,7 @@ actions:
         to: &mail_to { type: array, title: "Numbers of the contacts and leads who get it", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
         subject: { type: string, title: Subject, minLength: 1, maxLength: 1000 }
         text: { type: string, title: "Text, without a layout", minLength: 1, maxLength: 32000 }
+        marked: *marked_text
         about: &mail_about { type: string, title: "Number of the record that it is about, such as an opportunity. The mail is written down there too", maxLength: 18 }
         from: &mail_from { type: string, title: "Address of the whole company from which it goes out. Without it, the one of the account", format: email, maxLength: 80 }
         files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
@@ -3766,7 +3774,7 @@ starts:
     ask: { every: 5m, prepare: case-changed, open_end: true, id: "{case}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   mail-came:
-    version: "1"
+    version: "2"
     part: cases
     title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
     words:
@@ -3785,13 +3793,18 @@ starts:
         customer: { type: string, title: Number of the customer (contact), nullable: true }
         owner: { type: string, title: Number of the person or queue that has the case, nullable: true }
         subject: { type: string, title: Subject of the mail, nullable: true }
-        text: { type: string, title: "Text of the mail. Without it, the mail has only a page: read the messages of the case", nullable: true }
+        text: { type: string, title: "What the sender has written. Without it, the mail has only a page: read the messages of the case. The old mail below an answer stands in older. A line with > is one that the sender answers", nullable: true }
+        older:
+          type: array
+          title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+          items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+        passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
         mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
         from: { type: string, title: Name of whoever wrote it, nullable: true }
         hasFiles: { type: boolean, title: It has files }
         at: { type: string, title: Came at, format: date-time }
-      required: [message, case, hasFiles, at]
-    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: TextBody, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+      required: [message, case, older, passesOn, hasFiles, at]
+    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: { said: TextBody, subject: Subject }, older: { older: TextBody, subject: Subject }, passesOn: { passes_on: TextBody, subject: Subject }, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
     circle: { of: [{ case: case }], by: [answer-case] }
     ask: { every: 5m, prepare: mail-came, open_end: true, id: "{message}", time: at, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
@@ -3977,3 +3990,136 @@ starts:
         mergedAt: { type: string, format: date-time, title: "Put together at" }
       required: [object, gone, record, mergedAt]
     ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-case:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-case-messages] }
+      part: cases
+      title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
+      about:
+        en: "It goes to the customer of the case, and else to the address from which the case came. Nobody can name another one. Salesforce keeps the mail at the case, and an answer to it comes back there."
+        de: "Sie geht an den Kunden des Vorgangs, sonst an die Adresse, von der er kam. Niemand kann eine andere nennen. Salesforce behält die Mail beim Vorgang, und eine Antwort darauf kommt dorthin zurück."
+      words:
+        en: [reply to a customer, send an answer, write back, mail from a case, tell the customer by mail]
+        de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang, den Kunden per E-Mail informieren]
+      docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: api
+      input:
+        type: object
+        properties:
+          case: { type: string, title: Number of the case, maxLength: 18 }
+          text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+          subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
+          from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
+        required: [case, text]
+      output: { type: object, properties: { to: { type: string, title: To whom it went, nullable: true } } }
+      code: answer-case
+      look: { code: answered, answer: { list: found } }
+  send-email:
+    - version: "1"
+      part: emails
+      added: 2026-12-30
+      title: { en: "Send an email to contacts and leads", de: "Kontakten und Leads eine E-Mail senden" }
+      about:
+        en: "Each one gets a mail of their own. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes. The answer to a case has an action of its own."
+        de: "Alle bekommen eine eigene Mail. Wer keine will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja. Für die Antwort auf einen Vorgang gibt es eine eigene Aktion."
+      words:
+        en: [write to a customer, mail to a lead, follow up by mail, mass mail, write to several contacts, write a mail to the customer from Salesforce]
+        de: [Kunden anschreiben, Mail an einen Lead, per Mail nachfassen, Serienmail, mehreren Kontakten schreiben, dem Kunden aus Salesforce eine Mail schreiben]
+      docs: *simple_mail
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      asks_first: *many_mails
+      shows: whole-email
+      right: api
+      input:
+        type: object
+        properties:
+          to: *mail_to
+          subject: { type: string, title: Subject, minLength: 1, maxLength: 1000 }
+          text: { type: string, title: "Text, without a layout", minLength: 1, maxLength: 32000 }
+          about: *mail_about
+          from: *mail_from
+          files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
+        required: [to, subject, text]
+      output: *mails_sent
+      code: send-email
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-case-messages:
+    - version: "1"
+      part: cases
+      title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
+      words:
+        en: [what did the customer write, history of a case, mails of a case, comments of a case, conversation]
+        de: [was hat der Kunde geschrieben, Verlauf eines Vorgangs, Mails eines Vorgangs, Kommentare eines Vorgangs, Gespräch]
+      docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html
+      changes: false
+      right: api
+      input: { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 18 } }, required: [case] }
+      output:
+        type: object
+        properties:
+          messages:
+            type: array
+            title: "Messages, the oldest first"
+            items:
+              type: object
+              properties:
+                message: { type: string, title: Number of the message }
+                kind: { type: string, title: Mail or comment, enum: [mail, comment] }
+                subject: { type: string, title: Subject of the mail, nullable: true }
+                text: { type: string, title: Text }
+                from: { type: string, title: Name of whoever wrote it, nullable: true }
+                mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+                to: { type: string, title: To whom the mail went, nullable: true }
+                isFromCustomer: { type: boolean, title: The mail came in }
+                isPublic: { type: boolean, title: The customer can see it }
+                hasFiles: { type: boolean, title: The mail has files }
+                at: { type: string, title: Written at, format: date-time }
+              required: [message, kind, text, isFromCustomer, isPublic, hasFiles, at]
+        required: [messages]
+      code: read-case-messages
+      answer:
+        fields:
+          messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
+
+older_starts:
+  # the first ones gave the old mails below an answer in one text with it
+  mail-came:
+    - version: "1"
+      part: cases
+      title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
+      words:
+        en: [when a customer answers, new mail, customer replied]
+        de: [wenn ein Kunde antwortet, neue Mail, Kunde hat geantwortet]
+      docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html
+      right: api
+      input: { type: object, properties: {} }
+      output:
+        type: object
+        properties:
+          message: { type: string, title: Number of the message }
+          case: { type: string, title: Number of the case }
+          number: { type: string, title: Number that people see, nullable: true }
+          caseSubject: { type: string, title: Subject of the case, nullable: true }
+          customer: { type: string, title: Number of the customer (contact), nullable: true }
+          owner: { type: string, title: Number of the person or queue that has the case, nullable: true }
+          subject: { type: string, title: Subject of the mail, nullable: true }
+          text: { type: string, title: "Text of the mail. Without it, the mail has only a page: read the messages of the case", nullable: true }
+          mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+          from: { type: string, title: Name of whoever wrote it, nullable: true }
+          hasFiles: { type: boolean, title: It has files }
+          at: { type: string, title: Came at, format: date-time }
+        required: [message, case, hasFiles, at]
+      fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: TextBody, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+      circle: { of: [{ case: case }], by: [answer-case] }
+      ask: { every: 5m, prepare: mail-came, open_end: true, id: "{message}", time: at, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }

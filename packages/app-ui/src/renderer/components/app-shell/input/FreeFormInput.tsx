@@ -111,6 +111,7 @@ import { buildPlanApprovalMessage } from '../plan-approval-message'
 import { shouldHandleScopedInputEvent, shouldRecallPromptOnArrowUp } from './input-event-guards'
 import { caretOnEdgeLine, NOT_BROWSING, sentPromptHistory, stepPromptHistory, type CaretLinePosition, type PromptHistoryState } from './prompt-history'
 import { clearPendingFocusForSession, consumePendingFocusForSession, openDialogHasFocus } from './focus-input-events'
+import { takeTypedAhead, type TypedAhead } from './typed-ahead'
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
@@ -559,16 +560,23 @@ export function FreeFormInput({
     }
   }, [enabledSourceSlugs])
 
-  // Sync from parent when inputValue changes externally (e.g., switching sessions)
+  // Sync from parent when inputValue changes externally, and always when the box goes on with another chat: what was
+  // typed in the last moment before is not in the parent's value yet, so the two values may be the same while the box
+  // holds something else. The chat before gets that as its draft (the clean-up below), the next one never does.
   const prevInputValueRef = React.useRef(coerceInputText(inputValue))
+  const syncedSessionRef = React.useRef(sessionId)
+  const [syncedSession, setSyncedSession] = React.useState(sessionId)
   React.useEffect(() => {
+    const isOtherChat = syncedSessionRef.current !== sessionId
+    syncedSessionRef.current = sessionId
+    setSyncedSession(sessionId)
     if (inputValue === undefined) return
     const nextInputValue = coerceInputText(inputValue)
-    if (nextInputValue !== prevInputValueRef.current) {
+    if (isOtherChat || nextInputValue !== prevInputValueRef.current) {
       setInput(nextInputValue)
       prevInputValueRef.current = nextInputValue
     }
-  }, [inputValue])
+  }, [inputValue, sessionId])
 
   // Debounced sync to parent (saves draft without blocking typing)
   // 300 ms after the last key, and every 2 s of typing without a pause
@@ -845,6 +853,15 @@ export function FreeFormInput({
       richInputRef.current?.focus()
     }, 0)
   }, [sessionId, richInputRef])
+
+  // What was written since this chat was asked for (typed-ahead.ts), once the box shows this chat's own text. It goes in
+  // as if it was typed here: one step to undo, and a "/" or "@" opens its list
+  const takeTypedAheadRef = React.useRef<(words: TypedAhead) => void>(() => {})
+  const isInBox = React.useCallback(() => {
+    const box = richInputRef.current?.element
+    return box != null && box === document.activeElement
+  }, [richInputRef])
+  React.useEffect(() => takeTypedAhead(syncedSession, isInBox, words => takeTypedAheadRef.current(words)), [syncedSession, isInBox])
 
   // Get the next available number for a pasted file prefix (e.g., pasted-image-1, pasted-image-2)
   const getNextPastedNumber = (
@@ -1364,6 +1381,26 @@ export function FreeFormInput({
     // Focus input after adding attachment
     richInputRef.current?.focus()
   }, [refuseUnsendableAttachment])
+
+  takeTypedAheadRef.current = ({ text, caret, files, longTexts, focused }) => {
+    const box = richInputRef.current
+    // Who is in this box already may have written on here: that stays behind the words
+    const since = !focused && isInBox() ? box!.getCaretOffset() : 0
+    if (focused) box?.focus()
+    if (box && isInBox()) {
+      const start = since > 0 ? 0 : inputRef.current.length
+      const end = start + (since > 0 ? text.length + since : caret)
+      box.setSelectionRange(start, start)
+      if (text) document.execCommand('insertText', false, text)
+      if (box.getCaretOffset() !== end) box.setSelectionRange(end, end)
+    } else if (text) {
+      const whole = withInserted(inputRef.current, text)
+      setInput(whole)
+      syncToParent(whole)
+    }
+    longTexts.forEach(handleLongTextPaste)
+    if (files.length > 0) window.dispatchEvent(new CustomEvent('craft:paste-files', { detail: { files, sessionId } }))
+  }
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault()
@@ -2454,12 +2491,12 @@ export function FreeFormInput({
               ("Work in a folder": nothing chosen yet), so the chips that carry a choice keep their
               names. When the row is short of room the folder's name gives way first (shrink-[10])
               and the model keeps its name. overflow-hidden is safe — popovers/drawers portal, and the
-              4px inset keeps focus rings visible inside it. */}
+              4px inset keeps focus rings visible inside it. On a phone with letters of twice the size they have a row of their own. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? cn("shrink-0 pointer-coarse:gap-0 [&_[data-badge-label]]:hidden", isCollapsedInCompact && "pointer-coarse:[&>[data-composer-folder],&>[data-composer-sources]]:hidden")
-              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
+              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] max-[16rem]:w-full shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 

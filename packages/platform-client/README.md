@@ -49,10 +49,13 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
   An unsafe request is retried only with an `idempotencyKey`, which is sent as `Idempotency-Key` and reused on each
   retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s). A change whose route
   is `repeatable` is retried without a key; when a `DELETE` finds nothing any more on such a retry, it is done.
-- **`samePress`** (option, default off; the web app sets it): every `POST` answering 201 or 202 whose route supports a key
-  is sent with one. When nobody answered it (network, timeout, 502, 503, 504, a key still in progress), the same request
-  sent again within three minutes has the same key, so a second press does not make a second comment. An answered change
-  in between ends that: the same request is a new one then.
+- **`samePress`** (option, default off; the web app sets it): every request of a route that supports a key is sent with one.
+  When nobody answered it (network, timeout, 502, 503, 504, a key still in progress), the same request sent again within
+  three minutes has the same key. So a second press does not make a second comment, and a change that names the version it
+  was made on gets its first answer, and not a 409 as if somebody else had been faster. A `DELETE` has no key: sent once
+  more, it is done when nothing is there any more. Where a route takes no key, a 409 to such a second press has `isMaybeOwn`:
+  the page then says that the change may be the person's own. An answered change in between ends that: the same request is a
+  new one then.
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
   `invalid_response` naming the route id. `call()` serves JSON routes only. A field the schema does not have is left out
@@ -126,8 +129,8 @@ checks the structural part again at startup.
    under `/internal/v1/ops/`. Other internal-listener paths (`/metrics`, `/internal/v1/jwks.json`) are listed in
    `test/route-exemptions.ts` with their reason.
 4. **Idempotency.** Every `POST` answering 201 or 202 declares `idempotency`: `'supported'`, or
-   `{ refuse: '<reason>' }` when its answer holds a secret. `'supported'` is only for `POST`, `PATCH` or `PUT` with a JSON
-   answer. A change that names the version it was made on (`was`, `version`, `revision`) takes one, or knows by itself
+   `{ refuse: '<reason>' }` when its answer holds a secret. `'supported'` is only for what changes something and has a JSON
+   answer, so not for a `DELETE` that answers 204: asked again it says `not_found`, and the client takes that as done. A change that names the version it was made on (`was`, `version`, `revision`) takes one, or knows by itself
    that it is done already: otherwise a second press after a lost answer hears that somebody else was faster. Such a route
    says `repeatable: true`, and the client then asks again by itself when no answer came.
 5. **Ids and parameters.** Ids look like `<area>.<verb>` (`orgs.create`, `orgs.members.list`) and are the table keys;

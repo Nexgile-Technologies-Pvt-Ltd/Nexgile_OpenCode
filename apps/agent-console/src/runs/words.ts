@@ -1,6 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
-import { checkIn } from '@nexgile/agent-spec/content'
+import { checkIn, saidNoIn } from '@nexgile/agent-spec/content'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
@@ -66,7 +66,7 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['calculation-check', 'company-check', 'content-check', 'documents-check', 'reading-check', 'system-check', 'taken-back-check'] as const
+const OWN_CHECKS = ['answered-check', 'calculation-check', 'company-check', 'content-check', 'documents-check', 'reading-check', 'said-no', 'system-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
 export class Words {
@@ -169,6 +169,9 @@ export class Words {
     return known ? this.t(known) : `(${problem.code})`
   }
 
+  /** The words of the program beside the reason. Those of our own list of people who have said no are there in each language. */
+  saidOf = ({ code, message }: Pick<Problem, 'code' | 'message'>): string => (code === 'said_no' ? saidNoIn(this.texts.language, message) : message)
+
   /** What the program said beside the reason, and its numbers. Of a check that has a name, its own words are enough. */
   problemFacts(problem: Problem | null): Fact[] {
     if (!problem) return []
@@ -176,7 +179,7 @@ export class Words {
     const { checks: _, by, reason, found, ...others } = (problem.details ?? {}) as Record<string, Json | undefined>
     const isFound = Array.isArray(found) && found.length > 0
     if (said) return [said, this.fact('runs.fact.details', { ...(isFound && { found }), ...others } as Json)].filter((fact) => fact !== null)
-    return [problem.message === '' ? null : this.fact('runs.fact.details', problem.message), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+    return [problem.message === '' ? null : this.fact('runs.fact.details', this.saidOf(problem)), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
   }
 
   /** Our own check of the rules in words has a name in each language. */

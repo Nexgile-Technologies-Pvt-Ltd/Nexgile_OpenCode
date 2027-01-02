@@ -128,7 +128,7 @@ test('finds a check among many, keeps the filter in the address, and saves the t
   const loaded = page.waitForEvent('download')
   await page.locator('[data-save-file]').click()
   const file = await loaded
-  expect(file.suggestedFilename()).toMatch(/^public-code-checks-\d{4}-\d\d-\d\d\.csv$/)
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^${org.slug}-public-code-checks-\\d{4}-\\d\\d-\\d\\d\\.csv$`))
   const chunks: Buffer[] = []
   for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer)
   const lines = Buffer.concat(chunks).toString('utf8').trimEnd().split('\r\n')

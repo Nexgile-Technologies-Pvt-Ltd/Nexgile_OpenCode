@@ -7,9 +7,10 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageNumber } from '@nexgile/agent-spec/schema'
+import { PACKAGE_PARTS, readPart, type BusinessObject, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../entry/map.ts'
 import type { EntryContent, Find } from '../entry/index.ts'
+import { textInFull } from '../from-models/kept.ts'
 import { commentForModel, jsonIn, listOf, usableText, type DraftModelRequest } from '../from-sql/model.ts'
 import { aroundSaying, findOf, type Saying } from './find.ts'
 
@@ -137,9 +138,10 @@ export function numberOf(saying: Saying, said: Record<string, unknown>, tables: 
   const found = tables.find(({ id }) => id === said.table)
   // an object that nobody finished yet says nothing that could be counted on
   const object = found && readPart(PACKAGE_PARTS.objects.schema, { ...found, owner: found.owner ?? 'role:nobody', state: 'draft' }).ok ? found : undefined
-  const formula = ofModel(said.formula, 600)
+  const written = ofModel(said.formula, 600)
   const word = findOf(saying, at)
-  if (!object || formula === undefined || word.kind !== 'word') return null
+  if (!object || written === undefined || word.kind !== 'word') return null
+  const formula = textInFull(written, (object.fields ?? {}) as Record<string, ObjectField>)
   const [where, unit, day] = [ofModel(said.where, 600), ofModel(said.unit, 40), ofModel(said.day, 100)]
   const { also, title, description } = word.content
   const howIt = `${formula}${where === undefined ? '' : ` where ${where}`}`

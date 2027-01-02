@@ -12,14 +12,12 @@ import {
   EMOJI_ICON_PREFIX,
 } from '@/lib/icon-cache'
 import type { LoadedSkill, LoadedSource } from '../../../shared/types'
+import { isLongPaste } from './long-paste'
 import type { MentionItemType } from './mention-menu'
 
 // ============================================================================
 // Types
 // ============================================================================
-
-/** Line count threshold for auto-converting pasted text to file attachment */
-const LONG_TEXT_LINE_THRESHOLD = 100
 
 export interface EscapeCompositionEventLike {
   key?: string
@@ -662,6 +660,8 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       if (isComposing.current) return
       if (!divRef.current) return
 
+      // A place for the caret that no new text came for is over with the next letter
+      pendingCursorRef.current = null
       const newText = getBoxText(divRef.current)
       const cursorPos = getCursorPosition(divRef.current, cursorPositionRef.current)
 
@@ -721,8 +721,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       onTextPaste?.(text)
 
       // Check if text is too long - convert to file attachment instead
-      const lineCount = text.split('\n').length
-      if (lineCount > LONG_TEXT_LINE_THRESHOLD && onLongTextPaste) {
+      if (onLongTextPaste && isLongPaste(text)) {
         onLongTextPaste(text)
         return
       }
@@ -745,6 +744,8 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
     // Handle blur
     const handleBlur = React.useCallback((e: React.FocusEvent<HTMLDivElement>) => {
       setIsFocused(false)
+      // Or the next chat's text would put the caret there, and a caret in the box takes the focus back
+      pendingCursorRef.current = null
       onBlur?.(e)
     }, [onBlur])
 

@@ -39,11 +39,13 @@ import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
 import * as shopify from './shopify.ts'
+import type { AppAnswered } from './answered.ts'
 import type { AppShows, ShownBefore } from './shown.ts'
 import * as slack from './slack.ts'
 import * as stripe from './stripe.ts'
 import * as successfactors from './successfactors.ts'
 import * as telegram from './telegram.ts'
+import * as todoist from './todoist.ts'
 import * as trello from './trello.ts'
 import * as workday from './workday.ts'
 import * as zendesk from './zendesk.ts'
@@ -54,6 +56,7 @@ import * as instantly from './instantly.ts'
 
 export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
+export type { Answered, AnsweredParts, AnsweredThere, AppAnswered, WrittenByUs, WrittenThere } from './answered.ts'
 export * from './fields.ts'
 
 export { BadInput, ChangedThere, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
@@ -252,9 +255,11 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
 export const FUNCTIONS: AppFunctions = { algolia: algolia.RUN, apollo: apollo.RUN, arxiv: arxiv.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, contentful: contentful.RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, 'hacker-news': hackerNews.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, n8n: n8n.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, telegram: telegram.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN, instantly: instantly.RUN }
-export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
+export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, todoist: todoist.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
 export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asana: asana.SHOW, confluence: confluence.SHOWS, 'confluence-data-center': confluence.OWN_SHOWS, contentful: contentful.SHOW, discord: discord.SHOWS, github: github.SHOW, hubspot: hubspot.SHOW, jira: jira.SHOWS, 'jira-data-center': jira.OWN_SHOWS, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, n8n: n8n.SHOW, notion: notion.SHOWS, salesforce: salesforce.SHOW, trello: trello.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
+/** By the id of the system and the name in `answered`. */
+export const ANSWERED: AppAnswered = { dynamics: dynamics.ANSWERED, freshdesk: freshdesk.ANSWERED, 'google-workspace': google.ANSWERED, hubspot: hubspot.ANSWERED, instagram: instagram.ANSWERED, instantly: instantly.ANSWERED, intercom: intercom.ANSWERED, 'microsoft-365': microsoft.ANSWERED, salesforce: salesforce.ANSWERED, zendesk: zendesk.ANSWERED }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

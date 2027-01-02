@@ -1,18 +1,18 @@
 /**
- * The life of the company map by chance: eight people with different rights on different sources write, change, approve, reject, stop, take out, bring back and go back, in an order that nobody thought
+ * The life of the company map by chance: eight people with different rights on different sources write, change, approve, reject, stop, take out, bring back, go back, send files and draw in the graph, in an order that nobody thought
  * of, one after the other and at the same moment. Beside the product stands a small book of the rules (life-rules.ts), written from the guides. After every step both have to say the same: who may do
  * it, what counts from then on, who wrote it and who approved it. And whatever happens, what was refused changed nothing, and a version of before never changes.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { contentText, textDigest, type EntryContent } from '@nexgile/agent-ontology/entry'
-import { CompanyMapEntry, CompanyMapVersions, type CompanyMapKind } from '@nexgile/platform-client'
+import { CompanyMapEntry, CompanyMapGraph, CompanyMapVersions, type CompanyMapKind } from '@nexgile/platform-client'
 import { unzipSync, zipSync } from 'fflate'
 import { filesOfMap, readMap } from '../files/format.ts'
 import { outdate } from '../service.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
 import { companyWorld, from, keyOf, WORDS, type CompanyWorld } from './company-world.ts'
-import { MapByRules, No, NOTHING, same, written, type Act, type Content, type Filed, type Somebody } from './life-rules.ts'
+import { MapByRules, No, NOTHING, same, written, type Act, type Content, type Drawn, type Filed, type Somebody } from './life-rules.ts'
 
 /** `LIFE_SEED` walks one of them again, `LIFE_STEPS` makes them longer. */
 const SEED = Number(process.env.LIFE_SEED ?? 20270102)
@@ -71,10 +71,11 @@ async function prepare(tag: string): Promise<void> {
 // ── what is in it ────────────────────────────────────────────────────────────
 
 let words = 0
+const OWNERS = ['role:finance-lead', 'role:sales-lead']
 /** Words that nobody wrote before. An object says with them in which source it is, so nobody may ever read them who may not ask it. */
 function contentFor(key: string, chance: Chance, source?: string): Content {
   const { kind, id } = keyOf(key)
-  const common = { ...WORDS[kind](id), id, owner: chance.one(['role:finance-lead', 'role:sales-lead']), valid: { from: '2026-01-01', until: null } }
+  const common = { ...WORDS[kind](id), id, owner: chance.one(OWNERS), valid: { from: '2026-01-01', until: null } }
   const where = source ?? chance.one(SOURCES)
   if (kind === 'object') return { ...common, description: `Words ${++words} zz${where}`, source: from(where, `sales.${id}`), questions: { connection: where, rows: [{ who: 'role:sales', all: true }] } }
   const said = { ...common, title: `${kind} ${id} ${++words}`, source: { kind: 'person', ref: 'The sales team' } }
@@ -192,7 +193,11 @@ const send = async (who: Member, act: Act, digests: ReadonlyMap<string, string>,
     }
     case 'stop': case 'want_out': case 'keep': return post(`/entries/${act.key}`, { decision: act.do, revision: act.revision, note })
     case 'bring_back': return post(`/entries/${act.key}`, { decision: 'bring_back', revision: act.revision })
-    case 'area': return post(`/entries/${act.key}`, { decision: 'area', revision: act.revision, area: act.area })
+    case 'area': case 'give': {
+      const said = act.do === 'area' ? { decision: act.do, area: act.area } : { decision: act.do, owner: act.owner, note }
+      return act.together ? post('/decisions', { ...said, entries: act.keys.map(({ key, revision }) => ({ ...keyOf(key), revision })) }) : post(`/entries/${act.keys[0]!.key}`, { ...said, revision: act.keys[0]!.revision })
+    }
+    case 'graph': return post('/graph/changes', { entries: act.entries.map(({ key, ...one }) => ({ ...one, ...keyOf(key) })), approve: act.approve, note })
     case 'program': return app === m.w ? lookedAt(act.keys) : Promise.reject(new Error('no person is a program'))
     case 'files': return bringIn(who, act)
     case 'take': case 'turn_down': return post(`/entries/${act.key}`, { decision: act.do, revision: act.revision, proposal: await textDigest(contentText(act.content as EntryContent)), ...(act.do === 'turn_down' && { note }) })
@@ -210,7 +215,7 @@ async function lookedAt(keys: readonly string[]): Promise<Answer> {
   return { status: 200, body: { version: made ? { at: made.at.toISOString() } : null }, text: '' } as Answer
 }
 
-const WAYS = ['files', 'files', 'files', 'files', 'beside', 'beside', 'beside', 'program', 'change', 'change', 'change', 'change', 'approve', 'approve', 'approve', 'approve', 'approve', 'approve', 'reject', 'stop', 'take_out', 'want_out', 'keep', 'bring_back', 'bring_back', 'area', 'back', 'people'] as const
+const WAYS = ['files', 'files', 'files', 'files', 'beside', 'beside', 'beside', 'program', 'change', 'change', 'change', 'change', 'approve', 'approve', 'approve', 'approve', 'approve', 'approve', 'reject', 'stop', 'take_out', 'want_out', 'keep', 'bring_back', 'bring_back', 'area', 'give', 'graph', 'graph', 'graph', 'back', 'people'] as const
 /** What counts, what counted once, and what waits beside it or was turned down. */
 const saidOf = (book: MapByRules, key: string): Content[] => {
   const entry = book.entries.get(key)
@@ -278,20 +283,40 @@ async function nextAct(chance: Chance, who: Member, book: MapByRules, seen: Map<
       const old = book.entries.get(key)?.content
       return { act: { do: 'change', key, revision, content: before ?? contentFor(key, chance, chance.is(0.85) ? ((old?.source as Content | undefined)?.ref as string | undefined) : undefined) }, digests }
     }
-    case 'area': return { act: { do: way, key, revision: (await fresh(key)).revision, area: `Area ${++words}` }, digests }
+    case 'area': case 'give': {
+      const found = (await keys(chance.is(0.7) ? 1 : 2)).map(({ means: _means, ...one }) => one)
+      return { act: { ...(way === 'area' ? { do: way, area: `Area ${++words}` } : { do: way, owner: chance.one(OWNERS) }), together: found.length > 1, keys: found }, digests }
+    }
+    case 'graph': {
+      // most take one thing out, with what names it, and some forget one of those
+      const entries: Drawn[] = []
+      const of = (one: string) => book.entries.get(one)
+      // somebody draws what they see: most of it is in the map, and all of it is for them
+      const drawn = [...book.entries].filter(([one, { isOut }]) => isText({ key: one }) && !isOut && book.seesEntry(who, one) && book.isWholeFor(who, one)).map(([one]) => one)
+      const some = drawn.length === 0 || chance.is(0.1) ? KEYS : drawn
+      const goes = chance.is(0.5) ? chance.one(some) : null
+      const named = goes === null ? [] : [...book.entries].filter(([, { content }]) => JSON.stringify(content).includes(`"${keyOf(goes).id}"`)).map(([one]) => one).filter((one) => one !== goes && isText({ key: one }))
+      for (const one of new Set([...(goes === null ? [] : [goes]), ...named.filter(() => chance.is(0.9)), ...chance.some(some, chance.below(3))])) {
+        const { revision } = await fresh(one)
+        if (one === goes || chance.is(0.3)) entries.push({ do: 'take_out', key: one, revision })
+        else entries.push({ do: 'change', key: one, revision, content: chance.is(0.15) ? chance.one(saidOf(book, one)) ?? contentFor(one, chance) : contentFor(one, chance, chance.is(0.85) ? ((of(one)?.content.source as Content | undefined)?.ref as string | undefined) : undefined) })
+      }
+      if (chance.is(0.3)) { const made = chance.is(0.3) ? chance.one(KEYS) : `object/new-${++words}`; if (!entries.some((one) => one.key === made)) entries.push({ do: 'make', key: made, content: contentFor(made, chance) }) }
+      return entries.length === 0 ? null : { act: { do: 'graph', entries: chance.some(entries, entries.length), approve: chance.is(0.3) }, digests }
+    }
     default: return { act: { do: way, key, revision: (await fresh(key)).revision }, digests }
   }
 }
 
 const REFUSED = new Set([400, 403, 404, 409, 422])
 const short = (content: Content) => [content.title, content.description, content.object ?? content.in ?? [content.from, content.to]]
-const wordsFor = (who: Member, act: Act): string => `${who.name}: ${written('content' in act ? { ...act, content: short(act.content) } : act.do === 'files' ? { ...act, files: act.files.map(({ key, content, area }) => [key, area, ...short(content)]) } : act).slice(0, act.do === 'files' ? 1_500 : 260)}`
+const wordsFor = (who: Member, act: Act): string => `${who.name}: ${written('content' in act ? { ...act, content: short(act.content) } : act.do === 'files' ? { ...act, files: act.files.map(({ key, content, area }) => [key, area, ...short(content)]) } : act.do === 'graph' ? { ...act, entries: act.entries.map((one) => ('content' in one ? { ...one, content: short(one.content) } : one)) } : act).slice(0, act.do === 'files' || act.do === 'graph' ? 1_500 : 260)}`
 
 /** What each person gets of the map, held against the rules: which entries are there, in which state, and no word of a source that they may not ask. */
 async function views(book: MapByRules): Promise<string[]> {
   const wrong: string[] = []
   for (const who of people) {
-    const answers = await Promise.all(['?state=all&limit=100', '?state=removed&limit=100', '/versions?limit=30', '/versions/changes?limit=100'].map((query) => m.w.call(who.person, 'GET', m.url(query))))
+    const answers = await Promise.all(['?state=all&limit=100', '?state=removed&limit=100', '/versions?limit=30', '/versions/changes?limit=100', '/graph'].map((query) => m.w.call(who.person, 'GET', m.url(query))))
     const [all, out] = answers.map(({ body }) => ((body.entries ?? []) as Array<{ kind: CompanyMapKind; id: string; state: string; counts: boolean }>).map(({ kind, id, state, counts }) => `${kind}/${id} ${state} ${counts}`).sort())
     const expected = [...book.entries].flatMap(([key, entry]) => {
       const counts = entry.text?.state === 'approved'
@@ -303,6 +328,16 @@ async function views(book: MapByRules): Promise<string[]> {
       if (more.length + less.length > 0) wrong.push(`${who.name} gets ${what} ${written(more)} against the rules, and does not get ${written(less)}`)
     }
     against(all!, expected, 'of what is there')
+    // the graph has the same entries, says what is to go out, and has no line to something that is not for them
+    const graph = CompanyMapGraph.parse(answers[4]!.body)
+    const leaving = (key: string) => { const entry = book.entries.get(key)!; return book.seesEntry(who, key) && entry.leaving && entry.state === 'approved' }
+    against(graph.entries.map(({ kind, id, state, leaving: goes }) => `${kind}/${id} ${state}${goes ? ' goes' : ''}`).sort(), expected.map((one) => one.split(' ')).map(([key, state]) => `${key} ${state}${leaving(key!) ? ' goes' : ''}`).sort(), 'in the graph')
+    for (const { kind, id, parts = [], sources } of graph.entries) {
+      const entry = book.entries.get(`${kind}/${id}`)!
+      const isText = !book.seesEntry(who, `${kind}/${id}`)
+      if (kind === 'thing') against(parts.map((one) => one.split('/')[1]!).sort(), book.objectsFor(who, isText ? entry.text!.content : entry.content, isText), `as the tables of ${id} in the graph`)
+      for (const source of SOURCES) if (!who.sources.includes(source) && sources.some((one) => one.includes(source))) wrong.push(`${who.name} reads in the graph that ${kind}/${id} stands in ${source}`)
+    }
     const removed = [...book.entries].flatMap(([key, entry]) => (entry.isOut && book.seesEntry(who, key) ? [`${key} removed false`] : [])).sort()
     against(out!, removed, 'of what is out')
     const [versions, said] = [[] as string[], new Map<string, string>()]
@@ -325,7 +360,40 @@ async function views(book: MapByRules): Promise<string[]> {
       // what somebody said when they decided can be about the part that is not for them
       if (key.startsWith('thing/') && !book.isWholeFor(who, key) && (text + pages[KEYS.indexOf(key) * 3 + 1]!.text).includes('By chance')) wrong.push(`${who.name} reads what people said about ${key}`)
     }
+    wrong.push(...(await otherDoors(book, who)))
   }
+  return wrong
+}
+
+/** The other doors to the same map: what counted at a moment, both searches, and a program with the token of this person. Nobody finds something by a word that is not for them, and no program reads what nobody approved. */
+async function otherDoors(book: MapByRules, who: Member): Promise<string[]> {
+  const wrong: string[] = []
+  const get = async (path: string) => (await m.w.call(who.person, 'GET', m.url(path))).body
+  const counting = book.counting(who)
+  const now = (await get(`/versions/entries?entries=${KEYS.join()}&at=${encodeURIComponent(book.versions.at(-1)?.at ?? new Date().toISOString())}`)).entries as Array<{ kind: string; id: string; content: Content }>
+  for (const key of KEYS) {
+    // the sources stand beside the text in this answer
+    const [is, rule] = [now.find(({ kind, id }) => `${kind}/${id}` === key)?.content, counting.get(key)].map((one) => one && { ...one, source: undefined })
+    if (!same(is, rule)) wrong.push(`${who.name} gets ${key} as it counts with ${written(is ?? null)}, and by the rules with ${written(rule ?? null)}`)
+  }
+  for (const word of [...SOURCES.flatMap((source) => [source, `zz${source}`]), 'staff', 'invoice']) {
+    const ways = { list: ((await get(`?state=all&limit=100&search=${word}`)).entries as Array<{ kind: string; id: string }>).map(({ kind, id }) => `${kind}/${id}`), graph: (await get(`/graph/find?words=${word}`)).keys as string[] }
+    for (const [way, found] of Object.entries(ways)) {
+      for (const key of found) if (!`${key} ${written(book.shown(who, key))}`.toLowerCase().includes(word)) wrong.push(`${who.name} finds ${key} in the ${way} by "${word}", and reads only ${written(book.shown(who, key))}`)
+      // the graph looks at names, the list also at what an entry says
+      if (way === 'list' && word.startsWith('zz')) for (const key of book.entries.keys()) if (String(book.shown(who, key)?.description).includes(word) && !found.includes(key)) wrong.push(`${who.name} does not find ${key} in the ${way} by "${word}"`)
+    }
+  }
+  if (who.token === '') return wrong
+  const asProgram = async (path: string) => new TextDecoder().decode((await aboutFiles(who, 'GET', m.url(path), true)).bytes)
+  const answers = await Promise.all(['?state=all&limit=100', '/graph', ...KEYS.map((key) => `/entries/${key}`)].map(asProgram))
+  const may = [...counting.keys()].map((key) => `${key} ${book.entries.get(key)!.text!.state}`).sort()
+  for (const text of answers.slice(0, 2)) {
+    const is = (JSON.parse(text).entries as Array<{ kind: string; id: string; state: string }>).map(({ kind, id, state }) => `${kind}/${id} ${state}`).sort()
+    if (!same(is, may)) wrong.push(`a program of ${who.name} gets ${written(is)}, and by the rules ${written(may)}`)
+  }
+  const words = new Set([...counting.values()].map(({ description }) => description))
+  for (const text of answers) for (const [said] of text.matchAll(/Words \d+ zz\w+/g)) if (!words.has(said)) wrong.push(`a program of ${who.name} reads "${said}", which does not count, in ${text.slice(0, 200)}`)
   return wrong
 }
 
@@ -371,7 +439,7 @@ describe('one after the other', () => {
       try { book.act(who, next.act, versionIn(answer)) } catch (error) { if (!(error instanceof No)) throw error; why = error.message }
       walked.push(`${step} ${wordsFor(who, next.act)} → ${answer.status} ${isDone ? '' : (answer.body?.error?.details?.reason ?? answer.body?.error?.code)}${why === null ? '' : ` (${why})`}`)
       told[`${next.act.do} ${why ?? 'done'}`] = (told[`${next.act.do} ${why ?? 'done'}`] ?? 0) + 1
-      if (isDone !== (why === null)) wrong.push(`the answer is ${answer.status} ${answer.text.slice(0, 300)}, and by the rules ${why ?? 'it is done'}`, ...(next.act.do === 'files' ? book.about(who, next.act.files.map(({ key }) => key)) : []))
+      if (isDone !== (why === null)) wrong.push(`the answer is ${answer.status} ${answer.text.slice(0, 300)}, and by the rules ${why ?? 'it is done'}`, ...(next.act.do === 'files' || next.act.do === 'graph' ? book.about(who, (next.act.do === 'files' ? next.act.files : next.act.entries).map(({ key }) => key)) : []))
       else if (!isDone && !REFUSED.has(answer.status)) wrong.push(`refused with ${answer.status} ${answer.text.slice(0, 300)}`)
       else if (!isDone && now !== before) wrong.push('it was refused, and something changed')
       else if (isDone) wrong.push(...differences(book, await rows()))
@@ -410,7 +478,8 @@ describe('at the same moment', () => {
         if (answer.status >= 300) { refused++; if (!REFUSED.has(answer.status)) wrong.push(`${wordsFor(who, act)} is answered with ${answer.status} ${answer.text.slice(0, 300)}`); continue }
         // it said so already, or everything was as it was then: nothing was decided
         const counts = answer.body?.counts as typeof NOTHING
-        const isNothing = act.do === 'files' ? counts.new + counts.changed + counts.areas + (act.again ? counts.older + counts.refused : 0) === 0 : act.do === 'change' || act.do === 'want_out' ? (answer.body.entry as CompanyMapEntry).revision === act.revision : (act.do === 'back' || act.do === 'program') && versionIn(answer) === ''
+        // a program that stops nothing, or a press on Save that says what the map says, is no step of anybody
+        const isNothing = act.do === 'graph' ? (answer.body.entries as Array<{ became: string; revision: number }>).every(({ became }, n) => became === 'same' || (became === 'leaving' && 'revision' in act.entries[n]! && act.entries[n].revision === answer.body.entries[n].revision)) : act.do === 'area' ? false : act.do === 'files' ? counts.new + counts.changed + counts.areas + (act.again ? counts.older + counts.refused : 0) === 0 : act.do === 'change' || act.do === 'want_out' ? (answer.body.entry as CompanyMapEntry).revision === act.revision : (act.do === 'back' || act.do === 'program') && versionIn(answer) === ''
         const by = act.do === 'program' ? null : who.id
         if (!isNothing) done.set(by, [...(done.get(by) ?? []), { who, act: act.do === 'back' ? { ...act, isOld: false } : act, at: versionIn(answer) }])
       }

@@ -255,8 +255,8 @@ const manage = { auth: 'session', scope: 'org' } as const
 
 export const FINDING_SOURCE_ROUTES = {
   'security.sources.list': defineRoute({ id: 'security.sources.list', method: 'GET', path: `${PATH}/sources`, params: OrgParams, response: FindingSources, ...read }),
-  'security.sources.add': defineRoute({ id: 'security.sources.add', method: 'POST', path: `${PATH}/sources`, params: OrgParams, body: AddFindingSourceBody, response: FindingSource, status: 201, ...manage, idempotency: { refuse: 'the body holds the key of a scanner, and the same scanner twice is refused as already there' } }),
-  'security.sources.change': defineRoute({ id: 'security.sources.change', method: 'PUT', path: `${PATH}/sources/:sourceId`, params: SourceParams, body: ChangeFindingSourceBody, response: FindingSource, ...manage }),
+  'security.sources.add': defineRoute({ id: 'security.sources.add', method: 'POST', path: `${PATH}/sources`, params: OrgParams, body: AddFindingSourceBody, response: FindingSource, status: 201, ...manage, idempotency: 'supported' }),
+  'security.sources.change': defineRoute({ id: 'security.sources.change', method: 'PUT', path: `${PATH}/sources/:sourceId`, params: SourceParams, body: ChangeFindingSourceBody, response: FindingSource, ...manage, idempotency: 'supported' }),
   'security.sources.remove': defineRoute({ id: 'security.sources.remove', method: 'DELETE', path: `${PATH}/sources/:sourceId`, params: SourceParams, response: z.undefined(), status: 204, ...manage }),
   'security.sources.read': defineRoute({ id: 'security.sources.read', method: 'POST', path: `${PATH}/sources/:sourceId/reading`, params: SourceParams, response: FindingSource, status: 202, ...write, idempotency: { refuse: 'a scanner is read once, however often somebody asks at the same moment' } }),
   'security.sources.projects': defineRoute({ id: 'security.sources.projects', method: 'GET', path: `${PATH}/sources/:sourceId/projects`, params: SourceParams, query: FindingSourceProjectsQuery, response: FindingSourceProjects, ...read }),

@@ -69,6 +69,13 @@ The link ends with the last day (days are UTC days). A set can be closed early, 
 whoever still has a question hears of it, and members can change what they said. Somebody outside the organisation who
 had answered everything gets no new link; what they said stays.
 
+While the system of the project [is switched off](close-old-system.md#close-it), nobody answers, whether they are a member or not. They
+still read the introduction, the questions and their own answers; the page says that the project can only be read, and asks
+for nothing until the system is opened again.
+
+The sets and the answers side by side are still read by whoever could edit the project's documents. They send, remind and close nothing there,
+and nobody decides any more what becomes of an answer.
+
 ## The answers side by side
 
 **See the answers** has each question once, with everybody who was asked it, in whichever set of the project. Two

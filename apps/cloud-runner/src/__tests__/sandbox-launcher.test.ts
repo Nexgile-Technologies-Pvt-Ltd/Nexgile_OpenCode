@@ -414,7 +414,7 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     const asked: string[] = []
     try {
       const launcher = createSandboxLauncher({
-        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return { secrets: [] } },
+        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return strict([]) },
         createSandbox: () => ({ wrapSpawn: async (f, a) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }),
       })
       const secrets = async (over: Partial<LaunchRequest>) => { const { env } = await launcher.launch(req(over)); return ['NPM_TOKEN', 'STRIPE_KEY'].filter(name => name in env) }
@@ -600,7 +600,7 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     const launcher = createSandboxLauncher({
       paths, env: rules, limitRun: () => [],
       signsIn: async (id, isShell) => { asked.push(`signs in ${id} ${isShell}`) },
-      terminalRules: (sessionId, terminalId) => { asked.push(`rules ${sessionId} ${terminalId}`); return {} },
+      terminalRules: (sessionId, terminalId) => { asked.push(`rules ${sessionId} ${terminalId}`); return { rules: {}, saidBy: {} } },
     })
     const where = async (over: Partial<LaunchRequest>): Promise<string | undefined> => (await launcher.launch({ command: 'true', shell: true, cwd: paths.workspaceRoot, env: { PATH: '/usr/bin' }, purpose: 'other', ...over })).env[OWN_SECRETS_ENV]
     const shell = { sessionId: 'chat', purpose: 'terminal', interactive: true } as const

@@ -4282,6 +4282,12 @@ export interface ApiRoutes {
               when: string
               by: string
               people: number
+              inParts: {
+                over: string
+                currency: string | null
+                withinMs: number
+                same: Array<string>
+              } | null
             } | null
             limits: Array<{
               per: "hour" | "day" | "week" | "month" | "case"
@@ -11142,6 +11148,72 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** Who has said no to what agents do with them, without a name, the newest in front, 50 at a time. With `search`, only what holds for whoever this is. */
+  'said_no.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "over"
+      what?: "decide" | "write" | "use"
+      request?: number
+      search?: string
+      after?: number
+    }
+    body: undefined
+    answer: {
+      list: Array<{
+        number: number
+        what: "decide" | "write" | "use"
+        marks: Array<"email" | "phone" | "number">
+        request: number | null
+        notedBy: {
+          id: string
+          name: string | null
+        }
+        notedAt: string
+        endedBy: {
+          id: string
+          name: string | null
+        } | null
+        endedAt: string | null
+      }>
+      next: number | null
+      counts: {
+        open: number
+        over: number
+      }
+    }
+  }
+  /** Somebody has said no. From now on, what an agent wants to do with them waits for a person or is refused. When the same holds for them already, the answer names it, so a program can tell all it knows every night. */
+  'said_no.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      what: "decide" | "write" | "use"
+      marks: Array<{
+        kind: "email" | "phone" | "number"
+        is: string
+      }>
+      request?: number | null
+    }
+    answer: {
+      number: number
+      isNew: boolean
+    }
+  }
+  /** They have taken it back. By what they were known is deleted, and that there was a no stays for three years. */
+  'said_no.end': {
+    params: {
+      area: string
+      number: number
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** With whom in Studio this Runtime is connected, which keys of releases count here, and which of them wait for a second person. It is there when the settings file says `studio.onPages: true`. */
   'studio.page': {
     params: {
@@ -16718,6 +16790,44 @@ export interface ApiRoutes {
       } | null
       at: string
     }
+  }
+  /** What goes along when somebody saves this knowledge base as a file: the documents of the version that answers which people and programs have brought, and which the caller may read. For whoever reads in the base and changes its documents. */
+  'knowledge_bases.whole': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: number
+      documents: number
+      bytes: number
+      hidden: number
+      fromSources: number
+      fromCases: number
+      lost: number
+      parts: Array<{
+        after: string | null
+        to: string | null
+        documents: number
+        bytes: number
+      }>
+    }
+  }
+  /** The knowledge base as a ZIP archive: the files of its documents as somebody gave them, its known questions as a table, and `knowledge-base.json` with everything that is said about each document, and with who may read it. That somebody has taken it stands in the record of the area. */
+  'knowledge_bases.whole_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      version?: number
+      after?: string
+      to?: string
+    }
+    body: undefined
+    answer: unknown
   }
   /** The facts of a knowledge base: which kinds of things and links are approved, how many facts there are and how many wait for a person, and the last readings of its documents. For whoever may search in the base or change its documents. */
   'knowledge_facts.view': {
@@ -27215,7 +27325,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -27366,7 +27476,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -27869,7 +27979,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28020,7 +28130,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28366,7 +28476,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -28517,7 +28627,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | {
@@ -31824,6 +31934,9 @@ export interface ApiRoutes {
       }>
       sentences: Array<{
         step: string
+        action?: {
+          id: string
+        }
         claims: number
         held: number
         percent: number
@@ -31865,7 +31978,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
-          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
           number?: number
         }>
       }>
@@ -31975,6 +32088,16 @@ export interface ApiRoutes {
         person: string | null
         at: string
       } | null
+      inParts: {
+        before: {
+          sum: string
+          count: number
+          since: string | null
+        } | null
+        over: string
+        currency: string | null
+        same: Array<string>
+      } | null
       because: string | null
       ownAllowed: string | null
       together: string | null
@@ -32002,6 +32125,12 @@ export interface ApiRoutes {
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
       }>
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }>
+      isAnswer: boolean
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32076,7 +32205,7 @@ export interface ApiRoutes {
         address: string
         language: "en" | "de"
         state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
         askedAt: string
         until: string
         openedAt: string | null
@@ -32222,6 +32351,11 @@ export interface ApiRoutes {
         now?: unknown
       }>
       isCut: boolean
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }> | null
     }
   }
   /** What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval. */
@@ -32463,6 +32597,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -32504,7 +32641,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -32614,6 +32751,16 @@ export interface ApiRoutes {
           person: string | null
           at: string
         } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -32641,6 +32788,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32715,7 +32868,7 @@ export interface ApiRoutes {
           address: string
           language: "en" | "de"
           state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
           askedAt: string
           until: string
           openedAt: string | null
@@ -32977,6 +33130,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -33018,7 +33174,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -33128,6 +33284,16 @@ export interface ApiRoutes {
           person: string | null
           at: string
         } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -33155,6 +33321,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33229,7 +33401,7 @@ export interface ApiRoutes {
           address: string
           language: "en" | "de"
           state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
           askedAt: string
           until: string
           openedAt: string | null
@@ -33489,6 +33661,9 @@ export interface ApiRoutes {
         }>
         sentences: Array<{
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -33530,7 +33705,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         }>
@@ -33640,6 +33815,16 @@ export interface ApiRoutes {
           person: string | null
           at: string
         } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -33667,6 +33852,12 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33741,7 +33932,7 @@ export interface ApiRoutes {
           address: string
           language: "en" | "de"
           state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
           askedAt: string
           until: string
           openedAt: string | null
@@ -34053,7 +34244,7 @@ export interface ApiRoutes {
         address: string
         language: "en" | "de"
         state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
         askedAt: string
         until: string
         openedAt: string | null
@@ -34115,6 +34306,9 @@ export interface ApiRoutes {
       system: string | null
       sentences: {
         step: string
+        action?: {
+          id: string
+        }
         claims: number
         held: number
         percent: number
@@ -34156,7 +34350,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
-          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
           number?: number
         }>
       } | null
@@ -34284,7 +34478,7 @@ export interface ApiRoutes {
           address: string
           language: "en" | "de"
           state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
-          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
           askedAt: string
           until: string
           openedAt: string | null
@@ -34346,6 +34540,9 @@ export interface ApiRoutes {
         system: string | null
         sentences: {
           step: string
+          action?: {
+            id: string
+          }
           claims: number
           held: number
           percent: number
@@ -34387,7 +34584,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
-            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come" | "with_it"
             number?: number
           }>
         } | null
@@ -35294,7 +35491,7 @@ export interface ApiRoutes {
     }
     answer: {
       outcome: "done" | "late" | "not_asked"
-      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
     }
   }
   /** Ends the link of somebody outside, who gets an email that no answer is needed. People of the area are asked in their place. For who decides there, and for an operator. */
@@ -35328,7 +35525,7 @@ export interface ApiRoutes {
     }
     answer: {
       outcome: "done" | "late" | "many" | "not_asked" | "refused"
-      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
@@ -38064,6 +38261,9 @@ person_requests.list 1person-requests ou
 .longer +3* o
 .answer +3* o
 .copy 3* o
+said_no.list 1said-no ou
+.add +2 o
+.end +2{number}/* o
 studio.page 1studio bpoua
 .connect +2connection a
 .leave +3end a
@@ -38164,7 +38364,9 @@ knowledge_bases.questions 1knowledge-bases/{base}/*
 .measurement_file 5file
 .people 3*
 .search_of_run 1runs/{run}/searches/{receipt}
-knowledge_facts.view 1knowledge-bases/{base}/facts
+.whole 1knowledge-bases/{base}/*
+.whole_file 4file
+knowledge_facts.view 3facts
 .set_kinds =4kinds
 .read +4readings
 .change_reading +5{number}

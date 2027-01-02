@@ -28,6 +28,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { useFullDepthSwitch } from '../../full-depth.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -1080,6 +1081,16 @@ describe('money and faults', () => {
     await w.t.admin`update code_sorts set started_by = null where id = ${id}`
     await settle()
     expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'agent_unavailable', error: 'no_person', waiting: { pieces: 5 }, startedBy: null })
+    await goesOn()
+    // #2548: the system is switched off: it stops, asks nobody again and again, and is gone on with once it is opened again
+    const open = await switchOff(w.t.admin, A, s.projectId)
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'agent_unavailable', error: 'forbidden', waiting: { pieces: 5 } })
+    const from = requests.length
+    expect((await start(s, id, 100, P.second)).status).toBe(403)
+    await settleLater()
+    expect(requests.length).toBe(from)
+    await open()
     await goesOn()
     await settle()
     expect((await get(s, id)).state).toBe('done')

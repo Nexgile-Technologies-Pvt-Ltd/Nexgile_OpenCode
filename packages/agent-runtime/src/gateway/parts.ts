@@ -14,9 +14,11 @@ import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { ReleaseIndex } from '../search/index.ts'
+import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -70,6 +72,8 @@ export interface GatewayFacts {
   /** Null: there is no such run in this area. */
   run(areaId: string, runId: string): Promise<RunFacts | null>
   person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** Since when somebody can have done the work of this run by hand, and in whose name it works, as `beginningOf` of the store says it. Null: there is no such run. */
+  beginningOf(areaId: string, runId: string): Promise<{ since: Time; forPerson: string | null } | null>
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /**
@@ -317,6 +321,8 @@ export interface GatewayParts {
   whyNotApp?(packageName: string, app: string): string | null
   /** Why nothing of a case may go to this connection, because of the class of the case (GRD-3). Without it, no case has a class. */
   whyNotTo?: WhyNotTo
+  /** Who has said no to what agents do with them. Without it, nobody has. */
+  saidNo?: Pick<SaidNoLook, 'holds'>
   /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */
@@ -359,6 +365,8 @@ export interface GatewayParts {
   saidAmounts?: Pick<SaidAmounts, 'unsaid'>
   /** Without it, nobody hears that a day or a number could have been read as another one. */
   taken?: Pick<TakenFromTexts, 'look'>
+  /** Without it, nobody hears that a record was taken out of several that fit just as well. */
+  several?: Pick<SeveralRecords, 'look'>
   clock: Clock
   log: GatewayLog
 }

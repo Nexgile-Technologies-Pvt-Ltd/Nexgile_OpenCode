@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse } from './ledger.ts'
+import type { LimitUse, PartsBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -127,6 +127,48 @@ export interface TwoWays {
   by?: string
 }
 
+/** One of several records that an answer held: what tells it from the others, and what it is called. */
+export interface FoundRecord {
+  key: string
+  name: string | null
+  /** What is another one at each of them. */
+  values: Array<{ field: string; value: string }>
+}
+
+/**
+ * The action names a record that stood beside others that fit just as well, such as three customers with one name, and nothing in the case says that it is
+ * this one. `oneOfSeveral` of `@nexgile/agent-spec/claims` finds them.
+ */
+export interface OneOfSeveral {
+  /** Where it stands in the input: `/customer_id`. */
+  paths: string[]
+  /** `name`: they have the name that the case says. `list`: they stand in one list, such as the orders of a customer. Nobody is asked because of a list alone. */
+  by: 'name' | 'list'
+  name: string | null
+  took: FoundRecord
+  /** The first one is the one for which most speaks. `puts`: what stands in the input with this one, by its place. Null: the answer did not hold it. */
+  others: Array<FoundRecord & { puts: Record<string, Json> | null }>
+  /** So many more that are not in `others`. */
+  more: number
+  /** What the case says: something that only another one has, something of both, or nothing. */
+  tells: 'other' | 'both' | 'nothing'
+  /** The words of the case that speak for the first of `others`. */
+  said?: string
+  /** It was read with the access of a person, and what stands in it is for nobody else: `took` and `others` are without values then. */
+  isTheirs: boolean
+}
+
+/** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
+export interface AnsweredMeanwhile {
+  /** Its number in that system. */
+  message: string
+  /** As the system calls them. Null: it does not say who. */
+  by: string | null
+  at: Time
+  /** How it begins. */
+  text: string
+}
+
 export interface ApprovalRequest {
   scope: RunScope
   requestKey: string
@@ -173,6 +215,14 @@ export interface ApprovalRequest {
    */
   twoWays?: TwoWays[]
   /**
+   * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
+   */
+  oneOf?: OneOfSeveral[]
+  /**
+   * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
+   */
+  answered?: AnsweredMeanwhile[]
+  /**
    * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
    * `system-check` then, unless there is another reason too.
    */
@@ -187,7 +237,8 @@ export interface ApprovalRequest {
   inFiles?: FoundInFile[]
   /**
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
-   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`.
+   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
+   * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
@@ -197,6 +248,12 @@ export interface ApprovalRequest {
   takenBack?: { attemptId: string; person: string | null; at: Time }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
+  /**
+   * The same rule asks because of what went out before without a yes: together with this one it is more than `over`. `before` is null when nobody can tell
+   * what belongs together here, such as without the number of the customer. `same`: for whom it is added up, with the signs of hidden values. Not there: that is not
+   * why somebody is asked.
+   */
+  inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

@@ -16,10 +16,12 @@
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
  *   attempt (a 409 `idempotency_in_progress` is then waited out too), or when the route is `repeatable`: then a `DELETE` that
  *   finds nothing any more, after an attempt without an answer, is done. Timeouts are not retried.
- * - With `samePress` (the web app) every request that makes or starts something (201, 202) has a key, and one that nobody
- *   answered keeps it: the same request again within three minutes is somebody who presses the button once more, and makes
- *   nothing twice, whatever became of the first. Any other change in between ends that: a thing that was made, deleted and is
- *   made again is a new one.
+ * - With `samePress` (the web app) every request of a route that takes a key has one, and one that nobody answered keeps it:
+ *   the same request again within three minutes is somebody who presses the button once more. It makes nothing twice, whatever
+ *   became of the first, and a change that names the version it was made on is not refused as if somebody else had been
+ *   faster. A 409 of a route that takes no key says `isMaybeOwn` then. A `DELETE` that answers nothing has no key: pressed once more, it is done when nothing is there any more.
+ *   Any other change in between
+ *   ends that: a thing that was made, deleted and is made again is a new one.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
  *   `invalid_response` naming the route. A field the schema does not know comes from a newer platform-api and is left
@@ -319,7 +321,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
   const refuseUnknown = options.unknownFields === 'refuse'
   const delays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
   /** The keys of requests that nobody answered, by what they asked for. */
-  const unanswered = new Map<string, { key: string; until: number }>()
+  const unanswered = new Map<string, { key: string | undefined; until: number }>()
   const base = options.baseUrl.replace(/\/+$/, '')
   if (base !== '') {
     let url: URL
@@ -546,10 +548,13 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       if (!IDEMPOTENCY_KEY_PATTERN.test(key)) throw refuse(id, 'an idempotency key is 1 to 255 visible ASCII characters')
     }
     let press = ''
-    if (options.samePress && route.idempotency === 'supported' && (route.status === 201 || route.status === 202) && !opts.rawBody) {
+    /** An earlier attempt of this call, or an earlier press, may have been carried out. */
+    let isMaybeDone = false
+    if (options.samePress && UNSAFE_METHODS.includes(route.method) && !opts.rawBody) {
       press = JSON.stringify([id, given])
       const before = unanswered.get(press)
-      key = before && before.until > Date.now() ? before.key : (key ?? createIdempotencyKey())
+      isMaybeDone = before !== undefined && before.until > Date.now()
+      if (route.idempotency === 'supported') key = isMaybeDone ? before!.key : (key ?? createIdempotencyKey())
     }
     if (opts.ifNoneMatch !== undefined && (opts.ifNoneMatch !== '*' || route.method !== 'PUT')) throw refuse(id, "ifNoneMatch is '*' and only for PUT routes")
     if (opts.signal?.aborted) throw abortReason(opts.signal)
@@ -563,12 +568,10 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined || route.repeatable === true)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     let csrfRefreshed = false
-    /** An earlier attempt of this call may have been carried out. */
-    let isMaybeDone = false
     /** Nobody said what became of this press. */
     const noAnswer = () => {
       isMaybeDone = true
-      if (press) unanswered.set(press, { key: key!, until: Date.now() + SAME_PRESS_MS })
+      if (press) unanswered.set(press, { key, until: Date.now() + SAME_PRESS_MS })
     }
 
     for (let tryNo = 0; ; tryNo++) {
@@ -596,7 +599,8 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       if (isBusy || RETRY_STATUSES.has(res.status)) noAnswer()
       else if (unsafe) unanswered.clear()
       if (!error) return success(route, res, text)
-      if (isMaybeDone && route.repeatable && route.method === 'DELETE' && error.code === 'not_found') {
+      if (isMaybeDone && press && key === undefined && res.status === 409) error.isMaybeOwn = true
+      if (isMaybeDone && (route.repeatable || press) && route.method === 'DELETE' && error.code === 'not_found') {
         // where a deletion answers with something, that is an empty object
         if (route.status === 204) return undefined
         if ((route.response as z.ZodType).safeParse({}).success) return {}

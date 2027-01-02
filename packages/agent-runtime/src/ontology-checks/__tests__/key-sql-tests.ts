@@ -36,15 +36,20 @@ const KEYS = 2_000
 const SEED = Number(process.env.TEST_KEY_SEED ?? 1)
 const RULES = Number(process.env.TEST_KEY_RULES ?? 60)
 
-export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<MeaningsServer>, keys = KEYS): void {
-  const types = TYPES[engine]
+/** What is not kept in UTF-8: only these signs beside those of the keyboard can stand in it. `types`: where a column has an alphabet, and not the whole database. */
+interface KeptIn { name: string; signs: ReadonlySet<string>; types?: Partial<Types> }
+export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<MeaningsServer>, keys = KEYS, alphabet: KeptIn | null = null): void {
+  const types = { ...TYPES[engine], ...alphabet?.types }
   const q = QUESTION_SQL[engine].quoted
-  describe(`the key rules of the map in ${engine}`, () => {
+  describe(`the key rules of the map in ${engine}${alphabet ? `, kept in ${alphabet.name}` : ''}`, () => {
     const random = randomFrom(SEED)
     const table = `keys_${randomBytes(3).toString('hex')}`
     let [server, opened, place]: [MeaningsServer, OpenedDatabase, string] = [undefined!, undefined!, '']
     let columns = new Map<string, ColumnDescription>()
-    const texts = keyTexts(random, keys)
+    const kept = (text: string) => (alphabet === null ? text : [...text].filter((sign) => sign <= '\u007f' || alphabet.signs.has(sign)).join(''))
+    const texts = keyTexts(random, keys).map(kept)
+    /** What a rule puts in the place of a key is written by the database itself, so it has to be able to. */
+    const rulesOf = (count: number): KeyReading[] => keyRules(random, count).map((rule) => (alphabet && rule.values ? { ...rule, values: rule.values.map(({ from, to }) => ({ from, to: kept(to) || 'X' })) } : rule))
     const shorts = texts.map((text) => [...text].slice(0, 10).join(''))
     const number = (at: number) => (at < 9 ? [0, 1, -1, 4711, 10, 100, -4700, 2 ** 31, 999_999_999_999][at]! : random.below(10 ** (1 + random.below(9))) * (random.below(9) === 0 ? -1 : 1))
     const wholes = texts.map((_, at) => number(at))
@@ -99,12 +104,25 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
 
     test(`${RULES} rules over ${keys} texts`, async () => {
       const wrong: unknown[] = []
-      for (const rule of keyRules(random, RULES)) {
+      for (const rule of rulesOf(RULES)) {
         const { differ } = await both(rule, [['text', texts]])
         if (differ.length > 0) wrong.push({ rule, differ })
       }
       expect(wrong.slice(0, 5)).toEqual([])
     }, 240_000)
+
+    if (alphabet) test('a condition finds the rows with letters that it has, and none with a letter that it does not have', async () => {
+      const foreign = ['Łódź', '東京', 'Київ', '🚚'].filter((text) => kept(text) !== text)
+      expect(foreign.length).toBeGreaterThan(0)
+      const own = texts.filter((text) => /[^ -~]/.test(text) && text.trim() === text && /^[\u0020-\u{10ffff}]*$/u.test(text)).slice(0, 20)
+      expect(own.length).toBeGreaterThan(5)
+      for (const text of [...foreign, ...own, '4711']) {
+        const values: string[] = []
+        const same = QUESTION_SQL[engine].same(`t.${q('text')}`, columns.get('text')!, () => QUESTION_SQL[engine].place(values.push(text)))
+        const rows = (await opened.connection.query(`select t.${q('id')} as ${q('id')} from ${place} t where ${same}`, values)) as { id: unknown }[]
+        expect({ text, rows: rows.map(({ id }) => Number(id)).sort((a, b) => a - b) }).toEqual({ text, rows: texts.flatMap((one, at) => (one.replace(/ +$/, '') === text || one === text ? [at] : [])) })
+      }
+    })
 
     test('in a short column, one of a fixed length and one for long texts', async () => {
       for (const rule of [{}, { strip: 'C-', zeros: 'none' }, { capitals: true, strip_end: '.0', only: 'letters_and_digits' }, { before: '/', zeros: 10 }] satisfies KeyReading[]) {
@@ -120,7 +138,7 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
       const makerOf = ([column, , isNumber]: Of, reading: KeyReading) => commonKeyMaker([column], reading, new Set(isNumber ? [column] : []))
       let [asked, left] = [0, 0]
       const wrong: unknown[] = []
-      const rules: KeyReading[] = [{ strip: 'C-', zeros: 'none' }, { zeros: 10 }, { capitals: true, strip_end: '.0' }, { after: '-', zeros: 'none' }, {}, ...keyRules(random, RULES / 2)]
+      const rules: KeyReading[] = [{ strip: 'C-', zeros: 'none' }, { zeros: 10 }, { capitals: true, strip_end: '.0' }, { after: '-', zeros: 'none' }, {}, ...rulesOf(RULES / 2)]
       for (const [n, rule] of rules.entries()) {
         const [own, moved] = [all[n % all.length]!, n % 3 === 0 ? all[(n + 1) % all.length]! : undefined]
         const [make, makeNew] = [makerOf(own, rule), moved && makerOf(moved, rule)]

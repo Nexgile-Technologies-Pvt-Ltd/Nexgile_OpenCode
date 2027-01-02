@@ -91,6 +91,8 @@ export const salesforce: Round = {
       await read('read-file', { file: put }, { holds: name('a file') })
     })
     await start('mail-came', {}, null)
+    // a check puts no two records together: nobody could take them apart again
+    await start('records-merged', { object: 'Contact' }, null)
 
     const { task } = await make('make-task', { title: name('a task'), dueOn: day(3), about: one })
     await read('read-task', { task }, { has: { title: name('a task'), isDone: false } })

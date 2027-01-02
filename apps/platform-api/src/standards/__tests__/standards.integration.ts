@@ -21,6 +21,7 @@ import { DesignStandards, ProjectStandards, StandardException, Standards, STANDA
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -661,6 +662,25 @@ describe('checks by themselves', () => {
     w.clock.now += 120 * MINUTE
     expect(await sweep()).toMatchObject({ started: 0 })
     expect(await refusal(P.editor, 'POST', `${org()}/documents/${p.design}/standards/check`, {})).toEqual([409, 'conflict', 'standards_off'])
+  })
+
+  test('a design of a project whose system was switched off is not looked at, and is once it is open again (#2541)', async () => {
+    await noStandards()
+    await mark(await aFile(TEN.join('\n')))
+    await settings()
+    w.clock.now += MINUTE
+    const p = await aProject()
+    script = honest
+    w.clock.now += DESIGN_QUIET_MS
+    const turnOn = await switchOff(w.t.admin, A, p.id)
+    try {
+      expect(await sweep()).toMatchObject({ started: 0 })
+      expect(await checksOf(p.design)).toEqual([])
+    } finally {
+      await turnOn()
+    }
+    expect(await sweep()).toMatchObject({ started: 1 })
+    expect((await checksOf(p.design)).map((x) => [x.cause, x.status])).toEqual([['edited', 'done']])
   })
 
   test('a check that failed says why and is not tried again for the same text within six hours; an answer that is no answer fails too; a person may try at once', async () => {

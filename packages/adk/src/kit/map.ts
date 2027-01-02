@@ -1,6 +1,6 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
+import type { GitAction, GitRead, KeptIn, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'keptIn', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -44,7 +44,9 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'together', 'mail', 'outside'],
+  inParts: ['sumOf', 'over', 'within', 'same', 'name'],
+  notInParts: ['over', 'reason'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -157,6 +159,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   written?: { readonly [Name in keyof F]?: WrittenDay }
   /** For an amount, whether the tax is in it: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Both kinds are then never added up or compared as if they were the same. */
   tax?: { readonly [Name in keyof F]?: Tax }
+  /** In what the source keeps a number that it does not keep in full: "hundredths" for whole cents, so that 4711 is 47.11, "thousands" for 12 that means 12,000, "minor_units" for the smallest coin of the currency of each row. Every question then has the number in full. */
+  keptIn?: { readonly [Name in keyof F]?: KeptIn }
   /** In what a number is counted, when it is the same in every row: { weight: 'kg' }. Numbers in two units are then never added up or compared. */
   unit?: { readonly [Name in keyof F]?: string }
   /** The field with the unit of each row, when they have several: { quantity: 'uom' }, or one of another table with its name in front, 'material.unit'. A sum then takes one unit, or has one line for each. */
@@ -211,6 +215,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     for (const [name, tax] of Object.entries(spec.tax ?? {})) if (tax !== undefined) known(name, 'tax').tax = tax
+    for (const [name, way] of Object.entries(spec.keptIn ?? {})) if (way !== undefined) known(name, 'keptIn').kept_in = way
     for (const [name, unit] of Object.entries(spec.unit ?? {})) if (unit !== undefined) known(name, 'unit').unit = unit
     for (const [name, holder] of Object.entries(spec.unitField ?? {})) if (holder !== undefined) known(name, 'unitField').unit_field = holder
     const { rates } = spec
@@ -1345,6 +1350,11 @@ export interface NeededApproval<I extends Shape> {
   giveUp?: Duration
   /** Which part of the time counts for these times: only working days, or only working hours. All of it when nothing is written. */
   clock?: AnswerClock
+  /**
+   * A person is also asked when several small ones are a large one together. With `when`, each action is looked at alone: five refunds of 499 euros go out where
+   * one of 500 waits. When that is fine, say why: `{ over: 'none', reason: '…' }`.
+   */
+  inParts?: AddedUp<I> | { over: 'none'; reason: string }
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
@@ -1353,6 +1363,19 @@ export interface NeededApproval<I extends Shape> {
   mail?: MailSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => MailSpec)
   /** People outside the company who may answer, without an account. They need "mail". An action with the effect "final" needs a yes from inside too. */
   outside?: OutsideSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => OutsideSpec)
+}
+/** What went out without a yes is added up: `{ sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`. */
+export interface AddedUp<I extends Shape> {
+  /** What is added up of each one: the name of a field, or a calculation. */
+  sumOf: SumLimit<I>['sumOf']
+  /** A person is asked when it is more than this together. Without a currency for what is no money, such as pieces. */
+  over: Money | DecimalText
+  /** What went out without a yes in this time is added up. An hour to 366 days. */
+  within: Duration
+  /** What belongs together, such as the number of the customer. All actions with the same values are added up, over all cases. */
+  same: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
+  /** Actions of this package with the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. */
+  name?: string
 }
 export interface NoApproval {
   when: 'never'
@@ -1439,8 +1462,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
     const input = () => root('input', spec.input, `the input of ${of}`) as never
     const known = () => ({ input: input(), run: runRoot() })
 
-    const key = typeof spec.key === 'function' ? describing(() => (spec.key as (values: object) => unknown)(known()), (parts) => Array.isArray(parts) && parts.map((part, index) => templateText(part, `key[${index}]`))) : spec.key
-    if (!Array.isArray(key)) throw new DescriptionError('"key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].')
+    const key = sameOf(spec.key, 'key', known, '"key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].')
 
     only(spec.check, '"check"', MAP_FIELDS.check)
     needs(spec.check, 'expect')
@@ -1466,11 +1488,11 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       ...said({ output: spec.output && objectOf(spec.output) }),
       effect: spec.effect,
       undo,
-      key: key.map((part, index) => templateText(part, `key[${index}]`)),
+      key,
       key_sent_as: spec.keySentAs,
       check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late }),
       limit,
-      approval: approvalOf(spec.approval, known),
+      approval: approvalOf(spec.approval, spec.input, known),
       ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
       ...fieldsOf(spec),
     }
@@ -1485,17 +1507,41 @@ function limitOf(limit: unknown, where: string, input: Fields, known: () => obje
   needs(limit, 'sumOf', 'max', 'per', 'for')
   const max = limit.max as Partial<Money>
   if (!isGroup(max) || typeof max.amount !== 'string' || typeof max.currency !== 'string') throw new DescriptionError(`"${where}.max" is an amount with its currency: money('5000.00', 'EUR').`)
-  const { sumOf } = limit
-  const names = Object.keys(objectOf(input).properties)
-  const sum = typeof sumOf === 'function'
-    ? expressionText(describing(() => (sumOf as (values: object) => unknown)(known()), (value) => expressionText(value, `${where}.sumOf`)), `${where}.sumOf`)
-    : typeof sumOf === 'string' && !sumOf.includes('${')
-      ? names.includes(sumOf) ? `\${input.${sumOf}}` : (() => { throw new DescriptionError(`"${where}.sumOf" names the field "${sumOf}", and the input has no such field. Its fields are: ${names.join(', ')}.`) })()
-      : expressionText(sumOf, `${where}.sumOf`)
-  return { sum_of: sum, currency: max.currency, max: max.amount, per: limit.per, for: limit.for }
+  return { sum_of: sumOf(limit.sumOf, where, input, known), currency: max.currency, max: max.amount, per: limit.per, for: limit.for }
 }
 
-function approvalOf(approval: unknown, known: () => object): unknown {
+/** The amount of a limit or of an approval: the name of a field, or an expression. */
+function sumOf(of: unknown, where: string, input: Fields, known: () => object): string {
+  const names = Object.keys(objectOf(input).properties)
+  return typeof of === 'function'
+    ? expressionText(describing(() => (of as (values: object) => unknown)(known()), (value) => expressionText(value, `${where}.sumOf`)), `${where}.sumOf`)
+    : typeof of === 'string' && !of.includes('${')
+      ? names.includes(of) ? `\${input.${of}}` : (() => { throw new DescriptionError(`"${where}.sumOf" names the field "${of}", and the input has no such field. Its fields are: ${names.join(', ')}.`) })()
+      : expressionText(of, `${where}.sumOf`)
+}
+
+/** What makes two of them the same: a list of texts, or a function that gives it. */
+function sameOf(parts: unknown, where: string, known: () => object, wrong: string): string[] {
+  const list = typeof parts === 'function' ? describing(() => (parts as (values: object) => unknown)(known()), (all) => Array.isArray(all) && all.map((part, index) => templateText(part, `${where}[${index}]`))) : parts
+  if (!Array.isArray(list)) throw new DescriptionError(wrong)
+  return list.map((part, index) => templateText(part, `${where}[${index}]`))
+}
+
+function inPartsOf(parts: unknown, input: Fields, known: () => object): unknown {
+  const at = 'approval.inParts'
+  if (!isGroup(parts)) throw new DescriptionError(`"${at}" says what is added up: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }. When several small ones are fine, write { over: 'none', reason: '…' }.`)
+  if (parts.over === 'none') return only(parts, `"${at}" that adds nothing up`, MAP_FIELDS.notInParts) ?? said({ over: 'none', reason: parts.reason })
+  only(parts, `"${at}"`, MAP_FIELDS.inParts)
+  needs(parts, 'sumOf', 'over', 'within', 'same')
+  const over = (isGroup(parts.over) ? parts.over : { amount: parts.over }) as Partial<Money>
+  if (typeof over.amount !== 'string') throw new DescriptionError(`"${at}.over" is an amount with its currency: money('500.00', 'EUR'). For what is no money it is a number as a text: '20'.`)
+  return said({
+    sum_of: sumOf(parts.sumOf, at, input, known), currency: over.currency, over: over.amount, within: parts.within,
+    same: sameOf(parts.same, `${at}.same`, known, `"${at}.same" is a list of what belongs together: ({ input }) => [input.customerId].`), name: parts.name,
+  })
+}
+
+function approvalOf(approval: unknown, input: Fields, known: () => object): unknown {
   if (!isGroup(approval)) throw new DescriptionError(`"approval" says who approves: { when: 'always', by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') }. Without an approval write { when: 'never', reason: '…' }.`)
   if (approval.when === 'never') return only(approval, 'An approval that is never needed', MAP_FIELDS.noApproval) ?? said({ when: 'never', reason: approval.reason })
   only(approval, 'An approval', MAP_FIELDS.approval)
@@ -1511,6 +1557,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     stand_in: approval.standIn,
     give_up: approval.giveUp,
     clock: approval.clock,
+    in_parts: approval.inParts === undefined ? undefined : inPartsOf(approval.inParts, input, known),
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
     ...askingOf(approval, false, known),

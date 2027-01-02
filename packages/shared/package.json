@@ -125,6 +125,7 @@
     "./databases/offered": "./src/databases/offered.ts",
     "./databases/only-given": "./src/databases/only-given.ts",
     "./databases/point-words": "./src/databases/point-words.ts",
+    "./databases/second-asked": "./src/databases/second-asked.ts",
     "./databases/typed-number": "./src/databases/typed-number.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",

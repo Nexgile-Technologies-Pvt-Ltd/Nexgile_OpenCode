@@ -12,6 +12,7 @@ import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { aboutCents, isKeptInCents, unitOr } from './cents.ts'
 import { dayIn } from './days.ts'
+import { countsItself, WITHOUT_NONE, withoutNone } from './fewest.ts'
 import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
 import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
@@ -22,13 +23,17 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, ONE_CURRENCY, slipsIn, sortedAlone } from './slips.ts'
+import { historyOf, isOfOneTime } from './histories.ts'
+import { atLastDays, sayLastDay } from './standings.ts'
+import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
+import { ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
+import { oneOfEach, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -72,6 +77,8 @@ export interface CheckedColumn {
   from: { key: number } | { formula: Expr }
   /** What people call its values, where the map has a word for one value alone: `web` for 10. For whoever reads the answer, and never for whoever works on with it. */
   words?: Readonly<Record<string, string>>
+  /** It says how something stood on the last day of the time that was asked for, or of the one that each line stands for (`standings.ts`). Then nobody adds the lines up. */
+  isLast?: 'of all' | 'of each'
 }
 export interface CheckedTable {
   /** `t0`, `t1`, … */
@@ -164,6 +171,8 @@ export interface QuestionOptions {
   limit: number
   /** Nobody reads the lines: only how many there are is wanted, or one number out of all of them. So a line can also stand for what may be shown and is no group, such as each order. */
   isCounted?: boolean
+  /** What is asked is whether a sum of it means something at all, and over which days is looked at elsewhere. */
+  isOfAnyDay?: boolean
   /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
   overLines?: number
 }
@@ -190,6 +199,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
   if (split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
+  if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
   const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
   if (!checked.ok) return checked
   const { question } = checked
@@ -207,7 +217,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
       return
     }
     const item = split.query.items[at]!
-    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
+    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, { ...options, isOfAnyDay: true })
     if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
     for (const note of alone.question.notes) if (note.startsWith(ONE_CURRENCY)) left.add(note)
   }
@@ -236,15 +246,24 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
-  const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
-  if (!checked.ok) return checked
+  const asItStands = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
+  const along = asItStands.ok ? [] : withWays(query, askable).map((one) => checkParsed(text, one, askable, options))
+  // when nothing but tables or their links was missing, what is wrong with those brought along helps more
+  const isTable = (one: QuestionCheck): boolean => !one.ok && one.problems.some(({ code }) => code === 'unknown_table' || code === 'unknown_link')
+  const held = along.find(({ ok }) => ok) ?? (isTable(asItStands) ? along.find((one) => !isTable(one)) : undefined) ?? asItStands
+  if (!held.ok) return held
+  const last = options.isOfAnyDay ? { question: held.question, said: [] } : orProblem(() => atLastDays(held.question, (id) => askable.tables.find((table) => table.id === id)))
+  if ('problems' in last) return last
+  const checked = { ok: true as const, question: { ...last.question, notes: [...held.question.notes, ...last.said.map(sayLastDay)] } }
   const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
   if (sorted !== null) return { ok: false, problems: [sorted] }
+  const ofItself = countsItself(query, checked.question, askable)
+  if (ofItself !== null) return { ok: false, problems: [ofItself] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -395,13 +414,17 @@ class Check {
   /** The tables of which one row stands in several lines when all are brought together. */
   private countSeveral(tables: readonly CheckedTable[], where: Expr | null): void {
     const { used, joins } = this.scope
-    const always = new Set([where, this.pushed, ...tables.map(({ on, isOptional }) => (on && !isOptional ? on.only : null))].flatMap(onlyOneIn))
+    const everywhere = [where, this.pushed, ...tables.map(({ on, isOptional }) => (on && !isOptional ? on.only : null))]
+    const always = new Set(everywhere.flatMap(onlyOneIn))
     // `product_name` has a row for each language. With `language = 'E'` a product has one name
     const isMany = (to: UsedTable, own: UsedTable, by: JoinedBy): boolean => {
       const names = new Set([...(by.keys ? [] : by.pairs.map(([mine, theirs]) => (to === own ? mine : theirs))), ...[...always, ...onlyOneIn(tables.find(({ as }) => as === own.as)?.on?.only ?? null)].filter((path) => path.startsWith(`${to.as}.`)).map((path) => path.slice(to.as.length + 1))])
       const open = to.table.key.filter((name) => !names.has(name))
-      const field = to.table.fields[open[0]!]
-      if (open.length === 1 && to.table.key.length > 1 && field && 'enum' in field && field.enum) this.splitBy.set(to, { name: open[0]!, first: field.type === 'string' ? `'${String(field.enum[0])}'` : String(field.enum[0]) })
+      // a customer that has moved has two rows, and one of them on each day
+      const history = open.length > 0 || to.table.key.length === 0 ? historyOf(to.table) : null
+      if (history?.of.every((name) => names.has(name)) && isOfOneTime(history, to.as, [...everywhere, tables.find(({ as }) => as === own.as)?.on?.only ?? null].filter((one) => one !== null))) return false
+      const each = oneOfEach(to.table, [...names])
+      if (each) this.splitBy.set(to, each)
       return to.table.key.length === 0 || open.length > 0
     }
     const next = (from: UsedTable): Array<{ to: UsedTable; isMany: boolean }> => [...joins].flatMap(([own, by]) => [
@@ -507,11 +530,10 @@ class Check {
   }
 
   private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words' | 'tax' | 'measure' | 'unitFrom' | 'currencyFrom'> {
-    const right = isGroup ? 'group' : 'show'
     if (expr.kind === 'case') return { key: this.choice(expr), title: '', kind: 'text', unit: null, isPersonal: false }
     const part = dayPartOf(this.rows, expr)
     if (part) {
-      const { name, field, path } = this.scope.may(part.column, right, expr)
+      const { name, field, path } = isGroup ? this.scope.mayByTime(part.column, expr) : this.scope.may(part.column, 'show', expr)
       return { key: { kind: 'part', part: part.part, field: path }, title: field.title ?? name, kind: part.part, unit: null, isPersonal: field.personal === true }
     }
     if (expr.kind === 'name') {

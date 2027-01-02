@@ -10,7 +10,7 @@ import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 const words = (text: string): string[] => text.trim().split(/\s+/)
 const AFTER_A_RESTORE = {
   /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, and for what a command has sent, an operator looks. */
-  'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
+  'is looked for': words('action_attempts amounts_in_parts limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
   'waits until the area is open': words('webhook_calls alert_messages outside_mails connection_checks connection_proofs use_report_sends'),
   /** It was answered or taken back since, and nobody can say how. */
@@ -35,7 +35,7 @@ const AFTER_A_RESTORE = {
     public_visitors public_talks public_proofs`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`
-    case_classes class_marks class_changes class_prints areas people person_tours person_requests person_request_finds area_roles absences access_keys area_settings area_setting_proposals releases active_releases connections secrets named_secrets identities identity_connections person_access
+    case_classes class_marks class_changes class_prints areas people person_tours person_requests person_request_finds said_no said_no_marks said_no_prints area_roles absences access_keys area_settings area_setting_proposals releases active_releases connections secrets named_secrets identities identity_connections person_access
     area_access event_secrets webhooks run_webhooks webhook_secrets alert_secrets alert_times stops planned_pauses legal_holds organization_rules studio_link studio_trust encryption_keys receivers budget_extras
     outside_domains outside_rules mail_designs mail_design_choices mail_fronts channels channel_people channel_secrets a2a_served a2a_offers a2a_offer_callers code_switches file_links kept_values kept_entries agent_memories
     agent_memory_entries agent_memory_findings agent_memory_proposals agent_memory_sent memory_objections knowledge_record_kinds knowledge_bases knowledge_choosing knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs

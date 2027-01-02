@@ -19,7 +19,9 @@ export function lengthInWords(length: string, language: string): string {
 /** Whether the rows are one time after the other, so that a line between them says something. */
 /** What stands at a line whose value is empty in the source, such as the region of a customer whom the other source does not know. Without a word nobody knows what its number is of. */
 export const EMPTY_LINE = '(empty)';
-export const lineName = (label: string, t: (key: string) => string): string => (label.trim() === '' ? t('dataAnswer.emptyLine') : label);
+export const lineName = (label: string, t: (key: string) => string): string => (label.trim() === '' ? t('dataAnswer.emptyLine') : label.startsWith(BESIDE) ? `${t('dataAnswer.emptyLine')}${label}` : label);
+/** Between the names of a line that stands for two columns: `East · 2026-08`. */
+export const BESIDE = ' · ';
 
 /** `Monday` for the 1 of a weekday, `January` for that of a month. What is no such number stays as it is. */
 export function cycleName(cell: string, of: LineCycle, language: string, width: 'long' | 'short' = 'long'): string {

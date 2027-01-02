@@ -71,7 +71,10 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
   const parts = splitDocuments(list.status === 'ready' ? list.items : [])
   const changes = list.status === 'ready' ? list.changes : []
   const questions = list.status === 'ready' ? list.questions : []
-  const toDecide = changes.filter((c) => c.state === 'in_review')
+  // RPL-9: what waits in a project that can only be read asks for nothing now, and is read further down
+  const toAnswer = questions.filter((q) => !q.readOnly)
+  const resting = { questions: questions.filter((q) => q.readOnly), changes: changes.filter((c) => c.state === 'in_review' && c.readOnly) }
+  const toDecide = changes.filter((c) => c.state === 'in_review' && !c.readOnly)
   const decided = changes.filter((c) => c.state !== 'in_review')
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-home={org.slug}>
@@ -88,10 +91,12 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
           <Notice tone="info">{t('web.guest.home.empty', { org: org.name })}</Notice>
         </div>
       )}
-      {questions.length > 0 && <QuestionList items={questions} org={org} />}
+      {toAnswer.length > 0 && <QuestionList id="guest-questions" title={t('web.guest.home.questions')} items={toAnswer} org={org} />}
       {toDecide.length > 0 && <ChangeList id="guest-changes" title={t('web.guest.home.changes')} items={toDecide} org={org} />}
       {parts.waiting.length > 0 && <DocumentList id="guest-waiting" title={t('web.guest.home.waiting')} items={parts.waiting} org={org} />}
       {parts.others.length > 0 && <GuestTree id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
+      {resting.questions.length > 0 && <QuestionList id="guest-questions-resting" title={t('web.guest.home.questionsRest')} items={resting.questions} org={org} />}
+      {resting.changes.length > 0 && <ChangeList id="guest-changes-resting" title={t('web.guest.home.changesRest')} items={resting.changes} org={org} />}
       {decided.length > 0 && <ChangeList id="guest-decided" title={t('web.guest.home.decided')} items={decided} org={org} />}
       {list.status === 'ready' && list.items.length > 0 && <Evidence org={org} client={client} />}
     </div>
@@ -167,11 +172,11 @@ export function DocumentList({ id, title, items, org }: { id: string; title: str
   )
 }
 
-export function QuestionList({ items, org }: { items: readonly Questions[]; org: Pick<GuestOrg, 'slug'> }) {
+export function QuestionList({ id, title, items, org }: { id: string; title: string; items: readonly Questions[]; org: Pick<GuestOrg, 'slug'> }) {
   const { t, i18n } = useTranslation()
   return (
-    <section aria-labelledby="guest-questions" className="flex flex-col gap-2" data-guest-list="guest-questions">
-      <h2 id="guest-questions" className="text-label-lg font-semibold">{t('web.guest.home.questions')}</h2>
+    <section aria-labelledby={id} className="flex flex-col gap-2" data-guest-list={id}>
+      <h2 id={id} className="text-label-lg font-semibold">{title}</h2>
       <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
         {items.map(item => (
           <li key={item.id} className="flex flex-col gap-1 p-3 sm:p-4" data-guest-questions-row={item.id}>
@@ -179,7 +184,7 @@ export function QuestionList({ items, org }: { items: readonly Questions[]; org:
               <span {...nameProps(item.title, 200)} />
             </ShellLink>
             <p className="text-label-sm text-foreground/70">
-              {t('specs.questionSets.mine.answered', { count: item.questions, done: item.answered })} · {t('specs.questionSets.mine.until', { date: lastDay(item.dueOn, i18n.language || 'en') })}
+              {t('specs.questionSets.mine.answered', { count: item.questions, done: item.answered })}{!item.readOnly && <> · {t('specs.questionSets.mine.until', { date: lastDay(item.dueOn, i18n.language || 'en') })}</>}
             </p>
           </li>
         ))}

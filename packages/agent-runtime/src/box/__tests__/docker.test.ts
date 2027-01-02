@@ -26,6 +26,9 @@ const engine = (asked: string[], { runtimes = { runsc: {} }, system = 'linux', h
   return Response.json({}, { status: 200 })
 }
 
+/** Docker answers at a socket on Linux and on macOS, and over the network everywhere. */
+const HAS_SOCKET = process.platform !== 'win32'
+
 test('the engine, the cluster and the service are asked directly, also in a company whose requests go through a proxy', async () => {
   const asked: Record<'socket' | 'address' | 'cluster' | 'service' | 'proxy', string[]> = { socket: [], address: [], cluster: [], service: [], proxy: [] }
   const socket = join(folder, 'docker.sock')
@@ -34,13 +37,13 @@ test('the engine, the cluster and the service are asked directly, also in a comp
     open.push(server)
     return `http://127.0.0.1:${server.port}`
   }
-  open.push(Bun.serve({ unix: socket, fetch: engine(asked.socket) }))
+  if (HAS_SOCKET) open.push(Bun.serve({ unix: socket, fetch: engine(asked.socket) }))
   const proxy = at(engine(asked.proxy))
   const places = { socket: `unix://${socket}`, address: at(engine(asked.address)), cluster: at(engine(asked.cluster)), service: at(engine(asked.service)) }
   // a program of its own: Bun reads the variables of a proxy when it starts
   const program = `import { DockerBoxes, KubernetesBoxes, RemoteBoxes } from ${JSON.stringify(join(import.meta.dir, '../index.ts'))}
 const [options, places] = [${JSON.stringify(options)}, ${JSON.stringify(places)}]
-for (const address of [places.socket, places.address]) await new DockerBoxes({ ...options, address }).check(AbortSignal.timeout(5000))
+for (const address of [${HAS_SOCKET ? 'places.socket, ' : ''}places.address]) await new DockerBoxes({ ...options, address }).check(AbortSignal.timeout(5000))
 await new KubernetesBoxes({ ...options, namespace: 'boxes', runtimeClass: 'gvisor', api: { address: places.cluster, token: async () => 'made-up' } }).check(AbortSignal.timeout(5000))
 await new RemoteBoxes({ address: places.service, key: 'made-up' }).state()
 console.log('all')`
@@ -48,7 +51,7 @@ console.log('all')`
   const [said, wrong] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   expect([wrong, said.trim()]).toEqual(['', 'all'])
   const both = ['GET /v1.44/info', 'GET /v1.44/images/registry.acme.test%2Fagent-box%3A1/json']
-  expect(asked).toEqual({ socket: both, address: both, cluster: ['GET /api/v1/namespaces/boxes/pods'], service: ['GET /v1/state'], proxy: [] })
+  expect(asked).toEqual({ socket: HAS_SOCKET ? both : [], address: both, cluster: ['GET /api/v1/namespaces/boxes/pods'], service: ['GET /v1/state'], proxy: [] })
 })
 
 const boxesOf = (settings: Parameters<typeof engine>[1]) => {
@@ -62,7 +65,7 @@ test('what is missing has a sentence', async () => {
   await expect(at({ runtimes: {} as never })).rejects.toThrow('Docker has no runtime "runsc". Install gVisor, or name another one.')
   await expect(at({ system: 'windows' })).rejects.toThrow('has no Linux containers')
   await expect(at({ hasImage: false })).rejects.toThrow('The image of the box is not there and cannot be loaded: registry.acme.test/agent-box:1')
-  await expect(new DockerBoxes({ ...options, address: `unix://${folder}/nowhere.sock` }).check(AbortSignal.timeout(5000))).rejects.toThrow(`Docker does not answer at unix://${folder}/nowhere.sock (`)
+  if (HAS_SOCKET) await expect(new DockerBoxes({ ...options, address: `unix://${folder}/nowhere.sock` }).check(AbortSignal.timeout(5000))).rejects.toThrow(`Docker does not answer at unix://${folder}/nowhere.sock (`)
 })
 
 test('a full disk is said without the place on the machine, and every other word of the engine is given on', async () => {

@@ -501,6 +501,32 @@ The [gateway](gateway.md#approvals) asks then, and the person reads the reason. 
 
 An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
 
+#### Whether somebody has answered already
+
+An action that answers a customer names in `answered` a function that says who else of the company has written to them, so that they do not get [two answers](observations.md#when-somebody-else-has-answered-the-customer):
+
+```yaml
+answer-customer:
+  changes: true
+  answered: { code: answered-since, shown_by: [read-conversation] }   # the reads of this system that show the conversation
+```
+
+The function stands in `ANSWERED` of the system's file in `src/run`. It gets the input and `ask` as the one in `prepare`, `since`, and in `ours` what this piece of work has written there itself, each with our number, its time, its input and the answer of the system. It only reads, and gives through `answersOf` (`run/answered.ts`):
+
+| Field | Says |
+| --- | --- |
+| `conversation` | The number by which a read of `shown_by` names the conversation |
+| `answers` | Up to ten messages, the newest first: `message` (its number, as these reads give it), `by` (`null` when the system does not say it), `at`, and how the `text` begins |
+| `oursAt` | When this piece of work has written there last |
+
+- **Only what the customer gets counts.** Leave out notes for colleagues, drafts, what was passed on to somebody else, and what the system writes by itself.
+- **Ours is found** by our number where the system keeps it with the message (`mark`), by the number that the system gave for it, or by its words and its time.
+- **It is asked at first without `ours`**, and a second time with them when something was found. So mostly it is one request.
+- The `right` of the action has to hold for these reads too. When the account may not read there, nobody can tell, and the answer goes out as before.
+- An action that was there without `answered` can get it at any time, because it takes the same input and gives the same answer. So it holds for releases of before as well.
+
+[Which systems have it](customer-systems.md#has-somebody-answered-already), and what each counts.
+
 #### What the person sees before the yes
 
 A template with its values, twenty receivers of whom two want no mail, a lead for which a customer is there already: the input of such an action does not say what comes of it. `shows` names a [function](#a-function-in-code) that does:
@@ -554,7 +580,7 @@ Some systems take no bytes and fetch a file by themselves, such as Instagram. An
 
 **A picture that everybody sees** needs words for people who cannot see it. `told_of: { pictures: pictureTexts }` says which field has them. When a package gives the picture and not the words, `check` says so as a warning.
 
-**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, `{ plain: body }` gives the text that a person sees where the system writes HTML, `{ as_text: status }` makes `"3"` of the number 3 that is the name of something, `{ linked: Contact.Name }` takes a value of another record that comes along (when the system writes `null` for the whole record, this is `null` too, and not missing), and `{ each: attendees, fields: { mail: email } }` a list of objects. A system that writes `0` for nobody says so with `nothing`: `{ text: "{assignee_id}", nothing: "0" }` gives `null`. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, `{ plain: body }` gives the text that a person sees where the system writes HTML, `{ said: body, subject: subject }` what the sender of a mail has written now, `{ older: … }` [the old mails below it](old-mails.md) and `{ passes_on: … }` whether it passes another one on, with the same two places (and with `page: true` where the system writes HTML), `{ as_text: status }` makes `"3"` of the number 3 that is the name of something, `{ linked: Contact.Name }` takes a value of another record that comes along (when the system writes `null` for the whole record, this is `null` too, and not missing), and `{ each: attendees, fields: { mail: email } }` a list of objects. A system that writes `0` for nobody says so with `nothing`: `{ text: "{assignee_id}", nothing: "0" }` gives `null`. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
 
 **What says something about a person.** `personal` names the fields of the output that hold it, and what they hold: `personal: { name: name, mail: email, "manager.name": name, birthDate: birth_date }`. The kinds are those of the [content checks](content-checks.md#what-a-system-says-about-its-own-answer). A list is as its entries, and a list of texts as each of them. Write it for every action and every start of a system for people. Without it, the checks look at the value alone, and a name that is a word too goes through. A field that nobody needs and that says something about a person belongs into no output at all.
 

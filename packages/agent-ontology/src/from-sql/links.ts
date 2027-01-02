@@ -6,6 +6,7 @@
  */
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { columnOf, isUnique, placeOf, tableIndex, tableKey, type ColumnDescription, type ColumnKind, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type SearchAnswer, type SearchQuestion, type TableDescription, type TableName } from './describe.ts'
+import { versionsIn } from './kept-days.ts'
 import { TELLING } from './limits.ts'
 import { GENERAL_WORDS, Names, columnPrefix, meaningsOf, meaningsOfColumn, sameName, sameWord, wordsOf, type NameStrength } from './names.ts'
 import { isLogin, looksPersonal } from './personal.ts'
@@ -16,9 +17,10 @@ import { isLogin, looksPersonal } from './personal.ts'
  * - `together`: both columns belong to the same two tables as the key of the other one.
  * - `key_part`: a part of the key of its table, and one other table has a column of that name.
  * - `same_number`: another table points to this column too, and the name is the same.
+ * - `versions`: the other table has a row for each version of something, and this column has the name of its number.
  * - `texts`: the other table holds the names in several languages, and this column has the name of the other part of its key.
  */
-export type Reason = NameStrength | 'columns' | 'comment' | 'key_name' | 'together' | 'key_part' | 'same_number' | 'texts' | 'values'
+export type Reason = NameStrength | 'columns' | 'comment' | 'key_name' | 'together' | 'key_part' | 'same_number' | 'versions' | 'texts' | 'values'
 
 export interface LinkSide extends TableName {
   columns: string[]
@@ -260,9 +262,9 @@ class Declared {
 }
 
 /** The strongest reason first. */
-const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, person: 5, key_name: 5, together: 6, key_part: 6, same_number: 6, texts: 6, values: 6, none: 7 }
+const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, person: 5, key_name: 5, together: 6, key_part: 6, same_number: 6, versions: 6, texts: 6, values: 6, none: 7 }
 /** How many values in a hundred have to be on the other side, by the reason. */
-const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, person: 80, key_name: 80, together: 95, key_part: 95, same_number: 95, texts: 95, values: 95, none: 100 }
+const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, person: 80, key_name: 80, together: 95, key_part: 95, same_number: 95, versions: 95, texts: 95, values: 95, none: 100 }
 /** Below this many different values, values alone say nothing. */
 const ENOUGH_VALUES = 10
 /** Targets that are looked at for one column. */
@@ -310,6 +312,8 @@ export function linkQuestions(tables: readonly TableDescription[], known: readon
       const offer = (target: Target, reason: Reason, role?: string) => {
         if (!comparable(column, target.column) || pointed.has(JSON.stringify([tableKey(table), column.name, tableKey(target.table)]))) return
         if (said && !said.has(tableKey(target.table))) return
+        // `carrier_no` of a bill is `carrier_no` of the carriers, and not their `carrier_key`, although both are numbers from 1 on
+        if (target.table !== table && ['same', 'short', 'meaning'].includes(reason) && !sameName(target.key, column.name) && sameNumberIn(target.table, column)) return
         // Letters that look like a short form are a weak witness, and a text for a table with whole numbers speaks against it
         if (reason === 'short' && !clear && column.kind === 'text' && target.column.kind === 'integer') return
         const ends = endsOf(table, column, target)
@@ -777,6 +781,28 @@ export function secondNumberQuestions(tables: readonly TableDescription[], names
   })
 }
 const SECOND_NUMBERS = 2
+
+/** The column of another table that has the same number under the same name. */
+const sameNumberIn = (table: TableDescription, column: ColumnDescription): ColumnDescription | undefined => table.columns.find((one) => sameName(one.name, column.name) && comparable(column, one))
+
+/**
+ * Each version of a carrier has a key of its own, which only that table uses, and beside it the number of the carrier. Other tables that have this number mean it, and find as many rows as there are
+ * versions: whoever asks chooses one of them.
+ */
+export function versionGuesses(tables: readonly TableDescription[], links: readonly TableLink[]): LinkGuess[] {
+  const linked = new Set(links.flatMap((link) => link.from.columns.map((column) => columnsName(link.from, [column]))))
+  const about = new Map(tables.map((table) => [table, versionsIn(table)?.of ?? []]))
+  return tables.flatMap((to) => {
+    const [name, ...more] = about.get(to)!
+    const number = name === undefined || more.length > 0 || isUnique(to, [name]) ? undefined : columnOf(to, name)
+    if (!number) return []
+    return tables.filter((table) => table !== to).flatMap((table): LinkGuess[] => {
+      const column = sameNumberIn(table, number)
+      if (!column || linked.has(columnsName(table, [column.name])) || looksPersonal(table, column) || isUnique(table, [column.name]) || about.get(table)!.includes(column.name)) return []
+      return [{ from: side(table, [column.name]), to: side(to, [number.name]), about: column.name, reason: 'versions', many: 'both' }]
+    })
+  })
+}
 
 const LANGUAGE_WORDS = new Set(['language', 'lang', 'langu', 'locale', 'culture', 'sprache', 'sprachschluessel', 'spras', 'sprsl', 'langue', 'idioma', 'lingua', 'taal'])
 

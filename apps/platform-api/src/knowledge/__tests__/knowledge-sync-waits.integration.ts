@@ -18,6 +18,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DbDeadlockError, type OrgTx } from '@nexgile/db'
 import { KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { ConnectorError } from '../connectors/connector.ts'
@@ -723,6 +724,23 @@ describe('how late the worst source is', () => {
       expect(await late()).toBe(0)
     } finally {
       await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null, deleted_at = null where id = ${B}`
+    }
+  })
+
+  test('nor those of a project that was archived or whose system was switched off', async () => {
+    await synced(depsWith([new MemoryConnector().put(...originals(1))]))
+    w.clock.now += HOUR + DAY
+    expect(await late()).toBe(86_400)
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      expect(await late()).toBe(0)
+      await turnOn()
+      expect(await late()).toBe(86_400)
+      await w.t.admin`update spec_projects set archived_at = now() where id = ${project}`
+      expect(await late()).toBe(0)
+    } finally {
+      await turnOn()
+      await w.t.admin`update spec_projects set archived_at = null where id = ${project}`
     }
   })
 

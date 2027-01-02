@@ -12,11 +12,12 @@
 import { BadInput } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isText, squeezed, textOrNull } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isText, squeezed, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { namedBy, nameFrom, objectOf } from './kinds.ts'
 import { type Asks, beside, CRM, inParts, is, joinedTo, numberOf, numbersOf, QUESTION, readAll, type Row, searched, since, textOr, time } from './shared.ts'
+import { htmlIn } from '../texts/letter.ts'
 
 // ── Calls, meetings, emails, tasks and notes ──────────────────────────────────────────────────
 
@@ -65,14 +66,13 @@ const eventOf = (value: Json | undefined): Event => {
 
 /** The time to the second as somebody says it, and the thousandth of our attempt: nobody sees it, and it tells ours from every other. */
 const marked = (value: string, run: PrepareParts['run']): string => new Date(Math.floor(Number(time(value)) / 1_000) * 1_000 + (Date.parse(attemptAt(run)) % 1_000)).toISOString()
-const htmlOf = (value: Json | undefined): string => asHtml(String(value ?? ''))
 
 /** The properties of an event as HubSpot takes them. `there`: for a change, the one that is there. */
 function eventValues(kind: string, input: JsonObject, run: PrepareParts['run'], isNew: boolean): JsonObject {
   const { title, text } = EVENTS[kind]!
   const values: JsonObject = {}
   if (title !== null && isText(input.title)) values[title] = input.title
-  if (input.text !== undefined) values[text] = htmlOf(input.text)
+  if (input.text !== undefined) values[text] = htmlIn(input)
   if (isText(input.owner)) values.hubspot_owner_id = numberOf(input.owner, 'owner')
   else if (input.owner === null) values.hubspot_owner_id = ''
   // a change keeps the thousandth that is there, because it is asked for by the number

@@ -100,6 +100,7 @@ function Device() {
           value={typed}
           onChange={(event) => { setTyped(event.target.value); setProblem(null) }}
           error={problem && t(DEVICE_PROBLEM_KEYS[problem.kind], problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId ?? '' } : undefined)}
+          tellsError
           autoComplete="one-time-code"
           autoCapitalize="characters"
           autoCorrect="off"

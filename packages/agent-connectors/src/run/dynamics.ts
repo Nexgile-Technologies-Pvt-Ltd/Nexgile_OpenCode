@@ -21,10 +21,13 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
+import { filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
+import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { htmlIn } from './texts/letter.ts'
+import { saidApart } from './texts/mail.ts'
 
 const [PERSON, COMPANY] = ['contacts', 'accounts'] as const
 const CASES = 'incidents'
@@ -531,16 +534,16 @@ const readMessages: AppFunction = async (parts) => {
   if (mails.length + notes.length === 0) await parts.ask({ method: 'GET', path: '/incidents({id})', query: { $select: 'incidentid' } }, { id })
   if (mails.length > MOST_MESSAGES || notes.length > MOST_MESSAGES) parts.note(`This case has very many messages: only the newest ${MOST_MESSAGES} mails and notes are here.`)
   const messages = [
-    ...mails.slice(0, MOST_MESSAGES).map((one) => ({ message: one.activityid!, kind: 'mail', subject: one.subject ?? null, text: isText(one.description) ? asText(one.description) : '', from: one[`_emailsender_value${WORDS}`] ?? one.sender ?? null, mail: one.sender ?? null, to: addressesIn(one.torecipients).join(', ') || null, isFromCustomer: one.directioncode === false, isPublic: true, hasFiles: Number(one.attachmentcount ?? 0) > 0, at: one.createdon! })),
-    ...notes.slice(0, MOST_MESSAGES).map((one) => ({ message: one.annotationid!, kind: 'note', subject: one.subject ?? null, text: isText(one.notetext) ? asText(one.notetext) : '', from: one[`_createdby_value${WORDS}`] ?? null, mail: null, to: null, isFromCustomer: false, isPublic: false, hasFiles: one.isdocument === true, at: one.createdon! })),
+    ...mails.slice(0, MOST_MESSAGES).map((one) => ({ message: one.activityid!, kind: 'mail', subject: one.subject ?? null, text: isText(one.description) ? asText(one.description) : '', given: { page: one.description, subject: one.subject }, from: one[`_emailsender_value${WORDS}`] ?? one.sender ?? null, mail: one.sender ?? null, to: addressesIn(one.torecipients).join(', ') || null, isFromCustomer: one.directioncode === false, isPublic: true, hasFiles: Number(one.attachmentcount ?? 0) > 0, at: one.createdon! })),
+    ...notes.slice(0, MOST_MESSAGES).map((one) => ({ message: one.annotationid!, kind: 'note', subject: one.subject ?? null, text: isText(one.notetext) ? asText(one.notetext) : '', given: { page: one.notetext }, from: one[`_createdby_value${WORDS}`] ?? null, mail: null, to: null, isFromCustomer: false, isPublic: false, hasFiles: one.isdocument === true, at: one.createdon! })),
   ]
-  return { messages: messages.sort((a, b) => String(a.at).localeCompare(String(b.at))) }
+  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
 }
 const addressesIn = (value: Json | undefined): string[] => (isText(value) ? value.split(';').map((one) => one.trim()).filter((one) => one !== '') : [])
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */
 interface Customer { set: string; id: string; mail: string; subject: string }
-async function customerOf(parts: FunctionParts, id: string): Promise<Customer> {
+async function customerOf(parts: PrepareParts, id: string): Promise<Customer> {
   const { value } = await parts.ask({ method: 'GET', path: '/incidents({id})', query: { $select: 'title,_customerid_value,_primarycontactid_value' } }, { id })
   const row = value as JsonObject
   const isCompany = row[`_customerid_value${KIND_OF_ROW}`] === 'account'
@@ -565,6 +568,20 @@ async function queueFor(parts: FunctionParts, id: string): Promise<string> {
   if (!found) throw new BadInput('Nobody can say from which queue this answer goes: the customer has not written to one of your queues in this case. Name it in "from". "list-queues" gives those that there are.')
   return String(inAnswer(found.queueid, 'the number of the queue'))
 }
+/** Mails of the case that have gone out to its customer. A note is for colleagues. */
+const answeredSince: Answered = async (parts) => {
+  const id = idOf(parts.input.case, 'case')
+  const { mail: to } = await customerOf(parts, id)
+  const select = (await seenOf(parts, 'emails', ['description', 'sender', 'emailsender', 'createdby', 'torecipients', 'senton', 'createdon'])).join(',')
+  // somebody can have begun it before, and sent it since
+  const mails = await rowsOf(parts, { set: 'emails', select, filter: `${REGARDING} eq ${id} and statecode eq 1 and directioncode eq true and modifiedon ge ${moment(parts.since, 'since')}`, order: 'createdon desc' }, 200)
+  const reaches = ({ torecipients: all }: JsonObject): boolean => !isText(all) || addressesIn(all).some((one) => one.toLowerCase() === to.toLowerCase())
+  return answersOf(id, mails.filter(reaches).map((one) => ({
+    message: String(one.activityid), by: [one[`_createdby_value${WORDS}`], one[`_emailsender_value${WORDS}`], one.sender].find(isText) ?? null, text: isText(one.description) ? asText(one.description) : '', at: Date.parse(String(one.senton ?? one.createdon)),
+  })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
 const [DRAFT, CANNOT_REPEAT] = [1, ['0x80040237', '0x80060892']] as const
 /**
  * The mail gets a number that is made from our key. Then it is sent. So after a try with an open end, the mail itself says whether it has left. As long as
@@ -582,7 +599,7 @@ const answerCase: AppFunction = async (parts) => {
       activityid: '${input.mail}', subject: '${input.subject}', description: '${input.html}', directioncode: true, 'regardingobjectid_incident_email@odata.bind': '${input.about}',
       email_activity_parties: [{ 'partyid_queue@odata.bind': '${input.from}', participationtypemask: 1 }, { [`partyid_${way}@odata.bind`]: '${input.to}', participationtypemask: 2 }],
     },
-  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: asHtml(String(input.text)), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
+  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: htmlIn(input), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
   if (status >= 400) {
     if (!CANNOT_REPEAT.some((code) => code === codeIn(value))) throw new BadInput(`Dynamics 365 did not take the mail: ${saidIn(value)}`)
     const { value: there } = await ask({ method: 'GET', path: '/emails({mail})', query: { $select: 'statuscode' } }, { mail })
@@ -611,7 +628,7 @@ const writeNote: AppFunction = async (parts) => {
   if (FOR_CUSTOMERS.test(String(input.text))) throw new BadInput('"text" holds a mark such as "*WEB*", with which your pages for customers show a note. This action writes only what stays among colleagues.')
   const { kind, id } = recordOf(input)
   const [key, place] = await aboutRecord(parts, 'annotations', 'objectid', kind, id)
-  return madeOnce(parts, 'annotations', { subject: isText(input.title) ? input.title : null, notetext: asHtml(String(input.text)), [key]: place }, { number: 'annotationid' })
+  return madeOnce(parts, 'annotations', { subject: isText(input.title) ? input.title : null, notetext: htmlIn(input), [key]: place }, { number: 'annotationid' })
 }
 
 const TASK = { set: 'tasks', one: 'task' }

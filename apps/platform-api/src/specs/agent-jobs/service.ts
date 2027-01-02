@@ -45,7 +45,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveDocumentProject, findLiveProject, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, refuseReadOnly, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -421,6 +421,8 @@ export interface AgentJobKind {
   openFilesOnly?: boolean
   /** KNW-4: the one file that a job of an `openFilesOnly` kind gets all the same: its result is shown only to who may open that one. */
   aboutFile?(tx: OrgTx, job: Pick<AgentJobRow, 'result'>): Promise<string | null>
+  /** RPL-9: nothing of its answer comes into the project, so it also works in one whose system was switched off. */
+  writesNothing?: boolean
   /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
   knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
@@ -537,6 +539,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
 
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
+  if (!kind.writesNothing) await refuseReadOnly(tx, input.projectId)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
   const leftOut = input.again?.leftOutFiles ?? input.leftOutFiles ?? []
   const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))

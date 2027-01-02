@@ -8,10 +8,10 @@ import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nex
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
-import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
+import { changeOf, EMPTY_LINE, isInTime, isSafe, lineName, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
 import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
-import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
+import { checkInWords, restsSaid, rowsOf, said, timeIn, withAllSaid, withUnit } from '../../../data-connections/answer-says.ts'
 import { emailTranslator } from '../../../notifications/email/templates/layout.ts'
 
 /** Why an answer is not for everybody in the channel. `rights`: what it needs is not open for all of them. */
@@ -176,7 +176,7 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
   if (!points || points.isCut || points.labels.length < 3 || points.labels.length > CHART_LIMITS.labels || points.series.length > CHART_LIMITS.series) return null
   if (points.series.some(({ values }) => values.some((value) => value === null || !isSafe(value)))) return null
   return {
-    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels.map((label) => label.trim() || EMPTY_LINE),
+    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels.map((label) => lineName(label, () => EMPTY_LINE)),
     series: points.series.map(({ name, values }) => ({ name: name || (points.series.length > 1 ? EMPTY_LINE : unitBeside(unit, 'en')) || unit || 'Number', values: values.map(Number) })),
   }
 }
@@ -185,7 +185,7 @@ const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}`
 const openButton = (link: string): Button => ({ label: 'Open', link })
 
 export function answerShown(asKept: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most }: Shown): Message {
-  const card = withNames(asKept, 'en')
+  const card = withAllSaid(withNames(asKept, 'en'))
   const change = changeOf(card, 'en')
   const chart = chartIn(card, card.look?.row ?? (card.kind === 'rows' ? 'all' : 'last'))
   const { rows, more } = card.kind === 'rows' ? rowsOf(card, most) : { rows: [], more: 0 }

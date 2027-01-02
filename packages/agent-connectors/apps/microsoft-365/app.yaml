@@ -270,12 +270,12 @@ actions:
     answer: { list: mails }
 
   read-mail:
-    version: "2"
+    version: "3"
     part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about:
-      en: "With its whole text, and with its files unless you say no: at most 20 at once. An encrypted mail gives no text."
-      de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
+      en: "What the sender has written, apart from the old mails below it, and its files unless you say no: at most 20 at once. An encrypted mail gives no text."
+      de: "Was der Absender geschrieben hat, getrennt von alten E-Mails darunter, und, wenn du nichts anderes sagst, die Dateien: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
     words:
       en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
       de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
@@ -297,7 +297,12 @@ actions:
         <<: *mail_fields
         sender: &mail_sender { type: string, enum: [proven, not_proven, failed], title: "Whether it comes from this address. proven: the domain stands behind it. not_proven: anybody can have written it. failed: somebody else has", nullable: true }
         answersTo: &answers_to { type: array, title: "Other addresses to which an answer is wanted. Empty: the one in from", items: { type: string } }
-        text: &mail_text { type: string, title: Text }
+        text: &mail_said { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers" }
+        older: &mails_before
+          type: array
+          title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+          items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+        passesOn: &mail_passes_on { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
         files:
           type: array
           title: Files
@@ -310,11 +315,11 @@ actions:
               isLink: { type: boolean, title: Only a link to a file that lies elsewhere }
               file: { type: string, format: file, title: The file }
             required: [name]
-      required: [mail, conversation, from, subject, at, text, files]
-    code: read-mail-and-sender
+      required: [mail, conversation, from, subject, at, text, older, passesOn, files]
+    code: read-mail-in-parts
 
   read-conversation:
-    version: "2"
+    version: "3"
     part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
@@ -334,10 +339,14 @@ actions:
           <<: *mail_fields
           sender: *mail_sender
           answersTo: *answers_to
-          text: *mail_text
+          text: *mail_said
+          older:
+            <<: *mails_before
+            title: "Older mails that this one carries along and that do not stand in this conversation as they are here: somebody else got them, or the sender has changed them"
+          passesOn: *mail_passes_on
           files: { type: array, title: Names of its files, items: { type: string } }
-        required: [mail, conversation, from, subject, at, text]
-    code: read-conversation-and-sender
+        required: [mail, conversation, from, subject, at, text, older, passesOn]
+    code: read-conversation-in-parts
     answer: { list: mails }
 
   find-folders:
@@ -367,7 +376,7 @@ actions:
     answer: { list: folders }
 
   draft-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Write a draft, de: Einen Entwurf schreiben }
     about: { en: "It lies among the drafts of the mailbox, and a person sends it or not.", de: "Er liegt bei den Entwürfen des Postfachs, und eine Person sendet ihn oder nicht." }
@@ -388,6 +397,7 @@ actions:
         bcc: &bcc { type: array, title: Hidden copy to, items: { type: string, format: email }, maxItems: 100 }
         subject: { type: string, title: "Subject. An answer has that of the mail", maxLength: 255 }
         text: { type: string, title: Text, maxLength: 200000 }
+        marked: &marked_mail { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         files: &mail_files { type: array, title: Files, items: { type: string, format: file }, maxItems: 20 }
         answerTo: { type: string, title: Number of the mail that it answers, maxLength: 500 }
         mailbox: *mailbox
@@ -416,7 +426,7 @@ actions:
     code: delete-draft
 
   send-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
@@ -438,6 +448,7 @@ actions:
         bcc: *bcc
         subject: { type: string, title: Subject, maxLength: 255 }
         text: { type: string, title: Text, maxLength: 200000 }
+        marked: *marked_mail
         files: *mail_files
         mailbox: *mailbox
       required: [to, subject, text]
@@ -446,7 +457,7 @@ actions:
     code: send-mail
 
   answer-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about:
@@ -460,11 +471,12 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
       type: object
-      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, marked: *marked_mail, files: *mail_files, mailbox: *mailbox }
       required: [mail, to, text]
     output: *sent_mail
     bounds: *mail_bounds
@@ -561,7 +573,7 @@ actions:
     code: mark-mail
 
   answer-all:
-    version: "1"
+    version: "2"
     part: mail
     added: 2026-12-30
     title: { en: Answer everybody of a mail, de: Allen in einer E-Mail antworten }
@@ -576,18 +588,19 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
       type: object
-      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, marked: *marked_mail, files: *mail_files, mailbox: *mailbox }
       required: [mail, to, text]
     output: *sent_mail
     bounds: *mail_bounds
     code: answer-all
 
   forward-mail:
-    version: "1"
+    version: "2"
     part: mail
     added: 2026-12-30
     title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
@@ -607,7 +620,7 @@ actions:
     right_with: *mail_send_shared
     input:
       type: object
-      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text above the mail, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text above the mail, maxLength: 200000 }, marked: *marked_mail, files: *mail_files, mailbox: *mailbox }
       required: [mail, to]
     output: *sent_mail
     bounds: *mail_bounds
@@ -5859,7 +5872,7 @@ starts:
       time: at
 
   mail-came:
-    version: "3"
+    version: "4"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     about:
@@ -5886,10 +5899,12 @@ starts:
         <<: *mail_fields
         sender: *mail_sender
         answersTo: *answers_to
-        text: *mail_text
+        text: *mail_said
+        older: *mails_before
+        passesOn: *mail_passes_on
         isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
-      required: [mail, conversation, from, subject, at, text]
+      required: [mail, conversation, from, subject, at, text, older, passesOn]
     event:
       # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
       secret_in: clientState
@@ -5901,7 +5916,7 @@ starts:
     circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
     ask:
       every: 1m
-      code: mail-came
+      code: mail-came-in-parts
       answer: { list: mails }
       id: "{mail}"
       time: at
@@ -5956,8 +5971,50 @@ starts:
       time: writtenAt
 
 older:
-  # they did not say whether the sender is proven
+  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it
   read-mail:
+    - version: "2"
+      part: mail
+      title: { en: Read a mail, de: Eine E-Mail lesen }
+      about:
+        en: "With its whole text, and with its files unless you say no: at most 20 at once. An encrypted mail gives no text."
+        de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien: höchstens 20 auf einmal. Eine verschlüsselte E-Mail gibt keinen Text."
+      words:
+        en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
+        de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-get
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          mail: *mail_number
+          withFiles: { type: boolean, title: Bring its files too }
+          onlyFiles: { type: array, title: "Only the files with these names", items: { type: string, maxLength: 500 }, maxItems: 20 }
+          mailbox: *mailbox
+        required: [mail]
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          text: &mail_text { type: string, title: Text }
+          files:
+            type: array
+            title: Files
+            items:
+              type: object
+              properties:
+                name: { type: string, title: Name }
+                type: { type: string, title: Type, nullable: true }
+                size: { type: integer, title: Size in bytes }
+                isLink: { type: boolean, title: Only a link to a file that lies elsewhere }
+                file: { type: string, format: file, title: The file }
+              required: [name]
+        required: [mail, conversation, from, subject, at, text, files]
+      code: read-mail-and-sender
     - version: "1"
       part: mail
       title: { en: Read a mail, de: Eine E-Mail lesen }
@@ -6000,6 +6057,31 @@ older:
       code: read-mail
 
   read-conversation:
+    - version: "2"
+      part: mail
+      title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
+      about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
+      words:
+        en: [email thread, history of an email exchange, what was written before]
+        de: [E-Mail-Verlauf, Schriftwechsel, was vorher geschrieben wurde]
+      docs: https://learn.microsoft.com/en-us/graph/api/user-list-messages
+      changes: false
+      right: *mail_read
+      right_with: *mail_read_shared
+      input: { type: object, properties: { conversation: { type: string, title: Number of the conversation, maxLength: 500 }, mailbox: *mailbox }, required: [conversation] }
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            <<: *mail_fields
+            sender: *mail_sender
+            answersTo: *answers_to
+            text: *mail_text
+            files: { type: array, title: Names of its files, items: { type: string } }
+          required: [mail, conversation, from, subject, at, text]
+      code: read-conversation-and-sender
+      answer: { list: mails }
     - version: "1"
       part: mail
       title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
@@ -6024,6 +6106,142 @@ older:
       code: read-conversation
       answer: { list: mails }
 
+  # they knew no text with a form, and every sign stayed as it was typed
+  draft-mail:
+    - version: "1"
+      part: mail
+      title: { en: Write a draft, de: Einen Entwurf schreiben }
+      about: { en: "It lies among the drafts of the mailbox, and a person sends it or not.", de: "Er liegt bei den Entwürfen des Postfachs, und eine Person sendet ihn oder nicht." }
+      words:
+        en: [prepare an email, draft an email, write a mail but do not send it, draft an answer]
+        de: [E-Mail vorbereiten, Entwurf anlegen, E-Mail schreiben und nicht senden, Antwort entwerfen]
+      docs: https://learn.microsoft.com/en-us/graph/api/user-post-messages
+      changes: true
+      undo: delete-draft
+      repeat: key
+      right: *mail_write
+      right_with: *mail_write_shared
+      input:
+        type: object
+        properties:
+          to: *to
+          cc: *cc
+          bcc: *bcc
+          subject: { type: string, title: "Subject. An answer has that of the mail", maxLength: 255 }
+          text: { type: string, title: Text, maxLength: 200000 }
+          files: *mail_files
+          answerTo: { type: string, title: Number of the mail that it answers, maxLength: 500 }
+          mailbox: *mailbox
+        required: [text]
+      output: { type: object, properties: { draft: { type: string, title: Number of the draft }, conversation: { type: string, title: Number of the conversation } }, required: [draft] }
+      bounds: *mail_bounds
+      code: draft-mail
+  send-mail:
+    - version: "1"
+      part: mail
+      title: { en: Send a mail, de: Eine E-Mail senden }
+      about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
+      words:
+        en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
+        de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-send
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: *mail_send
+      right_with: *mail_send_shared
+      input:
+        type: object
+        properties:
+          to: *to
+          cc: *cc
+          bcc: *bcc
+          subject: { type: string, title: Subject, maxLength: 255 }
+          text: { type: string, title: Text, maxLength: 200000 }
+          files: *mail_files
+          mailbox: *mailbox
+        required: [to, subject, text]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: send-mail
+  answer-mail:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
+      part: mail
+      title: { en: Answer a mail, de: Eine E-Mail beantworten }
+      about:
+        en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
+        de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Die alte E-Mail steht nicht darunter. Sag, an wen, damit es jeder vorher sieht."
+      words:
+        en: [reply to an email, respond to a mail, write back, reply to all]
+        de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-createreply
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: *mail_send
+      right_with: *mail_send_shared
+      input:
+        type: object
+        properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+        required: [mail, to, text]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: answer-mail
+  answer-all:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
+      part: mail
+      added: 2026-12-30
+      title: { en: Answer everybody of a mail, de: Allen in einer E-Mail antworten }
+      about:
+        en: "Say everybody in \"to\" and \"cc\", so that each address is seen before it goes. When somebody is missing whom the mail names, nothing goes out and the answer says who."
+        de: "Nenn alle in \"to\" und \"cc\", damit jede Adresse vorher zu sehen ist. Fehlt jemand, den die E-Mail nennt, geht nichts hinaus, und die Antwort sagt, wer."
+      words:
+        en: [reply to all, reply all, answer everyone on the thread, respond to all recipients, reply to everybody in the mail, reply to all people of an email]
+        de: [allen antworten, an alle zurückschreiben, Antwort an alle Empfänger, allen auf eine Mail antworten, allen Empfängern antworten, auf die E-Mail an alle antworten]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-createreplyall
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: *mail_send
+      right_with: *mail_send_shared
+      input:
+        type: object
+        properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+        required: [mail, to, text]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: answer-all
+  forward-mail:
+    - version: "1"
+      part: mail
+      added: 2026-12-30
+      title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
+      about:
+        en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
+        de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+      words:
+        en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
+        de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
+      docs: https://learn.microsoft.com/en-us/graph/api/message-createforward
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      shows: mail-that-goes-on
+      right: *mail_send
+      right_with: *mail_send_shared
+      input:
+        type: object
+        properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text above the mail, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+        required: [mail, to]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: forward-mail
   add-rows:
     - version: "1"
       part: tables
@@ -6160,8 +6378,54 @@ older:
       code: write-in-chat
 
 older_starts:
-  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven
+  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven, and the third one gave the old mails below an answer in one text with it
   mail-came:
+    - version: "3"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      about:
+        en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
+        de: "Es zählt, wann die E-Mail im Postfach angekommen ist. Eine, die jemand später in den Ordner verschiebt, startet nichts."
+      words:
+        en: [new email, on a new mail, when somebody writes, mail from this sender, mail with a file, new mail in a shared mailbox]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail von diesem Absender, E-Mail mit einer Datei, neue E-Mail in einem freigegebenen Postfach]
+      docs: https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          folder: { type: string, title: 'Only in this folder, such as "Invoices/2026". Without it, the inbox', maxLength: 500 }
+          from: { type: string, title: "Only from this address, or from everybody of a domain such as acme.test", maxLength: 320 }
+          subject: { type: string, title: Only with these words in the subject, maxLength: 255 }
+          onlyProven: { type: boolean, title: "Only when the sender is proven. All others stay in the mailbox" }
+          hasFile: { type: boolean, title: With files only }
+          mailbox: *mailbox
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          text: *mail_text
+          isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text]
+      event:
+        # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
+        secret_in: clientState
+        question: validationToken
+        list: value
+        tells_only: true
+        # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
+        renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
+      ask:
+        every: 1m
+        code: mail-came
+        answer: { list: mails }
+        id: "{mail}"
+        time: at
     - version: "2"
       part: mail
       title: { en: A mail came, de: Eine E-Mail ist gekommen }

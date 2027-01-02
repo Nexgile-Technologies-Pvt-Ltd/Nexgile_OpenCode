@@ -56,6 +56,8 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**When small ones are [added up](approvals.md#a-large-amount-in-small-parts)** (`in_parts` in the approval), a test begins with nothing before it. What the case itself does is added up in it as in production: a workflow that pays the same customer for each item needs an answer as soon as they are too much together. A test cannot say what other cases have done before, and neither can it for a limit.
+
 **When somebody [outside the company](outside-answers.md) answers,** write `by: outside` in place of a role. Nobody gets an email or a code in a test, and the area does not have to allow anything. A test cannot say which of several people outside it was, because one answer is enough:
 
 ```yaml
@@ -563,6 +565,9 @@ A script that fails fails the test, with the line and what Python or JavaScript 
 A test does not wait. When nothing is at work and the run waits until tomorrow, or for a person who answers `after: 2h`, the clock of the Runtime goes there at once.
 
 - **`at`** says what time it is when the test begins, for a rule about a date. Without it, it is now, or up to a day later when other tests of the same start have let time pass.
+- **Green yesterday, red today, and nobody has changed anything**: then the day is the first thing to look at. A test that fails says so by itself when it has no `at` and what it tests asks for the day (`today()`, `run.startedAt`): what day it was here, the day of which the case tells, and the line to write. An entry whose `valid.until` is over says "It held until 2027-12-31, and it is 2028-01-01."
+- **Before it happens**: `nexgile-agents test --at 2028-02-29` runs every test without `at` as if it were that day, and `--at 2027-12-31T23:58:00Z` a moment before the year ends. Try the last day of a month, a Sunday and a day of next year before you rely on a package for long. A release needs the tests as they stand in the package, so `--report` and `--before` do not take it.
+- **What does not go along with `at`**: a business system for tests, a [script](scripts.md) and a function in a [worker of yours](workers.md) have the clock of their own machine, and so has a query in which the database itself is asked for the day (`current_date`). Give them the day as an input: `today()`.
 - **`within: 5s`** at an entry of `systems` is for a system that shows a change later. It is asked again until then, and only then the test has failed.
 - **What a system does after its answer counts too**: at the end it does at once what it would do later. Then `systems` is asked once more, and the state is compared. So a second booking that comes late is found, and one that the system takes back. A system that goes on with the work of an action by itself, such as one that sets a refund to "paid" at night, needs an entry in `other_changes`.
 

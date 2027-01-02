@@ -216,7 +216,7 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
       )}
 
       <WeakCodeGuide part="attackTests" />
-      {dialog?.kind === 'add' && <AddTargetDialog client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={added} />}
+      {dialog?.kind === 'add' && <AddTargetDialog client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={added} onOld={targets.again} />}
       {dialog?.kind === 'agreement' && <AgreementDialog client={client} orgId={orgId} target={dialog.target} agreement={agreement.isOther ? null : agreement.value ?? null} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh() }} onOld={agreement.again} />}
       {dialog?.kind === 'remove' && (
         <ConfirmDialog

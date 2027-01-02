@@ -46,6 +46,9 @@ describe('a query about a number over several sources', () => {
     for (const [query, day, title] of [
       ['SELECT weekday(), claims_per_thousand GROUP BY 1', 'weekday', 'Weekday'], ['SELECT weekday(ordered_on), orders, turnover FROM order GROUP BY 1', 'weekday', 'Weekday'], ["SELECT to_char(ordered_on, 'Day'), orders FROM order GROUP BY 1", 'weekday', 'Weekday'],
       ['SELECT month(), claims_per_thousand GROUP BY month()', 'month_of_year', 'Month'], ['SELECT extract(month FROM ordered_on), orders FROM order GROUP BY 1', 'month_of_year', 'Month'], ['SELECT quarter(), orders GROUP BY 1', 'quarter_of_year', 'Quarter'], ['SELECT day(), orders GROUP BY 1', 'day_of_month', 'Day'],
+      // the month of a month, as small models write it
+      ["SELECT month(date_trunc('month')), orders GROUP BY 1", 'month_of_year', 'Month'], ["SELECT month(date_trunc('month', ordered_on)), orders FROM order GROUP BY 1", 'month_of_year', 'Month'], ["SELECT extract(quarter FROM date_trunc('month', ordered_on)), orders FROM order GROUP BY 1", 'quarter_of_year', 'Quarter'],
+      ["SELECT to_char(date_trunc('month', ordered_on), 'Month'), orders FROM order GROUP BY 1", 'month_of_year', 'Month'], ["SELECT to_char(date_trunc('month'), 'YYYY-MM'), orders FROM order GROUP BY 1", 'month', 'Month'], ["SELECT monthname(date_trunc('day', ordered_on)), orders FROM order GROUP BY 1", 'month_of_year', 'Month'],
     ] as const) {
       const { columns, keys } = asked(query)
       expect([query, wanted(query).every((one) => one.day === day), columns[0], keys]).toMatchObject([query, true, { title, kind: day, isPersonal: false }, [{ kind: 'part', part: day, field: OWN_DAY }]])
@@ -363,6 +366,18 @@ describe('the largest and the smallest value of a field beside a number', () => 
     const query = 'SELECT account_no FROM customer GROUP BY account_no HAVING turnover > max(credit)'
     expect([of(query, true), of(query, false)]).toEqual([[], ['Nothing may be grouped by "account_no"']])
     expect(of('SELECT region FROM customer GROUP BY region HAVING turnover > max(credit)', true)).toEqual(['Nothing may be grouped by "region"'])
+  })
+  test('a day that may be shown puts the rows together by its year, and not by itself', () => {
+    const of = (query: string, rights: Record<string, unknown>): string[] => {
+      const map = company()
+      const account = map.objects['account']!
+      map.objects['account'] = { ...account, fields: { ...account.fields, since: { type: 'string', format: 'date', ...rights } } } as typeof account
+      const found = checkQuestion(query, askable(map), TODAY)
+      return found.ok ? [] : found.problems.map(({ message }) => message.split('.')[0]!)
+    }
+    expect(of('SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['show'] })).toEqual([])
+    for (const [query, rights] of [['SELECT since, turnover FROM customer GROUP BY 1', { agents_may: ['show'] }], ['SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['show'], personal: true }], ['SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['join'] }]] as const)
+      expect([query, of(query, rights)]).toEqual([query, ['Nothing may be grouped by "since"']])
   })
   test('need the rights that they need alone, and a source that may be asked', () => {
     const over = (more: (map: ReturnType<typeof company>) => void) => { const map = company(); more(map); return askable(map) }

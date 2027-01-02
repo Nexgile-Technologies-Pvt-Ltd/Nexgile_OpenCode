@@ -275,7 +275,7 @@ const cursorOf = (row: ShownProjectRow): string => Buffer.from(JSON.stringify([r
 function readCursor(cursor: string): [string, string] {
   try {
     const [name, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [unknown, unknown]
-    if (typeof name === 'string' && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) return [name, id]
+    if (typeof name === 'string' && !name.includes('\0') && typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return [name, id]
   } catch {
     // answered below
   }

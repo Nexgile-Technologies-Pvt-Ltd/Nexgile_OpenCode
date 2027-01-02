@@ -69,6 +69,27 @@ test.describe('single sign-on (PLT-18)', () => {
     test.skip(!!STAGING_DIR(), "the test plans, the development sign-in as an organisation's provider and the .test resolver are the local stack's")
   })
 
+  test('a domain whose answer got lost stands on the list, which is where whoever presses again is sent to', async ({ page, org, signInAs, consoleGuard }) => {
+    consoleGuard.allow(/status of 409|ERR_CONNECTION_RESET/)
+    const domain = `sso-${randomBytes(4).toString('hex')}.test`
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+    await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+    await page.route(/\/api\/v1\/orgs\/[^/]+\/domains$/, async (route) => {
+      await route.fetch()
+      await route.abort('connectionreset')
+    }, { times: 1 })
+    const field = page.getByLabel(en('web.sso.domains.addLabel'), { exact: true })
+    const form = page.locator('[data-sso-domain-form]')
+    await field.fill(domain)
+    await page.locator('[data-sso-domain-add]').click()
+    await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
+    await expect(page.locator(`[data-sso-domain="${domain}"]`)).toHaveAttribute('data-state', 'pending')
+    await expect(field).toHaveValue(domain)
+    await page.locator('[data-sso-domain-add]').click()
+    await expect(form.getByRole('alert')).toContainText(en('web.sso.conflict.domain_exists'))
+    await expect(page.locator('[data-sso-domain]')).toHaveCount(1)
+  })
+
   test('an owner verifies a domain, adds, tests and turns on a provider, then enforcement; a member is sent to the provider', async ({ page, browser, org, addMember, signInAs }) => {
     const domain = `sso-${randomBytes(4).toString('hex')}.test`
     const memberEmail = `member@${domain}`

@@ -187,8 +187,9 @@ describe('each rule fires and names the route', () => {
     expect(problems(table(route({ id: 'things.change', method: 'PUT', path: '/api/v1/me/things', idempotency: 'supported', repeatable: true }), route({ id: 'things.list', path: '/api/v1/me/things', repeatable: true })))).toEqual(['things.change [idempotency]', 'things.list [idempotency]'])
     expect(problems(table(route({ id: 'things.change', method: 'PUT', path: '/api/v1/me/things', repeatable: true })))).toEqual([])
     expect(problems(table(...bad))).toEqual(['things.list [idempotency]', 'files.upload [idempotency]', 'tokens.create [idempotency]', 'tokens.rotate [idempotency]'])
-    // PATCH and PUT may support it.
-    for (const method of ['PATCH', 'PUT'] as const) expect(problems(table(route({ id: 'things.update', method, path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
+    // PATCH, PUT and a DELETE that answers something may support it.
+    for (const method of ['PATCH', 'PUT', 'DELETE'] as const) expect(problems(table(route({ id: 'things.update', method, path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
+    expect(problems(table(route({ id: 'things.delete', method: 'DELETE', path: '/api/v1/me/things', status: 204, idempotency: 'supported', response: z.undefined() })))).toEqual(['things.delete [idempotency]'])
     // PLT-06: a webhook route may leave the header to its handler; no other route may, and it needs a reason
     expect(problems(table(route({ id: 'webhooks.thing', method: 'POST', path: '/api/v1/webhooks/thing', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: 'deduplicated by the delivery id' } })))).toEqual([])
     expect(problems(table(route({ id: 'things.create', method: 'POST', path: '/api/v1/me/things', status: 201, idempotency: { byHandler: 'x y' } })))).toEqual(['things.create [idempotency]'])
@@ -213,6 +214,43 @@ describe('each rule fires and names the route', () => {
     }
     const open = Object.entries<AnyRouteDef>(ROUTES).filter(([id, { method, idempotency, repeatable }]) => id.startsWith('studio.') && method !== 'GET' && idempotency !== 'supported' && !repeatable)
     expect(open.map(([id]) => id).sort()).toEqual(Object.keys(twice).sort())
+  })
+
+  test('a change of Cowork or the settings that names the version it was made on is not refused as somebody else\'s when its own answer got lost, or says why it is', () => {
+    const ONCE = 'the answer holds a secret that is shown once'
+    const ROWS = 'the answer holds numbers out of a database of the customer, which are kept only with the page'
+    // the pages of these say that it may have been the person's own press (`isMaybeOwn`, apps/web/src/shell/__tests__/maybe-own.test.ts)
+    const refused: Readonly<Record<string, string>> = {
+      'tasks.address.update': ONCE, 'messageRules.update': ONCE, 'messageRules.newSecret': ONCE,
+      'data.updatePage': ROWS, 'data.updateSchedule': ROWS, 'data.useNumber': ROWS,
+      'publications.page': 'changes nothing', 'publications.linkPage': 'changes nothing',
+    }
+    /** What a change says that it was made on. */
+    const NAMES = /^(?:expected(?:Version|Hosts)?|version|revision|replaces|was)$/
+    const isVersioned = ({ body }: AnyRouteDef) => {
+      const schema = z.toJSONSchema(body as z.ZodType, { unrepresentable: 'any', io: 'input' }) as { properties?: object; anyOf?: { properties?: object }[]; oneOf?: { properties?: object }[] }
+      return [schema, ...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].some(({ properties = {} }) => Object.keys(properties).some((name) => NAMES.test(name)))
+    }
+    // Specs, the company map and what programs send have ways of their own
+    const others = /^(?:specs|studio|companyMap|companySources|companyMapWatched|runner|relay)\./
+    const open = Object.values<AnyRouteDef>(ROUTES).filter((route) => route.method !== 'GET' && route.method !== 'DELETE' && route.body && !others.test(route.id) && route.idempotency !== 'supported' && !route.repeatable && isVersioned(route))
+    expect(open.map(({ id }) => id).sort()).toEqual(Object.keys(refused).sort())
+  })
+
+  test('a deletion of Cowork or the settings that answers something gives its answer again when it got lost, or says why it need not', () => {
+    const SAME = 'asked again it answers the same: nothing is not found'
+    const again: Readonly<Record<string, string>> = {
+      'orgs.delete': 'whoever deletes an organisation is taken out of it, so there is nobody to answer',
+      'me.delete': 'the person is signed out everywhere then',
+      'audit.look.unsee': SAME, 'wiki.delete': SAME, 'me.notificationPreferences.reset': SAME, 'publicCode.removeService': SAME,
+      'me.sourceSignIns.end': SAME, 'personSources.endOne': SAME, 'personSources.endAll': SAME,
+      'data.deleteSchedule': 'the answer holds numbers out of a database of the customer: the page reads again by itself when nothing is there any more',
+    }
+    const others = /^(?:specs|studio|companyMap\w*|companySources|runner|relay)\./
+    const open = Object.values<AnyRouteDef>(ROUTES).filter((route) => route.method === 'DELETE' && route.status !== 204 && !others.test(route.id) && route.idempotency !== 'supported' && !route.repeatable
+      // the client gives `{}` by itself
+      && !('kind' in route.response) && !(route.response as z.ZodType).safeParse({}).success)
+    expect(open.map(({ id }) => id).sort()).toEqual(Object.keys(again).sort())
   })
 
   test('no answer that is kept for a second press holds a secret', () => {

@@ -7,7 +7,7 @@ import { ONE_PAGE_LIMITS } from '@nexgile/platform-client'
 import { SUMMARY_LIMITS, SUMMARY_PARTS, summaryMarkdown, type SummaryPart } from '@nexgile/spec-model/one-page-summary'
 import { checkStatements, type GivenStatement, type KnownSources, type SummaryParts, type SummaryPlace } from '../check.ts'
 import { changedParts } from '../service.ts'
-import { keyOf, parseRef, storedOf, type ParsedRef, type SourceNow } from '../sources.ts'
+import { keyOf, parseRef, refOf as refOfSource, storedOf, type ParsedRef, type SourceNow } from '../sources.ts'
 import type { WrittenStatement } from '../store.ts'
 
 const phase = (n: number, over: Partial<SourceNow> = {}): SourceNow => {
@@ -48,9 +48,18 @@ describe('a reference', () => {
       [`doc:${id}`, page], [` [doc:${id.toUpperCase()}] `, page], [`DOC:${id}`, page], [`doc:${id}#what-it-is`, { ...page, heading: 'what-it-is' }], [`doc:${id}#what-it-is :: line 3`, { ...page, heading: 'what-it-is' }], [`doc:${id}#`, page],
       [`phase:${id}`, { kind: 'phase', id }], [`release:${id}#x`, { kind: 'release', id }], [`kb:${id}`, { kind: 'knowledge', id }],
       ['OP-1', { kind: 'point', key: 'OP-1' }], ['op-12', { kind: 'point', key: 'OP-12' }], ['THM-3', { kind: 'theme', key: 'THM-3' }], ['[SHOP-7]', { kind: 'item', key: 'SHOP-7' }], ['item:SHOP-7', { kind: 'item', key: 'SHOP-7' }],
+      // a project from before #2543 can have the key OP
+      ['item:OP-3', { kind: 'item', key: 'OP-3' }], ['[item:thm-3]', { kind: 'item', key: 'THM-3' }],
     ]
     expect(said.map(([ref]) => [ref, parseRef(ref)])).toEqual(said)
-    for (const nothing of ['', '[]', 'the overview', 'doc:', `doc:${id.slice(1)}`, `page:${id}`, id, 'OP-0', 'OP-', 'SHOP-1.2', 'https://app.example.test/o/a']) expect([nothing, parseRef(nothing)]).toEqual([nothing, null])
+    for (const nothing of ['', '[]', 'the overview', 'doc:', `doc:${id.slice(1)}`, `page:${id}`, id, 'OP-0', 'OP-', 'SHOP-1.2', 'https://app.example.test/o/a', 'item:', 'item:OP-0', `item:${id}`]) expect([nothing, parseRef(nothing)]).toEqual([nothing, null])
+  })
+
+  test('that an answer gives leads to the same source again, also in a project whose key is OP', () => {
+    const at = (kind: SourceNow['kind'], label = '') => parseRef(refOfSource({ kind, id, label }))
+    for (const kind of ['document', 'knowledge', 'phase', 'release'] as const) expect(at(kind)).toEqual({ kind, id })
+    for (const [kind, key] of [['point', 'OP-3'], ['theme', 'THM-3'], ['item', 'OP-3'], ['item', 'THM-3'], ['item', 'SHOP-3']] as const) expect(at(kind, key)).toEqual({ kind, key })
+    expect(refOfSource({ kind: 'item', id, label: 'SHOP-3' })).toBe('SHOP-3')
   })
 })
 

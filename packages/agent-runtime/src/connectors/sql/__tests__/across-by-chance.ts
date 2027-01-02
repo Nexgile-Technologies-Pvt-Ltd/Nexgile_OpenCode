@@ -151,6 +151,8 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           if (!one) { unkept++; if ('refused' in answered || (answered.outcome.kind !== 'done' && !/more digits than/.test(answered.outcome.message))) wrong.push({ text, why: answered }); return }
           if ('refused' in answered) { refused.set(answered.refused, (refused.get(answered.refused) ?? 0) + 1); return }
           const { outcome, told } = answered
+          // it says so as soon as a number has all 34, because nothing tells whether there were more
+          if (outcome.kind !== 'done' && outcome.message.includes('more digits than the 34 that MongoDB keeps')) { refused.set('34 digits', (refused.get('34 digits') ?? 0) + 1); return }
           if (outcome.kind !== 'done') { wrong.push({ text, why: `${outcome.code}: ${outcome.message}` }); return }
           const isOne = new Set(told.parts.map(({ connection }) => connection)).size === 1
           if (!isOne) several++

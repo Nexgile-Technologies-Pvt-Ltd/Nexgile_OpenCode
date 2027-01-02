@@ -16,7 +16,9 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isSameText, isText, isTooEarly, squeezed, textOrNull } from './common.ts'
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
+import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -254,22 +256,22 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
 
 // ── Messages ───────────────────────────────────────────────────────────────────
 
-interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null }; attachments?: Json }
+interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null; is_ai_answer?: boolean }; attachments?: Json }
 type Place = 'conversation' | 'ticket'
 const PATHS: Readonly<Record<Place, string>> = { conversation: '/conversations/{conversation}', ticket: '/tickets/{ticket}' }
 /** A colleague who opens a conversation again with a note has a part of a kind of its own. */
 const isNote = ({ part_type: kind }: Part): boolean => kind.startsWith('note')
 const partsIn = (place: Place, value: Json | undefined): Part[] =>
   place === 'ticket' ? (value as unknown as { ticket_parts: { ticket_parts: Part[] } }).ticket_parts.ticket_parts : (value as unknown as { conversation_parts: { conversation_parts: Part[] } }).conversation_parts.conversation_parts
-const isOurText = (text: Json | undefined) => ({ body }: Part): boolean => squeezed(asText(body ?? '')) === squeezed(String(text))
+const isOurText = (input: JsonObject) => ({ body }: Part): boolean => isOurs(input, asText(body ?? ''))
 
 const say = (place: Place, isPrivate: boolean): AppFunction => async (parts) => {
   const { input, ask } = parts
   const text = written(input.text)
   const admin = await adminOf(parts)
-  const { value } = await ask({ method: 'POST', path: `${PATHS[place]}/reply`, body: { message_type: isPrivate ? 'note' : 'comment', type: 'admin', admin_id: '${input.admin}', body: '${input.html}' } }, { ...input, admin, html: asHtml(text) })
+  const { value } = await ask({ method: 'POST', path: `${PATHS[place]}/reply`, body: { message_type: isPrivate ? 'note' : 'comment', type: 'admin', admin_id: '${input.admin}', body: '${input.html}' } }, { ...input, admin, html: isPrivate ? htmlIn({ ...input, text }) : asHtml(wordsIn({ ...input, text })) })
   // a ticket answers with the message, a conversation with everything in it
-  const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText(text)(one))
+  const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText({ ...input, text })(one))
   if (!made) throw new TypeError('The answer of Intercom does not have the message.')
   return { message: textOrNull(made.id) }
 }
@@ -280,7 +282,7 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
   // the last 500 messages come by themselves, and ours can only be among them
   const { value } = await ask({ method: 'GET', path: PATHS[place] })
   const young = partsIn(place, value).filter((one) => one.body !== null && one.author.type === 'admin' && isNote(one) === isPrivate && one.created_at * 1000 >= from)
-  const ours = young.filter(isOurText(input.text))
+  const ours = young.filter(isOurText(input))
   if (ours.length > 0) return { found: ours.map(({ id }) => ({ message: textOrNull(id) })) }
   if (young.length > 0) {
     const admin = await adminOf(parts)
@@ -289,6 +291,14 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
   }
   return { found: [] }
 }
+/** What its bots write by themselves, such as "We are back at nine", answers nobody. What its own agent has answered does. */
+const isAnswer = (one: Part): boolean => !isNote(one) && isText(one.body ?? undefined) && (['admin', 'team'].includes(one.author.type) || one.author.is_ai_answer === true)
+const answeredSince = (place: Place): Answered => async (parts) => {
+  const { value } = await parts.ask({ method: 'GET', path: PATHS[place] })
+  const found = partsIn(place, value).filter(isAnswer)
+  return answersOf(String(parts.input[place]), found.map(({ id, author, body, created_at: at }) => ({ message: String(id), by: isText(author.name ?? undefined) ? author.name : null, text: asText(body!), at: at * 1000 })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince('conversation'), 'ticket-answered-since': answeredSince('ticket') }
 const MOST_PARTS = 500
 const messagesOf = (parts: Part[]): JsonObject[] =>
   parts.filter(({ body }) => isText(body ?? undefined)).map((one) => ({

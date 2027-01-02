@@ -90,11 +90,11 @@ export async function begin(page: Page, org: Pick<TestOrg, 'slug'>, kind: Compan
   await field(page, 'title').fill(title)
   if (description) await field(page, 'description').fill(description)
 }
-/** What was typed is an entry now, with its page open. */
-export async function saveDraft(page: Page, title: string): Promise<string> {
+/** What was typed is an entry now, with its page open. `name`: what it is called there, which for a link says its two ends too. */
+export async function saveDraft(page: Page, name: string): Promise<string> {
   await page.locator('[data-write-save="draft"]').click()
-  await expect(done(page)).toContainText(en('companyMap.write.saved', { name: title }), { timeout: 20_000 })
-  await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(title)
+  await expect(done(page)).toContainText(en('companyMap.write.saved', { name }), { timeout: 20_000 })
+  await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(name)
   return new URL(page.url()).searchParams.get('entry')!
 }
 /** One line of what a rule, a question to a system or an action needs or gives back: what people call it, and what can stand in it. */

@@ -43,7 +43,11 @@ const QUERIES = [
  */
 const MOMENTS = ['2025-12-31T23:00Z', '2026-03-07T23:00Z', '2026-03-28T23:00Z', '2026-03-29T22:00Z', '2026-03-31T22:00Z', '2026-06-30T22:00Z', '2026-10-24T22:00Z', '2026-10-25T23:00Z', '2026-10-31T23:00Z', '2026-12-31T23:00Z'].flatMap((midnight) =>
   [-421, -361, -301, -121, -61, -60, -31, -1, 0, 1, 59, 60, 61, 119, 120, 150, 210, 299, 301, 421].map((minute) => Date.parse(midnight) + minute * 60_000))
-const wall = (at: number, timeZone: string): string => new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(at)
+const clocks = new Map<string, Intl.DateTimeFormat>()
+const wall = (at: number, timeZone: string): string => {
+  if (!clocks.has(timeZone)) clocks.set(timeZone, new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }))
+  return clocks.get(timeZone)!.format(at)
+}
 /** As an answer writes the day, the week, the month, the quarter or the year of a day. */
 const PERIODS: Record<string, (day: string) => string> = {
   day: (day) => day,
@@ -176,6 +180,34 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
         }
       }
     }, 60_000)
+
+    test('the days of a hundred years: in the night after each change of a clock in New York or in Berlin, a day of Berlin begins with its first minute', async () => {
+      const [BERLIN, NEW_YORK] = ['Europe/Berlin', 'America/New_York']
+      const complaint = objects.complaint!
+      const key = complaint.key[0]!
+      const midnights: number[] = []
+      const ahead = (at: number): number => Date.parse(`${wall(at, BERLIN)}Z`) - Date.parse(`${wall(at, NEW_YORK)}Z`)
+      for (let day = Date.UTC(1917, 0, 2), before = 0; day < Date.UTC(2037, 0, 1); day += 86_400_000) {
+        const midnight = day - (Date.parse(`${wall(day, BERLIN)}Z`) - day)
+        const now = ahead(midnight)
+        if (now !== before) midnights.push(midnight)
+        before = now
+      }
+      expect(midnights.length).toBeGreaterThan(300)
+      const moments = midnights.flatMap((at) => [at - 60_000, at])
+      const century = { ...complaint, title: 'Century', table: 'shop.asked_century', fields: Object.fromEntries([key, 'opened', 'closed'].map((name) => [name, complaint.fields[name]!])), questions: { ...complaint.questions!, time_zone: BERLIN } }
+      const own = { map: { ...asks.map, objects: { ...objects, century } }, ids: [...asks.ids, 'century'] }
+      // "opened" has a row in one of two halves, so that an answer has room for its days. What is asked of "closed" goes over all years
+      const lines = moments.map((at, index) => ({ [key]: index + 1, opened: index % 4 < 2 ? '2020-01-15 12:00:00' : '2021-01-15 12:00:00', closed: wall(at, NEW_YORK) }))
+      for (const statement of tableStatements(system, century.fields, lines, shop.t('shop.asked_century'), (name) => shop.q(name))) await shop.run(statement)
+      await shop.grant('shop.asked_century')
+      const { settings, password } = shop.connections.warehouse!
+      shop.connections.century = { settings: { ...settings, time_zone: NEW_YORK }, password }
+      const found: Array<Array<string | null>> = []
+      for (const year of [2020, 2021]) found.push(...linesOf(await done(operationOf(`select date_trunc('day', closed), count(*) from century where opened >= '${year}-01-01' and opened < '${year + 1}-01-01' group by 1 order by 1`, undefined, own), 'century')))
+      const made = (half: number) => [...Map.groupBy(moments.filter((_, index) => index % 4 < 2 === (half === 0)), (at) => wall(at, BERLIN).slice(0, 10))].map(([day, all]) => [day, String(all.length)])
+      expect(found).toEqual([...made(0), ...made(1)])
+    }, 90_000)
 
     test('the connection can allow fewer lines, and then there are more', async () => {
       const { settings, password } = shop.connections.warehouse!

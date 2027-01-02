@@ -5,8 +5,10 @@
  * never gets into an expression.
  */
 
+import { signAt } from '@nexgile/agent-spec/values'
+
 export interface WrittenAmount {
-  /** A plain decimal: "5000", "0.3". */
+  /** A plain decimal: "5000", "0.3", "-500". */
   value: string
   /** A currency (`EUR`), `percent`, a time (`days`), a measure (`kg`), or null when nothing stands beside the number. */
   unit: string | null
@@ -168,7 +170,9 @@ export function plainNumber(value: string): string {
 }
 
 /** A number times ten to the power of `by`. */
-function shift(value: string, by: number): string {
+function shift(number: string, by: number): string {
+  const value = number.replace(/^-/, '')
+  if (value !== number) { const size = shift(value, by); return size === '0' ? size : `-${size}` }
   const [whole, part = ''] = value.split('.')
   const filled = part.padEnd(by, '0')
   return plainNumber(`${whole}${filled.slice(0, by)}.${filled.slice(by)}`)
@@ -182,6 +186,7 @@ const SIZE_AFTER = new RegExp(`^[ \\u00A0]?(${either(Object.keys(SIZES))})(?![\\
 const SHORT_MONEY = /^[ \u00A0]?(k|t|m)[ \u00A0]?(€|£|\$|eur|gbp|usd|chf)(?!\p{L})/iu
 const MONEY_AFTER = new RegExp(`^[ \\u00A0\\n]*(?:[,.]?[-–—]{1,2}[ \\u00A0]?)?(${MONEY})(?!\\p{L})`, 'iu')
 const MONEY_BEFORE = new RegExp(`(?:^|[^\\p{L}])(?:(t|k)(?=€|eur))?(${MONEY})[ \\u00A0\\n]*$`, 'iu')
+const MINUS_BEFORE = /[-−‑][ \u00A0]?$/u
 const UNIT_AFTER: readonly (readonly [string, RegExp])[] = [
   ...TIMES.map(([unit, words]) => [unit, new RegExp(`^[\\s\\u00A0-]*(?:full |whole |volle[nr]? |ganze[nr]? )?(?:${words.source})(?!\\p{L})`, 'iu')] as const),
   ...Object.entries(MEASURES).map(([word, unit]) => [unit, new RegExp(`^[\\s\\u00A0]*${word.replace(/\./g, '\\$&')}(?!\\p{L})`, 'iu')] as const),
@@ -200,6 +205,9 @@ export function amountsIn(text: string, language: 'de' | 'en' | null = null): Wr
     let from = match.index
     if (/[\p{L}_]$/u.test(text.slice(Math.max(0, from - 1), from)) && !/(?:eur|usd|gbp|chf|k€)$/iu.test(text.slice(Math.max(0, from - 4), from))) continue
     let to = from + match[0].length
+    // "below -500 euros" is another rule than "below 500 euros", and the minus can stand on either side of the currency
+    const isBelow = signAt(text, from, to) === 'minus'
+    if (isBelow) from -= MINUS_BEFORE.exec(text.slice(Math.max(0, from - 3), from))?.[0].length ?? 0
     const before = MONEY_BEFORE.exec(text.slice(Math.max(0, from - 12), from))
     let size = before?.[1] ? 3 : 0
     let currency = before ? CURRENCIES[before[2]!.toLowerCase()]! : null
@@ -212,7 +220,8 @@ export function amountsIn(text: string, language: 'de' | 'en' | null = null): Wr
     }
     const number = digits(match[0], language, currency !== null || size > 0)
     if (before && /\S/.test(before[0])) from -= before[0].replace(/^[^\p{L}€£$¥₹₺]/u, '').length
-    if (number) add(number.value, from, to, number.unsure ? { unsure: true } : {}, size, currency)
+    if (isBelow && /[-−‑]$/u.test(text.slice(Math.max(0, from - 1), from))) from -= 1
+    if (number) add(`${isBelow ? '-' : ''}${number.value}`, from, to, number.unsure ? { unsure: true } : {}, size, currency)
   }
   for (const one of spelled(text)) {
     const money = MONEY_AFTER.exec(text.slice(one.to, one.to + 16))

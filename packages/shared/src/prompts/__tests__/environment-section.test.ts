@@ -2,8 +2,10 @@ import { describe, expect, it } from 'bun:test'
 import os from 'node:os'
 import { environmentPromptSection, type EnvironmentFacts } from '../environment-section.ts'
 import { getSystemPrompt } from '../system.ts'
+import { forChat, setRulesOfSessions } from '../../rule-sets/in-force.ts'
 import { shellProfileNote, type TerminalProfile } from '../../terminal/profiles.ts'
 import { ensureConfigDir } from '../../config/storage.ts'
+import en from '../../i18n/locales/en.json'
 
 // getSystemPrompt reads preferences (the browser tool), which need the test config folder set up,
 // as system.test.ts does: without it this file fails whenever it runs before one that sets it up
@@ -188,6 +190,62 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts({ sandboxEnabled: true }))).toMatch(line)
     expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: false }))).not.toMatch(line)
     expect(environmentPromptSection(facts({ platform: 'darwin', release: '24.1.0', sandboxEnabled: true }))).not.toMatch(line)
+  })
+
+  // An agent ran a script that wanted SUPPLIER_KEY, and looked for it with 25 commands: in `git fsck --unreachable`, in /data/home, in the app's files, at /user/repos
+  it('says where the keys of a cloud workspace are, and that one that is not set is nowhere else', () => {
+    const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'] }
+    for (const section of [environmentPromptSection(facts(cloud)), environmentPromptSection(facts({ ...cloud, ownSystem: 'windows' }))]) {
+      expect(section).toContain('- Keys, passwords and tokens that people entered for this workspace are environment variables of your commands: `[ -n "$NAME" ]')
+      expect(section).toContain('is nowhere else here: do not look for it, and make none up')
+      // as the page calls it
+      expect(section).toContain(`Settings > Secrets with "${en['web.settings.secrets.share']}"`)
+    }
+    const machine = { docker: false, packages: false, databases: null }
+    expect(environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'some' } }))).toBe(environmentPromptSection(facts({ ...cloud, cloudMachine: machine })))
+    const empty = environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'none' } }))
+    expect(empty).toContain('- So far nobody has entered a key, password or token for this workspace. Those that people enter are environment variables of your commands: `[ -n "$NAME" ]')
+    expect(empty).toContain('Settings > Secrets')
+    const without = environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'never' } }))
+    expect(without).toContain('This workspace gets none of the keys')
+    expect(without).not.toContain('Settings > Secrets')
+    expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: true }))).not.toMatch(/secrets|none of the keys/i)
+  })
+
+  // The rules held SIGNING_KEY back. "Nobody has entered a key" sent the person to enter one that was there
+  it('does not say that nobody entered a key where a set of rules holds some back, and names the rules for addresses too', () => {
+    const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'] }
+    const ruledBy = { secrets: ' (set of rules: Careful)', network: ' (set of rules: Careful)' }
+    for (const secrets of ['none', 'some', undefined] as const) {
+      const section = environmentPromptSection(facts({ ...cloud, ruledBy, cloudMachine: { docker: false, packages: false, databases: null, secrets } }))
+      expect(section).toContain('The rules hold some of them back here, and you cannot see which. So never say that nobody entered it')
+      expect(section).not.toContain('nobody has entered a key')
+      // as the page calls itself
+      expect(section).toContain(`looks in Settings > ${en['web.settings.ruleSets.title']} whether the rules let it through (set of rules: Careful)`)
+      expect(section).toContain('the rules name the hosts of this work, so an owner or admin of the organisation adds them in Settings > Rule sets to the rules that do so (set of rules: Careful)')
+    }
+    // a workspace that gets none on purpose has none that rules could hold back
+    expect(environmentPromptSection(facts({ ...cloud, ruledBy, cloudMachine: { docker: false, packages: false, databases: null, secrets: 'never' } }))).not.toContain('hold some of them back')
+    // the rules for the one say nothing about the other
+    const network = environmentPromptSection(facts({ ...cloud, ruledBy: { network: '' } }))
+    expect(network).toContain('the rules name the hosts of this work, so')
+    expect(network).not.toContain('hold some of them back')
+  })
+
+  it('names only the hosts that the rules of the chat leave, for whom it is built', () => {
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    setRulesOfSessions(id => (id === 'strict' ? { rules: { network: ['registry.npmjs.org', 'example.com'], secrets: [] }, saidBy: { network: ['Careful'], secrets: ['Careful'] } } : null))
+    try {
+      const hostsOf = (session: string) => /Commands reach only these hosts: (.*?)\. Every other/.exec(forChat(session, () => getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')))?.[1]?.split(', ')
+      expect(hostsOf('strict')).toEqual(['registry.npmjs.org'])
+      expect(hostsOf('free')!.length).toBeGreaterThan(1)
+      expect(forChat('strict', () => getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace'))).toContain('let it through (set of rules: Careful)')
+    } finally {
+      setRulesOfSessions(null)
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+    }
   })
 
   describe('a workspace on a machine of the organisation without a container (MCH-11)', () => {

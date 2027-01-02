@@ -4,7 +4,7 @@ import type { Expr } from '../../expr/tree.ts'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import { type AskedTable, checkAcross, checkNumber, isSameUnit, type MapForNumbers, mixedUnit, type UnitOf, type UnitSide } from '../../meanings/index.ts'
 import type { PackageNumber } from '../../schema/index.ts'
-import { type Askable, askableOf, asItStandsIn, checkQuestion, tellTables } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, tellTables, unitsTogether } from '../index.ts'
 
 const text = (more: object = {}) => ({ type: 'string', agents_may: ['show', 'group', 'join'], ...more })
 const amount = (more: object = {}) => ({ type: 'string', format: 'decimal', agents_may: ['show', 'add_up'], ...more })
@@ -183,7 +183,7 @@ describe('a map that says nothing of units', () => {
   })
   test('names the column, so that somebody can look how many units there are', () => {
     const found = check('SELECT sum(quantity) FROM order_line', silent)
-    expect(found.ok && asItStandsIn('SELECT sum(quantity) FROM order_line', found.question, silent)).toEqual([{ note: AS_IT_STANDS, says: 'unit', saidIn: { table: 'order_line', column: 'uom' } }])
+    expect(found.ok && unitsTogether('SELECT sum(quantity) FROM order_line', found.question, silent)).toMatchObject([{ note: AS_IT_STANDS, unit: { table: 'order_line', column: 'uom' } }])
   })
 })
 

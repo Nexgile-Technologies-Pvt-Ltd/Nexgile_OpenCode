@@ -230,7 +230,7 @@ async function inOneCurrency(
   const own = question.keys.length
   const found = await ask.part({
     ...question, calls: mine.map(({ call }) => call),
-    keys: [...question.keys, { by: rates.areOfMonths ? 'month' : 'day', field: day }, ...(holder ? [{ by: 'field' as const, field: holder }] : [])],
+    keys: [...question.keys, { by: rates.areOfMonths ? 'month' : 'day', field: day, isOfRate: true }, ...(holder ? [{ by: 'field' as const, field: holder }] : [])],
   })
   const without: Unchanged[] = []
   const from = new Set<string>()

@@ -55,6 +55,8 @@ export interface EnvironmentFacts {
   cloudMachine?: WorkspaceMachineFacts;
   /** MCH-11: a cloud workspace on a company's own Windows or Mac, without a container. */
   ownSystem?: OwnSystem;
+  /** CTL-6: what a set of rules makes stricter here. Each says which sets do so, as ` (set of rules: Strict)`. */
+  ruledBy?: { secrets?: string; network?: string };
 }
 
 /**
@@ -167,13 +169,28 @@ function ownSystemLines(system: OwnSystem, phones: WorkspaceMachineFacts['phones
   ];
 }
 
+/** docs/cloud/organisation-settings.md, "Secrets". Says also when there are none: an agent that only heard where such a thing would be went on looking for it. */
+function secretsLine(there: WorkspaceMachineFacts['secrets'], heldBackBy: string | undefined): string {
+  if (there === 'never') return '- This workspace gets none of the keys, passwords and tokens of the organisation, on purpose, and none is in it: do not look for one, and make none up. Say what could not be tried without it.';
+  // With "nobody has entered one", an agent sent the person to enter a key that was there and that the rules held back
+  const isHeldBack = heldBackBy !== undefined;
+  const known = there === 'none' && !isHeldBack
+    ? 'So far nobody has entered a key, password or token for this workspace. Those that people enter are environment variables of your commands'
+    : 'Keys, passwords and tokens that people entered for this workspace are environment variables of your commands';
+  const added = 'an owner or admin of the organisation adds it in Settings > Secrets with "Give to every workspace in this organisation", or the workspace\'s owner on the Secrets tab of the Workspaces page';
+  const howOne = isHeldBack
+    ? `The rules hold some of them back here, and you cannot see which. So never say that nobody entered it: tell the user its exact name, and that an owner or admin looks in Settings > Rule sets whether the rules let it through${heldBackBy}; when nobody has entered it, ${added}.`
+    : `Tell the user its exact name, and that ${added}.`;
+  return `- ${known}: \`[ -n "$NAME" ] && echo set\` says whether one is there, without showing it. One that is not set is nowhere else here: do not look for it, and make none up. ${howOne} New commands have it about half a minute later: when the user says that it is there, look again.`;
+}
+
 /**
  * What a cloud workspace has and reaches. Without these lines an agent asked to run a Java project's tests spent 80
  * commands on finding out that there is no root, no JDK and no way to Maven's repository, and was about to take the
  * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
  * infra/runner/etc/commands.sh.
  */
-function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine, ownSystem }: EnvironmentFacts): string[] {
+function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine, ownSystem, ruledBy }: EnvironmentFacts): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
@@ -194,11 +211,17 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
     ...(memoryMb ? [
       `- All chats and threads of this workspace share its ${Math.max(1, Math.round(memoryMb / 1024))} GB of memory; \`free\` may show the memory of the machine around it, which is more. When a command ends with "Killed" or exit code 137, or a build says that its daemon or compiler disappeared, the memory was used up, mostly because other threads build at the same time. Do not run the same command again as it was: let it use less (one worker, a smaller heap, no second daemon, only the tests you need), or wait a few minutes. If it still does not fit, say so: a larger size of the workspace helps.`,
     ] : []),
-    `${HOSTS_LINE}${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
+    `${HOSTS_LINE}${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that ${
+      ruledBy?.network === undefined
+        ? 'an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started'
+        : `the rules name the hosts of this work, so an owner or admin of the organisation adds them in Settings > Rule sets to the rules that do so${ruledBy.network}, and in Settings > Network access where they are not there yet`
+    }.`,
+    // A script wanted a key that nobody had entered. Its agent looked for it with 25 commands: in old commits, in the home folder, in the app's own files and at other repositories
+    secretsLine(machine?.secrets, ruledBy?.secrets),
     // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev
     // server, which does not see the folder at all, it "succeeded" while the source was still there.
     ...(folders ? [
-      `- \`~\` is \`${folders.home}\`. \`~/.nexgile-opencode\` is \`${folders.config}\`: the app's guides, settings, sources and skills. Commands and dev servers cannot change anything there; write files there with your file tools. You cannot delete a source or a skill: do not try, and tell the user that the workspace's owner deletes it under Toolkit, with Delete in its menu.`,
+      `- \`~\` is \`${folders.home}\`. \`~/.nexgile-opencode\` is \`${folders.config}\`, so \`~/.nexgile-opencode/docs/browser-tools.md\` is \`${folders.config}/docs/browser-tools.md\`: the app's guides, settings, sources and skills. Commands and dev servers cannot change anything there; write files there with your file tools. You cannot delete a source or a skill: do not try, and tell the user that the workspace's owner deletes it under Toolkit, with Delete in its menu.`,
     ] : []),
   ];
 }

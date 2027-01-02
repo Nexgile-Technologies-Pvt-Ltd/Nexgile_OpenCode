@@ -499,10 +499,10 @@ const Search = z.string().trim().min(1).max(200).optional()
 export const DATA_CONNECTION_ROUTES = {
   /** `mayBePlain`: this installation lets a connection to some private addresses go without encryption (`tls: off`). */
   'data.list': defineRoute({ id: 'data.list', method: 'GET', path: at, params: Org, response: z.strictObject({ items: z.array(DataConnection).max(DATA_LIMITS.connections), may: z.strictObject({ manage: z.boolean() }), mayBePlain: z.boolean() }), ...reads }),
-  'data.create': defineRoute({ id: 'data.create', method: 'POST', path: at, params: Org, body: DataConnectionBody, response: Answer, status: 201, idempotency: { refuse: 'the body holds the secret of the connection' }, ...people }),
+  'data.create': defineRoute({ id: 'data.create', method: 'POST', path: at, params: Org, body: DataConnectionBody, response: Answer, status: 201, idempotency: 'supported', ...people }),
   'data.get': defineRoute({ id: 'data.get', method: 'GET', path: `${at}/:connectionId`, params: OfConnection, response: Answer, ...reads }),
-  'data.update': defineRoute({ id: 'data.update', method: 'PATCH', path: `${at}/:connectionId`, params: OfConnection, body: DataConnectionPatch, response: Answer, ...people }),
-  'data.delete': defineRoute({ id: 'data.delete', method: 'DELETE', path: `${at}/:connectionId`, params: OfConnection, response: z.strictObject({ ok: z.literal(true) }), ...people }),
+  'data.update': defineRoute({ id: 'data.update', method: 'PATCH', path: `${at}/:connectionId`, params: OfConnection, body: DataConnectionPatch, response: Answer, ...people, idempotency: 'supported' }),
+  'data.delete': defineRoute({ id: 'data.delete', method: 'DELETE', path: `${at}/:connectionId`, params: OfConnection, response: z.strictObject({ ok: z.literal(true) }), ...people, idempotency: 'supported' }),
   /** Tries the connection out and reads its tables again. The answer comes at once, and `state` says when it is over. */
   'data.check': defineRoute({ id: 'data.check', method: 'POST', path: `${at}/:connectionId/check`, params: OfConnection, response: Answer, status: 202, idempotency: 'supported', ...people }),
   'data.tables': defineRoute({

@@ -5,9 +5,9 @@
  * It looks at rows that `documents.ts` has read already: a field that is asked for stands in them once, with a value of its sort or with nothing. So a condition is
  * true or not true. What is empty fits no comparison, and "not" is everything else.
  */
-import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
-import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
 import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
 import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
@@ -25,6 +25,8 @@ export interface DocumentField {
   sort: FieldSort
   /** Its days stand there as `20261104`. */
   isInDigits: boolean
+  /** The source keeps cents or thousands of it. */
+  kept: Kept | null
   /** What the documents hold there, as far as somebody looked: `string or uuid`. */
   type: string
   clocks: Clocks
@@ -90,7 +92,7 @@ export class DocumentRows {
     const row: { [name: string]: Part } = {}
     for (const { field, value, day } of this.needed.get(as)?.values() ?? []) {
       const at = place(field.path)
-      if (value) row[field.name] = this.read(field, at)
+      if (value) row[field.name] = this.inFull(field, this.read(field, at), place)
       if (day) row[dayName(field)] = dayOf(this.read(field, at), field.clocks.to)
     }
     return orNothing(row)
@@ -103,6 +105,16 @@ export class DocumentRows {
       case 'day': return dayIn(at, field.clocks.from, field.isInDigits)
       default: return momentIn(at, field.clocks.from)
     }
+  }
+  /** What the source keeps in cents or in thousands, as the number that it means. */
+  private inFull({ as, kept }: DocumentField, of: Part, place: (path: string) => string): Part {
+    if (kept === null) return of
+    const times = (moves: number): Part => ({ $multiply: [of, number(factorOf(moves))] })
+    if ('moves' in kept) return times(kept.moves)
+    const currency = this.field(`${as}.${kept.byCurrencyIn}`)
+    const code = textIn(place(currency.path), mayBeBinary(currency))
+    const isOneOf = (codes: readonly string[]): Part => ({ $in: [code, codes.flatMap((one) => [one, one.toLowerCase()])] })
+    return { $switch: { branches: [{ case: isOneOf(COINS[0]), then: of }, { case: isOneOf(COINS[3]), then: times(-3) }, { case: isOneOf(COINS[4]), then: times(-4) }], default: times(-2) } }
   }
   /** A row that is not there: each of its fields is nothing. */
   nobody(as: string): Part {
@@ -120,7 +132,7 @@ export class DocumentRows {
     const written = of.column ?? name
     // the database takes such a name for an operator or for no name at all, and its driver takes the last one for a value of its own
     if ([name, ...written.split('.')].some((part) => part === '' || part.startsWith('$') || part.includes('\u0000') || part === '_bsontype')) throw new NotWritten(`The field "${written}" has a name that no question to documents can hold.`)
-    return { as, name, path: written, sort: sortOf(of), isInDigits: of.type === 'string' && of.written === 'yyyymmdd', type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
+    return { as, name, path: written, sort: sortOf(of), isInDigits: of.type === 'string' && of.written === 'yyyymmdd', kept: keptOf(of), type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
   }
 
   /** Where the value of a field stands. */
@@ -173,6 +185,15 @@ export class DocumentRows {
       case 'same_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'whole')
       case 'begins_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'begin')
       case 'holds_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'inside')
+      // a collection would have to be read twice
+      case ON_LAST_DAY: {
+        const day = nameOf(first!).split('.').at(-1)!
+        throw new NotWritten(`Each row says how it stood on one day, so the days are not added up, and this source cannot look for the last day by itself. Name one day, as in ${day} = '2026-12-31', or make a line for each day with GROUP BY ${day}.`)
+      }
+      case ON_LAST_PERIOD: {
+        const names = columnsIn(first!).map((name) => name.split('.').at(-1)!)
+        throw new NotWritten(`Each row says how it stood in one period, so the periods are not added up, and this source cannot look for the last one by itself. Name one, as in ${names.map((name) => `${name} = …`).join(' AND ')}, or make a line for each with GROUP BY ${names.join(', ')}.`)
+      }
       default: throw new NotWritten(`"${expr.name}" is not possible in a condition over rows.`)
     }
   }

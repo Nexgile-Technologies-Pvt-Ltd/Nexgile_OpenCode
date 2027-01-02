@@ -1,4 +1,4 @@
-/** Two databases as they have grown in a real company (#2481): types that it made itself, names that nobody would choose today, keys of a fixed length, and values that are no numbers and no days. */
+/** Two databases as they have grown in a real company (#2481): types that it made itself, names that nobody would choose today, keys of a fixed length, values that are no numbers and no days, and numbers that are kept as texts. */
 import type pg from 'pg'
 
 export const ORDERS = 240
@@ -38,6 +38,8 @@ export async function untidy({ crmShop, erpShop }: { crmShop: Shop; erpShop: Sho
     create table grown.wide (id int primary key, ${Array.from({ length: 300 }, (_, at) => `c${at} int`).join(', ')});
     insert into grown.wide (id, c0, c299) select n, n, 2 * n from generate_series(1, 10) n;
     create table grown.nothing_known (a text, b text);
+    create table grown.from_file (line_no int primary key, bill_no varchar(12), city_code varchar(5), total varchar(20), points varchar(20), week varchar(2));
+    insert into grown.from_file select n, 'R' || n, lpad((n * 37 % 90)::text, 5, '0'), replace(replace(replace(to_char(n * 90.07, 'FM999,990.00'), ',', '#'), '.', ','), '#', '.'), (n * 90.07)::numeric(12, 2)::text, (1 + n % 12)::text from generate_series(1, 120) n;
     create view grown.v_orders as select "Order No" as no, net from grown."order" where paid = 'Y';
     grant usage on schema grown to ${crmShop.reader}; grant select on all tables in schema grown to ${crmShop.reader}; analyze;`)
   await erpShop.admin.query(`

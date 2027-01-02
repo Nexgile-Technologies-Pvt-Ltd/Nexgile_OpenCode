@@ -667,7 +667,8 @@
       "sentences": [10,"list .SentenceCheck.Sentence"],
       "passages": [11,"list .SentenceCheck.Passage"],
       "sources": [12,"list .SentenceCheck.Source"],
-      "deeds": [13,".SentenceCheck.Deeds"]
+      "deeds": [13,".SentenceCheck.Deeds"],
+      "action": [14,".SentenceCheck.Action"]
     },
     "SentenceCheck.Text": {
       "field": [1,"string"],
@@ -823,7 +824,10 @@
       "passed_on": [62,"bool"],
       "far_above": [63,"list .Approval.FarAbove"],
       "mail_sender": [64,"string"],
-      "two_ways": [65,"list .Approval.TwoWay"]
+      "two_ways": [65,"list .Approval.TwoWay"],
+      "in_parts": [66,".Approval.InParts"],
+      "answered": [67,"list .Approval.Answered"],
+      "is_answer": [68,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1507,6 +1511,25 @@
     "SentenceCheck.Deeds": {
       "said": [1,"int64"],
       "held": [2,"int64"]
+    },
+    "Approval.InParts": {
+      "before": [1,".Approval.InParts.Before"],
+      "over": [2,"string"],
+      "currency": [3,"string"],
+      "same": [4,"list string"]
+    },
+    "Approval.InParts.Before": {
+      "sum": [1,"string"],
+      "count": [2,"int64"],
+      "since": [3,"string"]
+    },
+    "SentenceCheck.Action": {
+      "id": [1,"string"]
+    },
+    "Approval.Answered": {
+      "by": [1,"string"],
+      "at": [2,"string"],
+      "text": [3,"string"]
     }
   },
   "calls": {

@@ -47,6 +47,10 @@ describe.each(Object.entries(PARTS))('%s', (_part, problemOf) => {
   test('sends nobody to their own network when the service answered', () => {
     expect(problemOf(refused(503, 'unavailable', undefined, 'req-1'))?.key).not.toBe('cloud.common.offline')
   })
+
+  test.each(['network', 'timeout'])('never says that something went wrong here when nobody answered: %s', (code) => {
+    expect(problemOf(refused(0, code))?.key ?? '').not.toMatch(/^web\.common\.unexpected/)
+  })
 })
 
 test('what is left has the id that support asks for, and a reason that is none of the service stays one that nobody expected', () => {
@@ -55,6 +59,7 @@ test('what is left has the id that support asks for, and a reason that is none o
   expect(lastWords(refused(503, 'unavailable', 'host_away', 'req-1'))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
   // another thing is full: a workspace, which has words of its own
   expect(lastWords(refused(409, 'conflict', 'disk_full', 'req-1'))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
+  for (const code of ['network', 'timeout']) expect(lastWords(refused(0, code))).toEqual({ key: 'cloud.common.offline' })
   expect(lastWords(new Error('x'))).toEqual({ key: 'web.common.unexpected' })
   for (const key of ['web.common.noChanges', 'web.common.noRoom'] as const) expect(en[key]).toContain('You can still read everything.')
 })

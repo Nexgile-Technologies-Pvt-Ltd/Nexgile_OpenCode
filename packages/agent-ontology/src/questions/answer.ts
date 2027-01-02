@@ -2,10 +2,10 @@
  * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
-import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns } from '@nexgile/agent-spec/meanings'
+import { columnOf as pathOf, type Columns, columnsIn } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 
@@ -98,7 +98,46 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     return !isBlank(left) && !isBlank(right) && (isAddress ? small(left) === small(right) : left === right)
   }
   const isAddress = (expr: Expr): boolean => expr.kind === 'reference' && expr.reference.root === 'person' && expr.reference.field === 'email'
+  /** The last day among the rows that fit, and of each of these times. */
+  const lastDays = new Map<Expr, ReadonlySet<string>>()
+  const onLastDay = (expr: Extract<Expr, { kind: 'call' }>, line: Line): boolean => {
+    const [as, name] = place(pathOf(expr.args[0]!)!)
+    const parts = (expr.args[1] as { value: string }).value.split(' ').filter(Boolean)
+    if (!lastDays.has(expr)) {
+      const last = new Map<string, string>()
+      for (const row of tables(ids.get(as)!).rows) {
+        const day = row[name] as string | null
+        if (day === null || !sees(as, row) || !holds(expr.args[2]!, { [as]: row })) continue
+        const time = parts.map((part) => partOfDay(part, day)).join(' ')
+        if (day > (last.get(time) ?? '')) last.set(time, day)
+      }
+      lastDays.set(expr, new Set(last.values()))
+    }
+    return lastDays.get(expr)!.has(String(line[as]?.[name] ?? ''))
+  }
+  /** The same for a year and a month. */
+  const lastPeriods = new Map<Expr, ReadonlySet<string>>()
+  const onLastPeriod = (expr: Extract<Expr, { kind: 'call' }>, line: Line): boolean => {
+    const [time, when, ...parts] = expr.args as [Expr, Expr, ...Expr[]]
+    const [as] = place(columnsIn(time)[0]!)
+    const ofLine = (one: Line): string => parts.map((part) => written(numberOf(part, one) ?? ZERO, 20)).join(' ')
+    if (!lastPeriods.has(expr)) {
+      const last = new Map<string, Exact>()
+      for (const row of tables(ids.get(as)!).rows) {
+        const one = { [as]: row }
+        const at = numberOf(time, one)
+        if (at === null || !sees(as, row) || !holds(when, one)) continue
+        const before = last.get(ofLine(one))
+        if (!before || order(at, before) > 0) last.set(ofLine(one), at)
+      }
+      lastPeriods.set(expr, new Set([...last.values()].map((at) => written(at, 20))))
+    }
+    const own = line[as] === undefined || line[as] === null ? null : numberOf(time, line)
+    return own !== null && lastPeriods.get(expr)!.has(written(own, 20))
+  }
   const holds = (expr: Expr, line: Line): boolean => {
+    if (expr.kind === 'call' && expr.name === ON_LAST_DAY) return onLastDay(expr, line)
+    if (expr.kind === 'call' && expr.name === ON_LAST_PERIOD) return onLastPeriod(expr, line)
     switch (expr.kind) {
       case 'not': return !holds(expr.of, line)
       case 'logic': return expr.op === 'and' ? holds(expr.left, line) && holds(expr.right, line) : holds(expr.left, line) || holds(expr.right, line)

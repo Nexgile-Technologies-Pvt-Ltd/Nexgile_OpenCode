@@ -156,6 +156,22 @@
     .shell-header .product-nav { padding-block: 0 env(safe-area-inset-bottom); }
     .shell-header [data-product-link] { min-height: 2.75rem; flex-direction: row; gap: .375rem; }
   }
+  /* A low window that is narrow too (a laptop at 400 %): the whole name has its room, and with five products no picture */
+  @media (max-height: 30rem) and (max-width: 24rem) {
+    .shell-header .product-nav { padding-inline: .25rem; }
+    .shell-header .product-nav ul { gap: 0; }
+    .shell-header [data-product-link] { gap: .25rem; }
+    .shell-header [data-product-link] svg { width: 1rem; height: 1rem; }
+  }
+  @media (max-height: 30rem) and (min-width: 16.01rem) and (max-width: 24rem) {
+    .shell-header .product-nav li:is(:first-child:nth-last-child(n + 5), :first-child:nth-last-child(n + 5) ~ li) svg { display: none; }
+  }
+  /* A phone with letters of twice the size: the picture above the name again, which grows as far as the window is wide. The
+     header is one line, without the name of the product beside its sign, so that the page has the room. */
+  @media (max-width: 16rem) {
+    .shell-name { display: none; }
+    .shell-header [data-product-link] { flex-direction: column; gap: .125rem; padding-inline: 0; font-size: min(.75rem, 4.9vw); line-height: 1.2; }
+  }
   .shell-tools nav::before { display: none; }
   .shell-name { font-size: .925rem; }
   .shell-tools [data-org-switcher] { max-width: 44vw; gap: .25rem; padding-inline: .5rem; }

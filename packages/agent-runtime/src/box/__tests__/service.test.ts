@@ -105,7 +105,9 @@ describe('the service of the boxes', () => {
     const refused = [400, '{"error":"This is no call for a box."}']
     const head = { do: 'call', language: 'python', sites: [], limits: LIMITS, writtenBy: 'people' }
     for (const body of ['', 'secret words', frameOf({ do: 'file', name: 'a' }), frameOf({ ...head, writtenBy: 'nobody' }), frameOf({ ...head, limits: { ...LIMITS, seconds: -1 } }), Buffer.concat([frameOf(head), frameOf({ do: 'run' })])]) expect(await post(body)).toEqual(refused)
-    expect((await post(new Uint8Array(20_000_000)))[0]).toBe(413)
+    // it says no before it has read all of it. A computer with Windows then drops the answer when the rest still comes, so there the line may just be cut
+    const tooLong = await post(new Uint8Array(20_000_000)).catch((err: unknown) => [(err as NodeJS.ErrnoException).code])
+    expect(process.platform === 'win32' ? [413, 'ECONNRESET'] : [413]).toContain(tooLong[0] as never)
     expect((await fetch(`${url}/v1/run`, { headers })).status).toBe(404)
     expect(errors).toEqual([])
   })

@@ -8,8 +8,8 @@ import type { JsonObject } from '../contracts/index.ts'
  * The answer as every question gives it: `QUESTION_OUTPUT` of the format. What the question works out of its lines, such as the share of each region, is worked out here, and the model gets that alone.
  * Throws `TooManyLines` when some of them are missing for it.
  */
-export function questionAnswer(asks: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, isMore: boolean): { output: JsonObject; more: boolean; rows: number } {
-  const { question: { columns }, question, rows, more, notes } = workOnLines(asks, lines, isMore)
+export function questionAnswer(asks: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, isMore: boolean, next?: Array<string | null>): { output: JsonObject; more: boolean; rows: number } {
+  const { question: { columns }, question, rows, more, notes } = workOnLines(asks, lines, isMore, next)
   // since when and up to when a source knows anything stands in the notes of the answer, so only what is missing between two lines is said here
   const facts = [...notes, ...factsOf(question, rows, more), ...timesWithoutLine(asks, lines, isMore, { begin: true, end: true })]
   const output = {

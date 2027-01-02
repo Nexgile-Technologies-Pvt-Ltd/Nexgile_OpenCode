@@ -400,7 +400,9 @@ test('by chance, of those who were chosen in another source: as many as a loop o
   for (let at = 0; at < 60; at++) {
     const isNot = chance(0.3)
     const [[ofContact, isContact], [ofAccount, isAccount]] = [one(OF_CONTACT), isNot ? OF_ACCOUNT[0]! : one(OF_ACCOUNT)]
-    const sql = `select ${one(['c.country', 'c.credit', 'c.kunnr'])}, count(*) from customer c ${chance(0.3) ? 'join invoice i on i.kunnr = c.kunnr ' : ''}where ${isNot ? 'not ' : ''}exists (select 1 from contact k where k.account_id = c.id${ofContact})${ofAccount}${chance(0.4) ? one([" and c.country = 'DE'", ' and c.credit > 10000']) : ''} group by 1`
+    const [by, withInvoice] = [one(['c.country', 'c.credit', 'c.kunnr']), chance(0.3)]
+    // one row for each number, and EXISTS: there count(*) is refused
+    const sql = `select ${by}, count(${by === 'c.kunnr' && !withInvoice ? 'c.credit' : '*'}) from customer c ${withInvoice ? 'join invoice i on i.kunnr = c.kunnr ' : ''}where ${isNot ? 'not ' : ''}exists (select 1 from contact k where k.account_id = c.id${ofContact})${ofAccount}${chance(0.4) ? one([" and c.country = 'DE'", ' and c.credit > 10000']) : ''} group by 1`
     const plan = planOf(sql, { rowsOf: at % 3 === 0 ? () => null : (id) => rows[id]?.length ?? null, limits: at % 4 === 1 ? { keys: 30 } : {} }, BY_NUMBER)
     const result = good(await runPlan(plan, sources.source(), { asker }))
     const chosen = accounts.filter((account) => isAccount(account) && contacts.some((contact) => contact.account_id === account.id && account.id !== null && isContact(contact)))

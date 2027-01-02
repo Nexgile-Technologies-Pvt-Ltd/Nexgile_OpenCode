@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { handbookFiles } from '@nexgile/agent-runtime/testing'
+import { unzipSync } from 'fflate'
 import { type Area, AREAS, letterOf, MODEL_WAYS, openWaysWorld, SEARCH_WAYS, SECRET, type WaysWorld } from './classes-ways-world.ts'
 import { fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { FACT_KINDS, OWNER } from './knowledge-base.ts'
@@ -93,4 +94,23 @@ test('whoever brings a document with a class that they may not see has its file 
     expect([name, await reads(cara)]).toEqual([name, 200])
     expect([name, (await w.ask('finance', 'GET', `/files/${body.id}`, undefined, ada)).status]).toEqual([name, seenBy.length > 0 ? 200 : 404])
   }
+})
+
+test('a knowledge base as a file has no document with a class that whoever saves it may not see, and says nothing of it', async () => {
+  const { ada, cara } = w.people.finance
+  const bases = '/knowledge-bases'
+  const made = await w.ask('finance', 'POST', bases, { id: 'saved', title: 'Saved', owner: 'administrator', searchers: ['case-officer'], editors: ['case-officer'] }, ada)
+  expect([made.status, made.body.error]).toEqual([201, undefined])
+  await w.ask('finance', 'POST', `${bases}/saved/changes`, { put: [{ name: 'open', text: '# Open' }, { name: 'marked', text: letterOf('It is about a visit.') }] }, ada)
+  await until('both are read', async () => (await w.program.runtime.bases.changes('finance', OWNER, 'saved', {}).catch(() => [{ endedAt: null }]))[0]?.endedAt !== null)
+  const savedBy = async (who: TestCaller) => {
+    const answer = await fetch(`${w.program.url}/api/v1/areas/finance${bases}/saved/whole/file`, { headers: who.headers })
+    const entries = unzipSync(new Uint8Array(await answer.arrayBuffer()))
+    return JSON.parse(new TextDecoder().decode(entries['knowledge-base.json'])) as { documents: Array<{ name: string; class: string | null }>; whole: Record<string, number> }
+  }
+  const all = await savedBy(cara)
+  expect(all.documents.map(({ name, class: its }) => [name, its])).toEqual([['marked', 'protected'], ['open', null]])
+  const some = await savedBy(ada)
+  expect([some.documents.map(({ name }) => name), some.whole]).toEqual([['open'], { ...some.whole, documents: 1, hidden: 0, lost: 0 }])
+  expect(JSON.stringify(some)).not.toContain('marked')
 })

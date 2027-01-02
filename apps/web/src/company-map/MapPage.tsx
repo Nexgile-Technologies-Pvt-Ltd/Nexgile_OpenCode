@@ -71,14 +71,15 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
   useLayoutEffect(() => {
     const open = nav.current?.querySelector('[aria-current]')?.getBoundingClientRect()
     const row = nav.current?.getBoundingClientRect()
-    if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
+    // Safari moves by whole pixels and drops what is left over
+    if (open && row) nav.current!.scrollLeft += open.left < row.left ? Math.floor(open.left - row.left) : Math.ceil(Math.max(0, open.right - row.right))
   }, [tab.id])
   return (
     // on a screen that is not high (a phone on its side, the page at 400 %) the head would leave no room for the rest, so all of it scrolls in the page and the head goes away
     <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
-        <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {/* on a phone as high as the button that comes beside it, which a finger must hit */}
+        <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:gap-y-2">
+          {/* on a phone as high as the button that comes beside it, which a finger must hit, and so far above the row below that a finger hits what waits there */}
           <h1 ref={heading} tabIndex={-1} className={`text-title font-semibold outline-none ${tab.saysFacts ? 'max-sm:flex max-sm:min-h-11 max-sm:items-center' : ''}`}>{t('companyMap.title')}</h1>
           {name !== undefined && <span className={PILL} data-map-of="">{name}</span>}
           {(tab.saysFacts || (facts !== null && (facts.entries > 0 || facts.waiting))) && (

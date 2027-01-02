@@ -1,6 +1,6 @@
 /**
  * A change request that a guest is to decide, `/shared/:orgSlug/changes/:requestId` (SCP-3 with SGN-2): what is asked,
- * what it costs, what it touches, and **Decide** while it waits. The touched documents they were given are named and
+ * what it costs, what it touches, and **Decide** while it waits and its project can be changed (RPL-9). The touched documents they were given are named and
  * open on their own page; of the others they read only how many there are, because a guest never learns of a document
  * that was not given to them.
  *
@@ -137,7 +137,8 @@ export function GuestChangeView({ request: r, orgSlug, onDecide }: { request: Gu
           <ChangeStateBadge state={shownState(r)} />
           <span className="min-w-0 text-foreground/70 wrap-anywhere" dir="auto">{r.projectName}</span>
         </p>
-        {r.state === 'in_review' && (
+        {r.state === 'in_review' && r.readOnly && <p className="text-label-sm" data-change-rests="">{t('specs.changes.rests')}</p>}
+        {r.state === 'in_review' && !r.readOnly && (
           <>
             <p className="text-label-sm font-medium" data-change-my-turn="">{t('specs.changes.myTurn')}</p>
             <PrimaryButton className="w-fit" onClick={onDecide} data-change-action="decide">{t('specs.changes.decide.open')}</PrimaryButton>

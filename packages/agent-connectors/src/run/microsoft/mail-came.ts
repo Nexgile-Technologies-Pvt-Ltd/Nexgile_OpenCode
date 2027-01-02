@@ -11,8 +11,9 @@ import { each, instant, isAddress, jsonIn, refusalIn, sent, timeIn } from '../as
 import { isByProgram } from '../automatic.ts'
 import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
+import { wholeText } from '../texts/mail.ts'
 import { boxOf, listed, quoted } from './common.ts'
-import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, PROOF, proofOf, SHOWN, shown } from './mail.ts'
+import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, partsIn, PROOF, proofOf, SHOWN, shown } from './mail.ts'
 
 const MOST_TEXT = 20_000
 
@@ -27,7 +28,7 @@ function isFrom(wanted: string): (mail: Mail) => boolean {
 }
 
 /** Only the numbers when there are more than fit: then a shorter time is asked about. */
-const mailsSince: AppFunction = async (parts) => {
+const mailsSince = (inParts: boolean): AppFunction => async (parts) => {
   const { folder, from, subject, hasFile } = parts.input
   const [since, until] = [timeIn(parts.run.since, 'since'), timeIn(parts.run.until, 'until')]
   const box = boxOf(parts.input)
@@ -44,9 +45,9 @@ const mailsSince: AppFunction = async (parts) => {
       const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body,${PROOF}` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
       const proof = proofOf(mail, parts.settings.mail_checked_by)
       if (parts.input.onlyProven === true && proof.sender !== 'proven') return null
-      const { text, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
+      const { written, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
       const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
-      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
+      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT) : { text: wholeText(written).slice(0, MOST_TEXT).toWellFormed() }), files: files.map(({ about }) => about.name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null
@@ -114,4 +115,4 @@ const ended = (parts: Pick<FunctionParts, 'ask'>, id: string) => sent(parts, 'DE
 const goesOn = async (parts: Pick<FunctionParts, 'ask'>, id: string, until: string): Promise<boolean> =>
   (await sent(parts, 'PATCH', '/subscriptions/{id}', { values: { id }, body: { expirationDateTime: until }, how: { takes: [404], mayRepeat: true } })).status !== 404
 
-export const RUN: Readonly<Record<string, AppFunction>> = { 'mail-came': mailsSince, 'tell-of-mails': tellOfMails }
+export const RUN: Readonly<Record<string, AppFunction>> = { 'mail-came': mailsSince(false), 'mail-came-in-parts': mailsSince(true), 'tell-of-mails': tellOfMails }

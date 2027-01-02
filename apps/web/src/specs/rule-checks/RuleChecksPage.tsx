@@ -33,7 +33,7 @@ import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMy
 import { HandbookOfCheck } from '../old-specs/RuleHandbook'
 import { WithProject } from '../pages/WithProject'
 import { asksForRulesFirst, featurePath, oldSystemStepPath, openPointPath, ruleCheckProgressPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { keepKeys, keysAreOn } from './keys'
 import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
 import { ProgressBar } from './ProgressBar'
@@ -293,7 +293,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
             {choice('waiting', t('specs.ruleChecks.showWaiting'))}
             {choice('answered', t('specs.ruleChecks.showAnswered'))}
           </div>
-          {projectAllows(project, 'document.edit') && <ShellLink href={ruleCheckProgressPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-rule-checks-progress-link="">{t('specs.ruleChecks.toProgress')}</ShellLink>}
+          {readsRecords(project) && <ShellLink href={ruleCheckProgressPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-rule-checks-progress-link="">{t('specs.ruleChecks.toProgress')}</ShellLink>}
         </div>
         <p role="status" className="sr-only" data-rule-checks-said="">{saidOf(queue, t)}</p>
         {show === 'waiting' && asking && my.state.status === 'error' && <QuestionsLoading my={my} />}

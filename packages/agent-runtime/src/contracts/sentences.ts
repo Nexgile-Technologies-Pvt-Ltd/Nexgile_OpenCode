@@ -37,9 +37,10 @@ export type DeedKind = 'did' | 'will'
 
 /**
  * How an action or a step of the workflow stands when the answer is written. `unknown`: nobody knows whether it was done. `over`: nobody has approved it in time.
- * `comes`: it comes after this answer. `may_come`: so it does when the work goes this way.
+ * `comes`: it comes after this answer. `may_come`: so it does when the work goes this way. `with_it`: the action that the text itself belongs to, such as the
+ * mail that is sent with it.
  */
-export type DeedState = 'done' | 'failed' | 'unknown' | 'approved' | 'refused' | 'over' | 'withdrawn' | 'open' | 'comes' | 'may_come'
+export type DeedState = 'done' | 'failed' | 'unknown' | 'approved' | 'refused' | 'over' | 'withdrawn' | 'open' | 'comes' | 'may_come' | 'with_it'
 
 /** How many sentences say that something was done or will be done, and how many of these are true. Null: nobody could look. */
 export type DeedShare = { said: number; held: number } | null

@@ -4,7 +4,7 @@
  */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { MAX_EXPRESSION_LENGTH, type Expr } from '@nexgile/agent-spec/expr'
-import { PACKAGE_LIMITS, textProblem, type Source } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, textProblem, type ObjectField, type Source } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { contentTextOrNull } from '../entry/canonical.ts'
 import type { EntryContent, EntryFields } from '../entry/entry.ts'
@@ -16,6 +16,7 @@ import { descriptionFrom, isOrder, type FieldDraft } from '../from-sql/fields.ts
 import { Names, titleFrom, wordsOf } from '../from-sql/names.ts'
 import { fieldForColumn, objectDraft } from '../from-sql/objects.ts'
 import { functionsIn, withWhere } from './formula.ts'
+import { inFullOf, movesOfField, type MovesOf } from './kept.ts'
 import { FORMAT_NAMES, type Left, type Lies, type Place, type Said, type TheirField, type TheirModel, type TheirNumber, type TheirTable } from './model.ts'
 import { Notes, type Columns } from './scope.ts'
 import { columnsOf, tablesOf, write, type ColumnName } from './tree.ts'
@@ -322,7 +323,9 @@ export function draftFromModel({ model, ref, readAt, tables: known = [], which =
     const closed = [...used, ...(day ? [day] : [])].flatMap(({ table: of, field }) => { const column = columnIn(table.described, field); return tables.get(of) === table && table.known?.closed?.has(column) ? [`"${column}"`] : [] })
     if (closed.length > 0) { stays('closed_column', [...new Set(closed)].join(', ')); continue }
     const fieldOf = ({ field }: ColumnName): string => fieldForColumn(table.content, columnIn(table.described, field))!
-    const { formula, where } = withWhere(whole)
+    // a model divides the cents itself, and the table has the amounts in full
+    const moves: MovesOf = ([, field]) => movesOfField(fieldsIn(table.content)[fieldOf({ table: '', field: field! })] as ObjectField | undefined)
+    const { formula, where } = withWhere(inFullOf(whole, moves))
     const [formulaText, whereText] = [write(formula, fieldOf), where && write(where, fieldOf)]
     if (Math.max(formulaText.length, whereText?.length ?? 0) > MAX_EXPRESSION_LENGTH) { stays('too_large'); continue }
     const dayField = day && tables.get(day.table) === table ? fieldForColumn(table.content, columnIn(table.described, day.field)) : null

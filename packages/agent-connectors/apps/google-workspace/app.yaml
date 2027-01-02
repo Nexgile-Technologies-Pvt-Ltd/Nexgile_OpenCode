@@ -173,10 +173,10 @@ actions:
     answer: { list: mails }
 
   read-mail:
-    version: "2"
+    version: "3"
     part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
-    about: { en: "With its whole text, and with its files unless you say no.", de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien." }
+    about: { en: "What the sender has written, apart from the old mails below it, and its files unless you say no.", de: "Was der Absender geschrieben hat, getrennt von alten E-Mails darunter, und, wenn du nichts anderes sagst, die Dateien." }
     words:
       en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
       de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
@@ -190,16 +190,21 @@ actions:
         <<: *mail_fields
         sender: &mail_sender { type: string, enum: [proven, not_proven, failed], title: "Whether it comes from this address. proven: the domain stands behind it. not_proven: anybody can have written it. failed: somebody else has", nullable: true }
         answersTo: &answers_to { type: array, title: "Other addresses to which an answer is wanted. Empty: the one in from", items: { type: string } }
-        text: &mail_text { type: string, title: Text }
+        text: &mail_said { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers" }
+        older: &mails_before
+          type: array
+          title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+          items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+        passesOn: &mail_passes_on { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
         files:
           type: array
           title: Files
           items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The file } }, required: [name] }
-      required: [mail, conversation, from, subject, at, text, files]
-    code: read-mail-and-sender
+      required: [mail, conversation, from, subject, at, text, older, passesOn, files]
+    code: read-mail-in-parts
 
   read-conversation:
-    version: "2"
+    version: "3"
     part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
@@ -218,14 +223,18 @@ actions:
           <<: *mail_fields
           sender: *mail_sender
           answersTo: *answers_to
-          text: *mail_text
+          text: *mail_said
+          older:
+            <<: *mails_before
+            title: "Older mails that this one carries along and that do not stand in this conversation as they are here: somebody else got them, or the sender has changed them"
+          passesOn: *mail_passes_on
           files: { type: array, title: Names of its files, items: { type: string } }
-        required: [mail, conversation, from, subject, at, text]
-    code: read-conversation-and-sender
+        required: [mail, conversation, from, subject, at, text, older, passesOn]
+    code: read-conversation-in-parts
     answer: { list: mails }
 
   draft-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Write a draft, de: Einen Entwurf schreiben }
     about: { en: "It lies among the drafts of the person, who sends it or not.", de: "Er liegt bei den Entwürfen der Person, und sie sendet ihn oder nicht." }
@@ -245,6 +254,7 @@ actions:
         bcc: &bcc { type: array, title: Hidden copy to, items: { type: string, format: email }, maxItems: 100 }
         subject: { type: string, title: "Subject. An answer has that of the mail", maxLength: 500 }
         text: { type: string, title: Text, maxLength: 200000 }
+        marked: &marked_mail { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         files: &mail_files { type: array, title: Files, items: { type: string, format: file }, maxItems: 20 }
         answerTo: { type: string, title: Number of the mail that it answers, maxLength: 100 }
         person: *person
@@ -273,7 +283,7 @@ actions:
     code: delete-draft
 
   send-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
@@ -294,6 +304,7 @@ actions:
         bcc: *bcc
         subject: { type: string, title: Subject, maxLength: 500 }
         text: { type: string, title: Text, maxLength: 200000 }
+        marked: *marked_mail
         files: *mail_files
         person: *person
       required: [to, subject, text]
@@ -302,7 +313,7 @@ actions:
     code: send-mail
 
   answer-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }
@@ -314,10 +325,11 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_write
     input:
       type: object
-      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, person: *person }
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, marked: *marked_mail, files: *mail_files, person: *person }
       required: [mail, to, text]
     output: *sent_mail
     bounds: *mail_bounds
@@ -2201,7 +2213,7 @@ actions:
 
 starts:
   mail-came:
-    version: "3"
+    version: "4"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     words:
@@ -2216,10 +2228,12 @@ starts:
         <<: *mail_fields
         sender: *mail_sender
         answersTo: *answers_to
-        text: *mail_text
+        text: *mail_said
+        older: *mails_before
+        passesOn: *mail_passes_on
         isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
-      required: [mail, conversation, from, subject, at, text]
+      required: [mail, conversation, from, subject, at, text, older, passesOn]
     event:
       # Gmail tells it through Pub/Sub, a service of Google that sends it on with a token
       token: { issuer: "https://accounts.google.com", keys: "https://www.googleapis.com/oauth2/v3/certs", email: push_account }
@@ -2233,7 +2247,7 @@ starts:
     circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
     ask:
       every: 1m
-      code: mail-came
+      code: mail-came-in-parts
       answer: { list: mails }
       id: "{mail}"
       time: at
@@ -2306,8 +2320,32 @@ starts:
       time: at
 
 older:
-  # they did not say whether the sender is proven
+  # the first ones did not say whether the sender is proven, the second ones gave the old mails below an answer in one text with it
   read-mail:
+    - version: "2"
+      part: mail
+      title: { en: Read a mail, de: Eine E-Mail lesen }
+      about: { en: "With its whole text, and with its files unless you say no.", de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien." }
+      words:
+        en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
+        de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
+      docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get
+      changes: false
+      right: *mail_read
+      input: { type: object, properties: { mail: *mail_number, withFiles: { type: boolean, title: Bring its files too }, person: *person }, required: [mail] }
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          text: &mail_text { type: string, title: Text }
+          files:
+            type: array
+            title: Files
+            items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The file } }, required: [name] }
+        required: [mail, conversation, from, subject, at, text, files]
+      code: read-mail-and-sender
     - version: "1"
       part: mail
       title: { en: Read a mail, de: Eine E-Mail lesen }
@@ -2332,6 +2370,30 @@ older:
       code: read-mail
 
   read-conversation:
+    - version: "2"
+      part: mail
+      title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
+      about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
+      words:
+        en: [email thread, history of an email exchange, what was written before]
+        de: [E-Mail-Verlauf, Schriftwechsel, was vorher geschrieben wurde]
+      docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get
+      changes: false
+      right: *mail_read
+      input: { type: object, properties: { conversation: { type: string, title: Number of the conversation, maxLength: 100 }, person: *person }, required: [conversation] }
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            <<: *mail_fields
+            sender: *mail_sender
+            answersTo: *answers_to
+            text: *mail_text
+            files: { type: array, title: Names of its files, items: { type: string } }
+          required: [mail, conversation, from, subject, at, text]
+      code: read-conversation-and-sender
+      answer: { list: mails }
     - version: "1"
       part: mail
       title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
@@ -2354,10 +2416,126 @@ older:
           required: [mail, conversation, from, subject, at, text]
       code: read-conversation
       answer: { list: mails }
+  # they knew no text with a form, and every sign stayed as it was typed
+  draft-mail:
+    - version: "1"
+      part: mail
+      title: { en: Write a draft, de: Einen Entwurf schreiben }
+      about: { en: "It lies among the drafts of the person, who sends it or not.", de: "Er liegt bei den Entwürfen der Person, und sie sendet ihn oder nicht." }
+      words:
+        en: [prepare an email, draft an email, write a mail but do not send it, draft an answer]
+        de: [E-Mail vorbereiten, Entwurf anlegen, E-Mail schreiben und nicht senden, Antwort entwerfen]
+      docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create
+      changes: true
+      undo: delete-draft
+      repeat: look
+      right: *mail_write
+      input:
+        type: object
+        properties:
+          to: *to
+          cc: *cc
+          bcc: *bcc
+          subject: { type: string, title: "Subject. An answer has that of the mail", maxLength: 500 }
+          text: { type: string, title: Text, maxLength: 200000 }
+          files: *mail_files
+          answerTo: { type: string, title: Number of the mail that it answers, maxLength: 100 }
+          person: *person
+        required: [text]
+      output: { type: object, properties: { draft: { type: string, title: Number of the draft }, mail: { type: string, title: Number of the mail in it } }, required: [draft] }
+      bounds: *mail_bounds
+      code: draft-mail
+      look: { code: drafted, answer: { list: found } }
+  send-mail:
+    - version: "1"
+      part: mail
+      title: { en: Send a mail, de: Eine E-Mail senden }
+      about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
+      words:
+        en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
+        de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
+      docs: https://developers.google.com/workspace/gmail/api/guides/sending
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: *mail_write
+      input:
+        type: object
+        properties:
+          to: *to
+          cc: *cc
+          bcc: *bcc
+          subject: { type: string, title: Subject, maxLength: 500 }
+          text: { type: string, title: Text, maxLength: 200000 }
+          files: *mail_files
+          person: *person
+        required: [to, subject, text]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: send-mail
+  answer-mail:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
+      part: mail
+      title: { en: Answer a mail, de: Eine E-Mail beantworten }
+      about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }
+      words:
+        en: [reply to an email, respond to a mail, write back, reply to all]
+        de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
+      docs: https://developers.google.com/workspace/gmail/api/guides/threads
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: *mail_write
+      input:
+        type: object
+        properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, person: *person }
+        required: [mail, to, text]
+      output: *sent_mail
+      bounds: *mail_bounds
+      code: answer-mail
 
 older_starts:
-  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven
+  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven, and the third one gave the old mails below an answer in one text with it
   mail-came:
+    - version: "3"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      words:
+        en: [new email, on a new mail, when somebody writes, mail with a label]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail mit einem Label]
+      docs: https://developers.google.com/workspace/gmail/api/guides/push
+      right: *mail_read
+      input: { type: object, properties: { label: { type: string, title: "Only with this label. Without it, what comes into the inbox", maxLength: 225 }, onlyProven: { type: boolean, title: "Only when the sender is proven. All others stay in the mailbox" }, person: *person } }
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
+          text: *mail_text
+          isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text]
+      event:
+        # Gmail tells it through Pub/Sub, a service of Google that sends it on with a token
+        token: { issuer: "https://accounts.google.com", keys: "https://www.googleapis.com/oauth2/v3/certs", email: push_account }
+        page: https://console.cloud.google.com/cloudpubsub/subscription/list
+        inside: message.data
+        account: emailAddress
+        account_by: name
+        tells_only: true
+        # it ends after seven days, and Google asks to do it once a day
+        renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+      ask:
+        every: 1m
+        code: mail-came
+        answer: { list: mails }
+        id: "{mail}"
+        time: at
     - version: "2"
       part: mail
       title: { en: A mail came, de: Eine E-Mail ist gekommen }

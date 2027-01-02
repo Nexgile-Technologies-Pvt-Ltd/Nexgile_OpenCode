@@ -415,6 +415,7 @@ export const WORKSPACE_ROUTES = {
     status: 202,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /**
    * The runner gateway (PLT-08): a WebSocket upgrade, answered by apps/platform-api/src/modules/gateway, not the route
@@ -478,5 +479,6 @@ export const WORKSPACE_ROUTES = {
     response: WorkspaceAnswer,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

@@ -47,7 +47,7 @@ describe('an action', () => {
     const nothing = swap(BOOK, 'title: Book a refund', 'title: Book one refund')
     expect(messages('refund', ...more(nothing)).map(({ message }) => message)).toEqual(['The call never sends "before", so the system never hears of it.'])
     const start = (uses: Change) => found('refund', ...more(uses)).filter(({ code }) => code === 'INPUT_NOT_SENT')
-    expect(start(swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.before}"]'))).toEqual([])
+    expect(start(swap(BOOK, 'key: ["${input.invoiceId}"]', 'key: ["${input.before}"]'))).toEqual([])
     expect(start(swap(BOOK, 'expect: "${output.status} == \'booked\'"', 'expect: "${output.status} == ${input.before}"'))).toEqual([])
     expect(start(swap(BOOK, 'read: get-refund, expect', 'read: get-refund, with: { invoiceId: "${input.before}" }, expect'))).toEqual([])
     // but the check comes after the money is gone: what is allowed is looked at first

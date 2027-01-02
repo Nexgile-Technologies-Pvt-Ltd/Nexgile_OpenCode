@@ -16,12 +16,12 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, matchesAmong, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
 import { neededWhole, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
-import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
+import { type AmongKeys, type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState, isDataApp } from '@nexgile/platform-client'
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
@@ -187,7 +187,7 @@ interface Planned {
   source: PartsSource
   isBegun: boolean
 }
-type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonly Row[]; partners: PartnersFound[] }
+type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonly Row[]; partners: PartnersFound[]; /** The first line that is not shown any more. */ next?: Row }
 /** What the other systems say about the records of an answer. */
 type Further = Pick<AcrossAnswer, 'differs' | 'rows' | 'notes' | 'plan'>
 
@@ -279,7 +279,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const first = [...planned.values()]
     await begins(first)
     const { question, over, beside } = ready
-    const { partners: found, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const { partners: found, next, ...came } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const all = over || asking.isForCount ? came : { ...came, rows: await sortedByNumber(question, came) }
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
@@ -293,11 +294,11 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    const [said, until, told] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question)])
+    const [said, until, { told, nothings }] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question, lines.rows)])
     // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
-    const changed = worked ? [] : fromNothing(question, lines.rows)
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...gone] }
+    const changed = worked ? [] : [...fromNothing(question, lines.rows), ...sharedPlace(question, lines.rows, next)]
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...nothings, ...gone] }
     if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
     no = await whyNot(error)
@@ -398,8 +399,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     })
   }
   /** A small question beside this one, to one source: in the name of the same person, over the same way and with the same limits. */
-  async function askBeside(asks: CheckedQuestion, until: AbortSignal): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
-    const plan = ready.planOf(asks)
+  async function askBeside(asks: CheckedQuestion, until: AbortSignal, among: AmongKeys | null = null, tables?: readonly AskableTable[]): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
+    const plan = ready.planOf(asks, tables)
     const [part] = plan.parts
     const { row } = places.get(part!.connection)!
     // an app is asked as it is at this moment, and no job fills it
@@ -410,27 +411,77 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
     further.push(one)
     await whatIsGiven([one])
-    return (await one.source.alone(part!, until)).rows
+    if (among === null) return (await one.source.alone(part!, until)).rows
+    const rows: Row[] = []
+    for await (const more of one.source.ask(part!, among, until)) rows.push(...more)
+    return rows
+  }
+  /** Amounts that a source keeps as texts stand in the order of their signs. All lines are put right here. When only the first ones came, they are the wrong ones, and there is no answer (#2481). */
+  async function sortedByNumber(question: CheckedQuestion, { rows, isCut }: Pick<Lines, 'rows' | 'isCut'>): Promise<readonly Row[]> {
+    if (!isCut && rows.length < question.limit) return inOrderOfNumbers(question, rows)
+    const first = firstByText(question, rows, ready.askable)
+    const problem = first?.problem((await askBeside(first.values, AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])).catch(() => null)) ?? []) ?? null
+    if (signal.aborted) throw stopped()
+    if (problem !== null) throw new No('refused', 'not_possible', problem)
+    return rows
   }
   /**
    * What the notes of a question say once its sources were asked, each with a small question beside it. Null: nobody has to hear of it. Amounts that are added up as they stand although a column names the
    * currency of each can all be in the same one after all (#2519). And where the map says that some rows do not count, and nothing looks at that, it is how many of them there are (#2530). When a source
-   * does not say it, the note stays.
+   * does not say it, the note stays. Quantities in several units are only said where a line of the answer has more than one of them.
    */
-  async function oncePutBeside(question: CheckedQuestion): Promise<ReadonlyMap<string, string | null>> {
+  async function oncePutBeside(question: CheckedQuestion, lines: readonly Row[]): Promise<{ told: ReadonlyMap<string, string | null>; nothings: string[] }> {
     // nobody reads the notes of a number that a draft tries
-    if (asking.map) return new Map()
+    if (asking.map) return { told: new Map(), nothings: [] }
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
-    const rowsOf = (one: CheckedQuestion | null) => (one === null ? null : askBeside(one, until).catch(() => null))
-    const [amounts, explained] = await Promise.all([
+    const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null, tables?: readonly AskableTable[]) => (one === null ? null : askBeside(one, until, among, tables).catch(() => null))
+    const [amounts, explained, nothings, days, sides] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),
       Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
+      // 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
+      Promise.all([...mayStandForNothing(asking.question, question, ready.askable, isAcross(question) ? await firstQuestions(question, ready.askable) : []).map(async ({ alone, ...whole }) => {
+        for (const one of [whole, ...(alone ? [alone] : [])]) {
+          const { asks, among, note } = one
+          const rows = await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts }, one === alone ? tablesOfSums(ready.askable.tables) : undefined)
+          if (rows !== null) return note(rows) ?? []
+        }
+        return []
+      }),
+      // and two customers with one name: only the source knows how many have it
+      ...mayShareAName(question, ready.askable, lines, asking.isForCount).map(async ({ asks, among, note }) => note((await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts })) ?? []) ?? [])]),
+      // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
+      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withTime }) => { const last = (await rowsOf(asks))?.[0]; return [note, last ? withTime(last) : note] as const })),
+      sidesAndUnits(question, rowsOf),
     ])
-    return new Map([...amounts, ...explained])
+    return { told: new Map<string, string | null>([...amounts, ...explained, ...days, ...sides]), nothings: nothings.flat() }
+  }
+  /** The same of what is added up in several units or for the price of a hundred, of credit notes and both sides of a booking, and of what is taken off twice. */
+  async function sidesAndUnits(question: CheckedQuestion, rowsOf: (one: CheckedQuestion | null) => Promise<ReadonlyArray<ReadonlyArray<string | null>> | null> | null): Promise<Array<readonly [string, string | null]>> {
+    /** What stands in a column of a whole table, where nobody can say which of its rows count. */
+    const valuesIn = (at: { table: string; column: string } | null): CheckedQuestion | null => {
+      const all = at === null ? null : checkQuestion(`SELECT "${at.column}" AS value, count(*) AS n FROM "${at.table}" GROUP BY "${at.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      return all?.ok ? all.question : null
+    }
+    const [quantities, prices, alike, off] = await Promise.all([
+      Promise.all(unitsTogether(asking.question, question, ready.askable).map(async (one) => {
+        const [units, mixed] = await Promise.all([rowsOf(one.values ?? valuesIn(one.unit)), rowsOf(one.mixed)])
+        return [one.note, units === null ? one.note : withUnits(one, units, mixed === null || mixed.length > 0)] as const
+      })),
+      Promise.all(pricedPer(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values ?? valuesIn(one.unit)); return [one.note, withPer(one, rows)] as const })),
+      Promise.all(addedAlike(asking.question, question, ready.askable).map(async (one) => {
+        const every = one.values !== null || one.all === null ? null : checkQuestion(`SELECT "${one.all.column}" AS value, count(*) AS n, sum("${one.all.amount}") AS total FROM "${one.all.table}" GROUP BY "${one.all.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+        const [sides, mixed] = await Promise.all([rowsOf(one.values ?? (every?.ok ? every.question : null)), rowsOf(one.mixed)])
+        const said = withAlike(one, sides, mixed === null || mixed.length > 0)
+        // one sentence for one column
+        return said === null ? [[one.note, null] as const] : [[one.note, said] as const, [one.instead, null] as const]
+      })),
+      Promise.all(takenOff(question, ready.askable).map(async (one) => [one.note, withTakenOff(one, await rowsOf(one.total))] as const)),
+    ])
+    return [...quantities, ...prices, ...alike.flat(), ...off]
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {
@@ -457,8 +508,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     one.isBegun = true
     try {
       if (plan.last !== null) return await several(one, until)
-      const { rows, isCut } = await source.alone(plan.parts[0]!, until)
-      return { columns: [...plan.columns], rows, isCut, notes: [], partners: [] }
+      const { rows, isCut, next } = await source.alone(plan.parts[0]!, until)
+      return { columns: [...plan.columns], rows, isCut, ...(next && { next }), notes: [], partners: [] }
     } catch (error) {
       const why = source.why() ?? error
       throw why instanceof NoPart ? noPart(one, why) : why
@@ -479,8 +530,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const { ms, bytes, memoryBytes } = result.used
     together = { ms: Math.round(ms) + (together?.ms ?? 0), bytes: bytes + (together?.bytes ?? 0), memoryBytes: Math.max(memoryBytes, together?.memoryBytes ?? 0) }
     withoutPairs.push(...result.noPairs)
-    const { columns, rows, more } = result.answer
-    return { columns: columns as CheckedColumn[], rows, isCut: more, notes: result.notes, partners: result.partners }
+    const { columns, rows, more, next } = result.answer
+    return { columns: columns as CheckedColumn[], rows, isCut: more, ...(next && { next }), notes: result.notes, partners: result.partners }
   }
   /** Numbers that are made of several sources. Each sum is asked as a question of its own, and a program puts them together. */
   async function numbers(question: Parameters<typeof answerNumbers>[0]): Promise<Lines> {
@@ -488,7 +539,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const partners: PartnersFound[] = []
     /** Why the first of them has none. The others only end because of it. */
     let why: { error: unknown } | null = null
-    const { columns, rows, more, notes: own } = await answerNumbers(question, ready.askable, async (asks, _tables, fits) => {
+    const { columns, rows, more, next, notes: own } = await answerNumbers(question, ready.askable, async (asks, _tables, fits) => {
       try {
         const one = planned.get(JSON.stringify(asks)) ?? (await later(asks, fits))
         // such a question has as many lines as it has groups, and a source gives only so many of them at once
@@ -500,7 +551,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         throw error
       }
     }).catch((error: unknown) => { throw why ? why.error : error })
-    return { columns, rows, isCut: more, notes: [...own, ...notes], partners }
+    return { columns, rows, isCut: more, ...(next && { next }), notes: [...own, ...notes], partners }
   }
   async function everyLineOf(one: Planned, most: number): Promise<{ rows: Row[]; more: boolean }> {
     one.isBegun = true
@@ -608,6 +659,13 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 const IN_WORDS = new Intl.ListFormat('en')
 const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.toLowerCase()))
 
+/** With the tables that say in which currency or unit its amounts are, when they lie in a source that is asked anyway: the invoices of its lines, and the articles of its deliveries. */
+function withNames<T extends Pick<AskableTable, 'id' | 'connection' | 'place'>>({ question: text, map }: AskingAcross, question: CheckedQuestion, askable: OpenMap['askable'], objects: readonly T[]): Array<T | AskableTable> {
+  if (map) return [...objects]
+  const names = new Set([...asItStandsIn(text, question, askable).map(({ saidIn }) => saidIn), ...unitsTogether(text, question, askable).map(({ unit }) => unit)].flatMap((one) => one?.table ?? []))
+  return [...objects, ...askable.tables.filter(({ id, name, connection }) => names.has(name) && objects.some((one) => one.connection === connection) && !objects.some((one) => one.id === id))]
+}
+
 /** Steps 1 and 2: the question, its plan, and where each part lies. Nothing is asked. Throws `No`. */
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
@@ -623,7 +681,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }
-  const objects = withPartners(askable, withListsOfThings(askable, checked.question, objectsOf(askable, checked.question)))
+  const objects = withNames(asking, checked.question, askable, withPartners(askable, withListsOfThings(askable, checked.question, objectsOf(askable, checked.question))))
   const { found, email } = await env.db.withOrg(orgId, async (tx) => {
     const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; inPart: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {

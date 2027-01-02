@@ -180,6 +180,15 @@ describe('for who asks', () => {
     const passed = textOf(sent({ questions: [{ ...question(1, { state: 'unknown', who: { words: 'Purchasing', person: null } }), passedTo: MIA }] }))
     expect(passed).toBe('Question number 1? May know it: Purchasing Mia Member was asked.')
   })
+  test('#2544: in a project that can only be read the answers stand there, and nothing is passed on, placed or waited for', () => {
+    const over: Partial<ExpertInterview> = { questions: [{ ...answered(1, 'In May.'), passedTo: null }, { ...question(2, { state: 'unknown', who: { words: 'Purchasing', person: null } }), passedTo: null }], statements: [statement(1, { state: 'confirmed', feature: null, outcome: { kind: 'waiting', problem: 'no_feature' } })], expert: EVE }
+    const read = (readOnly: boolean) => render(<SentQuestions interview={interview(over)} place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} actions={{ ...actions, readOnly }} />)
+    expect(read(false)).toMatch(/<select[\s\S]*<button/)
+    expect(read(true)).not.toMatch(/<select|<button/)
+    for (const words of ['In May.', 'Sentence number 1.', 'May know it: Purchasing']) expect(textOf(read(true))).toContain(words)
+    const state = textOf(render(<InterviewState projectId="p" interview={interview({ statements: [statement(1)], expertActive: false })} readOnly />))
+    expect(state).toBe(`Sent · Sent on ${ON}`)
+  })
   test('a further question says what it is about, and one that waits that it waits', () => {
     expect(textOf(sent({ questions: [{ ...question(2, { kind: 'further', follows: id(101) }), passedTo: null }] }))).toBe('Asked about the answer above Question number 2? No answer yet')
   })

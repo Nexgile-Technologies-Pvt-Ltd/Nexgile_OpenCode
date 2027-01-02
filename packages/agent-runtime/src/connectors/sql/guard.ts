@@ -157,9 +157,10 @@ export class Rows {
   }
 
   /** When all of them are there. What waits goes on now. */
-  get answer(): { rows: Array<Array<string | null>>; more: boolean } {
+  get answer(): { rows: Array<Array<string | null>>; more: boolean; next?: Array<string | null> } {
     const more = this.count > this.limit
     if (this.into) this.goOn(this.into)
-    return { rows: this.into ? [] : this.all.slice(0, this.limit), more }
+    const next = this.into ? undefined : this.all[this.limit]
+    return { rows: this.into ? [] : this.all.slice(0, this.limit), more, ...(next && { next }) }
   }
 }

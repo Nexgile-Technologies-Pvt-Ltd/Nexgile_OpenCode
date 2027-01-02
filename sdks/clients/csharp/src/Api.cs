@@ -138,6 +138,8 @@ internal static class Api
         person_requests.days GET /api/v1/areas/{area}/person-request-days
         person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
         person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
+        said_no.list GET /api/v1/areas/{area}/said-no
+        said_no.add POST /api/v1/areas/{area}/said-no
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -207,6 +209,8 @@ internal static class Api
         knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
         knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
         knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+        knowledge_bases.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/whole
+        knowledge_bases.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/whole/file
         knowledge_facts.view GET /api/v1/areas/{area}/knowledge-bases/{base}/facts
         knowledge_facts.set_kinds PUT /api/v1/areas/{area}/knowledge-bases/{base}/facts/kinds
         knowledge_facts.read POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings

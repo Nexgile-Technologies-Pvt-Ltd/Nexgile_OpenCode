@@ -16,7 +16,7 @@ import { countRuns } from '@nexgile/agent-spec/fairness'
 import { type ExpectedJudge, type JudgedRun, judgingRoles } from '@nexgile/agent-spec/judges'
 import { oneAgentOf, teamsOf } from '@nexgile/agent-spec/one-agent'
 import { digestPackage, unpackPackage } from '@nexgile/agent-spec/release'
-import { type AgentPackage, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, MomentSchema, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
 import { JUDGED_RUNS } from '@nexgile/agent-spec/studio-link'
 import { rolesAtWork, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { z } from 'zod'
@@ -33,12 +33,13 @@ import { TestWorkers } from './package-tests/workers.ts'
 import { type Settings, SettingsError } from './settings.ts'
 import { VERSION } from './version.ts'
 
-export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>] [--against one-agent] [--with <archive>]…
+export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>] [--at <time>] [--against one-agent] [--with <archive>]…
        test --package <archive> --release [--first-models] [--judged] [--before <archive>] [--locked <file>] [--runs <number>] [--by <who>]
 Each takes --at-once <number>, --minutes <number> for one test, and --settings <file>, which has "development" and a database of its own.
 Or, beside a Runtime with real work: its --settings, and --area <id>, one for tests. The tests get a new database at "studio.testDatabase".
   --package <archive>  The package, as "nexgile-agents build" packs it. The path begins in the folder of the settings
   --with <archive>     Another package whose flows and agents this one uses. It runs too, wherever a test has no answer in its place
+  --at <time>          Every test that does not say itself what time it is begins then, such as 2028-02-29T12:00:00Z
   --against one-agent  One agent alone runs the same tests too, in the place of all that work on a case
   --release            The runs before a release, and the report from them: each test three times without --runs, and with each model that may step in
   --first-models       With --release: only the first model of each role, without those that may step in and without one agent alone
@@ -50,7 +51,7 @@ Or, beside a Runtime with real work: its --settings, and --area <id>, one for te
 
 const text = { type: 'string' } as const
 const OPTIONS = {
-  package: text, settings: text, area: text, before: text, locked: text, by: text, against: text, runs: text, 'at-once': text, minutes: text,
+  package: text, settings: text, area: text, before: text, locked: text, by: text, against: text, runs: text, 'at-once': text, minutes: text, at: text,
   only: { type: 'string', multiple: true }, with: { type: 'string', multiple: true }, release: { type: 'boolean' }, 'first-models': { type: 'boolean' }, judged: { type: 'boolean' }, 'pages-on-input': { type: 'boolean' },
 } as const
 /** How the folder of a run with `--area` begins, among the temporary ones. */
@@ -68,6 +69,8 @@ export interface TestCommand {
   runs?: number
   atOnce?: number
   longestMs?: number
+  /** What time it is for the tests that do not say it. */
+  at?: string
   /** One agent alone runs the same tests too. */
   againstOneAgent?: boolean
   /** Beside a Runtime with real work, whose settings these are: an area of it for tests. */
@@ -103,11 +106,12 @@ export function readTestCommand(args: string[]): TestCommand | null {
   } catch {
     return null
   }
-  const { package: archive, settings, area, only, with: others, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, 'first-models': firstModels, judged, 'pages-on-input': pagesOnInput } = values
+  const { package: archive, settings, area, only, with: others, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, at, 'first-models': firstModels, judged, 'pages-on-input': pagesOnInput } = values
   if (!archive || Object.values(values).includes('') || only?.includes('') || others?.includes('')) return null
-  if (release ? only !== undefined || against !== undefined : before !== undefined || locked !== undefined || by !== undefined || firstModels || judged) return null
+  if (release ? only !== undefined || against !== undefined || at !== undefined : before !== undefined || locked !== undefined || by !== undefined || firstModels || judged) return null
   if (against !== undefined && against !== 'one-agent') return null
   if (pagesOnInput && area === undefined) return null
+  if (at !== undefined && !MomentSchema.safeParse(at).success) return null
   const numbers = [[runs, MOST_RUNS], [atOnce, MOST_AT_ONCE], [minutes, MOST_MINUTES]] as const
   if (numbers.some(([given, most]) => given !== undefined && (!/^[1-9]\d{0,4}$/.test(given) || Number(given) > most))) return null
   return {
@@ -120,6 +124,7 @@ export function readTestCommand(args: string[]): TestCommand | null {
     ...(runs !== undefined && { runs: Number(runs) }),
     ...(atOnce !== undefined && { atOnce: Number(atOnce) }),
     ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }),
+    ...(at !== undefined && { at }),
     ...(against !== undefined && { againstOneAgent: true }),
     release: release ? { before: before ?? null, locked: locked ?? null, by: by ?? 'agent-runtime test', ...(firstModels && { firstModels }), ...(judged && { judged }) } : null,
   }
@@ -228,7 +233,10 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     if ('problem' in opened) return refuse(command.area === undefined ? `${name}: ${opened.problem}` : opened.problem)
     packages.push(opened)
   }
-  const [{ package: pkg, digest }, before = null] = packages as [Opened, Opened?]
+  const [{ package: written, digest }, before = null] = packages as [Opened, Opened?]
+  const { at } = command
+  // (never for a release: its report is about the tests as they stand in the package)
+  const pkg = at === undefined ? written : { ...written, tests: Object.fromEntries(Object.entries(written.tests).map(([id, one]) => [id, { at, ...one }])) }
   const given = new Map<string, AgentPackage>()
   for (const name of command.with ?? []) {
     const opened = await openArchive(resolve(settings.folder, name))

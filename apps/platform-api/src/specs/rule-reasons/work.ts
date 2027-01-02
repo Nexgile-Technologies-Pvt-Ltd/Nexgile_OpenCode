@@ -50,7 +50,7 @@ export const JOBS_AT_ONCE = 6
 /** What must be on for the agent to compare anything. */
 const SWITCHES = [FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends of an agent job that say nothing about the rules: the comparison pauses until somebody sees to it. */
-const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
+const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled', 'project_read_only'])
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
 const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
 /** Ends of a job whose agent had no chance to answer: the rules were asked about nothing. */

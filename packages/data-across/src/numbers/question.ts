@@ -4,8 +4,8 @@
  *
  * Each row of its table counts once. Everything else only adds to it, so each way to another table is a LEFT JOIN to one row.
  */
-import type { PartKey, PartQuestion, RatesQuestion } from '@nexgile/agent-ontology/numbers'
-import { type AskableTable, type CheckedChoice, type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, type ColumnKind, type CommonKey, evenly, everyTableOf, FIRST_MONDAY, keyOfPart } from '@nexgile/agent-spec/asked'
+import { NoNumber, type PartKey, type PartQuestion, type RatesQuestion } from '@nexgile/agent-ontology/numbers'
+import { type AskableTable, atLastDays, type CheckedChoice, type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, type ColumnKind, type CommonKey, evenly, everyTableOf, FIRST_MONDAY, keyOfPart, NoLastTime, sayLastDay } from '@nexgile/agent-spec/asked'
 import type { Expr, LiteralType } from '@nexgile/agent-spec/expr'
 import { type DaySpan, type FieldAt, fieldOfThing, isObjectPlace, mapColumns, type MapForReach, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import type { Link, LinkEnd, ObjectField } from '@nexgile/agent-spec/schema'
@@ -158,7 +158,7 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
   const pathOf = ({ object, field }: Pick<FieldAt, 'object' | 'field'>): string => `${tables.names.get(object)!}.${field}`
   const inTables = (expr: Expr): Expr => mapColumns(expr, ([object, field]) => [pathOf({ object: object!, field: field! })])
   // a field that is a day, or a time, has one group for each day
-  const keys = part.keys.map(({ by, field }: PartKey): PartKey => (by === 'field' && ['day', 'time'].includes(kindOf(around.tables.get(field.object)!.fields[field.field]!)) ? { by: 'day', field } : { by, field }))
+  const keys = part.keys.map((one: PartKey): PartKey => (one.by === 'field' && ['day', 'time'].includes(kindOf(around.tables.get(one.field.object)!.fields[one.field.field]!)) ? { ...one, by: 'day' } : one))
   const made = asked(tables.all, around, {
     where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : [inSpans(pathOf(part.days.of), part.days.spans)])]),
     ...(part.chosen && { chosen: besides(tables, part.chosen, around.tables) }),
@@ -168,9 +168,18 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
       ...part.calls.map(({ name, args }) => column(name.startsWith('count') ? 'whole' : 'number', { formula: call(name, args.map(inTables)) }, name.startsWith('count') ? 0 : EVERY_DIGIT)),
     ],
   })
+  // the day of a rate is no day that somebody asked for: a balance in dollars is the last one, at the rate of its day
+  const last = orNoNumber(() => atLastDays({ ...made, keys: made.keys.filter((_, at) => !keys[at]!.isOfRate) }, (id) => around.tables.get(id),
+    new Set(part.calls.flatMap(({ isOfAverage }, at) => (isOfAverage ? [keys.length + at] : [])))))
+  const whole = { ...last.question, keys: made.keys, notes: last.said.map(sayLastDay) }
   // the one row of a table to which the rows that choose belonged, and now nobody needs it any more
-  const isNeeded = ({ as }: CheckedTable): boolean => !tables.ones.has(as) || JSON.stringify([made.where, made.keys, made.columns, made.chosen, made.tables.filter((one) => one.as !== as)]).includes(`"${as}.`)
-  return part.chosen ? { ...made, tables: made.tables.filter(isNeeded) } : made
+  const isNeeded = ({ as }: CheckedTable): boolean => !tables.ones.has(as) || JSON.stringify([whole.where, whole.keys, whole.columns, whole.chosen, whole.tables.filter((one) => one.as !== as)]).includes(`"${as}.`)
+  return part.chosen ? { ...whole, tables: whole.tables.filter(isNeeded) } : whole
+}
+
+/** A level at each reading has no last one that a program could find, and then there is no number. */
+function orNoNumber<T>(work: () => T): T {
+  try { return work() } catch (error) { throw error instanceof NoLastTime ? new NoNumber(error.message) : error }
 }
 
 /** Its columns: the currency, the first day, and the rate. */

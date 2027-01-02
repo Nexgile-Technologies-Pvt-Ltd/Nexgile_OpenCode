@@ -252,6 +252,14 @@ describe('what a cloud refuses', () => {
     expect(await ways.aws(good)).toBe(false)
   })
 
+  test('a website of somebody else beside the clouds: what is in it, and who asked for it', async () => {
+    clouds.setup({ pages: { 'partner.test/delivery.json': { cup: '2 days' } } })
+    const asks = (path: string) => fetch(`${clouds.url}${path}`)
+    expect(await (await asks('/partner.test/delivery.json')).json()).toEqual({ cup: '2 days' })
+    expect((await asks('/partner.test/other.json')).status).toBe(404)
+    expect(clouds.calls.at(-1)).toEqual({ host: 'partner.test', method: 'GET', path: '/delivery.json', status: 200 })
+  })
+
   test('the conditions of Google: a claim that is not there refuses, and has() asks for it first', () => {
     const claims = { a: 'x', list: ['one', 'two'], sub: 'org:acme' }
     for (const [condition, expected] of [

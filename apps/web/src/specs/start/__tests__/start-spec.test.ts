@@ -32,10 +32,15 @@ describe('ProjectStarter', () => {
     expect(calls).toEqual([])
   })
   test('a new project is private, and gets another key while the first one is taken', async () => {
-    const { calls, starter: start } = starter(({ body }) => (body.key !== 'CR3' ? refused(409, 'key_taken') : undefined))
-    expect((await start.prepare({ project: { name: 'Checkout Revamp' } })).project.key).toBe('CR3')
-    expect(calls.map(call => call.body.key)).toEqual(['CR', 'CR2', 'CR3'])
+    const { calls, starter: start } = starter(({ body }) => (body.key !== 'CUR3' ? refused(409, 'key_taken') : undefined))
+    expect((await start.prepare({ project: { name: 'Customer Requests' } })).project.key).toBe('CUR3')
+    expect(calls.map(call => call.body.key)).toEqual(['CUR', 'CUR2', 'CUR3'])
     expect(calls.every(call => call.id === 'specs.projects.create' && call.body.visibility === 'private')).toBe(true)
+  })
+  test('a service that knows letters of the app which this page does not know yet: the next key', async () => {
+    const { calls, starter: start } = starter(({ body }) => (body.key === 'SHO' ? refused(422, 'key_reserved') : undefined))
+    expect((await start.prepare({ project: { name: 'Shop' } })).project.key).toBe('SHO2')
+    expect(calls.map(call => call.body.key)).toEqual(['SHO', 'SHO2'])
   })
   test('pressing again after a lost answer sends the same request, and a project that was made is not made twice', async () => {
     let lost = true
@@ -146,7 +151,9 @@ test('the refusal of a name that is taken: the spec that is there, and the numbe
 })
 
 test('the keys tried for a project', () => {
-  expect(projectKeys('Checkout Revamp').slice(0, 3)).toEqual(['CR', 'CR2', 'CR3'])
+  expect(projectKeys('Nexgile Checkout').slice(0, 3)).toEqual(['NC', 'NC2', 'NC3'])
+  // CR-1 is a change request in every project
+  expect(projectKeys('Checkout Revamp').slice(0, 3)).toEqual(['CHR', 'CHR2', 'CHR3'])
   expect(projectKeys('結帳')[0]).toBe('PRJ')
   for (const key of projectKeys('A very long name of a project with many many words inside')) expect(key).toMatch(SPEC_PROJECT_KEY_PATTERN)
 })

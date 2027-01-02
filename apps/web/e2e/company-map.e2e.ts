@@ -75,7 +75,7 @@ test('each of the nine kinds is written with its form, approved by somebody else
   await page.locator('[data-link-many]').selectOption('from')
   await page.locator('[data-link-field="from.0"]').selectOption('customer_id')
   await page.locator('[data-link-field="to.0"]').selectOption('id')
-  const link = await saveDraft(page, 'Who placed an order')
+  const link = await saveDraft(page, 'Order of a customer Who placed an order Customer in the shop')
 
   await begin(page, org, 'number', 'Turnover', 'The totals of all orders that were paid.')
   await pick(page, 'object', 'order', /Order of a customer/)

@@ -124,10 +124,12 @@ export const COMPUTER_ROUTES = {
   'computers.stop': defineRoute({
     id: 'computers.stop', method: 'DELETE', path: '/api/v1/orgs/:orgId/computers/:computerId', params: ComputerParams, response: z.strictObject({ stopped: z.literal(true) }),
     auth: 'session_or_token', scope: 'org', scopes: ['workspaces:write', 'workspaces:connect'],
+    idempotency: 'supported',
   }),
   'computers.rules': defineRoute({ id: 'computers.rules', method: 'GET', path: '/api/v1/orgs/:orgId/computer-rules', params: OrgParams, response: ComputerRulesResponse, ...RULES }),
   'computers.saveRules': defineRoute({
     id: 'computers.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/computer-rules', params: OrgParams, body: SaveComputerRulesRequest, response: ComputerRulesResponse, ...RULES,
+    idempotency: 'supported',
   }),
 } as const
 

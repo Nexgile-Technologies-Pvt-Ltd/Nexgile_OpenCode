@@ -17,6 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
+import { refuseReadOnly } from '../authz.ts'
 import { peopleOf, restrictedAmong, saidOf, strictestFirst, type RestrictedFile } from './files.ts'
 
 const DAY_MS = 86_400_000
@@ -315,6 +316,8 @@ export async function decideTexts(env: DecideEnv, person: DecidingPerson, { ids,
     await tx.named('specs.restricted.held_lock')`select id from spec_held_texts where org_id = ${tx.orgId} and person_id = ${person.userId} and id = any(${textArray(ids)}::uuid[]) order by id for update`
     const rows = await read(tx)
     if (rows.length !== new Set(ids).size) throw new ApiError('not_found')
+    // RPL-9: nothing is written into it any more; the texts wait, and can be thrown away
+    if (choice !== 'cancel') await refuseReadOnly(tx, person.projectId)
     if (choice === 'leave_out' && rows.some((r) => !mayLeaveOut(r))) throw new ApiError('validation_failed', 'An automation or a program does not write again. Choose Cancel.', { details: { fields: { 'body.choice': 'is not possible for these texts' } } })
     const open = rows.filter((r) => stateAt(r, now) === 'waiting' || (r.state === 'sending' && r.decidedAt !== null && r.decidedAt.getTime() < now.getTime() - SENDING_STALE_MS))
     const people = await peopleOf(tx, person.projectId)

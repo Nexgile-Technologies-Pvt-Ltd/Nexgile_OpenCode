@@ -6,6 +6,7 @@ import { checkTree, closest, parseExpression, type Expr, type ExprField, type Ex
 import type { PackageNumber } from '../schema/numbers.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { taxOfField, taxOfTree, type TaxSaid } from './tax.ts'
+import { madeTwice, sayMadeTwice } from './kept.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from './units.ts'
 import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
 
@@ -233,6 +234,9 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
     ([name]) => { const field = Object.hasOwn(table.fields, name!) ? table.fields[name!]! : null; return field && { unit: unitOfField(field, field.title ?? name!), isMoney: isMoneyField(field) } },
     (holder) => (holder.includes('.') ? null : unitLike(table.fields[holder])))
   for (const { isWarning, ...problem } of inUnits?.problems ?? []) problems.push({ ...problem, code: 'wrong_unit', severity: isWarning ? 'warning' : 'error' })
+  for (const [path, expr] of [[['formula'], formula.expr], [['where'], where?.expr ?? null]] as const) {
+    for (const one of expr === null ? [] : madeTwice(expr, ([name]) => (Object.hasOwn(table.fields, name!) ? { field: table.fields[name!]!, name: name! } : null))) problems.push({ path: [...path], code: 'made_twice', message: sayMadeTwice(one), from: one.from, to: one.to, severity: 'error' })
+  }
 
   const { day, known } = number
   if (day !== undefined) {

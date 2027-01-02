@@ -236,7 +236,7 @@ test('a table in a spreadsheet: every value as it is on the page, and nothing in
 test('a text that is only read: an older version, a variant, a document of a frozen release and a template go out as the editor\'s own do', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'CR')
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'COR')
   const { orgId, orgSlug } = team
   const at = { orgId, projectId: target.project.id }
   const client = clientOf(team)
@@ -274,10 +274,10 @@ test('a text that is only read: an older version, a variant, a document of a fro
     expect(found.ours).toEqual([])
     if (browserName !== 'webkit') for (const value of ['00123', '=1\\+1']) expect(found.html).toMatch(new RegExp(`<td[^>]*x:str[^>]*>${value}</td>`))
   }
-  const design = new RegExp(`^${stack.web}/o/[^/]+/specs/CR/s/[^/]+/design$`)
+  const design = new RegExp(`^${stack.web}/o/[^/]+/specs/COR/s/[^/]+/design$`)
 
-  await openShown(page, team, `${specsPaths.project(orgSlug, 'CR')}/releases/${release.id}/${target.documents.requirements!}`, page.locator('[data-frozen-document]'))
-  isWhole(await copied(page.locator('[data-frozen-document]')), new RegExp(`^${stack.web}/o/[^/]+/specs/CR/releases/${release.id}/${target.documents.design!}$`))
+  await openShown(page, team, `${specsPaths.project(orgSlug, 'COR')}/releases/${release.id}/${target.documents.requirements!}`, page.locator('[data-frozen-document]'))
+  isWhole(await copied(page.locator('[data-frozen-document]')), new RegExp(`^${stack.web}/o/[^/]+/specs/COR/releases/${release.id}/${target.documents.design!}$`))
 
   await openDocument(page, team, target, 'requirements')
   await page.locator('[data-variant-select]').first().selectOption('DE')
@@ -289,7 +289,7 @@ test('a text that is only read: an older version, a variant, a document of a fro
   isWhole(await copied(page.locator(`[data-version-preview="${version.id}"] [data-version-content]`)), design)
 
   // a template is a page of its own: it has no file beside it to which a link leads
-  await openShown(team.owner.page, team, `${specsPaths.project(orgSlug, 'CR')}/settings/templates?tab=feature`, team.owner.page.locator('[data-feature-template]').getByRole('textbox'))
+  await openShown(team.owner.page, team, `${specsPaths.project(orgSlug, 'COR')}/settings/templates?tab=feature`, team.owner.page.locator('[data-feature-template]').getByRole('textbox'))
   const template = team.owner.page.locator('[data-template-page]').first()
   await template.click()
   await team.owner.page.keyboard.press('ControlOrMeta+a')

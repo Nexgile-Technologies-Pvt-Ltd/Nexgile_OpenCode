@@ -113,7 +113,7 @@ export function valuesOf(question: CheckedQuestion, field: string, where: Expr |
   }
 }
 /** The sentence with what stands there. Null: no row has anything there, so there is nothing to hear of. */
-export function withValues({ note }: LooksPast, rows: ReadonlyArray<ReadonlyArray<string | null>>): string | null {
+export function withValues({ note }: Pick<LooksPast, 'note'>, rows: ReadonlyArray<ReadonlyArray<string | null>>): string | null {
   const said = rows.slice(0, MOST_SAID).flatMap(([value, many]) => (value?.trim() && many ? [`"${clip(value)}" ${many}`] : []))
   if (said.length === 0) return null
   return `${note.slice(0, -1)}: ${said.length < 2 ? said.join('') : `${said.slice(0, -1).join(', ')} and ${said.at(-1)!}`}.`

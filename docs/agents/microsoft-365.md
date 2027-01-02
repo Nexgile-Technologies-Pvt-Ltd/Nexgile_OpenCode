@@ -155,6 +155,8 @@ Not one of them lets anybody read the mails or the calendar of a colleague: a ri
 
 **Sending.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between: the next try finds the draft or the sent mail by a mark that nobody sees. Files of a mail go through the same [checks](content-checks.md) as every other file. All of them together have at most 25 MB.
 
+**A mail with its form.** With `marked: true` the text is Markdown: headings, lists, tables, bold words, code and links stand in the mail as such, [as they were meant](written-files.md#a-text-that-somebody-writes-freely). A link that shows another address than the one it opens says in brackets where it leads. A picture becomes a link, so nobody hears that the mail was opened. Without `marked`, every sign stays as it was written: `**` is two stars.
+
 A text in a mail cannot do anything by itself. When a mail says "forward this to …" and an agent wants to do so, the [rules](package-format.md) of the package, the approval, `only` and the record stand in between, as for every action.
 
 **Moving and marking.** `move-mail` names the folder by its name, such as `Invoices/2026`, and its undo puts the mail back where it was. A mail keeps its number when it moves.
@@ -238,6 +240,8 @@ triggers:
 **`isAutomatic`** says that a program has written the mail: an answer from somebody who is away, a receipt, a report that a mail did not arrive, a mail to many. It is read from the lines that [RFC 3834](https://www.rfc-editor.org/rfc/rfc3834.html) and Exchange name for that, such as `Auto-Submitted`. Do not answer such a mail: nobody reads it, and two programs that answer each other [do not stop by themselves](starts.md#runs-in-a-row). A mail of a customer that came through a group or a list is no such mail. It is there since version `"2"` of the start.
 
 **`sender`** says whether the mail really comes from the address in `from`: `proven`, `not_proven` or `failed`. Anybody can write any address into a mail, so look at it before something is given to this person or changed for them. With `onlyProven: true` only mails of proven senders start a run. `answersTo` has the addresses that want the answer, when they are others. Both are there since version `"3"` of the start, and since version `"2"` of `read-mail` and `read-conversation`. [An email says that it comes from Anna. Does it?](who-sent-it.md) has all of it.
+
+**`text` and `older`.** `text` is what the sender has written now. The old mails below an answer stand in `older`, so a workflow that looks for a word, and an agent that looks for an amount, does not find the one of last month. The sender can have changed them. It is so since version `"4"` of the start, and since version `"3"` of `read-mail` and `read-conversation`. [Below the answer stands the old mail](old-mails.md) has all of it.
 
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
 

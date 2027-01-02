@@ -11,7 +11,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
 import { hiddenIn } from './hidden.ts'
-import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
+import { bare, functionOf, isNumber, isChangedAmount, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, type Portion, RowsWriter, type AskedRows, type Asking } from './write.ts'
 
@@ -129,7 +129,8 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart, sql.dayRead)
     }
     const { uses, read } = asks[at]!
-    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart, sql.dayRead)
+    const isDivided = uses.isDivided || isChangedAmount(source.formula, (id) => rows.isKept(id))
+    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))

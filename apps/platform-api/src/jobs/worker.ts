@@ -8,11 +8,13 @@
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
  * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
  * A job queued with `isSoon` is claimed at once: the database tells every worker of it.
+ * One organisation can hold every place, because nobody else waited when it got them. If what its jobs ask then does not answer (its own Git server, its
+ * machine, an address), the others wait for nothing: half as many places again are theirs, beside jobs that have run for three seconds (`claimBeside`).
  * How a job ended that ended while the database was away is told as soon as it answers again (LST-4): else the job stood still until its lock passes,
  * and with it whatever waits for it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
- * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_run_seconds_total{kind}`,
+ * `worker_poll_failed`, `worker_listen_failed`, `worker_beside_slow` (once a minute at most). Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_run_seconds_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
 import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue, type JobsRan } from '@nexgile/db'
@@ -36,6 +38,11 @@ export const NEXT_MS = 10
 export const CLOCK_ASKED_MS = 60_000
 /** So long work for later waits while the lines before it keep every place full. From then on it has one place of eight, or the same noise that keeps them full would put it off for good. */
 export const LATER_MS = 5_000
+
+/** A job that runs for longer waits for somebody outside, or has much to do. From then on it no longer keeps its place from an organisation that has none. */
+export const SLOW_MS = 3_000
+/** How often the log says at most that work goes on beside slow jobs. */
+const TOLD_EVERY_MS = 60_000
 
 /** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
 export const RAN_MS = 10_000
@@ -140,6 +147,9 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
 
   const beatMs = Math.max(500, (lockSeconds * 1000) / 3)
   const running = new Map<string, Promise<void>>()
+  /** What runs here, whose it is and since when. */
+  const here = new Map<string, { orgId: string | null; places: JobPlaces | undefined; since: number }>()
+  let toldOfSlow = -Infinity
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
@@ -212,7 +222,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       /** A line has more than the worker had room for. A place that gets free meanwhile is its, at the next look, and not one for work that may wait. */
       let isFull = false
       const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
-        const room = concurrency - running.size
+        const room = Math.max(0, concurrency - running.size)
         let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
@@ -228,7 +238,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       // One question for all lines: each claim is several more, and with a dozen lines most of them found nothing, while places that had got free stood empty
       const due = shared.size > 0 && running.size < concurrency ? await queue.dueKinds() : null
       const waiting = (kinds: string[]) => (due ? kinds.filter((kind) => due.has(kind)) : kinds)
-      const isFree = (places: JobPlaces) => places.most(concurrency) - (taken.get(places) ?? 0)
+      const isFree = (places: JobPlaces) => Math.max(0, places.most(concurrency) - (taken.get(places) ?? 0))
       // null: the kinds without places of their own
       const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
       const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
@@ -251,6 +261,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         if (places) passedOver.delete(places)
         await claim(kinds, places, places ? isFree(places) : concurrency)
       }
+      await claimBeside(inOrder, due, isFree)
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
       await tellUntold()
@@ -267,6 +278,38 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       ticking = false
       schedulePoll(next)
     }
+  }
+
+  /**
+   * Places beside slow jobs, where those hold all that there are: half as many again at most, and none for an organisation that has several slow ones here.
+   * `inOrder`: the lines in the order of this look; null are the kinds without places of their own.
+   */
+  async function claimBeside(inOrder: ReadonlyArray<JobPlaces | null>, known: ReadonlySet<string> | null, isFree: (places: JobPlaces) => number): Promise<void> {
+    const at = performance.now()
+    const slow = [...here.values()].filter(({ since }) => at - since >= SLOW_MS)
+    const roomBeside = (most: number, held: number, slowOnes: number) => most + Math.min(slowOnes, Math.ceil(most / 2)) - held
+    const room = () => roomBeside(concurrency, running.size, slow.length)
+    if (slow.length === 0 || room() <= 0) return
+    const due = known ?? (await queue.dueKinds())
+    const slowOf = new Map<string, number>()
+    for (const { orgId } of slow) if (orgId) slowOf.set(orgId, (slowOf.get(orgId) ?? 0) + 1)
+    const without = [...slowOf].filter(([, jobs]) => jobs >= Math.ceil(concurrency / 4)).map(([orgId]) => orgId)
+    let begun = 0
+    for (const places of inOrder) {
+      const kinds = (places ? shared.get(places)! : unshared).filter((kind) => due.has(kind))
+      // where there is a place as always, this look has taken what was due
+      if (kinds.length === 0 || (running.size < concurrency && (!places || isFree(places) > 0))) continue
+      const ofLine = !places ? concurrency : places.isWaiting ? roomBeside(places.most(concurrency), taken.get(places) ?? 0, slow.filter((one) => one.places === places).length) : isFree(places)
+      const free = Math.min(ofLine, room())
+      if (free <= 0 || stopping) continue
+      const jobs = await queue.claim(workerId, kinds, free, lockSeconds, ran.all(), kinds.filter((kind) => registry.get(kind)?.evenLocked), without)
+      for (const job of jobs) startJob(job)
+      begun += jobs.length
+    }
+    if (begun === 0 || at - toldOfSlow < TOLD_EVERY_MS) return
+    toldOfSlow = at
+    const [most] = [...slowOf].sort((a, b) => b[1] - a[1])
+    logger.info('Slow jobs hold the places of this worker; other organisations go on beside them', { event: 'worker_beside_slow', jobs: slow.length, ...(most ? { org_id: most[0], jobs_of_org: most[1] } : {}) })
   }
 
   /** Throws while the database is away. */
@@ -319,8 +362,9 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       }, ms)
     }
     beatIn(beatMs)
+    const since = performance.now()
+    here.set(job.id, { orgId: job.orgId, places, since })
     const run = (async () => {
-      const since = performance.now()
       let end: End = null
       try {
         if (!def) throw new Error(`no handler for job kind ${job.kind}`)
@@ -349,6 +393,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         log.warn('Could not record how the job ended; the database hears it when it answers again', { event: 'job_finish_failed', err })
       } finally {
         running.delete(job.id)
+        here.delete(job.id)
         metrics.seconds.inc({ kind: job.kind }, (performance.now() - since) / 1000)
         ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)

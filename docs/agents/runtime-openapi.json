@@ -265,6 +265,9 @@
       "name": "runs"
     },
     {
+      "name": "said_no"
+    },
+    {
       "name": "schedules"
     },
     {
@@ -28522,8 +28525,11 @@
           "200": {
             "description": "The bytes of the file.",
             "content": {
-              "application/a2a+json": {
-                "schema": {}
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -36757,12 +36763,45 @@
                                       },
                                       "people": {
                                         "type": "number"
+                                      },
+                                      "inParts": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "over": {
+                                            "type": "string"
+                                          },
+                                          "currency": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "withinMs": {
+                                            "type": "number"
+                                          },
+                                          "same": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "over",
+                                          "currency",
+                                          "withinMs",
+                                          "same"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "when",
                                       "by",
-                                      "people"
+                                      "people",
+                                      "inParts"
                                     ]
                                   },
                                   "limits": {
@@ -89899,6 +89938,627 @@
         "x-feature": "organization_rules"
       }
     },
+    "/api/v1/areas/{area}/said-no": {
+      "get": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.list",
+        "summary": "Who has said no to what agents do with them, without a name, the newest in front, 50 at a time. With `search`, only what holds for whoever this is.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "over"
+              ]
+            }
+          },
+          {
+            "name": "what",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "decide",
+                "write",
+                "use"
+              ]
+            }
+          },
+          {
+            "name": "request",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "decide",
+                              "write",
+                              "use"
+                            ]
+                          },
+                          "marks": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "phone",
+                                "number"
+                              ]
+                            }
+                          },
+                          "request": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "notedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "notedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "what",
+                          "marks",
+                          "request",
+                          "notedBy",
+                          "notedAt",
+                          "endedBy",
+                          "endedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "open": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "over": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "open",
+                        "over"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "list",
+                    "next",
+                    "counts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      },
+      "post": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.add",
+        "summary": "Somebody has said no. From now on, what an agent wants to do with them waits for a person or is refused. When the same holds for them already, the answer names it, so a program can tell all it knows every night.",
+        "description": "Needs the role operator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "enum": [
+                      "decide",
+                      "write",
+                      "use"
+                    ]
+                  },
+                  "marks": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "email",
+                            "phone",
+                            "number"
+                          ]
+                        },
+                        "is": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 320
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "is"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "request": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "Without it: null."
+                  }
+                },
+                "required": [
+                  "what",
+                  "marks"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "isNew": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "isNew"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/said-no/{number}/end": {
+      "post": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.end",
+        "summary": "They have taken it back. By what they were known is deleted, and that there was a no stays for three years.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
     "/api/v1/areas/{area}/studio": {
       "get": {
         "tags": [
@@ -130795,6 +131455,363 @@
                     "person",
                     "at"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/whole": {
+      "get": {
+        "tags": [
+          "knowledge_bases"
+        ],
+        "operationId": "knowledge_bases.whole",
+        "summary": "What goes along when somebody saves this knowledge base as a file: the documents of the version that answers which people and programs have brought, and which the caller may read. For whoever reads in the base and changes its documents.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "documents": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "bytes": {
+                      "type": "number"
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fromSources": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fromCases": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "lost": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "after": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "to": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "documents": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "bytes": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "after",
+                          "to",
+                          "documents",
+                          "bytes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "documents",
+                    "bytes",
+                    "hidden",
+                    "fromSources",
+                    "fromCases",
+                    "lost",
+                    "parts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/whole/file": {
+      "get": {
+        "tags": [
+          "knowledge_bases"
+        ],
+        "operationId": "knowledge_bases.whole_file",
+        "summary": "The knowledge base as a ZIP archive: the files of its documents as somebody gave them, its known questions as a table, and `knowledge-base.json` with everything that is said about each document, and with who may read it. That somebody has taken it stands in the record of the area.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ZIP archive",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -183923,7 +184940,7 @@
         },
         "responses": {
           "200": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -184084,11 +185101,17 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "text/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
           "202": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -211727,7 +212750,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -212636,7 +213660,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -216163,7 +217188,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -217072,7 +218098,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -219616,7 +220643,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -220525,7 +221553,8 @@
                                                   "withdrawn",
                                                   "open",
                                                   "comes",
-                                                  "may_come"
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -248103,6 +249132,17 @@
                           "step": {
                             "type": "string"
                           },
+                          "action": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          },
                           "claims": {
                             "type": "integer",
                             "format": "int64"
@@ -248338,7 +249378,8 @@
                                     "withdrawn",
                                     "open",
                                     "comes",
-                                    "may_come"
+                                    "may_come",
+                                    "with_it"
                                   ]
                                 },
                                 "number": {
@@ -248951,6 +249992,62 @@
                         "at"
                       ]
                     },
+                    "inParts": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "before": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sum": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "sum",
+                            "count",
+                            "since"
+                          ]
+                        },
+                        "over": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "same": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "before",
+                        "over",
+                        "currency",
+                        "same"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -249106,6 +250203,35 @@
                           "by"
                         ]
                       }
+                    },
+                    "answered": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
+                    },
+                    "isAnswer": {
+                      "type": "boolean"
                     },
                     "notReached": {
                       "type": "array",
@@ -249565,6 +250691,7 @@
                               "account",
                               "no_mail",
                               "content",
+                              "said_no",
                               null
                             ]
                           },
@@ -250293,6 +251420,7 @@
                     "workbench",
                     "push",
                     "takenBack",
+                    "inParts",
                     "because",
                     "ownAllowed",
                     "together",
@@ -250306,6 +251434,8 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "answered",
+                    "isAnswer",
                     "notReached",
                     "askedAt",
                     "until",
@@ -250507,6 +251637,35 @@
                     },
                     "isCut": {
                       "type": "boolean"
+                    },
+                    "answered": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -250514,7 +251673,8 @@
                     "why",
                     "at",
                     "changes",
-                    "isCut"
+                    "isCut",
+                    "answered"
                   ]
                 }
               }
@@ -252240,6 +253400,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -252475,7 +253646,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -253088,6 +254260,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -253243,6 +254471,35 @@
                               "by"
                             ]
                           }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -253702,6 +254959,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -254430,6 +255688,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -254443,6 +255702,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -255425,6 +256686,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -255660,7 +256932,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -256273,6 +257546,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -256428,6 +257757,35 @@
                               "by"
                             ]
                           }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -256887,6 +258245,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -257615,6 +258974,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -257628,6 +258988,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -258591,6 +259953,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -258826,7 +260199,8 @@
                                         "withdrawn",
                                         "open",
                                         "comes",
-                                        "may_come"
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -259439,6 +260813,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -259594,6 +261024,35 @@
                               "by"
                             ]
                           }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -260053,6 +261512,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -260781,6 +262241,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -260794,6 +262255,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -262189,6 +263652,7 @@
                               "account",
                               "no_mail",
                               "content",
+                              "said_no",
                               null
                             ]
                           },
@@ -262594,6 +264058,17 @@
                         "step": {
                           "type": "string"
                         },
+                        "action": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ]
+                        },
                         "claims": {
                           "type": "integer",
                           "format": "int64"
@@ -262829,7 +264304,8 @@
                                   "withdrawn",
                                   "open",
                                   "comes",
-                                  "may_come"
+                                  "may_come",
+                                  "with_it"
                                 ]
                               },
                               "number": {
@@ -263792,6 +265268,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -264197,6 +265674,17 @@
                             "step": {
                               "type": "string"
                             },
+                            "action": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
                             "claims": {
                               "type": "integer",
                               "format": "int64"
@@ -264432,7 +265920,8 @@
                                       "withdrawn",
                                       "open",
                                       "comes",
-                                      "may_come"
+                                      "may_come",
+                                      "with_it"
                                     ]
                                   },
                                   "number": {
@@ -270637,6 +272126,7 @@
                         "account",
                         "no_mail",
                         "content",
+                        "said_no",
                         null
                       ]
                     }
@@ -271028,6 +272518,7 @@
                         "account",
                         "no_mail",
                         "content",
+                        "said_no",
                         null
                       ]
                     },

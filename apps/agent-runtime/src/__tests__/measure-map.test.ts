@@ -58,7 +58,7 @@ test('Ctrl+C ends it, and nothing starts after that', async () => {
 })
 
 test('a program that is not there is an error, and no run', async () => {
-  await expect(runProgram([join(folder, 'nothing')], { cwd: folder, env, seconds: 5 })).rejects.toThrow('ENOENT')
+  await expect(runProgram([join(folder, 'nothing')], { cwd: folder, env, seconds: 5 })).rejects.toThrow(/ENOENT|not found/)
 })
 
 test('the money of a coding agent is what it says at its end', () => {

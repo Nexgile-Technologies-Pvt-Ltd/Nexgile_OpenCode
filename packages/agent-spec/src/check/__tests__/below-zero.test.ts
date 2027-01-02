@@ -54,6 +54,12 @@ test('a limit for the same amount refuses what is below zero, so nothing goes pa
   expect(codes('refund', ...asks('${input.amount} > 500', ' }', `limit:\n  - { count_of: actions, max: 50, per: day, for: area }\n  - ${LIMIT.slice('limit: '.length)}`))).toEqual([])
 })
 
+test('where small ones are added up, a person is asked about each one below zero', () => {
+  const added = (parts: string): Change[] => [...asks('${input.amount} > 500'), swap(BOOK, 'when: "${input.amount} > 500"', `when: "\${input.amount} > 500", in_parts: ${parts}`)]
+  expect(codes('refund', ...added('{ sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 30d, same: ["${input.invoiceId}"] }'))).toEqual([])
+  expect(codes('refund', ...added('{ over: none, reason: "Each invoice is paid back once." }'))).toEqual([WARNING])
+})
+
 test('the sentence has an amount in it that is well beyond, and says both ways out of it', () => {
   const [finding, ...others] = found('refund', ...asks('${input.amount} > 1200.50'))
   expect(others).toEqual([])

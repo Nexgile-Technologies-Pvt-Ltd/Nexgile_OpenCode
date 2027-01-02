@@ -9,7 +9,7 @@ approval=approval.needed(
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -23,18 +23,26 @@ from nexgile_adk.part import (
     Given,
     Money,
     Role,
+    Value,
     duration_text,
     expression_text,
+    list_of_values,
     maybe_duration,
     money_fields,
+    sum_text,
     written,
 )
 
-__all__ = ["Alone", "Approval", "Together", "alone", "needed", "never", "together"]
+__all__ = ["Alone", "Approval", "InParts", "Together", "added_up", "alone", "each_alone", "needed", "never", "together"]
 
 
 @dataclass(frozen=True, slots=True)
 class Approval:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class InParts:
     value: Mapping[str, Json]
 
 
@@ -57,6 +65,7 @@ def needed(
     people: Literal[1, 2] | None = None,
     give_up: Duration | None = None,
     clock: AnswerClock | None = None,
+    in_parts: InParts | None = None,
     own: str | Alone | None = None,
     together: Together | None = None,
     mail: Mail | Callable[[Given], Mail] | None = None,
@@ -70,6 +79,10 @@ def needed(
 
     ``clock`` says which part of the time counts for these times: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area.
 
+    ``in_parts`` asks also when several small ones are a large one together: ``in_parts=approval.added_up("amount", money("500.00", "EUR"),
+    within="30d", same=["customerId"])``. With ``when``, each action is looked at alone: five refunds of 499 euros go out where one of 501
+    waits. When that is fine, say why: ``in_parts=approval.each_alone("...")``.
+
     ``mail`` is the email in your own words: ``mail=lambda c: mail.texts(en=mail.words(f"The report of {c.input.month} waits", "..."))``.
     ``outside`` are people outside the company who may answer. For an action with the effect ``final`` one yes has to come from inside.
     """
@@ -79,10 +92,38 @@ def needed(
     return Approval(
         written(
             when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline, clock), stand_in=stand_in,
-            give_up=maybe_duration(give_up, clock), clock=clock, own=theirs, together=None if together is None else together.value,
+            give_up=maybe_duration(give_up, clock), clock=clock, in_parts=None if in_parts is None else in_parts.value, own=theirs, together=None if together is None else together.value,
             mail=None if words is None else words.value, outside=None if others is None else others.value,
         )
     )  # fmt: skip
+
+
+def added_up(
+    of: Condition[Given],
+    over: Money | str,
+    *,
+    within: Duration,
+    same: Callable[[Given], Sequence[Value]] | Sequence[str],
+    name: str | None = None,
+) -> InParts:
+    """What went out without a yes ``within`` this time is added up with this one, and when it is more than ``over``, a person is asked.
+
+    ``of`` is the name of a field of the input, or an expression. ``same`` says what belongs together, such as the number of the customer, and
+    counts over all cases. Actions of the package with the same ``name`` are added up with each other, such as a refund and a voucher. For what
+    is no money, such as pieces, ``over`` is a number as a text: ``"20"``.
+    """
+    most = {"amount": over} if isinstance(over, str) else money_fields(over)
+    return InParts(
+        written(
+            sum_of=sum_text(of), currency=most.get("currency"), over=most["amount"], within=duration_text(within),
+            same=list_of_values(same, "What belongs together is a list: same=lambda c: [c.input.customerId]."), name=name,
+        )
+    )  # fmt: skip
+
+
+def each_alone(reason: str) -> InParts:
+    """Several small ones are never added up, and why. A person reads the reason at the release."""
+    return InParts(written(over="none", reason=reason))
 
 
 def together(max_amount: Money, reason: str) -> Together:

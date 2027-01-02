@@ -5,7 +5,7 @@ import { SEVERAL_SOURCES_CONTEXT } from '@nexgile/shared/i18n'
 import type { DataPageEntry, DataSchedule, DataScheduleRun, DataWhen, PlatformClient } from '@nexgile/platform-client'
 import { activeLanguage, browserTimeZone, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, zoneName } from '../../format'
 import { shortName } from '../../shell/display'
-import { codeOf, detailString, invalidPaths, reasonOf } from '../../shell/errors'
+import { codeOf, detailString, invalidPaths, isMaybeOwn, MAYBE_OWN, reasonOf } from '../../shell/errors'
 import { type DataProblem, dataProblem, type Said } from './words'
 
 /** Where questions are kept and asked again from. */
@@ -96,7 +96,7 @@ const FULL: Readonly<Record<string, string>> = { data_pages: 'web.data.full.page
 export function keptProblem(error: unknown): DataProblem {
   const problem = dataProblem(error)
   const code = codeOf(error)
-  if (reasonOf(error) === 'version_conflict') return { ...problem, key: 'web.data.kept.changed' }
+  if (reasonOf(error) === 'version_conflict') return { ...problem, key: isMaybeOwn(error) ? MAYBE_OWN : 'web.data.kept.changed' }
   if (problem.gone) return { ...problem, key: 'web.data.kept.gone' }
   if (problem.notAllowed) return { ...problem, key: 'web.data.kept.notAllowed' }
   if (code === 'limit_reached') return { ...problem, key: FULL[detailString(error, 'limit') ?? ''] ?? problem.key }

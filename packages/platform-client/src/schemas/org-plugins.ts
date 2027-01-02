@@ -287,7 +287,7 @@ const person = { auth: 'session_or_token', scope: 'org', scopes: ['workspaces:re
 
 export const ORG_PLUGIN_ROUTES = {
   'orgPlugins.rules': defineRoute({ id: 'orgPlugins.rules', method: 'GET', path: `${PATH}/plugin-rules`, params: Org, response: OrgPluginRules, ...token }),
-  'orgPlugins.setRules': defineRoute({ id: 'orgPlugins.setRules', method: 'PATCH', path: `${PATH}/plugin-rules`, params: Org, body: z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED), expectedVersion: Revision }), response: OrgPluginRules, ...token }),
+  'orgPlugins.setRules': defineRoute({ id: 'orgPlugins.setRules', method: 'PATCH', path: `${PATH}/plugin-rules`, params: Org, body: z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED), expectedVersion: Revision }), response: OrgPluginRules, ...token, idempotency: 'supported' }),
   'orgPlugins.list': defineRoute({ id: 'orgPlugins.list', method: 'GET', path: `${PATH}/plugins`, params: Org, query: OrgPluginQuery, response: PageOfOrgPlugins, ...token }),
   'orgPlugins.get': defineRoute({ id: 'orgPlugins.get', method: 'GET', path: `${PATH}/plugins/:pluginId`, params: One, response: OrgPluginDetail, ...token }),
   'orgPlugins.fromFile': defineRoute({
@@ -329,7 +329,7 @@ export const ORG_PLUGIN_ROUTES = {
     idempotency: 'supported',
     ...token,
   }),
-  'orgPlugins.update': defineRoute({ id: 'orgPlugins.update', method: 'PATCH', path: `${PATH}/plugins/:pluginId`, params: One, body: UpdateOrgPluginBody, response: OrgPluginDetail, ...token }),
+  'orgPlugins.update': defineRoute({ id: 'orgPlugins.update', method: 'PATCH', path: `${PATH}/plugins/:pluginId`, params: One, body: UpdateOrgPluginBody, response: OrgPluginDetail, ...token, idempotency: 'supported' }),
   /** The newest version of each of them, as the page showed it: one that is newer still is left out, and the answer says so. */
   'orgPlugins.takeOver': defineRoute({
     id: 'orgPlugins.takeOver',
@@ -339,12 +339,13 @@ export const ORG_PLUGIN_ROUTES = {
     body: z.strictObject({ plugins: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).min(1).max(ORG_PLUGIN_LIMITS.page) }),
     response: z.strictObject({ taken: Count, left: z.array(z.strictObject({ id: Id, why: z.enum(['gone', 'newer']) })) }),
     ...token,
+    idempotency: 'supported',
   }),
   'orgPlugins.look': defineRoute({ id: 'orgPlugins.look', method: 'POST', path: `${PATH}/plugins/:pluginId/look`, params: One, response: OrgPluginDetail, ...token }),
   'orgPlugins.remove': defineRoute({ id: 'orgPlugins.remove', method: 'DELETE', path: `${PATH}/plugins/:pluginId`, params: One, query: Expected, response: z.undefined(), status: 204, ...token }),
   'orgPlugins.addMarketplace': defineRoute({ id: 'orgPlugins.addMarketplace', method: 'POST', path: `${PATH}/plugin-marketplaces`, params: Org, body: z.strictObject({ address: Address, forbid: z.boolean().default(false) }), response: OrgPluginMarketplace, status: 201, idempotency: 'supported', ...token }),
   /** With `allowed`, every plugin of it that nobody has said anything about yet is allowed, in the version that was read. */
-  'orgPlugins.updateMarketplace': defineRoute({ id: 'orgPlugins.updateMarketplace', method: 'PATCH', path: `${PATH}/plugin-marketplaces/:marketplaceId`, params: Market, body: z.strictObject({ standing: z.enum(['allowed', 'forbidden']).nullable(), expectedVersion: Revision }), response: OrgPluginMarketplace, ...token }),
+  'orgPlugins.updateMarketplace': defineRoute({ id: 'orgPlugins.updateMarketplace', method: 'PATCH', path: `${PATH}/plugin-marketplaces/:marketplaceId`, params: Market, body: z.strictObject({ standing: z.enum(['allowed', 'forbidden']).nullable(), expectedVersion: Revision }), response: OrgPluginMarketplace, ...token, idempotency: 'supported' }),
   'orgPlugins.lookMarketplace': defineRoute({ id: 'orgPlugins.lookMarketplace', method: 'POST', path: `${PATH}/plugin-marketplaces/:marketplaceId/look`, params: Market, response: OrgPluginMarketplace, ...token }),
   /** Its plugins go with it, but for those of which somebody said on their own what holds. */
   'orgPlugins.removeMarketplace': defineRoute({ id: 'orgPlugins.removeMarketplace', method: 'DELETE', path: `${PATH}/plugin-marketplaces/:marketplaceId`, params: Market, query: Expected, response: z.undefined(), status: 204, ...token }),

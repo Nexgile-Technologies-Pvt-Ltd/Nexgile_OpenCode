@@ -49,20 +49,30 @@ export const addressOfProgram = (env: Pick<ChatEnv, 'publicUrl'>, id: string): s
 
 /** A bot keeps names and its own number for some minutes, so there is one for each program as long as its login stays the same. */
 const MOST_OPEN = 500
-const open = new WeakMap<ChatEnv, Map<string, { mark: string; channel: Channel }>>()
+/** `mark`: another one is another login, or other settings. */
+export interface Bot {
+  mark: string
+  channel: Channel
+}
+const open = new WeakMap<ChatEnv, Map<string, Bot>>()
 
+type Program = Pick<ProgramRow, 'id' | 'kind' | 'outsideId' | 'settings'>
 /** The bot of a program; null: its kind is not there any more, or it has no login. */
-export async function channelOf(env: ChatEnv, tx: OrgTx, program: Pick<ProgramRow, 'id' | 'kind' | 'outsideId' | 'settings'>): Promise<Channel | null> {
+export const channelOf = async (env: ChatEnv, tx: OrgTx, program: Program): Promise<Channel | null> => (await botOf(env, tx, program))?.channel ?? null
+
+/** The same with its mark. The bot of one login may be another object at the next question, because a process keeps only so many. */
+export async function botOf(env: ChatEnv, tx: OrgTx, program: Program): Promise<Bot | null> {
   const kind = env.kinds.get(program.kind)
   const found = kind ? await credentialOf(tx, env.decryptForOrg, program.id) : null
   if (!kind || !found) return null
-  const all = open.get(env) ?? new Map<string, { mark: string; channel: Channel }>()
+  const all = open.get(env) ?? new Map<string, Bot>()
   open.set(env, all)
   const mark = `${found.mark} ${JSON.stringify(program.settings)}`
   const kept = all.get(program.id)
-  if (kept?.mark === mark) return kept.channel
+  if (kept?.mark === mark) return kept
   const channel = kind.open({ id: program.id, outsideId: program.outsideId, settings: program.settings, credential: found.credential }, env.kindDeps)
   if (all.size >= MOST_OPEN) all.delete(all.keys().next().value!)
-  all.set(program.id, { mark, channel })
-  return channel
+  const bot = { mark, channel }
+  all.set(program.id, bot)
+  return bot
 }

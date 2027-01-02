@@ -38,10 +38,10 @@ describe('the small company', () => {
 
   test.each([
     ['as most companies have it', {}], ['where more records are to be added up than it takes at once', { most_added: 200 }], ['where amounts are in several currencies', { currencies: ['USD'] }],
-  ] as const)('25 of 25 questions have the answer that a database with the same records gives, %s', async (_, more) => {
+  ] as const)('28 of 28 questions have the answer that a database with the same records gives, %s', async (_, more) => {
     const all = await whole(tables, ZONE, true, DIGITS)
     const w = dynamicsWorld(apps, startOf(tables, more))
-    expect(QUESTIONS).toHaveLength(25)
+    expect(QUESTIONS).toHaveLength(28)
     const at = `TIMESTAMPTZ '${NOW.toISOString()}'`
     for (const [asks, sql] of QUESTIONS) {
       const expected = await asked(all, sql.replaceAll('current_date', `CAST(${at} AS DATE)`).replaceAll('now()', at))

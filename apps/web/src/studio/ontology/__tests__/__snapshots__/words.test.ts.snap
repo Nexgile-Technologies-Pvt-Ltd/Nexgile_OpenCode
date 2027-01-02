@@ -21,7 +21,7 @@ exports[`what an entry says one entry of each kind, in full 2`] = `
   "input: invoiceId: a text. At least 1 character. At most 40 characters. / amount: a number or an amount in EUR. At least 0.01.",
   "check: The lookup get-refund shows whether it happened: “status” of the result is “booked”.",
   "output: refundId: a text.",
-  "key: the case and “invoiceId”",
+  "key: “invoiceId”",
   "key_sent_as: the header Idempotency-Key",
   "connection: ledgerly",
   "call: a request to a web service / method: POST / path: /refunds",

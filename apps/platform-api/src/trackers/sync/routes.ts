@@ -13,7 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
-import { specsCheckOf } from '../../specs/authz.ts'
+import { isReadOnly, refuseReadOnly, specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
 import { ticketAgentsOn } from '../../automations/ticket-starts/switch.ts'
 import { commentsOnOf } from '../comments.ts'
@@ -49,6 +49,11 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
   const sees = (ctx: RequestContext) => async (tx: OrgTx, tracker: { projectId: string }) => {
     traceProject(ctx, tracker.projectId)
     await check(tx, actorOf(ctx), 'project.view', { projectId: tracker.projectId })
+  }
+  /** And 403 for one that can only be read (RPL-9). */
+  const mayChange = (ctx: RequestContext) => async (tx: OrgTx, tracker: { projectId: string }) => {
+    await sees(ctx)(tx, tracker)
+    await refuseReadOnly(tx, tracker.projectId)
   }
   const view = (tx: OrgTx, orgId: string, trackerId: string, canManage: boolean) => syncView(tx, trackerId, { canManage, enabled: syncEnabled(deps, orgId), sendingEnabled: sendingEnabled(deps, orgId), publicUrl })
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
@@ -86,7 +91,8 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       audit: null,
       async handle(ctx, { params }) {
         const { tx, standing } = orgScope(ctx)
-        return { sync: await view(tx, params.orgId, params.trackerId, memberAllows(standing, 'knowledge.connect')) }
+        const { projectId } = await requireTracker(tx, params.trackerId)
+        return { sync: await view(tx, params.orgId, params.trackerId, memberAllows(standing, 'knowledge.connect') && !(await isReadOnly(tx, projectId))) }
       },
     },
 
@@ -96,9 +102,10 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await sees(ctx)(tx, await requireTracker(tx, params.trackerId))
-        // turning it off gives the fields back, also while nothing is applied
-        if (!syncEnabled(deps, params.orgId) && (body.on !== false || Object.keys(body).length > 1)) throw new ApiError('feature_disabled', undefined, { details: { flag: TRACKER_SYNC_FLAG } })
+        // turning it off gives the fields back, also while nothing is applied, and in a project that can only be read
+        const turnsOff = body.on === false && Object.keys(body).length === 1
+        await (turnsOff ? sees : mayChange)(ctx)(tx, await requireTracker(tx, params.trackerId))
+        if (!syncEnabled(deps, params.orgId) && !turnsOff) throw new ApiError('feature_disabled', undefined, { details: { flag: TRACKER_SYNC_FLAG } })
         await updateSync(tx, { ...deps, comments: commentsOnOf(deps) }, callerOf(ctx, params.orgId), params.trackerId, body)
         return { sync: await view(tx, params.orgId, params.trackerId, true) }
       },
@@ -109,7 +116,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       rateLimit: WEBHOOKS_MADE,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body, sees(ctx))
+        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body, mayChange(ctx))
         return { sync: await deps.db.withOrg(params.orgId, (tx) => view(tx, params.orgId, params.trackerId, true), { name: 'trackers.sync' }), secret }
       },
     },

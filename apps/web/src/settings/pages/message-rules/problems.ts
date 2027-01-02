@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { MESSAGE_RULE_LIMITS } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
-import { codeOf, invalidPaths, reasonOf } from '../../../shell/errors'
+import { codeOf, invalidPaths, isMaybeOwn, MAYBE_OWN, reasonOf } from '../../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../../settings-errors'
 import type { RuleField, RuleFaults } from './model'
 
@@ -11,7 +11,7 @@ export const isChangedMeanwhile = (error: unknown): boolean => reasonOf(error) =
 
 export function ruleProblem(error: unknown): SettingsProblem {
   const reason = reasonOf(error)
-  if (reason === 'version_conflict') return { key: 'web.settings.messages.problem.changedMeanwhile' }
+  if (reason === 'version_conflict') return { key: isMaybeOwn(error) ? MAYBE_OWN : 'web.settings.messages.problem.changedMeanwhile' }
   if (reason === 'name_taken') return { key: 'web.settings.messages.fault.nameTaken' }
   if (reason === 'set_not_found') return { key: 'web.settings.messages.problem.setGone' }
   if (codeOf(error) === 'limit_reached' && limitOf(error) === 'message_rules_bytes') return { key: 'web.settings.messages.problem.tooManyWords', values: { max: formatNumber(MESSAGE_RULE_LIMITS.allBytes / 1024 / 1024) } }

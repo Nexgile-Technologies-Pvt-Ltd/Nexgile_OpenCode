@@ -70,5 +70,6 @@ export const COMMENT_COMMAND_ROUTES = {
     response: CommentCommandRepository,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

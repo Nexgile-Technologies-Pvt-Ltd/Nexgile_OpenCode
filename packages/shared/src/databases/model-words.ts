@@ -149,7 +149,7 @@ const A_SHARE = new RegExp([
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question.normalize('NFC'))
 
-const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|von|mit|de|di)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
+const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|by|von|mit|um|de|en|di|em)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
 /** In these languages the word for it stands wherever its noun does. */
 const HOW_MANY_ANYWHERE = /何[件個社人枚本台回点箱]|いくつ|いくら|どれ(?:くらい|ぐらい|だけ|ほど)|多少|[几幾][个個件家笔筆张張]|몇(?!\s?(?:시(?!간)|월|년|일))|얼마|(?<![\p{L}\p{M}])कितन[ेाी](?![\p{L}\p{M}])|(?<!\p{L})[وفب]?كم(?!\p{L})/u
 /** Whether a question asks for a count or an amount, and for no part of a hundred: "how many of them came over the web?". */
@@ -241,7 +241,7 @@ export function turnedAround(question: string, query: string): 'min' | 'max' | n
   return long === short || min === max ? null : long && min ? 'min' : short && max ? 'max' : null
 }
 
-const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|(?<!(?:tage?n?|wochen?|monate?n?|stunden?|kurz|erst) )nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr]|ogni)\s+)?((?!(?:how|(?:de[mnr] )?(?:tag der|ablauf|fälligkeit|eingang|erhalt|lieferung|versand|bestellung|allem|abzug|steuern|meinung|angaben|wissen))(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
+const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|(?:in|at|on|within)(?=\s+(?:each|every)\s+(?!of|case|other|second|third|two|three|few)\p{L})|(?:in|an|bei|auf)(?=\s+jede[mnrs]?\s)|je|pro|(?<!(?:tage?n?|wochen?|monate?n?|stunden?|kurz|erst) )nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr]|ogni)\s+)?((?!(?:how|(?:de[mnr] )?(?:tag der|ablauf|fälligkeit|eingang|erhalt|lieferung|versand|bestellung|allem|abzug|steuern|meinung|angaben|wissen))(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
 /**
  * How the other languages say it. "Par", "por" and "per" are also "with" and "over": "passées par téléphone". So behind them only what the map has counts (the second group), and behind "pour chaque" and "según"
  * everything.
@@ -273,10 +273,15 @@ export function splitNotIn(question: string, query: string, { told, isSplit = /\
   if (own !== undefined && !/\p{L}{4,}/u.test(wanted)) return null
   if (isIn(wanted, has)) return null
   // the sentences around the words of every map are English ones
-  const isEnglish = /^(?:by|for each)\s/i.test(by ?? '') || languageOf(text) === 'en'
+  const isEnglish = /^(?:by|for each|(?:in|at|on|within) (?:each|every))\s/i.test(by ?? '') || languageOf(text) === 'en'
   const isOther = told !== undefined ? !isEnglish && !isIn(text.replace(wanted, ' '), `${has} ${plain(told)}`) : own === undefined
   return isOther && isSplit ? null : wanted
 }
+
+/** "In each city", "for every site", "in jeder Stadt". What is sold "in every country" can be one number: of what is sold in all of them. */
+const FOR_EACH = /(?<!\p{L})(?:(?:for\s+(?:each|every)|(?:in|at|on|within)\s+each)\s+(?!case|other|second|third|two|three|few)\p{L}|(?:für|in|an|bei|auf)\s+jede[mnrs]?\s+(?!fall)\p{L})/iu
+/** The question wants a number for each of several, and the query has one of everything. An average has one for all of them. */
+export const missesEach = (question: string, query: string): boolean => FOR_EACH.test(question) && !asksForAverage(question) && !/\b(?:group\s+by|partition\s+by|union)\b/i.test(query)
 
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** What a statement calls something itself: behind AS, before `AS (`, and behind a bracket without AS. */

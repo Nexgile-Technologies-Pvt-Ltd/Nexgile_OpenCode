@@ -315,7 +315,7 @@ actions:
       fields: { note: id, html: properties.hs_note_body, owner: properties.hubspot_owner_id, at: { time: properties.hs_timestamp } }
 
   write-note-on-contact:
-    version: "1"
+    version: "2"
     part: contacts
     title: { en: Write a note on a contact, de: Eine Notiz zu einem Kontakt schreiben }
     about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
@@ -327,7 +327,7 @@ actions:
     undo: delete-note
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
-    input: { type: object, properties: { contact: *contact_number, text: &note_text { type: string, title: Text, maxLength: 60000 } }, required: [contact, text] }
+    input: { type: object, properties: { contact: *contact_number, text: &note_text { type: string, title: Text, maxLength: 60000 }, marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" } }, required: [contact, text] }
     output: &made_note { type: object, properties: { note: { type: string, title: Number of the note } }, required: [note] }
     prepare: note-on-contact
     request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
@@ -522,7 +522,7 @@ actions:
     answer: *of_notes
 
   write-note-on-company:
-    version: "1"
+    version: "2"
     part: contacts
     title: { en: Write a note on a company, de: Eine Notiz zu einer Firma schreiben }
     about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
@@ -534,7 +534,7 @@ actions:
     undo: delete-note
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
-    input: { type: object, properties: { company: *company_number, text: *note_text }, required: [company, text] }
+    input: { type: object, properties: { company: *company_number, text: *note_text, marked: *marked_text }, required: [company, text] }
     output: *made_note
     prepare: note-on-company
     request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
@@ -738,7 +738,7 @@ actions:
     answer: *of_notes
 
   write-note-on-deal:
-    version: "1"
+    version: "2"
     part: deals
     title: { en: Write a note on a deal, de: Eine Notiz zu einem Deal schreiben }
     about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
@@ -750,7 +750,7 @@ actions:
     undo: delete-note
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
-    input: { type: object, properties: { deal: *deal_number, text: *note_text }, required: [deal, text] }
+    input: { type: object, properties: { deal: *deal_number, text: *note_text, marked: *marked_text }, required: [deal, text] }
     output: *made_note
     prepare: note-on-deal
     request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
@@ -951,7 +951,7 @@ actions:
     answer: *of_notes
 
   write-note-on-ticket:
-    version: "1"
+    version: "2"
     part: tickets
     title: { en: Write a note on a ticket, de: Eine Notiz zu einem Ticket schreiben }
     about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
@@ -963,7 +963,7 @@ actions:
     undo: delete-note
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
-    input: { type: object, properties: { ticket: *ticket_number, text: *note_text }, required: [ticket, text] }
+    input: { type: object, properties: { ticket: *ticket_number, text: *note_text, marked: *marked_text }, required: [ticket, text] }
     output: *made_note
     prepare: note-on-ticket
     request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
@@ -1057,7 +1057,7 @@ actions:
     answer: { list: results, next: { cursor: paging.next.after, as: after }, size: { as: limit, most: 500 }, fields: { owner: id, user: { text: "{userId}" }, mail: email } }
 
   read-conversation:
-    version: "1"
+    version: "2"
     part: tickets
     title: { en: Read the conversation of a ticket, de: Das Gespräch zu einem Ticket lesen }
     about: { en: "The oldest first. \"isPublic\" is false for a comment that only colleagues see.", de: "Das Älteste zuerst. „isPublic“ ist falsch bei einem Kommentar, den nur Kollegen sehen." }
@@ -1079,14 +1079,19 @@ actions:
           from: { type: string, title: Name of the person who wrote it, nullable: true }
           isFromCustomer: { type: boolean, title: The customer wrote it }
           isPublic: { type: boolean, title: The customer sees it }
-          text: { type: string, title: Text }
+          text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+          older:
+            type: array
+            title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+            items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+          passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
           at: { type: string, format: date-time, title: Written at }
-        required: [message, thread, isFromCustomer, isPublic, text, at]
+        required: [message, thread, isFromCustomer, isPublic, text, older, passesOn, at]
     code: read-conversation
-    answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, at: { time: createdAt } } }
+    answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, text: said, at: { time: createdAt } } }
 
   answer-customer:
-    version: "1"
+    version: "2"
     part: tickets
     title: { en: Answer the customer, de: Dem Kunden antworten }
     about:
@@ -1100,12 +1105,14 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [conversations.write, conversations.read]
     input:
       type: object
       properties:
         ticket: *ticket_number
         text: { type: string, title: Text, maxLength: 60000 }
+        marked: *marked_text
         user: { type: string, title: Number of the colleague in whose name it goes out, maxLength: 30 }
       required: [ticket, text]
     output: *nothing
@@ -2857,7 +2864,7 @@ actions:
     answer: { list: records }
 
   write-down-call:
-    version: "1"
+    version: "2"
     part: around
     added: 2026-12-31
     title: { en: "Write down a call", de: "Einen Anruf festhalten" }
@@ -2881,6 +2888,7 @@ actions:
         ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
         title: { type: string, title: "Title", maxLength: 500 }
         text: { type: string, title: "Text", maxLength: 60000 }
+        marked: *marked_text
         at: { type: string, format: date-time, title: "When it was. Without it, now" }
         minutes: { type: integer, title: Minutes that it took, minimum: 0, maximum: 1440 }
         isIncoming: { type: boolean, title: "The customer called" }
@@ -2891,7 +2899,7 @@ actions:
     look: { code: wrote-down-call, answer: { list: found } }
 
   write-down-meeting:
-    version: "1"
+    version: "2"
     part: around
     added: 2026-12-31
     title: { en: "Write down a meeting", de: "Ein Treffen festhalten" }
@@ -2915,6 +2923,7 @@ actions:
         ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
         title: { type: string, title: "Title", maxLength: 500 }
         text: { type: string, title: "Text", maxLength: 60000 }
+        marked: *marked_text
         at: { type: string, format: date-time, title: "Begins at" }
         endsAt: { type: string, format: date-time, title: "Ends at" }
         place: { type: string, title: "Place", maxLength: 1000 }
@@ -2926,7 +2935,7 @@ actions:
     look: { code: wrote-down-meeting, answer: { list: found } }
 
   write-down-email:
-    version: "1"
+    version: "2"
     part: around
     added: 2026-12-31
     title: { en: "Write down an email", de: "Eine E-Mail festhalten" }
@@ -2950,6 +2959,7 @@ actions:
         ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
         title: { type: string, title: "Subject", maxLength: 1000 }
         text: { type: string, title: "Text", maxLength: 60000 }
+        marked: *marked_text
         at: { type: string, format: date-time, title: "When it was. Without it, now" }
         from: { type: string, title: "Address it came from", maxLength: 320 }
         to: { type: string, title: "Address it went to", maxLength: 320 }
@@ -2961,7 +2971,7 @@ actions:
     look: { code: wrote-down-email, answer: { list: found } }
 
   make-task:
-    version: "1"
+    version: "2"
     part: around
     added: 2026-12-31
     title: { en: "Make a task", de: "Eine Aufgabe anlegen" }
@@ -2985,6 +2995,7 @@ actions:
         ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
         title: { type: string, title: "Title", maxLength: 500 }
         text: { type: string, title: "Text", maxLength: 60000 }
+        marked: *marked_text
         at: { type: string, format: date-time, title: "Due at. Without it, now" }
         priority: { type: string, title: Priority, enum: [low, medium, high] }
         way: { type: string, title: What is to do, enum: [to_do, call, email] }
@@ -3088,7 +3099,7 @@ actions:
     code: read-event
 
   change-event:
-    version: "1"
+    version: "2"
     part: around
     added: 2026-12-31
     title: { en: "Change a call, a meeting, an email or a task", de: "Einen Anruf, ein Treffen, eine E-Mail oder eine Aufgabe ändern" }
@@ -3112,6 +3123,7 @@ actions:
         event: { type: string, title: Number of the event, maxLength: 30 }
         title: { type: string, title: "Title", maxLength: 1000 }
         text: { type: string, title: "Text", maxLength: 60000 }
+        marked: *marked_text
         at: { type: string, format: date-time, title: "When it was, or when it is due" }
         endsAt: { type: string, format: date-time, title: "Ends at" }
         place: { type: string, title: "Place", maxLength: 1000, nullable: true }
@@ -3993,3 +4005,313 @@ starts:
       code: new-submissions
       open_end: true
       answer: { list: submissions }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  write-note-on-contact:
+    - version: "1"
+      part: contacts
+      title: { en: Write a note on a contact, de: Eine Notiz zu einem Kontakt schreiben }
+      about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
+      words:
+        en: [internal note on a contact, comment on a contact for colleagues, log something about a contact]
+        de: [interne Notiz zu einem Kontakt, Kommentar für Kollegen zu einem Kontakt, etwas zu einem Kontakt festhalten]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
+      changes: true
+      undo: delete-note
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read]
+      input: { type: object, properties: { contact: *contact_number, text: *note_text }, required: [contact, text] }
+      output: *made_note
+      prepare: note-on-contact
+      request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
+      answer: { fields: { note: id } }
+      look: { code: noted-on-contact, answer: { list: found, fields: { note: id } } }
+  write-note-on-company:
+    - version: "1"
+      part: contacts
+      title: { en: Write a note on a company, de: Eine Notiz zu einer Firma schreiben }
+      about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
+      words:
+        en: [internal note on a company, comment on a company for colleagues, log something about a company]
+        de: [interne Notiz zu einer Firma, Kommentar für Kollegen zu einer Firma, etwas zu einer Firma festhalten]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
+      changes: true
+      undo: delete-note
+      repeat: look
+      right: [crm.objects.companies.write, crm.objects.companies.read]
+      input: { type: object, properties: { company: *company_number, text: *note_text }, required: [company, text] }
+      output: *made_note
+      prepare: note-on-company
+      request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
+      answer: { fields: { note: id } }
+      look: { code: noted-on-company, answer: { list: found, fields: { note: id } } }
+  write-note-on-deal:
+    - version: "1"
+      part: deals
+      title: { en: Write a note on a deal, de: Eine Notiz zu einem Deal schreiben }
+      about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
+      words:
+        en: [internal note on a deal, comment on a deal for colleagues, log something about a deal]
+        de: [interne Notiz zu einem Deal, Kommentar für Kollegen zu einem Deal, etwas zu einem Deal festhalten]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
+      changes: true
+      undo: delete-note
+      repeat: look
+      right: [crm.objects.deals.write, crm.objects.deals.read]
+      input: { type: object, properties: { deal: *deal_number, text: *note_text }, required: [deal, text] }
+      output: *made_note
+      prepare: note-on-deal
+      request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
+      answer: { fields: { note: id } }
+      look: { code: noted-on-deal, answer: { list: found, fields: { note: id } } }
+  write-note-on-ticket:
+    - version: "1"
+      part: tickets
+      title: { en: Write a note on a ticket, de: Eine Notiz zu einem Ticket schreiben }
+      about: { en: Only colleagues see it. The customer gets nothing., de: Nur Kollegen sehen sie. Der Kunde bekommt nichts. }
+      words:
+        en: [internal note on a ticket, comment on a ticket for colleagues, log something about a ticket]
+        de: [interne Notiz zu einem Ticket, Kommentar für Kollegen zu einem Ticket, etwas zu einem Ticket festhalten]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
+      changes: true
+      undo: delete-note
+      repeat: look
+      right: [crm.objects.tickets.write, crm.objects.tickets.read]
+      input: { type: object, properties: { ticket: *ticket_number, text: *note_text }, required: [ticket, text] }
+      output: *made_note
+      prepare: note-on-ticket
+      request: { method: POST, path: /crm/objects/2026-09/notes, body: { properties: { hs_timestamp: "${made.at}", hs_note_body: "${made.html}" }, associations: "${made.associations}" } }
+      answer: { fields: { note: id } }
+      look: { code: noted-on-ticket, answer: { list: found, fields: { note: id } } }
+  answer-customer:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
+      part: tickets
+      title: { en: Answer the customer, de: Dem Kunden antworten }
+      about:
+        en: "The customer gets this text by mail or in the chat, as they wrote. It cannot be taken back. It goes out in the name of the colleague who has the conversation, or of the one in \"user\"."
+        de: "Der Kunde bekommt den Text als Mail oder im Chat, so wie er schrieb. Er lässt sich nicht zurücknehmen. Er geht im Namen des Kollegen hinaus, der das Gespräch hat, oder des Kollegen in „user“."
+      words:
+        en: [reply to a ticket, write to the customer, send an answer, public reply]
+        de: [auf ein Ticket antworten, dem Kunden schreiben, Antwort senden, öffentliche Antwort]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: [conversations.write, conversations.read]
+      input:
+        type: object
+        properties:
+          ticket: *ticket_number
+          text: { type: string, title: Text, maxLength: 60000 }
+          user: { type: string, title: Number of the colleague in whose name it goes out, maxLength: 30 }
+        required: [ticket, text]
+      output: *nothing
+      code: answer-customer
+      look: { code: answered, answer: { list: found } }
+  make-task:
+    - version: "1"
+      part: around
+      added: 2026-12-31
+      title: { en: "Make a task", de: "Eine Aufgabe anlegen" }
+      about:
+        en: "Name the contact, the company, the deal or the ticket that it is about."
+        de: "Nenne den Kontakt, die Firma, den Deal oder das Ticket, um das es geht."
+      words:
+        en: [remind a colleague, call the customer back on Friday, to do for a deal, follow up, remind somebody to call the customer]
+        de: [Kollegen erinnern, Kunden am Freitag zurückrufen, Aufgabe zu einem Deal, nachfassen, "jemanden daran erinnern, den Kunden anzurufen"]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/tasks/guide
+      changes: true
+      undo: delete-event
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read]
+      input:
+        type: object
+        properties:
+          contact: { type: string, title: "Number of the contact", maxLength: 30 }
+          company: { type: string, title: "Number of the company", maxLength: 30 }
+          deal: { type: string, title: "Number of the deal", maxLength: 30 }
+          ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
+          title: { type: string, title: "Title", maxLength: 500 }
+          text: { type: string, title: "Text", maxLength: 60000 }
+          at: { type: string, format: date-time, title: "Due at. Without it, now" }
+          priority: { type: string, title: Priority, enum: [low, medium, high] }
+          way: { type: string, title: What is to do, enum: [to_do, call, email] }
+          isDone: { type: boolean, title: "Is done already" }
+          owner: { type: string, title: "Number of the colleague who does it", maxLength: 30 }
+        required: [title]
+      output: *made_event
+      code: write-down-task
+      look: { code: wrote-down-task, answer: { list: found } }
+  write-down-call:
+    - version: "1"
+      part: around
+      added: 2026-12-31
+      title: { en: "Write down a call", de: "Einen Anruf festhalten" }
+      about:
+        en: "It only writes down what happened: the customer gets nothing. Name the contact, the company, the deal or the ticket."
+        de: "Es hält nur fest, was war: Der Kunde bekommt nichts. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
+      words:
+        en: [log a call, I talked to the customer on the phone, note of a phone call, note a phone call]
+        de: [Anruf protokollieren, ich habe mit dem Kunden telefoniert, Telefonnotiz, ein Telefonat festhalten]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
+      changes: true
+      undo: delete-event
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read]
+      input:
+        type: object
+        properties:
+          contact: { type: string, title: "Number of the contact", maxLength: 30 }
+          company: { type: string, title: "Number of the company", maxLength: 30 }
+          deal: { type: string, title: "Number of the deal", maxLength: 30 }
+          ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
+          title: { type: string, title: "Title", maxLength: 500 }
+          text: { type: string, title: "Text", maxLength: 60000 }
+          at: { type: string, format: date-time, title: "When it was. Without it, now" }
+          minutes: { type: integer, title: Minutes that it took, minimum: 0, maximum: 1440 }
+          isIncoming: { type: boolean, title: "The customer called" }
+          owner: { type: string, title: "Number of the colleague who looks after it", maxLength: 30 }
+        required: [title]
+      output: *made_event
+      code: write-down-call
+      look: { code: wrote-down-call, answer: { list: found } }
+  write-down-meeting:
+    - version: "1"
+      part: around
+      added: 2026-12-31
+      title: { en: "Write down a meeting", de: "Ein Treffen festhalten" }
+      about:
+        en: "It only writes it down: nobody gets an invitation. Name the contact, the company, the deal or the ticket."
+        de: "Es hält das Treffen nur fest: Niemand bekommt eine Einladung. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
+      words:
+        en: [log a meeting, what was said in a meeting, add an appointment with a customer to the CRM, note what was said in the meeting]
+        de: [Treffen protokollieren, was wurde in einem Gespräch gesagt, Termin mit einem Kunden ins CRM eintragen, "festhalten, was in der Besprechung gesagt wurde"]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/meetings/guide
+      changes: true
+      undo: delete-event
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read]
+      input:
+        type: object
+        properties:
+          contact: { type: string, title: "Number of the contact", maxLength: 30 }
+          company: { type: string, title: "Number of the company", maxLength: 30 }
+          deal: { type: string, title: "Number of the deal", maxLength: 30 }
+          ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
+          title: { type: string, title: "Title", maxLength: 500 }
+          text: { type: string, title: "Text", maxLength: 60000 }
+          at: { type: string, format: date-time, title: "Begins at" }
+          endsAt: { type: string, format: date-time, title: "Ends at" }
+          place: { type: string, title: "Place", maxLength: 1000 }
+          outcome: { type: string, title: What became of it, enum: [planned, took_place, moved, nobody_came, called_off] }
+          owner: { type: string, title: "Number of the colleague who looks after it", maxLength: 30 }
+        required: [title, at, endsAt]
+      output: *made_event
+      code: write-down-meeting
+      look: { code: wrote-down-meeting, answer: { list: found } }
+  write-down-email:
+    - version: "1"
+      part: around
+      added: 2026-12-31
+      title: { en: "Write down an email", de: "Eine E-Mail festhalten" }
+      about:
+        en: "It only writes down an email that was sent already: this sends nothing. Name the contact, the company, the deal or the ticket."
+        de: "Es hält nur eine E-Mail fest, die schon gesendet wurde: Dies sendet nichts. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
+      words:
+        en: [log an email, keep a mail with a customer in the CRM]
+        de: [E-Mail protokollieren, Mail mit einem Kunden im CRM ablegen]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/emails/guide
+      changes: true
+      undo: delete-event
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
+      input:
+        type: object
+        properties:
+          contact: { type: string, title: "Number of the contact", maxLength: 30 }
+          company: { type: string, title: "Number of the company", maxLength: 30 }
+          deal: { type: string, title: "Number of the deal", maxLength: 30 }
+          ticket: { type: string, title: "Number of the ticket", maxLength: 30 }
+          title: { type: string, title: "Subject", maxLength: 1000 }
+          text: { type: string, title: "Text", maxLength: 60000 }
+          at: { type: string, format: date-time, title: "When it was. Without it, now" }
+          from: { type: string, title: "Address it came from", maxLength: 320 }
+          to: { type: string, title: "Address it went to", maxLength: 320 }
+          isIncoming: { type: boolean, title: "The customer wrote it" }
+          owner: { type: string, title: "Number of the colleague who looks after it", maxLength: 30 }
+        required: [title, text]
+      output: *made_event
+      code: write-down-email
+      look: { code: wrote-down-email, answer: { list: found } }
+  change-event:
+    - version: "1"
+      part: around
+      added: 2026-12-31
+      title: { en: "Change a call, a meeting, an email or a task", de: "Einen Anruf, ein Treffen, eine E-Mail oder eine Aufgabe ändern" }
+      about:
+        en: "Only what its kind has can be changed: a call has no place, for example. Null empties a field."
+        de: "Nur was es bei dieser Art gibt, lässt sich ändern: Ein Anruf hat zum Beispiel keinen Ort. Null leert ein Feld."
+      words:
+        en: [close a task, move a meeting, task is done, add the outcome of a meeting]
+        de: [Aufgabe abschließen, Treffen verschieben, Aufgabe ist erledigt, Ergebnis eines Treffens eintragen]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
+      changes: true
+      undo: null
+      no_way_back: before
+      repeat: look
+      right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
+      record: "{kind}/{event}"
+      input:
+        type: object
+        properties:
+          kind: { type: string, title: Kind, enum: [call, meeting, email, task, note] }
+          event: { type: string, title: Number of the event, maxLength: 30 }
+          title: { type: string, title: "Title", maxLength: 1000 }
+          text: { type: string, title: "Text", maxLength: 60000 }
+          at: { type: string, format: date-time, title: "When it was, or when it is due" }
+          endsAt: { type: string, format: date-time, title: "Ends at" }
+          place: { type: string, title: "Place", maxLength: 1000, nullable: true }
+          outcome: { type: string, title: What became of a meeting, enum: [planned, took_place, moved, nobody_came, called_off] }
+          minutes: { type: integer, title: Minutes that it took, minimum: 0, maximum: 1440 }
+          isIncoming: { type: boolean, title: "It came from the customer" }
+          isDone: { type: boolean, title: "The task is done" }
+          priority: { type: string, title: Priority of a task, enum: [low, medium, high] }
+          way: { type: string, title: What is to do, enum: [to_do, call, email] }
+          owner: { type: string, title: "Number of the colleague who looks after it", maxLength: 30, nullable: true }
+        required: [kind, event]
+      output: *made_event
+      code: change-event
+      look: { code: changed-event, answer: { list: found } }
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-conversation:
+    - version: "1"
+      part: tickets
+      title: { en: Read the conversation of a ticket, de: Das Gespräch zu einem Ticket lesen }
+      about: { en: "The oldest first. \"isPublic\" is false for a comment that only colleagues see.", de: "Das Älteste zuerst. „isPublic“ ist falsch bei einem Kommentar, den nur Kollegen sehen." }
+      words:
+        en: [messages of a ticket, what has the customer written, mails of a ticket, chat with a customer]
+        de: [Nachrichten eines Tickets, was hat der Kunde geschrieben, Mails eines Tickets, Chat mit einem Kunden]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide
+      changes: false
+      right: conversations.read
+      record: "conversation/{ticket}"
+      input: *one_ticket
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            message: { type: string, title: Number of the message }
+            thread: { type: string, title: Number of the conversation }
+            from: { type: string, title: Name of the person who wrote it, nullable: true }
+            isFromCustomer: { type: boolean, title: The customer wrote it }
+            isPublic: { type: boolean, title: The customer sees it }
+            text: { type: string, title: Text }
+            at: { type: string, format: date-time, title: Written at }
+          required: [message, thread, isFromCustomer, isPublic, text, at]
+      code: read-conversation
+      answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, at: { time: createdAt } } }

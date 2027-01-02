@@ -354,6 +354,25 @@
               ],
               "description": "Whether the tax is in this amount: \"included\" for what somebody pays, \"excluded\" for the price without it, \"alone\" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same."
             },
+            "kept_in": {
+              "type": "string",
+              "enum": [
+                "minor_units",
+                "millionths",
+                "ten_thousandths",
+                "thousandths",
+                "hundredths",
+                "hundreds",
+                "thousands",
+                "ten_thousands",
+                "hundred_thousands",
+                "millions",
+                "ten_millions",
+                "hundred_millions",
+                "billions"
+              ],
+              "description": "In what the source keeps this number, when it does not keep it in full: \"hundredths\" for whole cents, so that 4711 is 47.11, \"thousands\" for 12 that means 12,000, \"minor_units\" for the smallest coin of the currency of each row, which is a cent of a euro and a whole yen. Every question then has the number in full, and a limit in a question is written in full too. Only with \"format: decimal\", also where the source keeps whole numbers."
+            },
             "written": {
               "type": "string",
               "enum": [

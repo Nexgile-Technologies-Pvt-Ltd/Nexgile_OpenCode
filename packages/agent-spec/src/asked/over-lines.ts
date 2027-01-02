@@ -18,11 +18,14 @@ import { FUNCTIONS } from './functions.ts'
 import { insideAll } from './numbers.ts'
 import { isOfHundred, notOfHundred, type Part } from './of-hundred.ts'
 import { digitsOf, isZero } from './outside.ts'
-import { type AskedExpr, type AskedItem, type AskedQuery, MAX_ITEMS } from './parse.ts'
+import { type AskedExpr, type AskedItem, type AskedQuery, BEST_OF_EACH, type CompareSign, MAX_ITEMS } from './parse.ts'
+import { SHARED_PLACE, sharedPlace } from './shared-place.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { outOfEach } from './scope.ts'
+import { type StandsInLines, standsInLines } from './standings.ts'
 import { saysTax } from './tax.ts'
 import { saysUnit } from './units.ts'
+import { mapped } from './walk.ts'
 
 export type LineHow = HowMade | 'median'
 export type LineFormula =
@@ -32,20 +35,30 @@ export type LineFormula =
   | { is: 'math'; op: '+' | '-' | '*' | '/'; left: LineFormula; right: LineFormula }
   | { is: 'minus'; of: LineFormula }
   /** `of`: null for the number of the lines. `by`: of those alone that have the same there. `upTo`: of those that stand before it in this order, and of itself. */
-  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null }
+  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest }
+  /** The place among those that have the same in `by`. Lines with the same value share one, and `isDense` leaves no gap behind them. */
+  | { is: 'place'; by: number[]; order: Array<{ by: LineFormula; isDescending: boolean }>; isDense: boolean }
+/** Which lines stay. What is empty is neither more nor less than anything, as in every database. */
+export type LineTest =
+  | { is: 'compare'; op: CompareSign; left: LineFormula; right: LineFormula }
+  | { is: 'and' | 'or'; left: LineTest; right: LineTest }
+  | { is: 'not'; of: LineTest }
+  | { is: 'missing'; of: LineFormula }
+  /** A column of names that has one of these. */
+  | { is: 'same'; of: LineFormula; values: string[] }
 /** One column of what comes out. */
 export interface LineColumn { column: CheckedColumn; from: LineFormula }
 export interface OverLines {
   /** Not one of them may be missing. Otherwise the query says by itself how many it takes, such as the ten largest. */
   isOfAll: boolean
-  /** First: beside each line what it is among the others. */
-  each: { columns: LineColumn[]; order: Array<{ by: LineFormula; isDescending: boolean }>; limit: number } | null
+  /** First: beside each line what it is among the others. `kept`: those that stay then, such as the three best of each region. */
+  each: { columns: LineColumn[]; order: Array<{ by: LineFormula; isDescending: boolean }>; limit: number; kept?: LineTest } | null
   /** Then: one line, made of all of them. */
   one: LineColumn[] | null
 }
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
-const isOver = (expr: AskedExpr): boolean => everyPart(expr).some(({ kind }) => kind === 'over')
+const isOver = (expr: AskedExpr): boolean => everyPart(expr).some(({ kind }) => kind === 'over' || kind === 'place')
 /** `insideAll` does not look into what stands in front of OVER, and into nothing else that no formula has. */
 const everyPart = (expr: AskedExpr): AskedExpr[] => insideAll(expr).flatMap((part) => (part.kind === 'over' && part.of ? [part, ...everyPart(part.of)] : [part]))
 /** What is written there, wherever it stands in the text. */
@@ -56,32 +69,40 @@ interface Wanted { formula: LineFormula; digits: number | null; item: AskedItem 
 export interface Split {
   query: AskedQuery
   /** For each column of the query: its place, or what is worked out. */
-  each: { items: Array<{ at: number } | Wanted>; order: Array<{ by: LineFormula; isDescending: boolean; spot: Spot }>; limit: number | null } | null
+  each: { items: Array<{ at: number } | Wanted>; order: Array<{ by: LineFormula; isDescending: boolean; spot: Spot }>; limit: number | null; kept: { test: LineTest; spot: Spot } | null } | null
   one: AskedItem[] | null
   /** What a SELECT around it calls each column. */
   names: Array<readonly string[]>
 }
 const namesOf = ({ as, expr }: AskedItem): string[] => [...(as === null ? [] : [as]), ...(expr.kind === 'name' ? [expr.name] : expr.kind === 'call' && expr.args.length === 0 ? [expr.name] : [])].map((name) => name.toLowerCase())
 
-/** Takes out of a query what is worked out of its lines. Null: nothing is. Throws what is wrong with it. */
+/** Takes out of a query what is worked out of its lines. Null: nothing is. With neither `each` nor `one` it was one SELECT in another one that says what one alone says. Throws what is wrong with it. */
 export function splitOff(asked: AskedQuery): Split | null {
-  const { around: one = null, ...whole } = withMedian(asked)
-  const isEach = whole.items.some(({ expr }) => isOver(expr)) || whole.orderBy.some(({ expr }) => isOver(expr))
+  const { around = null, kept = null, ...whole } = withLinesChosen(withMedian(asked))
+  const one = around && around.items
+  const isEach = kept !== null || whole.items.some(({ expr }) => isOver(expr)) || whole.orderBy.some(({ expr }) => isOver(expr))
   for (const expr of [whole.where, whole.having, ...whole.groupBy]) {
-    const wrong = expr && everyPart(expr).find(({ kind }) => kind === 'over')
-    if (wrong) fail('not_allowed', 'OVER stands behind SELECT and ORDER BY alone. To choose lines by it, sort with ORDER BY and take LIMIT.', wrong)
+    const wrong = expr && everyPart(expr).find(isOver)
+    if (wrong) fail('not_allowed', `OVER stands behind SELECT, QUALIFY and ORDER BY alone. To choose lines by it, write ${BEST_OF_EACH}.`, wrong)
   }
-  if (!isEach) return one === null ? null : { query: whole, each: null, one, names: whole.items.map(namesOf) }
+  if (!isEach) return asked.around || one ? { query: whole, each: null, one, names: whole.items.map(namesOf) } : null
   if (whole.isDistinct) fail('not_allowed', 'SELECT DISTINCT and OVER do not go together. Use GROUP BY.', whole.items[0]!)
 
   const items: AskedItem[] = []
   const places = new Map<string, number>()
   const asks = (item: AskedItem): number => { const at = items.push(item) - 1; places.set(shapeOf(item.expr), places.get(shapeOf(item.expr)) ?? at); return at }
   const straight = new Map(whole.items.flatMap((item) => (isOver(item.expr) ? [] : [[item, asks(item)] as const])))
+  /** `region` for the column `customer.region`: behind GROUP BY there is no other one. */
+  const ofGroups = (name: string): [AskedItem, number] | undefined => { const all = whole.groupBy.length === 0 ? [] : [...straight].filter(([item]) => item.as === null && namesOf(item).includes(name.toLowerCase())); return all.length === 1 ? all[0] : undefined }
   /** The place of a column that is needed for it, by its name behind AS or by what it is. */
   const placeOf = (expr: AskedExpr): number => {
-    const named = expr.kind === 'name' && expr.table === null ? [...straight].find(([{ as }]) => as !== null && as.toLowerCase() === expr.name.toLowerCase())?.[1] : undefined
+    const named = expr.kind === 'name' && expr.table === null ? ([...straight].find(([{ as }]) => as !== null && as.toLowerCase() === expr.name.toLowerCase()) ?? ofGroups(expr.name))?.[1] : undefined
     return named ?? places.get(shapeOf(expr)) ?? asks({ expr, as: null, from: expr.from, to: expr.to })
+  }
+  /** `rank() OVER (ORDER BY share DESC)`, where the share is worked out of the lines itself. */
+  const besideEach = (expr: AskedExpr): LineFormula | null => {
+    const meant = expr.kind === 'name' && expr.table === null ? whole.items.find((item) => item.as?.toLowerCase() === expr.name.toLowerCase() && !everyPart(item.expr).some(({ kind }) => kind === 'place'))?.expr : expr
+    return meant && isOver(meant) ? wantedOf(meant).formula : null
   }
   const formulaOf = (expr: AskedExpr, isInside = false): LineFormula => {
     switch (expr.kind) {
@@ -96,6 +117,10 @@ export function splitOff(asked: AskedQuery): Split | null {
           upTo: expr.upTo && { at: placeOf(expr.upTo.expr), isDescending: expr.upTo.isDescending },
         }
       }
+      case 'place': {
+        if (isInside) fail('not_allowed', 'One OVER does not stand in another one.', expr)
+        return { is: 'place', by: expr.by.map(placeOf), order: expr.order.map((one) => ({ by: besideEach(one.expr) ?? { is: 'cell', at: placeOf(one.expr) }, isDescending: one.isDescending })), isDense: expr.name === 'dense_rank' }
+      }
       case 'call': {
         // nothing is divided by zero here without a word: there is no number then
         if (expr.name === 'nullif' && expr.args.length === 2 && isZero(expr.args[1]!)) return formulaOf(expr.args[0]!, isInside)
@@ -107,6 +132,7 @@ export function splitOff(asked: AskedQuery): Split | null {
     return { is: 'cell', at: placeOf(expr) }
   }
   const wantedOf = (expr: AskedExpr): Omit<Wanted, 'item'> => (expr.kind === 'call' && expr.name === 'round' && (expr.args.length === 1 || expr.args.length === 2) ? { formula: formulaOf(expr.args[0]!), digits: digitsOf(expr.args, expr) } : { formula: formulaOf(expr), digits: null })
+  const test = kept && { test: testOf(kept, (expr) => wantedOf(expr).formula), spot: kept }
   const columns = whole.items.map((item) => { const at = straight.get(item); return at === undefined ? { ...wantedOf(item.expr), item } : { at } })
 
   /** What a line is put in order by, when it is worked out. */
@@ -123,15 +149,69 @@ export function splitOff(asked: AskedQuery): Split | null {
   const order = orders.map(({ one, by }) => ({ by: by ?? { is: 'cell' as const, at: placeOf(rest.find(({ from }) => from === one.from)!.expr) }, isDescending: one.isDescending, spot: one }))
   const groupBy = whole.groupBy.map((expr) => (expr.kind === 'number' && whole.items[Number(expr.value) - 1] ? whole.items[Number(expr.value) - 1]!.expr : expr))
   if (items.length > MAX_ITEMS) fail('too_large', `At most ${MAX_ITEMS} columns can stand here.`, whole.items[0]!)
-  return { query: { ...whole, items, groupBy, orderBy: rest, limit: null }, each: { items: columns, order, limit: whole.limit }, one, names: whole.items.map(namesOf) }
+  return { query: { ...whole, items, groupBy, orderBy: rest, limit: null }, each: { items: columns, order, limit: whole.limit, kept: test }, one, names: whole.items.map(namesOf) }
 }
+
+/**
+ * `SELECT region, product FROM (SELECT …, rank() OVER (…) AS place …) WHERE place = 1` chooses among the lines of the one inside, as QUALIFY does there. Of each name stands here then what it is.
+ */
+function withLinesChosen(query: AskedQuery): AskedQuery {
+  if (query.around?.before) {
+    const { before, ...last } = query.around
+    const first = withLinesChosen({ ...query, around: before })
+    if (first.around) fail('not_allowed', 'The SELECT inside gives one line already, so nothing more is made of it.', last.items[0]!)
+    return withLinesChosen({ ...first, around: last })
+  }
+  const { around, kept, ...inner } = query
+  const own = new Map(inner.items.flatMap(({ as, expr }) => (as === null ? [] : [[as.toLowerCase(), expr] as const])))
+  const first = kept === undefined ? undefined : withNames(kept, (name) => (name.table === null ? own.get(name.name.toLowerCase()) : undefined) ?? name)
+  if (!around || (around.isOne && around.where === null)) return { ...query, ...(first && { kept: first }) }
+  if (inner.isDistinct || inner.limit !== null) fail('not_allowed', `The SELECT inside takes ${inner.isDistinct ? 'each line once' : 'only its first lines'} already, so nothing more is chosen around it. Write one SELECT, with ${BEST_OF_EACH}.`, around.where ?? around.items[0]!)
+  const names = inner.items.map(namesOf)
+  const itemOf = (name: string, spot: Spot): AskedItem => inner.items[names.findIndex((one) => one.includes(name.toLowerCase()))] ?? fail('unknown_field', noSuchName(name, names), spot)
+  const inside = (expr: AskedExpr): AskedExpr => withNames(expr, ({ name, ...spot }) => itemOf(name, spot).expr)
+  const where = around.where && inside(around.where)
+  if (first !== undefined && where !== null && isOver(where)) fail('not_allowed', 'The SELECT inside chooses among its lines already, and a place or a share around it would be one among those that stay. Write one SELECT with both conditions behind QUALIFY.', around.where!)
+  /** `GROUP BY 1` and `ORDER BY bought` mean what the one inside calls so, whatever is left of it. */
+  const meant = (expr: AskedExpr): AskedExpr => (expr.kind === 'number' ? (inner.items[Number(expr.value) - 1]?.expr ?? expr) : expr.kind === 'name' && expr.table === null ? (own.get(expr.name.toLowerCase()) ?? expr) : expr)
+  const chosen = [first, where].flatMap((one) => one ?? [])
+  return {
+    ...inner, groupBy: inner.groupBy.map(meant), ...(chosen.length > 0 && { kept: chosen.reduce((left, right): AskedExpr => ({ kind: 'logic', op: 'and', left, right, from: left.from, to: right.to })) }),
+    ...(around.isOne ? { orderBy: [], around } : {
+      items: around.items.flatMap((item) => (item.expr.kind === 'name' ? [{ ...itemOf(item.expr.name, item.expr), ...(item.as !== null && { as: item.as }) }] : item.expr.kind === 'all' ? inner.items : [{ ...item, expr: inside(item.expr) }])),
+      orderBy: around.orderBy.length > 0 ? around.orderBy.map((one) => ({ ...one, expr: one.expr.kind === 'number' ? one.expr : inside(one.expr) })) : inner.orderBy.map((one) => ({ ...one, expr: meant(one.expr) })), limit: around.limit,
+    }),
+  }
+}
+const withNames = (expr: AskedExpr, by: (name: Extract<AskedExpr, { kind: 'name' }>) => AskedExpr): AskedExpr => mapped(expr, (one) => (one.kind === 'name' ? by(one) : one))
+const noSuchName = (name: string, names: Split['names']): string => `The SELECT inside has no column "${name}". It has ${names.flatMap(([first]) => first ?? []).join(', ') || 'none with a name'}. Give each one a name with AS.`
+
+/** Which lines stay, by numbers that are worked out of them. */
+function testOf(expr: AskedExpr, formulaOf: (expr: AskedExpr) => LineFormula): LineTest {
+  const inside = (one: AskedExpr): LineTest => testOf(one, formulaOf)
+  const compare = (op: CompareSign, left: AskedExpr, right: AskedExpr): LineTest => {
+    if ((op === '=' || op === '<>') && right.kind === 'text') { const same: LineTest = { is: 'same', of: formulaOf(left), values: [right.value] }; return op === '=' ? same : { is: 'not', of: same } }
+    for (const side of [left, right]) if (side.kind === 'text' || side.kind === 'day' || side.kind === 'flag' || side.kind === 'nothing') fail('wrong_type', ONLY_NUMBERS, side)
+    return { is: 'compare', op, left: formulaOf(left), right: formulaOf(right) }
+  }
+  switch (expr.kind) {
+    case 'compare': return compare(expr.op, expr.left, expr.right)
+    case 'logic': return { is: expr.op, left: inside(expr.left), right: inside(expr.right) }
+    case 'not': return { is: 'not', of: inside(expr.of) }
+    case 'between': return { is: 'and', left: compare('>=', expr.of, expr.low), right: compare('<=', expr.of, expr.high) }
+    case 'in': return expr.values.map((value) => compare('=', expr.of, value)).reduce((left, right): LineTest => ({ is: 'or', left, right }))
+    case 'missing': return { is: 'missing', of: formulaOf(expr.of) }
+    default: return fail('wrong_type', ONLY_NUMBERS, expr)
+  }
+}
+const ONLY_NUMBERS = "Lines are chosen by numbers, such as rank() OVER (…) <= 3 or share > 5, or by a name as it stands there: region = 'South'. A condition about a day or a part of a name stands in WHERE, before GROUP BY: in the SELECT inside, when there are two."
 
 /** `SELECT median(amount) FROM order`: no database of a map is asked for it, so the rows are the lines. */
 function withMedian(query: AskedQuery): AskedQuery {
   const [only, ...others] = query.items
   const expr = only?.expr
-  if (query.around || others.length > 0 || query.groupBy.length > 0 || query.having !== null || query.isDistinct || expr?.kind !== 'call' || expr.name !== 'median' || expr.args.length !== 1) return query
-  return { ...query, items: [{ ...only!, expr: expr.args[0]!, as: 'value' }], around: [{ ...only!, as: only!.as ?? 'median', expr: { ...expr, args: [{ kind: 'name', table: null, name: 'value', from: expr.from, to: expr.to }] } }] }
+  if (query.around || query.kept || others.length > 0 || query.groupBy.length > 0 || query.having !== null || query.isDistinct || expr?.kind !== 'call' || expr.name !== 'median' || expr.args.length !== 1) return query
+  return { ...query, items: [{ ...only!, expr: expr.args[0]!, as: 'value' }], around: { items: [{ ...only!, as: only!.as ?? 'median', expr: { ...expr, args: [{ kind: 'name', table: null, name: 'value', from: expr.from, to: expr.to }] } }], where: null, orderBy: [], limit: null, isOne: true } }
 }
 function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind: 'over' }>, 'name' | 'isDistinct' | 'of'> & Spot): LineHow {
   const how = name === 'median' ? 'median' : FUNCTIONS[name]!
@@ -141,10 +221,11 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 }
 
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
-interface Cell { column: CheckedColumn; part: Part<LineFormula>; adds: boolean; isMixed: boolean; tax: TaxOf | null; measure: UnitOf | null; /** The column of the lines that names the unit of each of them. */ unitAt: number | null; mayAdd(isSum: boolean): void }
+interface Cell { column: CheckedColumn; part: Part<LineFormula>; adds: boolean; isMixed: boolean; tax: TaxOf | null; measure: UnitOf | null; /** The column of the lines that names the unit of each of them. */ unitAt: number | null; stands?: StandsInLines | undefined; mayAdd(isSum: boolean): void }
 /** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. `notes`: what whoever reads the answer has to know of it. */
 export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Askable, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
-  const cells = question.columns.map((column, at): Cell => ({ column, part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), ...unitOf(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
+  const stands = standsInLines(question, (id) => askable.tables.find((table) => table.id === id))
+  const cells = question.columns.map((column, at): Cell => ({ column, stands: stands[at], part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), ...unitOf(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const ofEach = question.used.numbers[0] === undefined ? '' : outOfEach(askable, question.used.numbers[0], 'median')
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', `The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for${ofEach === '' ? '.' : `, such as ${ofEach}, with the WHERE inside.`}`, spot)
@@ -156,11 +237,15 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
       return { column: columnOf(item.formula, cells, item.digits, item.item, titleOf(item.item), notes), from: item.formula }
     }),
     order: each.order.map(({ by, isDescending, spot }) => { if (by.is !== 'cell') { lines(spot); columnOf(by, cells, null, spot, '', notes) } return { by, isDescending } }),
-    limit: Math.min(each.limit ?? limit, limit),
+    limit: Math.min(each.limit ?? limit, limit), ...(each.kept && { kept: checkedTest(each.kept.test, cells, each.kept.spot, notes) }),
   }
+  if (each?.kept) lines(each.kept.spot)
+  const beyond = each && [...each.items.flatMap((item) => ('at' in item ? [] : [{ formulas: everyFormula(item.formula), spot: item.item as Spot }])), ...(each.kept ? [{ formulas: insideTest(each.kept.test).flatMap(everyFormula), spot: each.kept.spot }] : [])].find(({ formulas }) => formulas.some(({ is }) => is === 'over' || is === 'place'))
+  if (beyond && isOneLine(question)) fail('not_allowed', ALONE, beyond.spot)
   if (one === null) return { isOfAll: true, each: beside, one: null }
+  const standing = (from: LineFormula): StandsInLines | undefined => everyFormula(from).flatMap((part) => (part.is === 'cell' && cells[part.at]!.stands ? [cells[part.at]!.stands] : []))[0]
   // what stands beside each line can be added up too: the shares of the ten largest
-  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, tax: taxIn(column, question), ...unitOf(column, question, beside.columns), mayAdd: () => undefined }))
+  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? { ...cells[from.at]!, ...(isOfNewest(each?.kept?.test, cells[from.at]!.stands) && { stands: undefined }) } : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, stands: isOfNewest(each?.kept?.test, standing(from)) ? undefined : standing(from), tax: taxIn(column, question), ...unitOf(column, question, beside.columns), mayAdd: () => undefined }))
   lines(one[0]!)
   return {
     isOfAll: each !== null || query.limit === null,
@@ -174,6 +259,36 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
     }),
   }
 }
+/** `rank() OVER (PARTITION BY tank ORDER BY read_at DESC) = 1`: of each tank its newest line alone. */
+function isOfNewest(test: LineTest | undefined, stands: StandsInLines | undefined): boolean {
+  if (!test || !stands) return false
+  if (test.is === 'and') return isOfNewest(test.left, stands) || isOfNewest(test.right, stands)
+  if (test.is !== 'compare' || test.op !== '=') return false
+  const [place, one] = test.left.is === 'place' ? [test.left, test.right] : [test.right, test.left]
+  return place.is === 'place' && one.is === 'number' && Number(one.value) === 1 && stands.isNewest(place.order.flatMap(({ by, isDescending }) => (by.is === 'cell' ? [{ at: by.at, isDescending }] : [])))
+}
+const ALONE = "WHERE leaves one line here, and the place or the share of a line alone says nothing: it is always the first one and has all of it. Work it out of all lines and choose this one around them: SELECT region, place FROM (SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region) WHERE region = 'South'."
+/** Whether a condition holds each column by which the lines are made to one value, as `region = 'South'` does for a line for each region. */
+function isOneLine({ isGrouped, keys, where }: CheckedQuestion): boolean {
+  const parts = (one: Expr): Expr[] => (one.kind === 'logic' && one.op === 'and' ? [...parts(one.left), ...parts(one.right)] : [one])
+  const held = new Set((where ? parts(where) : []).flatMap((one) => (one.kind === 'compare' && one.op === '==' ? [[one.left, one.right], [one.right, one.left]].flatMap(([own, other]) => (own!.kind === 'reference' && own!.reference.root === 'row' && other!.kind === 'literal' ? [own!.reference.path.join('.')] : [])) : [])))
+  return isGrouped && keys.length > 0 && keys.every((key) => key.kind === 'field' && held.has(key.field))
+}
+/** Each side has to be a number, and the two may not be of two currencies. */
+function checkedTest(test: LineTest, cells: readonly Cell[], spot: Spot, notes: Set<string>): LineTest {
+  const of = (formula: LineFormula): CheckedColumn => columnOf(formula, cells, null, spot, '', notes)
+  switch (test.is) {
+    case 'and':
+    case 'or': for (const side of [test.left, test.right]) checkedTest(side, cells, spot, notes); break
+    case 'not': checkedTest(test.of, cells, spot, notes); break
+    case 'missing': of(test.of); break
+    case 'same': if (test.of.is !== 'cell' || cells[test.of.at]!.column.kind !== 'text') fail('wrong_type', ONLY_NUMBERS, spot); break
+    case 'compare':
+      for (const side of [test.left, test.right]) if (!NUMBERS.has(of(side).kind)) fail('wrong_type', ONLY_NUMBERS, spot)
+      of({ is: 'math', op: '-', left: test.left, right: test.right })
+  }
+  return test
+}
 const titleOf = ({ as, expr }: AskedItem): string => as ?? (expr.kind === 'over' || expr.kind === 'call' ? `${expr.name} ${nameIn(expr)}`.trim() : 'value')
 const nameIn = (expr: AskedExpr): string => everyPart(expr).flatMap((part) => (part.kind === 'name' ? [part.name] : []))[0] ?? ''
 
@@ -181,7 +296,7 @@ const nameIn = (expr: AskedExpr): string => everyPart(expr).flatMap((part) => (p
 function madeOfAll(expr: AskedExpr, names: Split['names'], isInside = false): LineFormula {
   const cell = (name: string, spot: Spot): LineFormula => {
     const at = names.findIndex((own) => own.includes(name.toLowerCase()))
-    return at >= 0 ? { is: 'cell', at } : fail('unknown_field', `The SELECT inside has no column "${name}". It has ${names.flatMap(([first]) => first ?? []).join(', ') || 'none with a name'}. Give each one a name with AS.`, spot)
+    return at >= 0 ? { is: 'cell', at } : fail('unknown_field', noSuchName(name, names), spot)
   }
   switch (expr.kind) {
     case 'number': return { is: 'number', value: expr.value }
@@ -192,10 +307,12 @@ function madeOfAll(expr: AskedExpr, names: Split['names'], isInside = false): Li
       const [of, ...more] = expr.args
       if (expr.name === 'nullif' && more.length === 1 && isZero(more[0]!)) return madeOfAll(of!, names, isInside)
       if (isInside || !(expr.name === 'median' || Object.hasOwn(FUNCTIONS, expr.name))) return fail('not_allowed', `Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round, and not "${expr.name}".`, expr)
-      if (expr.only !== null) return fail('not_allowed', 'To take only some of the lines, put the condition into HAVING of the SELECT inside.', expr.only)
+      // `sum(CASE WHEN place <= 10 THEN turnover END)` says the same as FILTER
+      if (of?.kind === 'case' && more.length === 0 && expr.only === null && of.cases.length === 1 && (of.otherwise === null || of.otherwise.kind === 'nothing' || (expr.name === 'sum' && isZero(of.otherwise)))) return madeOfAll({ ...expr, args: [of.cases[0]!.then], only: of.cases[0]!.when }, names)
       const isOfLines = of === undefined || of.kind === 'all'
+      const only = expr.only && testOf(expr.only, (one) => madeOfAll(one, names, true))
       if (more.length > 0 || (isOfLines && FUNCTIONS[expr.name] !== 'count')) return fail('wrong_arguments', `"${expr.name}" takes one column of the SELECT inside.`, expr)
-      return { is: 'over', how: howOf({ name: expr.name, isDistinct: expr.isDistinct, of: isOfLines ? null : of, from: expr.from, to: expr.to }), of: isOfLines ? null : madeOfAll(of, names, true), by: [], upTo: null }
+      return { is: 'over', how: howOf({ name: expr.name, isDistinct: expr.isDistinct, of: isOfLines ? null : of, from: expr.from, to: expr.to }), of: isOfLines ? null : madeOfAll(of, names, true), by: [], upTo: null, ...(only && { only }) }
     }
     default: return fail('not_allowed', 'Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round.', expr)
   }
@@ -211,10 +328,21 @@ const exprOf = (formula: LineFormula, cells: readonly Cell[]): Expr => {
     case 'minus': return { kind: 'minus', of: exprOf(formula.of, cells), ...at }
     case 'math': return { kind: 'math', op: formula.op, left: exprOf(formula.left, cells), right: exprOf(formula.right, cells), ...at }
     case 'over': return { kind: 'call', name: formula.how, args: [], ...at }
+    case 'place': return { kind: 'call', name: 'count', args: [], ...at }
     default: return { kind: 'call', name: cells[formula.at]!.column.how ?? 'value', args: [], ...at }
   }
 }
-const everyFormula = (formula: LineFormula): LineFormula[] => [formula, ...(formula.is === 'math' ? [formula.left, formula.right] : 'of' in formula && formula.of !== null ? [formula.of] : []).flatMap(everyFormula)]
+const everyFormula = (formula: LineFormula): LineFormula[] => [formula, ...insideFormula(formula).flatMap(everyFormula)]
+function insideFormula(formula: LineFormula): LineFormula[] {
+  switch (formula.is) {
+    case 'math': return [formula.left, formula.right]
+    case 'minus': return [formula.of]
+    case 'over': return [...(formula.of ? [formula.of] : []), ...(formula.only ? insideTest(formula.only) : [])]
+    case 'place': return formula.order.map(({ by }) => by)
+    default: return []
+  }
+}
+const insideTest = (test: LineTest): LineFormula[] => (test.is === 'missing' || test.is === 'same' ? [test.of] : test.is === 'not' ? insideTest(test.of) : test.is === 'compare' ? [test.left, test.right] : [...insideTest(test.left), ...insideTest(test.right)])
 const isHundred = (formula: LineFormula): boolean => formula.is === 'number' && Number(formula.value) === 100
 /** The same for every line, so that it can stand behind a "/" without changing what may be added up. */
 const isSameInEach = (formula: LineFormula): boolean => (formula.is === 'over' ? formula.upTo === null && formula.by.length === 0 : formula.is === 'math' ? isSameInEach(formula.left) && isSameInEach(formula.right) : formula.is === 'minus' ? isSameInEach(formula.of) : formula.is === 'number')
@@ -276,9 +404,16 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         return { kind, unit, tax, measure }
       }
       case 'minus': return numbered(madeOf(one.of))
+      case 'place': {
+        const [first] = one.order
+        const kinds = one.order.map(({ by }) => (by.is === 'cell' && !cells[by.at]!.isMixed ? cells[by.at]!.column : madeOf(by)).kind)
+        if (!NUMBERS.has(kinds[0]!) && !TIMES.has(kinds[0]!)) return fail('wrong_type', `"${first!.by.is === 'cell' ? cells[first!.by.at]!.column.title : 'This'}" says nothing about who is first. Take a number or a time: ${BEST_OF_EACH}.`, spot)
+        return { kind: 'whole', unit: null, tax: null, measure: null }
+      }
       case 'over': {
         const ofDay = one.upTo && cells[one.upTo.at]!.column
         if (ofDay && !NUMBERS.has(ofDay.kind) && !TIMES.has(ofDay.kind)) return fail('wrong_type', `The lines have no order by "${ofDay.title}" that means something for a sum. Take a time such as date_trunc('month', …), or a number.`, spot)
+        if (one.only) checkedTest(one.only, cells, spot, notes)
         if (one.of === null) return { kind: 'whole', unit: null, tax: null, measure: null }
         const made = madeOf(one.of)
         if (one.how === 'count' || one.how === 'count_different') return { kind: 'whole', unit: null, tax: null, measure: null }
@@ -286,6 +421,10 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         if (one.how === 'sum' && !isAdded(one.of, cells)) {
           const its = everyFormula(one.of).flatMap((part) => (part.is === 'cell' && !cells[part.at]!.adds ? [cells[part.at]!.column.title] : []))[0] ?? 'This'
           return fail('not_allowed', `The lines of "${its}" cannot be added up: a share and an average are no sums, and who is counted once in each line can stand in several of them. For the whole, ask the same number without GROUP BY.`, spot)
+        }
+        for (const part of one.how === 'sum' ? everyFormula(one.of) : []) {
+          const stands = part.is === 'cell' ? cells[part.at]!.stands : undefined
+          if (stands && !(stands.times !== null && one.upTo === null && stands.times.every((at) => one.by.includes(at)))) fail('not_allowed', stands.says, spot)
         }
         if (one.how !== 'min' && one.how !== 'max') for (const part of everyFormula(one.of)) if (part.is === 'cell') cells[part.at]!.mayAdd(one.how === 'sum')
         if (isOpenUnit(made.measure) && !everyFormula(one.of).every((part) => part.is !== 'cell' || cells[part.at]!.measure?.holder == null || one.by.includes(cells[part.at]!.unitAt ?? -1))) return fail('wrong_unit', `Each line of "${made.measure.called}" has a unit of its own, and nobody adds up or compares kilograms and pieces. Choose one unit in WHERE, or take only the lines of one unit together: PARTITION BY the column that names it.`, spot)
@@ -337,7 +476,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
   const named = everyFormula(formula).flatMap((part) => (part.is === 'cell' ? [cells[part.at]!.column] : []))
   return {
     title, isOwnTitle: true, how: null, kind: digits !== null && made.kind === 'whole' ? 'number' : made.kind, unit: made.unit, digits, ...saysTax(made.tax), ...saysUnit(made.measure),
-    isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'median')) && named.some(({ isPersonal }) => isPersonal),
+    isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'median' || part.only !== undefined)) && named.some(({ isPersonal }) => isPersonal),
     number: null, from: named.find(({ from }) => 'formula' in from)?.from ?? { formula: { kind: 'literal', type: 'whole', value: '1', from: spot.from, to: spot.to } },
   }
 }
@@ -353,6 +492,7 @@ function partOf(formula: LineFormula, cells: readonly Cell[]): Part<LineFormula>
     case 'math': return formula
     case 'minus': return { is: 'same', of: formula.of }
     case 'over': return formula.of === null || formula.how === 'count' || formula.how === 'count_different' ? { is: 'count', name: 'count(*)' } : { is: 'same', of: formula.of }
+    case 'place': return { is: 'other' }
     case 'cell': return cells[formula.at]!.part
   }
 }
@@ -371,19 +511,24 @@ export class TooManyLines extends Error {
 export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string | null>>; more: boolean; notes: string[] }
 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
-export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean): WorkedOn {
+export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean, next?: AnswerLine): WorkedOn {
   const { over, ...asked } = question
-  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
+  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [...fromNothing(question, lines), ...sharedPlace(question, lines, next)] }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
   const sameWeight = (made: readonly LineColumn[], madeOf: readonly LineColumn[] | null): string[] => (lines.length > 1 && isAverageOfRates(made.map(({ from }) => from), question, madeOf?.map(({ from }) => from) ?? null) ? [SAME_WEIGHT] : [])
   let now: WorkedOn = { question: asked, rows: lines.map((line) => [...line]), more: false, notes: [] }
   if (over.each) {
-    const { columns, order, limit } = over.each
+    const { columns, order, limit, kept } = over.each
     const made = new Lines(now.rows, asked)
-    const all = made.sorted(order)
+    const all = made.sorted(order).filter((at) => kept === undefined || made.passes(kept, at))
+    const sharedLast = (of: readonly LineColumn[], [first]: typeof order, sorted: readonly number[]): string[] => {
+      const by = first && of.find((one) => isSameShape(one.from, first.by))
+      const [last, next] = [sorted[limit - 1], sorted[limit]].map((at) => (by === undefined || at === undefined ? null : made.written(by, at, false)))
+      return by !== undefined && NUMBERS.has(by.column.kind) && last != null && last === next ? [SHARED_PLACE] : []
+    }
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
-    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null)]
+    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null), ...sharedLast(columns, order, all)]
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)
@@ -423,6 +568,7 @@ class Lines {
   private readonly kinds: ReadonlyArray<CheckedColumn['kind']>
   /** What is made of several lines, by the formula and the lines that it is made of. */
   private readonly known = new Map<LineFormula, { same: ReadonlyMap<string, readonly number[]>; made: Map<string, string | Exact | null> }>()
+  private readonly places = new Map<LineFormula, ReadonlyMap<number, Exact>>()
 
   constructor(lines: readonly AnswerLine[], { columns }: Pick<CheckedQuestion, 'columns'>) {
     this.lines = lines
@@ -440,6 +586,7 @@ class Lines {
   }
   /** A day stands there as it is written. */
   private any(formula: LineFormula, at: number): string | Exact | null {
+    if (formula.is === 'place') return this.placesOf(formula).get(at) ?? null
     if (formula.is !== 'over') return this.value(formula, at)
     const { same, made } = this.known.get(formula) ?? this.begun(formula)
     const group = this.groupOf(formula.by, at)
@@ -472,20 +619,67 @@ class Lines {
   sorted(order: ReadonlyArray<{ by: LineFormula; isDescending: boolean }>): number[] {
     const all = [...this.lines.keys()]
     if (order.length === 0) return all
-    const isText = ({ by }: { by: LineFormula }): boolean => by.is === 'cell' && !NUMBERS.has(this.kinds[by.at]!)
-    const values = order.map((one) => all.map((at) => (one.by.is === 'cell' && isText(one) ? (this.lines[at]![one.by.at] ?? null) : this.value(one.by, at))))
-    const compared = (a: string | Exact, b: string | Exact): number => (typeof a === 'string' || typeof b === 'string' ? (a < b ? -1 : a > b ? 1 : 0) : isAbove(a, b))
+    const values = order.map((one) => all.map((at) => this.sortedBy(one.by, at)))
     return all.sort((a, b) => {
       for (const [at, { isDescending }] of order.entries()) {
         const [first, second] = [values[at]![a]!, values[at]![b]!]
-        const found = first === null || second === null ? Number(first === null) - Number(second === null) : (isDescending ? -1 : 1) * compared(first, second)
+        const found = first === null || second === null ? Number(first === null) - Number(second === null) : (isDescending ? -1 : 1) * inOrder(first, second)
         if (found !== 0) return found
       }
       return a - b
     })
   }
+  private sortedBy(by: LineFormula, at: number): string | Exact | null { return by.is === 'cell' && !NUMBERS.has(this.kinds[by.at]!) ? (this.lines[at]![by.at] ?? null) : this.value(by, at) }
+  /** A line whose own value is empty has no place. */
+  private placesOf(formula: Extract<LineFormula, { is: 'place' }>): ReadonlyMap<number, Exact> {
+    const known = this.places.get(formula)
+    if (known) return known
+    const places = new Map<number, Exact>()
+    const last = new Map<string, { at: number; place: number; count: number }>()
+    const { by, order, isDense } = formula
+    const isSame = (a: number, b: number): boolean => values.every((all) => { const [first, second] = [all[a]!, all[b]!]; return first === null || second === null ? first === second : inOrder(first, second) === 0 })
+    const values = order.map((one) => [...this.lines.keys()].map((at) => this.sortedBy(one.by, at)))
+    for (const at of this.sorted(order)) {
+      if (values[0]![at] === null) continue
+      const group = this.groupOf(by, at), before = last.get(group)
+      const count = (before?.count ?? 0) + 1
+      const place = !before ? 1 : isSame(before.at, at) ? before.place : isDense ? before.place + 1 : count
+      last.set(group, { at, place, count })
+      places.set(at, wholeNumber(place))
+    }
+    this.places.set(formula, places)
+    return places
+  }
+  passes(test: LineTest, at: number): boolean { return this.isTrue(test, at) === true }
+  /** Null: nobody can say, because something of it is empty. */
+  private isTrue(test: LineTest, at: number): boolean | null {
+    switch (test.is) {
+      case 'missing': { const { of } = test; return of.is === 'cell' ? (this.lines[at]![of.at] ?? null) === null : this.value(of, at) === null }
+      case 'same': { const own = test.of.is === 'cell' ? (this.lines[at]![test.of.at] ?? null) : null; return own === null ? null : test.values.includes(own) }
+      case 'not': { const found = this.isTrue(test.of, at); return found === null ? null : !found }
+      case 'and':
+      case 'or': {
+        const [left, right] = [this.isTrue(test.left, at), this.isTrue(test.right, at)], decides = test.is === 'or'
+        return left === decides || right === decides ? decides : left === null || right === null ? null : !decides
+      }
+      case 'compare': {
+        const [left, right] = [this.value(test.left, at), this.value(test.right, at)]
+        if (left === null || right === null) return null
+        const found = isAbove(left, right)
+        switch (test.op) {
+          case '=': return found === 0
+          case '<>': return found !== 0
+          case '<': return found < 0
+          case '<=': return found <= 0
+          case '>': return found > 0
+          case '>=': return found >= 0
+        }
+      }
+    }
+  }
   /** What is empty counts nowhere, as in every database. */
-  private madeOf({ how, of }: Extract<LineFormula, { is: 'over' }>, lines: readonly number[]): string | Exact | null {
+  private madeOf({ how, of, only }: Extract<LineFormula, { is: 'over' }>, all: readonly number[]): string | Exact | null {
+    const lines = only === undefined ? all : all.filter((at) => this.passes(only, at))
     if (of === null) return wholeNumber(lines.length)
     if (of.is === 'cell' && !NUMBERS.has(this.kinds[of.at]!)) {
       const texts = lines.flatMap((at) => this.lines[at]![of.at] ?? [])
@@ -514,6 +708,7 @@ class Lines {
       case 'number': return parseExact(formula.value)
       case 'cell': { const cell = this.lines[at]?.[formula.at]; return cell == null ? null : parseExact(cell) }
       case 'minus': { const of = this.value(formula.of, at); return of && negate(of) }
+      case 'place':
       case 'over': { const found = this.any(formula, at); return typeof found === 'string' ? null : found }
       case 'math': {
         const [left, right] = [this.value(formula.left, at), this.value(formula.right, at)]
@@ -532,4 +727,5 @@ class Lines {
 }
 const isAbove0 = (value: Exact): boolean => value.num > 0n
 const sumOf = (values: readonly Exact[]): Exact => values.reduce(add, ZERO)
+const inOrder = (a: string | Exact, b: string | Exact): number => (typeof a === 'string' || typeof b === 'string' ? (a < b ? -1 : a > b ? 1 : 0) : isAbove(a, b))
 const textOf = (value: Exact): string => (writeExact(value) as { text: string }).text

@@ -157,7 +157,7 @@ actions:
     answer: { fields: { <<: *from_conversation, messages: messages } }
 
   answer-customer:
-    version: "1"
+    version: "2"
     title: { en: Answer the customer, de: Dem Kunden antworten }
     about:
       en: "The customer gets this text. It cannot be taken back. A closed conversation is open again afterwards."
@@ -170,18 +170,19 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
     input:
       type: object
-      properties: { conversation: *number, text: &message { type: string, title: Text, maxLength: 60000 }, colleague: &colleague { type: string, title: "Number of the colleague in whose name it goes out. Without it, the one to whom the token belongs", maxLength: 20 } }
+      properties: { conversation: *number, text: &message { type: string, title: Text, maxLength: 60000 }, marked: &marked_words { type: boolean, title: "The text is Markdown. The customer gets its words without the signs, because Intercom takes no form here. Without it, every sign stays as it is" }, colleague: &colleague { type: string, title: "Number of the colleague in whose name it goes out. Without it, the one to whom the token belongs", maxLength: 20 } }
       required: [conversation, text]
     output: &message_made { type: object, properties: { message: { type: string, title: Number of the message } }, required: [message] }
     code: answer-customer
     look: { code: answered, answer: { list: found } }
 
   write-note:
-    version: "1"
+    version: "2"
     title: { en: Write an internal note, de: Eine interne Notiz schreiben }
     about:
       en: "Only colleagues see it. The customer gets nothing."
@@ -198,7 +199,7 @@ actions:
     record: "conversation/{conversation}"
     input:
       type: object
-      properties: { conversation: *number, text: *message, colleague: *colleague }
+      properties: { conversation: *number, text: *message, marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }, colleague: *colleague }
       required: [conversation, text]
     output: *message_made
     code: write-note
@@ -536,7 +537,7 @@ actions:
     look: { code: changed-ticket, answer: { list: found } }
 
   answer-ticket:
-    version: "1"
+    version: "2"
     title: { en: Answer the customer on a ticket, de: Dem Kunden in einem Ticket antworten }
     about:
       en: "The customer gets this text. It cannot be taken back. A ticket that only colleagues see takes no answers."
@@ -549,18 +550,19 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: ticket-answered-since, shown_by: [read-ticket] }
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
     input:
       type: object
-      properties: { ticket: *ticket_number, text: *message, colleague: *colleague }
+      properties: { ticket: *ticket_number, text: *message, marked: *marked_words, colleague: *colleague }
       required: [ticket, text]
     output: *message_made
     code: answer-ticket
     look: { code: ticket-answered, answer: { list: found } }
 
   write-note-to-ticket:
-    version: "1"
+    version: "2"
     title: { en: Write an internal note to a ticket, de: Eine interne Notiz zu einem Ticket schreiben }
     about:
       en: "Only colleagues see it. The customer gets nothing."
@@ -577,7 +579,7 @@ actions:
     record: "ticket/{ticket}"
     input:
       type: object
-      properties: { ticket: *ticket_number, text: *message, colleague: *colleague }
+      properties: { ticket: *ticket_number, text: *message, marked: *marked_text, colleague: *colleague }
       required: [ticket, text]
     output: *message_made
     code: write-note-to-ticket
@@ -1144,3 +1146,100 @@ starts:
       open_end: true
       request: { method: POST, path: /tickets/search, body: { query: "${made.query}", sort: { field: updated_at, order: ascending } } }
       answer: { list: tickets, next: *next, size: *size }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-customer:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
+      title: { en: Answer the customer, de: Dem Kunden antworten }
+      about:
+        en: "The customer gets this text. It cannot be taken back. A closed conversation is open again afterwards."
+        de: "Der Kunde bekommt diesen Text. Er lässt sich nicht zurücknehmen. Ein geschlossenes Gespräch ist danach wieder offen."
+      words:
+        en: [reply to a conversation, write to the customer, send an answer, public reply]
+        de: [auf ein Gespräch antworten, dem Kunden schreiben, Antwort senden, öffentliche Antwort]
+      docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/replyconversation
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: [write_conversations, read_conversations, read_admins]
+      record: "conversation/{conversation}"
+      input:
+        type: object
+        properties: { conversation: *number, text: *message, colleague: *colleague }
+        required: [conversation, text]
+      output: *message_made
+      code: answer-customer
+      look: { code: answered, answer: { list: found } }
+  write-note:
+    - version: "1"
+      title: { en: Write an internal note, de: Eine interne Notiz schreiben }
+      about:
+        en: "Only colleagues see it. The customer gets nothing."
+        de: "Nur Kollegen sehen sie. Der Kunde bekommt nichts."
+      words:
+        en: [internal comment, private note, note for colleagues, comment that the customer does not see]
+        de: [interner Kommentar, private Notiz, Notiz für Kollegen, "Kommentar, den der Kunde nicht sieht"]
+      docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/replyconversation
+      changes: true
+      undo: null
+      no_way_back: by_hand
+      repeat: look
+      right: [write_conversations, read_conversations, read_admins]
+      record: "conversation/{conversation}"
+      input:
+        type: object
+        properties: { conversation: *number, text: *message, colleague: *colleague }
+        required: [conversation, text]
+      output: *message_made
+      code: write-note
+      look: { code: noted, answer: { list: found } }
+  answer-ticket:
+    - version: "1"
+      answered: { code: ticket-answered-since, shown_by: [read-ticket] }
+      title: { en: Answer the customer on a ticket, de: Dem Kunden in einem Ticket antworten }
+      about:
+        en: "The customer gets this text. It cannot be taken back. A ticket that only colleagues see takes no answers."
+        de: "Der Kunde bekommt diesen Text. Er lässt sich nicht zurücknehmen. Ein Ticket, das nur Kollegen sehen, nimmt keine Antworten an."
+      words:
+        en: [reply to a ticket, write to the customer about a ticket, public reply]
+        de: [auf ein Ticket antworten, dem Kunden zu einem Ticket schreiben, öffentliche Antwort]
+      docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: [write_tickets, read_tickets, read_admins]
+      record: "ticket/{ticket}"
+      input:
+        type: object
+        properties: { ticket: *ticket_number, text: *message, colleague: *colleague }
+        required: [ticket, text]
+      output: *message_made
+      code: answer-ticket
+      look: { code: ticket-answered, answer: { list: found } }
+  write-note-to-ticket:
+    - version: "1"
+      title: { en: Write an internal note to a ticket, de: Eine interne Notiz zu einem Ticket schreiben }
+      about:
+        en: "Only colleagues see it. The customer gets nothing."
+        de: "Nur Kollegen sehen sie. Der Kunde bekommt nichts."
+      words:
+        en: [internal comment to a ticket, private note, note for colleagues]
+        de: [interner Kommentar zu einem Ticket, private Notiz, Notiz für Kollegen]
+      docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket
+      changes: true
+      undo: null
+      no_way_back: by_hand
+      repeat: look
+      right: [write_tickets, read_tickets, read_admins]
+      record: "ticket/{ticket}"
+      input:
+        type: object
+        properties: { ticket: *ticket_number, text: *message, colleague: *colleague }
+        required: [ticket, text]
+      output: *message_made
+      code: write-note-to-ticket
+      look: { code: ticket-noted, answer: { list: found } }

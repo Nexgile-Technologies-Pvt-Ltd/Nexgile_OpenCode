@@ -8,6 +8,8 @@ fields:
   price: { type: string, format: decimal, minimum: "0.00", maximum: "9.99", currency: EUR, sent_as: number, tax: included }
   other: { type: string, format: decimal, currency_field: currency, tax: excluded }
   vat: { type: string, format: decimal, currency: EUR, tax: alone }
+  freight: { type: string, format: decimal, currency: EUR, column: FRACHT_CT, kept_in: hundredths }
+  paid: { type: string, format: decimal, currency_field: currency, kept_in: minor_units }
   currency: { type: string }
   weight: { type: string, format: decimal, unit: kg }
   quantity: { type: integer, unit_field: uom }

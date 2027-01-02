@@ -9,11 +9,10 @@ import { AGENT_COMMITS_PAGE, AgentCommits } from '@nexgile/platform-client'
 import { RunnerEventsResponse } from '@nexgile/platform-client/internal'
 import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
-import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { COMMITS_KEPT, COMMITS_KEPT_DAYS, registerCommitsSink } from '../src/modules/git/person/commits.ts'
-import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
 import { PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
+import { sweepAccounts } from './helpers/person-accounts.ts'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
@@ -83,12 +82,7 @@ const list = async (who = adam, cursor?: string) => {
   return AgentCommits.parse(res.body)
 }
 const kept = async () => ((await admin()`select sha from agent_commits order by committed_at desc, id desc`) as { sha: string }[]).map((row) => row.sha)
-async function sweep(): Promise<void> {
-  const jobs = new JobRegistry()
-  registerPersonGitJobs(jobs, app.deps)
-  const job = jobs.get(PERSON_ACCOUNTS_SWEEP_JOB)!
-  await job.handler({}, { db: w.t.db, now: () => new Date(w.clock.now), log: app.deps.logger } as unknown as JobContext)
-}
+const sweep = () => sweepAccounts(app.deps, w.t.db, () => w.clock.now)
 
 beforeAll(async () => {
   w = await orgsWorld()

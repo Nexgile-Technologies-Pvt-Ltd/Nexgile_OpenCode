@@ -39,6 +39,11 @@ export interface QuestionSql {
    * says to the letter what is the same. Undefined: nothing in such a column is ever written so. Null: `same` asks the index already, or only it can say.
    */
   ownType?(sort: ColumnSort, text: string, place: PlaceText): string | null | undefined
+  /**
+   * Whether the value of `ownType` is the same as this text to the letter, so that `same` behind it says nothing more. It is not only longer: PostgreSQL knows how many rows have `"SPRAS" = 'E'`, and takes
+   * one of 200 for `"SPRAS"::text = 'E'` behind it, because nothing is known of what is worked out. With a 200th of the rows it chose a way for a few, and a question of 0.1 s ended after a minute (#2481).
+   */
+  isToTheLetter?(sort: ColumnSort, text: string): boolean
   /** That a column is one of these values of `ownType`, for a system in which a type of a column has an equal sign of its own. */
   isOne?(name: string, sort: ColumnSort, values: readonly string[]): string | null
   /** The same for two columns, which can have different orders of letters. */
@@ -60,8 +65,12 @@ export interface QuestionSql {
    * that its index is used.
    */
   beside?(name: string, sort: ColumnSort, number: string | null): string | null
+  /** A hundredth of a number, or another part of this kind: `by` is `100`. Not there: `* 0.01`, and nothing of it is rounded. Null: the same for this sort of column. */
+  partOf?(number: string, by: string, sort: ColumnSort): string | null
   /** How many rows have something here. */
   count(what: string): string
+  /** For a system that keeps too few digits when it multiplies two numbers as they are. */
+  times?(left: string, right: string): string
   /** Divided by nothing or by zero it is no value. */
   divided(left: string, right: string): string
   /** Whether a column says yes. */
@@ -154,6 +163,8 @@ const postgres: QuestionSql = {
   // whoever gave a column this type said that capitals do not count in it, and each report of the company counts it so
   same: (name, sort, text) => (CITEXT.test(sort.type) ? `lower(${postgres.text(name, sort)}) = lower(${text()})` : `${postgres.text(name, sort)} = ${text()}`),
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
+  // 0017 is no 17, an id in capitals is another text, and the blanks behind a text with a fixed length are not there for the text, and are for the one that is looked for
+  isToTheLetter: ({ kind, type }, text) => (kind === 'integer' ? /^(?:0|-?[1-9]\d{0,17})$/.test(text) : kind === 'uuid' ? text === text.toLowerCase() : /^character\(/.test(type) && !text.endsWith(' ')),
   // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
   isOne: (name, { type }, values) => {
     const schema = CITEXT.exec(type)?.[1]
@@ -429,6 +440,8 @@ const bigquery: QuestionSql = {
   position: (whole, part) => `strpos(${whole}, ${part})`,
   // a sum of whole numbers with 64 bits would fail at the first one that is too large
   number: (name, { kind, type }) => (/^FLOAT/i.test(type) ? `round(cast(${name} as bignumeric), 10)` : kind === 'boolean' ? `cast(${name} as int64)` : `cast(${name} as bignumeric)`),
+  // 0.01 is a number of 64 bits there, and with it the sum would be one too
+  partOf: (number, by) => `${number} / ${by}`,
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as bignumeric) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),

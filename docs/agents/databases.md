@@ -75,6 +75,9 @@ at_once: 5                     # reads at the same time; the others wait
   company map shows both numbers.
 - `tls: off` is for a database on the same machine. Then nothing is encrypted, also not the password.
 - The check of a connection tells an administrator when the account can change data, or when rules about rows do not hold for it.
+- A database that is not kept in UTF-8, as older ones are (`LATIN1`, `WIN1252` and 25 others with one byte for each sign), is read as any other. Where a query asks whether something is equal to a text, is like it or has it in it, a letter that the database does
+  not have is in none of its rows: `name = 'Łódź'` finds nothing in `LATIN1`, and `name <> 'Łódź'` all. Anywhere else, such as in `name < 'Łódź'` or in the name of a column of the answer, the database refuses it, and the message says so. The same holds for the keys and the
+  questions of the [company map](questions-across.md). `SQL_ASCII` says nothing about the letters in it, and the check of the connection says what that means.
 
 ## Prepare a SQL Server database
 

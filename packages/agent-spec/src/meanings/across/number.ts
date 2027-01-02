@@ -14,6 +14,7 @@ import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../sche
 import { checkFormulaTree, checkNumber, unitLike, wrongTax, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.ts'
+import { madeTwice, sayMadeTwice } from '../kept.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from '../units.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
@@ -347,6 +348,9 @@ class Across {
       return other ? { unit: other.measure, isMoney: other.type?.kind === 'money' } : null
     }, (holder) => unitLike(holders.get(holder)))
     for (const { path, isWarning, ...one } of inUnits.problems) this.say(path, 'wrong_unit', one.message, one, isWarning ? 'warning' : 'error')
+    for (const [path, expr] of [[['formula'], formula], [['where'], rows]] as const) {
+      for (const one of expr === null ? [] : madeTwice(expr, (names) => { const at = fields.get(names.join('.')); return at ? { field: at.schema, name: at.written } : null })) this.say([...path], 'made_twice', sayMadeTwice(one), one)
+    }
     if (this.problems.slice(mistakes).some(({ severity }) => severity === 'error')) return end()
 
     const made = this.place(id, thing, whole, rows, fields, day, around, changing, number)

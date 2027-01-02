@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -361,6 +361,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const own = useRef<HTMLButtonElement>(null)
   const button = dots ?? own
   const box = useRef<HTMLDivElement>(null)
+  const saidId = useId()
   const [isOpen, setIsOpen] = useState(() => kept?.current ?? false)
   const setOpen = useCallback((next: boolean) => {
     if (kept) kept.current = next
@@ -387,12 +388,13 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   }, [isOfPage, setOpen])
 
   const groups = groupsOf(menu)
-  const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
+  const count = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0)
+  const hasSearch = count > PAGE_BAR_SEARCH_FROM
   const isPhone = useIsPhone()
   const press = useSheetPress()
   // A menu holds nothing but its entries: with a field over them it is a box with a menu in it. So it is on a phone, where it lies over the
-  // page as a sheet and nothing behind it can be reached
-  const isBox = hasSearch || isPhone
+  // page as a sheet and nothing behind it can be reached. And so it is with no entry at all, when it only says what the line has no room for
+  const isBox = hasSearch || isPhone || count === 0
   const isNamed = (entry: PageBarEntry | PageBarAction, group = '') => !hasSearch || holdsWords(query, entry.label, group)
   const foundFirst = first.filter(entry => isNamed(entry))
   const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(entry => isNamed(entry, group.label)) })).filter(group => group.entries.length > 0)
@@ -426,6 +428,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
             box.current?.focus({ preventScroll: true })
           }}
           {...(isBox ? { role: 'dialog', 'aria-orientation': undefined } : {})}
+          aria-describedby={children ? saidId : undefined}
           {...(hasSearch ? { onKeyDownCapture: searchKeys } : {})}
           onCloseAutoFocus={event => {
             setQuery('')
@@ -439,14 +442,14 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
           }}
         >
-          {children}
+          {children && <div id={saidId} className="contents">{children}</div>}
           {hasSearch && (
             <label className="page-bar-search">
               <Search aria-hidden="true" />
               <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('specs.pageBar.search')} placeholder={t('specs.pageBar.search')} autoComplete="off" spellCheck={false} data-page-bar-search="" />
             </label>
           )}
-          <div className="page-bar-groups" role={isBox ? 'menu' : 'none'} aria-label={isBox ? words : undefined}>
+          {count > 0 && <div className="page-bar-groups" role={isBox ? 'menu' : 'none'} aria-label={isBox ? words : undefined}>
             {foundFirst.length > 0 && (
               <Menu.Group data-bar-group="bar">
                 {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} onChosen={onChosen} />)}
@@ -458,7 +461,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
                 {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} onChosen={onChosen} />)}
               </Menu.Group>
             ))}
-          </div>
+          </div>}
           {hasSearch && <p role="status" className="page-bar-none">{foundFirst.length + foundGroups.length === 0 && t('specs.pageBar.searchNone', { words: query.trim() })}</p>}
         </Menu.Content>
       </Menu.Portal>

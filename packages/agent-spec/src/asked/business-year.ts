@@ -3,6 +3,8 @@
  * program knows the days of each of these years and of its quarters. Where nobody has said it, the agent hears so, and never takes the year of the calendar in its place.
  */
 import type { MapWord } from '../schema/words.ts'
+import type { AskableTable } from './askable.ts'
+import { isYearOfCompany } from './kept-periods.ts'
 import { businessYearAt, type BusinessYear, callYear, type Days, isOfBusinessYear, nameOfUnit, periodOf, unitAround, yearsCalled } from './periods.ts'
 
 /** A word of the map that says when the year begins. */
@@ -55,8 +57,19 @@ const IN_OTHER_WORDS = new RegExp([
 /** Whether somebody asks for the year of a company, in the languages of the product and some more. It only brings a hint for the model, and decides nothing. */
 export const speaksOfYear = (text: string): boolean => IN_OTHER_WORDS.test(text.normalize('NFC'))
 
-/** What a model is told of it before it writes a query. */
-export function tellYear(said: readonly SaidYear[] = []): string {
+const IN_QUOTES = /'[^']*'/g
+/** A query that goes by a column with the year of the company, such as `fiscal_year = 2026`. Its rows say it, and no days are needed. */
+export const usesYearOfCompany = (query: string): boolean => (query.replace(IN_QUOTES, ' ').match(/[\p{L}_][\p{L}\p{N}_]*/gu) ?? []).some((name) => isYearOfCompany(name))
+/** The tables whose rows say it. */
+const withYear = (tables: ReadonlyArray<Pick<AskableTable, 'name' | 'fields'>>): string[] => tables.flatMap(({ name: table, fields }) => Object.entries(fields).filter(([name, { title }]) => isYearOfCompany(name, title)).map(([name]) => `${table}.${name}`))
+
+/** What a model is told of it before it writes a query. `tables`: those that it sees. */
+export function tellYear(said: readonly SaidYear[] = [], tables: ReadonlyArray<Pick<AskableTable, 'name' | 'fields'>> = []): string {
+  const columns = withYear(tables).slice(0, 4)
+  const own = columns.length === 0 ? '' : `Each row of these says its business year itself: ${columns.join(', ')}. A question about their rows goes by this column, such as WHERE or GROUP BY ${columns[0]}, and nobody has to be asked when the year begins. `
+  return `${own}${ofDays(said)}`
+}
+function ofDays(said: readonly SaidYear[]): string {
   const year = yearOf(said)
   if (year === null) return `${said.length === 0 ? 'The map does not say when the business year of the company begins.' : yearsDiffer(said)} When the person speaks of a business, fiscal or financial year, ask them from when to when it goes, unless they have said it, and write its days: during('2025-10 to 2026-09'). Never take the calendar year for it without a word about that.`
   const title = said[0]!.title

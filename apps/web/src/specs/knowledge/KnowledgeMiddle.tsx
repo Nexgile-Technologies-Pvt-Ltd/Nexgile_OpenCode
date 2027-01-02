@@ -49,6 +49,8 @@ export interface KnowledgeWhere {
   /** May say that many files are gone at their source, connect a place, and say how much a source counts. */
   canDecide: boolean
   canConnect: boolean
+  /** Its system was switched off (RPL-9): no place is connected there any more. */
+  isOnlyRead: boolean
   canApprove: boolean
   canAsk: boolean
   isGuest: boolean
@@ -120,7 +122,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
     },
     [t, onOnly, frame],
   )
-  const connected = useMemo((): TreeSource[] => (sources ? [...sources.sources.map((source) => ({ source, isShared: false }) as const), ...sources.shared.map((source) => ({ source, isShared: true }) as const)] : []), [sources])
+  const connected = useMemo((): TreeSource[] => (sources ? [...sources.sources.map((source) => ({ source, isShared: false, rests: where.isOnlyRead }) as const), ...sources.shared.map((source) => ({ source, isShared: true }) as const)] : []), [sources, where.isOnlyRead])
   const sourceRow = useCallback(
     (from: TreeSource): RowWords => {
       const { words, waits } = sourceSaid(t, from)
@@ -302,6 +304,7 @@ const sourceProps = (where: KnowledgeWhere) => ({
   canManage: where.canManage,
   canDecide: where.canDecide,
   canConnect: where.canConnect,
+  isOnlyRead: where.isOnlyRead,
   canApprove: where.canApprove,
   orgSlug: where.orgSlug,
   client: where.client,
@@ -337,10 +340,10 @@ export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }:
     <>
       <InFrame part="bar"><PageBar headingRef={where.headingRef} title={t('specs.knowledge.tree.add.connect')} /></InFrame>
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-connect-page="">
-        {!where.canConnect ? <p className="text-label">{t('specs.knowledge.source.cannotConnect')}</p>
+        {!where.canConnect || where.isOnlyRead ? <p className="text-label">{t(where.isOnlyRead ? 'specs.closing.note.onlyRead' : 'specs.knowledge.source.cannotConnect')}</p>
           : sources ? <KnowledgeSources {...sourceProps(where)} only={only} onRead={onRead} onFilesChanged={onFilesChanged} />
           : <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
-        {where.canConnect && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} />}
+        {where.canConnect && !where.isOnlyRead && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} />}
       </div>
     </>
   )

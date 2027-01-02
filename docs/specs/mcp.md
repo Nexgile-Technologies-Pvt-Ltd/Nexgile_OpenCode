@@ -308,6 +308,11 @@ is: `requirements`, `criteria`, `open`, `unchecked`, `state`, and `openCases`, a
 that mark them as data. They are the numbers that people see in the bar of the page. Absent for a page without a requirement, on later pages,
 with `release`, and while `specs.full_depth` is off.
 
+`twoWays` ([checks.md](checks.md#days-and-amounts-that-can-be-two)) says on the first page which days and amounts of the document can be
+read in two ways and are settled by nothing in it: `values`, at most 50, each with its `line` in the whole document, what is `written` (`03/04/2027`) and both
+`readings`; `total` counts them all. The text says to ask which is meant and never to choose. Absent when there is none, on later pages, with `release`, and while
+`specs.two_ways` is off.
+
 `codeToday` ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)) says on the first page where the code does something else today
 than the text says, as far as the project knows: `places`, at most 50, each with the `place` (a requirement's ID, or the first words) and what it
 `says` in whole sentences: what the code does, that a person decided that it is wrong, and the work that will change it; `total` counts them all. The words stand
@@ -2245,7 +2250,7 @@ before and now. All of it is data that people wrote.
 
 **With `statements`** (`part`, `text`, `sources`: one to five references each) it holds them against their sources. The parts are `what`,
 `why_now`, `included`, `not_included`, `when`, `needs`, `decisions`, `risk`; one without a statement reads "Not decided yet" (`undecided`).
-References are `doc:<id>`, `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `kb:<file id>`, `OP-1`, `THM-1` and keys of work items. A new
+References are `doc:<id>`, `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `kb:<file id>`, `OP-1`, `THM-1` and keys of work items (`item:OP-1` in a project whose own key is `OP` or `THM`). A new
 summary is a card under the answer (`proposal`), a page once the person presses **Create**. Of one that exists, what is different under a heading
 becomes a suggestion on the page (`suggestions`); a statement that stands there word for word stays as it is.
 
@@ -3152,6 +3157,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2027-01 (#2547):** `read_spec_document` says on the first page which days and amounts can be read in two ways (`twoWays`), and the `brief` of
+  `get_work_item` has a section **Ask before you build** with those of the item. Kill switch `specs.two_ways`.
 - **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has the new code `files_attached` for a PDF with files: each that can be read is a
   file of its own beside the PDF ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)).
 - **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has three new codes: `form_answers`, `signatures` and `put_on_top`, for the answers of a

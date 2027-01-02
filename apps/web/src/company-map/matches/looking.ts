@@ -146,10 +146,10 @@ export class LookingDesk {
     void this.pump()
   }
 
-  /** What they say about the pair on the page. One whose record is gone is only passed. */
-  decide(said: Said): boolean {
+  /** What they say about the pair on the page. One whose record is gone is only passed. `ago`: so long ago they pressed. On a slow machine the second press of a double one is heard much later. */
+  decide(said: Said, ago = 0): boolean {
     const first = this.queue[0]
-    if (!first || this.now() - this.shownAt < TOO_SOON_MS) return false
+    if (!first || this.now() - ago - this.shownAt < TOO_SOON_MS) return false
     const { pair } = first
     this.queue.shift()
     const done: Done = { pair, said: pair.gone === null ? said : 'later' }

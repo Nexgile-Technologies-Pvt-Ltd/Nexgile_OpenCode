@@ -12105,7 +12105,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/cloud-sign-ins/{signInId}/check": {
@@ -13150,7 +13151,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -30405,7 +30407,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/config": {
@@ -43610,7 +43613,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/environments/{environmentId}/builds": {
@@ -47492,7 +47496,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "put": {
         "tags": [
@@ -52729,7 +52734,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/incidents/{incidentId}/look": {
@@ -71819,7 +71825,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/machines": {
@@ -76325,7 +76332,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/message-rules/{ruleId}": {
@@ -78403,7 +78411,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/people/file": {
@@ -79169,7 +79178,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugin-marketplaces/{marketplaceId}/look": {
@@ -80031,7 +80041,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugin-rules/mine": {
@@ -83463,7 +83474,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugins/{pluginId}/look": {
@@ -87917,7 +87929,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/public-code": {
@@ -89432,7 +89445,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -90164,7 +90178,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/pull-requests": {
@@ -98093,7 +98108,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/roles/{roleId}/holders": {
@@ -100254,7 +100270,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/rule-sets/{setId}/places": {
@@ -107550,7 +107567,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/findings/{findingId}/severity": {
@@ -109064,7 +109082,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/findings/state": {
@@ -109485,7 +109504,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/groups": {
@@ -113544,7 +113564,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -113843,7 +113864,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/shared-chats/{sharedChatId}/entries": {
@@ -114740,7 +114762,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/shared-chats/{sharedChatId}/people/{personId}": {
@@ -114830,7 +114853,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/skills": {
@@ -142243,6 +142267,10 @@
                                             "title": {
                                               "type": "string",
                                               "maxLength": 4000
+                                            },
+                                            "isBug": {
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "required": [
@@ -142855,6 +142883,10 @@
                                                     "title": {
                                                       "type": "string",
                                                       "maxLength": 4000
+                                                    },
+                                                    "isBug": {
+                                                      "type": "boolean",
+                                                      "const": true
                                                     }
                                                   },
                                                   "required": [
@@ -309275,7 +309307,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -311155,7 +311188,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -312931,7 +312965,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -313226,7 +313261,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/previews/apps": {
@@ -314169,7 +314205,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/publications/look": {
@@ -315088,7 +315125,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/shared-chats/{chatId}/look": {
@@ -315794,7 +315832,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/shared-chats/{chatId}/whom": {
@@ -319484,7 +319523,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -320086,7 +320126,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -320769,7 +320810,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/tasks/{taskId}/check/try": {
@@ -325197,7 +325239,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -327415,7 +327458,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/tasks/{taskId}/triggers/choices": {
@@ -329889,7 +329933,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -331245,7 +331290,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/threads/places": {

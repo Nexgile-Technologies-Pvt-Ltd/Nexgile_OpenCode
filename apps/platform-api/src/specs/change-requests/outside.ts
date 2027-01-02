@@ -3,12 +3,14 @@
  * least one document of the project now. They see the request they were asked to decide, its cost and its effect: the
  * documents they were given by name and with what changes in them, the others as a number, because a guest never learns of
  * a document that was not given to them (docs/adr/0025-guests.md). Once their access ends they see nothing of it any more; what they decided
- * stays with the name and the mail domain it was given with.
+ * stays with the name and the mail domain it was given with. While the project can only be read (RPL-9) they read it as
+ * before and decide nothing.
  */
 import type { OrgTx } from '@nexgile/db'
 import { changeRequestKey, type DecideChangeRequestBody, type GuestChangeRequest, type GuestChangeRequestList } from '@nexgile/platform-client'
 import { guestDocuments } from '../../authz/guest.ts'
 import { ApiError } from '../../http/errors.ts'
+import { readOnlyRow, refuseReadOnly } from '../authz.ts'
 import { guestSigner } from '../guests/approvers.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { decideLocked, requireChangeRequests, type ChangeRequestsEnv } from './service.ts'
@@ -34,14 +36,31 @@ export async function outsideDeciders(tx: OrgTx, projectId: string): Promise<Out
 
 interface Given {
   documents: ReadonlySet<string>
-  /** The projects they approve something in. */
+  /** The projects they approve something in, now or once the project's system is opened again. */
   projects: string[]
+  /** Those of them that can only be read: what they were given there says Viewer for the time being. */
+  readOnly: ReadonlySet<string>
 }
 
 async function givenTo(tx: OrgTx, userId: string): Promise<Given> {
   const documents = await guestDocuments(tx, userId)
-  return { documents: new Set(documents.map((d) => d.documentId)), projects: [...new Set(documents.filter((d) => d.role === 'approver').map((d) => d.projectId))] }
+  const approves = new Set(documents.filter((d) => d.role === 'approver').map((d) => d.projectId))
+  const readOnly = await approvesAgain(tx, userId, [...new Set(documents.map((d) => d.projectId))].filter((id) => !approves.has(id)))
+  return { documents: new Set(documents.map((d) => d.documentId)), projects: [...approves, ...readOnly], readOnly }
 }
+
+/** RPL-9: of these projects, the ones that can only be read and where they were given something to approve. */
+async function approvesAgain(tx: OrgTx, userId: string, projectIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (projectIds.length === 0) return new Set()
+  const rows = await tx.named('specs.change_requests.approves_again')<{ id: string }>`
+    select distinct gr.project_id::text as id from org_guest_grants gr join org_guests g on g.org_id = gr.org_id and g.id = gr.guest_id and g.ended_at is null
+      join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id and ${readOnlyRow(tx)}
+    where gr.org_id = ${tx.orgId} and g.user_id = ${userId} and gr.project_id = any(${`{${projectIds.join(',')}}`}::uuid[]) and gr.role = 'approver'
+      and gr.ended_at is null and gr.paused_at is null and gr.ends_at > now()`
+  return new Set(rows.map((r) => r.id))
+}
+
+const restsIn = (given: Given, projectId: string) => (given.readOnly.has(projectId) ? { readOnly: true as const } : {})
 
 /** The requests this guest is to decide, or decided, of the projects they still approve something in. */
 const asked = (tx: OrgTx, userId: string, given: Given, requestId: string | null) => tx.fragment`
@@ -60,7 +79,7 @@ export async function listForGuest(tx: OrgTx, userId: string): Promise<GuestChan
   return {
     items: rows.flatMap((r) => {
       const projectName = names.get(r.projectId)
-      return projectName === undefined ? [] : [{ id: r.id, key: changeRequestKey(r.number), projectName, title: r.title, state: r.state as GuestChangeRequest['state'], decision: r.decision, sentAt: new Date(r.sentAt!).toISOString() }]
+      return projectName === undefined ? [] : [{ id: r.id, key: changeRequestKey(r.number), projectName, title: r.title, state: r.state as GuestChangeRequest['state'], decision: r.decision, sentAt: new Date(r.sentAt!).toISOString(), ...restsIn(given, r.projectId) }]
     }),
   }
 }
@@ -107,6 +126,7 @@ async function guestJson(tx: OrgTx, userId: string, r: ChangeRequestRow, given: 
     totals: effect.totals,
     version: r.version,
     verdict: own ? { decision: own.decision, reason: own.reason, at: new Date(own.createdAt).toISOString() } : null,
+    ...restsIn(given, r.projectId),
   }
 }
 
@@ -126,6 +146,7 @@ export async function decideAsGuest(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
   requireChangeRequests(env, tx.orgId, actor.userId)
   await tx.named('specs.change_requests.lock_asked')`select 1 from change_requests where org_id = ${tx.orgId} and id = ${requestId} and outside_user_id = ${actor.userId} for update`
   const { r, given } = await readAsked(tx, actor.userId, requestId)
+  await refuseReadOnly(tx, r.projectId)
   const signer = await guestSigner(tx, actor.userId)
   return guestJson(tx, actor.userId, await decideLocked(tx, env, actor, r, { role: 'guest', signer }, body), given)
 }

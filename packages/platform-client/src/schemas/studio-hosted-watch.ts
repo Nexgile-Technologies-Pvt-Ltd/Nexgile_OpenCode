@@ -279,7 +279,7 @@ export const HOSTED_OPERATOR_ROUTES = {
   'me.hosted.list': defineRoute({ id: 'me.hosted.list', method: 'GET', path: '/api/v1/me/hosted', ...mine, query: z.strictObject({ find: z.string().trim().max(100).default(''), after }), response: AllHostedForOperators }),
   'me.hosted.get': defineRoute({ id: 'me.hosted.get', method: 'GET', path: '/api/v1/me/hosted/:hostedId', ...mine, params: HostedParams, query: z.strictObject({ after }), response: OneHostedForOperators }),
   /** `was`: `writtenAt` that the page showed. */
-  'me.hosted.explain': defineRoute({ id: 'me.hosted.explain', method: 'PUT', path: '/api/v1/me/hosted/:hostedId/breaks/:breakId', ...mine, params: HostedParams.extend({ breakId: Id }), body: Explained, response: OneHostedForOperators }),
+  'me.hosted.explain': defineRoute({ id: 'me.hosted.explain', method: 'PUT', path: '/api/v1/me/hosted/:hostedId/breaks/:breakId', ...mine, params: HostedParams.extend({ breakId: Id }), body: Explained, response: OneHostedForOperators, idempotency: 'supported' }),
   'me.hosted.announce': defineRoute({ id: 'me.hosted.announce', method: 'POST', path: '/api/v1/me/hosted-windows', ...mine, body: Announced, response: z.strictObject({ announced: Count }), status: 201, idempotency: 'supported' }),
   'me.hosted.withdraw': defineRoute({ id: 'me.hosted.withdraw', method: 'POST', path: '/api/v1/me/hosted/:hostedId/windows/:windowId/withdraw', ...mine, params: HostedParams.extend({ windowId: Id }), body: z.strictObject({}), response: OneHostedForOperators }),
   'me.hosted.doors': defineRoute({ id: 'me.hosted.doors', method: 'GET', path: '/api/v1/me/hosted-doors', ...mine, response: HostedDoorsForSupport }),

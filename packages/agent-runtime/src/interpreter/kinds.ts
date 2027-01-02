@@ -128,10 +128,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       // somebody has answered: a system can take a minute, and nobody waits for a person meanwhile
       if (round > 0) await journal.stepWorks(run.scope, name)
+      const byAi = isAction ? run.fieldsByAi(step) : []
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {

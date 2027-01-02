@@ -140,7 +140,7 @@ describe('the page of a rule that looks wrong', () => {
     const other = (codeToday: CodeToday[], over: Partial<OpenPoint> = {}) => point({ rule: rule({ codeToday }), ...over })
 
     test('the page says what the rule says, and why it is not what the product does, with the ways to the difference, the point and the work', () => {
-      const markup = show(other([today({ openPoint: 9, work: [{ key: 'NEX-4', title: 'Lapse after 60 days' }, { key: 'BUG-2', title: 'Too early' }] })]))
+      const markup = show(other([today({ openPoint: 9, work: [{ key: 'NEX-4', title: 'Lapse after 60 days' }, { key: 'BUG-2', title: 'Too early', isBug: true }] })]))
       const text = textOf(markup)
       expect(isSaid(markup)).toBe(false)
       for (const words of ['What the rule says', 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 on the page “Code and documents”, OP-9). It is to be changed with NEX-4 and BUG-2.']) expect(text).toContain(words)
@@ -161,7 +161,7 @@ describe('the page of a rule that looks wrong', () => {
     })
 
     test('a rule that says what the code does and was called wrong is what the product does today; what was decided at this point is not said twice', () => {
-      const own = today({ does: null, right: RIGHT, differences: [], openPoint: 12, work: [{ key: 'BUG-31', title: 'x' }] })
+      const own = today({ does: null, right: RIGHT, differences: [], openPoint: 12, work: [{ key: 'BUG-31', title: 'x', isBug: true }] })
       const markup = show({ ...fixed('bug'), rule: rule({ codeToday: [own] }) })
       expect(isSaid(markup)).toBe(true)
       expect(markup).not.toContain('data-code-today=')

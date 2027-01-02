@@ -7,9 +7,9 @@ const isNumber = ({ type, format }: Fields): boolean => type === 'integer' || (t
 
 /** In how many ways the column could hold days, each with an example. None: an amount of money, a list, a choice of a few words. A whole number has no lines between its digits. */
 export function waysOfDays(field: Fields): ReadonlyArray<readonly [string, string]> {
-  const { type, format, enum: choices, currency, currency_field: holder, unit, unit_field: unitHolder } = field
+  const { type, format, enum: choices, currency, currency_field: holder, unit, unit_field: unitHolder, kept_in: kept } = field
   if (type === 'string' && format === 'date') return DAYS_LIKE
-  if ([choices, currency, holder, unit, unitHolder].some((one) => one !== undefined)) return []
+  if ([choices, currency, holder, unit, unitHolder, kept].some((one) => one !== undefined)) return []
   return isNumber(field) ? DAYS_LIKE.slice(0, 1) : type === 'string' && format === undefined ? DAYS_LIKE : []
 }
 

@@ -19,6 +19,7 @@ import {
 import type { z } from 'zod'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { mayReleaseProject } from '../branches/check.ts'
 import { holdBranch, holdMain, type BranchActor, type BranchEnv } from '../branches/service.ts'
 import { findBranch, type BranchRow } from '../branches/store.ts'
@@ -361,8 +362,8 @@ export async function promotionsOf(tx: OrgTx, projectId: string, { search, state
   return { promotions: rows.slice(0, limit).map(promotionJson), total: await countPromotions(tx, mainId, filter), next: last && `${last.askedAt.toISOString()}_${last.id}` }
 }
 function cursorOf(before: string): { at: string; id: string } {
-  const found = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)_([0-9a-f-]{36})$/.exec(before)
-  if (!found) throw new ApiError('validation_failed', 'This is no place in the list.', { details: [{ path: 'before', message: 'must be the `next` of the page before' }] })
+  const found = /^(\S{20,30})_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(before)
+  if (!found || !isMoment(found[1])) throw new ApiError('validation_failed', 'This is no place in the list.', { details: [{ path: 'before', message: 'must be the `next` of the page before' }] })
   return { at: found[1]!, id: found[2]! }
 }
 

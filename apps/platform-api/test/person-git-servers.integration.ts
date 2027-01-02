@@ -13,14 +13,15 @@ import { RunnerPersonGit, RunnerPersonPull, RunnerPersonPush } from '@nexgile/pl
 import { git, gitEnv } from '../../../infra/dev/fake-github/repos.ts'
 import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
-import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
+import { KeyUnavailableError } from '../src/modules/keys/provider.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
 import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { mayConnectionPush, mayPersonPush } from '../src/modules/git/person/may-push.ts'
 import { commandRepository } from '../src/cowork/commands/store.ts'
-import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
+import { registerPersonGitHooks } from '../src/modules/git/person/jobs.ts'
 import { PERSON_COMMITS_FLAG, type PersonGit } from '../src/modules/git/person/service.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
+import { sweepAccounts } from './helpers/person-accounts.ts'
 import { branchAt, peopleServers, SERVER_NAMES, type PeopleServer, type PeopleServers, type ServerName } from './helpers/people-servers.ts'
 import { addMember, BASE, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -883,9 +884,7 @@ describe('when a connection, a person or the switch goes', () => {
     await register(azure)
     await link(olivia, gitlab)
     await link(olivia, azure)
-    const registry = new JobRegistry()
-    registerPersonGitJobs(registry, { personGit: people, auditSink: app.deps.auditSink })
-    const sweep = () => registry.get(PERSON_ACCOUNTS_SWEEP_JOB)!.handler({}, { db: w.t.db, now: () => new Date(w.clock.now), log: app.deps.logger } as unknown as JobContext)
+    const sweep = () => sweepAccounts({ ...app.deps, personGit: people }, w.t.db, () => w.clock.now)
     const before = (await rowsOf(olivia, azure))[0]!.renews_until!
     await sweep()
     expect((await rowsOf(olivia, azure))[0]!.renews_until).toEqual(before)
@@ -900,6 +899,76 @@ describe('when a connection, a person or the switch goes', () => {
     expect((await audits('git.sign_in_removed')).map((a) => [a.actor_type, a.details.reason])).toEqual([['system', 'detached']])
     // 80 days end a session
     ;[adam, olivia, rita] = await Promise.all([adam, olivia, rita].map((who) => w.signIn(who.email))) as [Person, Person, Person]
+  })
+
+  test('what cannot be renewed holds up nobody: a broken account, a server that says nothing, another organisation', async () => {
+    const azure = s.all['Azure DevOps']
+    await register(azure)
+    await link(olivia, azure)
+    await link(rita, azure, azure.rita.login)
+    w.clock.now += 80 * 24 * HOUR
+    const soon = new Date(w.clock.now + 24 * HOUR)
+    // the first in the order, and no key opens it
+    await admin()`update person_git_accounts set tokens_encrypted = set_byte(tokens_encrypted, length(tokens_encrypted) - 1, get_byte(tokens_encrypted, length(tokens_encrypted) - 1) # 1), renews_until = ${soon} where user_id = ${olivia.userId}`
+    await admin()`
+      insert into person_git_accounts (org_id, id, user_id, provider, base_url, host_user_id, login, display_name, commit_email, state, tokens_encrypted, renews_until, linked_at, updated_at)
+      select ${elsewhere.id}, gen_random_uuid(), ${grace.userId}, provider, base_url, 'grace', 'grace', 'Grace', 'grace@people.test', state, tokens_encrypted, renews_until, linked_at, updated_at from person_git_accounts where user_id = ${olivia.userId}`
+    await admin()`insert into org_git_settings (org_id, commit_identity, updated_at) values (${elsewhere.id}, 'person', now())`
+    const before = (await rowsOf(rita, azure))[0]!.renews_until!
+    const ends = await sweepAccounts({ ...app.deps, personGit: people }, w.t.db, () => w.clock.now)
+    // (Elsewhere has no connection to the server, so its account goes)
+    expect(ends).toEqual(new Map([[org.id, null], [elsewhere.id, null]]))
+    expect((await admin()`select 1 from person_git_accounts where org_id = ${elsewhere.id}`) as unknown[]).toEqual([])
+    expect((await rowsOf(rita, azure))[0]!.renews_until!.getTime()).toBeGreaterThan(before.getTime() + 79 * 24 * HOUR)
+    expect(app.logs().filter((e) => e.event === 'git.person_account_not_renewed').map((e) => e.user_id)).toEqual([olivia.userId])
+    expect((await rowsOf(olivia, azure)).map((r) => r.state)).toEqual(['valid'])
+    ;[adam, olivia, rita] = await Promise.all([adam, olivia, rita].map((who) => w.signIn(who.email))) as [Person, Person, Person]
+  })
+
+  test('a server that says nothing is asked for a while only, and the others meanwhile; without its own key an organisation waits by itself', async () => {
+    const silent = 'https://silent.contoso.test'
+    const at = new Date(w.clock.now)
+    const [installation] = (await admin()`select installation_id as id from git_token_credentials where org_id = ${org.id} and base_url = ${s.all.GitLab.baseUrl}`) as [{ id: string }]
+    await admin()`update git_token_credentials set base_url = ${silent} where installation_id = ${installation.id}`
+    const asked: string[] = []
+    let answer: (baseUrl: string) => Promise<{ token: string }> = async (baseUrl) => {
+      if (baseUrl !== silent) return { token: 'another' }
+      await Bun.sleep(150)
+      throw new HostAway('no answer')
+    }
+    const renew = spyOn(people, 'renewNow').mockImplementation((async (_who: unknown, baseUrl: string) => (asked.push(baseUrl), answer(baseUrl))) as never)
+    try {
+      await admin()`
+        with them as (insert into users (id, primary_email, email_verified, display_name, created_at) select gen_random_uuid(), 'due-' || n || '@people.test', true, 'Person ' || n, ${at} from generate_series(1, 60) n returning id, primary_email as email),
+          members as (insert into memberships (org_id, user_id, role, created_at) select ${org.id}, id, 'editor', ${at} from them returning user_id)
+        insert into person_git_accounts (org_id, id, user_id, provider, base_url, host_user_id, login, display_name, commit_email, state, tokens_encrypted, renews_until, linked_at, updated_at)
+        select ${org.id}, gen_random_uuid(), t.id, k.provider, k.base_url, t.email, t.email, 'Person', t.email, 'valid', '\\x00'::bytea, ${at}::timestamptz + k.ends, ${at}, ${at}
+        from them t, (values ('gitlab', ${silent}, interval '1 day'), ('azure_devops', ${s.all['Azure DevOps'].baseUrl}, interval '2 days')) k (provider, base_url, ends)`
+      const sweep = () => sweepAccounts({ ...app.deps, personGit: people }, w.t.db, () => w.clock.now, { asksMs: 400 })
+      const done = () => app.logs().filter((e) => e.event === 'git.person_accounts_looked_after').at(-1)
+      const from = performance.now()
+      expect(await sweep()).toEqual(new Map([[org.id, null]]))
+      expect(performance.now() - from).toBeLessThan(2_000)
+      // four at a time, for 0.4 seconds
+      expect(done()).toMatchObject({ org_id: org.id, due: 120, renewed: 60, away: 12, failed: 0 })
+      expect(asked.filter((one) => one === silent)).toHaveLength(12)
+      // its own key does not answer: the worker tries the job again, and does not count it
+      asked.length = 0
+      const away = new KeyUnavailableError('own_key_refused')
+      answer = async () => { throw away }
+      expect(await sweep()).toEqual(new Map([[org.id, away]]))
+      expect(asked.length).toBeLessThanOrEqual(8)
+      // and once it is halted for that, nobody is asked at all
+      asked.length = 0
+      await admin()`update organizations set key_locked_at = now() where id = ${org.id}`
+      expect(await sweep()).toEqual(new Map())
+      expect(asked).toEqual([])
+    } finally {
+      renew.mockRestore()
+      await admin()`update organizations set key_locked_at = null where id = ${org.id}`
+      await admin()`update git_token_credentials set base_url = ${s.all.GitLab.baseUrl} where installation_id = ${installation.id}`
+      await admin()`delete from users where primary_email like 'due-%@people.test'`
+    }
   })
 
   test('whoever leaves the organisation has no account there any more, and is told of nothing', async () => {

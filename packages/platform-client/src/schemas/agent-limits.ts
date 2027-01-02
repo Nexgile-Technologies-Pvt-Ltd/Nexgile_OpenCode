@@ -64,5 +64,5 @@ export type PutAgentLimitsBody = z.input<typeof PutAgentLimitsBody>
 const Org = z.strictObject({ orgId: Id })
 export const AGENT_LIMITS_ROUTES = {
   'ai.agentLimits.get': defineRoute({ id: 'ai.agentLimits.get', method: 'GET', path: '/api/v1/orgs/:orgId/agent-limits', params: Org, response: Answer, auth: 'session', scope: 'org' }),
-  'ai.agentLimits.put': defineRoute({ id: 'ai.agentLimits.put', method: 'PUT', path: '/api/v1/orgs/:orgId/agent-limits', params: Org, body: PutAgentLimitsBody, response: Answer, auth: 'session', scope: 'org' }),
+  'ai.agentLimits.put': defineRoute({ id: 'ai.agentLimits.put', method: 'PUT', path: '/api/v1/orgs/:orgId/agent-limits', params: Org, body: PutAgentLimitsBody, response: Answer, auth: 'session', scope: 'org', idempotency: 'supported' }),
 } as const

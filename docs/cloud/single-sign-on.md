@@ -588,7 +588,7 @@ The owner's routes are all `session` routes (an API token cannot change single s
 | `sso.domains.verify` | `POST /api/v1/orgs/:orgId/domains/:domainId/verify` | 200 `{ domain, check: { result, at } }`; 409 `domain_taken` |
 | `sso.domains.delete` | `DELETE /api/v1/orgs/:orgId/domains/:domainId` | 204 |
 | `sso.providers.list` | `GET /api/v1/orgs/:orgId/sso/providers` | 200 `{ items }` |
-| `sso.providers.create` | `POST /api/v1/orgs/:orgId/sso/providers` | 201, the provider (`draft`); 400 naming a SAML field (metadata, certificate or SSO URL); 409 `provider_limit`. `Idempotency-Key` is refused: the request holds the secret |
+| `sso.providers.create` | `POST /api/v1/orgs/:orgId/sso/providers` | 201, the provider (`draft`); 400 naming a SAML field (metadata, certificate or SSO URL); 409 `provider_limit`. It takes an `Idempotency-Key`: of the request only a sealed hash is kept |
 | `sso.providers.get` | `GET /api/v1/orgs/:orgId/sso/providers/:providerId` | 200 |
 | `sso.providers.update` | `PATCH /api/v1/orgs/:orgId/sso/providers/:providerId` | 200; 400 for a field of the other kind; 400 `oidcClientSecretEndsOn` for a day that is over; 409 `provider_active` |
 | `sso.providers.delete` | `DELETE /api/v1/orgs/:orgId/sso/providers/:providerId` | 204 |

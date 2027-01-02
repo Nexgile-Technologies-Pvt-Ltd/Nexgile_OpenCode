@@ -129,6 +129,48 @@ describe('whether the sender is proven', () => {
   })
 })
 
+describe('the old mail below an answer', () => {
+  const as = (action: string, version = '3') => ({ operation: { app: 'google-workspace', action, version, limit: 100 } })
+  const HEAD = 'On Mon, 15 Mar 2027 at 09:12, Mia Member <member@acme.test> wrote:'
+  const OLD = 'You ordered 5 chairs.\n\nMia'
+  const answer = { subject: 'Re: Order', text: `Now 7, please.\r\n\r\nOtto\r\n\r\n${HEAD}\r\n\r\n> ${OLD.replaceAll('\n', '\r\n> ')}\r\n` }
+  test('stands apart from what the sender wants now, and an agent hears what it is', async () => {
+    const { id } = await mailTo(answer)
+    const { output, notes } = (await w.done('read-mail', { mail: id }, as('read-mail'))) as any
+    expect([output.text, output.older, output.passesOn]).toEqual(['Now 7, please.\n\nOtto', [{ head: HEAD, text: OLD }], false])
+    expect(notes).toEqual([expect.stringMatching(/^"older" holds mails from before/)])
+    // a release from before gets it in one piece, as when it was tested
+    const before = (await w.done('read-mail', { mail: id }, as('read-mail', '2'))) as any
+    expect([before.output.text, 'older' in before.output, 'passesOn' in before.output, before.notes]).toEqual([`Now 7, please.\n\nOtto\n\n${HEAD}\n\n> ${OLD.replaceAll('\n', '\n> ')}`.replace('> \n', '> \n'), false, false, []])
+  })
+  test('is found in the page where the text alone does not show it', async () => {
+    const { id } = await mailTo({ subject: 'Re: Order', text: 'Now 7, please.\nYou ordered 5 chairs.', html: `<div>Now 7, please.</div><div class="gmail_quote"><div class="gmail_attr">${HEAD.replace('<', '&lt;').replace('>', '&gt;')}<br></div><blockquote class="gmail_quote">You ordered 5 chairs.</blockquote></div>` })
+    expect(await w.out('read-mail', { mail: id }, as('read-mail'))).toMatchObject({ text: 'Now 7, please.', older: [{ head: HEAD, text: 'You ordered 5 chairs.' }] })
+  })
+  test('of a mail that is passed on stays, because the sender wants it to be read', async () => {
+    const text = 'Please book this.\n\n---------- Forwarded message ---------\nFrom: Carla <carla@globex.test>\nDate: Mon, 15 Mar 2027 at 09:12\nSubject: Order\nTo: Otto\n\n5 chairs, please.'
+    const { id } = await mailTo({ subject: 'Fwd: Order', text })
+    expect(await w.out('read-mail', { mail: id }, as('read-mail'))).toMatchObject({ text, older: [], passesOn: true })
+  })
+  test('is left out in a conversation in which it stands itself, and shown where the sender has changed it', async () => {
+    const first = await mailTo({ subject: 'Price', text: 'We pay EUR 500.' })
+    w.later(1_000)
+    await mailTo({ text: 'So you agree?\n\n> We pay EUR 500.', answers: first.id })
+    w.later(1_000)
+    await mailTo({ text: 'So you owe us this.\n\n> We pay EUR 5,000.', answers: first.id })
+    const { output, notes } = (await w.done('read-conversation', { conversation: first.threadId }, as('read-conversation'))) as any
+    expect(output.map((one: any) => [one.text, one.older.map(({ text }: any) => text)])).toEqual([['We pay EUR 500.', []], ['So you agree?', []], ['So you owe us this.', ['We pay EUR 5,000.']]])
+    expect(notes).toEqual([expect.stringMatching(/^"older" holds/)])
+  })
+  test('comes to a workflow on its own, in the version that knows of it', async () => {
+    await mailTo(answer)
+    w.later(5_000)
+    const found = async (version: string) => ((await w.connector.happened({ areaId: 'office', connection: 'desk', app: 'google-workspace', start: 'mail-came', version, since: new Date(w.now().getTime() - 60_000), until: w.now(), chosen: {} })) as any).entries.map(({ output }: any) => [output.text.length, output.older, output.passesOn])
+    expect(await found('4')).toEqual([['Now 7, please.\n\nOtto'.length, [{ head: HEAD, text: OLD }], false]])
+    expect(await found('3')).toEqual([[expect.any(Number), undefined, undefined]])
+  })
+})
+
 describe('sending', () => {
   const text = 'Guten Tag,\n\n.\nFrom here on: Größe ✓ 你好 🙂\n<b>not bold</b>'
   test('arrives as it was written, with its files, and nobody sees a hidden copy', async () => {

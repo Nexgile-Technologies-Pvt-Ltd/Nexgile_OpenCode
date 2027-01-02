@@ -43,15 +43,15 @@ describe('what the process of the agent hears of the rules', () => {
     say({ network: ['registry.example.com'] })
     agent.rulesChanged()
     agent.rulesChanged()
-    const told = { type: 'set_rules', rules: { network: ['registry.example.com'], saidBy: ' (set of rules: Strict)', without: [] } }
+    const told = { type: 'set_rules', rules: { rules: { network: ['registry.example.com'] }, saidBy: { network: ['Strict'] }, without: [] } }
     expect(sent).toEqual([told])
     // Nobody said that something is another way: the next call finds out
     say({ secrets: ['PACKAGE_*'] })
     await agent.handlePreToolUseRequest({ requestId: 'r', toolName: 'Bash', input: { command: 'ls' } })
-    expect(sent.slice(1).map(({ type, rules: of }) => [type, of])).toEqual([['set_rules', { network: null, saidBy: '', without: ['DEPLOY_TOKEN'] }], ['pre_tool_use_response', undefined]])
+    expect(sent.slice(1).map(({ type, rules: of }) => [type, of])).toEqual([['set_rules', { rules: {}, saidBy: {}, without: ['DEPLOY_TOKEN'] }], ['pre_tool_use_response', undefined]])
     say({})
     agent.rulesChanged()
-    expect(sent.at(-1)).toEqual({ type: 'set_rules', rules: { network: null, saidBy: '', without: [] } })
+    expect(sent.at(-1)).toEqual({ type: 'set_rules', rules: { rules: {}, saidBy: {}, without: [] } })
     Object.assign(agent, { subprocess: null })
     say({ network: [] })
     agent.rulesChanged()
@@ -78,7 +78,7 @@ describe('what the process of the agent hears of the rules', () => {
     const { text, env } = JSON.parse(readFileSync(heard, 'utf8')) as { text: string; env: string[] }
     const lines = text.trim().split('\n').map((line) => JSON.parse(line) as { type: string; rules?: unknown })
     expect(lines.map(({ type }) => type)).toEqual(['init', 'set_rules'])
-    expect(lines[1]!.rules).toEqual({ network: ['registry.example.com'], saidBy: ' (set of rules: Strict)', without: [] })
+    expect(lines[1]!.rules).toEqual({ rules: { network: ['registry.example.com'] }, saidBy: { network: ['Strict'] }, without: [] })
     expect(env.filter((name) => name === 'DEPLOY_TOKEN' || name === 'PACKAGE_TOKEN')).toEqual(['PACKAGE_TOKEN'])
     expect(agent.secretsGiven).toEqual(['PACKAGE_TOKEN'])
     rmSync(folder, { recursive: true, force: true })

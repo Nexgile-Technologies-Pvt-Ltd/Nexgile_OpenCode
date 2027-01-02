@@ -175,7 +175,7 @@ def every_sentence(
 
 
 def what_was_done(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
-    """What an answer says that was done is true: ``sources=what_was_done(below="try_again", model=small)``.
+    """What an answer says that was done is true: ``sources=what_was_done(below="try_again", model=small)``. So is what the agent writes into an action, such as a mail.
 
     "I have refunded you EUR 200" and "A colleague will call you tomorrow" are held against what was really done: the actions of this answer, those
     before it in the case or the conversation, and the steps of the workflow behind it. No other sentence needs a source. ``below`` says what becomes of

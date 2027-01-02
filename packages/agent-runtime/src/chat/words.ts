@@ -31,8 +31,12 @@ const DE: ChannelWords = {
 /** Sentences of whoever uses the package that stand beside its own. */
 export const CHANNEL_WORDS: { en: ChannelWords; de: ChannelWords } = { en: EN, de: DE }
 
-/** What a person has chosen as a name is not read as Markdown, and calls nobody. */
-export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]()<>#+\-.!|~@]/g, '\\$&')
+/**
+ * What a person has chosen as a name is not read as Markdown, and calls nobody. Round brackets mean something only behind a square one, and that has a stroke already. With
+ * strokes of their own they are a formula of LaTeX for whoever reads a text as a model meant it: "\\(empty\\)" became "empty".
+ * An address becomes no link, because the strokes in it would stand in that.
+ */
+export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]<>#+\-.!|~@]/g, '\\$&').replace(/:(?=\/\/)/g, '\\:')
 
 /** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
 const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])

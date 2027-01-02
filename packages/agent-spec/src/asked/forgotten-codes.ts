@@ -70,7 +70,8 @@ function lets(expr: Expr, path: string, value: string): boolean | null {
 /** What a condition compares the column with. */
 const namedIn = (expr: Expr, path: string): string[] => [...partsOf(expr)].flatMap((part) =>
   (part.kind === 'compare' ? [part.left, part.right] : part.kind === 'call' ? part.args : []).some((one) => isColumn(one, path)) ? (part.kind === 'compare' ? [part.left, part.right] : part.kind === 'call' ? part.args : []).flatMap((one) => textOf(one) ?? []) : [])
-const conditionsIn = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...conditionsIn(expr.left), ...conditionsIn(expr.right)] : [expr])
+/** The conditions of which every one has to hold. */
+export const conditionsIn = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...conditionsIn(expr.left), ...conditionsIn(expr.right)] : [expr])
 const both = (left: Expr | null, right: Expr): Expr => (left === null ? right : { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to })
 
 /** The values at which a question did not look, although it looks at their column. */

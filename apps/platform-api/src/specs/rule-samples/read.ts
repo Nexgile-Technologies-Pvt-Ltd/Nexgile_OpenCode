@@ -16,8 +16,10 @@ import { compareNames } from '../../text-search/name-order.ts'
 
 export interface SampleViewer {
   userId: string
-  /** Draws samples, says who grades, and sees who graded what. */
+  /** Draws samples and says who grades. */
   mayDraw: boolean
+  /** Sees who graded what: whoever draws, and whoever could until the project's system was switched off (RPL-9). */
+  seesAll: boolean
   /** May suggest in the project's documents, as everybody who is asked must. */
   mayGrade: boolean
 }
@@ -91,11 +93,11 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
   const isAsked = viewer.mayGrade && graders.some((g) => g.userId === viewer.userId)
   const byPerson = new Map<string, number>()
   for (const g of places.flatMap((p) => p.grades)) if (g.userId !== null) byPerson.set(g.userId, (byPerson.get(g.userId) ?? 0) + 1)
-  const inProject = viewer.mayDraw ? await projectPeople(tx, project) : new Map()
+  const inProject = viewer.seesAll ? await projectPeople(tx, project) : new Map()
   // who was taken out and graded before stays in the list
-  const listed = viewer.mayDraw ? [...new Set([...graders.map((g) => g.userId), ...byPerson.keys()])] : []
+  const listed = viewer.seesAll ? [...new Set([...graders.map((g) => g.userId), ...byPerson.keys()])] : []
   const names = await peopleOf(tx, listed)
-  const outside = viewer.mayDraw ? Map.groupBy(places.flatMap((p) => everybody(p).filter((g) => g.expert !== null)), (g) => expertKey(g.expert!)) : new Map<string, GradeNow[]>()
+  const outside = viewer.seesAll ? Map.groupBy(places.flatMap((p) => everybody(p).filter((g) => g.expert !== null)), (g) => expertKey(g.expert!)) : new Map<string, GradeNow[]>()
   return {
     ...head,
     createdBy: person(people, sample.createdBy),
@@ -132,7 +134,7 @@ export async function rulesJson(tx: OrgTx, projectId: string, { sample, places }
     (await tx.named('specs.rule_samples.features')<{ id: string; name: string; title: string }>`
       select id, name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(documentIds)}::uuid[]) and deleted_at is null and retired_at is null`).map((d) => [d.id, d]),
   )
-  const answers = (await gradesOfRules(tx, ids)).filter((g) => viewer.mayDraw || g.userId === viewer.userId)
+  const answers = (await gradesOfRules(tx, ids)).filter((g) => viewer.seesAll || g.userId === viewer.userId)
   const people = await peopleOf(tx, answers.map((g) => g.userId))
   const counting = new Set(places.flatMap((p) => countingGrade(p)?.id ?? []))
   return ids.flatMap((id): RuleToGrade[] => {

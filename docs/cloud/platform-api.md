@@ -137,7 +137,7 @@ are taken away.
 | `PLATFORM_RATE_LIMIT_FACTOR` | `1` | 1–1000; every rate limit is multiplied by it, the `RateLimit-Limit` header included. The local stack sets `100` (`infra/.env.example`), because the web end-to-end suite (WEB-11) signs in and creates organisations far more often than a person does; set `1` in `infra/.env.local` to try the real limits. Anything but `1` is refused in `staging` and `production` |
 | `PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS` | `0` | 0–400; the privacy jobs (`privacy.deletion`, `privacy.retention`) and the restore deadline see the clock this many days ahead, so a deletion's 7-day grace period and the retention rules can be tried without waiting (OPS-07, `docs/privacy/data-inventory.md`). Refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
-| `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
+| `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once, and up to half as many again where jobs that have run for three seconds hold all these places: those are for organisations that do not have several such slow jobs there, so a customer whose own Git server or machine hangs holds up nobody else |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `60` | 1–86400; a claimed job's lock, extended every third of it while the job runs (every second while the database does not answer). A job whose worker was killed is claimed again when it passes; until then the work behind it waits, such as the next messages of a Cowork thread. A worker that is told to stop ends its jobs first |
 | `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test`. In an installation for one organisation it can [change](single-customer.md#another-sign-in-service) |
 | `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off. Unset, people sign in by email alone (the startup line `identity_email_only`); unset with the sign-in by email off, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
@@ -340,7 +340,7 @@ are taken away.
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
 | `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email: a mailbox that somebody of yours reads. The footer of each email names it. Without it, the footer says that nobody reads a reply |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
-| `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
+| `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). The key under which the hash of a request with an `Idempotency-Key` is kept is made of it. Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
 | `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced, but not while there are [signatures](../specs/signatures.md) sealed with it: a check could not say then whether their record was changed |
 | `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_PUSH_TEST_ORIGIN` | unset; refused in `staging` and `production` | The origin of the made-up push service of the tests ([on-the-phone.md](on-the-phone.md)): a device with an address there is taken as if it were at a browser maker's push service |
@@ -613,7 +613,8 @@ that no program writes, the answer does not fit either: repair the fixture.
 
 ### Idempotency-Key
 
-A create route a client may retry (workspaces, tasks, work items, exports and similar) declares
+A create route a client may retry (workspaces, tasks, work items, exports and similar), and a `PATCH` or `PUT` that names the
+version it was made on (sent again, it would be refused as if somebody else had been faster), declares
 `idempotency: 'supported'` and accepts an `Idempotency-Key` header of 1 to 255 visible ASCII characters
 (`src/http/middleware/idempotency.ts`, table `idempotency_keys` of `packages/db/migrations/0002_idempotency.sql` and
 `0003_idempotency_org_scope.sql`):
@@ -622,7 +623,9 @@ A create route a client may retry (workspaces, tasks, work items, exports and si
   path (`org_scope` is `org:<orgId>` for an org route, empty otherwise), so one key sent to organisation A and then to
   organisation B makes two separate creations; an anonymous request with the header answers 400;
 - the request hash is SHA-256 of the route id, path parameters, query and body, so the same key with another body or
-  route in the same organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`;
+  route in the same organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`. It is kept under
+  a key made of `PLATFORM_UNSUBSCRIBE_KEY` (HMAC), because a request may hold a password: from a copy of the table alone
+  nobody can find it by trying one after the other;
 - the step runs after `authz`, so a replay answers only a caller who still has access (a removed member gets 404);
 - the first request inserts an `in_progress` row in its own short transaction and stores the answer in another, so
   no lock is held while the handler works; a repeat while it runs answers 409 (`idempotency_in_progress`) with
@@ -637,7 +640,8 @@ A create route a client may retry (workspaces, tasks, work items, exports and si
   `idempotency: { byHandler: '<reason>' }`: the step neither stores an answer nor refuses the header, and the handler
   deduplicates by it itself (only `auth: 'webhook'` routes may).
 
-The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request.
+The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request. The web app's client
+(`samePress`) gives every request of such a route a key by itself, and a press that nobody answered keeps it.
 
 ### Versioning
 

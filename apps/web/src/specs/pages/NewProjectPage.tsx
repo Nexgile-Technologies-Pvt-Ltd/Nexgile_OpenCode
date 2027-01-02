@@ -25,7 +25,7 @@ import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import { useKeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
-import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
+import { keyAfterKeyInput, keyAfterNameChange, ownLettersWords, type KeyField } from '../key-suggest'
 import { getStartedPath, programmePath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
@@ -83,13 +83,16 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
   const serverField = problem?.field
   const nameError = faultOf('name') ? t(faultOf('name')!.key, faultOf('name')!.values) : serverField === 'name' ? t(problem!.key, problem!.values) : null
   const keyTaken = keyCheck?.key === key && keyCheck.state === 'taken'
+  const own = ownLettersWords(key)
   const keyError = faultOf('key')
-    ? t(faultOf('key')!.key)
+    ? t(faultOf('key')!.key, faultOf('key')!.values)
     : serverField === 'key'
       ? t(problem!.key, problem!.values)
-      : keyTaken
-        ? t('specs.project.errors.keyTaken')
-        : null
+      : own
+        ? t(own.key, own.values)
+        : keyTaken
+          ? t('specs.project.errors.keyTaken')
+          : null
   const descriptionError = faultOf('description') ? t(faultOf('description')!.key, faultOf('description')!.values) : null
   const formProblem = problem && !problem.field ? problem : null
 

@@ -15,7 +15,7 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { RULES_ANSWER_MAX_BYTES, RULES_ANSWER_SECONDS, RULES_FRESH_SECONDS, RULES_ROUTE, RunnerRules, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
 import { type HeldRules, joinRules, whoSaysSo, HELD_KINDS, APPROVAL_ORDER } from '@nexgile/shared/rule-sets/join'
-import type { RulesInForce } from '@nexgile/shared/rule-sets/in-force'
+import { NO_RULES, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
 import { atomicWriteJson } from '../atomic-json.ts'
 import { logEvent } from '../log.ts'
 import type { RulesList } from '../message-rules/protocol.ts'
@@ -31,6 +31,8 @@ export interface WorkspaceRulesOptions extends AnswerContext {
   file: string
   /** The clone addresses of the workspace's repositories. */
   repositories: () => readonly string[]
+  /** What belongs to the Git host of this installation (`gitHostsOf`). */
+  besideGit?: Readonly<Record<string, readonly string[]>>
   /** What the work of a chat comes from (`SessionWork.from`). */
   comesFrom: (sessionId: string) => readonly string[]
   /** Whether each request to a model is looked at here, so that the rules for messages hold. */
@@ -120,8 +122,8 @@ export class WorkspaceRules {
   }
 
   /** For the terminals of a chat: the rules of the chat, and those of the people who sit there. */
-  atTerminal(sessionId: string, people: readonly string[]): HeldRules {
-    return this.ofWork([...this.o.comesFrom(sessionId), ...people.map((id) => `person:${id}`)])?.rules ?? {}
+  atTerminal(sessionId: string, people: readonly string[]): RulesInForce {
+    return this.ofWork([...this.o.comesFrom(sessionId), ...people.map((id) => `person:${id}`)]) ?? NO_RULES
   }
 
   /** Before any chat goes on. It waits a moment for the platform, and goes on with the answer that was kept, or with nothing allowed. */
@@ -285,7 +287,7 @@ export class WorkspaceRules {
       this.joined.set(key, joined)
     }
     if (!joined?.rules.network) return joined
-    return { ...joined, rules: { ...joined.rules, network: [...joined.rules.network, ...gitHostsOf(this.o.repositories())] } }
+    return { ...joined, rules: { ...joined.rules, network: [...joined.rules.network, ...gitHostsOf(this.o.repositories(), this.o.besideGit)] } }
   }
 }
 

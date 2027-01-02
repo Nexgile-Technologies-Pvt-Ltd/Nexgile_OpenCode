@@ -10,7 +10,7 @@ key: ["${run.caseId}"]
 key_sent_as: { header: X-Request-Id }
 check: { read: one-order, expect: "true" }
 limit: { count_of: actions, max: 1, per: case, for: workflow }
-approval: { when: "${input.amount} == 1.00", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head }
+approval: { when: "${input.amount} == 1.00", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head, in_parts: { sum_of: "${input.amount}", currency: USD, over: "10.00", within: 7d, same: ["${run.caseId}", "${input.amount}"], name: sums } }
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

@@ -2,11 +2,11 @@
  * Takes skills in that somebody else has written (LIB-2): from a file, or from a folder of a connected repository. What is in them stands here
  * before anything is stored, and then each one waits in the library until somebody approves it.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MOST_FILE_BYTES } from '@nexgile/agent-spec/as-file'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { STUDIO_SKILL_LIMITS as L, type Repository, type StudioSkill, type StudioSkillInfo } from '@nexgile/platform-client'
+import { STUDIO_SKILL_LIMITS as L, type StudioSkill, type StudioSkillInfo } from '@nexgile/platform-client'
 import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -17,8 +17,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { PickFile } from '../as-file/PickFile'
 import { refusedWords } from '../as-file/taking'
 import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
-import { useRead } from '../changes/use-read'
-import { choicesOf, cleanFolder } from '../git/model'
+import { useRepositories } from '../git/ConnectForm'
+import { choicesOf, cleanFolder, type Choice as GitChoice } from '../git/model'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { FIELD, LABEL, useStep } from '../release/parts'
@@ -211,14 +211,18 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const chosen = useChosen(client, onTaken)
-  const { value, error, again } = useRead(useCallback((signal: AbortSignal) => client.call('repositories.list', { params: { orgId }, query: { limit: 100 } }, { signal }), [client, orgId]))
-  const [repository, setRepository] = useState('')
+  const [search, setSearch] = useState('')
+  const { shown, error, again } = useRepositories(client, orgId, search)
+  const [repository, setRepository] = useState<GitChoice | null>(null)
   const [folder, setFolder] = useState('')
   const [ref, setRef] = useState('')
   const [isMissing, setMissing] = useState(false)
   const [seen, setSeen] = useState<{ commit: string; url: string | null; isMore: boolean } | null>(null)
   const look = useStep(undefined, skillProblem)
-  const choices = value ? choicesOf(value.items as readonly Repository[], null).filter(({ refused }) => refused !== 'plain') : []
+  const found = useMemo(() => (shown ? choicesOf(shown.repositories, null).filter(({ refused }) => refused !== 'plain') : []), [shown])
+  /** The one that was chosen stays when the next search does not find it. */
+  const choices = repository && !found.some(({ id: one }) => one === repository.id) ? [repository, ...found] : found
+  const isNone = shown !== null && !shown.isLong && choices.length === 0
   const forThem = useNoneWords(orgId)
   const isBusy = look.busy !== null
   const change = (set: (text: string) => void) => (text: string) => {
@@ -228,12 +232,12 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
     chosen.show([])
   }
   const lookThere = () => {
-    setMissing(repository === '')
-    if (repository === '' || isBusy || chosen.isSending) return
+    setMissing(repository === null)
+    if (repository === null || isBusy || chosen.isSending) return
     void look.run('look', async () => {
-      const found = await client.call('studio.skills.look', { params: { orgId }, body: { repositoryId: repository, folder: cleanFolder(folder), ...(ref.trim() !== '' && { ref: ref.trim() }) } })
+      const found = await client.call('studio.skills.look', { params: { orgId }, body: { repositoryId: repository.id, folder: cleanFolder(folder), ...(ref.trim() !== '' && { ref: ref.trim() }) } })
       setSeen(found)
-      chosen.show(candidatesOfRepository(repository, found.commit, found.ref, found.skills))
+      chosen.show(candidatesOfRepository(repository.id, found.commit, found.ref, found.skills))
     })
   }
   return (
@@ -246,15 +250,18 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
         </p>
       )}
     >
-      {error !== null && <Problem error={error} onRetry={again} />}
-      {!value && error === null && <Reading text={t('studio.git.form.reading')} />}
-      {value && choices.length === 0 && <Notice tone="info">{forThem ? t(forThem.sentence) : <>{t('studio.skills.takeIn.noRepository')} <ShellLink href={settingsPath(slug, 'git')} className={LINK}>{t('studio.git.form.settings')}</ShellLink></>}</Notice>}
-      {value && choices.length > 0 && (
-        // Enter in one of its fields looks there. In the list below it, Enter takes in what is chosen
-        <div className="flex min-w-0 flex-col gap-4" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) { event.preventDefault(); lookThere() } }}>
+      {error !== null && !shown && <Problem error={error} onRetry={again} />}
+      {!shown && error === null && <Reading text={t('studio.git.form.reading')} />}
+      {isNone && <Notice tone="info">{forThem ? t(forThem.sentence) : <>{t('studio.skills.takeIn.noRepository')} <ShellLink href={settingsPath(slug, 'git')} className={LINK}>{t('studio.git.form.settings')}</ShellLink></>}</Notice>}
+      {shown && !isNone && (
+        // Enter in one of its fields looks there, but not in the search. In the list below it, Enter takes in what is chosen
+        <div className="flex min-w-0 flex-col gap-4" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && event.target.type !== 'search') { event.preventDefault(); lookThere() } }}>
+          {shown.isLong && (
+            <TextField id={`${id}-search`} type="search" label={t('studio.git.form.search')} hint={error === null ? t('studio.git.form.searchHint', { count: found.length }) : undefined} error={error === null ? null : t('studio.git.form.searchFailed')} value={search} maxLength={100} disabled={isBusy || chosen.isSending} autoComplete="off" spellCheck={false} className="min-w-0" onChange={(event) => setSearch(event.target.value)} data-search-repositories="" />
+          )}
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-repository`} className={LABEL}>{t('studio.git.form.repository')}</label>
-            <select id={`${id}-repository`} value={repository} disabled={isBusy || chosen.isSending} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-missing` : undefined} onChange={({ target }) => change(setRepository)(target.value)} className={SELECT} data-choose-repository="">
+            <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={isBusy || chosen.isSending} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-missing` : undefined} onChange={({ target }) => change(() => setRepository(choices.find(({ id: one }) => one === target.value) ?? null))(target.value)} className={SELECT} data-choose-repository="">
               <option value="">{t('studio.git.form.choose')}</option>
               {choices.map(({ id: one, name }) => <option key={one} value={one}>{name}</option>)}
             </select>

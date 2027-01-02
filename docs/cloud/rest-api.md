@@ -93,8 +93,11 @@ API tokens have their own limits on top:
 
 ## Idempotency
 
-A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13), and so does
-`PATCH /test-executions/:executionId`, which can file a bug with the result. The same key
+A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13). So do other changes, and
+the OpenAPI file says which: `x-idempotency: supported`. Among them are most of those that name the version they were made on
+(`version`, `expectedVersion`): without a key such a change, sent again after its answer got lost, is refused with 409
+`version_conflict`, as if somebody else had been faster. So do deletions that answer something: without a key the second
+request hears 404. The same key
 with the same body answers the first answer again, with `Idempotent-Replayed: true`. The same key with another body
 answers 409 (`idempotency_key_reused`). The same key while the first request still runs answers 409
 (`idempotency_in_progress`).

@@ -851,6 +851,36 @@ export function chatWorkstreamsSuite<F extends ChatFake>(tag: string, make: (now
       expect(JSON.stringify(await homes())).not.toContain('12 minutes')
     })
 
+    test('one that cannot be said keeps no other from its summary, and a halted organisation has none until it goes on', async () => {
+      const admin = W.T.w.t.admin
+      const [broken, fine] = [await lives({ when: { ...MONDAY, every: 'day' } }), await lives({ when: { ...MONDAY, every: 'day' } })]
+      for (const { of } of [broken, fine]) await R.goal(of, { value: 12 })
+      await flow()
+      W.T.w.clock.now = Math.max(...(await Promise.all([broken, fine].map(async (l) => Date.parse((await home(l)).nextAt))))) + 1_000
+      const id = (await home(broken)).id
+      const [{ zone, next }] = (await admin`select time_zone as zone, next_at as next from cowork_chat_homes where id = ${id}`) as [{ zone: string; next: Date }]
+      // the first in the order
+      await admin`update cowork_chat_homes set time_zone = 'Nowhere/Never', next_at = next_at - interval '1 hour' where id = ${id}`
+      const failed: unknown[] = []
+      const env = { ...W.env, logger: { ...W.env.logger, error: (_said: string, fields: Record<string, unknown>) => void failed.push([fields.event, fields.home_id]) } as unknown as typeof W.env.logger }
+      await admin`update organizations set key_locked_at = now() where id = ${W.T.A}`
+      try {
+        expect(await reportsDue(W.T.w.t.db, env)).toBe(0)
+      } finally {
+        await admin`update organizations set key_locked_at = null where id = ${W.T.A}`
+      }
+      expect(failed).toEqual([])
+      expect(await reportsDue(W.T.w.t.db, env)).toBeGreaterThanOrEqual(1)
+      await flow()
+      expect(failed).toEqual([['cowork_chat.report_failed', id]])
+      expect([begun(broken.in), begun(fine.in)].map((said) => said.length)).toEqual([0, 1])
+      // repaired, it is said at the next look
+      await admin`update cowork_chat_homes set time_zone = ${zone}, next_at = ${next} where id = ${id}`
+      await reportsDue(W.T.w.t.db, env)
+      await flow()
+      expect(begun(broken.in)).toHaveLength(1)
+    })
+
     test('below a summary one speaks with the workstream, which knows what was reported', async () => {
       const l = await lives({ when: { ...MONDAY, every: 'day' } })
       await R.goal(l.of, { value: 12 })

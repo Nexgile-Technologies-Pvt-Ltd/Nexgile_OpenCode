@@ -55,7 +55,7 @@ const SEND_TURN_MS = 20_000
 const CLOSED_WAIT_MS = 15 * 60_000
 /** Pairs that are compared with the copy in one step. */
 const COMPARED = 200
-/** Projects that one pass of the schedule starts. */
+/** Projects that one pass of the schedule looks at. */
 const DUE_BATCH = 200
 
 /** `sent`: the ticket has the item's values now; `refused`: Jira did not take all of them; `failed`: this service could not. */
@@ -304,15 +304,18 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
   }
 }
 
-/** `trackers.send_due`: starts the sending of each project that has something to send and no job for it. */
-export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<JobContext, 'db' | 'now' | 'log'>): Promise<number> {
+/**
+ * `trackers.send_due`: starts the sending of each project that has something to send and no job for it. Where more projects send than one pass looks at, it
+ * takes them in any order: most of them have nothing to send and stay, so those that come first in a fixed order would keep the others from it for ever.
+ */
+export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<JobContext, 'db' | 'now' | 'log'>, most = DUE_BATCH): Promise<number> {
   const due = await ctx.db.system(
     'trackers.send_due',
     (tx) => tx.named('trackers.send_due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.tracker_id as id from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id
         join organizations o on o.id = s.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id
       where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
-      order by s.org_id, s.tracker_id limit ${DUE_BATCH}`,
+      order by random() limit ${most}`,
     { name: 'trackers.send_due' },
   )
   let started = 0

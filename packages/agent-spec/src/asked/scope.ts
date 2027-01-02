@@ -1,7 +1,7 @@
 /** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
 import { closest } from '../expr/problem.ts'
 import type { Expr, MathOp, Spot } from '../expr/tree.ts'
-import { isNever, isOpenUnit, mixedTax, mixedUnit, rightsOf, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
+import { isNever, isOpenUnit, madeTwice, mixedTax, mixedUnit, rightsOf, sayMadeTwice, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
@@ -48,6 +48,8 @@ export interface JoinedBy {
 /** What a question over several sources has to know of a link beside its columns. */
 export const partnerOf = ({ isAcross }: Pick<Askable, 'isAcross'>, { link, finds }: JoinedBy): Pick<NonNullable<CheckedTable['on']>, 'finds' | 'link' | 'missing'> => (isAcross ? { finds, link: link.id, ...(link.missing && { missing: link.missing }) } : {})
 
+/** No question of a person goes over more links than these. */
+export const MOST_STEPS = 4
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
 const listOf = (names: readonly string[], most = 40): string => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.join(', '))
 const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
@@ -89,6 +91,15 @@ export class Scope {
     if (wrong !== undefined) return fail('wrong_tax', `${wrong} ${this.sameTax(a!, b!)}`, spot)
     if (unsaid) this.unsaid.add(unsaidTax(unsaid))
     return tax
+  }
+  /** What comes in full is not made out of cents once more. */
+  inFull<Of extends Expr>(expr: Of): Of {
+    const [twice] = madeTwice(expr, ([path]) => {
+      const dot = path!.indexOf('.')
+      const [used, name] = [this.used.find(({ as }) => as === path!.slice(0, dot)), path!.slice(dot + 1)]
+      return used && Object.hasOwn(used.table.fields, name) ? { field: used.table.fields[name]!, name } : null
+    })
+    return twice ? fail('made_twice', sayMadeTwice(twice), twice) : expr
   }
   /** In what the result of two numbers is counted, or a sentence about kilograms and pieces. `isOneRow`: both stand in one row. */
   unit(op: MathOp | 'compare', left: UnitSide, right: UnitSide, spot: Spot, isOneRow: boolean): UnitOf | null {
@@ -244,12 +255,21 @@ export class Scope {
     return fail('unknown_field', [
       `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}${TODAY.has(wordOf(name)) ? ' The day of today is today().' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
-      ...(elsewhere.length > 0 ? [`${elsewhere.map((one) => one.name).join(' and ')} has one.`] : []),
+      ...(elsewhere.length > 0 ? [`There is ${elsewhere.map((one) => `${one.name}.${name}`).join(' and ')}.`] : []),
+      ...(tables.some(({ called }) => wordOf(called) === wordOf(name)) ? [`${name} is the table here, and no column of it.`] : this.withItsTable(name, tables, elsewhere)),
       ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)
   }
 
+  /** `region` of a query over product groups: a small model writes the same again and again until it hears that the name of the table is all that is missing (`ways.ts` brings along those between). */
+  private withItsTable(name: string, used: readonly UsedTable[], elsewhere: readonly AskableTable[]): string[] {
+    const near = new Set(used.map(({ table }) => table.id))
+    for (let step = 0; step < MOST_STEPS; step++) for (const { from, to } of this.askable.links.filter((one) => near.has(one.from.table) !== near.has(one.to.table))) { near.add(from.table); near.add(to.table) }
+    const linked = elsewhere.filter(({ id }) => near.has(id))
+    const one = linked.find(({ thing }) => thing !== undefined) ?? linked[0]
+    return one === undefined ? [] : [`Write it with its table, such as ${one.name}.${name}, everywhere in the query. The tables between are brought along.`]
+  }
   /** For whoever writes the number in the place of those that it counts. */
   private whom(number: AskableNumber | AskableAcross): string {
     // inside of EXISTS there is no place for another one
@@ -267,13 +287,18 @@ export class Scope {
     return hits.length === 1 ? hits[0]! : null
   }
 
+  /** A line for each month, quarter or weekday. Whoever may see each day may see how many there are of them in a month too; a day that belongs to a person needs the right to group. */
+  mayByTime(column: UsedColumn, spot: Spot): UsedColumn {
+    return column.field.personal !== true && rightsOf(column.field).includes('show') ? column : this.may(column, 'group', spot)
+  }
+
   may(column: UsedColumn, right: ColumnRight, spot: Spot): UsedColumn {
     const rights = rightsOf(column.field)
     if (rights.includes(right) || (right === 'group' && this.isCounted && rights.includes('show'))) return column
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && isOfTime(column.field) && column.field.personal !== true && rights.includes('show') ? ` A line for each month of it is possible: GROUP BY date_trunc('month', ${column.used.called}.${name}), also day, week, quarter and year.` : right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
   }
 
   /** The average of a column: whoever may see each price may see the average price too, although a sum of prices means nothing (#2534). */
@@ -301,6 +326,8 @@ export class Scope {
     return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') ? ` Leave it out of GROUP BY. When all rows of a group have the same one, write max(${used.called}.${name}), also in HAVING.` : ''
   }
 }
+
+const isOfTime = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 
 /** Whether a column that may be shown has an average that means something. A number that says which row it is, or leads to another table, has none. */
 export function hasAverage({ links }: Pick<Askable, 'links'>, table: AskableTable, name: string): boolean {

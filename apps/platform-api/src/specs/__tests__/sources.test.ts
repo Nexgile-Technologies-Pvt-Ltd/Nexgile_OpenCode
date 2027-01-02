@@ -7,11 +7,13 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { SPECS_MAP_WORD_ROUTES, SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_MAP_FEATURE_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_PROGRAM_WORK_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OUTSIDE_ACTION_ROUTES, SPECS_FLAG_ROUTES, AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_API_CALLER_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONNECTION_ROUTES, SPECS_DESIGN_MAP_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENT_CHECK_ROUTES, SPECS_PAGE_ALERT_ROUTES, SPECS_FEATURE_DESIGN_ROUTES, SPECS_ONE_PAGE_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_LOST_PROGRAM_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MEETINGS_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OFFER_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_CONTENTS_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_ROOM_ROUTES, SPECS_PAGE_DEPTH_ROUTES, SPECS_OLD_SPECS_ROUTES, SPECS_EXPERT_INTERVIEWS_ROUTES, SPECS_RELEASE_FIXES_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_REVIEW_WALK_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_RESULT_ROUTES, SPECS_DIFFERENCE_ROUTES, SPECS_RESTRICTED_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SHARE_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_VARIANT_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_RULE_SAMPLE_ROUTES } from '@nexgile/platform-client'
+import { ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
 import { createLogger } from '../../observability/logger.ts'
 import { testConfig } from '../../config.ts'
+import { specsActionsOf } from '../authz.ts'
 import { specsHandlers } from '../index.ts'
 
 const DIR = join(import.meta.dir, '..')
@@ -709,8 +711,8 @@ describe('the specs module sources', () => {
         'specs.secondLook.get specs.document.read spec_document',
         'specs.secondLook.start specs.document.suggest spec_document',
         'specs.secondLook.take specs.document.suggest spec_document',
-        'specs.expertInterviews.get specs.document.edit spec_project',
-        'specs.expertInterviews.list specs.document.edit spec_project',
+        'specs.expertInterviews.get specs.document.edit spec_project_record',
+        'specs.expertInterviews.list specs.document.edit spec_project_record',
         'specs.expertInterviews.pass specs.document.edit spec_project',
         'specs.expertInterviews.place specs.document.edit spec_project',
         'specs.expertInterviews.read specs.document.edit spec_project',
@@ -732,8 +734,8 @@ describe('the specs module sources', () => {
         'specs.ruleChecks.areas specs.document.edit spec_project',
         'specs.ruleChecks.mine specs.project.view spec_project',
         'specs.ruleChecks.passOn specs.document.edit spec_project',
-        'specs.ruleChecks.progress specs.document.edit spec_project',
-        'specs.ruleChecks.rules specs.document.edit spec_project',
+        'specs.ruleChecks.progress specs.document.edit spec_project_record',
+        'specs.ruleChecks.rules specs.document.edit spec_project_record',
         'specs.ruleChecks.send specs.document.edit spec_project',
         'specs.ruleChanges.create specs.document.edit spec',
         'specs.ruleChanges.delete specs.document.edit spec',
@@ -994,9 +996,9 @@ describe('the specs module sources', () => {
         'specs.ruleSamples.rules specs.document.read spec_project',
         // EAS-6 (#2280): verdicts of experts without an account, in a table
         'specs.ruleSamples.workbook specs.document.suggest spec_project',
-        'specs.ruleSamples.files specs.document.edit spec_project',
+        'specs.ruleSamples.files specs.document.edit spec_project_record',
         'specs.ruleSamples.bringFile specs.document.edit spec_project',
-        'specs.ruleSamples.file specs.document.edit spec_project',
+        'specs.ruleSamples.file specs.document.edit spec_project_record',
         'specs.ruleSamples.decideFile specs.document.edit spec_project',
         'specs.ruleSamples.takeFile specs.document.edit spec_project',
         'specs.ruleSamples.takeFileBack specs.document.edit spec_project',
@@ -1263,10 +1265,10 @@ describe('the specs module sources', () => {
         'specs.variants.put specs.document.edit spec_project',
         'specs.variants.state specs.document.read spec_project',
         // SCP-6: questions for each role; whoever is asked needs no role on the project
-        'specs.questionSets.list specs.document.edit spec_project',
+        'specs.questionSets.list specs.document.edit spec_project_record',
         'specs.questionSets.create specs.document.edit spec_project',
         'specs.questionSets.send specs.document.edit spec_project',
-        'specs.questionSets.get specs.document.edit spec_project',
+        'specs.questionSets.get specs.document.edit spec_project_record',
         'specs.questionSets.save specs.document.edit spec_project',
         'specs.questionSets.delete specs.document.edit spec_project',
         'specs.questionSets.close specs.document.edit spec_project',
@@ -1274,7 +1276,7 @@ describe('the specs module sources', () => {
         'specs.questionSets.addPerson specs.document.edit spec_project',
         'specs.questionSets.removePerson specs.document.edit spec_project',
         'specs.questionSets.remind specs.document.edit spec_project',
-        'specs.questionAnswers.list specs.document.edit spec_project',
+        'specs.questionAnswers.list specs.document.edit spec_project_record',
         'specs.questionAnswers.settle specs.document.edit spec_project',
         'specs.questionSets.mine org.read -',
         'specs.questionSets.answer org.read -',
@@ -1343,6 +1345,49 @@ describe('the specs module sources', () => {
         'specs.phases.delete specs.workItem.write spec_phase',
         'specs.phases.list specs.project.view spec_project',
         'specs.phases.update specs.workItem.write spec_phase',
+      ].sort(),
+    )
+  })
+
+  test('RPL-9: whoever wrote in a project reads all of it once its system was switched off, but for what only leads to a change', () => {
+    const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
+    const methodOf = new Map(Object.values(ROUTES).map((r) => [r.id as string, r.method]))
+    const kept = new Set<string>([...specsActionsOf('viewer', null), 'members.manage', 'project.delete'].map((a) => `specs.${a}`))
+    const records: string[] = []
+    const lost: string[] = []
+    for (const [id, h] of Object.entries(specsHandlers(deps) as Record<string, { authz: { action?: unknown; resource?: (i: unknown) => { type: string } } }>)) {
+      const { action, resource } = h.authz
+      if (typeof action !== 'string' || !action.startsWith('specs.') || action === 'specs.project.create') continue
+      if (resource?.({ params: {} }).type === 'spec_project_record') records.push(`${methodOf.get(id)} ${id}`)
+      else if (methodOf.get(id) === 'GET' && !kept.has(action)) lost.push(id)
+    }
+    // the right that somebody holds counts for reading alone
+    expect(records.filter((r) => !r.startsWith('GET '))).toEqual([])
+    expect(records).toContain('GET specs.questionAnswers.list')
+    // a new one here either reads by `projectRecordResource`, or is of no use to somebody who changes nothing
+    expect(lost.sort()).toEqual(
+      [
+        // the bin: what is in it can only be brought back
+        'specs.projectDocs.listDeleted',
+        'specs.specs.listDeleted',
+        // what a form can choose from, or what would be changed by the next press
+        'specs.areas.readers',
+        'specs.differences.checksCost',
+        'specs.programWork.get',
+        'specs.projectRequests.targets',
+        'specs.ruleChecks.areas',
+        'specs.ruleSamples.plan',
+        'specs.ruleSamples.workbook',
+        'specs.shared.available',
+        // what waits for somebody to decide it, one after the other
+        'specs.featurePairs.list',
+        'specs.reviewWalk.get',
+        'specs.sourceQuestions.get',
+        // settings that only its Admins see
+        'specs.programmeReleases.ofProject',
+        'specs.programmes.ofProject',
+        'specs.repositoryCreations.list',
+        'specs.skills.ratings',
       ].sort(),
     )
   })

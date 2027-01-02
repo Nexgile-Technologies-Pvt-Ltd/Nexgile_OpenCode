@@ -14,7 +14,8 @@ let folder: string
 let place: Place
 const around = (env: Record<string, string> = {}): Surroundings => ({ cwd: folder, env, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal })
 beforeAll(async () => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'dev, "image" ')))
+  // Windows takes no name with a "
+  folder = realpathSync(mkdtempSync(join(tmpdir(), process.platform === 'win32' ? "dev, 'image' " : 'dev, "image" ')))
   mkdirSync(join(folder, 'pkg'))
   place = await openPlace(join(folder, 'pkg'), around())
 })

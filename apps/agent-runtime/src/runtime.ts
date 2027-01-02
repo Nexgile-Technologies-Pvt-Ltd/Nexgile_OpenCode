@@ -3,6 +3,7 @@ import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -30,7 +31,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, WholeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { RecordDesk } from '@nexgile/agent-runtime/document-records'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
@@ -191,6 +192,8 @@ export interface Runtime {
   readonly kept: KeptDesk
   /** What people ask about their own data, from the day it came to the day it was done (GRD-2). */
   readonly personRequests: RequestDesk
+  /** Who has said no to what agents do with them. */
+  readonly saidNo: SaidNoDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
@@ -354,6 +357,8 @@ export interface Runtime {
   readonly searching: BaseSearching
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
+  /** One of them as a file, to take it along. */
+  readonly wholeBases: WholeBases
   readonly measurements: Measurements
   /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
   readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }

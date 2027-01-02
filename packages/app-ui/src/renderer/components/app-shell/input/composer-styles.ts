@@ -43,7 +43,7 @@ export const COMPOSER_CARD = `relative flex min-h-0 items-stretch gap-1 rounded-
 export const COMPOSER_CARD_EDGE = 'flex shrink-0 items-end pb-[11px]'
 
 /** The box's choices (folder, mode, model, effort) on a row under the card, as the chat's. */
-export const COMPOSER_TOOLBAR_ROW = 'flex items-center gap-1 px-0.5 pt-1.5'
+export const COMPOSER_TOOLBAR_ROW = 'flex max-[16rem]:flex-wrap items-center gap-1 px-0.5 pt-1.5'
 
 /**
  * Permission-mode chip tones: Explore neutral, Ask "needs you" amber, Guarded success,

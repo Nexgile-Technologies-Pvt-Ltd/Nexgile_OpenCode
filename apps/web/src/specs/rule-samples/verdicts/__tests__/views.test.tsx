@@ -72,6 +72,13 @@ describe('the table of verdicts', () => {
     expect(html).not.toMatch(/<img|<b>Kim|<a [^>]*bad\.example/)
     expect(textOf(html)).toContain('=HYPERLINK(')
   })
+  test('#2544: in a project that can only be read a file that waited says what stands in it, and asks nothing', () => {
+    const rows = [row(), row({ said: 'hmm', answer: null, state: 'problem', problem: 'unknown_word', does: null }), row({ state: 'left_out' })]
+    const html = table(rows, { onDecide: null })
+    expect(html).not.toMatch(/<select|<button/)
+    for (const words of ['A policy that was unpaid for 61 days ends.', 'Kim', '“hmm” is not on the list of verdicts.']) expect(textOf(html)).toContain(words)
+    expect(textOf(html)).not.toContain('waits for you')
+  })
   test('while something is on its way nothing else can be pressed', () => {
     expect([...table([row(), row({ id: uid(901), said: 'hmm', answer: null, state: 'problem', problem: 'unknown_word', does: null })], { busy: true }).matchAll(/<(?:button|select)[^>]*>/g)].every(([tag]) => tag.includes('disabled=""'))).toBe(true)
   })

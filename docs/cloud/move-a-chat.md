@@ -73,7 +73,7 @@ What the chat says of paths of the computer is turned to the paths of the worksp
 
 A repository is found by the addresses of its Git hosts, or by its commits when nobody published it, in the folders of the last chats and beside them; if it lies in two folders, both are offered. **Another folder…** takes one that was not found, and says so when it belongs to another repository. A branch that is in use in another folder gets a number behind its name.
 
-In the person's folder nothing is ever written over: when an ignored file lies where one of the chat belongs, or something was changed since the question, the move stops before it changes anything (`packages/server-core/src/chat-moves/in-place.ts`). A new folder is not trusted by itself: what came was made elsewhere, and the chat asks as for every folder that is new.
+In the person's folder nothing is ever written over: when an ignored file lies where one of the chat belongs, or something was changed since the question, the move stops before it changes anything (`packages/server-core/src/chat-moves/in-place.ts`). When the app, its Git or the whole computer ends in the middle, the next start puts the folder back as it was, with the file that was written by half and the lock that Git left (`cut-off-git.ts`), and begins again; a folder in which somebody wrote since stays as it is. A new folder is not trusted by itself: what came was made elsewhere, and the chat asks as for every folder that is new.
 
 ### One chat, or two
 

@@ -37,7 +37,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const person = looksAgain && view.you.may ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, now?.changes])
+  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, view.answered, now?.changes, now?.answered])
   const mayAnswer = fits && hidden === null && view.you.may
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
@@ -55,10 +55,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    checks, hasOpenDocuments, isMarked, twoWays, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
 
@@ -151,6 +151,9 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     notes: [
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
+      ...[...(now?.answered ?? []), ...view.answered].map(({ by, at, text }) => say(text === '' ? 'answered_hidden' : 'answered', { who: written(by ?? say('somebody')), at: writer.moment(at), text: writer.text(text) })),
+      ...(now?.answered?.length ? [say('answered_since')] : []),
+      ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
@@ -165,6 +168,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
+      ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
       ...(view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter(({ answer }) => answer === 'yes').map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
@@ -183,6 +187,15 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     fields: [],
   }
+}
+
+/** This one is small, and what went out before without a yes for the same customer makes it a large one. */
+function partsOnCard({ before, over, currency, same }: NonNullable<ApprovalView['inParts']>, writer: CardWriter): string {
+  const size = (value: string): string => (currency === null ? writer.number(value) : writer.money({ value, currency }))
+  if (before === null) return writer.say('parts_unknown', { over: size(over) })
+  if (before.count === 0 || before.since === null) return writer.say('parts_alone', { over: size(over) })
+  const say = { sum: size(before.sum), count: writer.number(String(before.count)), since: writer.dayOf(before.since), over: size(over), whom: writer.list(same.map((one) => writer.text(one))) }
+  return writer.say(before.count === 1 ? 'parts_one' : 'parts_other', say)
 }
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */

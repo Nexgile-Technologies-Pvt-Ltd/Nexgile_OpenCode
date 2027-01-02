@@ -17,6 +17,7 @@ import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { QuotaService } from '../modules/usage/quotas.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { AT_SOURCE, ATTACHED, COPIED } from './originals.ts'
@@ -51,6 +52,8 @@ export async function setOriginals(
   if (!source || source.kind === API_SOURCE) throw new ApiError('not_found')
   const answer = async (more: Omit<OriginalsChange, 'source'>): Promise<OriginalsChange> => ({ source: await getSource(tx, sourceId, { connects: true, decides: true }), ...more })
   if (source.originals === originals) return answer({ changed: false, files: 0, bytes: 0 })
+  // its copies stay as they were on the day on which its system was switched off (RPL-9)
+  if (source.projectId) await refuseReadOnly(tx, source.projectId)
   if (source.state !== 'active') throw new ApiError('conflict', 'This source is not being synced.', { details: { reason: 'source_paused' } })
   if (originals === AT_SOURCE && !d.textOnly(tx.orgId)) throw new ApiError('feature_disabled')
   const [found] = await tx.named('knowledge.originals.bytes')<{ files: number; bytes: number }>`

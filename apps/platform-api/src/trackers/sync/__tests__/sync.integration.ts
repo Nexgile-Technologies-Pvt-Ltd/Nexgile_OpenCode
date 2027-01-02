@@ -429,6 +429,36 @@ describe('the settings', () => {
     expect(await refused({ on: true })).toEqual([409, 'conflict'])
   })
 
+  test('RPL-9: in a project whose system was switched off nobody changes them, not the Owner either; only off is taken', async () => {
+    const { id } = await shop(1)
+    await on(id)
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      expect((await settings(id)).canManage).toBe(false)
+      const before = JSON.stringify(await settings(id))
+      for (const [method, path, body] of [
+        ['PATCH', syncPath(id), { owners: { title: 'none' } }],
+        ['PATCH', syncPath(id), { on: true }],
+        ['PATCH', syncPath(id), { on: false, owners: { title: 'none' } }],
+        ['POST', `${syncPath(id)}/webhook`, { by: 'person' }],
+      ] as const) {
+        const refused = await app.call(P.owner, method, path, body)
+        expect([path, refused.status, refused.body.error.code, refused.body.error.details]).toEqual([path, 403, 'forbidden', { reason: 'project_read_only' }])
+      }
+      expect(JSON.stringify(await settings(id))).toBe(before)
+      // an Editor hears that it is not theirs, as in every project
+      expect((await call(P.editor, 'PATCH', syncPath(id), { on: false })).status).toBe(403)
+      expect((await settings(id)).on).toBe(true)
+      expect((await call(P.owner, 'PATCH', syncPath(id), { on: false })).status).toBe(200)
+      expect(await settings(id)).toMatchObject({ on: false, canManage: false })
+    } finally {
+      await turnOn()
+    }
+    expect((await settings(id)).canManage).toBe(true)
+    await on(id)
+    expect((await settings(id)).on).toBe(true)
+  })
+
   test('a person counts for each project of the same Jira, and not for another Jira', async () => {
     const mia = { cloud: cloud.person('Mia at Jira', 'mia@fabrikam.test'), own: own.person('Mia at Jira', 'mia@fabrikam.test') }
     const connection = await connect()

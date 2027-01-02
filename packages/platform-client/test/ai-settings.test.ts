@@ -47,7 +47,7 @@ const connection: AiConnection = {
 const policy: PutAiPolicyBody = { expectedVersion: 0, allowedModels: ['deepseek-*'], allowedMcpServers: null, defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'deepseek' }
 
 describe('routes', () => {
-  test('eleven session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route refuses idempotent replays (the body has a key)', () => {
+  test('eleven session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route takes an Idempotency-Key, and no answer holds the API key of the body', () => {
     expect(Object.fromEntries(Object.values(AI_SETTINGS_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'ai.cowork.models': 'GET /api/v1/orgs/:orgId/ai/cowork/models',
       'ai.cowork': 'POST /api/v1/orgs/:orgId/ai/cowork',
@@ -68,7 +68,7 @@ describe('routes', () => {
       expect(ROUTES[r.id]).toBe(r as never)
     }
     expect(AI_SETTINGS_ROUTES['ai.connections.create'].status).toBe(201)
-    expect(AI_SETTINGS_ROUTES['ai.connections.create'].idempotency).toEqual({ refuse: expect.stringContaining('API key') })
+    expect(AI_SETTINGS_ROUTES['ai.connections.create'].idempotency).toBe('supported')
     expect(AI_SETTINGS_ROUTES['ai.connections.delete'].status).toBe(204)
   })
 

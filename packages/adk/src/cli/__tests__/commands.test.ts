@@ -63,8 +63,16 @@ describe('the help', () => {
     const calls: Array<[string[], string]> = [
       [[], 'Name a command: init, dev, check, build'],
       [['--wrong'], 'Name a command'],
-      [['map', 'darft'], 'There is no command "map darft". There are: map draft'],
-      [['chekc'], 'There is no command "chekc"'],
+      [['map', 'darft'], 'There is no command "map darft". Did you mean "map draft"? There are: map draft'],
+      [['chekc'], 'There is no command "chekc". Did you mean "check"? There are: init, dev'],
+      [['zebra'], 'There is no command "zebra". There are: init, dev'],
+      [['maps', 'draft'], 'There is no command "maps". Did you mean "map draft"?'],
+      [['stops', 'lfit', 'hidden-word'], 'There is no command "stops lfit". Did you mean "stops lift"?'],
+      [['map', '--json'], 'Name the whole command: map draft, map check'],
+      [['--json', 'map', 'draft'], 'Name a command first, and its options behind it, as in \\"nexgile-agents map draft --json\\": init'],
+      [['--key=hidden-word', 'check'], 'as in "nexgile-agents check --key": init'],
+      [['check', '--jsno'], 'There is no option --jsno. Did you mean --json? See "nexgile-agents check --help".'],
+      [['build', '--otu=hidden-word'], 'There is no option --otu. Did you mean --out?'],
       [['check', '--wrong'], 'There is no option --wrong. See "nexgile-agents check --help".'],
       [['check', '--key', 'hidden-word'], 'A secret is never an argument'],
       [['check', '--password=hidden-word'], 'A secret is never an argument'],
@@ -430,10 +438,12 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.7 MB are ours, 0.3 MB of them what `check` needs to
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4 MB the packages from outside, and 4 MB are ours, 0.6 MB of them what `check` needs to
   // hold the questions of a map against it. Beside that
   // stand the descriptions of the ready connections, packed, with less than 0.02 MB for each on average, and there will be many more
-  expect(statSync(alone).size).toBeLessThan(9_200_000 + 20_000 * SUMMARIES.length)
+  const most = 9_600_000 + 20_000 * SUMMARIES.length
+  // Git on Windows writes one more sign at the end of each line of the texts in it
+  expect(statSync(alone).size).toBeLessThan(process.platform === 'win32' ? most * 1.02 : most)
 })
 
 test('no new package from outside is in the built file without a word', async () => {

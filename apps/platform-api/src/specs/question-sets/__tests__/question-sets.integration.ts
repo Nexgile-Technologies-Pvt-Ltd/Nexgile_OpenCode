@@ -22,11 +22,13 @@ import {
   QUESTION_SET_LIMITS,
   QuestionSet,
   QuestionSetList,
+  SpecProjectDetail,
   SentQuestionSets,
   type QuestionInput,
 } from '@nexgile/platform-client'
 import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { TOO_OLD_MS } from '../../../modules/address-lists/address-lists.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -974,6 +976,63 @@ describe('the last day', () => {
     }
   })
 
+  test('RPL-9: in a project whose system was switched off nobody answers, neither a member nor somebody from outside; what was asked is read, and waits again when it is opened', async () => {
+    const p = await aProject()
+    const guest = await outsidePerson('Gina Customer')
+    const set = await sent(p, [free], [people[0]!, guest.email])
+    await comes(guest)
+    const askOf = async (who: Person, outside: boolean) => ((outside ? await guestSet(who, set.id) : await mine(who, set.id)) as MyQuestionSet)
+    const asks = [[people[0]!, false], [guest, true]] as const
+    const ids = await Promise.all(asks.map(async ([who, outside]) => (await askOf(who, outside)).items[0]!.askId))
+    const open = await switchOff(w.t.admin, A, p.id)
+    for (const [n, [who, outside]] of asks.entries()) {
+      expect([outside, await askOf(who, outside)]).toMatchObject([outside, { open: false, readOnly: true, items: [{ state: 'waiting' }] }])
+      expect([outside, errorOf(await answer(who, ids[n]!, { answer: 'given', words: 'It goes back.' }, outside))]).toEqual([outside, { status: 403, code: 'forbidden', reason: 'project_read_only' }])
+    }
+    expect(await guestSets(guest)).toMatchObject([{ id: set.id, answered: 0, readOnly: true }])
+    await open()
+    expect(((await guestSets(guest)) as object[])[0]).not.toHaveProperty('readOnly')
+    for (const [n, [who, outside]] of asks.entries()) {
+      expect([outside, (await askOf(who, outside)).open]).toEqual([outside, true])
+      expect([outside, (await answer(who, ids[n]!, { answer: 'given', words: 'It goes back.' }, outside)).status]).toEqual([outside, 200])
+    }
+  })
+
+  test('#2544: once the system is switched off, whoever read the questions and answers reads them as before, and changes nothing', async () => {
+    const p = await aProject()
+    const set = await sent(p, [change, free], [people[0]!, people[1]!])
+    await says(people[0]!, set.id, { answer: 'given', chosen: [0] })
+    await says(people[1]!, set.id, { answer: 'given', chosen: [2] })
+    const draft = await create(p, { questions: [days] })
+    const readers = [P.owner, P.lead, P.ed]
+    const reads = (who: Person) => Promise.all([setsUrl(p), setsUrl(p, `/${set.id}`), setsUrl(p, `/${draft.id}`), answersUrl(p)].map((url) => call(who, 'GET', url)))
+    const detail = async (who: Person) => SpecProjectDetail.parse(ok(await call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}`)))
+    const before = await Promise.all(readers.map(reads))
+    expect(before.flat().map((r) => r.status)).toEqual(Array(12).fill(200))
+    expect((await detail(P.ed)).readsRecords).toBeUndefined()
+    const open = await switchOff(w.t.admin, A, p.id)
+    for (const [i, who] of readers.entries()) {
+      expect((await reads(who)).map((r) => ({ status: r.status, body: r.body }))).toEqual(before[i]!.map((r) => ({ status: r.status, body: r.body })))
+      const { readsRecords, allowed } = await detail(who)
+      expect([readsRecords, allowed.includes('document.edit')]).toEqual([true, false])
+    }
+    // who did not read them does not now
+    for (const who of [P.com, P.viewer]) {
+      expect((await reads(who)).map((r) => r.status)).toEqual([403, 403, 403, 403])
+      expect((await detail(who)).readsRecords).toBeUndefined()
+    }
+    const [q] = (await merged(p, '', P.lead)).items
+    const person = set.asks[0]!.id
+    const writes: Array<[string, string, unknown?]> = [
+      ['POST', setsUrl(p), { title: 'Questions', questions: [free] }], ['POST', setsUrl(p, '/send'), { sets: [{ id: draft.id, updatedAt: draft.updatedAt }], dueOn: dayFrom(7) }], ['DELETE', setsUrl(p, `/${draft.id}`)],
+      ['POST', setsUrl(p, `/${set.id}/close`)], ['POST', setsUrl(p, `/${set.id}/people/${person}/reminders`)], ['DELETE', setsUrl(p, `/${set.id}/people/${person}`)],
+      ['POST', answersUrl(p, '/outcomes'), { key: q!.key, answersKey: q!.answersKey, outcome: { kind: 'settled', note: 'Enough' } }],
+    ]
+    for (const [method, url, body] of writes) expect([method, url, (await call(P.owner, method, url, body)).status]).toEqual([method, url, 403])
+    await open()
+    expect((await reads(P.ed)).map((r) => r.body)).toEqual(before[2]!.map((r) => r.body))
+  })
+
   test('a project that is archived, and an organisation where it is off, remind nobody', async () => {
     const p = await aProject()
     const start = w.clock.now
@@ -1014,6 +1073,11 @@ describe('around it', () => {
     expect((await waits(P.viewer)).count).toBe(0)
     const off = await sent(p, [change], [P.viewer], { title: 'Off' })
     expect((await waits(P.viewer)).items.map((s) => s.setId)).toEqual([off.id])
+    // RPL-9: nobody answers while the project can only be read, so nothing waits
+    const open = await switchOff(w.t.admin, A, p.id)
+    expect((await waits(P.viewer)).count).toBe(0)
+    await open()
+    expect((await waits(P.viewer)).count).toBe(1)
     await flip(false)
     expect((await waits(P.viewer)).count).toBe(0)
     await flip(true)

@@ -201,6 +201,6 @@ export const HOSTED_CODE_ROUTES = {
   /** Builds it now; a repository that has none is added by it. One that is being built goes on. */
   'codeIndex.build': defineRoute({ id: 'codeIndex.build', method: 'POST', path: `${one}/build`, params: InRepository, response: Answer, status: 202, idempotency: 'supported', ...writes }),
   /** Deletes it, and makes none again until somebody builds one. */
-  'codeIndex.remove': defineRoute({ id: 'codeIndex.remove', method: 'DELETE', path: one, params: InRepository, response: Answer, ...writes }),
+  'codeIndex.remove': defineRoute({ id: 'codeIndex.remove', method: 'DELETE', path: one, params: InRepository, response: Answer, ...writes, idempotency: 'supported' }),
   'codeIndex.search': defineRoute({ id: 'codeIndex.search', method: 'POST', path: `${base}/search`, params: Org, body: HostedCodeQuestion, response: HostedCodeAnswer, ...reads }),
 } as const

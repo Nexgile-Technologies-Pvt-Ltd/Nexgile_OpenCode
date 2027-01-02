@@ -5,6 +5,7 @@
  * - Then the page follows the answers: what was said, what became of each sentence, and what does not go on by itself: a
  *   question somebody else may know, a sentence without a place, answers that no agent could read.
  * - The interview can be stopped at any time and goes on where it was.
+ * - Once the project's system was switched off, all of it is only read.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +32,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { WithProject } from '../pages/WithProject'
 import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { PEOPLE_SELECT } from '../rule-checks/people-parts'
 import { useAreas } from '../rule-checks/useAreas'
 import type { SpecsProblem } from '../specs-errors'
@@ -48,6 +49,8 @@ interface Place {
 const AT_WORK_MS = 5_000
 
 export interface InterviewActions {
+  /** The project can only be read: nothing is passed on, placed or read again. */
+  readOnly?: boolean
   busy: boolean
   areas: Loaded<RuleCheckAreas>
   onPass(question: Question, personId: string): void
@@ -100,7 +103,7 @@ function StatementRow({ statement, place, actions }: { statement: ExpertStatemen
         {outcome?.kind === 'point' && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, outcome.number)} className="underline underline-offset-2" aria-describedby={`${id}-said`} data-statement-point={outcome.number}>{t('specs.expertInterviews.outcome.point')}</ShellLink>}
         {statement.feature && <ShellLink href={featurePath(place.orgSlug, place.projectKey, statement.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{statement.feature.title}</span></ShellLink>}
       </p>
-      {needsPlace(statement) && (
+      {!actions.readOnly && needsPlace(statement) && (
         <div role="group" aria-labelledby={`${id}-said`} className="flex min-w-0 flex-wrap items-end gap-2">
           {what === 'new' && (
             <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
@@ -160,7 +163,7 @@ export function SentQuestions({ interview, place, actions }: { interview: Expert
           {q.state === 'waiting' && interview.sentAt && <p className="text-foreground/70">{t('specs.expertInterviews.page.waits')}</p>}
           {q.state === 'unknown' && !(q.passedTo && q.who === null) && <p className="min-w-0 wrap-anywhere" data-interview-unknown="">{q.who ? t('specs.expertInterviews.unknown.knows', { who: q.who.person?.name ?? q.who.words }) : t('specs.expertInterviews.unknown.said')}</p>}
           {q.passedTo && <p className="min-w-0 wrap-anywhere" data-interview-passed={q.passedTo.id}>{t('specs.expertInterviews.pass.passed', { name: q.passedTo.name ?? t('specs.members.unnamed') })}</p>}
-          {mayPass(interview, q) && <PassOn question={q} but={interview.expert?.id ?? null} actions={actions} />}
+          {!actions.readOnly && mayPass(interview, q) && <PassOn question={q} but={interview.expert?.id ?? null} actions={actions} />}
           {(statements.get(q.id) ?? []).length > 0 && (
             <ul role="list" className="flex min-w-0 flex-col gap-3 pt-1">
               {statements.get(q.id)!.map((s) => <StatementRow key={s.id} statement={s} place={place} actions={actions} />)}
@@ -173,7 +176,7 @@ export function SentQuestions({ interview, place, actions }: { interview: Expert
 }
 
 /** Where the interview stands, in one or two sentences. */
-export function InterviewState({ projectId, interview }: { projectId: string; interview: ExpertInterview }) {
+export function InterviewState({ projectId, interview, readOnly = false }: { projectId: string; interview: ExpertInterview; readOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { state, gaps, questions, leftOut, unread, error, reading } = interview
@@ -186,15 +189,15 @@ export function InterviewState({ projectId, interview }: { projectId: string; in
       <p className="font-medium">{t(STATE_WORDS[state])}{interview.sentAt && <span className="font-normal text-foreground/70"> · {t('specs.expertInterviews.page.sentOn', { date: formatDate(interview.sentAt, { locale }) })}</span>}</p>
       {state === 'preparing' && <p className="text-foreground/70">{t('specs.expertInterviews.page.preparing')}</p>}
       {state === 'failed' && <p className="min-w-0 wrap-anywhere" data-interview-failed="">{t(failureKey(error))}</p>}
-      {state === 'draft' && <p className="text-foreground/70">{t('specs.expertInterviews.page.draft', { name })}</p>}
+      {!readOnly && state === 'draft' && <p className="text-foreground/70">{t('specs.expertInterviews.page.draft', { name })}</p>}
       {gaps.found > 0 && (state === 'draft' || state === 'sent') && <p className="text-foreground/70" data-interview-gaps={gaps.found}>{t('specs.expertInterviews.page.gaps', { count: gaps.found, found: n(gaps.found), answered: n(gaps.answered) })}</p>}
-      {state === 'sent' && waiting > 0 && <p>{t('specs.expertInterviews.page.waiting', { count: waiting, name })}</p>}
-      {state === 'sent' && toRead > 0 && <p>{t('specs.expertInterviews.page.toRead', { count: toRead, name })}</p>}
+      {!readOnly && state === 'sent' && waiting > 0 && <p>{t('specs.expertInterviews.page.waiting', { count: waiting, name })}</p>}
+      {!readOnly && state === 'sent' && toRead > 0 && <p>{t('specs.expertInterviews.page.toRead', { count: toRead, name })}</p>}
       {reading && <p className="text-foreground/70">{t('specs.expertInterviews.page.reading')}</p>}
       {leftOut > 0 && <p className="text-foreground/70" data-interview-left-out={leftOut}>{t('specs.expertInterviews.page.leftOut', { count: leftOut })}</p>}
-      {state === 'sent' && !interview.expertActive && <p data-interview-gone="">{t('specs.expertInterviews.list.gone')}</p>}
+      {!readOnly && state === 'sent' && !interview.expertActive && <p data-interview-gone="">{t('specs.expertInterviews.list.gone')}</p>}
       {state === 'sent' && unread > 0 && !reading && error && <p className="min-w-0 wrap-anywhere" data-interview-unread={unread}>{t('specs.expertInterviews.page.unread', { count: unread })} {t(failureKey(error))}</p>}
-      {(state === 'failed' || (state === 'sent' && unread > 0 && !reading && error)) && <JobTrouble projectId={projectId} errorCode={error} at={interview.updatedAt} />}
+      {!readOnly && (state === 'failed' || (state === 'sent' && unread > 0 && !reading && error)) && <JobTrouble projectId={projectId} errorCode={error} at={interview.updatedAt} />}
     </div>
   )
 }
@@ -204,7 +207,8 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
   const params = { orgId: org.orgId, projectId: project.id, interviewId: id }
   const place: Place = { orgSlug: org.slug, projectKey: project.key }
   const { state, reload, refresh, set } = useLoaded<ExpertInterview>(`expert-interview:${id}`, () => client.call('specs.expertInterviews.get', { params }))
-  const areas = useAreas(client, org.orgId, project.id, true)
+  const mayWrite = projectAllows(project, 'document.edit')
+  const areas = useAreas(client, org.orgId, project.id, mayWrite)
   const interview = state.status === 'ready' ? state.data : null
   const [draft, setDraft] = useState<readonly DraftQuestion[] | null>(null)
   const [expertId, setExpertId] = useState<string | null>(null)
@@ -280,6 +284,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
     }, t(sending ? 'specs.expertInterviews.page.wasSent' : 'specs.expertInterviews.page.saved'))
   }
   const actions: InterviewActions = {
+    readOnly: !mayWrite,
     busy,
     areas: areas.state,
     onPass: (question, personId) => void press(() => client.call('specs.expertInterviews.pass', { params: { ...params, questionId: question.id }, body: { personId } }), t('specs.expertInterviews.pass.done')),
@@ -298,26 +303,26 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
         {state.status === 'error' && <SpecsProblemNotice problem={interviewProblem(state.error)} onRetry={reload} />}
         {interview && (
           <>
-            <InterviewState projectId={project.id} interview={interview} />
+            <InterviewState projectId={project.id} interview={interview} readOnly={!mayWrite} />
             {interview.features.length > 0 && <p className="min-w-0 text-label-sm wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{interview.features.map((f) => f.title).join(', ')}</span></p>}
             {/* whom to ask, whom to pass a question on to, and the features that an answer can belong to */}
             {areas.state.status === 'error' && <WarningNotRead of="choices" error={areas.state.error} again={areas.reload} />}
-            {interview.state === 'draft' && (
+            {mayWrite && interview.state === 'draft' && (
               <>
                 {areas.state.status === 'ready' && <div className="max-w-sm min-w-0"><PersonField label={t('specs.expertInterviews.start.who')} people={areas.state.data.people} value={areas.state.data.people.some((p) => p.id === expert) ? expert : ''} busy={busy} onChange={setExpertId} /></div>}
                 <DraftQuestions questions={questions} busy={busy} checked={checked} onChange={setDraft} />
               </>
             )}
-            {interview.state !== 'draft' && interview.questions.length > 0 && <SentQuestions interview={interview} place={place} actions={actions} />}
+            {(interview.state !== 'draft' || !mayWrite) && interview.questions.length > 0 && <SentQuestions interview={interview} place={place} actions={actions} />}
             <SpecsProblemNotice problem={problem} />
             <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-interview-said="">{said}</p>
-            <div className="flex min-w-0 flex-wrap gap-2">
+            {mayWrite && <div className="flex min-w-0 flex-wrap gap-2">
               {interview.state === 'draft' && <PrimaryButton className="min-h-11" disabled={busy} aria-disabled={busy} onClick={() => send(true)} data-interview-send="">{t('specs.expertInterviews.page.send')}</PrimaryButton>}
               {interview.state === 'draft' && <SecondaryButton className="min-h-11" disabled={busy || !changed} onClick={() => send(false)} data-interview-save="">{t('specs.expertInterviews.page.save')}</SecondaryButton>}
               {interview.state === 'stopped' && interview.questions.length > 0 && <PrimaryButton className="min-h-11" disabled={busy} aria-disabled={busy} onClick={() => void press(() => to('sent'), t('specs.expertInterviews.page.goesOn'))} data-interview-go-on="">{t('specs.expertInterviews.page.goOn')}</PrimaryButton>}
               {interview.state === 'sent' && interview.unread > 0 && !interview.reading && <SecondaryButton className="min-h-11" disabled={busy} onClick={actions.onRead} data-interview-read="">{t('specs.expertInterviews.page.readAgain')}</SecondaryButton>}
               {(interview.state === 'preparing' || interview.state === 'draft' || interview.state === 'sent') && <SecondaryButton className="min-h-11" disabled={busy} onClick={() => void press(() => to('stopped'), t(stoppedWords(interview)))} data-interview-stop="">{t('specs.expertInterviews.page.stop')}</SecondaryButton>}
-            </div>
+            </div>}
           </>
         )}
       </div>
@@ -331,5 +336,5 @@ function InterviewIfOn({ org, project, client, id }: { org: CurrentOrg; project:
 
 export default function InterviewPage({ projectKey, interviewId, client = platform }: { projectKey: string; interviewId: string; client?: SpecsClient }) {
   const { t } = useTranslation()
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <InterviewIfOn org={org} project={project} client={client} id={interviewId} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.expertInterviews.list.title')} current="features" />)} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (readsRecords(project) ? <InterviewIfOn org={org} project={project} client={client} id={interviewId} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.expertInterviews.list.title')} current="features" />)} />
 }

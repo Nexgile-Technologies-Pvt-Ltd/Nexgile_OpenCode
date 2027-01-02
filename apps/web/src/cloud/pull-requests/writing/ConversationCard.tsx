@@ -64,7 +64,7 @@ export const ConversationCard = memo(function ConversationCard({ conversation, h
     </>
   )
   return (
-    <li className={`${CARD} flex list-none flex-col gap-2 px-3 py-2.5 font-sans`} aria-labelledby={`${id}-says`} data-conversation={key ?? ''} data-solved={isSolved ? '' : undefined}>
+    <li className={`${CARD} flex list-none flex-col gap-2 px-3 py-2.5 font-sans`} aria-labelledby={`${id}-says`} data-conversation={key ?? ''} data-solved={isSolved ? '' : undefined} data-at-once="">
       <p id={`${id}-says`} className={isSeen ? 'text-label-sm wrap-anywhere text-secondary' : 'sr-only'}>{isApart && path !== null && <><span dir="ltr">{nameOf(path)}</span> · </>}{says}{isOutdated && <> · {t('web.pullRequests.talk.outdated')}</>}</p>
       {isSolved && !children
         ? (

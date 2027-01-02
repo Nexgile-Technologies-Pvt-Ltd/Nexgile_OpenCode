@@ -26,7 +26,7 @@ function isRate({ from, unit }: CheckedColumn, { across }: Pick<CheckedQuestion,
 export function isAverageOfRates(made: readonly LineFormula[], question: Pick<CheckedQuestion, 'columns' | 'across'>, madeOf: readonly LineFormula[] | null): boolean {
   const rateIn = (formula: LineFormula, of: readonly LineFormula[] | null): boolean => {
     switch (formula.is) {
-      case 'number': return false
+      case 'number': case 'place': return false
       case 'cell': return of === null ? isRate(question.columns[formula.at]!, question) : rateIn(of[formula.at]!, null)
       case 'minus': return rateIn(formula.of, of)
       case 'over': return formula.how === 'average'
@@ -37,6 +37,7 @@ export function isAverageOfRates(made: readonly LineFormula[], question: Pick<Ch
     switch (formula.is) {
       case 'number': case 'cell': return false
       case 'minus': return look(formula.of)
+      case 'place': return formula.order.some(({ by }) => look(by))
       case 'over': return formula.of !== null && ((formula.how === 'average' && rateIn(formula.of, madeOf)) || look(formula.of))
       case 'math': return look(formula.left) || look(formula.right)
     }

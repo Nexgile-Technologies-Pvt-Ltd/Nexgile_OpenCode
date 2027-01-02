@@ -31,6 +31,8 @@ export const order = object('order', {
     price: decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' }),
     other: decimal({ currencyField: 'currency' }),
     vat: decimal({ currency: 'EUR' }),
+    freight: decimal({ currency: 'EUR' }),
+    paid: decimal({ currencyField: 'currency' }),
     currency: 'text',
     weight: decimal(),
     quantity: integer(),
@@ -47,11 +49,12 @@ export const order = object('order', {
     placed: date({ nullable: true }),
     promised: date({ nullable: true }),
   },
-  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
+  columns: { orderId: 'ORDER_NO', freight: 'FRACHT_CT', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
   tax: { price: 'included', other: 'excluded', vat: 'alone' },
+  keptIn: { freight: 'hundredths', paid: 'minor_units' },
   unit: { weight: 'kg', pallets: 'pallets' },
   unitField: { quantity: 'uom', loaded: 'uom' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
@@ -262,7 +265,7 @@ export const byFunction = action('by-function', {
   keySentAs: 'none',
   check: { read: oneOrder, expect: 'true' },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
-  approval: { when: 'never', reason: 'Nobody has to.' },
+  approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' } },
   ...TESTED,
 })
 
@@ -278,7 +281,10 @@ export const byTool = action('by-tool', {
   keySentAs: { header: 'X-Request-Id' },
   check: { read: oneOrder, expect: 'true' },
   limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
-  approval: { when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD },
+  approval: {
+    when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
+    inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+  },
   ...TESTED,
 })
 

@@ -11,6 +11,7 @@ import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { CHECKED_SQL, NotWritten, written, writeNumber, type NumberQuery } from '@nexgile/agent-ontology/questions'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { NoLastTime, numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { checkNumber, type CheckedNumber } from '@nexgile/agent-spec/meanings'
 import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { DATA_LIMITS, type CompanyMapNoValue, type DataReason } from '@nexgile/platform-client'
@@ -125,10 +126,12 @@ export function numberStatement({ number, object, checked, timeZone }: Pick<Read
   const { system } = connection
   const over = { alias: 'f', fields: object.fields, table, clocks: { from: clockOf(connection) ?? 'UTC', to: timeZone } }
   try {
-    const { text, values, read } = writeNumber(CHECKED_SQL[system], over, checked, { today }, days === null ? {} : { days: { of: number!.day!, ...days } })
+    const which = days === null ? {} : { days: { of: number!.day!, ...days } }
+    const last = numberAtLastDays(checked, { key: object.key ?? [], fields: object.fields, title: object.title }, { today, ...which })
+    const { text, values, read } = writeNumber(CHECKED_SQL[system], over, last, { today }, which)
     return { connection, statement: withValues(system, text, values), read }
   } catch (error) {
-    if (error instanceof NotWritten) throw new NoNumber('not_complete', error.message)
+    if (error instanceof NotWritten || error instanceof NoLastTime) throw new NoNumber('not_complete', error.message)
     throw error
   }
 }

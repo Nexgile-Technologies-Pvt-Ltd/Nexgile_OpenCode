@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ApprovalPolicyResult, DocumentSignatures, GuestDocumentDetail, SIGNATURE_LIMITS, SignatureCheck, SigningRequest, SigningResult } from '@nexgile/platform-client'
 import { guestRows } from '../../../../test/helpers/guests.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { eraseOrgAudit } from '../../../audit/erase.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -353,6 +354,10 @@ describe('signing', () => {
     await x.patch(spec, { approverRoles: ['admin'] })
     expect(errorOf(await x.sign(again, request.id))[0]).toBe(403)
     await x.patch(spec, { approverRoles: ['editor', 'admin'] })
+    // RPL-9: the system of the project was switched off
+    const open = await switchOff(x.w.t.admin, x.A, x.projectId)
+    expect(errorOf(await x.sign(again, request.id))[0]).toBe(403)
+    await open()
     expect([await approvalRows(spec), await signatureRows(spec)]).toEqual([[], []])
     again = await x.signInAgain(P.kim, request)
     expect(errorOf(await x.sign(again, request.id))).toEqual([200])
@@ -473,6 +478,12 @@ describe('who signs, and what', () => {
     expect(errorOf(begun)).toEqual([201])
     const request = SigningRequest.parse(begun.body)
     expect(request).toMatchObject({ printedName: 'Gina Guest', guest: { domain: 'client.test' } })
+    // RPL-9: switched off before they signed, or before they began
+    const open = await switchOff(x.w.t.admin, x.A, x.projectId)
+    const early = await x.signInAgain(guest, request)
+    expect([errorOf(await x.sign(early, request.id))[0], errorOf(await x.w.call(guest, 'POST', `${base}/signing-requests`, body))[0]]).toEqual([403, 403])
+    expect(await signatureRows(spec)).toEqual([])
+    await open()
     const again = await x.signInAgain(guest, request)
     expect(errorOf(await x.sign(again, request.id))).toEqual([200])
     const [shown] = await listed(spec.docs.requirements!, again)

@@ -94,8 +94,7 @@ export class Platform {
         method, redirect, headers: { ...this.headersOf(asker, method), ...(body !== undefined && { 'content-type': 'application/json' }), ...headers },
         body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(withinMs), this.over.signal]),
       })
-      const text = await got.text()
-      answer = { status: got.status, text, body: parsed(text), retryAfter: Number(got.headers.get('retry-after') ?? Number.NaN) || null }
+      answer = await answerOf(got)
     } catch (error) {
       answer = { status: 0, text: error instanceof Error ? `${error.name} ${(error as { code?: string }).code ?? ''}` : String(error), body: null, retryAfter: null }
     }
@@ -153,6 +152,11 @@ const parsed = (text: string): unknown => {
   } catch {
     return null
   }
+}
+
+export async function answerOf(got: Response): Promise<Answer> {
+  const text = await got.text()
+  return { status: got.status, text, body: parsed(text), retryAfter: Number(got.headers.get('retry-after') ?? Number.NaN) || null }
 }
 
 /** `{ error: { message } }` with words in it, or a page for people that says it. */

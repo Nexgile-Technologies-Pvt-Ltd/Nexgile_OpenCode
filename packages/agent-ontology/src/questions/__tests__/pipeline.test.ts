@@ -51,6 +51,47 @@ const write = (text: string, { roles = ['all'], tables = {}, among = null, isPar
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
+describe('the stock of each day', () => {
+  // a collection would have to be read twice for its last day, so the model hears how to ask (#2481)
+  const stock = askableOf({
+    objects: {
+      stock: {
+        title: 'Stock', table: 'stock', key: ['product', 'day'],
+        fields: { product: field('string', 'product'), day: field('string', 'day', { format: 'date' }), pieces: field('integer', 'pieces', { agents_may: ['show', 'add_up'] }) },
+        questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }] },
+      },
+    }, links: {}, numbers: {}, examples: {},
+  } as never, ['stock'], () => true)
+  const asked = (text: string) => () => {
+    const found = checkQuestion(text, stock, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const { as, id } = found.question.tables[0]!
+    const { fields } = stock.tables.find((one) => one.id === id) as unknown as { fields: Columns }
+    const table: TableDescription = { schema: 'shop', name: 'stock', kind: 'table', columns: ['product', 'day', 'pieces'].map((name) => ({ name, kind: 'text', type: 'string', nullable: true })), primaryKey: ['_id'], uniqueKeys: [], foreignKeys: [], rows: { count: 500, how: 'statistics' }, readable: true, indexes: [['_id']] }
+    const columns = Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, { ...of, column: name }])) as unknown as Columns
+    return words(writePipeline(found.question, new Map([[as, { alias: as, fields: columns, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, most: 10 }))
+  }
+  test('of a year and a month too', () => {
+    const ledger = askableOf({
+      objects: { ledger: { title: 'Ledger', table: 'ledger', key: ['account', 'year', 'month'], fields: { account: field('string', 'account'), year: field('integer', 'year'), month: field('integer', 'month'), balance: field('integer', 'balance', { agents_may: ['show', 'add_up'] }) }, questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }] } } },
+      links: {}, numbers: {}, examples: {},
+    } as never, ['ledger'], () => true)
+    const found = checkQuestion('select sum(balance) from ledger', ledger, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table: TableDescription = { schema: 'shop', name: 'ledger', kind: 'table', columns: [], primaryKey: ['_id'], uniqueKeys: [], foreignKeys: [], rows: { count: 500, how: 'statistics' }, readable: true, indexes: [['_id']] }
+    expect(() => writePipeline(found.question, new Map([['t0', { alias: 't0', fields: ledger.tables[0]!.fields, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, most: 10 })).toThrow('Name one, as in year = … AND month = …, or make a line for each with GROUP BY year, month.')
+  })
+  test('is asked for one day, or for each of them, and the refusal says so', () => {
+    for (const text of ['select sum(pieces) from stock', "select product, sum(pieces) from stock where during(day, '2027-04') group by product"]) {
+      expect(asked(text)).toThrow(NotWritten)
+      expect(asked(text)).toThrow("Name one day, as in day = '2026-12-31', or make a line for each day with GROUP BY day.")
+    }
+    expect(asked("select sum(pieces) from stock where day = '2027-05-31'")()).toContain('$sum')
+    expect(asked('select day, sum(pieces) from stock group by day')()).toContain('$sum')
+    expect(asked('select average(pieces) from stock')()).toContain('$sum')
+  })
+})
+
 describe('rows of another collection that only choose', () => {
   test('are asked in a question of their own, so nobody writes them here', () => {
     const found = checkQuestion('select o.no from order o where exists (select 1 from customer c where c.no = o.customer)', { ...ASKABLE, isAcross: true }, { today: TODAY, limit: 10 })
@@ -158,6 +199,22 @@ describe('the pipeline of a question', () => {
     expect(without(1_000)().others).toEqual(['customers'])
   })
 
+  test('says which numbers the database works out, so that none of them is given that it has rounded', () => {
+    const counted = (text: string, isPlain = false) => { const { names, counted: all } = write(text, { isPlain }); return [names.length, all] }
+    expect(counted('select country, count(*), sum(total), min(total) from order group by country')).toEqual([4, ['sum_total']])
+    // the sizes say whether something was rounded on the way, and only where the numbers can have got so long
+    expect(counted('select country, sum(total * 1.19) from order group by country')).toEqual([3, ['sum_total', 'sum_size_total']])
+    expect(counted('select country, max(total * 1.19) from order group by country')).toEqual([2, ['max_total']])
+    expect(counted('select no, total * 1.19 from order')).toEqual([2, ['value']])
+    expect(counted('select no, total + 1, total from order')).toEqual([3, []])
+    // what is divided is rounded in every database
+    expect(counted('select sum(total / 3), max(total * 2 / 3) from order')).toEqual([2, []])
+    expect(counted('select avg(total) from order')).toEqual([2, ['sum_total']])
+    // with a look into another collection the sizes are put together as the sums are
+    const WITH = 'from order o join customer c on o.customer = c.no group by c.segment'
+    for (const isPlain of [false, true]) expect(counted(`select c.segment, sum(o.total * 1.19) ${WITH}`, isPlain)).toEqual([3, ['sum_total', 'sum_size_total']])
+    expect(write(`select c.segment, sum(o.total * 1.19) ${WITH}`).read(['A', '25', '25'])).toEqual(['A', '25'])
+  })
   test('does before the look into another collection what can be done there, and asks it only when the answer stays the same', () => {
     const WITH = 'from order o join customer c on o.customer = c.no'
     const steps = (text: string, isPlain = false, tables = {}) => { const { stages, early } = write(text, { isPlain, tables }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }

@@ -5,13 +5,15 @@
  * over: the move says that it is in the way, before anything is changed.
  *
  * When the move does not end, the folder goes back to where it stood, but only while it holds nothing except what the move
- * wrote. A file that somebody changed since stays, and with it the folder as it is.
+ * wrote. A file that somebody changed since stays, and with it the folder as it is. Git itself can have been ended in the
+ * middle too, on the way there and on the way back (`cut-off-git.ts`).
  */
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, rm } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import type { PackedFolder } from '@nexgile/shared/chat-moves/types'
-import { CannotTakeError, changeFolder, chooseBranch, HALF_FILE, takeObjects, validBranch, type ChosenPlace } from './git-apply'
+import { changedBetween, clearLocks, otherwise } from './cut-off-git'
+import { CannotTakeError, changeFolder, chooseBranch, HALF_FILE, removePath, takeObjects, validBranch, type ChosenPlace } from './git-apply'
 import { git, gitLine, gitSays, MoveGitError, nameOf, zeroEnded } from './git-call'
 import { gitPlaceOf, inFolder, isAncestor, linkTarget, readGitState } from './git-look'
 import type { PackReader } from './pack-file'
@@ -24,6 +26,12 @@ export interface InPlace {
   files: Record<string, { sha256: string } | { link: string } | null>
   /** What the move stages, as `<stage> <mode> <sha>`. */
   staged: Record<string, string[]>
+  /** When the folder was chosen: a lock of Git that is older is not of this move. A move of an earlier version does not say it. */
+  since?: number
+  /** The Git that changes the folder now or did so last. On some systems it goes on when the app is ended. */
+  git?: number
+  /** A Git of this move was ended in the middle of its work here. */
+  wasCutOff?: true
 }
 
 /** Why a chat can not go on in a folder. */
@@ -71,11 +79,24 @@ export async function chooseInPlace(reader: PackReader, folder: string, packed: 
   }
   const staged: InPlace['staged'] = {}
   for (const entry of source.index) (staged[entry.path] ??= []).push(stagedLine(entry))
-  return { folder: root, checkout: root, ...(isForward ? { branch: wanted, makesBranch: false } : await chooseBranch(root, wanted, source.head)), inPlace: { head, branch, files, staged } }
+  return { folder: root, checkout: root, ...(isForward ? { branch: wanted, makesBranch: false } : await chooseBranch(root, wanted, source.head)), inPlace: { head, branch, files, staged, since: Date.now() } }
 }
 
-/** Puts the folder to where the chat stands. */
-export async function changeInPlace(reader: PackReader, packed: PackedFolder, place: ChosenPlace): Promise<void> {
+/** Runs a Git that changes many files. `note` writes the place down, so that whoever comes after us knows which one it is. */
+async function gitOfMove({ folder, inPlace }: ChosenPlace, note: () => Promise<void>, args: readonly string[]): Promise<void> {
+  let noted = Promise.resolve()
+  try {
+    await git(folder, args, { timeoutMs: 600_000, started: pid => {
+      inPlace!.git = pid
+      noted = note().catch(() => {})
+    } })
+  } finally {
+    await noted
+  }
+}
+
+/** Puts the folder to where the chat stands. `note`: writes down what stands in `place` (`gitOfMove`). */
+export async function changeInPlace(reader: PackReader, packed: PackedFolder, place: ChosenPlace, note: () => Promise<void>): Promise<void> {
   const { folder, branch, makesBranch } = place
   const before = place.inPlace!
   const head = packed.git!.head!
@@ -86,7 +107,7 @@ export async function changeInPlace(reader: PackReader, packed: PackedFolder, pl
   const args = branch !== null && branch === before.branch ? ['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', head]
     : ['checkout', '--no-overwrite-ignore', '--quiet', ...(branch === null ? ['--detach', head] : makesBranch ? ['--no-track', '-b', branch, head] : [branch])]
   try {
-    await git(folder, args, { timeoutMs: 600_000 })
+    await gitOfMove(place, note, args)
   } catch (error) {
     // Git checks every file before it writes the first one
     if (error instanceof MoveGitError && await headOf(folder) === before.head) throw new CannotTakeError('in_the_way', `An ignored file in ${folder} is in the way: ${error.message}`)
@@ -115,24 +136,34 @@ function foldersAbove(path: string): string[] {
 }
 
 /** Puts the folder back to where it stood before a move that did not end. False: somebody worked in it since, and it stays. */
-export async function leaveInPlace(place: ChosenPlace, head: string | null): Promise<boolean> {
+export async function leaveInPlace(place: ChosenPlace, head: string | null, note: () => Promise<void>): Promise<boolean> {
   const { folder } = place
   const before = place.inPlace!
   const git_ = await gitPlaceOf(folder)
   if (!git_ || head === null) return false
-  const state = await readGitState(git_)
-  if (state.head === before.head && state.branch === before.branch && state.status.length === 0) return true
-  if (state.head !== head || state.branch !== place.branch || state.busy) return false
-  const isStaged = (path: string, line: string) => before.staged[path]?.includes(line) ?? false
-  if (state.index.some(entry => !isStaged(entry.path, stagedLine(entry)))) return false
-  for (const { path } of state.changed) if (!await isOfMove(folder, path, before)) return false
-  for (const { path } of state.changed) await rm(inFolder(folder, path), { force: true })
-  if (place.branch !== null && place.branch === before.branch) {
-    await git(folder, ['reset', '--hard', '--quiet', before.head], { timeoutMs: 600_000 })
-    return true
+  const found = async () => {
+    before.wasCutOff = true
+    await note()
   }
-  await git(folder, ['checkout', '--force', '--quiet', ...(before.branch === null ? ['--detach', before.head] : [before.branch])], { timeoutMs: 600_000 })
-  if (place.branch !== null && place.makesBranch) await gitSays(folder, ['update-ref', '-d', `refs/heads/${place.branch}`, head])
+  if (!await clearLocks(git_, [before.branch, place.branch], { since: before.since, pid: before.git, found })) return false
+  const state = await readGitState(git_)
+  const isAt = (commit: string, branch: string | null) => state.head === commit && state.branch === branch
+  if (state.busy || (!isAt(before.head, before.branch) && !isAt(head, place.branch))) return false
+  if (!isAt(before.head, before.branch) || state.status.length > 0) {
+    const changed = await changedBetween(folder, before.head, head)
+    const isOfCommit = ({ path, mode, sha }: (typeof state.index)[number]) => {
+      const both = changed.get(path)
+      return both !== undefined && [both.before, both.after].some(version => (sha === null ? version === null : version?.sha === sha && version.mode === mode))
+    }
+    if (state.index.some(entry => !(before.staged[entry.path]?.includes(stagedLine(entry)) ?? false) && !(entry.stage === 0 && isOfCommit(entry)))) return false
+    const rest: typeof state.changed = []
+    for (const one of state.changed) if (!await isOfMove(folder, one.path, before)) rest.push(one)
+    if ((await otherwise(folder, rest, changed, before.wasCutOff ?? false)).length > 0) return false
+    for (const { path } of state.changed) await removePath(folder, path)
+    await gitOfMove(place, note, isAt(before.head, before.branch) || place.branch === before.branch ? ['reset', '--hard', '--quiet', before.head]
+      : ['checkout', '--force', '--quiet', ...(before.branch === null ? ['--detach', before.head] : [before.branch])])
+  }
+  if (place.branch !== null && place.branch !== before.branch && place.makesBranch) await gitSays(folder, ['update-ref', '-d', `refs/heads/${place.branch}`, head])
   return true
 }
 

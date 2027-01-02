@@ -3,7 +3,8 @@
  * "Verdicts in Excel"): what a table that came back says, and what becomes of each verdict. Nothing changes before somebody takes it over, and
  * one press takes all of it back. `?show=` one of the numbers.
  *
- * Whoever may edit the documents sees it: the same people see the answers of others on the page of the sample.
+ * Whoever may edit the documents sees it: the same people see the answers of others on the page of the sample. Once the project's system
+ * was switched off, they read it still.
  */
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +32,7 @@ import { readChoices, useInAddress, writeChoices } from '../../hooks/useInAddres
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/WithProject'
 import { oldSystemPath, samplePath, verdictFilePath } from '../../paths'
-import { projectAllows } from '../../permissions'
+import { projectAllows, readsRecords } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
 import { controlNear } from './control-near'
 import { BringDialog } from './dialogs'
@@ -54,6 +55,7 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const title = t('specs.verdictFiles.title')
+  const mayWrite = projectAllows(project, 'document.edit')
   const params = useMemo<VerdictFileParams>(() => ({ orgId: org.orgId, projectId: project.id, sampleId, fileId }), [org.orgId, project.id, sampleId, fileId])
   const [{ show }, setAddress] = useInAddress((search) => readChoices(search, NO_CHOICE, { show: SHOWS }), (value, search) => writeChoices(search, NO_CHOICE, value))
   const { file, rows, refresh, loadMore, retry, put } = useVerdictFile(client, params, show)
@@ -113,7 +115,7 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
   const isBusy = busy !== null
   const notNow = file && notNowKey(file)
   const count = file?.counts.take ?? 0
-  const main: PageBarAction | false = file !== null && (file.state === 'read'
+  const main: PageBarAction | false = mayWrite && file !== null && (file.state === 'read'
     ? {
         id: 'take',
         label: busy === 'take' ? t('specs.verdictFiles.act.taking') : count === 0 ? t('specs.verdictFiles.act.takeNone') : t('specs.verdictFiles.act.take', { count, number: formatNumber(count) }),
@@ -139,11 +141,11 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
       title={title}
       headingRef={pageHeading}
       state={file && { label: t(STATE_KEYS[file.state]), tone: file.state === 'taken' ? 'good' : file.state === 'read' ? 'wait' : 'neutral' }}
-      actions={[{ id: 'another', label: t('specs.verdictFiles.act.another'), icon: FileUp, busy: isBusy, onSelect: () => setDialog('bring'), data: { 'data-verdicts-act': 'another' } }, main]}
+      actions={[mayWrite && { id: 'another', label: t('specs.verdictFiles.act.another'), icon: FileUp, busy: isBusy, onSelect: () => setDialog('bring'), data: { 'data-verdicts-act': 'another' } }, main]}
       menu={[
         { id: 'file', entries: [
           { id: 'sample', label: t('specs.verdictFiles.about.toSample'), icon: ListChecks, href: toSample },
-          file !== null && { id: 'delete', label: t('specs.verdictFiles.act.delete'), icon: Trash2, danger: true, ...(file.state === 'taken' ? { notNow: t('specs.verdictFiles.act.deleteTaken') } : {}), onSelect: () => setDialog('delete'), data: { 'data-verdicts-act': 'delete' } },
+          mayWrite && file !== null && { id: 'delete', label: t('specs.verdictFiles.act.delete'), icon: Trash2, danger: true, ...(file.state === 'taken' ? { notNow: t('specs.verdictFiles.act.deleteTaken') } : {}), onSelect: () => setDialog('delete'), data: { 'data-verdicts-act': 'delete' } },
         ] },
         { id: 'places', entries: [searching, agent] },
       ]}
@@ -159,10 +161,10 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
         {!file && rows.status === 'error' && <Unreadable error={rows.error} toSample={toSample} onRetry={retry} />}
         {file && (
           <>
-            <About file={file} toSample={toSample} isNaming={isNaming || (file.state === 'read' && file.needsExpert)} onNaming={setIsNaming} client={client} params={params} onSaved={put} onStale={() => void refresh()} />
-            <Notes file={file} show={show} onProblems={() => setShow('problem')} dateTime={dateTime} />
+            <About file={file} toSample={toSample} isNaming={mayWrite && (isNaming || (file.state === 'read' && file.needsExpert))} onNaming={mayWrite ? setIsNaming : null} client={client} params={params} onSaved={put} onStale={() => void refresh()} />
+            <Notes file={file} show={show} mayWrite={mayWrite} onProblems={() => setShow('problem')} dateTime={dateTime} />
             {tiles.length > 0 && <Numbers file={file} tiles={tiles} show={show} onShow={setShow} />}
-            {file.state === 'read' && notNow === null && <PrimaryButton className="verdicts-take" disabled={isBusy} onClick={() => void take(file)} data-verdicts-take="">{t(busy === 'take' ? 'specs.verdictFiles.act.taking' : 'specs.verdictFiles.act.take', { count, number: formatNumber(count) })}</PrimaryButton>}
+            {mayWrite && file.state === 'read' && notNow === null && <PrimaryButton className="verdicts-take" disabled={isBusy} onClick={() => void take(file)} data-verdicts-take="">{t(busy === 'take' ? 'specs.verdictFiles.act.taking' : 'specs.verdictFiles.act.take', { count, number: formatNumber(count) })}</PrimaryButton>}
             <div ref={list} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-verdicts-list={rows.status === 'ready' ? show : rows.status}>
               <div className={shownTile ? 'flex min-w-0 flex-wrap items-center justify-between gap-2' : 'sr-only'}>
                 <h2 ref={heading} id="verdicts-heading" tabIndex={-1} className="text-label-lg font-semibold outline-none">{listTitle}</h2>
@@ -178,14 +180,14 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
                   {rows.page.items.length === 0 ? (
                     <p className="py-2 text-label-sm text-muted-foreground" data-verdicts-none="">{t(show === 'all' ? 'specs.verdictFiles.list.noRows' : 'specs.verdictFiles.list.none')}</p>
                   ) : (
-                    <VerdictsTable rows={rows.page.items} state={file.state} caption={listTitle} orgSlug={org.slug} projectKey={project.key} busy={isBusy} onDecide={(row, decision) => void decide(row, decision)} />
+                    <VerdictsTable rows={rows.page.items} state={file.state} caption={listTitle} orgSlug={org.slug} projectKey={project.key} busy={isBusy} onDecide={mayWrite ? (row, decision) => void decide(row, decision) : null} />
                   )}
                   {rows.moreError !== null && rows.moreError !== undefined && <SpecsProblemNotice problem={verdictProblem(rows.moreError)} onRetry={loadMore} />}
                   {rows.page.nextCursor !== null && <SecondaryButton className="self-start" disabled={rows.loadingMore} onClick={loadMore} data-verdicts-more="">{t(rows.loadingMore ? 'specs.verdictFiles.list.moreLoading' : 'specs.verdictFiles.list.more')}</SecondaryButton>}
                   <p className={rows.page.items.length < file.counts[show] ? 'text-label-sm text-muted-foreground' : 'sr-only'} role="status">{t('specs.verdictFiles.list.shown', { shown: formatNumber(rows.page.items.length), all: formatNumber(file.counts[show]) })}</p>
                 </>
               )}
-              {file.state === 'read' && <p className="pt-1 text-label-sm text-muted-foreground" data-verdicts-foot="">{t('specs.verdictFiles.note.foot')}</p>}
+              {mayWrite && file.state === 'read' && <p className="pt-1 text-label-sm text-muted-foreground" data-verdicts-foot="">{t('specs.verdictFiles.note.foot')}</p>}
             </div>
           </>
         )}
@@ -238,7 +240,7 @@ function Unreadable({ error, toSample, onRetry }: { error: unknown; toSample: st
 }
 
 /** Which file it is and who filled it in. The name is asked for when the file does not say it, and can be changed until the file is taken over. */
-function About({ file, toSample, isNaming, onNaming, client, params, onSaved, onStale }: { file: VerdictFile; toSample: string; isNaming: boolean; onNaming(is: boolean): void; client: SpecsClient; params: VerdictFileParams; onSaved(file: VerdictFile): Promise<void>; onStale(): void }) {
+function About({ file, toSample, isNaming, onNaming, client, params, onSaved, onStale }: { file: VerdictFile; toSample: string; isNaming: boolean; onNaming: ((is: boolean) => void) | null; client: SpecsClient; params: VerdictFileParams; onSaved(file: VerdictFile): Promise<void>; onStale(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const names = namesOf(file.experts, t)
@@ -253,7 +255,7 @@ function About({ file, toSample, isNaming, onNaming, client, params, onSaved, on
     if (isMissing) return field.current?.focus()
     void send(async () => {
       const next = await client.call('specs.ruleSamples.decideFile', { params, body: { expert: typed } })
-      onNaming(false)
+      onNaming?.(false)
       setPressed(false)
       await onSaved(next)
     })
@@ -263,7 +265,7 @@ function About({ file, toSample, isNaming, onNaming, client, params, onSaved, on
       <p className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-verdicts-about="">
         {file.system && <><ShellLink href={toSample} className={SPECS_LINK}><span dir="auto">{t('specs.verdictFiles.about.rules', { name: nameProps(file.system.name, 100).children })}</span></ShellLink>, </>}
         {t('specs.verdictFiles.about.sample', { number: formatNumber(file.sampleNumber) })}, <bdi className="font-medium text-foreground">{file.name}</bdi>, {names === null ? t('specs.verdictFiles.about.nobody') : t('specs.verdictFiles.about.by', { names })}
-        {file.state === 'read' && !isNaming && <> <button type="button" className="rounded-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => {
+        {onNaming && file.state === 'read' && !isNaming && <> <button type="button" className="rounded-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => {
           setTyped(file.expert ?? '')
           onNaming(true)
           focusSoon(() => field.current)
@@ -276,7 +278,7 @@ function About({ file, toSample, isNaming, onNaming, client, params, onSaved, on
           </div>
           <div className="flex flex-wrap gap-2">
             <PrimaryButton type="submit" disabled={busy} data-verdicts-expert-save="">{t(busy ? 'specs.verdictFiles.who.saving' : 'specs.verdictFiles.who.save')}</PrimaryButton>
-            {!file.needsExpert && <SecondaryButton disabled={busy} onClick={() => onNaming(false)}>{t('specs.project.cancel')}</SecondaryButton>}
+            {!file.needsExpert && <SecondaryButton disabled={busy} onClick={() => onNaming?.(false)}>{t('specs.project.cancel')}</SecondaryButton>}
           </div>
           <div className="basis-full empty:hidden"><SpecsProblemNotice problem={problem} /></div>
         </form>
@@ -285,10 +287,10 @@ function About({ file, toSample, isNaming, onNaming, client, params, onSaved, on
   )
 }
 
-function Notes({ file, show, onProblems, dateTime }: { file: VerdictFile; show: VerdictRowShow; onProblems(): void; dateTime(iso: string): string }) {
+function Notes({ file, show, mayWrite, onProblems, dateTime }: { file: VerdictFile; show: VerdictRowShow; mayWrite: boolean; onProblems(): void; dateTime(iso: string): string }) {
   const { t } = useTranslation()
   const notes = notesOf(file, dateTime)
-  const problems = file.state === 'read' ? file.counts.problem : 0
+  const problems = mayWrite && file.state === 'read' ? file.counts.problem : 0
   if (notes.length === 0 && problems === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-2" data-verdicts-notes={notes.map((n) => n.is).join(' ')}>
@@ -325,7 +327,7 @@ export default function VerdictFilePage({ projectKey, sampleId, fileId, client =
   const { t } = useTranslation()
   const render = useCallback(
     (org: CurrentOrg, project: SpecProjectDetail) =>
-      projectAllows(project, 'document.edit') ? (
+      readsRecords(project) ? (
         <VerdictFileView key={`${org.orgId}:${project.id}:${fileId}`} org={org} project={project} client={client} sampleId={sampleId} fileId={fileId} />
       ) : (
         <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.verdictFiles.title')} current="recovery" />

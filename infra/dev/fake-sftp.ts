@@ -116,9 +116,16 @@ function saysThatItReplaces(sftp: SFTPWrapper): void {
 
 const bytesIn = (content: string | Uint8Array): Uint8Array => (typeof content === 'string' ? new TextEncoder().encode(content) : content)
 
+/** ssh2 writes about one key in 256 so that it cannot read it itself ("Malformed OpenSSH private key"), and then the server does not start. */
+function newKey(): ReturnType<typeof ssh2.utils.generateKeyPairSync> {
+  for (;;) {
+    const key = ssh2.utils.generateKeyPairSync('ed25519')
+    if (!(ssh2.utils.parseKey(key.private) instanceof Error)) return key
+  }
+}
+
 export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0.1', now = () => new Date() }: FakeSftpOptions = {}): Promise<FakeSftp> {
-  const own = ssh2.utils.generateKeyPairSync('ed25519')
-  const robot = ssh2.utils.generateKeyPairSync('ed25519')
+  const [own, robot] = [newKey(), newKey()]
   const nodes = new Map<string, Node>()
   const connections = new Set<Connection>()
   let faults: Array<{ on: SftpStep; fault: SftpFault; times: number; after: number }> = []

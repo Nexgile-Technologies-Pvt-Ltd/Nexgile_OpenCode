@@ -51,12 +51,29 @@ const backsOf = (tx: AreaTx, id: SqlFragment, what: SqlFragment, whose: SqlFragm
   union all select ${what} from action_attempts u where u.area_id = ${tx.area} and u.makes_up_for = ${id} and ${whose}
     and not exists (select 1 from action_attempts c where c.area_id = ${tx.area} and c.undoes = u.id and c.state = 'done')`
 
+/** So much of it somebody compares with what stands in a conversation. */
+const MOST_WRITTEN = 300
+
 /** What of these actions was done for the same piece of work as this run, or in the same conversation, the newest first. */
 export async function listDoneBefore(tx: AreaTx, runId: string, actions: readonly string[]): Promise<string[]> {
   const rows = all(await sqlOf(tx)<{ id: string }>`
     with recursive ${runFamily(tx, runId)}
-    select a.id from family f join action_attempts a on a.area_id = ${tx.area} and a.run_id = f.id
-    where a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and a.state = 'done' and ${isFirst(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}`)
+    -- one run after the other: with a plain join PostgreSQL reads the whole table, because it cannot know how small a family is
+    select a.id from family f cross join lateral (
+      select a.id, a.claimed_at from action_attempts a where a.area_id = ${tx.area} and a.run_id = f.id
+        and a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and a.state = 'done' and ${isFirst(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}) a
+    order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}`)
+  return rows.map(({ id }) => id)
+}
+
+/** The same, also what may have happened, and only since a time: what this piece of work has written itself. */
+export async function listWrittenSince(tx: AreaTx, runId: string, actions: readonly string[], since: Date): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    with recursive ${runFamily(tx, runId)}
+    select a.id from family f cross join lateral (
+      select a.id, a.claimed_at from action_attempts a where a.area_id = ${tx.area} and a.run_id = f.id and a.claimed_at >= ${since}
+        and a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and ${mayBeThere(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_WRITTEN}) a
+    order by a.claimed_at desc, a.id desc limit ${MOST_WRITTEN}`)
   return rows.map(({ id }) => id)
 }
 

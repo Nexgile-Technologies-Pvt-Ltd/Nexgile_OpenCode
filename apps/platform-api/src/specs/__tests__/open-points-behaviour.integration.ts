@@ -643,7 +643,7 @@ describe('a rule that the code does not do today (QAL-2)', () => {
     expect(bug.description).toContain(`## Which rule\n\n${REF}: ${TODAY}\n\nThe code does something else today: “rounds up”. A person decided that the code is wrong (difference ${number} on the page “Code and documents”).`)
     expect(bug.description).toContain(`## What is right\n\n${TODAY}`)
     // the point and the difference said it both, once
-    expect((await get(p.number)).point.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: 'rounds up', right: null, differences: [number], openPoint: p.number, at: expect.any(String), work: [{ key: bug.key, title: expect.any(String) }] }] as never)
+    expect((await get(p.number)).point.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: 'rounds up', right: null, differences: [number], openPoint: p.number, at: expect.any(String), work: [{ key: bug.key, title: expect.any(String), isBug: true }] }] as never)
     // the rule stands as it is until the code is another one
     expect(await textOf(f.id)).toContain(TODAY)
     await setBug(done.fix!.bug!.id, { status: 'resolved' })
@@ -687,7 +687,7 @@ describe('a rule that the code does not do today (QAL-2)', () => {
   test('of a rule that says what the code does and was called wrong the point does not say that the code does something else', async () => {
     const f = await aFeature()
     const p = await decided(await raised(f), { outcome: 'fix' })
-    expect(p.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: null, right: RIGHT, differences: [], openPoint: p.number, at: expect.any(String), work: [{ key: p.fix!.bug!.key, title: expect.any(String) }] }] as never)
+    expect(p.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: null, right: RIGHT, differences: [], openPoint: p.number, at: expect.any(String), work: [{ key: p.fix!.bug!.key, title: expect.any(String), isBug: true }] }] as never)
     expect((await bugOf(p.fix!.bug!.id)).description).toContain('## What the product does today')
   })
 

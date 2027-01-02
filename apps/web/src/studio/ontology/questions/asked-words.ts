@@ -51,7 +51,7 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
     ...(to.object === id && from.object !== id && to.fields.includes(name) ? [from.object] : []),
   ]))].map((one) => ({ id: one, title: written(titles.get(one) ?? one) }))
   return Object.entries(fieldsOf(content.fields)).map(([name, value]) => {
-    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, unit, unit_field: holder, examples, value_words: words } = fieldsOf(value)
+    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, unit, unit_field: holder, kept_in: kept, examples, value_words: words } = fieldsOf(value)
     const ofUnits = textOf(holder)
     return {
       name, column: written(textOf(column) ?? name), title: written(textOf(title) ?? name),
@@ -60,6 +60,7 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
       says: [
         sentence(textOf(description)),
         (textOf(currency) ?? textOf(unit)) && t('studio.map.questions.column.unit', { unit: textOf(currency) ?? textOf(unit) }),
+        textOf(kept) && t('studio.words.data.kept', { value: v.word('keptIn')(kept, say) }),
         ofUnits && t('studio.map.questions.column.unitIn', { column: textOf(fieldsOf(fieldsOf(content.fields)[ofUnits]).title) ?? ofUnits }),
         Array.isArray(choices) && t('studio.map.questions.column.values', { values: v.names(choices, say) }),
         itemsOf(examples).length > 0 && t('studio.words.data.examples', { values: v.names(examples, say) }),

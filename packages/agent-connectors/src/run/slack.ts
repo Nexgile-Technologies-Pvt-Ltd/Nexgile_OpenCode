@@ -6,10 +6,12 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { forSlack, fromSlack, numberIn } from '../messages/index.ts'
+import { forSlack, fromSlack, markdownForSlack, numberIn } from '../messages/index.ts'
 import { attemptAt, CLOCKS_MS, isText } from './common.ts'
 import { goingOut } from './files.ts'
 import type { AppFunction, AppFunctions, FunctionParts } from './index.ts'
+import { wordsIn } from './texts/letter.ts'
+import { markdownForStrangers } from './texts/there.ts'
 
 type Ask = FunctionParts['ask']
 const channelIn = ({ channel }: JsonObject): string => numberIn(channel, /^[CG][A-Z0-9]{6,20}$/, 'The channel is not named by its number, such as C0123456789. It stands in Slack at the end of the details of the channel. A name can change, so it is not taken.')
@@ -17,11 +19,23 @@ const threadIn = ({ thread }: JsonObject): string => numberIn(thread, /^\d{10}\.
 const personIn = (value: Json | undefined): string => numberIn(value, /^[UW][A-Z0-9]{6,20}$/, 'A person is named by a number, such as U0123456789. "find-person" gives it for a mail address.')
 
 const MOST_SIGNS = 40_000
+const calledIn = ({ call }: JsonObject): string[] => (Array.isArray(call) ? call.map((one) => `<@${personIn(one)}>`) : [])
 /** No sign of the text calls anybody. Only those whom the input names are called. */
-function textOf({ text, call }: JsonObject): string {
-  const sent = [...(Array.isArray(call) ? call.map((one) => `<@${personIn(one)}>`) : []), forSlack(String(text ?? ''))].join(' ')
+function textOf(input: JsonObject): string {
+  const sent = [...calledIn(input), forSlack(wordsIn(input))].join(' ')
   if (sent.length > MOST_SIGNS) throw new BadInput(`Slack takes ${MOST_SIGNS} characters in one message, and "&", "<" and ">" count as four or five. This one has ${sent.length}.`)
   return sent
+}
+
+/** "The cumulative limit for all markdown blocks in a single payload is 12,000 characters." https://docs.slack.dev/reference/block-kit/blocks/markdown-block, read on 2 January 2027 */
+const MOST_MARKED = 12_000
+/** Slack reads the Markdown itself. Whom the message calls stands above it: nothing says that a name calls somebody in such a block. */
+function blocksOf(input: JsonObject): Json | null {
+  if (input.marked !== true) return null
+  const text = markdownForSlack(markdownForStrangers(String(input.text ?? '')))
+  if (text.length > MOST_MARKED) throw new BadInput(`Slack takes ${MOST_MARKED} characters of a text with headings, lists and tables in one message. This one has ${text.length}. Send it in parts, or as a file.`)
+  const called = calledIn(input)
+  return [...(called.length > 0 ? [{ type: 'section', text: { type: 'mrkdwn', text: called.join(' ') } }] : []), { type: 'markdown', text }]
 }
 
 /** Where a message goes: a channel, a thread in it, or the direct messages with one person. */
@@ -33,9 +47,10 @@ async function placeOf({ input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Pr
 
 const MARK = 'nexgile_attempt'
 const say: AppFunction = async ({ input, ask }) => {
-  const text = textOf(input)
-  const values = { ...(await placeOf({ input, ask })), text }
-  const body = { channel: '${input.channel}', thread_ts: '${input.thread}', text: '${input.text}', unfurl_links: false, unfurl_media: false, metadata: { event_type: MARK, event_payload: { attempt: '${run.attempt}' } } }
+  // with blocks, these words stand in the notice, and where no blocks are shown
+  const [text, blocks] = [textOf(input), blocksOf(input)]
+  const values = { ...(await placeOf({ input, ask })), text, ...(blocks !== null && { blocks }) }
+  const body = { channel: '${input.channel}', thread_ts: '${input.thread}', text: '${input.text}', ...(blocks !== null && { blocks: '${input.blocks}' }), unfurl_links: false, unfurl_media: false, metadata: { event_type: MARK, event_payload: { attempt: '${run.attempt}' } } }
   return (await ask({ method: 'POST', path: '/chat.postMessage', body }, values)).value!
 }
 

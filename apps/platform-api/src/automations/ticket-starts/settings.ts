@@ -20,7 +20,7 @@ import type { Who } from '../../authz/own-roles.ts'
 import { projectRepositories } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../../knowledge/connections/service.ts'
-import { effectiveRole, findLiveProject, projectPeople, wholeProjectCondition } from '../../specs/authz.ts'
+import { effectiveRole, findLiveProject, projectPeople, readOnlyRow, wholeProjectCondition } from '../../specs/authz.ts'
 import { productOf } from '../../trackers/products.ts'
 import { writerOf } from '../../trackers/send/store.ts'
 import { connectionProblem } from '../../trackers/read.ts'
@@ -77,9 +77,9 @@ const LINE = (tx: OrgTx) => tx.fragment`
   r.id as "repositoryId", r.full_name as "repositoryName", a.accounts->0->>'name' as account, a.problem, coalesce(a.version, 0) as version,
   coalesce(s.state = 'on', false) as synced, s.hook_id is not null and s.hook_problem is distinct from 'turned_off' as hooked,
   (exists (select 1 from tracker_writers w where w.org_id = t.org_id and w.connection_id = t.connection_id) or exists (select 1 from knowledge_connections c where c.org_id = t.org_id and c.id = t.connection_id and c.config ? 'relay')) as writes`
-/** The projects of a tracker that a person sees through their Specs projects. */
+/** The projects of a tracker that a person sees through their Specs projects, without those that were archived or can only be read (RPL-9): no ticket is read there. */
 const FROM = (tx: OrgTx, { who, userId }: Viewer) => tx.fragment`
-  tracker_projects t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id and p.archived_at is null
+  tracker_projects t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     left join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}
     left join tracker_sync s on s.org_id = t.org_id and s.tracker_id = t.id left join ticket_agent_projects a on a.org_id = t.org_id and a.tracker_id = t.id
     left join repositories r on r.org_id = a.org_id and r.id = a.repository_id and r.removed_at is null

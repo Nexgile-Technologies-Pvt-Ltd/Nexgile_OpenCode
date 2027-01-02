@@ -39,6 +39,7 @@ import { peopleWho, standingIn } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -156,7 +157,7 @@ export class BrowserSignIns {
   async uses(tx: OrgTx, id: string, { limit, cursor }: { limit: number; cursor?: string | undefined }): Promise<{ items: BrowserSignInUse[]; nextCursor: string | null; total: number }> {
     if (!(await store.findSignIn(tx, id))) throw new ApiError('not_found')
     const after = partsOfCursor(cursor, 2)
-    if (after && Number.isNaN(Date.parse(after[0]!))) throw invalid('cursor', 'is not a cursor of this list', 'cursor')
+    if (after && !isMoment(after[0])) throw invalid('cursor', 'is not a cursor of this list', 'cursor')
     const { rows, total } = await store.listUses(tx, id, { limit: limit + 1, after: after && [after[0]!, after[1]!], weekAgo: new Date(this.deps.now() - WEEK_MS) })
     const items = rows.slice(0, limit)
     const last = items.at(-1)

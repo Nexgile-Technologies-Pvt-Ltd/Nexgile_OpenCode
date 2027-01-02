@@ -115,7 +115,7 @@ const session = { auth: 'session', scope: 'org' } as const
 
 export const TICKET_START_ROUTES = {
   'ticketStarts.list': defineRoute({ id: 'ticketStarts.list', method: 'GET', path: PATH, params: Org, query: PageQuery.extend({ q: z.string().max(200).optional() }), response: TicketStartsList, ...session }),
-  'ticketStarts.updateWriting': defineRoute({ id: 'ticketStarts.updateWriting', method: 'PATCH', path: PATH, params: Org, body: UpdateTicketWritingBody, response: z.strictObject({ writes: TicketWritingSettings }), ...session }),
+  'ticketStarts.updateWriting': defineRoute({ id: 'ticketStarts.updateWriting', method: 'PATCH', path: PATH, params: Org, body: UpdateTicketWritingBody, response: z.strictObject({ writes: TicketWritingSettings }), ...session, idempotency: 'supported' }),
   'ticketStarts.read': defineRoute({ id: 'ticketStarts.read', method: 'GET', path: `${PATH}/:trackerId`, params: One, response: TicketStartsDetails, ...session }),
-  'ticketStarts.update': defineRoute({ id: 'ticketStarts.update', method: 'PATCH', path: `${PATH}/:trackerId`, params: One, body: UpdateTicketStartsBody, response: z.strictObject({ item: TicketStartsProject }), ...session }),
+  'ticketStarts.update': defineRoute({ id: 'ticketStarts.update', method: 'PATCH', path: `${PATH}/:trackerId`, params: One, body: UpdateTicketStartsBody, response: z.strictObject({ item: TicketStartsProject }), ...session, idempotency: 'supported' }),
 } as const

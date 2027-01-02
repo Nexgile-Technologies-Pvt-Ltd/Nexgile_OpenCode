@@ -203,7 +203,7 @@ function Month({ list, onChange, onAdd }: { list: BudgetList; onChange: ((budget
       </div>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-title font-semibold tabular-nums" data-budget-used="">{usd(used, locale, t)}</span>
-        <span className="min-w-40 flex-1 text-label-sm text-secondary">
+        <span className="min-w-0 flex-1 basis-40 text-label-sm text-secondary">
           {budget ? t('web.budgets.month.of', { amount: usd(budget.amountUsd ?? 0, locale, t) }) : t('web.budgets.month.noBudget')}
           {forecast !== null && ` · ${t('web.budgets.month.forecast', { amount: usd(forecast, locale, t) })}`}
         </span>

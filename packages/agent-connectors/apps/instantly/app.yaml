@@ -657,7 +657,7 @@ actions:
     answer: { list: found }
 
   read-mail:
-    version: "1"
+    version: "2"
     part: mails
     added: 2026-12-30
     title: { en: Read a mail, de: Eine Mail lesen }
@@ -667,12 +667,13 @@ actions:
     changes: false
     right: *reads_mails
     input: { type: object, properties: { mail: &which_mail { type: string, title: Number of the mail, minLength: 1, maxLength: 60 } }, required: [mail] }
-    output: { type: object, properties: { <<: *mail_fields }, required: *mail_there }
+    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at] }
     personal: *personal_mail
     code: mail
+    answer: { fields: { text: said } }
 
   answer-mail:
-    version: "1"
+    version: "2"
     part: mails
     added: 2026-12-30
     title: { en: Answer a mail, de: Eine Mail beantworten }
@@ -688,6 +689,7 @@ actions:
     no_way_back: sent
     # Instantly takes no key. The function writes down what stood in the talk before, and looks there for its mail after a lost answer
     repeat: key
+    answered: { code: answered-since, shown_by: [find-mails] }
     asks_first: [{ because: many, when: { field: cc, more_than: 0 } }]
     shows: answer-to-come
     right: ["emails:create", *reads_mails]
@@ -696,6 +698,7 @@ actions:
       properties:
         mail: *which_mail
         text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         subject: { type: string, title: "Subject. Without it, that of the mail with Re: before it", minLength: 1, maxLength: 500 }
         cc: { type: array, title: Also to these in copy, maxItems: 20, items: { type: string, format: email, maxLength: 320 } }
       required: [mail, text]
@@ -787,7 +790,7 @@ actions:
 
 starts:
   answer-came:
-    version: "1"
+    version: "2"
     title: { en: An answer to a campaign, de: Eine Antwort auf eine Kampagne }
     about:
       en: "Somebody whom a campaign has written to writes back. Automatic answers, such as from a holiday, only when you want them."
@@ -800,7 +803,80 @@ starts:
     right_with: { campaign: [*reads_mails, *reads_campaigns] }
     choices: { campaign: campaign }
     input: { type: object, properties: { campaign: *which_campaign, evenAutomatic: { type: boolean, title: Automatic answers too } } }
-    output: { type: object, properties: { <<: *mail_fields, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, isCut, isUnread, sender, at, cameAt] }
+    output: { type: object, properties: { <<: *mail_fields, text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }, older: { type: array, title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them", items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] } }, passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, older, passesOn, isCut, isUnread, sender, at, cameAt] }
+    fields: { text: said }
     personal: *personal_mail
     circle: { of: [{ talk: talk }] }
     ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-mail:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [find-mails] }
+      part: mails
+      added: 2026-12-30
+      title: { en: Answer a mail, de: Eine Mail beantworten }
+      about:
+        en: "It goes to whoever wrote, from the mailbox to which they wrote, and stands in the same talk."
+        de: "Sie geht an die Person, die schrieb, aus dem Postfach, an das sie schrieb, und steht im selben Gespräch."
+      words:
+        en: [reply to a lead, write back, answer a question of a prospect, follow up on an answer]
+        de: [einem Lead antworten, zurückschreiben, Frage eines Interessenten beantworten, auf eine Antwort eingehen]
+      docs: https://developer.instantly.ai/api-reference/email/reply-to-an-email
+      changes: true
+      undo: null
+      no_way_back: sent
+      # Instantly takes no key. The function writes down what stood in the talk before, and looks there for its mail after a lost answer
+      repeat: key
+      asks_first: [{ because: many, when: { field: cc, more_than: 0 } }]
+      shows: answer-to-come
+      right: ["emails:create", *reads_mails]
+      input:
+        type: object
+        properties:
+          mail: *which_mail
+          text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+          subject: { type: string, title: "Subject. Without it, that of the mail with Re: before it", minLength: 1, maxLength: 500 }
+          cc: { type: array, title: Also to these in copy, maxItems: 20, items: { type: string, format: email, maxLength: 320 } }
+        required: [mail, text]
+      output: { type: object, properties: { mail: *mail, talk: { type: string, title: Number of the talk that it belongs to, nullable: true }, to: { type: array, title: To, items: { type: string } } }, required: [mail, to] }
+      personal: { to: email }
+      code: answer-mail
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-mail:
+    - version: "1"
+      part: mails
+      added: 2026-12-30
+      title: { en: Read a mail, de: Eine Mail lesen }
+      about: { en: "The whole text, also of a long one.", de: "Der ganze Text, auch bei einer langen." }
+      words: { en: [open an answer of a lead, whole text of a mail, what did this person write], de: [Antwort eines Leads öffnen, ganzer Text einer Mail, was schrieb diese Person] }
+      docs: https://developer.instantly.ai/api-reference/email/get-email
+      changes: false
+      right: *reads_mails
+      input: { type: object, properties: { mail: *which_mail }, required: [mail] }
+      output: { type: object, properties: { <<: *mail_fields }, required: *mail_there }
+      personal: *personal_mail
+      code: mail
+
+older_starts:
+  # the first ones gave the old mails below an answer in one text with it
+  answer-came:
+    - version: "1"
+      title: { en: An answer to a campaign, de: Eine Antwort auf eine Kampagne }
+      about:
+        en: "Somebody whom a campaign has written to writes back. Automatic answers, such as from a holiday, only when you want them."
+        de: "Jemand, dem eine Kampagne schrieb, schreibt zurück. Automatische Antworten, etwa aus dem Urlaub, nur wenn Sie sie wollen."
+      words:
+        en: [when a lead replies, new reply from a prospect, somebody answered our mail, reply received]
+        de: [wenn ein Lead antwortet, neue Antwort eines Interessenten, jemand hat auf unsere Mail geantwortet]
+      docs: https://developer.instantly.ai/api-reference/email/list-email
+      right: *reads_mails
+      right_with: { campaign: [*reads_mails, *reads_campaigns] }
+      choices: { campaign: campaign }
+      input: { type: object, properties: { campaign: *which_campaign, evenAutomatic: { type: boolean, title: Automatic answers too } } }
+      output: { type: object, properties: { <<: *mail_fields, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, isCut, isUnread, sender, at, cameAt] }
+      personal: *personal_mail
+      circle: { of: [{ talk: talk }] }
+      ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }

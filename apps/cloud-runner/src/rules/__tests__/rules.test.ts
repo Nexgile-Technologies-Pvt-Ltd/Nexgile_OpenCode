@@ -115,11 +115,11 @@ describe('which sets hold', () => {
   test('at a terminal those of the chat and of everybody who sits there', async () => {
     const rules = await runner()
     of.s1 = [`person:${MIA}`]
-    expect(rules.atTerminal('s1', [ERIN])).toEqual({})
+    expect(rules.atTerminal('s1', [ERIN]).rules).toEqual({})
     await rules.begin('v1')
-    expect([rules.atTerminal('s1', []).mode, rules.atTerminal('s1', [MIA]).mode, rules.atTerminal('s1', [MIA, ERIN]).mode]).toEqual(['ask', 'ask', 'safe'])
+    expect([[], [MIA], [MIA, ERIN]].map((people) => rules.atTerminal('s1', people).rules.mode)).toEqual(['ask', 'ask', 'safe'])
     // Nobody is known: the owner of the workspace is behind it
-    expect(rules.atTerminal('new', []).threadsADay).toBe(9)
+    expect(rules.atTerminal('new', []).rules.threadsADay).toBe(9)
   })
 
   test('a source that nobody names, or that is written strangely, adds nothing and breaks nothing', () => {
@@ -136,6 +136,11 @@ describe('which sets hold', () => {
     expect([reach('registry.npmjs.org'), reach('github.com'), reach('codeload.github.com'), reach('git.acme.test', 8443)]).toEqual([true, true, true, true])
     expect([reach('git.acme.test'), reach('gist.github.com'), reach('example.com'), reach('evil-github.com')]).toEqual([false, false, false, false])
     expect(gitHostsOf(['https://bitbucket.org/a/b.git', 'no address', 'git@github.com:a/b.git', ''])).toEqual(['bitbucket.org', 'api.bitbucket.org'])
+    // a company's own GitHub has its interface at another name, and only the repositories from there need it
+    const own = { 'acme.ghe.com': ['api.acme.ghe.com'], 'localhost:4110': ['localhost:4112'] }
+    expect(gitHostsOf(['https://ACME.ghe.com/acme/pay.git'], own)).toEqual(['acme.ghe.com', 'api.acme.ghe.com'])
+    expect(gitHostsOf(['http://localhost:4110/acme/pay.git'], own)).toEqual(['localhost:4110', 'localhost:4112'])
+    expect(gitHostsOf(['https://git.acme.test/x/y.git', 'https://localhost:4111/x/y.git'], own)).toEqual(['git.acme.test', 'localhost:4111'])
   })
 
   test('without the switch, or with a platform that does not know it, there are none, and what was kept goes', async () => {

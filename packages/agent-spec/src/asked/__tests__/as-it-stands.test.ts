@@ -30,6 +30,7 @@ const asked = (query: string, askable: Askable) => {
 }
 const said = (query: string, askable = world()): string[] => asked(query, askable).all.map(({ note }) => note)
 const note = (amount: string, of: string, where = of, currency = 'Currency'): string => `"${amount}" of "${of}" is added up as it stands, whatever currency "${currency}" of "${where}" names.`
+const only = (currency: string, of: string): string => `Only amounts in ${currency} count here, and what "${of}" has in another currency is left out.`
 const NET = note('Net amount', 'Bills')
 const LINES = note('Amount in cents', 'Rech ps', 'Bills')
 
@@ -45,12 +46,34 @@ describe('an amount of which nobody says the currency, beside a column that does
   })
   test('is not, when the query looks at the currency or takes the rate', () => {
     for (const query of [
-      "select sum(netto_ct) from bill where waehr = 'EUR'", 'select waehr, sum(netto_ct) from bill group by waehr', "select sum(netto_ct) filter (where waehr = 'EUR') from bill", 'select sum(netto_ct * kurs) / 100 from bill', 'select sum(netto_ct / kurs) from bill',
+      'select waehr, sum(netto_ct) from bill group by waehr', "select sum(netto_ct) from bill where waehr in ('EUR', 'CHF')", "select sum(netto_ct) from bill where waehr <> 'EUR'", 'select sum(netto_ct * kurs) / 100 from bill', 'select sum(netto_ct / kurs) from bill',
       "select sum(netto_ct) filter (where waehr = 'EUR') + 1.05 * sum(netto_ct) filter (where waehr = 'CHF') from bill",
     ]) expect([query, said(query)]).toEqual([query, []])
     // a rate by its title alone
     expect(said('select sum(netto_ct * f1) from bill', world({ bill: { ...CURRENCY, f1: decimal('Exchange rate') } }))).toEqual([])
     expect(said('select sum(netto_ct * f1) from bill', world({ bill: { ...CURRENCY, f1: decimal('Discount') } }))).toEqual([NET])
+  })
+  test('is said of the others, when the query takes one currency alone: turnover by class was 1.1 million too low, and nothing said so', () => {
+    for (const query of [
+      "select sum(netto_ct) from bill where waehr = 'EUR'", "select sum(netto_ct) filter (where waehr = 'EUR') from bill", "select avg(netto_ct) from bill where kdnr = '1' and 'EUR' = waehr", "select kdnr from bill where waehr = 'EUR' group by kdnr having sum(netto_ct) > 5",
+      // the rate of an amount in euros is 1, and the others are left out all the same
+      "select sum(netto_ct * kurs) / 100 from bill where waehr = 'EUR'",
+      "select sum(netto_ct) filter (where waehr = 'EUR' and kdnr = '1') as one, sum(netto_ct) filter (where waehr = 'EUR' and kdnr = '2') as other from bill",
+      "select kdnr from bill group by kdnr having sum(netto_ct) filter (where waehr = 'EUR') > 5",
+    ]) expect([query, said(query)]).toEqual([query, [only('EUR', 'Bills')]])
+    expect(asked("select sum(netto_ct) from bill where waehr = 'CHF'", world()).all).toEqual([{ note: only('CHF', 'Bills'), saidIn: { table: 'bill', column: 'waehr' } }])
+    expect(asked("select sum(netto_ct) from bill where waehr = 'EUR'", world()).question.notes).toContain(only('EUR', 'Bills'))
+    // what stands beside the sum is no sum of this amount
+    expect(said("select sum(netto_ct) filter (where waehr = 'EUR') as billed, max(netto_ct) as largest from bill")).toEqual([only('EUR', 'Bills')])
+    expect(said("select sum(netto_ct) filter (where waehr = 'EUR') as billed, sum(menge) as pieces from bill", world({ bill: { ...CURRENCY, menge: cents('Pieces') } }))).toEqual([only('EUR', 'Bills')])
+    // there is no other one, or the currency is of somebody else
+    expect(said("select sum(netto_ct) from bill where waehr = 'EUR'", world({ bill: { waehr: text('Currency', { enum: ['EUR'] }) } }))).toEqual([])
+    expect(said("select sum(b.netto_ct) from bill b join customer c on b.kdnr = c.kdnr where c.waehr = 'EUR'")).toEqual([])
+    expect(said("select sum(netto_ct) filter (where waehr = 'EUR') as euro, sum(netto_ct) as all_of_it from bill")).toEqual([])
+    expect(said("select sum(netto_ct) as all_of_it, sum(menge) filter (where waehr = 'EUR') as pieces from bill", world({ bill: { ...CURRENCY, menge: cents('Pieces') } }))).toEqual([])
+    // where the map names the currency of an amount, one sentence says it
+    const typed = world({ bill: { ...CURRENCY, netto_ct: decimal('Net amount', { currency_field: 'waehr' }) } })
+    expect(asked("select sum(netto_ct) from bill where waehr = 'EUR'", typed).question.notes.filter((one) => one.startsWith('Only amounts in'))).toEqual([only('EUR', 'Bills')])
   })
   test('is not, when nothing is added up, or no money', () => {
     for (const query of ['select count(*) from bill', 'select renr, netto_ct from bill', 'select max(netto_ct) from bill', 'select sum(menge) from rech_p', 'select count(distinct kdnr) from bill']) expect([query, said(query)]).toEqual([query, []])
@@ -73,7 +96,7 @@ describe('an amount of which nobody says the currency, beside a column that does
     // an amount is no rate of itself
     expect(said('select sum(fx_amount) from bill', world({ bill: { ...CURRENCY, fx_amount: cents('Amount') } }))).toEqual([note('Amount', 'Bills')])
     // whoever asks may not group by it, so nobody can look which ones there are
-    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, says: 'currency', saidIn: null }])
+    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, saidIn: null }])
   })
 })
 
@@ -83,7 +106,7 @@ describe('the lines of an invoice', () => {
     expect(said(query)).toEqual([LINES])
     expect(asked(query, world()).all[0]!.saidIn).toEqual({ table: 'bill', column: 'waehr' })
     expect(said('select sum(p.betrag_ct) from rech_p p join bill b on p.renr = b.renr')).toEqual([LINES])
-    expect(said("select sum(p.betrag_ct) from rech_p p join bill b on p.renr = b.renr where b.waehr = 'EUR'")).toEqual([])
+    expect(said("select sum(p.betrag_ct) from rech_p p join bill b on p.renr = b.renr where b.waehr = 'EUR'")).toEqual([only('EUR', 'Bills')])
     expect(said('select sum(p.betrag_ct * b.kurs) from rech_p p join bill b on p.renr = b.renr')).toEqual([])
     // the other way round it is the same link
     expect(said(query, world({ links: { b: link('b', 'bill', 'renr', 'rech-p', 'renr', 'to') } }))).toEqual([LINES])

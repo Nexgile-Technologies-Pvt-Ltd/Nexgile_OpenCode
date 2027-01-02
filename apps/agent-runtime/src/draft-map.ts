@@ -18,7 +18,7 @@ import { BOTH_NEEDED, openModel, sayCost } from './draft-map-model.ts'
 import { draftMapFromOpenApi, OPENAPI_USAGE } from './draft-map-openapi.ts'
 import type { Output } from './main.ts'
 
-const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
+export const DRAFT_MAP_USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
   --database <variable>  The environment variable with the address, such as postgres://name:password@host/database.
                          In the same way: sqlserver://, oracle:// with the service in place of the database, mysql://, mariadb://, mongodb://
   --tables <pattern>     sales.orders, or sales.* for all of a schema. Can stand several times. Without it, the tables are only listed
@@ -137,10 +137,10 @@ function readOptions(args: string[]): Options {
     values = parseArgs({ args, options: { database: { type: 'string' }, name: { type: 'string' }, ask: { type: 'string' }, tables: { type: 'string', multiple: true }, out: { type: 'string' }, 'example-values': { type: 'boolean' }, models: { type: 'string' }, area: { type: 'string' }, yes: { type: 'boolean' } } }).values
   } catch {
     // What parseArgs says repeats the argument, and somebody may have written an address there
-    throw new WrongCall(USAGE)
+    throw new WrongCall(DRAFT_MAP_USAGE)
   }
   const { database, name, ask, tables = [], out, models, area } = values
-  if (database === undefined) throw new WrongCall(USAGE)
+  if (database === undefined) throw new WrongCall(DRAFT_MAP_USAGE)
   if (args.some((arg) => arg.includes('://'))) throw new WrongCall('An address stays in the history of the shell, with its password. Put it into an environment variable, and write the name of the variable after --database.')
   if (tables.length > 0 && out === undefined) throw new WrongCall('Say where to write the map: --out <file>')
   if ((models === undefined) !== (area === undefined)) throw new WrongCall(BOTH_NEEDED)

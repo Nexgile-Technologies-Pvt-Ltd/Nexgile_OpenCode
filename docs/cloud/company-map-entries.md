@@ -73,6 +73,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 
 - Type a few letters wherever the form asks for a table, a column or another entry, and take one that it proposes.
 - **A source that keeps a day as `20261104`** tells nobody that it is a day. Open **Other words and examples** of the column and choose under **Days in this column** how it stands there. Then questions can ask for a month or a year ([days that are kept as digits](../agents/questions.md#days-that-are-kept-as-digits)). A draft of the agent finds such columns by itself.
+- **Cents and thousands** look like amounts a hundred times too large or a thousand times too small. Open **Other words and examples** of the column and choose under **How the source keeps it** what fits, such as "4,711 means 47.11". From then on every answer, every number and every limit has the amount in full ([cents and thousands](../agents/questions.md#cents-and-thousands)). A number that divides by 100 itself is named by the checks until the division is taken out.
 - **An amount with the tax and one without it** are both euros, and nothing in them says which is which. Open **Other words and examples** of the column and choose under **Tax in this amount**. From then on no question and no number adds the two up or compares them, and each answer says what its amounts are ([with the tax, or without it](../agents/questions.md#with-the-tax-or-without-it)). A number of the company says it below its formula, when its columns do not.
 - **Kilograms and pieces in one column** are added up without a word, and the sum is nothing that anybody has. Open **Other words and examples** of the column and choose under **What it is counted in**: the same unit in every row, or the column that names the one of each row. From then on a question takes one unit, or has one line for each, and no number adds two of them up. Nothing is converted ([several units](../agents/questions.md#several-units)).
 - **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
@@ -110,6 +111,7 @@ How it is counted and compared stands in the guides for [who counts](../agents/w
 - It is kept in this tab until you save it or press **Cancel**, also when you reload the page, look at another entry or are signed out meanwhile.
 - When saving fails, the page says so and the form stays as it is. Press the button again: it never makes two entries.
 - **Somebody else changed the same entry while you were writing:** what they wrote comes into your form beside what you wrote, and the page names the fields. When you both changed the same field, yours stands there, and below it what they wrote. Nothing of theirs is replaced before you save.
+- **You lose the right to write while a form is open:** the form stays with what you wrote, and the page says that you may read the map but not write in it. Saving works again once you have the right back. Cancel closes the form.
 
 ## For who runs it
 

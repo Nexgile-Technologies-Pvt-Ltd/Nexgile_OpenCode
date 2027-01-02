@@ -216,7 +216,7 @@ function withoutAddresses(chunk: string): string {
 }
 const OTHER_LETTERS = new RegExp(`(?:(?!${UNSPACED_LETTER}).)+`, 'gu');
 
-interface TextLine {
+export interface TextLine {
   /** 1-based. */
   number: number;
   /** The line with everything that is not the team's own words replaced by blanks: its columns stay. */
@@ -224,8 +224,8 @@ interface TextLine {
   heading: boolean;
 }
 
-/** The lines of `markdown` that are prose, with code, addresses, tags and quoted words blanked out. */
-function proseLines(markdown: string): TextLine[] {
+/** The lines of `markdown` that are prose, with code, addresses, tags and quoted words blanked out, and with `names` what looks like a path, a file or a number. */
+export function proseLines(markdown: string, names = true): TextLine[] {
   const lines = markdown.replace(/^\ufeff/, '').split(/\r?\n/);
   const out: TextLine[] = [];
   let start = 0;
@@ -265,7 +265,7 @@ function proseLines(markdown: string): TextLine[] {
       // a link's address (its words are read), an autolink, a tag
       .replace(/\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)?(?:\s+"[^"]*")?\)/g, (m) => `]${blank(m.slice(1))}`)
       .replace(/<[^<>\s][^<>]*>/g, blank)
-      .replace(/[^\s|()[\]]+/g, withoutAddresses)
+      .replace(names ? /[^\s|()[\]]+/g : /\b(?:https?:\/\/|www\.)[^\s|()[\]]+/gi, names ? withoutAddresses : blank)
       .replace(QUOTED, blank);
     if (text.trim()) out.push({ number: i + 1, text, heading: /^ {0,3}#{1,6}\s/.test(line) });
   }

@@ -214,7 +214,7 @@ import { addToGivenWords, takeGivenWords } from './given-words'
 import { rulesOfWork } from '@nexgile/shared/rule-sets/in-force'
 import { personRefusal } from '@nexgile/shared/agent/person-rights'
 import { stackHold, stackHoldText, stackNewsText, stackRules, waitsForStack, type StackNews } from '@nexgile/shared/threads/stacks'
-import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
+import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, ruledOutWish, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
@@ -425,6 +425,8 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
+  /** It was asked once in this turn whether it knows that it is finished ({@link doubtAbout}), or told which rules hold back what it waits for (`ruledOutWish`). */
+  isAskedAgain?: boolean
   /** SCN-5: numbers of its repair are kept (`measure`). */
   isMeasured?: boolean
   /** Its "Done when" lines that were met when this turn began. */
@@ -629,6 +631,19 @@ function withoutScreenshots(report: ThreadReport, said: string | undefined): Thr
 function withLastWords(report: ThreadReport, said: string | undefined): ThreadReport {
   const words = said?.trim()
   return words ? { ...report, did: cutText([report.did, words].filter(Boolean).join('\n\n'), SUMMARY_MAX) } : report
+}
+
+/**
+ * What a thread hears once when its report says "finished" and, in the same breath, that it did not see it: a line that is not met, or a cause that it only
+ * assumed about something it could not reach. Asked to repair three scripts whose keys nobody had entered, a cheap model guessed a cause for two of them
+ * ("the supplier rejects orders without a content type"), opened pull requests and reported "finished".
+ */
+export function doubtAbout(report: Pick<ThreadReport, 'outcome' | 'nothingNew' | 'doneWhen' | 'couldNotReach' | 'assumed'>): string {
+  if (report.outcome !== 'finished' || report.nothingNew) return ''
+  const open = report.doneWhen.find(({ met }) => !met)
+  if (!open && !(report.couldNotReach.length && report.assumed.length)) return ''
+  const why = open ? `the line "${cutText(open.line, 200)}" is not met` : `you could not reach "${cutText(report.couldNotReach[0]!, 200)}", and you assumed "${cutText(report.assumed[0]!, 200)}"`
+  return ` But ${why}. "finished" tells the person that their problem is solved. If you do not know that, because you only suppose the cause or did not see it work, call report_to_project once more with the outcome "blocked": name what is missing, and say that your change is a guess, also in the text of its pull request. If you do know it, end your turn now.`
 }
 
 /** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
@@ -1577,7 +1592,10 @@ export class ThreadRunner {
         const unchanged = flagged.appChecks?.some(c => c.kind === 'no_change')
           ? ' The app found no change in your worktree since its base, so this Finished report shows the person "Finished, but changed no file" and stays open for them. If your task needed a change, make it and call report_to_project again before you end your turn.'
           : ''
-        return { message: `Report recorded (${flagged.outcome}).${missing}${unchanged} It shows under your thread's card when your turn ends.${unchanged ? '' : ' End your turn now.'}` }
+        // once in a turn: whoever says it again means it
+        const doubt = unchanged || live.isAskedAgain ? '' : doubtAbout(flagged) || ruledOutWish(sessionId, flagged)
+        if (doubt) live.isAskedAgain = true
+        return { message: `Report recorded (${flagged.outcome}).${missing}${unchanged} It shows under your thread's card when your turn ends.${doubt || (unchanged ? '' : ' End your turn now.')}` }
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
@@ -2284,6 +2302,7 @@ export class ThreadRunner {
       const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
       if (live) {
         live.checklist = undefined
+        live.isAskedAgain = undefined
         live.metBefore = carried
       }
       const dir = thread.worktree && !thread.worktreeRemovedAt

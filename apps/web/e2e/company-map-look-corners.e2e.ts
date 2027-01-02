@@ -34,8 +34,7 @@ test('a double press, a key that is held, Back and Forward, a reload, two tabs, 
 
   // two presses at once are one answer, and so is a key that is held down; on a button too
   const first = await isReadable(page)
-  await page.keyboard.press('n')
-  await page.keyboard.press('n')
+  await Promise.all([page.keyboard.press('n'), page.keyboard.press('n')])
   await isStored(page, org, 1)
   const second = await isReadable(page)
   await page.keyboard.down('n')

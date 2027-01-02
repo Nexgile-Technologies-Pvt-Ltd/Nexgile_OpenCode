@@ -1,7 +1,8 @@
 /** What the pages say about a search and a measurement (KBS-5): each number against a list made by hand, and each word of the Runtime with a sentence in both languages. */
 import { describe, expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
-import { draftingEnd, ROW_PROBLEMS, WHY_NOT } from '../known.ts'
+import { draftingEnd, WHY_NOT } from '../known.ts'
+import { ROW_PROBLEMS } from '../row-problems.ts'
 import { scoreText } from '../score.ts'
 import {
   type Answered, asOfRun, bodyOf, countBy, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, measuredBeside, type Measurement, msText, ONLY, ownWayText, type Sent, shareText, triesOf, type Way, whyText,

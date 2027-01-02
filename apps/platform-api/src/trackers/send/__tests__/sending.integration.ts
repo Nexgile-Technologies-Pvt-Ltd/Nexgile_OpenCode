@@ -11,10 +11,12 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
-import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, server, w } from '../../__tests__/trackers-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
+import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
+import { startDueSends } from '../send.ts'
 import { clearItems, history, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
-import { changesOf, HERE, minutes, runJob, sending, sends, settle, shop, start, started, stop, ticketPath, told, writerIn, writerTokens } from './send-world.ts'
+import { changesOf, HERE, minutes, queued, runJob, sending, sendDeps, sends, settle, shop, start, started, stop, ticketPath, told, writerIn, writerTokens } from './send-world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(() => openWorld('ksend'), 120_000)
@@ -53,6 +55,27 @@ describe('a test, Start and Stop', () => {
     await minutes(id, 12)
     expect(cloud.writes).toHaveLength(2)
     expect(await history(items[0]!, 'tracker')).toEqual([])
+  })
+
+  test('RPL-9: in a project whose system was switched off nothing starts and nothing is tried again; Stop is taken', async () => {
+    writerIn(cloud)
+    const { id, keys } = await shop([{ title: 'Refunds' }], { title: 'nexgile' })
+    await started(id)
+    await settle()
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      const writes = cloud.writes.length
+      for (const answer of [await start(id), await retryAll(id)]) expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([403, 'forbidden', { reason: 'project_read_only' }])
+      cloud.change(keys[0]!, { title: 'Changed there' })
+      await minutes(id, 12)
+      expect(cloud.writes).toHaveLength(writes)
+      expect((await settings(id)).sending!.on).toBe(true)
+      expect((await stop(id)).sending!.on).toBe(false)
+      expect((await start(id)).status).toBe(403)
+    } finally {
+      await turnOn()
+    }
+    expect((await started(id)).sending!.on).toBe(true)
   })
 
   test('before the two are kept in step the test says what the first sending would be, and one Start turns both on', async () => {
@@ -575,6 +598,28 @@ describe('limited, and away', () => {
 })
 
 describe('many', () => {
+  test('more projects that send than one look takes: none of them waits for ever behind those with nothing to send', async () => {
+    writerIn(cloud)
+    const { id: tracker, items } = await shop([{ title: 'The last in the order' }], HERE)
+    await started(tracker)
+    await settle()
+    const first = (n: number) => `00000000-0000-7000-8000-00000000000${n}`
+    for (const n of [1, 2, 3, 4, 5]) {
+      await w.t.admin`insert into tracker_projects select (jsonb_populate_record(null::tracker_projects, to_jsonb(p) || jsonb_build_object('id', ${first(n)}::text, 'external_id', ${`none-${n}`}::text))).* from tracker_projects p where id = ${tracker}`
+      await w.t.admin`insert into tracker_sync select (jsonb_populate_record(null::tracker_sync, to_jsonb(s) || jsonb_build_object('tracker_id', ${first(n)}::text, 'hook_id', null, 'hook_secret', null, 'hook_made_at', null))).* from tracker_sync s where tracker_id = ${tracker}`
+    }
+    try {
+      await patch(items[0]!, { title: 'Another title' })
+      await w.t.admin`delete from jobs where kind = ${TRACKER_SEND_JOB}`
+      let looks = 0
+      while ((await startDueSends(sendDeps(), { db: w.t.db, log: w.deps.logger, now: () => new Date(w.clock.now) }, 1)) === 0) expect(++looks).toBeLessThan(1_000)
+      expect(await queued()).toBe(1)
+    } finally {
+      await w.t.admin`delete from tracker_projects where id = any(${[1, 2, 3, 4, 5].map(first)}::uuid[])`
+    }
+    await settle()
+  })
+
   test("1,000 changes at once: sent within Jira's limits, and each ticket's in order", async () => {
     writerIn(cloud)
     const failed = sends.get({ result: 'failed' })

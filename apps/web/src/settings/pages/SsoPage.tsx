@@ -26,6 +26,7 @@ import type { DirectorySettings, DomainJoin as DomainRules, SsoDomain, SsoGroupR
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { reasonOf, wasMaybeDone } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -192,7 +193,11 @@ function DomainsSection({ domains, rules, onChange }: { domains: SsoDomain[]; ru
     event.preventDefault()
     const value = domain.trim()
     if (!value) return
-    void add.run(() => platform.call('sso.domains.create', { params: { orgId: org.orgId }, body: { domain: value } }), () => {
+    void add.run(() => platform.call('sso.domains.create', { params: { orgId: org.orgId }, body: { domain: value } }).catch((error: unknown) => {
+      // it may stand on the list all the same, or stands there already: whoever reads that looks for it above
+      if (wasMaybeDone(error) || reasonOf(error) === 'domain_exists') onChange()
+      throw error
+    }), () => {
       setDomain('')
       onChange()
     })

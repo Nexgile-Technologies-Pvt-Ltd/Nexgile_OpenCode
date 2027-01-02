@@ -332,12 +332,12 @@ describe('authorizeSpecs (code that is not a route)', () => {
 })
 
 describe('registering resolvers', () => {
-  test('the core types (SPJ-2 adds spec_project_any, EDT-7 spec_document_shared, DOC-3 spec_design_category, KB-3 spec_project_events, SCP-7 spec_project_demands); registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
+  test('the core types (SPJ-2 adds spec_project_any, EDT-7 spec_document_shared, DOC-3 spec_design_category, KB-3 spec_project_events, SCP-7 spec_project_demands, RPL-9 spec_project_record); registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
     const r = new ResourceGrantRegistry()
     registerSpecsResolvers(r)
     registerSpecsResolvers(r)
-    expect(r.types()).toEqual(['spec', 'spec_design_category', 'spec_document', 'spec_document_shared', 'spec_project', 'spec_project_any', 'spec_project_demands', 'spec_project_events', 'spec_project_key'])
-    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_any', 'spec_project_events', 'spec_project_demands', 'spec_project_key', 'spec', 'spec_document', 'spec_document_shared', 'spec_design_category'])
+    expect(r.types()).toEqual(['spec', 'spec_design_category', 'spec_document', 'spec_document_shared', 'spec_project', 'spec_project_any', 'spec_project_demands', 'spec_project_events', 'spec_project_key', 'spec_project_record'])
+    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_any', 'spec_project_record', 'spec_project_events', 'spec_project_demands', 'spec_project_key', 'spec', 'spec_document', 'spec_document_shared', 'spec_design_category'])
     registerSpecsResolver('spec_comment', async () => PROJECT, r)
     expect(() => registerSpecsResolver('spec_comment', async () => PROJECT, r)).toThrow('already registered')
   })

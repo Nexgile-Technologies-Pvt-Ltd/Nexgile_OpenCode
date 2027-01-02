@@ -53,6 +53,14 @@ describe('evaluate in a command line', () => {
     "document.documentElement.scrollWidth + ' vs ' + window.innerWidth",
   ]
 
+  it('a script that answers nothing ran, and what comes after it runs too', async () => {
+    const b = browser()
+    b.fns.evaluate = async () => undefined
+    const result = await executeBrowserToolCommand({ command: "evaluate localStorage.setItem('list', '[]'); navigate http://localhost:4173/", fns: b.fns, sessionId: 's1' })
+    expect(result.output).toContain('Evaluate result type: undefined\nundefined')
+    expect(b.commands).toEqual(['navigate http://localhost:4173/'])
+  })
+
   it('runs the script exactly as the agent wrote it', async () => {
     for (const script of SENT) {
       expect(compiles(script)).toBe(true)

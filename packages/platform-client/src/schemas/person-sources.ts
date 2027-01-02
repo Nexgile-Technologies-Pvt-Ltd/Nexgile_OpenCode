@@ -204,6 +204,7 @@ export const PERSON_SOURCE_ROUTES = {
     response: z.strictObject({ source: PersonSource.nullable() }),
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'personSources.people': defineRoute({
     id: 'personSources.people',
@@ -252,6 +253,7 @@ export const PERSON_SOURCE_ROUTES = {
     response: z.strictObject({ source: WorkspacePersonSource }),
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'me.sourceSignIns.list': defineRoute({
     id: 'me.sourceSignIns.list',

@@ -7,6 +7,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { company, CORNERS, EXAMPLE } from '../../../dev/map-sample'
 import { filterOf, isFiltered, NOTHING_WANTED, searchOf, type Wanted, wantedOf } from '../address'
 import { Beside } from '../Beside'
+import { saidOf } from '../decide/ProposalsCard'
 import { isByKey, MapList } from '../MapList'
 import { type Shown, useShown, whereIs } from '../picture'
 import { findWay } from '../use-way'
@@ -160,6 +161,12 @@ describe('an entry beside the picture', () => {
     expect(text(html(EXAMPLE, 'object/product'))).toContain('Order contains Product')
   })
   test('of a link names both ends', () => expect(text(html(EXAMPLE, 'link/signed-by'))).toContain('Contract is signed by Customer (Draft)'))
+  test('of a link that a program found says both ends once', () => {
+    const [from, to] = [EXAMPLE.find(({ id }) => id === 'contract')!, EXAMPLE.find(({ id, kind }) => id === 'customer' && kind === 'thing')!]
+    const byKey = new Map([from, to].map((entry) => [graphKey(entry), entry]))
+    const link = (title: string) => saidOf({ ...EXAMPLE.find(({ id }) => id === 'signed-by')!, title, from: graphKey(from), to: graphKey(to) }, byKey)
+    expect([link('is signed by')?.word, link('Contract → Customer')]).toEqual(['is signed by', null])
+  })
   test('says so when the filters hide it, and when it is not there', () => {
     expect(html(EXAMPLE, 'object/product', { source: 'CRM' })).toContain('data-entry-hidden')
     expect(html(EXAMPLE, 'object/product')).not.toContain('data-entry-hidden')

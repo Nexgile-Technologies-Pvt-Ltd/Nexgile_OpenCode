@@ -13,12 +13,13 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { RecordSeals } from '../document-records/seals.ts'
 import { checkRulesSeal, sealRules } from '../organization-rules/seal.ts'
 import { aboutMarker } from '../knowledge-sources/there.ts'
+import { sealMarkAnew } from '../said-no/prints.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdOrganizationRules, holdStudioTrust, type KeyUse, leavePrintsTo, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRulesSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedRules, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdOrganizationRules, holdStudioTrust, type KeyUse, leavePrintsTo, listAreas, listStudioTrust, type MarkSeal, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putMarkSeal, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRulesSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeMarkSeals, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedRules, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -177,6 +178,13 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'person_request', (tx, after: Pick<FindSeal, 'number' | 'place' | 'id'> | null) => takeFindSeals(tx, { ...from, after }), {
       cursor: ({ number, place, id }) => ({ number, place, id }), id: ({ number, place }) => `${number}, ${place}`, put: each(putFindSeal),
       anew: (row) => ({ ...row, ...anew(['person_request', areaId, String(row.number), row.place, row.id], row) }),
+    })
+    await inArea(areaId, 'person_request', async (tx, after: Pick<MarkSeal, 'number' | 'mark'> | null) => (await takeMarkSeals(tx, { ...from, after })).map((row): MarkSeal & { prints: string[] } => ({ ...row, prints: [] })), {
+      cursor: ({ number, mark }) => ({ number, mark }), id: ({ number, mark }) => `a no ${number}, ${mark}`, put: each((tx, row) => putMarkSeal(tx, row, row.prints)),
+      anew(row) {
+        const { written, prints } = sealMarkAnew(sealer, areaId, row)
+        return { ...row, ...written, prints }
+      },
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedEventSecret, 'triggerId' | 'number'> | null) => takeEventSecrets(tx, { ...from, after }), {
       cursor: ({ triggerId, number }) => ({ triggerId, number }), id: ({ triggerId }) => `the events of ${triggerId}`, put: each(putEventSecretKey),

@@ -85,6 +85,8 @@ export const AGENT_JOB_ERRORS = {
   feature_disabled: 'specs.agent.errors.featureDisabled',
   /** The document or its spec was deleted, or the target is no longer valid, before the job started. */
   target_gone: 'specs.agent.errors.targetGone',
+  /** RPL-9: the system of its project was switched off before the job started or while it ran; the project can only be read. */
+  project_read_only: 'specs.agent.errors.projectReadOnly',
   /** SAG-08: the agent's answer held no findings or verdict block (an analysis keeps its deterministic findings). */
   no_verdict: 'specs.agent.errors.noVerdict',
   /** SAG-08: the runner could not check out the repository at its default branch (`errorDetail`: `fetch_failed` or `ref_not_found`). */

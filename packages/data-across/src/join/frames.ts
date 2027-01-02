@@ -42,6 +42,8 @@ export interface SaidAnswer {
   columns: Array<{ name: string; type: string }>
   rows: Array<Array<string | null>>
   more: boolean
+  /** With `more`: the first row behind them, by which one knows whether the last place is shared. */
+  next?: Array<string | null>
 }
 export type SaidNo = { no: 'numbers' | 'too_much' | 'too_much_answer' | 'broken' } | { no: 'broken_table'; table: number; column: string } | { no: 'bad_statement'; said: string }
 export type SaidFacts = { facts: TableFacts[] } | SaidNo

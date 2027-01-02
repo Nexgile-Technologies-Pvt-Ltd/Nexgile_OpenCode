@@ -26,6 +26,8 @@ export type ExprCode =
   | 'wrong_tax'
   /** Two numbers that are counted in different things are put together, or each row has a unit of its own. */
   | 'wrong_unit'
+  /** A number that comes in full is divided by a hundred once more, as if it were still in cents. */
+  | 'made_twice'
   | 'never_equal'
   /** A column is used in a way that its table does not allow, or a word that a database does not know. */
   | 'not_allowed'

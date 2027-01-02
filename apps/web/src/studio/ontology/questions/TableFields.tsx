@@ -10,6 +10,7 @@ import { FIELD, LABEL } from '../parts'
 import { COLUMN_RIGHTS, TAXES, type ColumnRight } from './asked-words'
 import { waysOfDays, withDays } from './digit-days'
 import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
+import { waysOfKeeping, withKeeping } from './kept-in'
 
 export interface AskedFieldsProps {
   content: Fields
@@ -121,6 +122,7 @@ function ColumnForm({ name, field, disabled, onChange, takeOut, unitColumns }: {
               <WordsField name="also" label={t('studio.form.label.fields_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(also)} disabled={disabled} onChange={(words) => onChange(withField(field, 'also', words.length > 0 ? words : undefined))} />
               {hasValues && <WordsField name="examples" label={t('studio.form.label.fields_examples')} hint={t('studio.map.questions.form.examplesHint')} value={itemsOf(examples)} disabled={disabled} onChange={(words) => onChange(withField(field, 'examples', typed(words).length > 0 ? typed(words) : undefined))} />}
               <DaysChoice field={field} disabled={disabled} onChange={onChange} />
+              <KeptChoice field={field} disabled={disabled} onChange={onChange} />
               <TaxChoice field={field} disabled={disabled} onChange={onChange} />
               <UnitChoice field={field} columns={unitColumns} disabled={disabled} onChange={onChange} />
               {hasValues && <ValueWords value={itemsOf(valueWords).map(fieldsOf)} disabled={disabled} typed={typed} onChange={(next) => onChange(withField(field, 'value_words', next.length > 0 ? next : undefined))} />}
@@ -149,6 +151,29 @@ function DaysChoice({ field, disabled, onChange }: { field: Fields; disabled: bo
         <select {...ids} value={textOf(field.written)} disabled={disabled} onChange={({ target }) => choose(target.value)} className={INPUT} data-column-days="">
           <option value="">{t(field.format === 'date' && before === null ? 'studio.map.questions.form.daysReal' : 'studio.map.questions.form.daysNone')}</option>
           {ways.map(([way, day]) => <option key={way} value={way}>{t('studio.map.questions.form.daysLike', { day })}</option>)}
+        </select>
+      )}
+    </Labelled>
+  )
+}
+
+/** Whole cents, or thousands of euros: the digits are right, and whoever reads them is wrong by a hundred. Once somebody has said it, every question and every number has the amount in full. */
+function KeptChoice({ field, disabled, onChange }: { field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const t = useMapText()
+  // what the column was, for whoever takes it back again
+  const [before, setBefore] = useState<Fields | null>(null)
+  const ways = waysOfKeeping(field)
+  if (ways.length === 0) return null
+  const choose = (way: string) => {
+    if (before === null && field.kept_in === undefined) setBefore(field)
+    onChange(withKeeping(field, way === '' ? null : way, before))
+  }
+  return (
+    <Labelled label={t('studio.map.questions.form.kept')} hint={t('studio.map.questions.form.keptHint')}>
+      {(ids) => (
+        <select {...ids} value={textOf(field.kept_in)} disabled={disabled} onChange={({ target }) => choose(target.value)} className={INPUT} data-column-kept="">
+          <option value="">{t('studio.map.questions.form.keptNone')}</option>
+          {ways.map((way) => <option key={way} value={way}>{t(`studio.changes.word.keptIn.${way}`)}</option>)}
         </select>
       )}
     </Labelled>

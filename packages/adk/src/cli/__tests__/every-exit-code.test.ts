@@ -40,7 +40,8 @@ describe.each(EXIT_CASES.map((one, at) => [`${one.command} ends with ${one.exit}
     })
     return
   }
-  test('for a person, and with --json', async () => {
+  // on Windows nobody can send the Ctrl+C of a person to another program: this one would end at once, without a word
+  test.skipIf(process.platform === 'win32' && !!interrupted)('for a person, and with --json', async () => {
     const folder = join(cli.folder, `case ${at}`)
     for (const json of [false, true]) {
       const double = runtime && (await startDouble(runtime))

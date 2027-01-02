@@ -102,6 +102,8 @@ order = business_object(
         "price": data.field(data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True), tax="included"),
         "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
         "vat": data.field(data.decimal("EUR"), tax="alone"),
+        "freight": data.field(data.decimal("EUR"), column="FRACHT_CT", kept_in="hundredths"),
+        "paid": data.field(data.decimal(currency_field="currency"), kept_in="minor_units"),
         "currency": data.text(),
         "weight": data.field(data.decimal(), unit="kg"),
         "quantity": data.field(data.integer(), unit_field="uom"),
@@ -308,7 +310,10 @@ AMOUNT = {"amount": data.decimal()}
 by_tool = action(
     "by-tool", title="By a tool", object=order, connection=tools, call=call.tool("close_order", DIGEST), input=AMOUNT, effect="final",
     key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True), limit=limit.count(1, per="case", for_="workflow"),
-    approval=approval.needed(when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD),
+    approval=approval.needed(
+        when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
+        in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
+    ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_function = action(
@@ -335,7 +340,10 @@ by_function = action(
     ),
     effect="final",
     key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
-    limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"), approval=approval.never("Nobody has to."),
+    limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"),
+    approval=approval.needed(
+        when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself.")
+    ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 

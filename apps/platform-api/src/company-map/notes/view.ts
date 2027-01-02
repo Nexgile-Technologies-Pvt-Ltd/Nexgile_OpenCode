@@ -25,7 +25,7 @@ export function noteView(row: SeenRow, viewer: Viewer, entry: SeenEntry | null, 
   }
 }
 
-const isPlace = (value: unknown): value is [number, string, string] => Array.isArray(value) && value.length === 3 && typeof value[0] === 'number' && typeof value[1] === 'string' && typeof value[2] === 'string' && /^[0-9a-f-]{36}$/.test(value[2])
+const isPlace = (value: unknown): value is [number, string, string] => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && Math.abs(value[0]) < 100 && typeof value[1] === 'string' && !value[1].includes('\0') && typeof value[2] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value[2])
 export const cursorOf = ({ rank, subject, id }: SaidPlace): string => Buffer.from(JSON.stringify([rank, subject, id])).toString('base64url')
 /** Null for none, and `undefined` for one that is not ours. */
 export function placeIn(cursor: string | undefined): SaidPlace | null | undefined {

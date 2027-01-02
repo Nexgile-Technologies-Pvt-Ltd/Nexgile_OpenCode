@@ -172,6 +172,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | An Owner or Admin checks it under Settings, AI. |
 | "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. A job that asks the model several times (such as [is it complete?](checks.md#is-it-complete)) goes on by itself about two minutes after its server was killed; after three servers in a row it ends with this sentence. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
+| "The system of this project was switched off, so the project can only be read." | Somebody [closed the system](close-old-system.md) while the job waited or ran. | Nothing to do. When the system is opened again, start it again. |
 
 Your document is unchanged in every case.
 

@@ -1,7 +1,7 @@
 /**
  * One set of questions, `/o/:orgSlug/specs/:projectKey/question-sets/:setId`, and a new one at `…/question-sets/new`
  * (SCP-6). Until it is sent it is a form (`SetEditor`); then it says who has answered how much, and what to do about who
- * has not (`SentSet`). Who may edit the project's documents sees it.
+ * has not (`SentSet`). Who may edit the project's documents sees it. Once the project's system was switched off, every set is only read.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +18,7 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { questionSetPath, questionSetsPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { formOf, isSent, questionSetsProblem, type SetForm } from './model'
 import { LINK } from './parts'
 import { SentSet } from './SentSet'
@@ -90,6 +90,7 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
     return () => window.removeEventListener('focus', again)
   }, [sent, load])
 
+  const mayWrite = projectAllows(project, 'document.edit')
   const at = { orgSlug: org.slug, projectKey: project.key }
   const put = (next: QuestionSet) => {
     reads.current += 1
@@ -103,8 +104,8 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
         <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.questionSets.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={() => void load(false)} />}
-        {state.status === 'ready' && (state.set && isSent(state.set.state) ? (
-          <SentSet key={state.set.id} set={state.set} me={me} around={state.around} at={at} orgId={orgId} projectId={project.id} client={client} onSet={put} onSaid={setSaid} onStale={() => void load(true)} />
+        {state.status === 'ready' && (state.set && (!mayWrite || isSent(state.set.state)) ? (
+          <SentSet key={state.set.id} readOnly={!mayWrite} set={state.set} me={me} around={state.around} at={at} orgId={orgId} projectId={project.id} client={client} onSet={put} onSaid={setSaid} onStale={() => void load(true)} />
         ) : (
           <SetEditor
             key={state.opened}
@@ -139,7 +140,7 @@ export default function QuestionSetPage({ projectKey, setId, client = platform }
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (projectAllows(project, 'document.edit') ? <Screen key={`${org.orgId}:${project.id}`} org={org} project={project} setId={setId} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.title')} current="questionSets" />)}
+      render={(org, project) => (projectAllows(project, 'document.edit') || (setId !== null && readsRecords(project)) ? <Screen key={`${org.orgId}:${project.id}`} org={org} project={project} setId={setId} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.title')} current="questionSets" />)}
     />
   )
 }

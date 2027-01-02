@@ -2811,6 +2811,16 @@ export const FLAGS = [
     enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
   },
   {
+    key: 'specs.two_ways',
+    description:
+      "Days and amounts that can be two (#2547), such as 03/04/2027 and 1.500 EUR: while off, the checks do not find them, and neither read_spec_document nor the brief of a work item says anything of them. Documents stay as they are, and so do suggestions already made.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2027-01-02',
+    enforcedIn: 'specs/two-ways.ts (`twoWaysOn`, which the checks, the agent tools and the briefs read) and the web app, which leaves the check out',
+  },
+  {
     key: 'specs.missing_topics',
     description:
       "Missing topics (SCP-12): while off, the page Topics of a project and the organisation's list of topics are not offered and nothing on them can be changed (403 feature_disabled; reading answers enabled: false), the Approve dialog names no missing topic, and the agent is not offered list_topics and record_topics. What was found and what people called not relevant stays.",

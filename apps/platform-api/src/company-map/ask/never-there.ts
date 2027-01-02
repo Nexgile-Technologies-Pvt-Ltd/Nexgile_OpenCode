@@ -5,7 +5,7 @@
 import { type AskedExpr, checkQuestion, type CheckedQuestion, parseQuery } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { allOf, partsOf as allParts } from '@nexgile/agent-spec/meanings'
-import { neverLeftOut, neverThere as sayNeverThere, noLineFor } from '@nexgile/shared/databases/answer-notes'
+import { neverLeftOut, neverThere as sayNeverThere, neverThereAny, noLineFor } from '@nexgile/shared/databases/answer-notes'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
@@ -14,7 +14,8 @@ import type { AskingMap } from './with-map.ts'
 
 /** So many texts are looked for, and no more: each is a question to a source. */
 const MOST_TEXTS = 3
-interface Compared { object: string; field: string; text: string }
+/** `others`: the rest of a list of which a row has to have one. */
+interface Compared { object: string; field: string; text: string; others?: string[] }
 
 /** `t0.status == 'cancelled'`, either way round: the column and the text. In a question for numbers over several sources a column is `[object, field]`, in every other one `t0.field`. */
 function textOf(one: Expr, op: '==' | '!=', ids: ReadonlyMap<string, string>): Compared | null {
@@ -42,11 +43,23 @@ function comparedInNumbers(question: CheckedQuestion): Compared[] {
   return conditions.flatMap(allOf).flatMap((one) => textOf(one, '==', ids) ?? [])
 }
 
-/** The texts of which a row has to have one exactly. One of several (`IN`, `OR`) can be missing without a loss. */
+/**
+ * "The North and the South", asked as `name IN ('North', 'South')` of a column that holds their German names: a list makes the 0 when none of its texts is there. Only when each part of it is a text
+ * of the same column, because any other part can have let rows through.
+ */
+function listOf(expr: Expr, ids: ReadonlyMap<string, string>): Compared | null {
+  const ways = (one: Expr): Expr[] => (one.kind === 'logic' && one.op === 'or' ? [...ways(one.left), ...ways(one.right)] : [one])
+  const texts = ways(expr).map((one) => textOf(one, '==', ids))
+  const first = texts[0]
+  if (!first || !texts.every((one) => one !== null && one.object === first.object && one.field === first.field)) return null
+  const others = [...new Set(texts.map((one) => one!.text))].filter((text) => text !== first.text)
+  return others.length === 0 ? first : { ...first, others }
+}
+/** The texts of which a row has to have one exactly. One of several (`IN`, `OR`) can be missing without a loss, and all of them cannot. */
 function comparedIn(question: CheckedQuestion): Compared[] {
   const [ids, { where, chosen = [], across }] = [idsIn(question), question]
   const wanted = [where, ...chosen.filter(({ isNot }) => !isNot).map((one) => one.where), ...(across?.asked ?? []).map((one) => one.wanted.where?.expr ?? null)]
-  return wanted.flatMap((one) => (one === null ? [] : allOf(one))).flatMap((one) => textOf(one, '==', ids) ?? [])
+  return wanted.flatMap((one) => (one === null ? [] : allOf(one))).flatMap((one) => listOf(one, ids) ?? [])
 }
 /** The texts that it leaves out anywhere, also inside of `FILTER` and of `NOT IN`. */
 function leftOutIn(question: CheckedQuestion): Compared[] {
@@ -93,10 +106,11 @@ export function withoutLine(query: string, { rows, isCut }: Pick<AcrossAnswer, '
 }
 
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
+const written = (text: string): string => `'${text.replaceAll("'", "''")}'`
 /** What no row has, each in a sentence. `ask` puts one small question. */
 async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: string, { textsIn, say, ask }: {
   textsIn: (question: CheckedQuestion) => Compared[]
-  say: (table: string, text: string, field: string) => string
+  say: (table: string, text: string, field: string, others: readonly string[]) => string
   ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>
 }): Promise<Array<{ column: string; isThere: boolean; says: string }>> {
   const texts = await env.db.withOrg(orgId, async (tx) => {
@@ -105,18 +119,18 @@ async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: st
     const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now())
     const checked = checkQuestion(question, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
     if (!checked.ok) return []
-    return textsIn(checked.question).flatMap(({ object, field, text }) => {
+    return textsIn(checked.question).flatMap(({ object, field, text, others = [] }) => {
       const table = askable.tables.find(({ id }) => id === object)
-      return table && Object.hasOwn(table.fields, field) ? [{ of: table.title, title: table.fields[field]!.title ?? field, text, column: `${object}.${field}`, query: `SELECT count(*) AS n FROM ${quoted(table.name)} WHERE ${quoted(field)} = '${text.replaceAll("'", "''")}'` }] : []
+      return table && Object.hasOwn(table.fields, field) ? [{ of: table.title, title: table.fields[field]!.title ?? field, text, others, column: `${object}.${field}`, query: `SELECT count(*) AS n FROM ${quoted(table.name)} WHERE ${quoted(field)} ${others.length === 0 ? `= ${written(text)}` : `IN (${[text, ...others].map(written).join(', ')})`}` }] : []
     })
   }, { name: 'map_ask.never_there' })
   const one = [...new Map(texts.map((text) => [text.query, text])).values()].slice(0, MOST_TEXTS)
   const found = await Promise.all(one.map(async ({ query }) => (await ask(query)).answer?.rows[0]?.[0]))
-  return one.map(({ of, title, text, column }, n) => ({ column, isThere: Number(found[n] ?? NaN) !== 0, says: say(of, text, title) }))
+  return one.map(({ of, title, text, others, column }, n) => ({ column, isThere: Number(found[n] ?? NaN) !== 0, says: say(of, text, title, others) }))
 }
 /** For whoever reads the 0. `inNumbers`: because of a condition of the company, which no other query of a model repairs. */
 export async function neverThere(env: DataEnv, asking: AskingMap, question: string, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<{ inQuery: string[]; inNumbers: string[] }> {
-  const look = async (textsIn: (question: CheckedQuestion) => Compared[]): Promise<string[]> => (await notFound(env, asking, question, { textsIn, say: sayNeverThere, ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
+  const look = async (textsIn: (question: CheckedQuestion) => Compared[]): Promise<string[]> => (await notFound(env, asking, question, { textsIn, say: (of, text, title, others) => (others.length === 0 ? sayNeverThere(of, text, title) : neverThereAny(of, [text, ...others], title)), ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
   const inQuery = await look(comparedIn)
   return { inQuery, inNumbers: inQuery.length > 0 ? [] : await look(comparedInNumbers) }
 }
@@ -127,7 +141,7 @@ export async function neverThere(env: DataEnv, asking: AskingMap, question: stri
  */
 export async function neverLeft(env: DataEnv, asking: AskingMap, question: string, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<string[]> {
   if (!/<>|!=|\bnot\b/i.test(question)) return []
-  const isWritten = ({ text }: Compared): boolean => question.includes(`'${text.replaceAll("'", "''")}'`)
+  const isWritten = ({ text }: Compared): boolean => question.includes(written(text))
   const all = await notFound(env, asking, question, { textsIn: (checked) => leftOutIn(checked).filter(isWritten), say: neverLeftOut, ask })
   return all.flatMap(({ column, isThere, says }) => (isThere || all.some((other) => other.column === column && other.isThere) ? [] : [says]))
 }

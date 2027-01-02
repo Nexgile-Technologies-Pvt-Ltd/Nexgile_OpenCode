@@ -29,6 +29,15 @@ export interface VerdictFilesProps {
   seq: number
   /** Whoever draws samples brings files back and sees them; whoever grades may get the table. */
   mayBring: boolean
+  /** The files that came back are read: also once the project's system was switched off. */
+  seesFiles?: boolean
+}
+
+const BOX = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
+
+function Title() {
+  const { t } = useTranslation()
+  return <h3 id="verdict-files-title" className="text-label-lg font-semibold">{t('specs.verdictFiles.files.title')}</h3>
 }
 
 const TONES = { read: 'care', taken: 'good', taken_back: 'none' } as const
@@ -51,7 +60,8 @@ function FileLine({ file, href }: { file: VerdictFileHead; href: string }) {
   )
 }
 
-function Files({ client, params, sample, at, seq }: Pick<VerdictFilesProps, 'client' | 'params' | 'sample' | 'at' | 'seq'>) {
+/** `alone`: nothing else of the part is there, so the list brings its heading along. */
+function Files({ client, params, sample, at, seq, alone = false }: Pick<VerdictFilesProps, 'client' | 'params' | 'sample' | 'at' | 'seq'> & { alone?: boolean }) {
   const { t } = useTranslation()
   const { state, reload, refresh } = useLoaded(`verdict-files:${sample.id}`, () => client.call('specs.ruleSamples.files', { params: { ...params, sampleId: sample.id } }))
   const seen = useRef(seq)
@@ -64,25 +74,26 @@ function Files({ client, params, sample, at, seq }: Pick<VerdictFilesProps, 'cli
   if (state.status === 'error') return <SpecsProblemNotice problem={verdictProblem(state.error)} onRetry={reload} />
   const { items } = state.data
   if (items.length === 0) return null
-  return (
+  const list = (
     <ul role="list" className="min-w-0 divide-y divide-border rounded-md border border-border text-label-sm" aria-label={t('specs.verdictFiles.files.list')} data-verdict-files={items.length}>
       {items.map((file) => <FileLine key={file.id} file={file} href={verdictFilePath(at.orgSlug, at.projectKey, sample.id, file.id)} />)}
     </ul>
   )
+  return alone ? <section className={BOX} aria-labelledby="verdict-files-title" data-verdicts-excel={sample.state}><Title />{list}</section> : list
 }
 
-export function VerdictFiles({ client, downloads = platform, params, sample, at, seq, mayBring }: VerdictFilesProps) {
+export function VerdictFiles({ client, downloads = platform, params, sample, at, seq, mayBring, seesFiles = mayBring }: VerdictFilesProps) {
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const [dialog, setDialog] = useState<'send' | 'bring' | null>(null)
   const [isSent, setSent] = useState(false)
-  const isOpen = sample.state === 'open'
-  if (!isOpen && !mayBring) return null
+  const isOpen = sample.state === 'open' && (mayBring || !seesFiles)
+  if (!isOpen && !mayBring) return seesFiles ? <Files client={client} params={params} sample={sample} at={at} seq={seq} alone /> : null
   const own = { ...params, sampleId: sample.id }
   return (
-    <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} aria-labelledby="verdict-files-title" data-verdicts-excel={sample.state}>
+    <section className={BOX} aria-labelledby="verdict-files-title" data-verdicts-excel={sample.state}>
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 id="verdict-files-title" className="text-label-lg font-semibold">{t('specs.verdictFiles.files.title')}</h3>
+        <Title />
         <p className="max-w-3xl text-label-sm text-foreground/70 wrap-anywhere">{t('specs.verdictFiles.files.text')}</p>
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">

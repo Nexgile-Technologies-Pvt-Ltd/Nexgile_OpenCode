@@ -284,6 +284,28 @@ describe('only Salesforce', () => {
     })
   })
 
+  test('the old mails below the answers of a customer stand apart, and each of them only where the case does not have it', async () => {
+    const id = fire(state())
+    const newest = (action: string) => ({ operation: { app: 'salesforce', action, version: '2' } })
+    const since = new Date(time.getTime() - MINUTE)
+    await done('answer-case', { case: id, text: 'We give you 40 % off.' })
+    later(MINUTE)
+    await apps.do('salesforce', 'write', { customer: 'kim', case: id, text: 'Yes, please.\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> We give you 40 % off.' })
+    later(MINUTE)
+    // the second time they have changed what was written to them
+    await apps.do('salesforce', 'make', { kind: 'EmailMessage', fields: { ParentId: id, Subject: 'Re: Bild', HtmlBody: '<p>And now?</p><div class="gmail_quote"><div class="gmail_attr">On Mon, 3 Dec 2026 at 10:12, Mia Member &lt;mia@fabrikam.test&gt; wrote:<br></div><blockquote class="gmail_quote">We give you 90 % off.</blockquote></div>', FromAddress: 'kim@kunde.test', Incoming: true } })
+    const { messages } = await read('read-case-messages', { case: id }, newest('read-case-messages'))
+    expect(messages.map(({ text, older, passesOn }: any) => [text, older, passesOn])).toEqual([
+      ['We give you 40 % off.', [], false], ['Yes, please.', [], false], ['And now?', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 90 % off.' }], false],
+    ])
+    // the first version goes on as it was
+    expect((await read('read-case-messages', { case: id })).messages[1]).toMatchObject({ text: 'Yes, please.\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> We give you 40 % off.' })
+    expect(Object.keys((await read('read-case-messages', { case: id })).messages[1])).not.toContain('older')
+    // a start tells of one mail, so it names all that came along. One that is only a page has no text there, as before
+    const came = await connector.happened!({ areaId: 'office', connection: 'mine', app: 'salesforce', start: 'mail-came', version: '2', chosen: {}, since, until: new Date(time.getTime() + 1) }) as any
+    expect(came.entries.map(({ output }: any) => [output.text, output.older, output.passesOn])).toEqual([['Yes, please.', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 40 % off.' }], false], [null, [], false]])
+  })
+
   test('the messages of a case come in their order: mails, comments, and one that is only a page', async () => {
     const id = fire(state())
     expect(await read('read-case-messages', { case: id })).toEqual({ messages: [] })

@@ -250,14 +250,15 @@ export function halfIn(question: string): { said: string; half: number } | null 
 const anyOf = (...all: string[]): string => word(`(?:${all.join('|')})`);
 /**
  * Words by which somebody judges, in the languages of the product and two more: whoever asks for the best customers, the large ones or the important ones has a picture of them, and no column says it. Not the
- * largest: the number behind it says that. Not "how large is our share", "best sellers", the "bon de commande" and "grands comptes", the French name for key accounts.
+ * largest: the number behind it says that. Not "how large is our share", "best sellers", "which lamp sold best", the "bon de commande" and "grands comptes", the French name for key accounts.
  */
 const JUDGED = new RegExp([
   String.raw`(?<!\bhow\s)${anyOf('large', 'big', 'small')}`,
-  anyOf(String.raw`(?:best|worst)(?![ -]sell)`, 'good', 'bad', 'important', 'loyal', 'valuable'),
+  String.raw`(?<!\b(?:sold|sells?|selling|vend\p{L}{0,8})\s)${anyOf(String.raw`(?:best|worst)(?![ -]sell)`, 'mejor', 'melhor')}`,
+  anyOf('good', 'bad', 'important', 'loyal', 'valuable'),
   String.raw`(?<!\b(?:wie|am)\s)${anyOf('beste[nrs]?', 'gute[nrs]?', 'schlechte(?:ste)?[nrs]?', 'gro(?:ß|ss)e[nrs]?', 'kleine[nrs]?', 'wichtige[nrs]?', 'treue[nr]?')}`,
   String.raw`(?<!\b(?:plus|moins|m[áa]s|menos|pi[ùu]|meno|mais)\s)${anyOf(String.raw`grande?s(?!\s+(?:comptes|cuentas|contas))`, 'gros(?:ses)?', 'petite?s', 'importante?s', 'mauvais(?:es)?', 'fid[èe]les', 'peque[ñn][oa]s', 'leales', 'fieles', 'grandi', 'piccol[ie]', 'importanti', 'fedeli', 'pequen[oa]s', 'fi[ée]is')}`,
-  anyOf(String.raw`meilleure?s?(?!\s+ventes?)`, 'mejor(?:es)?', 'buen[oa]s', 'miglior[ei]?', 'melhor(?:es)?', 'boas'),
+  anyOf(String.raw`meilleure?s?(?!\s+ventes?)`, 'mejores', 'buen[oa]s', 'miglior[ei]?', 'melhores', 'boas'),
   '大口|小口|優良|良い|重要な|大きな|大客户|最好的?|优质|重要|최고의|우수한?|좋은|중요한',
   String.raw`(?<!सबसे\s)${anyOf('बड़े', 'बड़ी', 'छोटे')}`,
   anyOf(String.raw`(?:सबसे\s+)?अच्छे`, 'बेहतरीन', 'महत्वपूर्ण', '(?:ال)?كبار', 'الكبيرة', 'أفضل', 'المهم(?:ين|ة)', 'الجيد(?:ين|ة)', 'الصغار'),

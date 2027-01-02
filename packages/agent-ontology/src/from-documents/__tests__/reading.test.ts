@@ -43,6 +43,17 @@ describe('a number is only used when the sentence has it', () => {
     // "At most 5,000" is the other half of "more than 5,000": the cut lies at the same place
     expect(reading(said([amount], approves, [row(['amount at_most 5000'], 'head of finance')]), sentence).cases).toHaveLength(1)
   })
+  test('a limit below zero keeps its minus, and one without is another number', () => {
+    for (const text of ['A balance below -500.00 euros is blocked.', 'A balance below EUR \u2212500.00 is blocked.', 'A balance below -\u20ac500 is blocked.', 'Ein Saldo unter -500,00 EUR wird gesperrt.']) {
+      const debt = statements(text)
+      const blocked = (limit: string) => said([value('balance', 'Balance', 'amount:EUR')], value('blocked', 'Blocked', 'yes_no'), [row([`balance less ${limit}`], 'yes')], 'no')
+      const rule = reading(blocked('-500'), debt)
+      expect([text, rule.cases[0]!.when[0]!.values]).toEqual([text, ['-500']])
+      expect(['-501.00', '-500.00', '0.00', '499.00'].map((balance) => decide(rule, { balance }))).toEqual([{ blocked: true }, { blocked: false }, { blocked: false }, { blocked: false }])
+      expect(misread(blocked('500'), debt).code).toBe('number_not_in_text')
+    }
+    expect(misread(said([amount], approves, [row(['amount more -5000'], 'head of finance')]), sentence).code).toBe('number_not_in_text')
+  })
   test('another currency is refused', () => {
     expect(misread(said([value('amount', 'Amount', 'amount:USD')], approves, [row(['amount more 5000'], 'head of finance')]), sentence)).toMatchObject({ code: 'other_limit', text: 'It was read as 5000 USD for “Amount”, and the sentence says “5,000 euros”.' })
   })

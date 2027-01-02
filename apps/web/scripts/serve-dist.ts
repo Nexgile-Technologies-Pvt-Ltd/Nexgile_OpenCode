@@ -93,6 +93,8 @@ function isFile(path: string): boolean {
  * the sentence along (`/o/acme/specs/SHOP.`): that is a page of the app, which finds the address that was meant (`src/shell/sent-link.ts`).
  */
 export const namesFile = (pathname: string): boolean => /[^/]\.[A-Za-z0-9]+\/*$/.test(pathname)
+/** The pages of an organisation. The build has nothing there, and a name that people gave may look like a file: `…/design/components/Basket.Service`. */
+export const ORG_PAGES = '/o/'
 
 /** The answer of the static part of a site to a GET or HEAD (or any other method). */
 export function answerStatic(site: StaticSite, request: Request): Response {
@@ -110,8 +112,8 @@ export function answerStatic(site: StaticSite, request: Request): Response {
   const file = named ? siteFile(site, named) : null
   let served: { file: string; headersPath: string } | null = file && isFile(file) ? { file, headersPath: url.pathname } : null
   if (!served) {
-    // A shell route: no file extension, not under /assets/ or /button/
-    const route = site.spaFallback && !namesFile(pathname) && !pathname.startsWith('/assets/') && !pathname.startsWith(FEEDBACK_BUTTON_PATH) && !pathname.split('/').some(segment => segment.startsWith('.'))
+    // A shell route: a page of an organisation, or no file extension; not under /assets/ or /button/
+    const route = site.spaFallback && (pathname.startsWith(ORG_PAGES) || !namesFile(pathname)) && !pathname.startsWith('/assets/') && !pathname.startsWith(FEEDBACK_BUTTON_PATH) && !pathname.split('/').some(segment => segment.startsWith('.'))
     if (!route) return plain(404, 'Not found', site, url.pathname)
     served = { file: join(site.dir, 'index.html'), headersPath: url.pathname }
   }

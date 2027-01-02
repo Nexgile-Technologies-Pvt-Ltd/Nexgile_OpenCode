@@ -74,6 +74,8 @@ export const CLOUD_RUN_ERRORS = {
   /** The repository is no longer in the workspace or no longer connected to the item's project. */
   repository_gone: 'specs.cloudRun.errors.repositoryGone',
   repository_archived: 'specs.cloudRun.errors.repositoryArchived',
+  /** RPL-9: the system of the item's project was switched off before the run started or while it worked; the project can only be read. */
+  project_read_only: 'specs.cloudRun.errors.projectReadOnly',
   /** The runner answered the start with an error. */
   start_failed: 'specs.cloudRun.errors.startFailed',
   /** The runner's refusals (M1's `WORK_ITEM_THREAD_REFUSALS`). */

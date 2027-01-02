@@ -155,6 +155,19 @@ describe('only HubSpot', () => {
     expect(found.map((one: any) => one.mail).sort()).toEqual(['kim.kunde@northwind.test', 'kim@kunde.test'])
     expect(await read('find-contacts', { mail: "una.o'neill@oneill.test" })).toMatchObject([{ firstName: 'Una' }])
   })
+  test('the old mail below the answer of a customer stands apart, and only where the conversation does not have it', async () => {
+    const ticket = fire(state())
+    expect((await write('answer-customer', { ticket, text: 'We give you 40 % off.' }))).toMatchObject({ kind: 'done' })
+    for (const [says, percent] of [['Yes, please.', 40], ['And now?', 90]] as const) {
+      later(5_000)
+      await apps.do('hubspot', 'write', { customer: 'kim', ticket, text: `${says}\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> We give you ${percent} % off.` })
+    }
+    const outcome = await connector.read({ ...call('read-conversation', { ticket }), operation: { app: 'hubspot', action: 'read-conversation', version: '2' }, attemptId: null }) as any
+    expect(outcome.output.slice(-2).map(({ text, older }: any) => [text, older])).toEqual([['Yes, please.', []], ['And now?', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 90 % off.' }]]])
+    expect(outcome.output.at(-1).passesOn).toBe(false)
+    // the first version goes on as it was
+    expect((await read('read-conversation', { ticket })).at(-1).text).toContain('90 % off')
+  })
   test('the conversation says which text the customer has seen, and an answer goes to who wrote last', async () => {
     const ticket = fire(state())
     expect(await write('answer-customer', { ticket, text: 'Pull the plug.' })).toMatchObject({ kind: 'done' })

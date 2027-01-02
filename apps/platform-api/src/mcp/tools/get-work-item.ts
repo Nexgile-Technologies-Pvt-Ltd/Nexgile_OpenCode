@@ -20,6 +20,7 @@ import { type BriefOptions, buildBrief } from '../../specs/work-items/brief.ts'
 import { storiesOfItems, type StoryOfItem } from '../../specs/work-items/plan.ts'
 import { acceptanceLines, criterionName, dependenciesOf, itemJson, readItem, readItemsByIds, specInfo, type DependencyView, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { listContracts } from '../../specs/contracts/store.ts'
+import { twoWaysOn } from '../../specs/two-ways.ts'
 import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -43,8 +44,8 @@ const acceptanceMax = WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requir
 const dependencyRef = (d: Pick<DependencyView, 'key' | 'title' | 'status' | 'statusName'>) => ({ key: d.key, title: d.title, status: d.status, statusName: d.statusName ?? statusWord(d.status) })
 
 /** What the words of the brief mean goes to whoever may read the company map, as in `list_terms`. */
-const briefFor = async (deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx): Promise<Pick<BriefOptions, 'logger' | 'words'>> =>
-  ({ logger: ctx.log, words: (await readsMap(tx, ctx)) ? { flagEnabled: (key, who) => deps.app.flags.isEnabled(key, who), now: deps.app.now } : undefined })
+const briefFor = async (deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx): Promise<Pick<BriefOptions, 'logger' | 'words' | 'twoWays'>> =>
+  ({ logger: ctx.log, twoWays: twoWaysOn(deps.app.flags, tx.orgId, ctx.principal.userId), words: (await readsMap(tx, ctx)) ? { flagEnabled: (key, who) => deps.app.flags.isEnabled(key, who), now: deps.app.now } : undefined })
 
 /** What an agent needs to do every task of the story that is left; null when none is. */
 async function wholeStoryAnswer(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, row: WorkItemRow, story: StoryOfItem): Promise<Pick<Answer, 'brief' | 'acceptance' | 'dependencies'> | null> {

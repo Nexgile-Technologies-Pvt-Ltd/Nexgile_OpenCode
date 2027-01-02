@@ -46,6 +46,8 @@ export interface Marking {
 }
 
 const NOWHERE = -1
+/** What takes the letters itself. */
+export const WRITES = 'textarea, select, input:not([type="checkbox"]), [contenteditable], [data-panel]'
 /** The file that has the focus, by its place on the page. */
 const focused = (): number => {
   const card = document.activeElement?.closest<HTMLElement>('[data-file]')
@@ -116,6 +118,8 @@ export function useMarking({ all, files, order, isOpen, spot, spotIndex, turn, p
   useEffect(() => {
     if (!goal || !state || state.state === 'waiting') return
     setGoal(null)
+    // they write a question or a comment by now: the next change does not take the field away from them in the middle of a word
+    if (document.activeElement?.closest(WRITES)) return
     const next = state.state === 'there' ? changeBeside(state.hunks ?? [], null, goal.by) : null
     if (next) pick(goal.index, { ...next, by: 'key' })
     else focusFile(goal.index)

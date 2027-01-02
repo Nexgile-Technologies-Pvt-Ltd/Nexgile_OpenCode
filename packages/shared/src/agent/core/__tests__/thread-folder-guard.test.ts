@@ -129,6 +129,23 @@ describe('a thread reads only its own folders and those it was given', () => {
     }
   });
 
+  /** Another one looked for it beside its own workspace, `/data/config/workspaces/cloud/.nexgile/docs/browser-tools.md`, heard that there is no such file and searched the disk. */
+  it('reads them also at a place in the config folder that the model made up, but not over a file that is there', () => {
+    mkdirSync(join(configDir, 'docs'));
+    writeFileSync(join(configDir, 'docs', 'browser-tools.md'), '# Browser tools');
+    const place = join(configDir, 'workspaces', 'cloud', '.nexgile', 'docs');
+    const asked = (file: string) => {
+      const read = runPreToolUseChecks(ctx(OTHER, 'Read', { file_path: file }));
+      return read.type === 'modify' ? read.input.file_path : file;
+    };
+    expect(asked(join(place, 'browser-tools.md'))).toBe(join(configDir, 'docs', 'browser-tools.md'));
+    expect(asked(join(place, 'no-such-guide.md'))).toBe(join(place, 'no-such-guide.md'));
+    expect(asked(join(project, 'docs', 'browser-tools.md'))).toBe(join(project, 'docs', 'browser-tools.md'));
+    mkdirSync(place, { recursive: true });
+    writeFileSync(join(place, 'browser-tools.md'), 'of the workspace');
+    expect(asked(join(place, 'browser-tools.md'))).toBe(join(place, 'browser-tools.md'));
+  });
+
   it('leaves a session that is not a thread alone', () => {
     expect(runPreToolUseChecks(ctx(OTHER, 'Read', { file_path: join(lib, 'a.ts') })).type).not.toBe('block');
   });

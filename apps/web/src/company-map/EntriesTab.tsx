@@ -177,6 +177,11 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   const mayAsk = versions !== undefined && memberAllows(org, 'data.ask')
   const sure = seen === null || seen === 'known' ? null : { says: t(`companyMap.values.anyway.${seen}`), yes: t('companyMap.values.anyway.do'), no: t('companyMap.values.anyway.wait') }
   const may = shown.entry?.may ?? about?.may ?? { write: false, approve: false }
+  // the right to write can go while somebody writes: the form stays with what they wrote, which they may need elsewhere, or once the right is back
+  const begun = useRef<string | null>(null)
+  const newKind = page === 'new' && make !== null ? make : null
+  if (newKind === null || may.write) begun.current = newKind
+  const mayNotWrite = <p className="text-label" data-may-not-write="">{t('companyMap.write.mayNot')}</p>
   const roles = useMemo(() => (about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [about])
   const areas = useMemo(() => (about?.facets.areas ?? []).flatMap(({ value }) => value ?? []), [about])
   /** What can be asked. A document is a source too, and nobody asks it. */
@@ -261,25 +266,27 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
           >
-            {(may.approve || may.write) && (
+            {(may.approve || may.write || writes === openText) && (
               <code.Decisions
                 ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} sure={sure} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
                 formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => {
                   if (!isCompanyKind(entry.kind)) return null
                   const both = props.isOlder && before?.whole && before.from && before.text === null ? code.bothOf(before.from, entry.content, before.whole) : null
-                  return (
+                  return (<>
+                    {!may.write && mayNotWrite}
                     <code.ChangeForm
                       {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                       first={before ? { content: both?.content ?? { ...(before.whole ?? entry.content) }, text: before.text } : null} meanwhile={both}
                       onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text, from: entry.content })}
                     />
-                  )
+                  </>)
                 }}
                 onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(shown.entry!.sources.length === 0 ? { ...content, source: code.fromPerson(sessionStore.snapshot().session?.user) } : content, approve)} onLater={later}
               />
             )}
           </code.EntryView>
         )}
+        {page === 'new' && about && !may.write && <div className="px-4 pt-4">{mayNotWrite}</div>}
         <Suspense fallback={<LoadingRows label={t('companyMap.loading')} className="p-4" />}>
           {page === 'together' && (
             <TogetherPage
@@ -296,9 +303,9 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             />
           )}
           {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
-          {page === 'new' && may.write && make !== null && (
+          {newKind !== null && begun.current === newKind && (
             <NewEntry
-              key={begin ? `${make} ${begin.source} ${begin.table}` : make} kind={make} begin={begin} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
+              key={begin ? `${make} ${begin.source} ${begin.table}` : make} kind={newKind} begin={begin} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
               onCancel={() => navigateShell(path({}), { replace: true })}
               onMade={(entry, approve) => {
                 setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
@@ -311,7 +318,6 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             />
           )}
         </Suspense>
-        {page === 'new' && about && !may.write && <p className="p-4 text-label">{t('companyMap.write.mayNot')}</p>}
         {openKey === null && page === null && about && (
           <EmptyState icon={MapIcon} data-map-start={waiting}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('companyMap.start.title')}</h2>

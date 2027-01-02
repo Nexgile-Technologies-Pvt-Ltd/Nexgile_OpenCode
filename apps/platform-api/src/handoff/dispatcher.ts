@@ -55,8 +55,9 @@ import { runContracts } from './contracts.ts'
 import { runMeetings } from './meetings.ts'
 import { forWorkspace, modelsForRound } from './models.ts'
 import { runProjectDocuments } from './project-documents.ts'
+import { TWO_WAYS_FLAG } from '../specs/two-ways.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
-import { isArchived } from '../specs/authz.ts'
+import { isArchived, isReadOnly } from '../specs/authz.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
 import { dependenciesOf, itemJson, keyOf, readItem } from '../specs/work-items/records.ts'
 import { addLink } from '../specs/work-items/service.ts'
@@ -171,7 +172,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const waitsFor = story ? deps.waitsFor.filter((d) => !items.some((row) => row.id === d.id)) : deps.waitsFor
-  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger, words: { flagEnabled: env.flagEnabled, now: env.now } })
+  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger, words: { flagEnabled: env.flagEnabled, now: env.now }, twoWays: env.flagEnabled(TWO_WAYS_FLAG, { orgId: tx.orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) }) })
   const acceptance = asked.lines.map((line) => line.text)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
@@ -228,6 +229,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       }
       if (!run.requestedBy) return ended(env, tx, run, { status: 'failed', errorCode: 'requester_gone' })
       if (await isArchived(tx, run.projectId)) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone' })
+      if (await isReadOnly(tx, run.projectId)) return ended(env, tx, run, { status: 'refused', errorCode: 'project_read_only' })
       if (await workspaceGone(tx, run.workspaceId)) return ended(env, tx, run, { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
       if (!mayThere(await placeFor(tx, run.workspaceId, run.requestedBy), 'cowork.threads.start')) {
         return ended(env, tx, run, { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: 'The person who asked can no longer work in this workspace.', commentOnItem: true })

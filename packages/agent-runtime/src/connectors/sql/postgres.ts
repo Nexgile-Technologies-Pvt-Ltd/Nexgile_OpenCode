@@ -4,6 +4,7 @@
  */
 import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { alphabetOf, type InAlphabet } from '@nexgile/agent-ontology/questions'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import pg from 'pg'
 import { isAlwaysThere, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
@@ -158,8 +159,11 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 
 type Settings = SettingsOf<'postgresql'>
 
+/** `encoding`: the alphabet in which the database keeps its texts, as it says when it lets somebody in. */
+interface Opened { client: pg.Client; destroy: () => void; encoding: string | undefined }
+
 /** For Redshift too, which speaks the same protocol. */
-export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, { connect: line }: Pick<Around, 'connect'> = {}, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, { connect: line }: Pick<Around, 'connect'> = {}, program = 'nexgile-agent'): Promise<Opened> {
   signal.throwIfAborted()
   const { host, port = 5432 } = settings
   const stream = line && opened(await line({ host, port }, AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)])).catch((error: unknown) => { throw signal.aborted ? signal.reason : connectFailure(error) }))
@@ -180,10 +184,12 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
   // an error of a connection that nobody uses at the moment must not end the program
   client.on('error', () => {})
   let isIn = false
+  let encoding: string | undefined
+  ;(client as unknown as { connection: NodeJS.EventEmitter }).connection.on('parameterStatus', ({ parameterName, parameterValue }: { parameterName: string; parameterValue: string }) => { if (parameterName === 'server_encoding') encoding = parameterValue })
   readsWithCare(client, () => isIn)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
   isIn = true
-  return { client, destroy }
+  return { client, destroy, encoding }
 }
 
 /** A line that is open already, for a client that opens its own. */
@@ -219,8 +225,8 @@ function readsWithCare(client: pg.Client, isIn: () => boolean): void {
 }
 
 export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal, around?: Around): Promise<Session> {
-  const { client, destroy } = await connect(settings, secret, signal, around)
-  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at, around))
+  const { client, destroy, encoding } = await connect(settings, secret, signal, around)
+  return new PostgresSession(settings, client, destroy, encoding, (at) => connect(settings, secret, at, around))
 }
 
 class PostgresSession implements Session {
@@ -229,13 +235,17 @@ class PostgresSession implements Session {
   /** The number of this session at the server, to end its work from another one. */
   private pid: string | null = null
   private readonly ownKinds = new Map<number, ColumnKind>()
+  /** Null: every sign can stand in this database. */
+  private readonly inAlphabet: ReturnType<typeof alphabetOf>
 
   constructor(
     private readonly settings: Settings,
     private readonly client: pg.Client,
     private readonly end: () => void,
-    private readonly another: (signal: AbortSignal) => Promise<{ client: pg.Client; destroy: () => void }>,
+    private readonly encoding: string | undefined,
+    private readonly another: (signal: AbortSignal) => Promise<Opened>,
   ) {
+    this.inAlphabet = alphabetOf(encoding)
     client.on('error', () => { this.usable = false })
     client.on('end', () => { this.usable = false })
   }
@@ -351,6 +361,7 @@ class PostgresSession implements Session {
       const [version, isSuperuser, isAboveRowRules, writable, canMake] = row!
       const warnings: string[] = []
       if (writable) warnings.push(`The account can change data, for example in ${writable}. Every read is a read-only transaction, but an account that can only read is safer.`)
+      if (this.encoding === 'SQL_ASCII') warnings.push('The database does not say in which alphabet it keeps its texts (SQL_ASCII). A condition with a letter such as "ä" can find nothing, and a text with one can end a read.')
       if (isAboveRowRules === 't') warnings.push('The rules of the database about rows do not hold for this account (BYPASSRLS).')
       return {
         version: `PostgreSQL ${version}`,
@@ -384,7 +395,8 @@ class PostgresSession implements Session {
     return this.guarded(signal, async () => {
       await this.run('begin isolation level repeatable read read only')
       await this.client.query(postgresLimits(timeoutMs))
-      const { rows } = await this.client.query<Record<string, unknown>>({ text, values: [...values], types: pg.types, queryMode: 'extended' } as pg.QueryConfig)
+      const written = this.written(text, values)
+      const { rows } = await this.client.query<Record<string, unknown>>({ text: written.text, values: written.values, types: pg.types, queryMode: 'extended' } as pg.QueryConfig)
       return rows
     }, catalogFailure)
   }
@@ -486,7 +498,12 @@ class PostgresSession implements Session {
 
   /** `extended`: PostgreSQL takes one statement and no second one behind a ";", also when there are no values. */
   private query(text: string, values: Array<string | null> = []): Promise<pg.QueryArrayResult<Array<string | null>>> {
-    return this.client.query({ text, values, rowMode: 'array', queryMode: 'extended' } as pg.QueryArrayConfig)
+    const written = this.written(text, values)
+    return this.client.query({ text: written.text, values: written.values, rowMode: 'array', queryMode: 'extended' } as pg.QueryArrayConfig)
+  }
+  /** In the signs that this database has. */
+  private written<Value>(text: string, values: readonly Value[]): InAlphabet<Value> {
+    return this.inAlphabet?.(text, values) ?? { text, values: [...values] }
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
@@ -562,6 +579,7 @@ function failureOf(error: unknown): Error {
     case '42P18': return refused('bad_query', `The database cannot tell the type of a parameter: ${message}. Write its type behind it, such as ":status::text".`)
     case '25006': return refused('read_only', 'The query tried to change something. A read can change nothing.')
     case '22P02': case '22007': case '22008': case '22003': case '22P03': return refused('bad_input', 'A value does not fit the column that it is compared with.')
+    case '22P05': return refused('bad_query', 'The query has a letter or a sign that this database does not know, because it does not keep its texts in UTF-8. None of its rows has it, so leave it out.')
     case '40001': case '40P01': return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
     // a pooler had none for this read
     case '53300': return new SqlFailure('not_sent', 'busy', 'The database has no free connection at the moment.', true)

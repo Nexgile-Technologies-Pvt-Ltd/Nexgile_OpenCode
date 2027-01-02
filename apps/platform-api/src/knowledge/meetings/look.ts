@@ -28,6 +28,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Notifier } from '../../notifications/notify.ts'
+import { isReadOnly } from '../../specs/authz.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { findConnection } from '../connections/store.ts'
@@ -38,7 +39,7 @@ import { SignInNeeded } from '../systems/people.ts'
 import { digestOf, type MeetingsOfPerson, type MeetingThere, type Participant, type TranscriptPart } from './place.ts'
 import { withMeetingsOf } from './places.ts'
 import { transcriptOf } from './render.ts'
-import { type ArrivalChange, type ArrivalRow, broughtToday, changeArrival, type ChoiceRow, choicesOf, forgetArrival, forgetOld, insertArrival, knownArrivals, lockArrival, lookOf, markTold, nextLookAt, projectKeyOf, renameChoice, storeLook, toHaveRead, waitingArrivals } from './store.ts'
+import { type ArrivalChange, type ArrivalRow, broughtToday, changeArrival, type ChoiceRow, choicesOf, forgetArrival, forgetOld, hasRestingChoice, insertArrival, knownArrivals, lockArrival, lookOf, markTold, nextLookAt, projectKeyOf, renameChoice, storeLook, toHaveRead, waitingArrivals } from './store.ts'
 import { takeForOneself, takeIntoProject } from './take.ts'
 import { TranscriptsOff } from './teams.ts'
 import { isOutside, type Ours, oursOf, type Outside, outsideAmong, uninvited } from './who.ts'
@@ -151,7 +152,9 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
       const waiting = result ? [] : await waitingArrivals(tx, userId, connectionId, begun, PER_LOOK)
       // whoever stopped the last choice is looked for no more, except for what is on its way
       if (result || (choices.length === 0 && waiting.length === 0 && !(await toHaveRead(tx, userId, connectionId, 1)).coming)) {
-        const isStored = await storeLook(tx, connectionId, userId, { at: begun, nextAt: look?.nextAt ?? null, problem: result === 'signed_out' ? 'sign_in' : null, next: result === 'paused' ? new Date(begun.getTime() + LATEST) : null })
+        // a project that is opened again says nothing to this job, so somebody who chose for one is looked at now and then (RPL-9)
+        const isAgain = result === 'paused' || (result === null && (await hasRestingChoice(tx, userId, connectionId)))
+        const isStored = await storeLook(tx, connectionId, userId, { at: begun, nextAt: look?.nextAt ?? null, problem: result === 'signed_out' ? 'sign_in' : null, next: isAgain ? new Date(begun.getTime() + LATEST) : null })
         // a sync, or the page, found out before this look
         if (isStored && result === 'signed_out' && connection && isMeetingKind(connection.kind)) await tell(tx, connection.kind, choices)
         return { result: result ?? ('nothing_to_do' as const) }
@@ -324,13 +327,13 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     return now().getTime() > Math.max(endedAt.getTime() + L.transcriptHours * HOUR, foundAt.getTime() + sinceFound)
   }
 
-  /** Changes the meeting unless its person did so meanwhile. */
+  /** Changes the meeting unless its person did so meanwhile, or its project became read only: then it waits as it is until that is opened again (RPL-9). */
   async function settle(meeting: ArrivalRow, change: Omit<ArrivalChange, 'at'>): Promise<void> {
     await deps.db.withOrg(
       orgId,
       async (tx) => {
         const row = await lockArrival(tx, userId, meeting.id)
-        if (row?.state !== meeting.state) return
+        if (row?.state !== meeting.state || (await isReadOnly(tx, row.projectId))) return
         await changeArrival(tx, row, { ...change, at: now() })
         if (change.state === 'outside') await ask(tx, row.projectId, 'outside', row)
       },
@@ -371,7 +374,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
       async (tx) => {
         await lockKnowledge(tx)
         const row = await lockArrival(tx, userId, meeting.id)
-        if (row?.state !== meeting.state || row.isPrivate) return 'not_taken'
+        if (row?.state !== meeting.state || row.isPrivate || (await isReadOnly(tx, row.projectId))) return 'not_taken'
         const refused = await tx.readFilesAs('platform', () => takeIntoProject(tx, deps.knowledge, actor, place, row, url, now()))
         await changeArrival(tx, row, refused ? { state: 'refused', reason: refused, at: now() } : { state: 'taken', at: now() })
         return refused === null ? 'taken' : 'not_taken'

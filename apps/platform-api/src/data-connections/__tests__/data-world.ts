@@ -25,8 +25,9 @@ import { dataRunnerHandlers } from '../runner-routes.ts'
 export const PASSWORD = guardedValue()
 export const HERE = ['127.0.0.0/8', '::1/128']
 
-export async function openShop() {
-  const database = await createTestDatabase({ migrate: false, report: false })
+/** `encoding`: it is not kept in UTF-8. */
+export async function openShop({ encoding }: { encoding?: string } = {}) {
+  const database = await createTestDatabase({ migrate: false, report: false, encoding })
   const admin = new pg.Client({ connectionString: database.url })
   await admin.connect()
   const end = randomBytes(4).toString('hex')

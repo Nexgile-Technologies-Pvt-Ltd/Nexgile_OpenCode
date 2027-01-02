@@ -85,7 +85,7 @@ test('at an agent: one press has every sentence held against its sources, then h
   await page.keyboard.press('Tab')
   await expect(more).toHaveText('90%')
   await expect(row(page)).not.toContainText('Write a share')
-  await below(page).selectOption({ label: 'It goes on and says which sentences no source says' })
+  await below(page).selectOption({ label: 'It goes on and says which sentences these are' })
   await expect(row(page)).toContainText('Under 90% the answer says which ones have none')
   await below(page).selectOption({ label: 'The agent hears it and answers once more' })
   await expect(row(page)).toContainText('Under 90% the agent answers once more, then a person decides')
@@ -123,6 +123,39 @@ test('at a step: it takes what its agent says until it says something itself, al
   await expect(row(page)).toContainText('as the file of the agent says')
   await isSaved(page)
   await expect.poll(flow).not.toContain('sources:')
+})
+
+test('what it says was done is a switch of its own: alone it has no share, with the sources beside it there is one word for both', async ({ page, org }) => {
+  const project = await open(page, org, complaints, { thing: 'agents/clerk' })
+  const clerk = async () => (await filesOf(page, org, project)).files.get(CLERK)
+  const work = page.locator('[data-work]')
+  const isWork = work.getByRole('switch', { name: 'What it says was done has to be true' })
+  await expect(work).toContainText('“I have refunded you” is held against what was really done')
+  await isWork.focus()
+  await page.keyboard.press('Space')
+  await expect(isWork).toHaveAttribute('aria-checked', 'true')
+  await expect(onOff(page)).toHaveAttribute('aria-checked', 'false')
+  await expect(work).toContainText('When nothing shows it, a person decides')
+  await isSaved(page)
+  await expect.poll(clerk).toMatch(/^sources: \{ every_sentence: false, what_was_done: true \}$/m)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(work.locator('[data-field="least"]')).toHaveCount(0)
+  await work.locator('[data-field="below"]').getByRole('combobox').selectOption({ label: 'The agent hears it and answers once more' })
+  await expect(work).toContainText('When nothing shows it, the agent answers once more, then a person decides')
+  await looksRight(page)
+  await onOff(page).click()
+  await expect(row(page)).toContainText('Under 80% the agent answers once more, then a person decides')
+  await expect(work.getByRole('button', { name: /^What follows/ })).toHaveCount(0)
+  await isSaved(page)
+  await expect.poll(clerk).toMatch(/^sources: \{ every_sentence: true, what_was_done: true, below: try_again \}$/m)
+  // one step back after the other
+  await page.locator('[data-undo]').click()
+  await expect(onOff(page)).toHaveAttribute('aria-checked', 'false')
+  await expect(isWork).toHaveAttribute('aria-checked', 'true')
+  await isWork.click()
+  await isSaved(page)
+  await expect.poll(clerk).not.toContain('sources:')
 })
 
 test('an agent whose answer has no text is told so, and the page works on', async ({ page, org }) => {
@@ -326,4 +359,33 @@ test('a step of a try shows its sentences with their sources', async ({ page, or
   await expect(step.locator('blockquote')).toHaveText('Goods can be sent back within 30 days.')
   await fits(page, step)
   await expect(column(page, order!.id)).toBeVisible()
+})
+
+test('a step of a try whose answer says what was done shows what was really done', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  await page.goto(triesPath(org, project))
+  await page.locator('[data-input-field="invoiceId"]').fill('INV-7')
+  await page.locator('[data-input-field="letter"]').fill('The lamp arrived broken.')
+  await page.locator('[data-start-try]').click()
+  const [order] = await runtime.take()
+  const refused = { kind: 'action', title: 'Book a refund', tool: 'action:book-refund', place: '', quote: 'amount: 129.00', state: 'refused' }
+  const note = { kind: 'action', title: 'Tell a colleague', tool: 'action:tell', place: '', quote: 'about: call tomorrow', state: 'done' }
+  await runtime.tell(order!.id, { steps: [{ ...READ_LETTER, sentences: {
+    answer: 2, claims: 2, held: 1, percent: 50, least: '1', became: 'asks', without: null, more: 0, deeds: { said: 2, held: 1 },
+    lines: [
+      { field: 'reason', text: 'We have refunded you EUR 129.00.', is: 'none', missing: [], says: 'the refund was NOT done', deed: 'did', by: [refused] },
+      { field: 'reason', text: 'A colleague will call you tomorrow.', is: 'held', missing: [], says: '', deed: 'will', by: [note] },
+    ],
+  } }, INVOICE] })
+  const step = stepOf(page, 'read-letter')
+  await expect(step.locator('[data-step-held]')).toHaveText('1 of 2 sentences about its own work are true.')
+  await step.getByRole('button').first().click()
+  await expect(marks(step)).toHaveText(['Nothing shows that this was done', 'Tell a colleague'])
+  await expect(step.locator('[data-try-sentences="asks"]')).toContainText('Does the answer say what was really done?')
+  await expect(step.locator('[data-try-sentences="asks"]')).toContainText('1 of 2 sentences about its own work are true: a person decides before the answer goes out.')
+  await marks(step).nth(0).click()
+  await expect(step.locator('[data-sentence-sources]')).toContainText('What there is about it: the refund was NOT done')
+  await expect(step.locator('[data-sentence-sources]')).toContainText('Book a refund: refused by a person')
+  await fits(page, step)
 })

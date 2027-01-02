@@ -930,7 +930,7 @@ message OutsidePerson {
   string language = 4;
   // One of: asked, answered, not_needed, taken_back, over, closed, not_delivered, not_allowed.
   string state = 5;
-  // One of: address, twice, domain, account, no_mail, content.
+  // One of: address, twice, domain, account, no_mail, content, said_no.
   optional string why = 6;
   string asked_at = 7;
   string until = 8;
@@ -1013,6 +1013,11 @@ message SentenceCheck {
   repeated Passage passages = 11;
   repeated Source sources = 12;
   Deeds deeds = 13;
+  Action action = 14;
+
+  message Action {
+    string id = 1;
+  }
 
   message Deeds {
     int64 said = 1;
@@ -1052,7 +1057,7 @@ message SentenceCheck {
     optional string receipt = 4;
     Document document = 5;
     optional int64 number = 6;
-    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come.
+    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come, with_it.
     optional string state = 7;
 
     message Document {
@@ -1205,6 +1210,9 @@ message Approval {
   // One of: not_proven, failed.
   optional string mail_sender = 64;
   repeated TwoWay two_ways = 65;
+  InParts in_parts = 66;
+  repeated Answered answered = 67;
+  bool is_answer = 68;
 
   message Limit {
     string name = 1;
@@ -1405,6 +1413,19 @@ message Approval {
     string at = 2;
   }
 
+  message InParts {
+    Before before = 1;
+    string over = 2;
+    optional string currency = 3;
+    repeated string same = 4;
+
+    message Before {
+      string sum = 1;
+      int64 count = 2;
+      optional string since = 3;
+    }
+  }
+
   message FarAbove {
     // One of: amount, currency, people, records.
     string what = 1;
@@ -1424,6 +1445,12 @@ message Approval {
     // One of: text, area, language, nothing.
     string tells = 6;
     optional string by = 7;
+  }
+
+  message Answered {
+    optional string by = 1;
+    string at = 2;
+    string text = 3;
   }
 
   message Earlier {

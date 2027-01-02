@@ -114,6 +114,19 @@ describe('only Freshdesk', () => {
     expect(fire(state())).toBe(before)
     expect(state().deleted).toEqual([])
   })
+  test('the old mail below the answer of a customer stands apart', async () => {
+    const ticket = fire(state())
+    expect((await write('answer-customer', { ticket, text: 'We give you 40 % off.' }))).toMatchObject({ kind: 'done' })
+    for (const [says, percent] of [['Yes, please.', 40], ['And now?', 90]] as const) {
+      later(5_000)
+      await apps.do('freshdesk', 'write', { customer: 'kim', ticket, text: `${says}\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> We give you ${percent} % off.` })
+    }
+    const outcome = await connector.read({ ...call('read-conversation', { ticket }), operation: { app: 'freshdesk', action: 'read-conversation', version: '2' }, attemptId: null }) as any
+    expect(outcome.output.slice(-2).map(({ text, older }: any) => [text, older])).toEqual([['Yes, please.', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 40 % off.' }]], ['And now?', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 90 % off.' }]]])
+    expect(outcome.output.at(-1).passesOn).toBe(false)
+    // the first version goes on as it was
+    expect((await read('read-conversation', { ticket })).at(-1).text).toContain('90 % off')
+  })
   test('the conversation says who has seen which text, in its order', async () => {
     await write('write-note', { ticket: fire(state()), text: 'For us' })
     later(5_000)

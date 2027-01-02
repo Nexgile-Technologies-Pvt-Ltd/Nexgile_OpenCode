@@ -4,7 +4,7 @@
  * allowed), and the visibility: Private (only members) or Organisation (everyone in the organisation can view).
  */
 import type { CreateSpecProjectRequest, SpecProject } from '@nexgile/platform-client'
-import { keyFault } from './key-suggest'
+import { keyFault, ownLettersWords } from './key-suggest'
 import type { FormFault } from './new-spec-form'
 
 export type Visibility = CreateSpecProjectRequest['visibility']
@@ -19,22 +19,26 @@ export interface ProjectValues {
 export const PROJECT_NAME_MAX = 120
 export const PROJECT_DESCRIPTION_MAX = 2_000
 
-export interface ProjectFault extends Omit<FormFault, 'field'> {
+export interface ProjectFault extends Omit<FormFault, 'field' | 'values'> {
   field: 'name' | 'key' | 'description'
+  values?: Record<string, string | number>
 }
 
 const CONTROL = /\p{Cc}/u
 const CONTROL_EXCEPT_BREAKS = /(?![\t\n\r])\p{Cc}/u
 
-export function checkProject(values: ProjectValues, options: { checkKey?: boolean } = {}): ProjectFault[] {
+/** `kept`: the key that the project has already, which is right also when no new project would get it. */
+export function checkProject(values: ProjectValues, options: { checkKey?: boolean; kept?: string } = {}): ProjectFault[] {
   const faults: ProjectFault[] = []
   const name = values.name.trim()
   if (name === '') faults.push({ field: 'name', key: 'specs.project.form.nameRequired' })
   else if (name.length > PROJECT_NAME_MAX) faults.push({ field: 'name', key: 'specs.project.form.nameTooLong', values: { max: PROJECT_NAME_MAX } })
   else if (CONTROL.test(name)) faults.push({ field: 'name', key: 'specs.project.form.nameControl' })
-  if (options.checkKey !== false) {
+  if (options.checkKey !== false && values.key !== options.kept) {
     const fault = keyFault(values.key)
-    if (fault) faults.push({ field: 'key', key: fault === 'required' ? 'specs.project.form.keyRequired' : 'specs.project.errors.invalidKey' })
+    const own = ownLettersWords(values.key)
+    if (own) faults.push({ field: 'key', ...own })
+    else if (fault) faults.push({ field: 'key', key: fault === 'required' ? 'specs.project.form.keyRequired' : 'specs.project.errors.invalidKey' })
   }
   if (values.description.length > PROJECT_DESCRIPTION_MAX) faults.push({ field: 'description', key: 'specs.project.form.descriptionTooLong', values: { max: PROJECT_DESCRIPTION_MAX } })
   else if (CONTROL_EXCEPT_BREAKS.test(values.description)) faults.push({ field: 'description', key: 'specs.project.form.descriptionControl' })

@@ -12,7 +12,8 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, squeezed } from './common.ts'
+import { type Answered, answersOf } from './answered.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText } from './common.ts'
 import type { AppFunction, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import * as around from './hubspot/around.ts'
@@ -26,6 +27,8 @@ import * as setup from './hubspot/setup.ts'
 import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
+import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
+import { saidApart } from './texts/mail.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -91,7 +94,7 @@ const changed = (kind: Kind): AppFunction => async (parts) => {
 
 const bare = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" })[name]!).replace(/\s+/g, '')
 
-const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: asHtml(String(input.text)), associations: [link(numberOf(input[kind.one], kind.one), NOTE_ON[kind.one]!)] })
+const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: htmlIn(input), associations: [link(numberOf(input[kind.one], kind.one), NOTE_ON[kind.one]!)] })
 
 const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
   const { value } = await ask({ method: 'GET', path: `${CRM}/${kind.many}/{${kind.one}}`, query: { associations: 'notes', properties: 'hs_object_id' } })
@@ -105,14 +108,14 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
     found.push(...(notes as { results: Array<JsonObject & { properties: { hs_timestamp: string } }> }).results.filter(({ properties: { hs_timestamp: when } }) => Date.parse(when) === at))
   }
   // two of the same thousandth of a second: the text says which one is ours
-  return { found: found.length > 1 ? found.filter((one) => bare(String((one.properties as JsonObject).hs_note_body ?? '')) === bare(asHtml(String(input.text)))) : found }
+  return { found: found.length > 1 ? found.filter((one) => bare(String((one.properties as JsonObject).hs_note_body ?? '')) === bare(htmlIn(input))) : found }
 }
 
 // ── The conversation of a ticket ──────────────────────────────────────────────────────────────
 
 interface Thread { id: string; assignedTo?: string | null; latestMessageTimestamp?: string; spam?: boolean; archived?: boolean }
 interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: string; value: string } }
-interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[] }
+interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; status?: { statusType?: string } }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
 async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
@@ -137,9 +140,9 @@ const readConversation: AppFunction = async (parts) => {
   const all: Message[] = []
   for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
-    messages: all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', direction, senders = [] }) => ({
-      id, conversationsThreadId, createdAt, text, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
-    })),
+    messages: saidApart(all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', richText: page, subject, direction, senders = [] }) => ({
+      id, conversationsThreadId, createdAt, text, given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
+    }))),
   }
 }
 
@@ -158,22 +161,34 @@ const answerCustomer: AppFunction = async (parts) => {
   const { value } = await ask({
     method: 'POST', path: `${TALKS}/{thread}/messages`,
     body: {
-      type: 'MESSAGE', text: '${input.text}', senderActorId: '${input.sender}', channelId: '${input.channel}', channelAccountId: '${input.account}', subject: '${input.subject}',
+      type: 'MESSAGE', text: '${input.text}', ...(input.marked === true && { richText: '${input.html}' }), senderActorId: '${input.sender}', channelId: '${input.channel}', channelAccountId: '${input.account}', subject: '${input.subject}',
       recipients: [{ actorId: '${input.to}', name: '${input.name}', ...(isMail && { recipientField: 'TO' }), deliveryIdentifiers: [{ type: '${input.kind}', value: '${input.address}' }] }],
     },
   }, {
-    thread: thread.id, text: input.text!, sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail ? (last.subject ?? null) : null,
+    thread: thread.id, text: wordsIn(input), html: htmlIn(input), sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail ? (last.subject ?? null) : null,
     to: to.actorId, name: to.name ?? null, kind: to.deliveryIdentifier.type, address: to.deliveryIdentifier.value,
   })
   return value!
 }
 
+/**
+ * People, programs and the agent of HubSpot itself: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide. What HubSpot
+ * writes by itself, such as a word of welcome, answers nobody.
+ */
+const isOfSystem = ({ actorId = '' }: Party): boolean => actorId.startsWith('S-')
+const answeredSince: Answered = async (parts) => {
+  const found: Message[] = []
+  for (const { id } of (await threadsOf(parts)).slice(0, 10)) found.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'), 1)))
+  const those = found.filter(({ type, direction, senders = [], status }) => type === 'MESSAGE' && direction === 'OUTGOING' && !senders.some(isOfSystem) && status?.statusType !== 'FAILED')
+  return answersOf(String(parts.input.ticket), those.map(({ id, createdAt, text = '', senders = [] }) => ({ message: id, by: senders[0]?.name ?? null, text, at: Date.parse(createdAt) })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
 const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
-  const text = squeezed(String(parts.input.text))
   const [thread] = await threadsOf(parts)
   const messages = thread ? await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'), 1) : []
-  const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && squeezed(said) === text)
+  const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && isOurs(parts.input, said))
   return { found: ours ? [{ id: ours.id }] : [] }
 }
 

@@ -247,6 +247,12 @@ describe('a figure that nobody has looked up', () => {
     expect(system.requests.length).toBe(1)
     expect(result).toMatchObject({ kind: 'done', output: { text: 'Yesterday we turned over 129.10 EUR.' } })
   })
+  test('does not get out because a rule for queries has the same number in an example', async () => {
+    expect(QUERY_RULES).toContain('an order in 90 days')
+    const model = plays([says('It was 90 EUR.'), says('I cannot answer this from these tables.')])
+    const { result } = await runOnce(model, gateway(), second('And yesterday?'))
+    expect(result).toMatchObject({ kind: 'done', output: { text: 'I cannot answer this from these tables.' } })
+  })
   test('is named by the figure alone, however often it is written, and a figure that it invents again does not count as read', async () => {
     const model = plays([says('It was 5 EUR.'), says('It was really 5 EUR, not 6 EUR.'), says('It was 5 EUR.')])
     const { result } = await runOnce(model, gateway(), second('And yesterday?'))

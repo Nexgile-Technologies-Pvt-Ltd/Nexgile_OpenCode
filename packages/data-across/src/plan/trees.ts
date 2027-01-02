@@ -1,5 +1,5 @@
 /** What the planner does with the trees of a question. */
-import type { CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type CheckedKey, type CheckedQuestion, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, columnsIn } from '@nexgile/agent-spec/meanings'
 
@@ -109,6 +109,6 @@ export function fitsWithout(expr: Expr, gone: Gone, wanted = true): boolean {
     default: return true
   }
 }
-const CONDITIONS: ReadonlySet<string> = new Set(['is_missing', 'one_of', 'starts_with', 'contains', 'same_word', 'begins_word', 'holds_word'])
+const CONDITIONS: ReadonlySet<string> = new Set(['is_missing', 'one_of', 'starts_with', 'contains', 'same_word', 'begins_word', 'holds_word', ON_LAST_DAY, ON_LAST_PERIOD])
 /** It is true or not, and never empty. */
 const isCondition = (expr: Expr): boolean => expr.kind === 'not' || expr.kind === 'logic' || expr.kind === 'compare' || (expr.kind === 'call' && CONDITIONS.has(expr.name)) || (expr.kind === 'literal' && expr.type === 'boolean')

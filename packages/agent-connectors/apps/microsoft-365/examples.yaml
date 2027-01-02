@@ -401,7 +401,7 @@ actions:
         method: GET
         path: /me/messages
         query:
-          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders
           $filter: conversationId eq 'AAQkADnobody='
           $expand: attachments($select=id,name,contentType,size,isInline)
           $top: "20"
@@ -412,7 +412,7 @@ actions:
         method: GET
         path: /me/messages
         query:
-          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders
           $filter: conversationId eq 'AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm='
           $expand: attachments($select=id,name,contentType,size,isInline)
           $top: "20"
@@ -437,6 +437,8 @@ actions:
             from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
             toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
             ccRecipients: []
+            replyTo: [{emailAddress: {name: Billing, address: billing@northwind.test}}]
+            internetMessageHeaders: [{name: From, value: otto@northwind.test}, {name: Subject, value: Invoice 4711}]
             attachments:
               - "@odata.type": "#microsoft.graph.fileAttachment"
                 "@odata.mediaContentType": application/pdf
@@ -450,6 +452,8 @@ actions:
           conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
           from: otto@northwind.test
           fromName: Otto Outside
+          sender: not_proven
+          answersTo: [billing@northwind.test]
           to: [member@acme.test]
           cc: []
           subject: Invoice 4711
@@ -461,13 +465,15 @@ actions:
           text: |-
             Hello Mia,
             here is the invoice.
+          older: []
+          passesOn: false
           files: [4711.pdf]
   read-mail:
     - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
       request:
         method: GET
         path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
-        query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+        query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders"}
       answer:
         "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
         "@odata.etag": W/"CQAAABYAAADqQV1FejCIlLeVyjSIUP15kfQSXWP"
@@ -488,6 +494,8 @@ actions:
         from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
         toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
         ccRecipients: []
+        replyTo: []
+        internetMessageHeaders: [{name: Authentication-Results, value: "spf=pass (sender IP is 192.0.2.25) smtp.mailfrom=northwind.test; dkim=pass (signature was verified) header.d=northwind.test;dmarc=pass action=none header.from=northwind.test;compauth=pass reason=100"}, {name: Subject, value: Invoice 4711}]
       then:
         - request:
             method: GET
@@ -512,6 +520,8 @@ actions:
         conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
         subject: Invoice 4711
@@ -523,6 +533,8 @@ actions:
         text: |-
           Hello Mia,
           here is the invoice.
+        older: []
+        passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
   find-folders:
@@ -28108,7 +28120,7 @@ starts:
           - request:
               method: GET
               path: /me/messages/AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC%3D
-              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,internetMessageHeaders"}
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders"}
             answer:
               "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
               "@odata.etag": W/"CQAAABYAAAD3KBNrZWBLGNDazuYbHmuif3k1HoV"
@@ -28178,6 +28190,8 @@ starts:
         conversation: AAQkADWK3r3f1Y6ZOLSLtIMqPjBNDUskeWNL8x=
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: not_proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
         subject: Order 4712
@@ -28187,6 +28201,8 @@ starts:
         isDraft: false
         hasFiles: true
         text: Two more of Größe 4, please.
+        older: []
+        passesOn: false
         files: [order.pdf]
         isAutomatic: false
     - input: {mailbox: invoices@fabrikam.test, folder: Archive}
@@ -28219,7 +28235,7 @@ starts:
           - request:
               method: GET
               path: /users/invoices%40fabrikam.test/messages/AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL%3D
-              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,internetMessageHeaders"}
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders"}
             answer:
               "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages/$entity
               "@odata.etag": W/"CQAAABYAAADW0iCU7Ts-gK3yk1S3PGkRMSmtTqi"
@@ -28275,6 +28291,8 @@ starts:
         conversation: AAQkAD47KM9JudFXkCUj9clHpQ6LrSeJkyJcZw=
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: not_proven
+        answersTo: []
         to: [invoices@fabrikam.test]
         cc: []
         subject: Invoice 4711
@@ -28284,6 +28302,8 @@ starts:
         isDraft: false
         hasFiles: false
         text: Here is our invoice.
+        older: []
+        passesOn: false
         files: []
         isAutomatic: true
   message-came:

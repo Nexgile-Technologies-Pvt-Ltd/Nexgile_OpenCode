@@ -17,11 +17,14 @@ import { RECOVERY_LIMITS, type PagesToTake, type PageToTakeText, type RecoveryAr
 import { branchWorld, writesAll, type BranchScript, type BranchTurn, type BranchWorld, type Called, type Ids } from '../../../../test/helpers/branch-world.ts'
 import { allTitles, families, type MadeFeature } from '../../../../test/helpers/tree-run.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { assignPlan } from '../../../modules/usage/plans.ts'
 import { DEPTH_START_JOB } from '../../depth/check-queue.ts'
 import { checksOfRun } from '../../depth/check-store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
+import type { SpecsActivityEntry } from '../../activity.ts'
 import { putMember } from '../../store.ts'
+import { onSystemClosed } from '../reading.ts'
 
 setDefaultTimeout(240_000)
 
@@ -502,6 +505,36 @@ describe('what comes in between (WHL-3)', () => {
     // whoever goes on has chats of their own: nobody writes in those of somebody else
     const [chats] = (await b.w.t.admin`select count(distinct c.user_id)::int as people from recovery_jobs j join spec_agent_chat_messages m on m.id = j.message_id join spec_agent_chats c on c.id = m.chat_id where j.run_id = ${ids.runId}`) as Array<{ people: number }>
     expect(chats!.people).toBe(2)
+  })
+
+  test('#2548: the system of the project is switched off in the middle: what writes ends at once, the run pauses, and it goes on once the system is on again', async () => {
+    const features = families(4, 2)
+    const ids = await started(features)
+    await b.go(ids, { minutes: 4 })
+    const atWork = b.turns.filter((t) => !t.ended)
+    expect(atWork.length).toBeGreaterThan(0)
+    const before = await b.documents(ids)
+    const open = await switchOff(b.w.t.admin, b.A, ids.projectId)
+    try {
+      // what the closing says on the project; the clock does not move
+      const at = b.w.clock.now
+      await onSystemClosed(b.w.deps, { id: Bun.randomUUIDv7(), orgId: b.A, projectId: ids.projectId, verb: 'specs.closing.closed' } as SpecsActivityEntry)
+      await b.go(ids, { minutes: 0 })
+      expect(b.w.clock.now).toBe(at)
+      expect(atWork.map((t) => t.stopped)).toEqual(atWork.map(() => true))
+      expect(b.turns.filter((t) => !t.ended)).toEqual([])
+      expect(await b.run(ids)).toMatchObject({ state: 'paused', pause: 'agent_unavailable' })
+      // nobody has it go on, and nothing was added
+      expect((await b.call(b.people.owner, 'specs.recovery.continue', ids)).status).toBe(403)
+      await b.go(ids)
+      expect(await b.documents(ids)).toEqual(before)
+    } finally {
+      await open()
+    }
+    b.ok(await b.call(b.people.editor, 'specs.recovery.continue', ids))
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 4, failed: 0 } })
+    await isWhole(ids, features)
   })
 
   test('two people press at the same moment on one branch: one of them is told, and nothing is overwritten', async () => {

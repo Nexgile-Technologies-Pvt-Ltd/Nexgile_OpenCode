@@ -965,6 +965,16 @@ export const CODES = codes({
     says: 'An action needs an approval only when a field is a certain word, and an agent writes this field freely.',
     why: 'The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.',
   },
+  APPROVAL_IN_PARTS: {
+    group: 'approvals', severity: 'warning',
+    says: 'A person is asked from a certain amount on, and nothing adds up what goes out in smaller parts.',
+    why: 'Five refunds of 499 to one customer are 2,495, and nobody is asked. Somebody does it on purpose, or an agent does it because the smaller one worked.',
+  },
+  PARTS_DO_NOT_MEET: {
+    group: 'approvals', severity: 'error',
+    says: 'Two actions say that they are added up with each other, and they never can be.',
+    why: 'They have the same name there, and one counts euros and the other dollars, or one says the customer and the other also the order. Each then has a sum of its own, and nobody notices.',
+  },
   APPROVAL_NOT_BELOW_ZERO: {
     group: 'approvals', severity: 'warning',
     says: 'An action needs an approval above an amount, and the amount can also be below zero.',
@@ -1094,6 +1104,7 @@ export const EXPRESSION_CODES = {
   wrong_currency: 'Amounts in two currencies are compared or added.',
   wrong_tax: 'An amount with the tax in it and one without it are put together.',
   wrong_unit: 'Numbers in two units, such as kilograms and pieces, are added or compared.',
+  made_twice: 'A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

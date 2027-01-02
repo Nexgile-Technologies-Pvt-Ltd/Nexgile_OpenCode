@@ -26,6 +26,7 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
   acrossByChance(`${system} and a PostgreSQL, with strange values`, besidePostgres(openAsked), { odd: 'plain' })
   acrossByChance(`${system} and a PostgreSQL, with amounts of 14 digits`, besidePostgres(openAsked), { odd: 'large' })
   acrossByChance(`${system} and a PostgreSQL, with strange days`, besidePostgres(openAsked), { odd: 'days' })
+  acrossByChance(`${system} and a PostgreSQL, with wide numbers`, besidePostgres(openAsked), { odd: 'wide' })
   acrossByChance(`${system} and a PostgreSQL, with customers who have an old and a new number`, besidePostgres(openAsked), { kind: 'moved' })
   numbersByChance(`${system} and a PostgreSQL`, besidePostgres(openAsked), { ignoresCase: true })
   const isMariaDb = system === 'mariadb'

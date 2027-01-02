@@ -22,6 +22,8 @@ export interface ActionRequest extends AskedAsHelper {
    * An agent that asks writes its input itself, and nobody has to say it.
    */
   aiWords?: true
+  /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
+  chosenByAi?: readonly string[]
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**
@@ -156,6 +158,7 @@ export const REFUSALS = {
   needs_proof: 'Whoever asks has no account, and has not proven that the answer is about them',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_for_class: 'The class of the case, such as PROTECTED, does not let anything of it go to this system',
+  said_no: 'It is about somebody who has said no to what agents do with them',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
   bad_input: 'The input does not fit',
@@ -164,8 +167,10 @@ export const REFUSALS = {
   not_the_writer: 'Another agent holds the right to change this object in this case',
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
+  not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
+  one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   over_limit: 'The limit does not leave this amount',
   unavailable: 'A check could not be made, so nothing is allowed',
   cannot_undo: 'This action cannot be taken back',

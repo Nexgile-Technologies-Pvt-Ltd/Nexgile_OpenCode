@@ -263,6 +263,7 @@ export const PREVIEW_ROUTES = {
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['workspaces:write'],
+    idempotency: 'supported',
   }),
   /** Ends it at once, for everybody who has it open too. Asked again, it answers the same. */
   'previews.end': defineRoute({
@@ -274,6 +275,7 @@ export const PREVIEW_ROUTES = {
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['workspaces:write'],
+    idempotency: 'supported',
   }),
   /** 404 for a name that never was, one that ended, and one of an organisation that the person is not in: the same answer. */
   'previews.open': defineRoute({
@@ -325,6 +327,7 @@ export const PREVIEW_ROUTES = {
     response: PreviewRulesResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /** For an address that is shared with whoever has its password. */
   'previews.unlock': defineRoute({

@@ -1,14 +1,19 @@
 import { afterEach, expect, it } from 'bun:test'
+import { connect } from 'node:net'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
+import { NO_RULES } from '../../shared/src/rule-sets/in-force.ts'
+import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts'
+import { normalizeSandboxSettings } from '../../shared/src/sandbox/settings.ts'
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts'
 import { createWebFetchTool } from './tools/web-fetch.ts'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
-  setChatRules({ network: null, saidBy: '', without: [] })
+  setChatRules({ ...NO_RULES, without: [] })
 })
-const ONLY = { network: ['8.8.8.8', '*.example.com:8443'], saidBy: ' (set of rules: Strict)', without: [] }
+const only = (...network: string[]) => ({ rules: { network }, saidBy: { network: ['Strict'] }, without: [] })
+const ONLY = only('8.8.8.8', '*.example.com:8443')
 
 /** Pages that lead on: numeric public hosts need no name server, and nothing leaves this machine. */
 function pages(leads: Record<string, string>): string[] {
@@ -31,11 +36,38 @@ const get = async (url: string) => {
 }
 
 it('holds the addresses that it was told last, for the proxy of the sandbox', () => {
-  expect(chatRules()).toEqual({})
+  expect(chatRules().rules).toEqual({})
   setChatRules(ONLY)
-  expect(chatRules()).toEqual({ network: ONLY.network })
-  setChatRules({ ...ONLY, network: [] })
-  expect(chatRules()).toEqual({ network: [] })
+  expect(chatRules().rules).toEqual(ONLY.rules)
+  setChatRules(only())
+  expect(chatRules().rules).toEqual({ network: [] })
+})
+
+// As `getSessionSandbox` of index.ts makes it. Once the sandbox took these rules in another shape than they had: it refused the Git host too, as "not on the allow-list"
+it('lets a command reach what the rules name, and says which rules keep it from the rest', async () => {
+  using there = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('the page') })
+  const told: string[] = []
+  const sandbox = new SessionSandbox({
+    sessionId: 'one', rulesOf: chatRules, onRuledOut: (host) => { told.push(host) }, loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'open' }),
+  })
+  const proxy = await sandbox.getEgressProxyPort()
+  // over the proxy whatever NO_PROXY says
+  const read = () => new Promise<string>((done, failed) => {
+    let text = ''
+    const socket = connect(proxy, '127.0.0.1', () => socket.write(`GET http://127.0.0.1:${there.port}/ HTTP/1.1\r\nHost: 127.0.0.1:${there.port}\r\nConnection: close\r\n\r\n`))
+    socket.setEncoding('utf8').on('data', (part) => { text += part }).on('error', failed).on('close', () => done(text))
+  })
+  try {
+    setChatRules(only(`127.0.0.1:${there.port}`))
+    expect(await read()).toContain('the page')
+    setChatRules(ONLY)
+    expect(await read()).toContain(`The rules that hold here do not let it reach 127.0.0.1:${there.port} (set of rules: Strict).`)
+    setChatRules({ ...NO_RULES, without: [] })
+    expect(await read()).toContain('the page')
+    expect(told).toEqual(['127.0.0.1'])
+  } finally {
+    await sandbox.dispose()
+  }
 })
 
 it('does not follow a page to an address that the rules do not allow, and does not ask it', async () => {
@@ -56,7 +88,7 @@ it('does not follow a page to an address that the rules do not allow, and does n
 })
 
 it('looks at each step for addresses of the machine and its network, and ends where a page leads in a circle', async () => {
-  setChatRules({ ...ONLY, network: ['8.8.8.8', '127.0.0.1'] })
+  setChatRules(only('8.8.8.8', '127.0.0.1'))
   let asked = pages({ 'https://8.8.8.8/one': 'http://127.0.0.1/keys' })
   expect(await get('https://8.8.8.8/one')).toMatchObject({ text: expect.stringContaining('private/reserved'), isError: true })
   expect(asked).toHaveLength(1)
@@ -72,10 +104,10 @@ it('starts a command without the secrets that were taken away, whoever gives it 
   process.env.RULED_OUT = 'made-up'
   try {
     await run()
-    setChatRules({ network: null, saidBy: '', without: ['RULED_OUT', 'NEVER_THERE'] })
+    setChatRules({ ...NO_RULES, without: ['RULED_OUT', 'NEVER_THERE'] })
     await run()
     await run({ RULED_OUT: 'made-up', KEPT: 'yes' })
-    setChatRules({ network: null, saidBy: '', without: [] })
+    setChatRules({ ...NO_RULES, without: [] })
     await run({ RULED_OUT: 'made-up' })
   } finally {
     delete process.env.RULED_OUT
