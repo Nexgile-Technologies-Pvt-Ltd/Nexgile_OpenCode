@@ -148,6 +148,8 @@ test('two questions with their form at once: the second is answered first, one h
   const { page, card } = await talking(bench, context, `Look at the parcel of ${first} and the parcel of ${second}, please.`, { area })
   const cards = card('Is the parcel damaged?')
   await expect(cards).toHaveCount(2)
+  // the form of a question comes a moment after its title, with what tells the two apart
+  await expect(cards.getByRole('button', { name: 'Send the answer' })).toHaveCount(2)
   await expectAccessible(page)
   // both are asked at the same moment, and either can come first
   const [one, other] = [cards.filter({ hasText: first }), cards.filter({ hasText: second })]
