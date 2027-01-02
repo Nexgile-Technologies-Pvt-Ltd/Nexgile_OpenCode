@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, type KnowledgeFile, type KnowledgeMarkWithdrawnBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { changeAuditActor, fileHasSource, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
 import { enforceText } from '../personal-data/texts.ts'
@@ -10,7 +11,7 @@ import { comesBack, goes } from './store.ts'
 /**
  * What a person says of a file that has no source, and whose place they may change (`knowledge.manage`, asked by the
  * route): it is withdrawn, or counts again. A file with a source is what its source says. The audit row has the reason,
- * never the note.
+ * never the note. What a colleague said since the person looked (`was`) is not replaced in silence.
  */
 export async function markWithdrawn(tx: OrgTx, audit: AuditSink, actor: KnowledgeActor, fileId: string, body: KnowledgeMarkWithdrawnBody): Promise<KnowledgeFile> {
   await lockKnowledge(tx)
@@ -19,6 +20,8 @@ export async function markWithdrawn(tx: OrgTx, audit: AuditSink, actor: Knowledg
   const { withdrawn } = body
   const note = withdrawn?.note === undefined ? null : await enforceText(tx, withdrawn.note, KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS)
   const reason = withdrawn?.reason ?? null
+  const now = file.withdrawnAt ? { reason: file.withdrawnReason, note: file.withdrawnNote } : null
+  refuseOverwriting<{ withdrawn: { reason: string | null; note: string | null } | null }>({ withdrawn: now }, { withdrawn: withdrawn && { reason: withdrawn.reason, note } }, body.was)
   const [changed] = withdrawn
     ? await tx.named('knowledge.withdrawals.mark')<{ projectId: string | null }>`
         update knowledge_files f set ${goes(tx, withdrawn.reason, { userId: actor.userId, note })}

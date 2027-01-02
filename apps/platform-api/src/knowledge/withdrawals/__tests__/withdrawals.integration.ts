@@ -432,6 +432,22 @@ describe('by hand', () => {
     expect(audit.map((a) => a.details)).toEqual([{ project_id: project, withdrawn: true, reason: 'no_longer_applies', version: 1 }, { project_id: project, withdrawn: false, reason: null, version: 1 }])
   })
 
+  test('#2523: two people say at the same moment why it does not count: the second one is told, and the words of the first one stay', async () => {
+    const id = await uploaded()
+    const say = (who: Person, withdrawn: object | null, was: object | null) => w.call(who, 'PUT', orgPath(`/knowledge/${id}/withdrawal`), { withdrawn, was: { withdrawn: was } })
+    expect((await say(P.editor, { reason: 'archived', note: NOTE }, null)).status).toBe(200)
+    const theirs = { reason: 'archived', note: NOTE }
+    const second = await say(P.owner, { reason: 'deleted' }, null)
+    expect([second.status, second.body.error.code, second.body.error.details]).toEqual([409, 'conflict', { reason: 'changed_meanwhile', now: { withdrawn: theirs } }])
+    expect(await row(id)).toMatchObject({ state: 'withdrawn', reason: 'archived' })
+    // the same words again are no conflict, and who has read the others replaces them
+    expect((await say(P.owner, theirs, null)).status).toBe(200)
+    expect((await say(P.owner, { reason: 'deleted' }, theirs)).body.file.withdrawn).toMatchObject({ reason: 'deleted', note: null })
+    // to take back what one has not read is refused too
+    expect((await say(P.editor, null, theirs)).status).toBe(409)
+    expect((await say(P.editor, null, { reason: 'deleted', note: null })).body.file.withdrawn).toBeNull()
+  })
+
   test('not a file with a source: that says itself whether the original is there', async () => {
     const { fileOf } = await library(1)
     const res = await mark(P.owner, fileOf['doc-0000']!, { reason: 'archived' })

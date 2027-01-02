@@ -1,6 +1,6 @@
 /**
  * #2523: two people change the same words at the same moment, where an object has no version: a project, a folder, the welcome of the
- * feedback form, a rule that a spec changes, a view, a file of the knowledge and a picture in it, an old system, an upgrade and who grades
+ * feedback form, a rule that a spec changes, an API contract, a view, a file of the knowledge and a picture in it, an old system, an upgrade and who grades
  * a sample. Olivia's page hears no event, as on a lost connection; Adam writes through the API. She is told what stands there now, keeps
  * what she typed, and nothing is overwritten in silence; her second save replaces it. Of a list both changes hold.
  *
@@ -10,12 +10,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
 import { expectStatus, panel, pressAction } from './support/knowledge-page.ts'
 import { aboutOf, barAction, fixture, knowledgeShop, READ_MS, rowAction, rowOf } from './support/knowledge-shop.ts'
 import { sampledSystem } from './support/rule-samples.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, openShown, openSpec, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, openShown, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { ADAM, both, dialog, KEY, SUE, told } from './support/two-people.ts'
 
 const MINE = 'My words 🧾'
@@ -121,7 +122,7 @@ test('a project, a folder and the welcome of the feedback form', async ({ browse
   })
 })
 
-test('the reason of a rule that a spec changes, and a view', async ({ browser, specsTeam }) => {
+test('the reason of a rule that a spec changes, the name of an API contract, and a view', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: ADAM, orgRole: 'admin' }])
   const { page, adam, at, base } = await both(team)
@@ -146,6 +147,28 @@ test('the reason of a rule that a spec changes, and a view', async ({ browser, s
       read: async () => (await adam.call('specs.ruleChanges.list', { params: { orgId: at.orgId, specId: spec.id } })).items[0]!.reason,
     })
     await expect(page.locator('[data-rule-form]')).toHaveCount(0)
+  })
+
+  await test.step('the name of an API contract', async () => {
+    const spec = await adam.call('specs.specs.create', { params: at, body: { name: 'Orders', type: 'feature', flow: 'design-first' } })
+    const contract = await adam.call('specs.contracts.create', { params: { orgId: at.orgId, specId: spec.id }, body: { name: 'first.yaml' } }, { idempotencyKey: randomUUID() })
+    await openShown(page, team, `${specsPaths.spec(team.orgSlug, KEY, spec.slug)}/contract/${contract.id}`, page.locator('[data-editor-ready="true"]'))
+    await (await inDocumentMenu(page, '[data-contract-action="rename"]')).click()
+    const name = dialog(page).locator('input[name="name"]')
+    await name.fill('mine.yaml')
+    const one = { orgId: at.orgId, documentId: contract.id }
+    await adam.call('specs.contracts.update', { params: one, body: { name: 'theirs.yaml' } })
+    const save = dialog(page).locator('[data-contract-submit]')
+    await save.click()
+    await expect(told(page)).toContainText('theirs.yaml')
+    await expect(name).toHaveValue('mine.yaml')
+    await expectNoSeriousViolations(page)
+    const now = async () => (await adam.call('specs.contracts.list', { params: { orgId: at.orgId, specId: spec.id } })).items[0]!.name
+    expect(await now()).toBe('theirs.yaml')
+    await expect(async () => {
+      if (await save.isVisible()) await save.click()
+      await expect.poll(now, { timeout: 2_000 }).toBe('mine.yaml')
+    }).toPass({ timeout: 15_000 })
   })
 
   await test.step('a shared view: what Adam saved in it is not lost without a word', async () => {
@@ -222,9 +245,28 @@ test('a file of the knowledge: its name, its language, its description, and the 
     await expect(rowOf(page, 'Mine.pdf')).toBeVisible()
   })
 
-  await test.step('its language', async () => {
+  await test.step('why it does not hold any more', async () => {
     await rowOf(page, 'Mine.pdf').getByRole('link').click()
     await showTab(page, 'connections')
+    const about = aboutOf(page)
+    await about.locator('[data-knowledge-withdraw="open"]').click()
+    await about.locator('[data-knowledge-withdraw-reason="no_longer_applies"]').check()
+    const note = about.locator('[data-knowledge-withdraw-note]')
+    const withdrawn = async () => (await file()).withdrawn
+    await adamWasFaster(page, {
+      field: note,
+      save: about.locator('[data-knowledge-withdraw-save]'),
+      says: about.locator('[data-knowledge-withdraw-form]'),
+      write: (text) => adam.call('specs.knowledge.withdrawal.set', { params: one, body: { withdrawn: { reason: 'archived', note: text } } }),
+      read: async () => (await withdrawn())?.note,
+    })
+    expect((await withdrawn())?.reason).toBe('no_longer_applies')
+    await about.locator('[data-knowledge-withdraw="undo"]').click()
+    await expect.poll(withdrawn).toBeNull()
+  })
+
+  await test.step('its language', async () => {
+    await expect(aboutOf(page).locator('[data-knowledge-withdraw="open"]')).toBeVisible()
     const about = aboutOf(page)
     await about.locator('[data-knowledge-language-change]').click()
     const choice = about.locator('[data-knowledge-language-choice]')

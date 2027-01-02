@@ -8,7 +8,7 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_COPY_FILES_MAX, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeUpdateBody, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_COPY_FILES_MAX, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeUpdateBody, type KnowledgeWithdrawalReason, type PlatformClient } from '@nexgile/platform-client'
 import { unlessGone } from '../specs-errors'
 import { formatLanguageName } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -37,7 +37,7 @@ import { SpeakersDialog } from './SpeakersDialog'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KNOWLEDGE_TRUST_FLAG, LEVELS } from './trust-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from './validity-model'
-import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
+import { KNOWLEDGE_WITHDRAWALS_FLAG, withdrawnReasonKey } from './withdrawn-model'
 
 /** Where the files stand that an action changes. */
 export interface FileShelf {
@@ -176,7 +176,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
         shelf.put(now)
         onSay(said(now))
       } catch (error) {
-        const problem = changedTo(error, 'name') ?? changedTo(error, 'description') ?? changedTo(error, 'language', (now) => formatLanguageName(now as KnowledgeLanguage, { locale })) ?? knowledgeProblem(error)
+        const problem = changedTo(error, 'name') ?? changedTo(error, 'description') ?? changedTo(error, 'language', (now) => formatLanguageName(now as KnowledgeLanguage, { locale })) ?? changedTo(error, 'withdrawn', withdrawnWords) ?? knowledgeProblem(error)
         const isGone = problem.gone === true
         refused = { words: t(problem.key, problem.values), isGone }
         if (isGone) leaveForm(problem)
@@ -189,6 +189,11 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   function leaveForm(problem: SpecsProblem) {
     onProblem(problem)
     shelf.refresh()
+  }
+  /** What a colleague said of a file that counts no more, as a sentence. */
+  const withdrawnWords = (now: unknown) => {
+    const { reason, note } = now as NonNullable<NonNullable<KnowledgeMarkWithdrawnBody['was']>['withdrawn']>
+    return [t(withdrawnReasonKey(reason as KnowledgeWithdrawalReason | null)), note].filter(Boolean).join(' ')
   }
   const wordsOf = async (change: Promise<{ words: string } | null>) => (await change)?.words ?? null
   const paramsOf = (file: Pick<KnowledgeFile, 'id'>) => ({ orgId, fileId: file.id })
@@ -469,8 +474,8 @@ export function useFileActions(o: FileActionsOptions): FileActions {
     // TRC-3: what a person says of an uploaded file: it is withdrawn, or counts again
     ...(withdrawalsOn
       ? {
-          onWithdraw: (body) =>
-            wordsOf(change(file, async () => (await client.call('specs.knowledge.withdrawal.set', { params: paramsOf(file), body })).file, () => t(body.withdrawn ? 'specs.knowledge.withdrawn.done.withdrawn' : 'specs.knowledge.withdrawn.done.countsAgain', { name: file.name }))),
+          onWithdraw: (body, seen) =>
+            wordsOf(change(file, async () => (await client.call('specs.knowledge.withdrawal.set', { params: paramsOf(file), body })).file, () => t(body.withdrawn ? 'specs.knowledge.withdrawn.done.withdrawn' : 'specs.knowledge.withdrawn.done.countsAgain', { name: file.name }), (error) => seen?.heard(error))),
         }
       : {}),
     // DRD-13: the file is read with its password; it is read again until it is known what became of it
