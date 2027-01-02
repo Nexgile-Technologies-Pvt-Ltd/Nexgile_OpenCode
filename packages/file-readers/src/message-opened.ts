@@ -5,7 +5,7 @@
 import { meetingIn } from './calendar.ts'
 import { openCms } from './cms.ts'
 import { decodeText } from './encoding.ts'
-import type { Message, MessagePart } from './message-parts.ts'
+import { bareId, isPicture, type Message, type MessagePart } from './message-parts.ts'
 import { openWinmail } from './winmail.ts'
 
 /** How a part of an email is read that is one itself; `textIn`: a text or a page in a code page of Windows. */
@@ -88,7 +88,7 @@ function unpacked(message: Message, part: MessagePart, { textIn }: PartReaders):
     message.text = winmail.text
     message.html = winmail.html && textIn(winmail.html, winmail.page)
   }
-  message.attachments.push(...winmail.files.map(({ name, contentType, bytes }) => ({ name, contentType, bytes: () => bytes })))
+  message.attachments.push(...winmail.files.filter((file) => !file.isHidden || isPicture(file)).map(({ bytes, id, ...file }) => ({ ...file, id: bareId(id), isInText: id !== null && isPicture(file), bytes: () => bytes })))
 }
 
 /** Programs send the same invitation twice, as a part of the text and as a file. */

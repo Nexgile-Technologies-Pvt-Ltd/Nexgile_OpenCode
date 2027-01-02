@@ -21,10 +21,12 @@ import { CELL_END, CELL_START, CELL_TEXT, ROW_START, TABLE_END, TABLE_START, wit
 
 /** Columns a cell covers at most, as in the HTML standard; Word stops at 63. */
 const MAX_ACROSS = 1000
-/** Two elements that `html.ts` and `confluence.ts` put into a page: the box of a task, with `x` as its text when the task is done, */
+/** Three elements that `html.ts` and `confluence.ts` put into a page: the box of a task, with `x` as its text when the task is done, */
 export const TASK_ELEMENT = 'nx-task'
 /** and the place of a Confluence macro whose content is not in the page, with the macro's name as its text. */
 export const MACRO_ELEMENT = 'nx-macro'
+/** What the reader of an email says of a picture, in the place of it (`message-pictures.ts`). */
+export const PICTURE_ELEMENT = 'nx-picture'
 
 interface Cell {
   text: string
@@ -177,6 +179,7 @@ function service(): TurndownService {
     .addRule('lowered', { filter: 'sub', replacement: (content, node) => lowered(content, node) })
     .addRule('own line', { filter: ['details', 'summary', 'legend', 'dialog', 'option'], replacement: (content) => `\n\n${content.trim()}\n\n` })
     .addRule('macro', { filter: MACRO_ELEMENT, replacement: (_, node) => `[Confluence macro: ${node.textContent}, not included]` })
+    .addRule('picture', { filter: PICTURE_ELEMENT, replacement: (_, node) => node.textContent })
     .addRule('task', { filter: TASK_ELEMENT, replacement: (_, node) => (node.textContent === 'x' ? '[x]' : '[ ]') })
     // those of a form in Word; one of a web page is a task already
     .addRule('tick', { filter: (node) => node.nodeName === 'INPUT' && node.getAttribute('type') === 'checkbox', replacement: (_, node) => (node.getAttribute('checked') === null ? '☐' : '☒') })

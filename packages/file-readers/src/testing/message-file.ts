@@ -8,6 +8,8 @@ export interface MadeAttachment {
   bytes: Uint8Array | string
   /** Stands in the text (a signature's logo) and is no attachment to a reader. */
   inline?: string
+  /** `.msg` only: Outlook does not show it among the files, as it does with a picture of the text. */
+  hidden?: boolean
   /** `.msg` only: the attachment is a message itself. */
   message?: MadeMessage
 }
@@ -70,6 +72,7 @@ const UNICODE = 0x001f
 const BINARY = 0x0102
 const LONG = 0x0003
 const TIME = 0x0040
+const BOOLEAN = 0x000b
 /** Types of an entry (the Burner's `TypeEnum`, whose module gives only its types). */
 const DIRECTORY = 1
 const DOCUMENT = 2
@@ -124,7 +127,7 @@ function messageStorage(name: string, message: MadeMessage, head: number): Folde
   attachments.forEach((a, i) => {
     const folder = `__attach_version1.0_#${i.toString(16).toUpperCase().padStart(8, '0')}`
     const texts = { 0x3001: a.name, 0x3704: a.name, 0x3707: a.message ? undefined : a.name, 0x370e: a.type, 0x3712: a.inline }
-    const attached = storage(folder, 8, texts, [[0x3705, LONG, a.message ? 5n : 1n]], a.message ? {} : { 0x3701: bytesOf(a.bytes) })
+    const attached = storage(folder, 8, texts, [[0x3705, LONG, a.message ? 5n : 1n], ...(a.hidden ? [[0x7ffe, BOOLEAN, 1n] as [number, number, bigint]] : [])], a.message ? {} : { 0x3701: bytesOf(a.bytes) })
     if (a.message) attached.folders.push(messageStorage('__substg1.0_3701000D', a.message, 24))
     out.folders.push(attached)
   })

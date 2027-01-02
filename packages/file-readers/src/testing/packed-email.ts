@@ -38,7 +38,7 @@ export interface MadeWinmail {
   rich?: string
   /** Of Windows; the texts of old versions are in it. */
   page?: number
-  files?: Array<{ title: string; longName?: string; type?: string; bytes: Uint8Array | string; isHidden?: boolean; isMessage?: boolean; /** Only the properties have the bytes. */ isInProperties?: boolean }>
+  files?: Array<{ title: string; longName?: string; type?: string; bytes: Uint8Array | string; isHidden?: boolean; isMessage?: boolean; /** By which its page names it. */ number?: string; /** Only the properties have the bytes. */ isInProperties?: boolean }>
 }
 
 const [LONG, FLAG, UNICODE, BINARY, OBJECT] = [0x03, 0x0b, 0x1f, 0x102, 0x0d]
@@ -77,10 +77,11 @@ export function winmailFile({ text, html, oldText, rich, page = 1252, files = []
       attribute(1, 0x00069007, Buffer.concat([u32(page), u32(0)])),
       ...(oldText === undefined ? [] : [attribute(1, 0x0002800c, inOneByte(oldText))]),
       attribute(1, 0x00069003, properties(own)),
-      ...files.flatMap(({ title, longName, type, bytes, isHidden, isMessage, isInProperties }) => {
+      ...files.flatMap(({ title, longName, type, bytes, isHidden, isMessage, isInProperties, number }) => {
         const of: Property[] = [[LONG, 0x0e20, bytes.length]]
         if (longName !== undefined) of.push([UNICODE, 0x3707, longName])
         if (type !== undefined) of.push([UNICODE, 0x370e, type])
+        if (number !== undefined) of.push([UNICODE, 0x3712, number])
         if (isHidden) of.push([FLAG, 0x7ffe, 1])
         if (isMessage) of.push([OBJECT, 0x3701, Buffer.concat([Buffer.from('0703020000000000c000000000000046', 'hex'), bytesOf(bytes)])])
         else if (isInProperties) of.push([BINARY, 0x3701, bytesOf(bytes)])

@@ -3,6 +3,7 @@
  * its own number (`<img src="cid:…">`, RFC 2392), and the file lies beside the page. So the text can say where one stands, by a name that the file has too.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { isSmallPicture as isSmall } from '@nexgile/agent-spec/page-looks'
 import { type PictureSeen, seenIn } from '../../calls/html.ts'
 import { bytesOfBase64 } from '../files.ts'
 import { sizeOfPicture } from '../pictures.ts'
@@ -14,12 +15,6 @@ import { sizeOfPicture } from '../pictures.ts'
 export interface Beside { id: string | null; name: string; type: string | null; isInline: boolean; width?: number | null; height?: number | null }
 /** One that stands on the page. Without `of` its bytes stand in the page itself. */
 export interface OnPage<One extends Beside> { name: string; type: string; of: One | null; data?: string; isSizeKnown: boolean }
-
-/** The logo of a company and the signs of its networks. A strip of a screenshot is as low as they are, and wider. */
-const SMALL_POINTS = 15_000
-const SMALL_SIDE = 32
-export const isSmall = ({ width, height }: { width: number | null; height: number | null }): boolean =>
-  (width !== null && width < SMALL_SIDE) || (height !== null && height < SMALL_SIDE) || (width !== null && height !== null && width * height < SMALL_POINTS)
 
 const OF_PICTURE = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|heic|heif|avif|svg|emf|wmf)$/i
 export const isPictureFile = ({ name, type }: Pick<Beside, 'name' | 'type'>): boolean => /^image\//i.test(type ?? '') || (!/^(?:text|audio|video)\//i.test(type ?? '') && OF_PICTURE.test(name))

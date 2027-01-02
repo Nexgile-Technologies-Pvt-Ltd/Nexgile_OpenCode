@@ -9,6 +9,10 @@ export interface WinmailFile {
   name: string
   contentType: string | null
   bytes: Uint8Array
+  /** The number by which its page names a picture (`Content-ID`). */
+  id: string | null
+  /** Outlook does not show it among the files. */
+  isHidden: boolean
 }
 export interface Winmail {
   text: string | null
@@ -25,7 +29,7 @@ const SIGNATURE = 0x223e9f78
 const [PROPERTIES, CODE_PAGE, PLAIN_BODY] = [0x00069003, 0x00069007, 0x0002800c]
 const [FILE_BEGINS, FILE_TITLE, FILE_DATA, FILE_PROPERTIES] = [0x00069002, 0x00018010, 0x0006800f, 0x00069005]
 /** Properties by their number (MS-OXPROPS). */
-const [BODY, BODY_RICH, BODY_HTML, DISPLAY_NAME, DATA, FILE_NAME, LONG_NAME, MIME, IS_HIDDEN] = [0x1000, 0x1009, 0x1013, 0x3001, 0x3701, 0x3704, 0x3707, 0x370e, 0x7ffe]
+const [BODY, BODY_RICH, BODY_HTML, DISPLAY_NAME, DATA, FILE_NAME, LONG_NAME, MIME, NUMBER, IS_HIDDEN] = [0x1000, 0x1009, 0x1013, 0x3001, 0x3701, 0x3704, 0x3707, 0x370e, 0x3712, 0x7ffe]
 const [STRING, UNICODE, OBJECT, BINARY, MANY] = [0x1e, 0x1f, 0x0d, 0x102, 0x1000]
 /** How many bytes a value of each type has. */
 const SIZES: Readonly<Record<number, number>> = { 0x01: 0, 0x02: 2, 0x03: 4, 0x04: 4, 0x05: 8, 0x06: 8, 0x07: 8, 0x0a: 4, 0x0b: 2, 0x14: 8, 0x40: 8, 0x48: 16 }
@@ -75,13 +79,13 @@ export function openWinmail(bytes: Uint8Array, textIn: (bytes: Uint8Array, page:
   }
   const text = (value: string | Uint8Array | undefined): string => (typeof value === 'string' ? value : '')
   for (const { title, data, properties } of files) {
-    if (properties.has(IS_HIDDEN)) continue
     const own = properties.get(DATA)
     const isMessage = own instanceof Uint8Array && inHex(own.subarray(0, 16)) === IS_MESSAGE
     const name = text(properties.get(LONG_NAME)) || text(properties.get(FILE_NAME)) || title || text(properties.get(DISPLAY_NAME))
     // nothing here reads a message in this form, so it has a name and no bytes
-    if (isMessage) out.files.push({ name: /\.msg$/i.test(name) ? name : `${name || 'Message'}.msg`, contentType: null, bytes: new Uint8Array() })
-    else out.files.push({ name, contentType: text(properties.get(MIME)) || null, bytes: (data ?? (own instanceof Uint8Array ? own : new Uint8Array())).slice() })
+    const seen = { id: text(properties.get(NUMBER)) || null, isHidden: properties.has(IS_HIDDEN) }
+    if (isMessage) out.files.push({ ...seen, name: /\.msg$/i.test(name) ? name : `${name || 'Message'}.msg`, contentType: null, bytes: new Uint8Array() })
+    else out.files.push({ ...seen, name, contentType: text(properties.get(MIME)) || null, bytes: (data ?? (own instanceof Uint8Array ? own : new Uint8Array())).slice() })
   }
   return out
 }

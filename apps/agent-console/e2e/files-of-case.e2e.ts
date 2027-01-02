@@ -568,3 +568,19 @@ test('an archive of a claim: what is in it, which file nobody could open, and ea
   await expectAccessible(theirs)
   await small.close()
 })
+
+test('a saved email with a screenshot in its text: the picture is a file of the email, its words are read, and the logo of the signature is nowhere', async ({ context, bench }) => {
+  const html = `<p>The van brought this note, and two parts are missing:</p><p><img width="600" height="800" src="cid:image001.jpg"></p><p>Mia</p><p><img width="100" height="40" src="cid:image002.png"></p>`
+  // the logo is 100 by 40 dots, as its first bytes say
+  const logo = Buffer.from('89504e470d0a1a0a0000000d494844520000006400000028080600000000000000', 'hex').toString('base64')
+  const email = { subject: 'Parts are missing', html, pictures: [{ name: 'image001.jpg', base64: picture('delivery-note.jpg') }, { name: 'image002.png', base64: logo }] }
+  const read = { why: null, holds: [{ what: 'files', count: 1 }], noticed: [] }
+  const { page } = await open(bench, context, { area: 'ledger', files: [{ name: 'Parts are missing.eml', email, pages: { real: [1] }, read }] })
+  await expect(row(page, 'Parts are missing.eml')).toContainText(/1 file inside · Text in 1 picture recognised, \d\d% sure/)
+  const mail = shown(page, 'Parts are missing.eml')
+  await drawn(page)
+  await expect(mail).toContainText('image001.jpg')
+  await expect(mail).not.toContainText('image002.png')
+  await expect(mail.getByRole('heading', { name: '1 word to check' })).toBeVisible()
+  await expectAccessible(page)
+})

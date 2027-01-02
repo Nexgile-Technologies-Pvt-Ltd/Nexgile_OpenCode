@@ -6,9 +6,11 @@ import { join } from 'node:path'
 import { type MadeFile, bombFile, zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
-import { emlFile } from '@nexgile/file-readers/testing/message-file'
+import { emlFile, type MadeMessage, msgFile } from '@nexgile/file-readers/testing/message-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { docxFile, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
+import { encodePng } from '@nexgile/file-readers/png'
+import { bytesInside } from '../whole/open-inside.ts'
 import { createDocumentReader, paperOf, readAny, type WholeFile } from '../index.ts'
 
 const ZIP = 'application/zip'
@@ -16,6 +18,7 @@ const reader = createDocumentReader()
 const read = (file: Uint8Array, type: typeof ZIP | 'message/rfc822' = ZIP) => reader.readWhole(type, file)
 const texts = (file: WholeFile): Array<[string, string]> => (file.kind === 'text' ? file.parts.map(({ place, text }) => [place, text]) : [])
 const photo = await madeUpPicture('photo.heic').bytes()
+const pngOf = (width: number, height: number): Uint8Array => encodePng({ width, height, kind: 2, data: new Uint8Array(width * height * 3).fill(width % 251) }, Infinity)!
 const twoPages = await madeUpPicture('two-pages.tif').bytes()
 
 const claim: MadeFile[] = [
@@ -100,6 +103,31 @@ test('an email with files is read with them, and one without stays as it was', a
   expect(found.kind === 'text' && found.notes).toEqual(['With the email came 3 files. The place of each part begins with the name of the file in which it stands.', '1 file attached to it was not read: "empty.txt".'])
   const alone = await read(mail([]), 'message/rfc822')
   expect([alone.files, alone.papers, alone.about]).toEqual([undefined, undefined, { holds: { files: 0 }, noticed: [] }])
+})
+
+describe('a screenshot that somebody has put into the text of an email', () => {
+  const [shot, logo] = [pngOf(900, 400), pngOf(120, 40)]
+  const page = '<p>Since the update I see this:</p><p><img src="cid:one" width="472"></p><p>Ann</p><p><img src="cid:logo"></p>'
+  const inline = (name: string, number: string, bytes: Uint8Array) => ({ name, type: 'image/png', bytes, inline: number })
+  const message: MadeMessage = { subject: 'Login fails', html: page, attachments: [inline('image.png', 'one', shot), inline('logo.png', 'logo', logo), { name: 'order.csv', bytes: 'Part,Came\nPump,10' }] }
+
+  test.each([['message/rfc822', emlFile], ['application/vnd.ms-outlook', msgFile]] as const)('%s: is a file of it that is read and looked at, and the text says where it stands', async (type, make) => {
+    const file = make(message)
+    const found = await reader.readWhole(type, file)
+    expect(texts(found)).toEqual([['Login fails', '- Attached: order.csv; image.png\nSince the update I see this:\n[Picture: image.png, attached]\nAnn'], ['order.csv', '| Row | Part | Came |\n| --- | --- | --- |\n| 2 | Pump | 10 |']])
+    expect(found).toMatchObject({ files: [{ name: '', parts: 1 }, { name: 'order.csv', parts: 1 }, { name: 'image.png', parts: 0 }], papers: [{ name: 'image.png', form: 'picture', first: 1, count: 1 }], about: { holds: { files: 2 }, noticed: [] } })
+    expect(found.kind === 'text' && found.notes).toEqual(['With the email came 2 files. The place of each part begins with the name of the file in which it stands.'])
+    const bytes = await bytesInside(file, found.papers![0]!.inside)
+    expect(Buffer.compare(bytes as Uint8Array, shot)).toBe(0)
+  })
+
+  test('alone it makes the email one with a file, also in an archive, and a logo alone does not', async () => {
+    const only = emlFile({ ...message, attachments: message.attachments!.slice(0, 1) })
+    expect(await read(only, 'message/rfc822')).toMatchObject({ kind: 'text', papers: [{ name: 'image.png' }], about: { holds: { files: 1 } } })
+    expect((await read(zipFile([{ name: 'mail.eml', bytes: only }]))).papers).toMatchObject([{ name: 'mail.eml/image.png', inside: { at: [0, 0] } }])
+    const none = await read(emlFile({ ...message, attachments: message.attachments!.slice(1, 2) }), 'message/rfc822')
+    expect([none.files, none.papers, none.about]).toEqual([undefined, undefined, { holds: { files: 0 }, noticed: [] }])
+  })
 })
 
 test('an archive on an email that can do harm hides neither what the email says nor its other files', async () => {

@@ -6,6 +6,7 @@
  * - The job again adds nothing; a new version of the email changes the file that changed; a name another file has gets a
  *   number; an email in an email is read three levels down; what does not fit is named in the email's report, also after
  *   a newer converter read it again. Deleting the email leaves its files.
+ * - A screenshot in the text of an email is one of its pictures: seen by who may see the email, and found by what a person says it shows.
  * - A PDF with attached files is read like an email with some; it says which ones it has, also when it was read before anybody knew of them.
  * - The kill switch and a missing LibreOffice: 415 `cannot_read_here`, the files that are here still searched, and the
  *   job adds nothing.
@@ -15,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { KnowledgeFileDetail, KnowledgeFileRef } from '@nexgile/platform-client'
+import { KnowledgeFileDetail, KnowledgeFileRef, KnowledgePictures } from '@nexgile/platform-client'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
@@ -24,10 +25,12 @@ import { createAttachmentsHandler, type AttachmentsDeps, type AttachmentsRun } f
 import { createSourceRemovalHandler } from '../connections/removal.ts'
 import { ExtractError, processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
-import { ATTACHMENTS_JOB, INGEST_JOB } from '../queue.ts'
+import { createPicturesHandler } from '../pictures/apply.ts'
+import { ATTACHMENTS_JOB, INGEST_JOB, PICTURES_JOB } from '../queue.ts'
 import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { createReconvertHandler } from '../reconvert.ts'
 import { type FileToAttach, filledPdf, pinned } from '@nexgile/file-readers/testing/filled-pdf'
+import { encodePng } from '@nexgile/file-readers/png'
 import { emlFile, msgFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
@@ -77,10 +80,9 @@ beforeEach(() => {
   w.clock.now += 3_601_000
 })
 
-const ingest = createIngestHandler(
-  () => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }),
-  places,
-)
+const jobDeps = () => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink })
+const ingest = createIngestHandler(jobDeps, places)
+const describePictures = createPicturesHandler(jobDeps, places)
 const attach = (over: Partial<AttachmentsDeps> = {}) =>
   createAttachmentsHandler({ objects: w.deps.objects, extractor, enabled: () => true, refuses: async () => false, audit: w.deps.auditSink, config: w.deps.config.knowledge, ...over }, places)
 
@@ -225,6 +227,55 @@ describe('an email with photos of an iPhone (HEIC)', () => {
     await w.t.admin`insert into jobs (id, org_id, kind, payload) values (${Bun.randomUUIDv7()}, ${A}, ${ATTACHMENTS_JOB}, ${{ fileId: email, version: 1 }})`
     expect(await work()).toEqual([{ ...run0, same: 1, leftOut: 1 }])
   }, 60_000)
+})
+
+describe('an email with a screenshot between its sentences', () => {
+  const picture = (width: number, height: number, colour: number) => encodePng({ width, height, kind: 2, data: new Uint8Array(width * height * 3).fill(colour) }, Infinity)!
+  const [SHOT, LINE, LOGO] = [picture(1248, 650, 1), picture(1400, 68, 2), picture(240, 80, 3)]
+  const problem = (more: string): MadeMessage => ({
+    subject: 'The till stops',
+    from: ['Ada Example', 'ada.example@acme.test'],
+    html: `<html><body><p>${more}</p><p><img width="624" height="325" src="cid:one@acme.test"></p><p>The log has only this line:</p><p><img width="700" height="34" src="cid:two@acme.test"></p>
+      <p>Ada</p><p><img width="120" height="40" src="cid:logo@acme.test"></p></body></html>`,
+    attachments: [
+      { name: 'image001.png', type: 'image/png', bytes: SHOT, inline: 'one@acme.test' },
+      { name: 'image002.png', type: 'image/png', bytes: LINE, inline: 'two@acme.test' },
+      { name: 'image003.png', type: 'image/png', bytes: LOGO, inline: 'logo@acme.test' },
+      { name: 'terms.txt', bytes: 'The magenta terms.' },
+    ],
+  })
+  const pictures = (fileId: string) => `${file(fileId)}/pictures`
+  const textOf = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
+
+  test.each([['msg', MSG, msgFile], ['eml', EML, emlFile]] as const)('.%s: it says where each one is, shows it, and what a person writes about it is found', async (ending, type, make) => {
+    const email = await upload(`Till ${ending}.${ending}`, make(problem('The till shows a grey window.')), type)
+    expect(await work()).toEqual([{ ...run0, added: 1 }])
+    const { file: message, attachments } = await detail(email)
+    // a picture in the text is no file beside the email, and nobody hears of the logo
+    expect(attachments.map((a) => a.name)).toEqual([`Till ${ending} - terms.txt`])
+    expect(message.readingReport).toEqual([{ code: 'pictures', count: 2, places: ['picture 1 under "The till stops"', 'picture 2 under "The till stops"'] }])
+
+    const all = KnowledgePictures.parse((await w.call(P.editor, 'GET', pictures(email))).body).pictures
+    expect(all.map((p) => [p.number, p.viewable, p.description])).toEqual([[1, true, null], [2, true, null]])
+    for (const [i, bytes] of [SHOT, LINE].entries()) {
+      const seen = await w.fetch(`${BASE}${pictures(email)}/${all[i]!.key}`, { headers: { cookie: P.viewer.cookie } })
+      expect([seen.status, seen.headers.get('content-type'), sha(new Uint8Array(await seen.arrayBuffer()))]).toEqual([200, 'image/png', sha(bytes)])
+    }
+    expect((await w.call(P.outsider, 'GET', `${pictures(email)}/${all[0]!.key}`)).status).toBe(404)
+    expect((await w.call(P.editor, 'GET', `${pictures(email)}/${sha(LOGO).slice(0, 32)}`)).status).toBe(404)
+
+    const words = `A grey window with the word Periwinkle${ending}`
+    expect((await w.call(P.editor, 'PUT', `${pictures(email)}/${all[0]!.key}`, { text: words })).status).toBe(200)
+    await run(PICTURES_JOB, describePictures)
+    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${ending}`])
+    expect(await textOf(email)).toMatch(new RegExp(`grey window\\.\\s+\\[Picture 1, described by a person: ${words}\\]\\s+The log has only this line:\\s+\\[Picture 2: not read\\]`))
+
+    // the next version of the email holds the same picture, and its words stay with it
+    expect(await upload(`Till ${ending}.${ending}`, make(problem('The till shows a grey window again.')), type)).toBe(email)
+    await work()
+    expect(await textOf(email)).toContain(`window again.`)
+    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${ending}`])
+  })
 })
 
 describe('what does not fit', () => {

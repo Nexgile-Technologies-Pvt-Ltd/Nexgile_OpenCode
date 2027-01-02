@@ -374,7 +374,9 @@ A PDF can have files with it, such as the data of an electronic invoice (`factur
 
 ### Archives, and emails with files
 
-An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
+An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it.
+
+**A screenshot that somebody has put into the text of an email** is one of its files. The agent reads in the text where it stands, `[Picture: image001.png, attached]`, and the words in it are [recognised](#scans-and-photos) like those of a photo. Small ones, such as the logo of a signature and the signs of its networks, are left out. Mails and tickets that an agent reads in a system say it [in the same way](old-mails.md#a-picture-that-somebody-has-pasted).
 
 What a mail program packs around an email is opened:
 

@@ -498,7 +498,8 @@ class Reader {
   }
   /** What a picture says in words. One of a single point only tells its sender that somebody has opened the mail. */
   private picture(attrs: ReadonlyMap<string, string>, look: Look): void {
-    const alt = decoded(attrs.get('alt') ?? '').replace(/\s+/g, ' ').trim()
+    // Outlook writes "A screenshot of a computer", an empty line, and "Description automatically generated"
+    const alt = decoded(attrs.get('alt') ?? '').trim().replace(/(?<=[\p{L}\p{N}])[ \t\r]*\n\s*\n\s*/gu, '. ').replace(/\s+/g, ' ')
     const isPoint = ['width', 'height'].some((name) => /^[0-3](?:px)?$/.test(attrs.get(name)?.trim() ?? ''))
     if (!isSeen({ ...look, colour: null, points: 12 })) return
     const name = this.pictureOf?.({ src: decoded(attrs.get('src') ?? '').trim(), width: sizeIn(attrs, 'width'), height: sizeIn(attrs, 'height') }) ?? null

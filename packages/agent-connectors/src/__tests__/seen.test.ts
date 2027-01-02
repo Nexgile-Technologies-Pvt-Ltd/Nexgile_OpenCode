@@ -157,6 +157,7 @@ describe('links and pictures', () => {
     ['<a href="{{link}}">your page</a>', 'your page ({{link}})'],
     ['<a href="https://a.test">one<a href="https://b.test">two</a>', 'one (https://a.test)two (https://b.test)'],
     ['<img alt="open" width="1" height="1"><img src="x"><img alt="Chart: 5&#10;up">', '[image: Chart: 5 up]'],
+    ['<img alt="A screenshot of a computer&#10;&#10;Description automatically generated">', '[image: A screenshot of a computer. Description automatically generated]'],
   ])('%s', (html, text) => {
     expect(seen(html)).toBe(text)
   })

@@ -25,7 +25,7 @@ const OFFER: MadeMessage = {
   cc: [['carla@acme.test', 'carla@acme.test']],
   date: '2026-03-05T09:30:00Z',
   text: 'Ask sales@acme.test about these prices.',
-  html: '<html><head><style>p { color: red }</style></head><body><p>Ask <a href="mailto:sales@acme.test">sales@acme.test</a> about these prices.</p><table><tr><th>Plan</th><th>Price</th></tr><tr><td>Team</td><td>12</td></tr></table></body></html>',
+  html: '<html><head><style>p { color: red }</style></head><body><p>Ask <a href="mailto:sales@acme.test">sales@acme.test</a> about these prices.</p><table><tr><th>Plan</th><th>Price</th></tr><tr><td>Team</td><td>12</td></tr></table><p><img src="cid:logo1" width="120" height="40"></p></body></html>',
   attachments: [
     { name: 'prices.pdf', type: 'application/pdf', bytes: '%PDF-1.4 first' },
     { name: 'logo.png', type: 'image/png', bytes: 'pixels', inline: 'logo1' },

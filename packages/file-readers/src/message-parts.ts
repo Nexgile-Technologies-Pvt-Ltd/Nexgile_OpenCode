@@ -1,4 +1,5 @@
 /** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
+import { isSmallPicture } from '@nexgile/agent-spec/page-looks'
 import PostalMime, { type Address } from 'postal-mime'
 import { AttachedNames } from './attached-names.ts'
 import { type FileBytes, partOf, wholeOf } from './bytes.ts'
@@ -6,6 +7,7 @@ import { type Meeting, type Time, timeInWords } from './calendar.ts'
 import { decodeText } from './encoding.ts'
 import { hasStream } from './file-kind.ts'
 import type { MessageContentType } from './file-types.ts'
+import { imageInfo } from './image-info.ts'
 import { withoutLargeFiles } from './large-email.ts'
 import { opened } from './message-opened.ts'
 
@@ -22,6 +24,11 @@ export interface AttachmentRules<Type extends string = string> {
   typeOf: (name: string) => Type | null
   /** Files of one message, at most. */
   max: number
+  /**
+   * For a reader that looks at every picture (`picturesShown` of `message-pictures.ts`): one that stands in the text of an email is an attached file too, and
+   * the text says its name where it stands. It is no import, since a page in a browser opens emails with this file.
+   */
+  picturesShown?: (message: Message) => ReadonlyMap<MessagePart, MessagePart>
 }
 
 export interface Person {
@@ -35,6 +42,10 @@ export interface MessagePart {
   contentType: string | null
   /** A picture that stands in the text, such as the logo of a signature: nobody has attached it. */
   isInText?: boolean
+  /** The number by which the page names it, as in `<img src="cid:image001.png@01DB…">` (`Content-ID`). */
+  id?: string | null
+  /** A mail program shows it in the text only, and not among the attached files. */
+  isHidden?: boolean
   bytes: () => Uint8Array
 }
 
@@ -101,6 +112,7 @@ async function readEntity(file: FileBytes, options: ReadingOptions, isLight = tr
       name: a.filename ?? '',
       contentType: a.mimeType,
       isInText: a.disposition !== 'attachment' && Boolean(a.contentId) && a.mimeType.startsWith('image/'),
+      id: bareId(a.contentId),
       bytes: () => own(typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
     })),
     meeting: null,
@@ -159,11 +171,14 @@ async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean
     html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : null),
     text: mail.body ?? null,
     attachments: (mail.attachments ?? [])
-      .filter((a) => !a.attachmentHidden)
+      // Outlook hides the pictures of the text from the list of the files
+      .filter((a) => !a.attachmentHidden || OF_PICTURE.test(a.fileName ?? a.fileNameShort ?? ''))
       .map((a) => ({
+        isHidden: a.attachmentHidden === true,
+        id: bareId(a.pidContentId),
         name: a.innerMsgContent ? `${a.name ?? a.fileName ?? ''}.msg` : (a.fileName ?? a.fileNameShort ?? a.name ?? ''),
         contentType: a.innerMsgContent ? 'application/vnd.ms-outlook' : (a.attachMimeTag ?? null),
-        isInText: Boolean(a.pidContentId) && !a.innerMsgContent && /\.(?:png|jpe?g|gif|bmp|webp|svg)$/i.test(a.fileName ?? a.fileNameShort ?? ''),
+        isInText: Boolean(a.pidContentId) && !a.innerMsgContent && OF_PICTURE.test(a.fileName ?? a.fileNameShort ?? ''),
         bytes: () => reader.getAttachment(a).content,
       })),
     meeting: start ? { title: '', when: timeInWords(start, timeOf(mail.apptEndWhole)), where: mail.apptLocation ?? '', about: '', isCancelled: /\.canceled$/i.test(kind) } : null,
@@ -182,10 +197,94 @@ function timeOf(given: string | undefined): Time | null {
 
 /** The message as a person sees it who opens it in a mail program. */
 export async function readMessage(bytes: FileBytes, contentType: MessageContentType, options: ReadingOptions = {}): Promise<Message> {
+  return withPicturesOfPage(await openedMessage(bytes, contentType, options))
+}
+async function openedMessage(bytes: FileBytes, contentType: MessageContentType, options: ReadingOptions): Promise<Message> {
   const readers = { entity: (part: Uint8Array) => readEntity(part, options), textIn: (part: Uint8Array, page: number) => pageText(part, codePage(page)) }
   if (contentType === 'message/rfc822') return opened(await readEml(bytes, options), readers)
   const { hasOwnText, ...message } = await readMsg(bytes)
   return opened(message, readers, { hasOwnText })
+}
+
+// ── the pictures of its text ────────────────────────────────────────────────
+
+const OF_PICTURE = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|hei[cf]|avif|svg|emf|wmf)$/i
+export const isPicture = ({ name, contentType }: Pick<MessagePart, 'name' | 'contentType'>): boolean => /^image\//i.test(contentType ?? '') || (!/^(?:text|audio|video)\//i.test(contentType ?? '') && OF_PICTURE.test(name))
+/** No browser and no model shows the photo of an iPhone. As a file of its own it can become one that they show. */
+const isPhonePhoto = (part: MessagePart): boolean =>
+  /\.hei[cf]$/i.test(part.name) || /^image\/hei[cf]/i.test(part.contentType ?? '') || new TextDecoder('latin1').decode(part.bytes().subarray(4, 8)) === 'ftyp'
+
+/** A `Content-ID` without its brackets, for a comparison. */
+export const bareId = (id: string | null | undefined): string | null => id?.trim().replace(/^<|>$/g, '').toLowerCase() || null
+function decodedId(said: string): string {
+  try {
+    return decodeURIComponent(said)
+  } catch {
+    return said
+  }
+}
+/** Which picture `cid:image001.png@01DB…` means. An old message has the name of the file only. */
+export type PictureAt = (address: string) => MessagePart | undefined
+export function picturesByNumber(parts: readonly MessagePart[]): PictureAt {
+  const [byId, byName] = [new Map<string, MessagePart>(), new Map<string, MessagePart>()]
+  for (const part of parts) {
+    if (!isPicture(part)) continue
+    const [all, key] = part.id ? [byId, part.id] : [byName, part.name.toLowerCase()]
+    if (!all.has(key)) all.set(key, part)
+  }
+  return (address) => {
+    const id = bareId(decodedId(/^\s*cid:([\s\S]{1,500})$/i.exec(address)?.[1] ?? ''))
+    return id === null ? undefined : (byId.get(id) ?? byName.get(id.split('@')[0]!))
+  }
+}
+/** The parts that the page or the text names. What a page says for other programs, in a comment or in a style, counts as well. */
+function namedIn({ html, text, attachments }: Message): ReadonlySet<MessagePart | undefined> {
+  const named = new Set<MessagePart | undefined>()
+  if (!attachments.some(isPicture)) return named
+  const pictureAt = picturesByNumber(attachments)
+  // in quotes the number can have spaces in it, and without quotes it ends at the first
+  for (const said of [html, text]) for (const [address] of (said ?? '').matchAll(/\bcid:[^"'<>\]\r\n]{1,500}/gi)) named.add(pictureAt(address) ?? pictureAt(/^[^\s)]+/.exec(address)![0]))
+  return named
+}
+
+const IN_PAGE = /\bdata:image\/(png|jpe?g|gif|webp|bmp)(?:;[\w=-]{1,40}){0,3};base64,/gi
+/** Pictures whose bytes stand in the page itself lie beside it from here on, as the others do. */
+function withPicturesOfPage(message: Message): Message {
+  const { html } = message
+  if (!html) return message
+  let [page, from] = ['', 0]
+  for (const { 0: begin, 1: kind, index } of html.matchAll(IN_PAGE)) {
+    if (index < from) continue
+    const start = index + begin.length
+    // in quotes the letters can stand on many lines, and without quotes they end at the first that is none
+    const around = { '"': '"', "'": "'", '(': ')' }[html[index - 1] ?? '']
+    const end = around ? html.indexOf(around, start) : start + /^[A-Za-z0-9+/=]*/.exec(html.slice(start))![0].length
+    const data = html.slice(start, end < 0 ? start : end)
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(data)) continue
+    const type = kind!.toLowerCase().replace('jpg', 'jpeg')
+    const id = `in-the-page-${message.attachments.length}`
+    message.attachments.push({ name: `picture.${type.replace('jpeg', 'jpg')}`, contentType: `image/${type}`, isInText: true, id, bytes: () => bytesOf(data) })
+    page += `${html.slice(from, index)}cid:${id}`
+    from = end
+  }
+  message.html = page + html.slice(from)
+  return message
+}
+/** None when they are damaged. */
+function bytesOf(data: string): Uint8Array {
+  try {
+    return Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))
+  } catch {
+    return new Uint8Array()
+  }
+}
+
+/** Whether a picture belongs to the text, so that nobody looks for it among the files. */
+function standsInText(part: MessagePart, isNamed: boolean): boolean {
+  if (!isPicture(part)) return part.isHidden === true
+  if (isNamed) return !isPhonePhoto(part)
+  // a telephone sends its photos as parts of the text, and no word says where they are: they are files like all others, and the logo of a signature is none
+  return part.isHidden === true || (part.isInText === true && !isPhonePhoto(part) && isSmallPicture(imageInfo(part.bytes()) ?? { width: null, height: null }))
 }
 
 // ── its files ───────────────────────────────────────────────────────────────
@@ -193,22 +292,34 @@ export async function readMessage(bytes: FileBytes, contentType: MessageContentT
 interface Attachments<Type extends string> {
   /** All of them, as the text names them. */
   names: string[]
+  nameOf: ReadonlyMap<MessagePart, string>
   read: AttachedFile<Type>[]
   leftOut: string[]
 }
 
+/**
+ * The files that a message holds. First come those that its program calls attached, in their order, and then the photos and pictures of its text: whoever has
+ * kept the number of a file finds the same one.
+ */
 export function attachmentsOf<Type extends string>(message: Message, rules: AttachmentRules<Type>): Attachments<Type> {
-  const out: Attachments<Type> = { names: [], read: [], leftOut: [] }
+  const nameOf = new Map<MessagePart, string>()
+  const out: Attachments<Type> = { names: [], nameOf, read: [], leftOut: [] }
   const names = new AttachedNames()
-  for (const a of message.attachments) {
-    if (a.isInText) continue
+  const named = namedIn(message)
+  const shown = rules.picturesShown?.(message)
+  const isAttached = (part: MessagePart): boolean => part.isInText !== true && part.isHidden !== true
+  const isFile = (part: MessagePart): boolean => (shown && isAttached(part) ? true : shown?.has(part) ? shown.get(part) === part : !standsInText(part, named.has(part)))
+  for (const a of [...message.attachments.filter(isAttached), ...message.attachments.filter((part) => !isAttached(part))]) {
+    if (!isFile(a)) continue
     const name = names.next(a.name, a.contentType)
     const contentType = rules.typeOf(name)
     out.names.push(name)
+    nameOf.set(a, name)
     const bytes = contentType && out.read.length < rules.max ? a.bytes() : null
     if (contentType && bytes && bytes.byteLength > 0) out.read.push({ name, contentType, bytes })
     else out.leftOut.push(name)
   }
+  for (const [part, same] of shown ?? []) if (!nameOf.has(part)) nameOf.set(part, nameOf.get(same)!)
   return out
 }
 

@@ -6,7 +6,7 @@
 import { ARCHIVE_LIMITS, type ArchiveFile, type ArchiveRefusal, ArchiveRefused, filesOfArchive, unpacked } from './archive.ts'
 import { type FileBytes, wholeOf } from './bytes.ts'
 import { isMessageType, type MessageContentType } from './file-types.ts'
-import { attachedFiles } from './message-parts.ts'
+import { attachedFiles, type AttachmentRules } from './message-parts.ts'
 import { mayHoldFiles } from './pdf-signs.ts'
 
 export const ZIP = 'application/zip'
@@ -61,10 +61,11 @@ export class Inside {
 
   /**
    * `kindOf`: what a file is by its bytes, and by its name where they do not say it. `openPdf` (`insidePdf` of `pdf-attached.ts`): without it, a PDF is a
-   * file like any other. It is not imported here, since a page in a browser opens archives with this file too.
+   * file like any other. It is not imported here, since a page in a browser opens archives with this file too. `rules`: as in `AttachmentRules`.
    */
   constructor(
     private readonly bytes: FileBytes, private readonly type: ContainerType, private readonly kindOf: (bytes: Uint8Array, name: string) => Promise<string>, private readonly openPdf?: OpenPdf,
+    private readonly rules: Pick<AttachmentRules, 'picturesShown'> = {},
   ) {}
 
   /** All of them, in the order of their archive. Throws `ArchiveRefused` when nothing of it may be read, and another error when it is damaged. `look`: gets each one that can be opened. */
@@ -110,7 +111,7 @@ export class Inside {
       return { files, bytesOf: (index) => unpacked(bytes, files[index]!) }
     }
     if (type === PDF) return this.openPdf && mayHoldFiles(bytes) ? this.openPdf(bytes, left ?? ARCHIVE_LIMITS.allBytes) : EMPTY
-    const files = await attachedFiles(bytes, type, { typeOf: () => 'file', max: Infinity })
+    const files = await attachedFiles(bytes, type, { ...this.rules, typeOf: () => 'file', max: Infinity })
     return { files: files.map(({ name, bytes: { byteLength: size } }) => ({ name, size, why: null })), bytesOf: (index) => files[index]!.bytes }
   }
 

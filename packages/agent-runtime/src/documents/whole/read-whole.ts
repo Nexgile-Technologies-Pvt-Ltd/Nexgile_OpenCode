@@ -18,6 +18,7 @@ import { ZipParts } from '@nexgile/file-readers/zip-parts'
 import type { BesidePages } from '../../contracts/index.ts'
 import { countPdf } from '../pdf.ts'
 import { besideOf } from './beside.ts'
+import { ON_AN_EMAIL } from './open-inside.ts'
 import { type OwnDays, ownDays, timeIn, timeOfMail } from './own-days.ts'
 import type { Paper } from './papers.ts'
 import { hasSigns, plainText } from './plain-text.ts'
@@ -45,8 +46,6 @@ export type WholeFile = ReadFile & {
   papers?: Paper[]
 }
 
-/** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. So are those of a PDF. */
-const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
 export const NOTHING_ABOUT: AboutFile = { holds: {}, noticed: [] }
 const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING_ABOUT })
 
@@ -60,7 +59,7 @@ export async function readWhole(file: FileBytes, type: ReadableContentType, cutt
   let modern: Awaited<ReturnType<typeof readableFile>>
   try {
     modern = await readableFile(file, type)
-    opened = await openFile(modern.bytes, modern.contentType, { attachments: READ_BESIDE, maxChars: MOST_CHARACTERS, isMine: true })
+    opened = await openFile(modern.bytes, modern.contentType, { attachments: ON_AN_EMAIL, maxChars: MOST_CHARACTERS, isMine: true })
   } catch (error) {
     if (error instanceof FileLocked) return not('password')
     // without LibreOffice nothing here opens such a file, and nobody knows whether it is damaged

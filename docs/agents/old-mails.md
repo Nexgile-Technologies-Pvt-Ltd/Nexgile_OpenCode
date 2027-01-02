@@ -106,7 +106,7 @@ With `read-mail` of Gmail and Microsoft 365, version `"4"`, the pictures come al
 - **A photo that a phone puts between two lines** stands there in the text as well. What belongs to the text and stands nowhere in it, such as a PDF from a phone, is in `files`.
 - **A picture from the internet is not loaded,** because its sender would see that somebody has opened the mail.
 
-In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket).
+In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket). And in an email that somebody has saved as a file (`.eml`, `.msg`), its pictures are [files of that email](files.md#archives-and-emails-with-files).
 
 `read-conversation` and the start `mail-came` say where a picture stands, and give no files. Read the mail with its number to get it. In the older versions of `read-mail` the text says it too. There, Gmail has the pictures among the `files`, and Microsoft 365 does not give them.
 

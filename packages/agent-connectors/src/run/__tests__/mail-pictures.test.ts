@@ -1,9 +1,10 @@
 /** The pictures that somebody has put into the text of a mail: where each stands, by which name, which ones are only signs of a company, and how they come along. */
 import { describe, expect, test } from 'bun:test'
+import { isSmallPicture } from '@nexgile/agent-spec/page-looks'
 import type { JsonObject } from '../../json.ts'
 import { filesAt, MOST_FILES, type Piece, withAll } from '../mail-files.ts'
 import { inParts, noteOlder, wholeText, type Written, writtenIn } from '../texts/mail.ts'
-import { bytesInPage, isLogo, isSmall, MailPictures, nameFor, namesPictures, pictureByNumber, placeIn, withoutPictures } from '../texts/mail-pictures.ts'
+import { bytesInPage, isLogo, MailPictures, nameFor, namesPictures, pictureByNumber, placeIn, withoutPictures } from '../texts/mail-pictures.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 
 /** The first bytes of a PNG with this size. They say all that we look for. */
@@ -99,7 +100,7 @@ describe('the signs of a company stay away', () => {
   })
   test('the bytes say it, where the page does not', () => {
     expect([isLogo({ isSizeKnown: false }, png(120, 40)), isLogo({ isSizeKnown: true }, png(120, 40)), isLogo({ isSizeKnown: false }, png(300, 200)), isLogo({ isSizeKnown: false }, new Uint8Array(3))]).toEqual([true, false, false, false])
-    expect([isSmall({ width: 150, height: 100 }), isSmall({ width: 149, height: 100 }), isSmall({ width: 32, height: 500 }), isSmall({ width: 31, height: 500 }), isSmall({ width: null, height: null })]).toEqual([false, true, false, true, false])
+    expect([isSmallPicture({ width: 150, height: 100 }), isSmallPicture({ width: 149, height: 100 }), isSmallPicture({ width: 32, height: 500 }), isSmallPicture({ width: 31, height: 500 }), isSmallPicture({ width: null, height: null })]).toEqual([false, true, false, true, false])
   })
   test('so nobody asks for a list of files because of a logo', () => {
     expect([namesPictures(`<p>${shot('a')}`), namesPictures(`<p>${shot('a', 'width=90 height=30')}`), namesPictures('<img src="https://x.test/cid:a">'), namesPictures('we paid with CID: 5'), namesPictures(`<div hidden>${shot('a')}</div>`), namesPictures('')]).toEqual([true, false, false, false, false, false])
