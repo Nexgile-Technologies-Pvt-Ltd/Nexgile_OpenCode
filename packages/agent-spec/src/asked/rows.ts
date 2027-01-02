@@ -193,14 +193,23 @@ export class Rows {
   private during(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
     const { args } = expr
     const isNamed = args[0] !== undefined && args[0].kind !== 'text'
-    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', `Say which column holds the day: ${this.daysHere(args[0])}.`, expr))
+    const column = isNamed ? this.dayOfDuring(args) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', `Say which column holds the day: ${this.daysHere(args[0])}.`, expr))
     const spans = args.slice(isNamed ? 1 : 0)
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
     return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
   }
+  /** The column of `during(order_day, '2026')`. In `during(turnover, '2026')` a number stands there, which goes by a day of its own: a small model that only hears of a column that is not there looks for another one, for more than a minute. */
+  dayOfDuring([of, span]: readonly AskedExpr[]): UsedColumn {
+    const number = of!.kind === 'name' && this.scope.columnIfAny(of!.table, of!.name, of!) === null ? this.scope.numberInPlace(of!.table, of!.name, of!) : null
+    if (number === null) return this.dayColumn(of!)
+    const hasDay = 'number' in number ? number.number?.parts.every(({ day }) => day !== null) === true : number.day !== null
+    return this.fail('not_allowed', `"${number.name}" is a number of the company and no day.${hasDay ? ` It goes by a day of its own: write during(${this.wordsOf(span)}), and leave its name out.` : ` Say which column holds the day: ${this.daysHere(span)}.`}`, of!)
+  }
+  private wordsOf(span: AskedExpr | undefined): string {
+    return `'${span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'}'`
+  }
   /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. Of a table that no number goes by, every day: whoever hears only of the day on which a machine was bought counts the invoices by it. */
   private daysHere(span: AskedExpr | undefined): string {
-    const words = span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'
     const { numbers, overThings } = this.scope.askable
     const counted = [...numbers.map(({ table, day }) => ({ table, day })), ...(overThings?.numbers ?? []).flatMap(({ number }) => (number?.parts ?? []).map(({ day }) => ({ table: day?.object, day: day?.field ?? null })))]
     const days = this.scope.used.flatMap((used) => {
@@ -209,7 +218,7 @@ export class Rows {
       const all = own.length > 0 ? own : Object.keys(fields).filter((name) => rightsOf(fields[name]!).length > 0 && typeOf(fields[name]!, used, this.scope)?.is === 'day')
       return [...new Set(all)].map((name) => `${used.called}.${name}`)
     })
-    return (days.length === 0 ? ['order_day'] : days.slice(0, MOST_DAYS)).map((one) => `during(${one}, '${words}')`).join(' or ')
+    return (days.length === 0 ? ['order_day'] : days.slice(0, MOST_DAYS)).map((one) => `during(${one}, ${this.wordsOf(span)})`).join(' or ')
   }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {

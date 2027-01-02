@@ -264,6 +264,19 @@ describe('only the rows to which others belong', () => {
   })
 })
 
+test('a table that nobody asks anything of, and that no link brings together with the one for the split, is told to be left out', () => {
+  const BY_GROUP = 'product p ON 1 = 1 GROUP BY p."group"'
+  const TOLD = / Nothing is asked of (.+) here, and a number of the company brings its own tables along: write FROM (.+) without (it|them)\.$/
+  const told = (query: string) => { const said = refused(query); return [said.includes('No link of the map brings'), TOLD.exec(said)?.slice(1) ?? null] }
+  expect(told(`SELECT p."group", turnover FROM letter JOIN ${BY_GROUP}`)).toEqual([true, ['letter', 'product p', 'it']])
+  expect(told(`SELECT p."group", o.turnover AS t FROM order o JOIN ${BY_GROUP} HAVING t > 5 ORDER BY t`)).toEqual([true, ['o', 'product p', 'it']])
+  expect(told('SELECT product."group", turnover FROM product JOIN letter l ON 1 = 1 JOIN claim ON claim.order_ref = l.order_ref GROUP BY 1')).toEqual([true, ['l, claim', 'product', 'them']])
+  // several are asked for something, or it is not sure that one is not
+  for (const query of [`SELECT l.reason, p."group", turnover FROM letter l JOIN ${BY_GROUP}, l.reason`, `SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE l.reason = 'late' GROUP BY 1`, `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP} ORDER BY l.reason`,
+    `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP}, reason`, 'SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE EXISTS (SELECT 1 FROM customer c WHERE c.account_no = l.client_ref) GROUP BY 1', 'SELECT turnover FROM letter l JOIN product p ON 1 = 1',
+    `SELECT p."group", turnover FROM order o JOIN ${BY_GROUP} HAVING o.turnover > max(o.weight)`, 'SELECT p."group", o.turnover FROM letter l JOIN product p ON 1 = 1 JOIN order o ON o.order_no = l.order_ref GROUP BY 1']) expect([query, ...told(query)]).toEqual([query, true, null])
+})
+
 describe('refused, with the reason', () => {
   const REFUSED: Readonly<Record<string, [query: string, says: string]>> = {
     'a split that counts an order once for each of its lines': ['SELECT p."group", turnover FROM product p GROUP BY 1', 'counted_twice: "Turnover" cannot be split by "group". One row of "Orders" can have several of "Order lines", so it would count once for each of them.'],
