@@ -12,6 +12,7 @@ import { withStandIns, type StandIns } from './stand-ins.ts'
 export interface RunnerKeyProxyOptions {
   connection: (slug: string) => LlmConnection | null
   loadKey: (slug: string) => Promise<string | null>
+  keyRefused?: RunnerKeyBrokerOptions['keyRefused']
   /** A Bedrock connection's access keys (RUN-23). */
   loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
   /** A Vertex AI connection's pasted service account key (RUN-23). */
@@ -51,6 +52,7 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
     proxy,
     connection: opts.connection,
     loadKey: opts.loadKey,
+    ...(opts.keyRefused ? { keyRefused: opts.keyRefused } : {}),
     ...(opts.loadAwsCredentials ? { loadAwsCredentials: opts.loadAwsCredentials } : {}),
     ...(opts.loadServiceAccount ? { loadServiceAccount: opts.loadServiceAccount } : {}),
     piBaseUrls: opts.piBaseUrls,

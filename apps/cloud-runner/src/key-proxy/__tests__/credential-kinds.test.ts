@@ -352,4 +352,65 @@ describe('a grant', () => {
       await proxy.stop()
     }
   })
+
+  it('a key that somebody replaced a moment ago: the refused request goes out again with the new one, and once only (LST, #2305)', async () => {
+    const presented: string[] = []
+    let works = 'sk-new-key-222'
+    const provider = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(req) {
+        const key = req.headers.get('x-api-key') ?? req.headers.get('authorization')?.slice(7) ?? new URL(req.url).searchParams.get('key') ?? ''
+        presented.push(key)
+        return key === works ? Response.json({ ok: await req.text() }) : Response.json({ error: { message: 'invalid x-api-key' } }, { status: 401 })
+      },
+    })
+    const host = `127.0.0.1:${provider.port}`
+    let stored = 'sk-old-key-111'
+    let onPlatform = 'sk-old-key-111'
+    let asked = 0
+    const credential: GrantCredential = {
+      kind: 'key',
+      load: async () => stored,
+      refused: async () => {
+        asked += 1
+        if (onPlatform === 'away') throw new Error('the platform is away')
+        stored = onPlatform
+      },
+    }
+    const proxy = await startKeyProxy({ peerEnviron: false })
+    try {
+      const grant = proxy.grant({ sessionId: 's1', targets: new Map([[host, { origin: `http://${host}`, paths: ['/'] }]]), credential })
+      const call = async (headers: Record<string, string>, query = '') => {
+        presented.length = 0
+        const answer = await fetch(`${grant.baseUrl}/${host}/v1/x${query}`, { method: 'POST', headers, body: 'the question' })
+        return [answer.status, await answer.json()] as const
+      }
+      const REFUSED = [401, { error: { message: 'invalid x-api-key' } }] as const
+      // nobody replaced it: the provider's answer goes back as it came, and the request is sent once
+      expect(await call({ 'x-api-key': grant.token })).toEqual(REFUSED)
+      expect([presented, asked]).toEqual([['sk-old-key-111'], 1])
+      // replaced, wherever the key is carried
+      onPlatform = works
+      for (const [headers, query] of [[{ 'x-api-key': grant.token }, ''], [{ authorization: `Bearer ${grant.token}` }, ''], [{}, `?key=${grant.token}`]] as const) {
+        stored = 'sk-old-key-111'
+        expect(await call(headers, query)).toEqual([200, { ok: 'the question' }])
+        expect(presented).toEqual(['sk-old-key-111', 'sk-new-key-222'])
+      }
+      expect(await call({ 'x-api-key': grant.token })).toEqual([200, { ok: 'the question' }])
+      expect([presented, asked]).toEqual([['sk-new-key-222'], 4])
+      // the new one is refused too: no third try
+      works = 'another'
+      onPlatform = 'sk-third-key-333'
+      expect(await call({ 'x-api-key': grant.token })).toEqual(REFUSED)
+      expect(presented).toEqual(['sk-new-key-222', 'sk-third-key-333'])
+      // the platform cannot say
+      onPlatform = 'away'
+      expect(await call({ 'x-api-key': grant.token })).toEqual(REFUSED)
+      expect(presented).toEqual(['sk-third-key-333'])
+    } finally {
+      await proxy.stop()
+      await provider.stop(true)
+    }
+  })
 })
