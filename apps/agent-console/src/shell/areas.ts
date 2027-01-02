@@ -24,6 +24,12 @@ export function byName<Area extends Named>(areas: readonly Area[], language: str
   return areas.toSorted((a, b) => Number(a.isCheck ?? false) - Number(b.isCheck ?? false) || order.compare(a.name, b.name) || order.compare(a.id, b.id))
 }
 
+/** Two areas may have the same name, such as the "Sales" of two companies. Then each says its id too, wherever its name stands. */
+export function withOwnNames<Area extends Named>(areas: readonly Area[]): readonly Area[] {
+  const same = Map.groupBy(areas, ({ name }) => name.trim().toLowerCase())
+  return same.size === areas.length ? areas : areas.map((one) => (same.get(one.name.trim().toLowerCase())!.length > 1 ? { ...one, name: `${one.name} (${one.id})` } : one))
+}
+
 /** The ids of the areas in which somebody was last, the newest first, as the browser remembers them. */
 export const lastAreas = (remembered: string | null): string[] => remembered?.split(' ').filter((id) => id !== '') ?? []
 export const withArea = (remembered: string | null, id: string): string => [id, ...lastAreas(remembered).filter((one) => one !== id)].slice(0, LAST_AREAS + 1).join(' ')

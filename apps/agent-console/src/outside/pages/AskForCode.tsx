@@ -1,6 +1,6 @@
 /** Shows that the one who has the link is the one who was asked: a code goes to the address of the email, and is typed here. */
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { SendingNotice } from '../../inbox/pages/parts.tsx'
+import { SendingNotice } from '../../inbox/pages/SendingNotice.tsx'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'

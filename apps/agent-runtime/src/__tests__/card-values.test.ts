@@ -35,6 +35,12 @@ test('the title of a card from an area for tests says so, in both languages, and
   expect(titles).toEqual([['Pay back 300 EUR', 'Pay back 300 EUR'], ['Test: Pay back 300 EUR', 'Test: Pay back 300 EUR']])
 })
 
+test('for somebody who works in several areas a card says which one it is from, whoever is asked', () => {
+  const asked = (area: string | null, role: string | null, language: 'en' | 'de' = 'en') => new CardWriter(language, 'Europe/Berlin', new Date(), false, area).asked({ role, standIn: null, you: { asStandIn: false } })
+  expect([asked('Purchasing', 'role:finance-lead'), asked('Purchasing', 'role:finance-lead', 'de'), asked('Purchasing', 'person:mia'), asked(null, 'role:finance-lead'), asked(null, null)])
+    .toEqual(['finance lead is asked · Area Purchasing', 'Gefragt ist finance lead · Bereich Purchasing', 'Area Purchasing', 'finance lead is asked', null])
+})
+
 test('an amount in both languages, exactly as it is, however long', () => {
   const fields = fieldsOf({ type: 'object', properties: { amount: { type: 'string', format: 'decimal', currency: 'EUR' }, rate: { type: 'string', format: 'decimal' } } })
   const input = { amount: '12345678901234567.89', rate: '0.1234567890123456789' }

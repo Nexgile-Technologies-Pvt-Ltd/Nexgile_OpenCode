@@ -7,7 +7,7 @@ import { Link } from '../ui/Link.tsx'
 import { Menu } from '../ui/Menu.tsx'
 import { visible } from '../ui/outside.ts'
 import { Pill } from '../ui/Pill.tsx'
-import { byName } from './areas.ts'
+import { byName, withOwnNames } from './areas.ts'
 import { inboxOf, inNumbers, useWaiting } from './waiting.ts'
 
 interface Waits {
@@ -18,7 +18,7 @@ interface Waits {
 /** `area`: where the person is. */
 function useOthers(area: string): Waits[] {
   const { language } = useTexts()
-  const areas: readonly AreaOfMe[] = useAnswer('me.get').data?.areas ?? []
+  const areas = withOwnNames<AreaOfMe>(useAnswer('me.get').data?.areas ?? [])
   const waiting = useWaiting(areas)
   return byName(areas, language).flatMap((one) => (one.id !== area && waiting.has(one.id) ? [{ area: one, waiting: waiting.get(one.id)! }] : []))
 }

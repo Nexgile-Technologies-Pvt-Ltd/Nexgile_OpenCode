@@ -8,6 +8,7 @@ import { hasWork, isHere, type AreaOfMe } from '../pages/index.ts'
 import { withArea } from '../shell/areas.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
+import { CHOOSE_AREA } from '../shell/choose-area.ts'
 import { PART_OFF } from '../shell/part-off.ts'
 import { type Place, workPath } from '../state/address.ts'
 import { InOtherWords, useAnswer, useConsole } from '../state/console.tsx'
@@ -21,7 +22,7 @@ import { Main, WorkFrame } from './WorkFrame.tsx'
 
 const [CHAT] = WORK_PAGES as [WorkPage]
 
-export function WorkApp({ me, place, isOff }: { me: Answer<'me.get'>; place: Extract<Place, { kind: 'work' }>; /** Its pages were here a moment ago, and somebody has turned them off. */ isOff: boolean }) {
+export function WorkApp({ me, place, isOff, lost }: { me: Answer<'me.get'>; place: Extract<Place, { kind: 'work' }>; /** Its pages were here a moment ago, and somebody has turned them off. */ isOff: boolean; /** The name of the area, when they had a role in it a moment ago. */ lost: string | undefined }) {
   const { address, memory } = useConsole()
   const areas: readonly AreaOfMe[] = me.areas.filter(hasWork)
   const area = areas.find(({ id }) => id === place.area) ?? null
@@ -41,7 +42,7 @@ export function WorkApp({ me, place, isOff }: { me: Answer<'me.get'>; place: Ext
 
   return (
     <InOtherWords words={textsAtWork}>
-      {area ? <InArea key={area.id} me={me} areas={areas} area={area} page={page} rest={place.rest} isGoing={goTo !== null} /> : <WorkFrame me={me} areas={areas} area={null} page="" look={null}>{goTo === null && <Main>{isOff ? <OpenPage page={PART_OFF} /> : <NoSuchPage />}</Main>}</WorkFrame>}
+      {area ? <InArea key={area.id} me={me} areas={areas} area={area} page={page} rest={place.rest} isGoing={goTo !== null} /> : <WorkFrame me={me} areas={areas} area={null} page="" look={null}>{goTo === null && <Main>{isOff ? <OpenPage page={PART_OFF} /> : lost !== undefined ? <OpenPage page={CHOOSE_AREA} areas={areas} lost={lost} /> : <NoSuchPage />}</Main>}</WorkFrame>}
     </InOtherWords>
   )
 }
