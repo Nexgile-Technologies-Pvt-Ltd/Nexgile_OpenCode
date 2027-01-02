@@ -1,5 +1,6 @@
 /** The jobs of the threads from chat programs (DOR-4), and what they need of the process. */
 import type { Db } from '@nexgile/db'
+import { isOpenOrg } from '../../authz/halted.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobPlaces, JobRegistry } from '../../jobs/registry.ts'
 import { dueWhereOn } from '../../jobs/whose-turn.ts'
@@ -68,21 +69,27 @@ const DATA_LEFT_MS = 10 * 60_000
 const BATCH = 5_000
 const SWEPT = 200
 
-/** What a process that was stopped has left behind goes on. */
-export async function sweepChats(db: Db, now: number, enabled: (orgId: string) => boolean): Promise<number> {
+/**
+ * What a process that was stopped has left behind goes on. Some of it stays as it is, because its organisation is halted or its job ends with an error each time:
+ * those are left out, or come in any order, so that two hundred of them do not stand before everybody else in every minute.
+ */
+export async function sweepChats(db: Db, now: number, enabled: (orgId: string) => boolean, most = SWEPT): Promise<number> {
   const since = new Date(now - LEFT_MS)
   const at = new Date(now)
-  const left = await dueWhereOn(SWEPT, enabled, (without) => db.system(
+  const left = await dueWhereOn(most, enabled, (without) => db.system(
     'cowork_chat.due',
     (tx) => tx.named('cowork_chat.left_behind')<{ orgId: string; programId: string; place: string; what: 'hear' | 'say' | 'data' }>`
-      (select distinct org_id as "orgId", program_id as "programId", place, 'hear' as what from cowork_chat_events
-        where done_at is null and heard_at < ${since} and coalesce(due_at, heard_at) < ${since} and (held_until is null or held_until < ${at}) and org_id <> all(${uuidList(tx, without)}) limit ${SWEPT})
+      (select org_id as "orgId", program_id as "programId", place, 'hear' as what from cowork_chat_events
+        where done_at is null and heard_at < ${since} and coalesce(due_at, heard_at) < ${since} and (held_until is null or held_until < ${at}) and org_id <> all(${uuidList(tx, without)}) and ${isOpenOrg(tx, tx.fragment`org_id`)}
+        group by 1, 2, 3 order by random() limit ${most})
       union all
-      (select distinct m.org_id, m.program_id, m.place, 'say' from cowork_chat_messages m join cowork_chat_programs p on p.org_id = m.org_id and p.id = m.program_id
-        where m.due_at < ${since} and (m.held_until is null or m.held_until < ${at}) and (p.sends_after is null or p.sends_after < ${since}) and m.org_id <> all(${uuidList(tx, without)}) limit ${SWEPT})
+      (select m.org_id, m.program_id, m.place, 'say' from cowork_chat_messages m join cowork_chat_programs p on p.org_id = m.org_id and p.id = m.program_id
+        where m.due_at < ${since} and (m.held_until is null or m.held_until < ${at}) and (p.sends_after is null or p.sends_after < ${since}) and m.org_id <> all(${uuidList(tx, without)}) and ${isOpenOrg(tx, tx.fragment`m.org_id`)}
+        group by 1, 2, 3 order by random() limit ${most})
       union all
       (select m.org_id, m.program_id, m.id::text, 'data' from cowork_chat_messages m
-        where m.kind = 'data' and m.content is not null and m.content->'end' = 'null'::jsonb and m.due_at is null and m.sent_at < ${new Date(now - DATA_LEFT_MS)} and (m.held_until is null or m.held_until < ${at}) and m.org_id <> all(${uuidList(tx, without)}) limit ${SWEPT})`,
+        where m.kind = 'data' and m.content is not null and m.content->'end' = 'null'::jsonb and m.due_at is null and m.sent_at < ${new Date(now - DATA_LEFT_MS)} and (m.held_until is null or m.held_until < ${at}) and m.org_id <> all(${uuidList(tx, without)}) and ${isOpenOrg(tx, tx.fragment`m.org_id`)}
+        order by random() limit ${most})`,
     { name: 'cowork_chat.left_behind' },
   ))
   for (const { orgId, programId, place, what } of left) {
