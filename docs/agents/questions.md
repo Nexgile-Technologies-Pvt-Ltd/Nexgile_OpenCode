@@ -566,6 +566,7 @@ group by 1 order by 1
 | --- | --- |
 | `turnover` | a number of the map with its formula and its condition. The query can only take fewer of its rows |
 | `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` needs `add_up`, and `avg` needs `show` or `add_up` |
+| `median(x)`, `percentile_cont(0.9) within group (order by x)` | the one in the middle, and what nine of ten lie below, [also of each group](#how-it-is-for-most-of-them) |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
 | `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
@@ -605,7 +606,7 @@ select region, turnover, 100 * turnover / sum(turnover) over () as share from or
 select date_trunc('month', order_day) as month, sum(turnover) over (order by month) as so_far from order group by 1
 select avg(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
 select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
-select median(net_amount) from order
+select median(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
 select max(turnover) from (select order_no, turnover from order group by order_no)
 select region, product, turnover from order group by region, product qualify rank() over (partition by region order by turnover desc) <= 3
 select customer, 100 * turnover / sum(turnover) over () as share from order group by customer qualify share > 5
@@ -623,7 +624,7 @@ select 100 * sum(turnover) filter (where place <= 10) / sum(turnover) from (sele
 | `qualify …`, behind `having` | which lines stay, when all of them are there: the three best of each region, whoever has more than 5 % |
 | `select a, b from (select …) where …` | the same, around the lines. A column is held against a number, or against a name as it stands there. At most three `select` stand around one |
 | `sum(x) filter (where place <= 10)` around the lines | one number out of some of them, beside one out of all |
-| `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
+| `median(x)`, `percentile_cont(0.9) within group (order by x)` around the lines | the one in the middle of all lines, and what nine of ten lie below |
 
 - **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
 - **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
@@ -639,6 +640,28 @@ select 100 * sum(turnover) filter (where place <= 10) / sum(turnover) from (sele
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
 - **A place among one line is refused.** `where region = 'South'` beside `rank()` would leave the South alone, and it would always come first. Its place is worked out among all regions, and the condition stands around them.
 - Other functions over a window, such as `lag` and `ntile`, are refused. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### How it is for most of them
+
+"How long do our customers wait for an answer?" has 3.1 days as its average, and half of the customers had their answer after four hours: a few cases that lay for weeks make the average long for all. The one in the middle says how it is
+for most of them, and a promise such as "nine of ten within two days" needs the value below which nine of ten lie.
+
+```sql
+select reason, avg(days_between(opened, closed)) as average, median(days_between(opened, closed)) as middle, count(*) as n from complaint group by reason
+select date_trunc('month', opened) as month, percentile_cont(0.9) within group (order by hours_between(opened, closed)) as nine from complaint group by 1
+select region, median(net_amount) as middle from order group by region having median(net_amount) > 500 order by middle desc
+```
+
+- **`median(x)`** is the one in the middle, or the average of the two in the middle. **`percentile_cont(0.9) within group (order by x)`** is what nine of ten lie below, with a place between two values, as the standard of SQL says it.
+  **`percentile_disc(0.9)`** takes one of the values that are there, such as a whole number of days. `quantile(x, 0.9)` and `approx_percentile(x, 0.9)` are understood too, and the answer is the exact one.
+- It stands wherever `avg` does: of each group, beside sums and counts, with `filter (where …)`, in `having` and in the order. It needs the same rights as `avg`. An empty value counts nowhere.
+- **The same in every kind of database, and over several systems.** MySQL has no function for it, others have it under five names, and of two systems neither sees all rows. So each source is asked how often each value is there in each group, and a
+  program finds the place among them with exact numbers (`packages/agent-spec/src/asked/value-counts.ts`). The record shows the question that the source got.
+- **All values, or none.** In the cloud product up to 50,000 different ones in all groups together, in an agent as many as its read lets through. Days and hours have few of them, amounts to the cent have many. With more there is no number, and the
+  answer says to take a shorter time, or fewer groups.
+- Medians are never added up, and the median of all is not the median of the medians: ask for it without `group by`.
+- `turnover` and the other numbers of the map are worked out over many rows already. The one in the middle of them needs one for each order: `select median(turnover) from (select order_no, turnover from order group by order_no)`.
+- How many different customers there are stands beside it. How many different times, such as `count(distinct opened)`, is a question of its own.
 
 ### Tables in between
 

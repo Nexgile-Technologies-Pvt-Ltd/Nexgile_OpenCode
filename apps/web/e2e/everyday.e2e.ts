@@ -31,7 +31,7 @@ import { askedBy, hasTools, landingPush, SHOW_BRANCH } from './support/scripted.
 import { ENGLISH_PAGES } from '../src/settings/registry.ts'
 import { answersBy, shareTalk, speaks, talkIs } from './support/talk.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, WITH_CLAUDE } from './support/workspace.ts'
 
 const LONG = 120_000
 const MORE_SWITCHES = ['cloud.push', 'cloud.prompt_hints']
@@ -312,9 +312,13 @@ test.describe('everyday, as one way (#2304)', () => {
         await guest.locator('[data-dictation-mic]').filter({ visible: true }).click()
         await expect(guest.locator('[data-dictation-bar]')).toHaveAttribute('data-dictation-bar', 'listening', { timeout: 30_000 })
         await reads('29-dictation')
-        await speaks(guest, 'schreib die Tests.')
-        await expect(words).toContainText('schreib die Tests', { timeout: 30_000, ignoreCase: true })
+        // The model of the chat hears too, but Claude's does not, and the other services of the shop are not in the stack
+        if (!WITH_CLAUDE) {
+          await speaks(guest, 'schreib die Tests.')
+          await expect(words).toContainText('schreib die Tests', { timeout: 30_000, ignoreCase: true })
+        }
         await guest.locator('[data-dictation-stop]').click()
+        if (WITH_CLAUDE) await words.pressSequentially('schreib die Tests.')
         await words.press('Enter')
         await expect(guest.getByText('Welche Seite meinst du?').filter({ visible: true }).first()).toBeVisible({ timeout: LONG })
         await reads('30-answer')

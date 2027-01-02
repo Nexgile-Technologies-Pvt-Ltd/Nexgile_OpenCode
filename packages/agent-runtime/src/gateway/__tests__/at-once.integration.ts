@@ -10,7 +10,12 @@ import { dayIn } from '../taken.ts'
 setDefaultTimeout(60_000)
 
 let c: CalculatingWorld
-beforeAll(async () => void (c = await CalculatingWorld.open()), 30_000)
+beforeAll(async () => {
+  c = await CalculatingWorld.open()
+  // what a check has found is asked of an operator
+  await c.w.sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values ('olaf', 'https://id.example.com', 'olaf', 'olaf@acme.test', 'olaf', now(), now())`
+  await c.w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', 'olaf', 'operator', 'hand', 'test', now())`
+}, 30_000)
 afterAll(() => c?.w.drop())
 afterEach(() => expect(c.w.warnings).toEqual([]))
 
@@ -108,6 +113,7 @@ const WRONG: Record<string, Wrong> = {
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
   'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
+  'somebody has died': { code: null, by: 'died-check', isThere: ({ died }) => died !== undefined, in: ({ letter }) => void letter.push('My husband died on 3 December.') },
 }
 const NAMES = Object.keys(WRONG)
 const codesOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => WRONG[name]!.code ?? []))]
@@ -123,6 +129,7 @@ let count = 0
 beforeEach(() => {
   c.fresh()
   c.readsDangers = true
+  c.readsAsks = true
   c.written = { days: 'ask' }
   count++
 })
@@ -210,14 +217,14 @@ describe('a letter with everything wrong in it', () => {
     expect(c.moved).toEqual([])
 
     // one yes is for all of it: nobody is asked a second time about the same letter
-    await c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'lea', answer: 'yes', reason: null })
+    await c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'olaf', answer: 'yes', reason: null })
     expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
     expect(c.moved).toHaveLength(1)
     expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
   })
 
   test('one no puts everything right: the agent hears what is meant and that its text is not right yet, and nobody is asked again', async () => {
-    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'the number of one bill and the total of the next')
+    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'somebody has died' && name !== 'the number of one bill and the total of the next')
     const mistaken = scene(all)
     const right = { customer: 'K-2', to: 'anna.private@post.test', phone_to: '+491712345678', day: '2027-03-04' }
     const letter = { text: ['Dear Anna Miller, your lamp is on its way. 3 x 49.90 EUR, that is 149.70 EUR.'], input: { ...right, amount: '200.00' } }

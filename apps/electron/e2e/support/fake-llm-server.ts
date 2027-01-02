@@ -7,9 +7,13 @@
  * a fixed reply, `GET <base>/models` (one model, or the `models` given) and, when
  * `transcription` is set, `POST <base>/audio/transcriptions` (voice input), and
  * records every request, so a test can check which model each request went to.
+ *
+ * The Claude program asks it as it asks Anthropic (`POST <base>/messages`): the same script answers, and the request is
+ * recorded in OpenAI's shape (anthropic-shape.ts).
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { anthropicStream, anthropicUsage, asOpenAiRequest } from './anthropic-shape.ts'
 
 export interface RecordedRequest {
   method: string
@@ -172,6 +176,8 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
 
       let body: any = null
       try { body = raw ? JSON.parse(raw) : null } catch { body = raw }
+      const asClaude = req.method === 'POST' && path.endsWith('/messages')
+      if (asClaude) body = asOpenAiRequest(body)
       requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body })
 
       if (req.method === 'GET' && path.endsWith('/models')) {
@@ -180,7 +186,13 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         return
       }
 
-      if (req.method === 'POST' && path.endsWith('/chat/completions')) {
+      if (req.method === 'POST' && path.endsWith('/messages/count_tokens')) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ input_tokens: 10 }))
+        return
+      }
+
+      if (asClaude || (req.method === 'POST' && path.endsWith('/chat/completions'))) {
         const model = body?.model ?? defaultModel
         const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
         const review = options.autoModeReview && isAutoModeReview(body) ? autoModeVerdict(options.autoModeReview) : undefined
@@ -191,11 +203,12 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         }
         if (scripted?.error) {
           res.writeHead(scripted.error.status, { 'content-type': 'application/json' })
-          res.end(JSON.stringify({ error: { message: scripted.error.message, type: 'invalid_request_error', code: null } }))
+          res.end(JSON.stringify({ ...(asClaude && { type: 'error' }), error: { message: scripted.error.message, type: 'invalid_request_error', code: null } }))
           return
         }
         if (body?.stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+          const claude = asClaude ? anthropicStream((text) => res.write(text), { id: `msg_e2e_${started}_${requests.length}`, model }) : undefined
           const send = (delta: object, finishReason: string | null, extra: object = {}) => {
             res.write(`data: ${JSON.stringify({
               id: 'chatcmpl-e2e',
@@ -208,24 +221,31 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           }
           const turn: FakeTurn = scripted ?? { content: options.reply }
           const text = turn.content ?? turn.text
-          send({ role: 'assistant', content: '' }, null)
+          const reported = turn.usage ? { total_tokens: turn.usage.prompt_tokens + turn.usage.completion_tokens, ...turn.usage } : usage
+          if (claude) claude.start(anthropicUsage(reported))
+          else send({ role: 'assistant', content: '' }, null)
+          const say = (piece: string) => (claude ? claude.text(piece) : send({ content: piece }, null))
           // Stream word by word so the app's incremental rendering is exercised.
           const pieces = text ? text.split(/(?<= )/) : []
           const toolCalls = turn.toolCalls ?? []
           const sendCalls = () => toolCalls.forEach((call, index) => {
+            const id = `call_e2e_${started}_${requests.length}_${index}`
+            if (claude) return claude.call(id, call.name, call.arguments)
             send({
               tool_calls: [{
                 index,
-                id: `call_e2e_${started}_${requests.length}_${index}`,
+                id,
                 type: 'function',
                 function: { name: call.name, arguments: JSON.stringify(call.arguments) },
               }],
             }, null)
           })
           const finish = () => {
-            const reported = turn.usage ? { total_tokens: turn.usage.prompt_tokens + turn.usage.completion_tokens, ...turn.usage } : usage
-            send({}, toolCalls.length > 0 ? 'tool_calls' : 'stop', { usage: reported })
-            res.write('data: [DONE]\n\n')
+            if (claude) claude.end(toolCalls.length > 0 ? 'tool_use' : 'end_turn', anthropicUsage(reported))
+            else {
+              send({}, toolCalls.length > 0 ? 'tool_calls' : 'stop', { usage: reported })
+              res.write('data: [DONE]\n\n')
+            }
             res.end()
           }
           const after = () => (turn.delayMs ? setTimeout(finish, turn.delayMs) : finish())
@@ -238,17 +258,21 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           if (turn.everyMs) {
             const timer = setInterval(() => {
               const piece = pieces.shift()
-              if (piece !== undefined && !res.destroyed) return send({ content: piece }, null)
+              if (piece !== undefined && !res.destroyed) return say(piece)
               clearInterval(timer)
               if (!res.destroyed) end()
             }, turn.everyMs)
             return
           }
-          for (const piece of pieces) send({ content: piece }, null)
+          for (const piece of pieces) say(piece)
           end()
           return
         }
         res.writeHead(200, { 'content-type': 'application/json' })
+        if (asClaude) {
+          res.end(JSON.stringify({ id: `msg_e2e_${started}_${requests.length}`, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: review ?? options.reply }], stop_reason: 'end_turn', stop_sequence: null, usage: anthropicUsage(usage) }))
+          return
+        }
         res.end(JSON.stringify({
           id: 'chatcmpl-e2e',
           object: 'chat.completion',

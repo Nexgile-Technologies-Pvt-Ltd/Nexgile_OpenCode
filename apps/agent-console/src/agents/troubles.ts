@@ -97,6 +97,7 @@ export const TROUBLES = [
   'release.tests',
   'report.not_sent',
   'request.may_have_come',
+  'request.somebody_died',
   'rules.not_held',
   'rules.not_taken',
   'schedule.no_connection',

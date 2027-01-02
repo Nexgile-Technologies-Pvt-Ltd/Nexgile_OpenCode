@@ -869,7 +869,8 @@
       "also_by": [88,"list string"],
       "not_attached": [89,".Approval.NotAttached"],
       "came_in": [90,".Approval.CameIn"],
-      "appointment": [91,".Approval.Appointment"]
+      "died": [91,"list .Approval.Died"],
+      "appointment": [92,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1603,7 +1604,8 @@
     "CameCount": {
       "came": [1,"int64"],
       "read": [2,"int64"],
-      "run": [3,"string"]
+      "run": [3,"string"],
+      "to_read": [4,"int64"]
     },
     "CameAgain": {
       "came": [1,"int64"],
@@ -1619,7 +1621,8 @@
       "by": [4,".Starter"],
       "waits": [5,"bool"],
       "differs": [6,".CameAgain.Last.DiffersList"],
-      "has_more": [7,"bool"]
+      "has_more": [7,"bool"],
+      "only_thanks": [8,"bool"]
     },
     "CameAgain.Last.Differ": {
       "path": [1,"list string"],
@@ -1859,6 +1862,14 @@
       "path": [1,"list string"],
       "written": [2,"string"],
       "day": [3,"string"]
+    },
+    "Approval.Died": {
+      "id": [1,"string"],
+      "came": [2,"string"],
+      "sentence": [3,"string"],
+      "file": [4,"string"],
+      "state": [5,"string"],
+      "may_open": [6,"bool"]
     },
     "Approval.Appointment": {
       "from_where": [1,"string"],

@@ -957,6 +957,12 @@ const byPrograms = {
     .describe('Above it, starts wait in line, or for a person.')
     .optional(),
 }
+/** What a letter does that says nothing but thanks (docs/agents/only-thanks.md). */
+export const WITH_THANKS = ['begin', 'nothing'] as const
+/** For the starts over which a letter of a person can come. */
+const byLetters = {
+  thanks: z.enum(WITH_THANKS).describe('What becomes of a letter that says nothing but "Thank you!". "nothing": it begins no run, and the page Starts counts it. "begin": it begins one, like any other. "begin" when nothing is written.').optional(),
+}
 /** The most tries after the first run. */
 export const MOST_TRIES_AGAIN = 10
 export const TRIED_FAILURES = ['system_away', 'time_up', 'any'] as const
@@ -1037,12 +1043,14 @@ export const TriggerSchema = z
       z.strictObject({
         ...triggerHead('event'),
         ...byPrograms,
+        ...byLetters,
         ...byItself,
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
         ...triggerHead('app'),
         ...byPrograms,
+        ...byLetters,
         ...byItself,
         connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
         start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),

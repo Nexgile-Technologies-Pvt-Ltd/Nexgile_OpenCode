@@ -89,6 +89,17 @@ describe('trouble', () => {
     expect(said).toEqual(['name_finder_ended 41'])
   })
 
+  test('killed just before a long text is written to it: a new process answers, and nothing fails unheard', async () => {
+    const { finder, started } = setUp()
+    await finder.whyNot()
+    process.kill(started[0]!, 'SIGKILL')
+    // it is gone, and this program has not looked yet
+    Bun.sleepSync(50)
+    expect((await finder.find([`Frau Klein ${'x'.repeat(900_000)}`])).map((found) => found.length)).toEqual([1])
+    await Bun.sleep(10)
+    expect(started).toHaveLength(2)
+  })
+
   test('a text that ends each process is refused, and never goes on as if nothing were in it', async () => {
     const { finder, started } = setUp()
     const others = Array.from({ length: 5 }, (_, i) => finder.find([`Frau Klein ${i}`]))

@@ -424,6 +424,8 @@ export interface ApprovalRequest {
    * may say. `askedBy` is `danger-check` when a person is asked because of it alone.
    */
   danger?: Array<{ id: string; what: LetterDanger[] }>
+  /** Letters that say that somebody has died, and that this rests on (`../passed-away/look.ts`): the number of each on the page "Requests of people". */
+  died?: string[]
   /**
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */
@@ -465,6 +467,7 @@ export interface ApprovalRequest {
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
    * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
    * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
+   * So is `DIED_CHECK`: a letter behind it says that somebody has died, or a system says so of whoever gets it, and `askedBy` is `died-check`.
    * So is `MESSAGES_CHECK`: somebody who gets it has had many messages from agents, and `askedBy` is `many-messages`.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>

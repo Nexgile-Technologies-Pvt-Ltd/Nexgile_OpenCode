@@ -18,7 +18,7 @@ const FOUND: Appointment = {
   ...at('11:00', '12:00'), isSeries: false, timeZone: 'Europe/Berlin', taken: [{ of: 'mia@acme.test', kind: 'calendar', ...at('11:30', '12:30'), isOurs: false }], more: 0, isPast: false,
   free: [at('09:30', '10:30'), at('12:30', '13:30'), at('15:00', '16:00'), at('11:00', '12:00', '14'), at('11:00', '12:00', '15')],
 }
-const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
 
 function markup(language: Language, change: Partial<Appointment> | null = {}, zone = 'Europe/Berlin'): string {
   const memory = createMemory()
@@ -33,8 +33,14 @@ function markup(language: Language, change: Partial<Appointment> | null = {}, zo
 const read = (...of: Parameters<typeof markup>): string => markup(...of).replace(/<[^>]*>/g, ' ').replaceAll(/\s+/g, ' ').replaceAll(' :', ':').trim()
 
 test('when it would be, who is busy then, and when all of them are free', () => {
-  expect(read('en', { free: FOUND.free.slice(0, 2) })).toBe('Something else stands in the calendar at this time The appointment would be on Wednesday, 13 January 2027, 11:00–12:00. Busy then: mia@acme.test: Wednesday, 13 January 2027, 11:30–12:30 All of them are free: Wednesday, 13 January 2027, 09:30–10:30 Wednesday, 13 January 2027, 12:30–13:30 Nobody has read what stands there. Look into the calendar before you say yes.')
-  expect(read('de', { free: FOUND.free.slice(0, 1) })).toBe('Zu dieser Zeit steht schon etwas anderes im Kalender Der Termin wäre am Mittwoch, 13. Januar 2027, 11:00–12:00 Uhr. Dann belegt: mia@acme.test: Mittwoch, 13. Januar 2027, 11:30–12:30 Uhr Alle sind frei: Mittwoch, 13. Januar 2027, 09:30–10:30 Uhr Was dort steht, hat niemand gelesen. Sehen Sie vor dem Ja in den Kalender.')
+  expect(read('en', { free: FOUND.free.slice(0, 2) })).toBe('Something else stands in the calendar at this time The appointment would be on Wednesday, 13 January 2027, 11:00–12:00. Busy then: mia@acme.test: Wednesday, 13 January 2027, 11:30–12:30 All of them are free: Wednesday, 13 January 2027, 09:30–10:30 Wednesday, 13 January 2027, 12:30–13:30 Nobody has read what stands there. Look into the calendar before you say yes. If several appointments may stand in this calendar at the same time, such as that of a whole team, whoever looks after the connection can say so in its settings. Then nobody is asked because of it.')
+  expect(read('de', { free: FOUND.free.slice(0, 1) })).toBe('Zu dieser Zeit steht schon etwas anderes im Kalender Der Termin wäre am Mittwoch, 13. Januar 2027, 11:00–12:00 Uhr. Dann belegt: mia@acme.test: Mittwoch, 13. Januar 2027, 11:30–12:30 Uhr Alle sind frei: Mittwoch, 13. Januar 2027, 09:30–10:30 Uhr Was dort steht, hat niemand gelesen. Sehen Sie vor dem Ja in den Kalender. Dürfen in diesem Kalender mehrere Termine zur selben Zeit stehen, etwa in dem eines ganzen Teams, kann das in den Einstellungen der Verbindung festgelegt werden. Dann wird deswegen niemand mehr gefragt.')
+})
+
+test('whoever has several people in one calendar reads where to say so, and for a busy guest it is of no use', () => {
+  const SETTING = 'whoever looks after the connection can say so in its settings'
+  const shown = (kind: 'calendar' | 'guest', isOurs = false) => read('en', { taken: [{ ...FOUND.taken[0]!, kind, isOurs }] }).includes(SETTING)
+  expect([shown('calendar'), shown('guest'), shown('calendar', true)]).toEqual([true, false, false])
 })
 
 test('another agent in the same moment, a calendar without an address, a series, and more than fit', () => {

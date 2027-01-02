@@ -119,6 +119,31 @@ test('the middle one of all invoices', async () => {
   expect(await rowsOf('SELECT median(amount) FROM invoice')).toEqual([null, [[shown((sorted[half - 1]! + sorted[half]!) / 200, 2)]]])
 })
 
+/** As `percentile_cont` of the standard says it, of cents. */
+const placed = (cents: readonly number[], share: number): number | null => {
+  const sorted = cents.toSorted((x, y) => x - y), place = Number((share * (sorted.length - 1)).toFixed(9)), low = Math.floor(place)
+  return sorted.length === 0 ? null : sorted[low]! + ((sorted[low + 1] ?? sorted[low]!) - sorted[low]!) * (place - low)
+}
+const money = (cents: number | null): string | null => (cents === null ? null : shown(Math.round(cents) / 100, 2))
+test('the middle one and nine of ten of each group stand beside its average and its sum, over one system and over two (#2215)', async () => {
+  const byRegion = [...Map.groupBy(INVOICES, ({ customer }) => regionOf(customer))].map(([name, all]) => ({ name, cents: all.map(({ cents }) => cents) })).toSorted((x, y) => (x.name < y.name ? -1 : 1))
+  const PLACES = "avg(%) AS average, median(%) AS middle, percentile_cont(0.9) WITHIN GROUP (ORDER BY %) AS nine, sum(%) AS together, count(*) AS n, max(%) AS most"
+  const lineOf = (cents: readonly number[]) => [cents.reduce((sum, one) => sum + one, 0) / cents.length, placed(cents, 0.5), placed(cents, 0.9), cents.reduce((sum, one) => sum + one, 0), null, Math.max(...cents)].map((one, at) => (at === 4 ? String(cents.length) : money(one)))
+  const near = (rows: ReadonlyArray<ReadonlyArray<string | null>> | undefined) => rows?.map((row) => row.map((cell) => (cell !== null && /^\d+\.\d+$/.test(cell) ? shown(Number(cell), 2) : cell)))
+  const two = await a.ask(REGIONS[0][1].replace('%s', PLACES.replaceAll('%', 'i.amount')))
+  expect([two.question.message, near(two.answer?.rows)]).toEqual([null, byRegion.map(({ name, cents }) => [name, ...lineOf(cents)])])
+  expect([two.answer!.columns.map(({ title, unit }) => [title, unit]), two.answer!.isCut, new Set(two.question.parts.map(({ connectionId }) => connectionId)).size]).toEqual([[['region', null], ['average', 'EUR'], ['middle', 'EUR'], ['nine', 'EUR'], ['together', 'EUR'], ['n', null], ['most', 'EUR']], false, 2])
+  const months = [...Map.groupBy(INVOICES, ({ no }) => `2026-${String(1 + (no % 12)).padStart(2, '0')}`)].map(([name, all]) => ({ name, cents: all.map(({ cents }) => cents) })).toSorted((x, y) => (x.name < y.name ? -1 : 1))
+  const one = await a.ask(`SELECT date_trunc('month', sent_on) AS month, ${PLACES.replaceAll('%', 'amount')} FROM invoice WHERE during(sent_on, '2026') GROUP BY 1`)
+  expect([one.question.message, near(one.answer?.rows)]).toEqual([null, months.map(({ name, cents }) => [name, ...lineOf(cents)])])
+  // the order and the choice go by them, and the answer says that there are more
+  const largest = months.map(({ name, cents }) => [name, money(placed(cents, 0.5))] as const).toSorted(([, x], [, y]) => Number(y) - Number(x))
+  const first = await a.ask("SELECT date_trunc('month', sent_on) AS month, median(amount) AS middle FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 ORDER BY middle DESC LIMIT 3")
+  expect([first.question.message, first.answer?.rows, first.answer?.isCut, first.answer?.orderedBy]).toEqual([null, largest.slice(0, 3).map((row) => [...row]), true, [1]])
+  const above = await a.ask(`SELECT date_trunc('month', sent_on) AS month, median(amount) AS middle FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 HAVING median(amount) >= ${largest[4]![1]!} ORDER BY 2 DESC`)
+  expect([above.question.message, above.answer?.rows]).toEqual([null, largest.slice(0, 5).map((row) => [...row])])
+}, 30_000)
+
 test('the largest, the middle and the average of more lines than an answer shows, and no number when there are too many', async () => {
   // an invoice is a line of its own, and there are more than 10,000 of them
   const ask = (part: string) => [`SELECT ${part} FROM (SELECT no, turnover AS worth FROM invoice GROUP BY no)`, `SELECT ${part} FROM (SELECT no, sum(amount) AS worth FROM invoice GROUP BY no)`]

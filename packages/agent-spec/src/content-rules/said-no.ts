@@ -15,6 +15,10 @@ const WHY = {
     en: 'The person whom this is about has said that no agent writes to them (no. {numbers}). Say no when this goes out to them.',
     de: 'Die Person, um die es geht, hat gesagt, dass ihr kein Agent schreibt (Nr. {numbers}). Sagen Sie Nein, wenn das hier an sie geht.',
   },
+  died: {
+    en: 'The person whom this is about has died (no. {numbers}). Say no when this goes out to them, and read it with the eyes of the family.',
+    de: 'Die Person, um die es geht, ist verstorben (Nr. {numbers}). Sagen Sie Nein, wenn das hier an sie geht, und lesen Sie es mit den Augen der Familie.',
+  },
   use: {
     en: 'A person who stands in what this rests on has said that no agent does anything about them (no. {numbers}). Say no when this is about them.',
     de: 'Eine Person, die in den Grundlagen hiervon steht, hat gesagt, dass kein Agent etwas tut, das sie betrifft (Nr. {numbers}). Sagen Sie Nein, wenn es hier um sie geht.',
@@ -26,6 +30,10 @@ const WHY_NOT = {
   write: {
     en: 'This would go out to somebody who has said that no agent writes to them. It stands in the list of the area under no. {numbers}. Only a person may do it.',
     de: 'Das ginge an eine Person, die gesagt hat, dass ihr kein Agent schreibt. Es steht in der Liste des Bereichs unter Nr. {numbers}. Nur ein Mensch darf es tun.',
+  },
+  died: {
+    en: 'This would go out to somebody who has died. It stands in the list of the area under no. {numbers}. Write nothing to them, also not in another way. Only a person may do it.',
+    de: 'Das ginge an eine Person, die verstorben ist. Es steht in der Liste des Bereichs unter Nr. {numbers}. Nur ein Mensch darf es tun.',
   },
   use: {
     en: 'This is about somebody who has said that no agent does anything about them. It stands in the list of the area under no. {numbers}. Only a person may do it.',

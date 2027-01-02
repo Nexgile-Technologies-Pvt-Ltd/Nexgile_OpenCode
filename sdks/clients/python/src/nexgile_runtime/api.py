@@ -729,6 +729,13 @@ class StartInfoHeld(TypedDict):
     since: str
 
 
+class StartInfoThanks(TypedDict):
+    """Of `starts.list`."""
+
+    letters: int
+    lastAt: str | None
+
+
 class StartInfoEvent(TypedDict):
     """Of `starts.list`."""
 
@@ -803,6 +810,7 @@ class StartInfo(TypedDict):
     limit: StartInfoLimit
     line: StartInfoLine | None
     held: list[StartInfoHeld]
+    thanks: StartInfoThanks | None
     event: StartInfoEvent | None
     schedule: StartInfoSchedule | None
     app: StartInfoApp | None
@@ -1548,6 +1556,7 @@ class RunInfoCameAgain(TypedDict):
     came: int
     read: int
     run: str
+    toRead: int
 
 
 class RunInfoNamesStepsPlanMoney(TypedDict):

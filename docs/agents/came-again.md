@@ -12,6 +12,7 @@ Nothing has to be switched on for this.
 | --- | --- |
 | The same once more: a system sends its event twice, or somebody presses twice | Nothing. It gives the same run |
 | Something else: another amount, another date, a file that was not there | It is kept with the run. The run goes on with what it began with |
+| [Nothing but thanks](only-thanks.md): "Thank you so much for your quick help!" | It is kept with the run, and nobody has to read it: no run waits for it, and no yes is refused because of it |
 
 What comes second is compared with what came last, field by field. So "900", "90" and "900" again are two things that came later. An amount or a time that is written in another way, such as `900` and `900.00`, is the same.
 

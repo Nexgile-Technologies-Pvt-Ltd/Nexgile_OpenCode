@@ -5,6 +5,7 @@ Many people write one line in the mail and the rest in a letter that they attach
 So what programs look for in the mails that come in, they look for in an attached letter too, as soon as an agent reads the file:
 
 - [that somebody was hurt, or can be](danger-in-a-letter.md),
+- [that somebody has died](somebody-has-died.md),
 - [what somebody asks about their own data](requests-of-people.md#what-stands-in-the-middle-of-a-letter),
 - [by which day they want an answer or their money](promises.md#what-a-letter-wants-by-a-day).
 

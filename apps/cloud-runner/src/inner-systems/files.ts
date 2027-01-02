@@ -28,6 +28,9 @@ export const CLAUDE_PROXY_PORT = 3128
  */
 const closesUserNamespaces = (bwrap: string): boolean => spawnSync(bwrap, ['--unshare-user', '--disable-userns', '--ro-bind', '/', '/', 'true'], { stdio: 'ignore', timeout: 10_000 }).status === 0
 
+/** What the Claude CLI keeps commands from writing in a project, by its names in any folder of it; `.claude/…` and `.git/…` besides. */
+const CLAUDE_PROTECTS = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea']
+
 const isAddress = (host: string): boolean => host.includes(':') || /^\d+(?:\.\d+){3}$/.test(host)
 /** Programs reach these through the proxy that their variables name. For every other kind the sandbox listens itself. */
 const isWeb = (system: RunnerSystem): boolean => system.kind === 'https' || system.kind === 'http'
@@ -162,6 +165,13 @@ export class SystemsFolder {
    * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), its phones (MCH-8), its graphics card (MCH-10) and its
    * databases (MCH-6), and the ports of the chat's servers (`SANDBOX_DATABASE_ENV` and `SANDBOX_CHAT_PORTS_ENV` come with the CLI's own environment, `cliEnvOverrides`).
    * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
+   *
+   * It leaves out what the CLI does for a person's own computer: there a program outside of the sandbox reads `.vscode`, `.mcp.json` or `.claude` of a
+   * project, so the CLI lays `/dev/null` in the place of each of them that is missing and binds the others read-only. In a workspace nothing outside reads
+   * them, and our own engine has none of that. With it `git add -A` ends with "can only add regular files", and a branch that brings a `.mcp.json`
+   * cannot be merged. The same for `.git`: its `config`, `hooks` and `worktrees` were read-only, so `git push -u`, `git config`, `git remote add`,
+   * `git worktree add` and the installer of a hook failed. Our own calls of Git run no program that a repository names (`git/own-programs.ts`), nor do the
+   * CLI's, and a person is asked before a command writes a hook (`core/always-ask.ts`). What the CLI protects in the home folder stays.
    * Where the kernel refuses `--disable-userns`, no command gets that option (`closesUserNamespaces`).
    */
   private wrapper(): void {
@@ -182,7 +192,24 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
   shift
 done
 set -- "\${options[@]}" "$@"
-`}systems= ports= phones= system= card= services= chat=
+`}ofProject() {
+  case "$1" in
+    "\${HOME:-/}"/.* | */.claude/.cc-writes*) return 1 ;;
+    ${CLAUDE_PROTECTS.map((name) => `*/${name}`).join(' | ')} | */.claude/* | */.git/*) return 0 ;;
+  esac
+  return 1
+}
+kept=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+  if [ "$1" = --ro-bind ] && { [ "\${2:-}" = /dev/null ] || [ "\${2:-}" = "\${3:-}" ]; } && ofProject "\${3:-}"; then
+    shift 3
+    continue
+  fi
+  kept+=("$1")
+  shift
+done
+set -- "\${kept[@]}" "$@"
+systems= ports= phones= system= card= services= chat=
 [ -f ${q(list)} ] && systems=1
 if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1

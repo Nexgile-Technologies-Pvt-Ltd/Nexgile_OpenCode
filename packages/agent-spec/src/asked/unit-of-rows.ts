@@ -7,7 +7,7 @@ import { partsOf } from '../meanings/index.ts'
 import { nameWords } from '../names/index.ts'
 import { isFormOf, wordsOf } from './words.ts'
 
-const OVER_COLUMN: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
+const OVER_COLUMN: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'percentile'])
 /** Whether it adds up what stands in a column and counts nothing beside it. "Orders for each customer" and "orders this day, on average" count. */
 export function isOfColumn(formula: Expr): boolean {
   const calls = [...partsOf(formula)].flatMap((part) => (part.kind === 'call' ? [part] : []))

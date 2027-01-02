@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASES } from '@nexgile/spec-model/requirement-cases'
+import { storedCases } from '../list.ts'
 import { settleNamedCases, type NamedCase } from '../record.ts'
 
 const CASES = REQUIREMENT_CASES.map((c) => ({ id: c.id, on: true, isOwn: false, isReworded: false, ...c.texts.en }))
@@ -89,4 +90,9 @@ describe('settleNamedCases', () => {
     })
     expect(settle([answered('Cancel', '4.1')]).problems).toEqual(['requirement_not_found'])
   })
+})
+
+test('a case that the organisation switched off stays off when a later release, which was taken back, wrote a field of its own beside it', () => {
+  const off = { id: REQUIREMENT_CASES[0]!.id, on: false }
+  expect(storedCases([{ ...off, ofLater: { a: 1 } }, { id: 7 }])).toEqual([off])
 })

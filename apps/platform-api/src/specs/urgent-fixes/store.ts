@@ -18,6 +18,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { HostProvider } from '../repo-sync/host-errors.ts'
 import { ofClosedProject } from '../authz.ts'
 import { projectActionsOf } from './access.ts'
+import { readSetting } from '../../stored-setting.ts'
 
 export const URGENT_FIXES_FLAG = 'specs.urgent_fixes'
 
@@ -221,7 +222,7 @@ export function summaryJson(r: UrgentFixRow, today: string): UrgentFixSummary {
 
 /** The agent's report as stored; null when there is none, or when it no longer fits (an audit still reads the rest). */
 export function reportOf(r: Pick<UrgentFixRow, 'draft'>): UrgentFixReport | null {
-  const parsed = UrgentFixReport.safeParse(r.draft)
+  const parsed = readSetting(UrgentFixReport, r.draft).result
   return parsed.success ? parsed.data : null
 }
 

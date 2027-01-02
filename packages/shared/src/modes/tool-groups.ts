@@ -38,7 +38,14 @@ const EDIT_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit', 'multi
 const COMMAND_TOOLS = new Set(['bash', 'bashoutput', 'killshell', 'killbash', 'monitor', 'powershell', 'taskstop']);
 const ALWAYS_TOOLS = new Set([
   'todowrite', 'submitplan', 'skill', 'task', 'agent', 'taskoutput', 'toolsearch', 'askuserquestion',
+  // The Claude program's: its other to-do list, its agents, and an answer in a set shape
+  'taskcreate', 'taskget', 'tasklist', 'taskupdate', 'listagents', 'reportfindings',
 ]);
+/**
+ * Tools of the Claude program that no group has: only a mode with every group may call them (`classifyModeTool`), so the others are not to offer them.
+ * A tool that comes with a new version of the program belongs here or in a group (`claude-program-tools.test.ts` asks the program).
+ */
+const CLAUDE_OTHER_TOOLS = ['EnterWorktree', 'ExitWorktree', 'SendMessage', 'Workflow'];
 
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set([
@@ -366,7 +373,7 @@ export function claudeDisallowedToolsForMode(mode: ModeConfig, sessionToolNames:
   const names = [...new Set([
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
     ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...SPEC_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...ARTIFACT_WRITE_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
-    'Task', 'Agent',
+    'Task', 'Agent', 'TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'ListAgents', 'ReportFindings', ...CLAUDE_OTHER_TOOLS,
   ])];
   return names.filter(name => !isToolOfferedInMode(mode, name));
 }

@@ -130,7 +130,9 @@ export function withoutOwnFiles(folder?: string): Pick<Options, 'settingSources'
   return {
     settingSources: forced ? [] : ['user'],
     ...(forced ? { strictMcpConfig: true } : {}),
-    settings: { env: { [DISABLE_FILE_MENTIONS_ENV]: '1' }, ...(Object.keys(rules).length ? { permissions: rules } : {}) },
+    // Whether a commit names who helped with it is a setting of the app (`getCoAuthorPreference`), and the system prompt says it. The program says it once more,
+    // for itself, and puts a line about itself under each pull request
+    settings: { env: { [DISABLE_FILE_MENTIONS_ENV]: '1' }, attribution: { commit: '', pr: '' }, ...(Object.keys(rules).length ? { permissions: rules } : {}) },
   }
 }
 

@@ -556,6 +556,7 @@ notifications, for WEB-15's bell:
 ```
 retry: 5000
 
+id: 0195d8a3-…
 event: unread
 data: {"count":3}
 
@@ -569,6 +570,7 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - `event: notification` carries the same item as the list (`id:` is the notification id), followed by
   `event: unread` with the count. A comment line comes every 25 seconds.
 - A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
+  The first `unread` of a stream carries where the stream starts as its `id:`, so a page that was sent nothing yet has something to go on from, too.
 - A page that is online again, or whose computer slept, opens the stream again at once: the old one may be dead without a word. The same after
   a minute without a comment line or anything else. Nobody tells the service that a line is dead either, so a page names itself (`?page=<uuid>`),
   and its new stream ends the one that it had before: after five changes of the network the dead ones took every place of the person.

@@ -36,6 +36,7 @@ export function TakenTime({ appointment: { from, until, isSeries, timeZone, take
         </>
       )}
       {taken.length > 0 && <p>{t('inbox.far.time.look')}</p>}
+      {taken.some(({ kind, isOurs }) => kind === 'calendar' && !isOurs) && <p className="mt-1">{t('inbox.far.time.many')}</p>}
     </Notice>
   )
 }

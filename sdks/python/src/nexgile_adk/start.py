@@ -75,6 +75,8 @@ def _trigger(
     from_: Condition[Given] | None = None,
     per_sender: int | None = None,
     /,
+    *,
+    thanks: str | None = None,
     **more: object,
 ) -> Trigger:
     limit = written(at_once=at_once, per_hour=per_hour, in_a_row=in_a_row, per_sender=per_sender) or None
@@ -87,6 +89,7 @@ def _trigger(
             limit=limit,
             about=maybe_expression(about, Given()),
             from_=maybe_expression(from_, Given()),
+            thanks=thanks,
             try_again=None if again is None else again.value,
             **more,
         )
@@ -146,13 +149,17 @@ def event(
     per_hour: int | None = None,
     in_a_row: int | None = None,
     per_sender: int | None = None,
+    thanks: Literal["begin", "nothing"] | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
     """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key.
 
-    ``about``, ``in_a_row``, ``from_`` and ``per_sender`` are as for `api`.
+    ``about``, ``in_a_row``, ``from_`` and ``per_sender`` are as for `api`. ``thanks="nothing"``: a letter that says nothing but "Thank you!" begins no
+    run, and the page Starts counts it.
     """
-    return _trigger(id, "event", title, case_key, at_once, per_hour, try_again, about, in_a_row, from_, per_sender, proof=proof)
+    return _trigger(
+        id, "event", title, case_key, at_once, per_hour, try_again, about, in_a_row, from_, per_sender, proof=proof, thanks=thanks
+    )
 
 
 def app(
@@ -171,6 +178,7 @@ def app(
     per_hour: int | None = None,
     in_a_row: int | None = None,
     per_sender: int | None = None,
+    thanks: Literal["begin", "nothing"] | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
     """Something that has happened at a ready system starts it: ``start.app("task-done", to_do, "task-finished", "1")``.
@@ -180,7 +188,7 @@ def app(
     ``input=lambda c: {"name": c.output.title}``.
 
     The connection says by itself what it is about. ``about`` says more, and ``in_a_row`` is as for `api`. For an email the Runtime knows who has sent it, so
-    ``per_sender`` needs no ``from_`` there.
+    ``per_sender`` needs no ``from_`` there. ``thanks`` is as for `event`.
     """
     given = None if input is None else value_with(input, Answered())
     return _trigger(
@@ -200,6 +208,7 @@ def app(
         version=version,
         with_=with_,
         input=given,
+        thanks=thanks,
     )
 
 

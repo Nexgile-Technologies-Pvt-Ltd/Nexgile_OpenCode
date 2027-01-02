@@ -104,7 +104,7 @@ export const isOnlyCredit = (note: string): boolean => {
 }
 export const clip = (said: string): string => shortText(said.replace(/\s+/g, ' ').trim(), SAID)
 /** What makes a value out of many rows, and how many of its arguments say of what. One more is the condition of the rows that it takes. */
-const OVER_ROWS: Readonly<Record<HowMade, number>> = { sum: 1, average: 1, min: 1, max: 1, count_different: 1, count: 0 }
+const OVER_ROWS: Readonly<Record<HowMade, number>> = { sum: 1, average: 1, min: 1, max: 1, count_different: 1, percentile: 1, count: 0 }
 /** The rows that count in one of the columns at least. Null: every one. */
 export function rowsIn({ columns, where }: CheckedQuestion): Expr | null {
   const each = columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : []))

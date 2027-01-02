@@ -364,7 +364,7 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
-        cameAgain: stand ? { came: stand.came, read: stand.read, run: stand.runId } : null,
+        cameAgain: stand ? { came: stand.came, read: stand.read, toRead: stand.toRead, run: stand.runId } : null,
         ...(hasTries !== undefined && { hasTries }),
         ...(throughKey && { throughKey }),
         ...(heldAt !== null && { heldAt }),

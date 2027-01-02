@@ -238,3 +238,60 @@ describe('who says what it is', () => {
     expect(JSON.stringify(await troubles())).not.toContain('request.may_have_come')
   })
 })
+
+describe('a letter that says that somebody has died', () => {
+  const DIED = 'My husband died on 3 December.'
+  const HEARD = 'A letter that you work on says that somebody has died.'
+  const NOES = '/api/v1/areas/finance/said-no'
+  const ofDeath = async (who = max) => (await list(who)).asks.filter(({ asks }: any) => asks === 'died')
+  const troubles = async () => JSON.stringify((await call(program, max, 'GET', '/api/v1/areas/finance/troubles')).body)
+
+  test('stands there with what the company may know them by, the agent hears how to answer, and one press ends every letter to them', async () => {
+    await closeAll()
+    const run = await letter(`Where is my lamp?\n\n${DIED} His customer number was K-4711, and you still write to karl@weber.test.`, ANSWERS, { email: 'anna@weber.test' })
+    const [one] = await ofDeath()
+    expect(one).toMatchObject({
+      asks: 'died', what: null, due: null, isLate: false, sentence: DIED, contact: 'anna@weber.test', words: 'shown', run: { id: run }, request: null, saidNo: null,
+      marks: [{ kind: 'number', is: 'K-4711', isWriter: false }, { kind: 'email', is: 'karl@weber.test', isWriter: false }, { kind: 'email', is: 'anna@weber.test', isWriter: true }],
+    })
+    expect([world.heard[0]!.told.includes(HEARD), world.heard[0]!.told.includes(TOLD)]).toEqual([true, false])
+    expect(world.heard[0]!.told.split('# What people of the company look after')[1]).not.toMatch(/husband|4711|weber/u)
+    expect([(await troubles()).includes('request.somebody_died'), (await troubles()).includes('request.may_have_come')]).toEqual([true, false])
+
+    // it is no request, and an entry of another kind takes no letter
+    const asRequest = { key: crypto.randomUUID(), ask: one.id, what: 'delete', laws: ['gdpr'], came: one.came, by: 'email', name: 'Karl Weber', contact: null, texts: ['karl@weber.test'] }
+    expect(await call(program, max, 'POST', REQUESTS, asRequest)).toMatchObject({ status: 409, body: { error: { reason: 'ask_over' } } })
+    const marks = [{ kind: 'number', is: 'K-4711' }, { kind: 'email', is: 'karl@weber.test' }]
+    expect(await call(program, max, 'POST', NOES, { what: 'write', marks, ask: one.id })).toMatchObject({ status: 400, body: { error: { reason: 'not_this', fields: [{ field: 'ask' }] } } })
+    for (const who of [lea, bo]) expect((await call(program, who, 'POST', NOES, { what: 'died', marks, ask: one.id })).status).toBe(403)
+
+    const added = await call(program, max, 'POST', NOES, { what: 'died', marks, ask: one.id })
+    expect(added).toMatchObject({ status: 201, body: { isNew: true } })
+    // the answer got lost, and the same is sent once more: it is the same entry. Somebody who writes something else hears that the letter is done
+    expect(await call(program, max, 'POST', NOES, { what: 'died', marks, ask: one.id })).toMatchObject({ status: 201, body: { isNew: false, number: added.body.number } })
+    expect(await call(program, max, 'POST', NOES, { what: 'died', marks: [{ kind: 'number', is: 'K-9999' }], ask: one.id })).toMatchObject({ status: 409, body: { error: { reason: 'ask_over' } } })
+    expect((await call(program, max, 'GET', `${ASKS}/${one.id}`)).body).toMatchObject({ state: 'noted', saidNo: added.body.number, decidedBy: { name: 'Max' } })
+    expect((await call(program, lea, 'GET', `${NOES}?what=died`)).body.list).toMatchObject([{ number: added.body.number, what: 'died', marks: ['number', 'email'] }])
+    expect([await ofDeath(), (await troubles()).includes('request.somebody_died')]).toEqual([[], false])
+
+    // her next letter is nothing new for the people, and the agent hears it all the same
+    world.heard.length = 0
+    await letter(`As I wrote: ${DIED} When does the contract end?`, ANSWERS, { email: 'anna@weber.test' })
+    expect([await ofDeath(), world.heard[0]!.told.includes(HEARD)]).toEqual([[], true])
+  })
+
+  test('there can be nothing to do, and that can be taken back', async () => {
+    await closeAll()
+    await letter('Mein Vater ist am 3. Dezember verstorben. Bitte beenden Sie seinen Vertrag.', ANSWERS, { email: 'tom@weber.test' })
+    const [{ id, sentence }] = await ofDeath()
+    expect(sentence).toBe('Mein Vater ist am 3. Dezember verstorben.')
+    expect([(await call(program, max, 'PUT', `${ASKS}/${id}/state`, { state: 'none' })).status, await ofDeath()]).toEqual([204, []])
+    expect([(await call(program, max, 'PUT', `${ASKS}/${id}/state`, { state: 'open' })).status, (await ofDeath()).length]).toEqual([204, 1])
+  })
+
+  test('what a colleague tells an agent is no letter: they know it, and nothing waits', async () => {
+    await closeAll()
+    await emma.answer(await emma.begin(`${DIED} Can I take leave next week?`))
+    expect([await ofDeath(), world.heard[0]!.told.includes(HEARD)]).toEqual([[], false])
+  })
+})

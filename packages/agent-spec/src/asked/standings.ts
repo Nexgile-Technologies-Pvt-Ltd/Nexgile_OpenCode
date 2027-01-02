@@ -197,7 +197,7 @@ const callOf = (name: string, args: Expr[]): Expr => ({ kind: 'call', name, args
 
 interface Used { table: AskableTable; standing: Standing; as: string; isOptional: boolean; paths: readonly string[]; amounts: ReadonlySet<string> }
 type Call = Extract<Expr, { kind: 'call' }>
-const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different'])
+const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different', 'percentile'])
 const isOnly = (expr: Expr, paths: readonly string[]): boolean => { const all = columnsIn(expr); return all.length > 0 && all.every((one) => paths.includes(one)) }
 const partsOnly = (expr: Expr | null | undefined, paths: readonly string[]): Expr[] => (expr ? allOf(expr).filter((one) => isOnly(one, paths)) : [])
 const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))

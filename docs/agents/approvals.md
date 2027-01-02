@@ -113,6 +113,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "The lamp has burnt my daughter's hand", or "you have sent me the invoice of another customer", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt or can be, or that data is in the wrong hands](danger-in-a-letter.md).
 
+## Somebody has died
+
+"My husband died on 3 December", in a letter about an invoice. Until somebody of the company has looked at such a letter, what an agent sends, pays or orders because of it waits for a person. The same holds for what goes out to somebody of whom one of your systems says that they have died, in a field such as `deceased`. What is found and what waits stands in [somebody has died](somebody-has-died.md).
+
 ## A day that is another one by now
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
@@ -120,6 +124,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 ## It came in on another day
 
 A cancellation came in on 30 November, and the agent books it for 2 December, when it has read it. The agent hears the right day first. When it stays with the other one, a person decides, reads both days above the buttons, and gives the agent the right one with one press: "No, take 30 November 2026". How the Runtime knows when something came in, and which fields and sentences it looks at, stands in [It came in on 30 November, and it is booked for 2 December](came-in.md).
+
+## Something else stands in the calendar at this time
+
+Ten o'clock was free when the agent looked, and a colleague has entered somebody else since. Or two customers have asked for the same hour in the same minute. Right before an appointment is made or moved, the calendar is asked once more, and the agent hears what is free instead. When it stays with its time, a person decides, also where the package asks nobody. They read above the buttons who is busy and from when until when, and give the agent a free time with one press. What is looked at, and how you name a calendar in which several appointments may stand at the same time, stands in [Two customers get the same appointment](appointments.md).
 
 ## A text that holds on other days
 

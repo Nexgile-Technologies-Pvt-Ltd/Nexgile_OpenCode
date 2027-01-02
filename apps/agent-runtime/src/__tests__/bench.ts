@@ -213,7 +213,7 @@ BOOKING_AREAS.push('fort')
 const TABLE_AREAS = ['seedbed', 'rockery', 'hedgerow', 'compost', 'windbreak', 'espalier']
 BOOKING_AREAS.push(...TABLE_AREAS)
 // and those in which one sender sends very many (#2215)
-BOOKING_AREAS.push('millpond', 'tidepool')
+BOOKING_AREAS.push('millpond', 'tidepool', 'heronry')
 // and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
@@ -284,7 +284,7 @@ REPEAT_AREAS.push(...RECHECK_AREAS)
 const SAID_NO_AREAS = ['protest', 'veto']
 REPEAT_AREAS.push(...SAID_NO_AREAS)
 /** For what comes later for a case (`came-again.e2e.ts`): the workflows of came-again-flows.ts, each test with an area of its own. */
-const SECOND_AREAS = ['tenon', 'spokeshave', 'dovetail']
+const SECOND_AREAS = ['tenon', 'spokeshave', 'dovetail', 'mortise']
 REPEAT_AREAS.push(...SECOND_AREAS)
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
@@ -337,7 +337,7 @@ for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The next two are for those who have said no to agents, and the last ones for what stands in the middle of a letter
 /** Of these, the ones to whose mails letters come as files (#2215). */
 const ENCLOSED = ['enclosure', 'codicil', 'coverlet']
-const REQUEST_AREAS = [...ENCLOSED, 'petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'boomerang', 'rebound', 'ricochet', 'jeopardy', 'ultimatum', 'respite', 'reprieve']
+const REQUEST_AREAS = [...ENCLOSED, 'petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'boomerang', 'rebound', 'ricochet', 'jeopardy', 'epitaph', 'obituary', 'elegy', 'requiem', 'ultimatum', 'respite', 'reprieve']
 for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
 // and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
 const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']
@@ -2165,7 +2165,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async workbook(book) {
     return { base64: Buffer.from(excelFile(book)).toString('base64') }
   },
-  async starts({ area = 'finance', triggers, runs = 0, senders = [], heldSince, testInput, examples = [], asPerson = false, steps, ...more }) {
+  async starts({ area = 'finance', triggers, runs = 0, senders = [], letters = [], heldSince, testInput, examples = [], asPerson = false, steps, ...more }) {
     const test: Record<string, string> = testInput ? { 'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: returns\ninput: ${JSON.stringify(testInput)}\nmust: true\nexpect: { result: taken }\n` } : {}
     const files = workflow({ triggers, ...more })
     if (steps) files['workflows/returns.yaml'] = files['workflows/returns.yaml']!.replace('steps:\n', `$&${steps}`)
@@ -2174,6 +2174,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await activate(program!, { ...files, ...test }, area)
     for (let number = 1; number <= runs; number++) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}` }, by: { kind: 'person', id: 'person-1' } })
     for (const email of senders) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}`, email }, by: { kind: 'api', id: 'key-of-shop' } })
+    // each comes as an event of its own to the start `letters`
+    for (const text of letters) await program!.runtime.starts.startByEvent({ areaId: area, trigger: 'orders.returns.letters', id: Bun.randomUUIDv7(), accessKey: null, input: { order: `S-${Bun.randomUUIDv7()}`, text } })
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`

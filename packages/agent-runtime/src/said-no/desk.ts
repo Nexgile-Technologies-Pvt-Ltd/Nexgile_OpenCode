@@ -4,6 +4,7 @@
  */
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Clock } from '../contracts/index.ts'
+import { noteAsk } from '../person-requests/asks.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import { addSaidNo, type AreaActor, type AreaTx, countSaidNo, endSaidNo, getPersonRequest, getSaidNo, holdArea, listMarksOf, listSaidNo, type SaidNoRow, type SaidNoTo, saidNoOf, type Store } from '../store/index.ts'
 import { formsOf, formsTyped, type NotAMark, type WrittenMark } from './marks.ts'
@@ -11,9 +12,10 @@ import { keptPrints, openMark, printsOf, sealMark } from './prints.ts'
 
 /**
  * `not_there`: there is no such no. `over`: it was taken back already. `no_request`: there is no such request in this area. `no_marks`: nothing says who it is.
- * The others say what is wrong with the mark at `place`.
+ * `ask_over`: somebody else has looked at this letter already. `not_this`: it says nothing of a death, or the entry is for something else. The others say what
+ * is wrong with the mark at `place`.
  */
-export type SaidNoRefusal = 'not_there' | 'over' | 'no_request' | 'no_marks' | NotAMark
+export type SaidNoRefusal = 'not_there' | 'over' | 'no_request' | 'no_marks' | 'ask_over' | 'not_this' | NotAMark
 export class SaidNoRefused extends Error {
   override readonly name = 'SaidNoRefused'
   constructor(readonly code: SaidNoRefusal, message: string, /** Of a mark, from 0. */ readonly place: number | null = null) {
@@ -26,13 +28,13 @@ const WHY: Record<NotAMark, string> = {
   too_short: 'is too short: it would be found in the data of others.',
 }
 
-/** More than one person has. */
-export const MOST_MARKS = 10
 export interface NewSaidNo {
   what: SaidNoTo
   marks: readonly WrittenMark[]
   /** The request of this person behind it. */
   request: number | null
+  /** Of `died`: the letter that says it, as `person_asks.list` names it. Somebody has looked at it then. */
+  ask?: string | null
 }
 export interface SaidNoDeskOptions {
   store: Store
@@ -75,7 +77,7 @@ export class SaidNoDesk {
     return marks.length === 0 ? null : marks.map((mark) => openMark(this.sealer, tx.area, number, mark))
   }
 
-  private async note(areaId: string, { what, marks, request }: NewSaidNo, actor: AreaActor & { id: string }, again: string | null): Promise<{ number: number; isNew: boolean }> {
+  private async note(areaId: string, { what, marks, request, ask = null }: NewSaidNo, actor: AreaActor & { id: string }, again: string | null): Promise<{ number: number; isNew: boolean }> {
     const { store, clock } = this.options
     if (marks.length === 0) throw new SaidNoRefused('no_marks', 'Name an address, a telephone number or the number by which this person is known.')
     const read = marks.map((mark, place) => {
@@ -85,16 +87,26 @@ export class SaidNoDesk {
     })
     return store.inArea(areaId, async (tx) => {
       await holdArea(tx)
+      const lookedAt = async (number: number): Promise<void> => {
+        if (ask === null) return
+        const is = what === 'died' ? await noteAsk(tx, ask, { saidNo: number, by: actor.id }, clock.now()) : 'other'
+        if (is === 'over') throw new SaidNoRefused('ask_over', 'Somebody else has looked at this letter already.')
+        if (is === 'other') throw new SaidNoRefused('not_this', 'This is no letter that says that somebody has died, or the entry is for something else.')
+      }
       if (request !== null && !(await getPersonRequest(tx, request))) {
         // the copy does not know the request either
         if (again !== null) request = null
         else throw new SaidNoRefused('no_request', 'There is no such request in this area.')
       }
       const before = await this.same(tx, what, request, read.map(({ all }) => all))
-      if (before !== null) return { number: before, isNew: false }
+      if (before !== null) {
+        await lookedAt(before)
+        return { number: before, isNew: false }
+      }
       const notedBy = actor.kind === 'access_key' ? `key:${actor.id}` : actor.id
       const number = await addSaidNo(tx, { what, request, notedBy, at: clock.now(), marks: (of) => read.map(({ kind, is, prints }, index) => ({ kind, prints, written: sealMark(this.sealer, areaId, of, index + 1, is) })) })
       await addAreaEvent(tx, clock, { type: 'no.said', v: 1, actor: again === null ? actor : { kind: 'system' }, details: { no: number, what, request, marks: [...new Set(read.map(({ kind }) => kind))], ...(again !== null && { again }) } })
+      await lookedAt(number)
       return { number, isNew: true }
     }, 'said_no.add')
   }

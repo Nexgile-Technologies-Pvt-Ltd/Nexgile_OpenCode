@@ -162,7 +162,7 @@ export class RequestDesk {
       const added = await addPersonRequest(tx, { key, what, laws: sorted, cameOn: came, cameBy: by, dueOn: due, places: asPlaces(places), notedBy: actor.id, at: clock.now(), who: (number) => sealWho(keys, areaId, number, who) })
       if (added.isNew) await addAreaEvent(tx, clock, { type: 'request.received', v: 1, actor, details: { request: added.number, what, laws: sorted, came, by, due } })
       // the same form once more, after its answer was lost, has noted it already
-      if (added.isNew && ask !== null && !(await noteAsk(tx, ask, { request: added.number, by: actor.id }, clock.now()))) throw new RequestRefused('ask_over', 'Somebody else has looked at this sentence already: it is noted, or it is none.')
+      if (added.isNew && ask !== null && (await noteAsk(tx, ask, { request: added.number, by: actor.id }, clock.now())) !== 'done') throw new RequestRefused('ask_over', 'Somebody else has looked at this sentence already: it is noted, or it is none.')
       return added
     }, 'person_requests.add')
   }

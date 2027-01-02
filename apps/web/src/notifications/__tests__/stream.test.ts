@@ -394,6 +394,27 @@ describe('reconnects', () => {
     late.center.stop()
   })
 
+  test('a page that was sent nothing yet goes on from where its stream began, and so does a tab that takes over; nobody reads everything again', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const [first, second] = [tab(shared), tab(shared)]
+    for (const t of [first, second]) t.center.start()
+    await settle(20)
+    first.streams[0]!.write(`id: ${itemId(1)}\nevent: unread\ndata: {"count":3}\n\n`)
+    await settle(20)
+    for (const l of [...first.comesBack]) l()
+    await shared.timers.advance(0)
+    await settle(20)
+    expect(first.opens).toEqual([null, itemId(1)])
+    first.streams[1]!.write(`event: unread\ndata: {"count":3}\n\n`)
+    await settle(20)
+    first.center.stop()
+    await settle(20)
+    expect(second.opens).toEqual([itemId(1)])
+    expect([...first.events, ...second.events].filter(e => e.kind === 'resync')).toEqual([])
+    second.center.stop()
+  })
+
   test('a stream without any sign of life for a minute is dead: it is opened again from the last notification', async () => {
     const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
     const t = tab(shared)

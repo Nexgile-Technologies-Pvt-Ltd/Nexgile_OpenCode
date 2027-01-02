@@ -46,7 +46,6 @@ import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { sayRate } from '@nexgile/agent-spec/meanings'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
@@ -70,6 +69,7 @@ import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepData, StepTemplate } from './write-step.ts'
 import type { PromisedInWork } from '../promises/told.ts'
+import type { LetterAsk } from '../store/index.ts'
 import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
@@ -120,11 +120,13 @@ export interface AgentRequestInput {
   /** What the text of a person has to be. Not for helpers: an agent writes to them. */
   fitRules?: FitRules | null
   /** `AgentStepRequest.ownData`. Not for helpers: they answer an agent. */
-  ownData?: readonly OwnDataAsk[]
+  ownData?: readonly LetterAsk[]
   /** `AgentStepRequest.promised`. Not for helpers. */
   promised?: PromisedInWork
   /** `AgentStepRequest.danger`. Not for helpers. */
   danger?: readonly Danger[]
+  /** `AgentStepRequest.onlyThanks`. Not for helpers. */
+  onlyThanks?: true
 }
 
 export interface AgentRequestOptions {
@@ -170,6 +172,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.ownData && { ownData: input.ownData }),
     ...(input.promised && { promised: input.promised }),
     ...(input.danger && { danger: input.danger }),
+    ...(input.onlyThanks && { onlyThanks: input.onlyThanks }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -216,7 +219,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, onlyThanks: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

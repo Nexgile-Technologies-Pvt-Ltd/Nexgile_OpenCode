@@ -25,7 +25,8 @@ import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
-import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, isOver, lastOfCase, NEWS_KEEPER, NEWS_WAITS, withDigests } from '../came-again/index.ts'
+import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, differences, isOver, lastOfCase, NEWS_KEEPER, NEWS_WAITS, withDigests } from '../came-again/index.ts'
+import { beginsWithThanks, cameWithThanks, isLetterOfThanks } from '../came-again/only-thanks.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
@@ -34,7 +35,7 @@ import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findHeldCases, findTriggers, holdSender, MANY_FROM_ONE, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, countThanks, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findHeldCases, findTriggers, holdSender, MANY_FROM_ONE, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -99,6 +100,7 @@ interface Asked {
   makesInput?: EventStart['makesInput']
   ownCase?: string
   onSameEvent?: EventStart['onSameEvent']
+  evenThanks?: boolean
   /** Of `StartRequest.headers`, those that a connection of the area passes on. */
   passOn?: PassedOn
   wrongHeader?: WrongHeader
@@ -157,6 +159,8 @@ interface SomethingElse {
   /** `begin`: a new run of the case. `keep`: it stands in the record of the run that is there. */
   does: 'begin' | 'keep'
   waits: boolean
+  /** All that is new in it is a thank-you: no run begins with it, none waits for it, and nobody has to read it. */
+  isThanks: boolean
   now: CaseNow & { last: JsonObject }
 }
 /** Who holds a run for which something else came, until a person has looked at it. */
@@ -495,6 +499,8 @@ export class Starts {
     }
     /** The run that is there stays the only one of its case. */
     const isJoined = there?.isHeld === true && news?.does !== 'begin'
+    const { trigger: said } = trigger
+    if (!isJoined && !asked.evenThanks && 'thanks' in said && said.thanks === 'nothing' && (asked.entry ? isLetterOfThanks(asked.entry) : beginsWithThanks(input))) return this.leaveOut(asked, row, at)
     if (!isJoined && this.options.room?.hasRoom() === false) return this.refuse(asked, row.id, RUNTIME_FULL.reason, RUNTIME_FULL.message)
     // a file that came before for this case can come with the next thing too
     const problems = allProblems.filter(({ code, path }) => code !== 'file_used' || !there || fileAt(files, path)?.caseId !== there.caseId)
@@ -520,7 +526,7 @@ export class Starts {
     // what a clock or a program has written asks nothing, and nobody has written what somebody tries
     const isNobodys = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic
     const cameAt = asked.happened?.at ?? at
-    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => lettersOfInput(checked.input, input, cameAt)) ?? [])
+    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, cameAt)) ?? [])
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
@@ -536,7 +542,7 @@ export class Starts {
       if (release.kind === 'none' || release.release?.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
       const eventId = Bun.randomUUIDv7()
       // the approvals of a run, the stops and then the run itself: always in this order
-      if (isJoined && news) await lookAtYesOfCase(tx, caseId, at)
+      if (isJoined && news && !news.isThanks) await lookAtYesOfCase(tx, caseId, at)
       if (isJoined && news?.waits) await lockStops(tx)
       if (asked.name) {
         const { kept: names } = asked.name
@@ -621,6 +627,16 @@ export class Starts {
     return result
   }
 
+  /** A letter that says nothing but thanks begins no run, as the package says of this start. It is counted, once however often it comes. */
+  private async leaveOut({ areaId, name }: Asked, { id: triggerId, releaseDigest }: ReadyTrigger, at: Date): Promise<StartRefused> {
+    const { store, hidesInName } = this.options
+    const key = name && name.kept[name.text !== null && (await hidesInName(areaId, name.text, releaseDigest)) ? 1 : 0]
+    await store.inArea(areaId, async (tx) => {
+      if (!key || (await refuseTriggerEvent(tx, { id: Bun.randomUUIDv7(), triggerId, key, at }))) await countThanks(tx, triggerId, at)
+    }, 'starts.only_thanks')
+    return ONLY_THANKS
+  }
+
   /**
    * Whether this start brings something else for its case than what came last, and what becomes of that. Null: it is the same once more, or nobody has to hear of it.
    */
@@ -629,10 +645,14 @@ export class Starts {
     const { open, over, ...counts } = againOf(workflow)
     if (!bringsNews(asked, { workflow })) return null
     const now = await caseNow(this.options, areaId, runId)
-    if (!now?.last || (now.isOver ? over : open) === 'nothing' || changedFields(now.last, input, counts).length === 0) return null
+    if (!now?.last || (now.isOver ? over : open) === 'nothing') return null
+    const differs = differences(now.last, input, counts)
+    if (differs.length === 0 || (now.thanks && changedFields(now.thanks, input, counts).length === 0)) return null
     // whoever sees only their own runs hears that it is somebody else's, and puts nothing into it
     if (seesOnlyOwn && !(await this.isOwn(areaId, runId, by))) return null
-    return { does: now.isOver && over === 'begin' ? 'begin' : 'keep', waits: !now.isOver && open === 'wait', now: { ...now, last: now.last } }
+    // a person of the company has a reason to enter it, whatever it says
+    const isThanks = by.kind !== 'person' && cameWithThanks(input, differs, counts.ignore)
+    return { does: now.isOver && over === 'begin' && !isThanks ? 'begin' : 'keep', waits: !now.isOver && open === 'wait' && !isThanks, isThanks, now: { ...now, last: now.last } }
   }
 
   /** Holds the run of the case. What was decided about it holds only as long as it is as far as it was. */
@@ -650,12 +670,15 @@ export class Starts {
     const { record, classes, clock, harm = harmDesk() } = this.options
     const { came } = (await cameAgainOf(tx, runId))!
     // something else has come since the look, and this one is compared with it
-    const last = came === news.now.came ? news.now.last : await lastOfCase(this.options, tx, runId)
+    const { last, thanks } = came === news.now.came ? news.now : await lastOfCase(this.options, tx, runId)
     // where the area hides something, only its signs say that it is the same once more
-    const changed = last && changedFields(last, withDigests(checked.input, digestsIn(files)), againOf(start.workflow))
-    if (!changed || changed.length === 0) return null
+    const [now, again] = [withDigests(checked.input, digestsIn(files)), againOf(start.workflow)]
+    const changed = last && changedFields(last, now, again)
+    if (!changed || changed.length === 0 || (thanks && changedFields(thanks, now, again).length === 0)) return null
+    // what came meanwhile can say that it was no answer to this, or that more is new in it. What waits for it is held before the run is
+    if (news.isThanks && came !== news.now.came && !cameWithThanks(now, differences(last, now, again), again.ignore)) throw new Again()
     if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: harm.tells(asked.areaId), at })
-    const number = await countCameAgain(tx, caseId)
+    const number = await countCameAgain(tx, caseId, news.isThanks)
     if (number === null) {
       await addTrouble(tx, { code: CAME_TOO_OFTEN, about: { trigger: row.id, run: runId }, message: `${MOST_CAME_AGAIN} more things came over "${row.id}" for the case of the run ${runId}, and what comes now is not kept any more. Look whether the key of the case is right: it may stand for more than one case.`, at })
       return null
@@ -666,9 +689,9 @@ export class Starts {
     const { kind, id } = asked.by
     await record.appendIn(tx, {
       scope: { areaId: asked.areaId, runId, caseId, releaseDigest: (await releaseOfRun(tx, runId))! }, eventKey: `case.came_again:${number}`, actor: kind === 'person' ? { kind, id } : { kind: 'system' },
-      event: { type: 'case.came_again', v: 1, number, start: row.id, startedBy: { kind: kind as 'person' | 'event' | 'api', id }, input: checked.input, changed, waits: news.waits },
+      event: { type: 'case.came_again', ...(news.isThanks ? { v: 2, waits: false } : { v: 1, waits: news.waits }), number, start: row.id, startedBy: { kind: kind as 'person' | 'event' | 'api', id }, input: checked.input, changed },
     })
-    await tellAskedOfCase(tx, caseId)
+    if (!news.isThanks) await tellAskedOfCase(tx, caseId)
     return number
   }
 
@@ -872,11 +895,12 @@ function forTrial(all: readonly ReadyTrigger[]): ReadyTrigger[] {
 const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'app', 'schedule']
 
 const WAYS: Record<TriggerKind, string> = { manual: 'by hand', api: 'by a program', event: 'by an event', app: 'by a ready connection', schedule: 'by the clock' }
-const NEVER: ReadonlySet<StartRefusal> = new Set<StartRefusal>(['input_wrong', 'no_case_key', 'case_key_hidden', 'content_refused'])
+const NEVER: ReadonlySet<StartRefusal> = new Set<StartRefusal>(['input_wrong', 'no_case_key', 'case_key_hidden', 'content_refused', 'only_thanks'])
 /** Of something that has happened: it can start no run, also not later. Every other reason passes. */
 export const isRefusedForGood = (reason: StartRefusal): boolean => NEVER.has(reason)
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 const FILES_WAIT = refused('files_wait', 'Nobody has looked into these files yet, and no run begins before that. Try again in a moment.')
+const ONLY_THANKS = refused('only_thanks', 'This says nothing but thanks, and the workflow begins no run with it.')
 const GONE = 'No active release has this start any more.'
 const NOT_OPEN = 'This start is for operators and builders, and for the roles that its workflow names. You have none of them in this area.'
 export const noSuchWorkflow = (workflow: string): StartRefused => refused('no_such_workflow', `No active release of this area has a workflow "${startOf(workflow, 100)}" that can be started.`)

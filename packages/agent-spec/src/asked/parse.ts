@@ -3,7 +3,7 @@
  * SELECT over approved tables, with conditions, groups and an order. Nothing of its text ever reaches a database. A program writes the query
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
-import type { Spot } from '../expr/tree.ts'
+import type { Share, Spot } from '../expr/tree.ts'
 import { sayTorn, tornApart } from './brackets.ts'
 import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
@@ -22,7 +22,7 @@ export type AskedExpr = Spot &
     | { kind: 'span'; count: number; unit: string }
     | { kind: 'name'; table: string | null; name: string; isQuoted?: boolean }
     | { kind: 'all'; table: string | null }
-    | { kind: 'call'; name: string; args: AskedExpr[]; isDistinct: boolean; /** FILTER (WHERE …) */ only: AskedExpr | null }
+    | { kind: 'call'; name: string; args: AskedExpr[]; isDistinct: boolean; /** FILTER (WHERE …) */ only: AskedExpr | null; /** Of `percentile`. Without it `median` is the one in the middle. */ share?: Share }
     | { kind: 'compare'; op: CompareSign; left: AskedExpr; right: AskedExpr }
     | { kind: 'math'; op: '+' | '-' | '*' | '/'; left: AskedExpr; right: AskedExpr }
     | { kind: 'logic'; op: 'and' | 'or'; left: AskedExpr; right: AskedExpr }
@@ -35,7 +35,7 @@ export type AskedExpr = Spot &
     /** `EXISTS (SELECT 1 FROM b WHERE …)`, and with `of` `a IN (SELECT b FROM c WHERE …)`. Only where `mayChoose` is given. */
     | { kind: 'rows'; of: Extract<AskedExpr, { kind: 'name' }> | null; query: AskedQuery }
     /** `sum(turnover) OVER (PARTITION BY region ORDER BY month)`: out of several lines of the answer. `of`: null for `count(*)`. Only where `mayWorkOn` is given. */
-    | { kind: 'over'; name: string; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
+    | { kind: 'over'; name: string; share?: Share; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
     /** `rank() OVER (PARTITION BY region ORDER BY turnover DESC)`: the place of a line among those of its region. Only where `mayWorkOn` is given. */
     | { kind: 'place'; name: string; by: AskedExpr[]; order: Array<{ expr: AskedExpr; isDescending: boolean }> }
     /** `level(g.title, 1)`, out of the rows above (`inside.ts`). No query has it. `of` and `keys`: the value and the key of the row itself, of the one in which it lies, and so on. */
@@ -685,38 +685,46 @@ class Reader {
     const early = isOverRows && this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('order') || this.isWord('separator') || this.isWord('within')) this.fail('not_allowed', 'The values inside a function have no order.')
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
-    if (this.mayWorkOn && (token.text === 'percentile_cont' || token.text === 'percentile_disc') && this.word('within', 'group')) return this.middle(token, args)
+    const share = this.mayWorkOn && SHARES.has(token.text) ? this.share(token, args) : null
     const only = early ?? (this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null)
-    if (this.mayWorkOn && this.isWord('over') && this.isSign('(', this.ahead(1))) return this.over(token, args, isDistinct, only)
+    if (this.mayWorkOn && this.isWord('over') && this.isSign('(', this.ahead(1))) return this.over(token, share === null ? args : [share.of], isDistinct, only, share)
     if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. For the first ones, sort with ORDER BY and take LIMIT.')
     // what stands there and would be left out without a word makes another number than the one that was asked for
     if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
-    if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
+    if (only !== null && args.length > 0 && !isOverRows && share === null && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
     const spot = { from: token.from, to: this.tokens[this.at - 1]!.to }
+    if (share !== null) return { kind: 'call', name: share.at === null ? 'median' : 'percentile', args: [share.of], isDistinct: false, only, ...(share.at && { share: share.at }), ...spot }
     // `sum(net, kind = 'R')`, as the map writes the formulas of its numbers, and a model reads them there
     if (isOverRows && only === null && args.length === 2 && isCondition(args[1]!)) return { kind: 'call', name: token.text, args: [args[0]!], isDistinct, only: args[1]!, ...spot }
     return { kind: 'call', name: token.text, args, isDistinct, only, ...spot }
   }
 
-  /** `percentile_cont(0.5) WITHIN GROUP (ORDER BY turnover)` */
-  private middle(token: Extract<Token, { kind: 'word' }>, [part]: AskedExpr[]): AskedExpr {
-    this.need('sign', '(', 'Write median(turnover).')
-    if (!this.word('order', 'by')) this.fail('unexpected', 'Write median(turnover).')
-    const { expr } = this.order()
-    const end = this.next
-    this.need('sign', ')', 'The brackets behind WITHIN GROUP have no end.')
-    if (part?.kind !== 'number' || Number(part.value) !== 0.5) this.fail('not_allowed', 'Only the middle one can be asked for: median(turnover).', token)
-    return { kind: 'call', name: 'median', args: [expr], isDistinct: false, only: null, from: token.from, to: end.to }
+  /** `percentile_cont(0.9) WITHIN GROUP (ORDER BY days)`, and `quantile(days, 0.9)` as other databases write it. `at` is null for the one in the middle. */
+  private share(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[]): { of: AskedExpr; at: Share | null } {
+    const isBehind = this.word('within', 'group')
+    let isDescending = false
+    let [of, part, ...more] = isBehind ? [undefined, ...args] : args
+    if (isBehind) {
+      this.need('sign', '(', SHARE_IS_WRITTEN)
+      if (!this.word('order', 'by')) this.fail('unexpected', SHARE_IS_WRITTEN)
+      ;({ expr: of, isDescending } = this.order())
+      this.need('sign', ')', 'The brackets behind WITHIN GROUP have no end.')
+    }
+    if (of === undefined || more.length > 0 || part?.kind !== 'number') return this.fail('wrong_arguments', SHARE_IS_WRITTEN, token)
+    const share = Number(part.value)
+    if (!(share > 0 && share < 1)) return this.fail('wrong_arguments', `${share > 1 && share < 100 ? `${share} of a hundred is ${Number((share / 100).toFixed(12))}` : 'The share lies between 0 and 1'}. ${SHARE_IS_WRITTEN}`, part)
+    const isOne = ONE_OF_THEM.test(token.text)
+    return { of, at: share === 0.5 && !isOne ? null : { at: isDescending ? String(Number((1 - share).toFixed(12))) : part.value, isOne } }
   }
 
   /** What stands behind `sum(turnover)`. */
-  private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null): AskedExpr {
+  private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null, share: { at: Share | null } | null): AskedExpr {
     // `sum(turnover) FILTER (WHERE …) OVER ()`: of the rows that fit, added up in each line first and over the lines then, it is the same
     const mayMove = only !== null && token.text === 'sum' && args.length === 1 && ((args[0]!.kind === 'name' && args[0]!.table === null) || (args[0]!.kind === 'call' && args[0]!.only === null && !isDistinct))
     const [of] = mayMove ? args.map((one): AskedExpr => (one.kind === 'call' ? { ...one, only } : { kind: 'call', name: one.kind === 'name' ? one.name : '', args: [], isDistinct: false, only, from: one.from, to: one.to })) : args
     const spot = { from: token.from, to: this.ahead(1).to }
     const isPlace = PLACES.has(token.text)
-    if (!isPlace && !Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, sort with ORDER BY and take LIMIT, and for the first ones of each group write ${BEST_OF_EACH}. How one time differs from the one before it, the answer says by itself.`, spot)
+    if (!isPlace && !Object.hasOwn(FUNCTIONS, token.text) && share === null) this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, sort with ORDER BY and take LIMIT, and for the first ones of each group write ${BEST_OF_EACH}. How one time differs from the one before it, the answer says by itself.`, spot)
     if (only !== null && !mayMove) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
     if (isPlace && (of !== undefined || isDistinct)) this.fail('wrong_arguments', `Nothing stands in the brackets of ${token.text}(): ${BEST_OF_EACH}.`, spot)
     if (!isPlace && (args.length > 1 || of === undefined)) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
@@ -729,7 +737,7 @@ class Reader {
     const end = this.next
     this.need('sign', ')', 'The brackets behind OVER have no end.')
     if (isPlace) return { kind: 'place', name: token.text, by, order: order.map(({ expr, isDescending }) => ({ expr, isDescending })), from: token.from, to: end.to }
-    return { kind: 'over', name: token.text, of: of!.kind === 'all' ? null : of!, isDistinct, by, upTo: order[0] ? { expr: order[0].expr, isDescending: order[0].isDescending } : null, from: token.from, to: end.to }
+    return { kind: 'over', name: share === null ? token.text : share.at === null ? 'median' : 'percentile', ...(share?.at && { share: share.at }), of: of!.kind === 'all' ? null : of!, isDistinct, by, upTo: order[0] ? { expr: order[0].expr, isDescending: order[0].isDescending } : null, from: token.from, to: end.to }
   }
   /** `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which is what ORDER BY means without it. */
   private untilHere(): void {
@@ -784,6 +792,10 @@ const MOST_AROUND = 3
 const ONE_INSIDE = 'Two SELECTs never stand beside each other, and at most three around one: SELECT avg(turnover) FROM (SELECT date_trunc(\'month\', order_day) AS month, turnover FROM order GROUP BY 1). For a part and the whole of the same lines, write one of them: SELECT 100 * sum(turnover) FILTER (WHERE place <= 10) / sum(turnover) FROM (SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region).'
 const ONE_LINE_OF_ALL = 'Around another SELECT stands what is made of all its lines: SELECT avg(x) FROM (SELECT …), also with sum, min, max, median and count(*), or which of them stay: SELECT region, x FROM (SELECT …) WHERE x > 5. Joins, groups and the order stand inside.'
 const PLACES: ReadonlySet<string> = new Set(['rank', 'dense_rank', 'row_number'])
+/** The ways in which databases write the value below which a share of all lies. */
+const SHARES: ReadonlySet<string> = new Set(['percentile_cont', 'percentile_disc', 'percentile', 'quantile', 'quantile_cont', 'quantile_disc', 'approx_percentile', 'approx_quantile', 'percentile_approx'])
+const ONE_OF_THEM = /_disc$/
+const SHARE_IS_WRITTEN = 'Write percentile_cont(0.9) WITHIN GROUP (ORDER BY days): nine of ten have at most so many.'
 /** How the first ones of each group are asked for. */
 export const BEST_OF_EACH = 'QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) = 1, behind GROUP BY region, product'
 /** A model takes signs and zeros off a number that people typed, so that it fits the one of another table. The link of the map does that. */

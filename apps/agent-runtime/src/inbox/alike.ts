@@ -38,7 +38,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   const { rows, runs } = await store.inArea(area, async (tx) => {
     const rows: ApprovalRow[] = []
     for (const row of await listApprovalsAlike(tx, approvalId)) {
-      if (row.endsAt <= now || !mayDecideNow(row, person).may || row.farAbove?.length || row.mailSender || (await cameAgainOf(tx, row.runId))?.came) continue
+      if (row.endsAt <= now || !mayDecideNow(row, person).may || row.farAbove?.length || row.mailSender || (await cameAgainOf(tx, row.runId))?.toRead) continue
       if (votesOf(await listDecisions(tx, row.id)).some((d) => d.person === person.id)) continue
       rows.push(row)
     }

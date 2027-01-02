@@ -59,7 +59,7 @@ import type {
   CloudWorkspaceList,
 } from '@nexgile/shared/cloud/types'
 import { CodedError } from '@nexgile/shared/protocol'
-import { CloudNotSignedInError, isCloudAway, isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
+import { CloudNotSignedInError, isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
 
 export type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus }
 
@@ -390,7 +390,7 @@ export class CloudSpecsService {
       this.deps.log?.info(`[cloud-workspace] gateway token for ${address}${options.fresh ? ' (renewed after 4106)' : ''}, ends ${new Date(token.expiresAt).toISOString()}`)
       return token
     } catch (error) {
-      const isAway = isCloudAway(error)
+      const isAway = isCloudUnreachable(error)
       this.deps.log?.warn(`[cloud-workspace] no gateway token for ${address}: ${isAway ? 'the cloud cannot be reached' : error instanceof Error ? error.name : 'error'}`)
       throw isAway ? new CodedError('HANDLER_ERROR', `Could not reach Nexgile Cloud at ${address}.`, { isAway }) : error
     }

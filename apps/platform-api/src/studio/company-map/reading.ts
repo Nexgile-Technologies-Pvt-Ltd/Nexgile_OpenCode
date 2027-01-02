@@ -206,9 +206,9 @@ async function linesOf({ askable, tables }: Side, query: string, today: string):
   if (!found.ok) return null
   const ask = (question: CheckedQuestion) => answerOf(question, (id) => { const table = tables.get(id); if (!table) throw new NoRows(); return table }, { today })
   try {
-    const worked = (rows: Parameters<typeof workOnLines>[1]) => workOnLines(found.question, rows, false).rows
-    if (!isAcross(found.question)) return worked(ask(found.question))
-    const { rows } = await answerNumbers(found.question, askable, (question) => Promise.resolve({ rows: ask(question), more: false }))
+    const worked = (rows: Parameters<typeof workOnLines>[1]) => workOnLines(found.toAsk, rows, false).rows
+    if (!isAcross(found.toAsk)) return worked(ask(found.toAsk))
+    const { rows } = await answerNumbers(found.toAsk, askable, (question) => Promise.resolve({ rows: ask(question), more: false }))
     return worked(rows)
   } catch {
     return null

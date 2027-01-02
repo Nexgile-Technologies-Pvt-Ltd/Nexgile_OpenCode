@@ -44,7 +44,7 @@ export function amountsWithoutRate(question: CheckedQuestion, askable: Askable, 
     const conditions = one.where === null ? [] : conditionsIn(one.where)
     const plain = conditions.filter(hasNone)
     const tablesOfAll = one.tables.map(withoutRates)
-    const overRows = [...one.columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : []))].flatMap((part) => (part.kind === 'call' && ['sum', 'average', 'min', 'max'].includes(part.name) ? [part] : []))
+    const overRows = [...one.columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : []))].flatMap((part) => (part.kind === 'call' && ['sum', 'average', 'min', 'max', 'percentile'].includes(part.name) ? [part] : []))
     const uses = [
       ...overRows.flatMap(({ args: [value, only] }) => ratesIn(value!).map((rate) => ({ rate, rows: [...plain, ...(only ? conditionsIn(only).filter(hasNone) : [])] }))),
       ...[...conditions, ...one.tables.flatMap(({ on }) => (on?.only ? [on.only] : []))].flatMap((each) => ratesIn(each).map((rate) => ({ rate, rows: plain }))),

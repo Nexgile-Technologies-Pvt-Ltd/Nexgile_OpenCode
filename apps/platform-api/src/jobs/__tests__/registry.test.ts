@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
 import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_COUNT_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS } from '../../audit/jobs.ts'
 import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
@@ -146,5 +147,23 @@ describe('job registry', () => {
     expect(() => registry.register('x.two', { samplePayload: {} } as never)).toThrow('no handler')
     expect(() => registry.register('x.three', { handler: async () => {} } as never)).toThrow('no samplePayload')
     expect(() => registry.register('x.four', { ...def, schedule: { everySeconds: 0 } })).toThrow('everySeconds')
+  })
+
+  test('a job that a later release queued is read: no handler refuses a field that it does not know', async () => {
+    const src = join(import.meta.dir, '../..')
+    const strict: string[] = []
+    let read = 0
+    for await (const file of new Bun.Glob('**/*.ts').scan({ cwd: src })) {
+      if (file.includes('__tests__')) continue
+      const text = await Bun.file(join(src, file)).text()
+      if (!/\bregistry\b|JobHandler/.test(text)) continue
+      for (const [, schema] of text.matchAll(/(\w+|\))\.(?:safeParse|parse)\(payload\b/g)) {
+        read++
+        const isStrict = schema === ')' ? /strictObject\(.*\)\.(?:safeParse|parse)\(payload\b/.test(text) : new RegExp(`const ${schema}\\b[^=\\n]*= *z\\.strictObject`).test(text)
+        if (isStrict) strict.push(`${file}: ${schema}`)
+      }
+    }
+    expect(read).toBeGreaterThan(20)
+    expect(strict).toEqual([])
   })
 })

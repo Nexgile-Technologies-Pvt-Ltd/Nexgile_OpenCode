@@ -19,14 +19,17 @@ import { Section } from './parts.tsx'
 import { ProgramSeen } from './ProgramSeen.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
+/** What nobody may read over, the gravest at the end. */
+const GRAVE = ['died-check', 'danger-check']
+
 /** Which rule wants that a person looks, and what a server of the company said about it. */
 export function WhyAsked({ view }: { view: Approval }) {
   const texts = useTexts()
   const { t } = texts
   // what stands in a file says it better than that something was found
   const isBelow = (by: string): boolean => (by === 'content-check' && (view.inFiles.length > 0 || view.checks.some(({ judged }) => judged !== null))) || (by === 'system-check' && view.asksFirst.length > 0)
-  // that somebody was hurt comes before everything else
-  const all = [view.askedBy, ...view.alsoBy].filter((by) => !isBelow(by)).toSorted((a, b) => Number(b === 'danger-check') - Number(a === 'danger-check'))
+  // that somebody was hurt comes before everything else, and then that somebody has died
+  const all = [view.askedBy, ...view.alsoBy].filter((by) => !isBelow(by)).toSorted((a, b) => GRAVE.indexOf(b) - GRAVE.indexOf(a))
   return (
     <Section title={t('inbox.why')}>
       {all.length > 1 ? (

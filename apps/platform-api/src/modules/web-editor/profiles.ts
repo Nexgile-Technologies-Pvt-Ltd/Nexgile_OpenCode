@@ -7,6 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import { WEB_EDITOR_KEPT_CHARS, WEB_EDITOR_KEPT_EXTENSIONS, WEB_EDITOR_KEPT_FILES, type WebEditorChange, WebEditorProfile } from '@nexgile/platform-client/internal'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { storedSetting } from '../../stored-setting.ts'
 
 export const WEB_EDITOR_PROFILE_LABEL = 'web-editor-profile'
 export const EMPTY_PROFILE: WebEditorProfile = { files: {}, extensions: {} }
@@ -28,7 +29,7 @@ const read = async (tx: OrgTx, userId: string, isLocked: boolean): Promise<Row |
 }
 
 const unseal = async (tx: OrgTx, keys: Keys, row: Row): Promise<WebEditorProfile> =>
-  WebEditorProfile.parse(JSON.parse(new TextDecoder().decode(await keys.decryptForOrg(tx, { label: WEB_EDITOR_PROFILE_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.sealed))))))
+  storedSetting(WebEditorProfile, JSON.parse(new TextDecoder().decode(await keys.decryptForOrg(tx, { label: WEB_EDITOR_PROFILE_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.sealed))))))
 
 export async function readProfile(tx: OrgTx, keys: Keys, userId: string): Promise<{ profile: WebEditorProfile; keptAt: Date | null }> {
   const row = await read(tx, userId, false)

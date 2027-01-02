@@ -253,6 +253,13 @@ describe('the files that an agent writes', () => {
     expect(requestFor(input(values, { input: { letter: 'x' } })).agent.writes!.templates[0]!.given).toMatch(/^What a program puts in cannot be read: .*input\.invoiceId/)
   })
 
+  test('the agent hears that a letter says nothing but thanks, and a helper that it asks all the same hears only what it is asked', () => {
+    const pkg = changed({ team: { helpers: [{ agent: 'other' }] } }, ({ agents }) => void (agents.other = { ...agents['letter-reader']!, id: 'other', team: undefined as never }))
+    const asked = requestFor(input(pkg, { onlyThanks: true }))
+    expect([asked.onlyThanks, asked.agent.team!.helpers[0]!.requestFor!({ key: 'a', input: { invoiceId: 'R-9', letter: 'x' }, observationIds: [] }).onlyThanks]).toEqual([true, undefined])
+    expect(requestFor(input(pkg))).not.toHaveProperty('onlyThanks')
+  })
+
   test('a try is one for a helper too, and a release without the template cannot run', () => {
     const pkg = withLetter({ kinds: ['md'] }, ({ agents }) => {
       agents.other = { ...agents['letter-reader']!, id: 'other', write_files: FILES }

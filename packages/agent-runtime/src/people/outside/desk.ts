@@ -507,8 +507,8 @@ async function fileOfPage(tx: AreaTx, id: string): Promise<FileOfPage | null> {
 /** What stood on the page, for the record: the words, the names of the files, and the fields as they were called there. */
 async function lastCame(tx: AreaTx, runId: string): Promise<Page['cameAgain']> {
   const stand = await cameAgainOf(tx, runId)
-  const [last] = stand && stand.came > 0 ? await listCameAgain(tx, stand.caseId, 1) : []
-  return stand && last ? { came: stand.came, at: last.at } : null
+  const [last] = stand && stand.toRead > 0 ? await listCameAgain(tx, stand.caseId, 1, 'case.came_again', stand.came - stand.toRead) : []
+  return stand && last ? { came: stand.toRead, at: last.at } : null
 }
 
 function sawOf({ text, facts, files, form, cameAgain }: Page): string {

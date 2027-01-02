@@ -11,13 +11,13 @@ So the Runtime asks the calendar once more, right before an appointment is made 
 | [Google Workspace](google-workspace.md) | Make an event and invite people, Change an event |
 | [Microsoft 365](microsoft-365.md) | Make an event and invite people, Change an event |
 
-Whoever writes [a connection of their own](ready-connections.md#whether-the-time-of-an-appointment-is-free) gives it the same with a few lines.
+Each other [ready connection](ready-connections.md#whether-the-time-of-an-appointment-is-free) can get the same with one function of its own. For a system that you call in another way, see [your own booking system](#your-own-booking-system).
 
 ## What is looked at
 
 | What | When it counts |
 | --- | --- |
-| **Something else stands in the calendar** into which the appointment goes | It overlaps, even by a minute. An appointment that begins when the other one ends is none. What is shown as free, was cancelled or was declined takes no time, and neither does what stands there for a whole day and is shown as free |
+| **Something else stands in the calendar** into which the appointment goes | It overlaps, even by a minute. An appointment that begins when the other one ends is none. What is shown as free, was cancelled or was declined takes no time. A whole day of holiday counts when the calendar shows it as busy |
 | **A guest or a room is busy** | When the account may see it. Of a customer with a calendar of their own nobody sees it, and that is no reason to hold anything back |
 | **Another agent takes the same hour in this moment** | It has asked for it and the calendar does not show it yet. That also holds for a guest whom two agents invite into two calendars |
 | **The time is over** | The appointment invites somebody and begins before now. Often the year or the month is wrong |
@@ -35,7 +35,7 @@ Of a series, its dates in the first eight weeks count.
 The calendar was asked once more, and the time of this appointment (Wednesday 2027-01-13, 11:00 to 12:00, by the clock of Europe/Berlin) is taken already. Busy is mia@example.com: Wednesday 2027-01-13, 11:30 to 12:30. Nothing has happened. All of them are free on Wednesday 2027-01-13, 09:30 to 10:30 (from "2027-01-13T09:30:00+01:00"); … Take another time only when whoever it is for has left that to you. If they have asked for this one, offer them the free ones in your answer, and promise nothing.
 ```
 
-It reads when somebody is busy, and never what stands there: that belongs to whoever entered it. In the record this is the refusal `odd_time`.
+It reads when somebody is busy, and never what stands there: that belongs to whoever entered it. In the record this is the refusal `odd_time`. An agent that has heard of four such times in one piece of work has a person decide about the next one.
 
 **What it asks for again all the same, a person decides.** So they do for what a step of a workflow makes, because no agent is there to hear anything. They read above the buttons, in the Console and on the card in Slack, Teams or an email:
 
@@ -63,11 +63,15 @@ In the calendar of a whole team three appointments at ten are right, because thr
 ```yaml
 areas:
   support:
+    features: [connections]
     connections:
       office:
+        kind: app
         settings:
           app: google-workspace
+          sign_in: { person: { client_id: 123456789012-abc.apps.googleusercontent.com } }
           fields: { many_at_once: "team@example.com, own" }
+        secret: { env: GOOGLE_SECRET }
 ```
 
 `own` is the calendar of the account itself. The guests and the rooms of such an appointment are looked at all the same: a room is still only there once.
@@ -84,7 +88,7 @@ When the calendar does not answer, the appointment is not made now, and the Runt
 
 ## Your own booking system
 
-For a system that you call over HTTP, MCP or a database the Runtime does not know what an hour is. Let the [key](package-format.md) of the action say it: `key: ["${input.room}", "${input.from}"]`. Then a room is booked once for a time by all agents of the area together, whoever asks for it second hears `key_reused`, and a person who books by hand is seen only by the system itself.
+For a system that you call over HTTP, MCP or a database the Runtime does not know what an hour is. Let the [key](package-format.md) of the action say it: `key: ["${input.room}", "${input.from}"]`. Then a room is booked once for a time by all agents of the area together, an agent that asks for it second, for somebody else, hears `key_reused`, and what a person books by hand only the system itself sees.
 
 ## What it does not see
 

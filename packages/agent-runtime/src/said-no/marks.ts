@@ -7,6 +7,8 @@ import { domainToASCII } from 'node:url'
 import type { Json } from '../contracts/json.ts'
 import type { MarkKind } from '../store/index.ts'
 
+/** More than one person has. */
+export const MOST_MARKS = 10
 /** As somebody writes it. */
 export interface WrittenMark { kind: MarkKind; is: string }
 /**

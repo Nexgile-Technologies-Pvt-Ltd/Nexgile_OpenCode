@@ -13,7 +13,8 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { pathToRequest, pathToRequests } from '../asked.ts'
-import { type Ask, askIn, askName } from '../may-have-asked.ts'
+import { askIn, pathToDeath } from '../ask-paths.ts'
+import { type Ask, askName } from '../may-have-asked.ts'
 import { CAME_BY, type Kind, KINDS, type Law, LAWS, lawName, linesOf, type ListedRequest } from '../words.ts'
 import { DuesList } from './Dues.tsx'
 import { Over, Words } from './MayHaveAsked.tsx'
@@ -55,7 +56,7 @@ function FromLetter({ area, ask, ...rest }: { area: AreaOfMe; ask: string; laws:
             <p className="text-label text-secondary">{t('requests.may.letter', { day: dayIn(language, letter.came) })}</p>
             <Words area={area.id} ask={letter} />
           </section>
-          {letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
+          {letter.what === null ? <Notice><Link to={pathToDeath(area.id, ask)} className="underline underline-offset-2">{t('requests.died.note')}</Link></Notice> : letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
         </>
       )}
     </KnownPart>

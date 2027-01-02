@@ -1613,6 +1613,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: amount 82.00"
 ,
   
+"case.came_again: A letter came for this case that says nothing but thanks. Nobody has to read it, and no second run began.
+    (plain)
+    With: note Thank you, Ada Example"
+,
+  
 "case.looked_at: Olivia Owner has read what came for the case.
     (plain)"
 ,
@@ -6068,6 +6073,11 @@ exports[`every event has a sentence in every language de 1`] = `
 "case.came_again: Zu diesem Fall kam noch etwas, von einem anderen System gesendet. Ein zweiter Lauf begann nicht.
     (plain)
     Mit: amount 82.00"
+,
+  
+"case.came_again: Zu diesem Fall kam ein Brief, in dem nur ein Dank steht. Niemand muss ihn lesen, und ein zweiter Lauf begann nicht.
+    (plain)
+    Mit: note Thank you, Ada Example"
 ,
   
 "case.looked_at: Olivia Owner hat gelesen, was zu dem Fall kam.

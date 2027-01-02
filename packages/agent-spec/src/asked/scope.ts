@@ -258,11 +258,12 @@ export class Scope {
     return hit ?? null
   }
 
-  column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
+  /** `how`: what was to be made of it, for the way that is shown when it is no column. */
+  column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }, how = 'max'): UsedColumn {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
     const number = this.numberInPlace(table, name, spot)
-    const each = this.mayWorkOn && number ? outOfEach(this.askable, number.id, 'max') : ''
+    const each = this.mayWorkOn && number ? outOfEach(this.askable, number.id, how) : ''
     if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${each === '' ? '' : ` One number out of each of them: ${each}, with the WHERE inside.`}${this.whom(number)}`, spot)
     const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))

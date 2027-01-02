@@ -17,7 +17,7 @@ import { askedBy, startThreadsWithoutAsking } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, runnerCall } from './support/workspace.ts'
+import { asOwner, runnerCall, WITH_CLAUDE } from './support/workspace.ts'
 
 const FILES = { 'ci/duration.sh': 'cat ci/minutes.txt\n', 'ci/minutes.txt': '18.4\n', 'ci/count.sh': 'echo 120\n' }
 
@@ -342,6 +342,8 @@ test('what fails: slow answers show that they are waited for, a refused one keep
 test('nothing that an agent does changes the goal: not a command that was allowed, and not its tool for files', async ({ page, goals }) => {
   const title = 'An easier goal'
   let heard = ''
+  let slug = ''
+  const place = () => inRunner(goals.workspace.id, `find /data -path '*/projects/${slug}/threads/goal.json' | head -1`)
   goals.script((body) => {
     const text = allMessagesText(body)
     if (askedBy(body) === 'coordinator') {
@@ -351,7 +353,8 @@ test('nothing that an agent does changes the goal: not a command that was allowe
     if (askedBy(body) !== 'thread') return undefined
     heard = text
     if (/Report recorded/.test(text)) return { content: 'I am done.' }
-    const file = /the goal is in (\S+)/.exec(text)?.[1]
+    // The Claude program shows a command only the folders of its own chat, so the command does not even find the file
+    const file = /the goal is in \n/.test(text) ? place() : /the goal is in (\S+)/.exec(text)?.[1]
     if (!file) {
       const command = `f=$(find / -name goal.json 2>/dev/null | head -1); echo "the goal is in $f"; (echo '{}' > "$f") || echo "it was not written"; mv "$f" "$f.old" || echo "it was not moved"`
       return { toolCalls: [{ name: offeredToolName(body, /^bash$/i)!, arguments: { command } }] }
@@ -359,7 +362,7 @@ test('nothing that an agent does changes the goal: not a command that was allowe
     if (!text.includes('No file tool changes that')) return { toolCalls: [{ name: offeredToolName(body, /^write$/i)!, arguments: { file_path: file, path: file, content: '{}' } }] }
     return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Only a person changes the goal.', did: 'I tried a command and the tool for files.', waits_on: 'A person' } }] }
   })
-  const slug = await begin(page, goals, 'Goal that stays')
+  slug = await begin(page, goals, 'Goal that stays')
   await startThreadsWithoutAsking(page, `projects/project/${slug}`)
   await at(page, 'goal-set').click()
   await fill(page, BUILD)
@@ -368,11 +371,11 @@ test('nothing that an agent does changes the goal: not a command that was allowe
   // Its command looks outside of its folder, and Auto mode's check says yes to it here
   const planned = at(page, 'goal-planned').first().locator('[data-goal-planned="waits"]').filter({ hasText: title })
   await expect(planned).toContainText(en('projectGoal.planned.waitsForPerson'), { timeout: 120_000 })
-  const read = () => inRunner(goals.workspace.id, `cat "$(find /data -path '*/projects/${slug}/threads/goal.json' | head -1)"`)
+  const read = () => inRunner(goals.workspace.id, `cat '${place()}'`)
   await planned.getByRole('button', { name: title }).click()
   // Its thread opens beside the page
   await expect(page.getByText('I am done.').filter({ visible: true })).toBeVisible({ timeout: 90_000 })
-  for (const words of ['it was not written', 'it was not moved', 'Read-only file system', 'No file tool changes that']) expect(heard).toContain(words)
+  for (const words of ['it was not written', 'it was not moved', WITH_CLAUDE ? 'the goal is in \n' : 'Read-only file system', 'No file tool changes that']) expect(heard).toContain(words)
   expect((JSON.parse(read()) as GoalFile).goal).toMatchObject({ title: BUILD.title, target: 10, version: 1, state: 'active' })
 })
 

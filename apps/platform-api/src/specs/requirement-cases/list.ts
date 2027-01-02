@@ -22,6 +22,7 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard, writingStandardOf } from '../templates.ts'
+import { readSetting } from '../../stored-setting.ts'
 
 const L = REQUIREMENT_CASE_LIMITS
 /** The id of an own case: whoever adds one makes it. */
@@ -31,7 +32,7 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 export function storedCases(stored: unknown): CaseEntry[] | null {
   if (!Array.isArray(stored)) return null
   return stored.flatMap((entry) => {
-    const read = RequirementCaseEntry.safeParse(entry)
+    const read = readSetting(RequirementCaseEntry, entry).result
     return read.success ? [read.data as CaseEntry] : []
   })
 }

@@ -30,9 +30,9 @@ test.afterEach(async ({ page, org }) => {
   await setCompanyMap(page, org, false)
 })
 
-/** The code of the tab Entries, in the built app and from Vite's server. */
-const PAGE_CODE = /\/(assets\/EntriesPage-[\w-]+\.js|src\/company-map\/EntriesPage\.tsx)$/
-const FORM_CODE = /\/(assets\/(EntryForm|NewEntry)-[\w-]+\.js|src\/company-map\/write\/(EntryForm|NewEntry)\.tsx)$/
+/** The code of the tab Entries, in the built app and from Vite's server, whose root is `src` (vite.config.ts). */
+const PAGE_CODE = /\/(assets\/EntriesPage-[\w-]+\.js|company-map\/EntriesPage\.tsx)$/
+const FORM_CODE = /\/(assets\/(EntryForm|NewEntry)-[\w-]+\.js|company-map\/write\/(EntryForm|NewEntry)\.tsx)$/
 /** Holds files of the app back until the function that it gives back is called. */
 async function held(page: Page, files: RegExp): Promise<() => Promise<void>> {
   let free = () => {}

@@ -6461,6 +6461,48 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^It is none/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
     },
   },
+  'a death in a letter with nothing to do': {
+    route: 'person_asks.decide',
+    hears: /^Nothing is to be done about it\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'epitaph', 'requests', ['operator'])
+      const row = (): Locator => page.locator(`[data-ask="${id}"]`)
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^Nothing to do/ }), shows: () => expect(row()).toContainText('There is nothing to do here.'), count: async () => Number((await get(`person-asks/${id}`)).state === 'none') }
+    },
+  },
+  'a death in a letter that somebody looks at after all': {
+    route: 'person_asks.decide',
+    hears: /^It waits for somebody again\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'epitaph', 'requests', ['operator'])
+      const row = (): Locator => page.locator(`[data-ask="${id}"]`)
+      await settled(page)
+      await row().getByRole('button', { name: /^Nothing to do/ }).click()
+      await expect(row()).toContainText('There is nothing to do here.')
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^Nothing to do/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
+    },
+  },
+  'whoever has died, as a letter says': {
+    route: 'said_no.add',
+    hears: /^(It holds now|This held already), as no\. \d+\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'epitaph', `requests/said-no/new?ask=${id}`, ['operator'])
+      const who = `${unique('karl')}@muster.test`
+      const written = (): Locator => main(page).getByLabel('Entry 1', { exact: true })
+      await main(page).getByLabel('Kind of entry 1').selectOption('email')
+      await written().fill(who)
+      await settled(page)
+      return {
+        page, written, words: who, button: () => main(page).getByRole('button', { name: 'Add to the list' }), shows: () => expect(page.getByRole('heading', { level: 1 })).toHaveText('Requests of people'),
+        count: async () => (await get(`said-no?search=${encodeURIComponent(who)}`)).list.length,
+      }
+    },
+  },
   'a promise of an agent that somebody has kept': {
     route: 'promises.decide',
     hears: /^It is kept\.$/,

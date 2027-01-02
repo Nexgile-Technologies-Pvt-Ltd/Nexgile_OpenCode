@@ -60,6 +60,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   budget_over: 'too_many',
   tries_wrong: 'bad_request',
   runtime_full: 'unavailable',
+  only_thanks: 'conflict',
 }
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
@@ -118,7 +119,7 @@ function placeOfEvent(address: string): { areaId: string; trigger: string } {
 const areaIn = (address: string): string => address.split('.')[0]!
 
 const TakenEvent = z.object({
-  /** Null: this event begins none. The address takes other events, or it was only a question. */
+  /** Null: this event begins none. The address takes other events, it was only a question, or a letter that says nothing but thanks. */
   runId: Id.nullable(),
   /** False: the event was here before, or its case had this run already. */
   isNew: z.boolean(),
@@ -319,6 +320,8 @@ const Start = z.object({
   line: z.object({ waiting: z.int(), since: Time }).nullable(),
   /** One entry for each sender from whom more came than `perSender`: what came after that waits until a person decides (`starts.sender_goes_on`, `starts.sender_cancel`). `runId`: the last one. Empty for a caller who sees only the runs in their own name. */
   held: z.array(z.object({ runId: Id, runs: z.int(), since: Time })),
+  /** A letter that says nothing but thanks begins no run here: so many came, and when the last one did. Null: it begins one, like any other. */
+  thanks: z.object({ letters: z.int(), lastAt: Time.nullable() }).nullable(),
   /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
   event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean(), /** How the other system signs, where the area can say it. Null: as Standard Webhooks has it, or with an access key. */ form: z.enum(SIGN_FORMS).nullable() }).nullable(),
   /** `nextAt` is over while a stop holds the schedule. */
@@ -601,6 +604,8 @@ export const startRoutes = [
       })
       if (result.kind === 'not_proven') throw notProven()
       if (!key) runtime.whole?.countCall()
+      // nothing went wrong, and the other system sends it no second time
+      if (result.kind === 'refused' && result.reason === 'only_thanks') return Response.json(TakenEvent.parse({ runId: null, isNew: false }), { status: 202 })
       if (result.kind === 'refused') throw refusedStart(result)
       return Response.json(Started.parse(result), { status: 202 })
     },

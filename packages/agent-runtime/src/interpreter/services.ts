@@ -4,7 +4,6 @@ import type { LettersInFiles } from '../letter-files/index.ts'
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsNotAttached, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -22,7 +21,7 @@ import type { BaseDesk } from '../knowledge-bases/from-runs.ts'
 import type {
   ActionGateway, Approvals, CameAlong, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
-import type { OtherUse } from '../store/index.ts'
+import type { LetterAsk, OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
 import type { ComputersOfRun } from './computers.ts'
@@ -448,7 +447,7 @@ export interface InterpreterServices {
   /** What was done in a case or a conversation, for an answer that says so. Left out: only what the step itself and the workflow around it have done is known. */
   deeds?: DeedsDone
   /** Knows what somebody asks about their own data in what a run works on (`../person-requests/asks.ts`). Left out: nobody looks for it. */
-  ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> }
+  ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<LetterAsk[]> }
   /** Knows what was promised before in the case of a run, or to whoever writes in it (`../promises`). Left out: nobody looks for it. */
   promises?: Pick<Promises, 'before'>
   /** And what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody looks for it. */

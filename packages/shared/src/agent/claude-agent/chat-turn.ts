@@ -67,7 +67,7 @@ import { parseWorkflowIdFromTranscriptPath } from '../tool-matching.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { keepPasswordEntryLines } from '../browser-tool-redaction.ts'
 import { AbortReason } from '../core/index.ts'
-import { claudeBuiltInTools } from './mini-agent.ts'
+import { CLAUDE_TOOLS_NOT_IN_THE_APP, claudeBuiltInTools } from './mini-agent.ts'
 import { CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers, createToolScriptServer } from './source-proxy-servers.ts'
@@ -172,14 +172,8 @@ export async function* chatTurn(
     // This ensures Claude and Codex agents use the same detection and constants
     const miniConfig = this.getMiniAgentConfig();
 
-    // Block SDK tools that require UI we don't have:
-    // - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
-    // - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
-    // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
-    // - The program's own timers: they end with the program, which nobody sees and which the app ends where a chat is idle.
-    //   A command in the background that sleeps shows in the chat, keeps the program, and wakes the agent.
-    // - PushNotification: it reaches a person only through the vendor's own app
-    const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification'];
+    // Mini agents use a minimal tool list directly, so no additional blocking needed
+    const disallowedTools: string[] = [...CLAUDE_TOOLS_NOT_IN_THE_APP];
     // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
     // query (the PreToolUse mode check refuses a call the model makes anyway).
     const sessionMode = this.getMode();
@@ -190,6 +184,8 @@ export async function* chatTurn(
     }
     // The Specs agent searches the web with the Specs tools, which keep the organisation's switch and its limits
     if (isSpecsAgentSession(sessionId)) disallowedTools.push('WebSearch', 'WebFetch');
+    // A thread has its folder and its branch from the app, which shows and lands what is in them
+    if (isThreadSession(sessionId)) disallowedTools.push(...['EnterWorktree', 'ExitWorktree'].filter(name => !disallowedTools.includes(name)));
     // LIV-3: a helper of its answer only reads
     const isHelper = getSessionAsHelper(sessionId) !== undefined;
     if (isHelper) disallowedTools.push(...CLAUDE_TOOLS_NOT_FOR_HELPERS.filter(name => !disallowedTools.includes(name)));
@@ -518,7 +514,7 @@ export async function* chatTurn(
       // Suggest next message (Settings → Input): after each reply the engine sends a
       // `prompt_suggestion` (a guess at the person's next message, on the turn's prompt cache),
       // shown grey in the empty message box. It arrives after the turn's `result`.
-      ...(!miniConfig.enabled && getPromptSuggestionsEnabled() ? { promptSuggestions: true } : {}),
+      ...(!miniConfig.enabled && getPromptSuggestionsEnabled() && this.config.showsPromptSuggestions?.() !== false ? { promptSuggestions: true } : {}),
       // Tools configuration:
       // - Mini agents: minimal set for quick config edits (reduces token count ~70%)
       // - Regular agents: full Claude Code toolset

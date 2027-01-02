@@ -52,7 +52,7 @@ export function changedInRow(amount: string, fields: Fields): { formula: string;
  * currency of the company, and another system leaves both empty. Written out in the tree, so that whoever fetches the rate fetches the two currencies with it.
  */
 export const RATE_IN_ROW = 'rate_in_row'
-const TAKES_VALUES: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
+const TAKES_VALUES: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'percentile'])
 /** What a column of the tree is: its rate, and where a field beside it stands. Null: no rate. */
 export type RateAt = (path: readonly string[]) => { rate: RateType; beside(holder: string): string[] } | null
 /** Over the rows of one table, where a column is its name alone. */

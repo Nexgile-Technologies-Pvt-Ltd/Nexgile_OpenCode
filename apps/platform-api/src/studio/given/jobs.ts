@@ -47,7 +47,7 @@ export function registerStudioGivenJobs(registry: JobRegistry, envOf: () => Pick
   registry.register(GIVEN_ENDED_JOB, {
     samplePayload: { given_id: '01934f5e-7a1b-7c3d-8e9f-000000000a01' },
     async handler(payload, ctx) {
-      const { given_id } = z.strictObject({ given_id: z.uuid() }).parse(payload)
+      const { given_id } = z.object({ given_id: z.uuid() }).parse(payload)
       const told = await tellCopies(envOf(), ctx.db, given_id, ctx.signal)
       ctx.log.info('Those who have a copy of a project were told that it was taken back', { event: GIVEN_ENDED_JOB, ...told })
     },

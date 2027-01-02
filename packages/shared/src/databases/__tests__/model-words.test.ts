@@ -66,6 +66,18 @@ describe('words of a model on a card', () => {
     // the number of the company is one already, whatever it is called
     expect(notWorkedOut('How long do we take on average?', 'SELECT delivery_time FROM parcel', ['- delivery_time: Delivery time. avg(days_between(sent, arrived))'])).toBeNull()
   })
+  test('how it is for most of them, and for nine of ten, is no average (#2215)', () => {
+    const AVERAGE = 'SELECT avg(days_between(opened, answered)) AS days FROM ticket'
+    const NINE = 'SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY days_between(opened, answered)) FROM ticket'
+    for (const [question, query, what] of [
+      ['Within how many days do nine of ten customers have their answer?', AVERAGE, 'share_of_all'], ['Within how many days do nine of ten customers have their answer?', NINE, null], ['Wie lange dauert es höchstens bei 95 % der Aufträge?', AVERAGE, 'share_of_all'],
+      ['Wie lange dauert es höchstens bei 95 % der Aufträge?', 'SELECT quantile(days, 0.95) FROM ticket', null], ['What is the p95 of the response time?', 'SELECT max(ms) FROM call', 'share_of_all'],
+      ['How long does an answer usually take?', AVERAGE, 'usual'], ['How long does an answer usually take?', 'SELECT median(days_between(opened, answered)) FROM ticket', null], ['Wie lange warten die meisten?', AVERAGE, 'usual'],
+      // the company has said how it counts that, or it is a count, or a share: none of them is an average that somebody made here
+      ['How long does an answer usually take?', 'SELECT days_to_answer FROM ticket', null], ['How many tickets do we usually get in a week?', 'SELECT count(*) FROM ticket', null], ['Are nine out of ten answered in time?', 'SELECT 100 * count(*) FILTER (WHERE days_between(opened, answered) < 3) / count(*) FROM ticket', null],
+      ['What share of our customers do we lose, 90% or more?', 'SELECT 100 * lost / customers FROM customer', null], ['Which region do most of our customers come from?', 'SELECT region, count(*) FROM customer GROUP BY region', null],
+    ] as const) expect([question, query, notWorkedOut(question, query)]).toEqual([question, query, what])
+  })
   test('one number is asked for, or one for each of several', () => {
     for (const question of ['What are the open opportunities of our key accounts worth?', 'How many stars did clients give us on average for the claims of 2026?', 'For how many returns have we not paid the money back yet?', 'What are the orders worth for which a claim is open?', 'With how many customers did we win something?', 'Wie viele Kunden haben eine offene Reklamation?', 'Was haben unsere Pakete im Dezember gekostet?', 'Für wie viele Rechnungen kam kein Geld?']) expect([question, asksForOne(question)]).toEqual([question, true])
     for (const question of ['How many orders did we get, by region?', 'How many parcels did each carrier take?', 'Which region sells most?', 'How many customers did we have this year, and how many a year before?', 'How did our turnover develop?', 'Turnover by month', 'How much did we sell over the months of 2026?', 'How many orders does every one of our shops get?', 'Wie viel Umsatz machen wir je Region?', 'Wie viele Aufträge hat jeder Kunde?', 'Was kosten die Pakete nach Land?', '']) expect([question, asksForOne(question)]).toEqual([question, false])

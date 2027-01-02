@@ -388,6 +388,7 @@ message CameCount {
   int64 came = 1;
   int64 read = 2;
   string run = 3;
+  int64 to_read = 4;
 }
 
 message Names {
@@ -1159,6 +1160,7 @@ message CameAgain {
     bool waits = 5;
     DiffersList differs = 6;
     bool has_more = 7;
+    bool only_thanks = 8;
 
     message Differ {
       repeated string path = 1;
@@ -1339,7 +1341,8 @@ message Approval {
   repeated string also_by = 88;
   NotAttached not_attached = 89;
   CameIn came_in = 90;
-  Appointment appointment = 91;
+  repeated Died died = 91;
+  Appointment appointment = 92;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1828,6 +1831,16 @@ message Approval {
     optional string state = 5;
     bool may_open = 6;
     optional string file = 7;
+  }
+
+  message Died {
+    string id = 1;
+    optional string came = 2;
+    optional string sentence = 3;
+    optional string file = 4;
+    // One of: open, noted, none.
+    optional string state = 5;
+    bool may_open = 6;
   }
 
   message Moving {

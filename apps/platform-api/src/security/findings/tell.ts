@@ -24,11 +24,11 @@ export const OVER_JOB = 'security.accepted_over'
 const OVER_EVERY_SECONDS = 3600
 const ATTEMPTS = 6
 
-const Payload = z.strictObject({
+const Payload = z.object({
   repositoryId: z.uuid(), why: z.enum(['taken', 'accepted_over']), by: z.uuid().nullable(), count: z.number().int().positive(), worst: z.enum(CODE_FINDING_SEVERITIES), findingId: z.uuid().nullable(),
 })
 export type TellPayload = z.infer<typeof Payload>
-const RepairOver = z.strictObject({ repairId: z.uuid() })
+const RepairOver = z.object({ repairId: z.uuid() })
 
 const RANK = (severity: CodeFindingSeverity): number => CODE_FINDING_SEVERITIES.indexOf(severity)
 

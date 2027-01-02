@@ -12,6 +12,7 @@ import { BLOCK, BLOCK_FROM_AWAY, FILE_BLOCK, FILE_BYTES } from './asked.ts'
 import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
 import { comesSecond, endFirst, roomInContainer } from './memory.ts'
 import { atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STOP, WorkTime } from './watch.ts'
+import { writeTo } from './write.ts'
 
 export { NoRoomOnDisk } from './disk.ts'
 export { roomInContainer } from './memory.ts'
@@ -138,8 +139,7 @@ async function answering(said: ReadableStream<Uint8Array>, file: Readable, into:
       time?.goOn()
       if (bytes.length !== to - from) throw new Error('The file has other bytes than it said.')
       try {
-        void into.write(bytes)
-        await into.flush()
+        await writeTo(into, bytes)
       } catch {
         // it has ended, and what it has said before still comes
       }

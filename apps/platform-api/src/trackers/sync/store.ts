@@ -11,6 +11,7 @@ import { ticketKeyOf } from '../groups.ts'
 import { nameKey, priorityProposal } from '../mapping.ts'
 import type { TrackerRow } from '../store.ts'
 import { ownersOf, type Known } from './rules.ts'
+import { readSetting } from '../../stored-setting.ts'
 
 // ── the settings ─────────────────────────────────────────────────────────────
 
@@ -38,7 +39,7 @@ const prioritiesOf = (value: unknown): SyncRow['priorities'] =>
 
 const statusesOf = (value: Record<string, unknown> | undefined): SyncRow['statuses'] => Object.fromEntries(WORK_ITEM_STATUSES.flatMap((status) => (typeof value?.[status] === 'string' ? [[status, value[status]]] : [])))
 const newTicketsOf = (value: unknown): TrackerNewTickets => {
-  const parsed = TrackerNewTickets.safeParse(value)
+  const parsed = readSetting(TrackerNewTickets, value).result
   return parsed.success ? parsed.data : { on: false, types: [], labels: [] }
 }
 

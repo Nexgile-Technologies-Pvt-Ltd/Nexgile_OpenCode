@@ -28,5 +28,5 @@ function withInside(expr: AskedExpr, inside: (expr: AskedExpr) => AskedExpr): As
 export const within = (expr: AskedExpr): AskedExpr[] => { const all: AskedExpr[] = []; mapped(expr, (one) => { all.push(one); return one }); return all }
 /** Whether one value comes out of many lines there: `sum(x)`, and not `sum(x) OVER ()`, which stands beside each line. */
 export const isMadeOfAll = (expr: AskedExpr): boolean => (
-  within(mapped(expr, (one) => (one.kind === 'over' || one.kind === 'place' ? { kind: 'number', value: '0', from: one.from, to: one.to } : one))).some((one) => one.kind === 'call' && (one.name === 'median' || Object.hasOwn(FUNCTIONS, one.name)))
+  within(mapped(expr, (one) => (one.kind === 'over' || one.kind === 'place' ? { kind: 'number', value: '0', from: one.from, to: one.to } : one))).some((one) => one.kind === 'call' && Object.hasOwn(FUNCTIONS, one.name))
 )

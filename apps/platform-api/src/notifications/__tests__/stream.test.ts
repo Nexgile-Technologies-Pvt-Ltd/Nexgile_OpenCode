@@ -61,7 +61,7 @@ async function reader(body: ReadableStream<Uint8Array>) {
       const { value, done } = await r.read().catch(() => ({ value: undefined, done: true as const }))
       if (done) return
       buf += decoder.decode(value, { stream: true })
-      for (const m of buf.matchAll(/^id: (\S+)$/gm)) if (!sent.includes(m[1]!)) sent.push(m[1]!)
+      for (const m of buf.matchAll(/^id: (\S+)\nevent: notification$/gm)) if (!sent.includes(m[1]!)) sent.push(m[1]!)
     }
   })()
   return { sent, cancel: () => r.cancel().catch(() => {}) }
@@ -134,6 +134,30 @@ describe('a page whose network went away again and again', () => {
     expect(w.hub.size).toBe(0)
     await w.hub.close()
   })
+})
+
+test('a page that was sent nothing yet resumes from where its stream began, also when its person never had a notification', async () => {
+  const w = world({ isHeard: true })
+  const began = async (after: string | null) => {
+    const gone = new AbortController()
+    const text = new Response(await w.hub.stream(USER, after, gone.signal)).text()
+    await Bun.sleep(20)
+    gone.abort()
+    return await text
+  }
+  const idOf = (text: string) => /^id: (\S+)\nevent: unread$/m.exec(text)?.[1]
+  const first = idOf(await began(null))!
+  w.rows.push(idAt(T0, 1))
+  const caughtUp = await began(first)
+  expect(caughtUp).toContain(`id: ${idAt(T0, 1)}\nevent: notification\n`)
+  // what a stream that goes on says is not where it started
+  expect(idOf(caughtUp)).toBeUndefined()
+  const second = idOf(await began(null))!
+  expect(second).toBe(idAt(T0, 1))
+  w.rows.push(idAt(T0, 2))
+  const next = await began(second)
+  expect([next.includes(idAt(T0, 1)), next.includes(`id: ${idAt(T0, 2)}\nevent: notification\n`)]).toEqual([false, true])
+  await w.hub.close()
 })
 
 describe('read on another device', () => {

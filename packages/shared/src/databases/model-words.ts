@@ -227,33 +227,73 @@ const ALL_HOW_MANY = new RegExp(HOW_MANY_ANYWHERE.source, 'gu')
 export const asksForOne = (question: string): boolean =>
   (ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)) || (question.match(ALL_HOW_MANY)?.length === 1 && !OF_SEVERAL_ELSEWHERE.test(question))
 
-/** What a question can ask for with a word of its own, and how a query that gives it is written. */
+/** How long it takes, or how late something is: what has a place among the others. */
+const HOW_LONG = new RegExp([
+  String.raw`(?<!\p{L})(?:${[
+    String.raw`how (?:long|fast|quick(?:ly)?|slow(?:ly)?|late|old|soon|many (?:working |business )?(?:days|hours|minutes|weeks|months))|within (?:how|what|which)|at (?:most|the latest)`,
+    String.raw`wie (?:lange?|schnell|spät|alt|viele[nr]? (?:arbeits|werk|kalender)?(?:tage|stunden|minuten|wochen|monate)n?)|(?:innerhalb|binnen) (?:von )?(?:wie|welche[rs]?)|höchstens|spätestens`,
+    String.raw`combien de (?:temps|jours|heures|minutes|semaines|mois)|(?:quels?|quelle) (?:délais?|durée)|en combien|au plus(?: tard)?`, String.raw`cuánt[oa]s? (?:tiempo|días|horas|minutos|semanas|meses|tardan?|demoran?)|qué plazo|como (?:mucho|máximo)|a más tardar`,
+    String.raw`quant[oaie] (?:tempo|giorni|ore|minuti|settimane|mesi)|al (?:massimo|più tardi)`, String.raw`quant[oa]s? (?:tempo|dias|horas|minutos|semanas|meses|demoram?|levam?)|no máximo|o mais tardar`, 'hoe (?:lang|snel|laat|oud|veel (?:werk)?(?:dagen|uren|minuten|weken|maanden))|hoogstens|uiterlijk',
+  ].join('|')})(?!\p{L})`,
+  'どの?(?:くらい|ぐらい|れくらい|れぐらい)|何(?:営業)?日|何時間|何分|何週|何[かヶ]月|以内', '多[久快]|几[天日]|[幾几](?:个|個)?(?:小时|小時|工作日|分钟|分鐘)|多少(?:天|小时|小時|分钟|分鐘|个工作日)|以内|之内|內', '얼마나|며칠|몇 ?(?:일|시간|분|주|달|개월|영업일)|이내',
+  String.raw`(?<![\p{L}\p{M}])(?:कितन[ाेी] (?:समय|दिन|घंट\p{M}*|मिनट|देर|जल्दी)|अधिक से अधिक)(?![\p{L}\p{M}])`, String.raw`(?<!\p{L})(?:كم (?:من الوقت|يوما?ً?|ساعة|دقيقة|يستغرق|تستغرق)|خلال كم|على الأكثر)(?!\p{L})`,
+].join('|'), 'iu')
+/** "Nine out of ten", "90 % of our customers". */
+const SO_MANY_OF_ALL = new RegExp([
+  String.raw`(?<![\p{L}\p{N}])(?:(?:\d|nine|eight|seven|three) (?:out )?(?:of|in)(?: every)? (?:10|ten|four)|(?:\d|neun|acht|sieben|drei) von (?:10|zehn|vier)|(?:\d|neuf|huit|sept|trois) (?:fois )?sur (?:10|dix|quatre)|(?:\d|nueve|ocho|siete|tres) de cada (?:10|diez|cuatro)|(?:\d|nove|otto|sette|tre) su (?:10|dieci|quattro)|(?:\d|nove|oito|sete|três) (?:em|de|entre) (?:cada )?(?:10|dez|quatro)|(?:\d|negen|acht|zeven|drie) van de (?:10|tien|vier))(?![\p{L}\p{N}])`,
+  String.raw`(?<!\p{N})[1-9]\d(?:[.,]\p{N}+)?[\s\u00a0\u202f]?(?:%|٪|percent|per cent|prozent|pour ?cent|por ciento|per cento|por cento|procent|パーセント|퍼센트|प्रतिशत)`,
+  '(?:10|十)(?:件|人|回|社|個)?(?:中|のうち)の?(?:9|九|8|八)|[7-9七八九]割', '(?:10|十)(?:个|個|人|次|笔|筆)?(?:客户|客戶)?(?:中|里|裡|之中)有?(?:9|九|8|八)|[7-9七八九]成', '(?:10|열) ?(?:명|건|번|곳)? ?(?:중|가운데) ?(?:9|아홉|8|여덟)', '(?:10|दस) में से (?:9|नौ|8|आठ)', String.raw`(?<!\p{L})(?:9|تسعة|8|ثمانية) من (?:كل )?(?:10|عشرة)`,
+].join('|'), 'iu')
+const PERCENTILE = new RegExp([
+  String.raw`(?<!\p{L})(?:percentiles?|perzentil\p{L}*|percentil(?:es|e|i|en)?|percentiel(?:en)?|centiles?|centil[ei]|quantil\p{L}*|quartil\p{L}*|kwartiel(?:en)?|cuartil(?:es)?|dezil\p{L}*|deciles?|p(?:75|80|90|95|99))(?![\p{L}\p{N}])`,
+  'パーセンタイル|[四十]?分位', '百分位|分位[数數]|四分位', '백분위|분위수|사분위', 'पर्सेंटाइल|शतमक|प्रतिशतक', 'المئين|مئيني',
+].join('|'), 'iu')
+/** How it usually is, which an average of a few cases that lie for weeks does not say. */
+const USUALLY = new RegExp([
+  String.raw`(?<!\p{L})(?:${[
+    String.raw`typical(?:ly)?|usual(?:ly)?|normally|as a rule|ordinarily`, String.raw`typisch\p{L}*|typischerweise|üblich\p{L}*|üblicherweise|normalerweise|in der regel|gewöhnlich\p{L}*|meistens|für gewöhnlich`,
+    String.raw`typiques?|typiquement|habituel(?:le)?s?|habituellement|normalement|d['’]habitude|en général|généralement`, String.raw`típic[oa]s?|típicamente|habitual(?:es|mente)?|normalmente|por lo general|generalmente|suelen?`,
+    String.raw`tipic[oaie]|tipici|tipicamente|abituale?|abituali|abitualmente|di solito|in genere|solitamente|di norma`, String.raw`tipicamente|habituais|geralmente|em geral|costumam?|via de regra`, String.raw`gebruikelijke?|gewoonlijk|normaal gesproken|meestal|doorgaans`,
+  ].join('|')})(?!\p{L})`,
+  '通常|普段|ふだん|ふつう|普通は|典型的|たいてい|一般的に|標準的', '典型|平时|平時|一般(?:要|需|情况|情況|来说|來說)', '보통|일반적으로|대개|통상|전형적', 'आमतौर पर|आम तौर पर|सामान्यतः|सामान्यत', String.raw`(?<!\p{L})(?:عادة(?:ً)?|عادةً|في العادة|غالب(?:ا|اً|ًا)|نموذجي(?:ة)?)(?!\p{L})`,
+].join('|'), 'iu')
+const MOST_OF_THEM = new RegExp([
+  String.raw`(?<!\p{L})(?:most(?: of)?|the majority|half(?: of)?|die meisten|den meisten|mehrheit|(?:die )?hälfte|la plupart|la majorité|la moitié|la mayoría|la mitad|la maggior parte|la maggioranza|(?:la )?metà|a maioria|(?:a )?metade|de meeste(?:n)?|de helft)(?!\p{L})`,
+  'ほとんどの|大半の|大部分の|半[分数]の', '大多[数數]|大部分|一半', '대부분|절반', 'ज़्यादातर|ज्यादातर|अधिकतर|अधिकांश|आधे', String.raw`(?<!\p{L})(?:معظم|أغلب|غالبية|نصف)(?!\p{L})`,
+].join('|'), 'iu')
+const PLACE_OF_ALL = /\b(?:percentile|quantile)\w*\s*\(/i
+
+const AVERAGE = new RegExp([
+
+  String.raw`(?<!\p{L})(?:${[
+    String.raw`averages?|(?:im )?durchschnitt\p{L}*|im (?:schnitt|mittel)|mittelwert\p{L}*|mittlere[nrsm]? \p{L}*(?:wert|preis|dauer|zeit|betrag|umsatz|kosten|höhe|menge)\p{L}*`,
+    String.raw`en moyenne|moyennes?|(?:prix|panier|délai|montant|coût|chiffre|nombre|temps|taux|revenu|salaire|volume|poids|âge|stock|achat|retard|bénéfice|résultat|d['’]affaires)s? (?:\p{L}+ )?moyens?`,
+    String.raw`(?:en )?promedios?|(?:di|in|la|de|una) media|término medio|(?:valor[ei]?|tempo|tiempo|import[oe]|prezzo|precio|cost[oe]|ticket|scontrino|ordine|pedido|fatturato|n[uú]mero|plazo|ricavo|ingreso|gasto|spesa|durata|duración|venta|vendita|fa[ct]tura|ritardo|retraso|consumo|margine|margen|acquisto|compra) medi[oa]|mediamente`,
+    String.raw`(?:em |a |uma )?médias?|(?<!oriente )médios?(?! (?:porte|prazo|oriente))`, 'gemiddelde?n?', String.raw`genomsnitt\p{L}*|średni\p{L}*`,
+  ].join('|')})(?!\p{L})`,
+  '平均|[人日月年周件]均', '평균', 'औसत', String.raw`(?<!\p{L})[وبك]?(?:ال)?متوسط(?!\p{L})`,
+].join('|'), 'iu')
+/** What a question can ask for with a word of its own, and how a query that gives it is written. `isOf`: only a query that has this is another answer. */
 const WORKED_OUT = [
-  { what: 'median', is: /(?<!\p{L})(?:median\p{L}*|médiane?s?|median[ao]s?|mediane|mediaan)(?!\p{L})|中央値|メジアン|メディアン|중앙값|중간값|중위값|中位[数數]|中[值値]|माध्यिका|मध्यिका|मीडियन|(?<!\p{L})ال(?:وسيط(?:ة)?|قيمة الوسطى)(?!\p{L})/iu, gives: /\bmedian\s*\(|\bpercentile_cont\b/i },
+  { what: 'share_of_all', is: { test: (question: string): boolean => PERCENTILE.test(question) || (SO_MANY_OF_ALL.test(question) && HOW_LONG.test(question)) }, gives: PLACE_OF_ALL },
+  { what: 'usual', is: { test: (question: string): boolean => USUALLY.test(question) || (MOST_OF_THEM.test(question) && HOW_LONG.test(question)) }, gives: /\bmedian\s*\(|\b(?:percentile|quantile)\w*\s*\(/i, isOf: /\bavg\s*\(/i },
+  { what: 'median', is: /(?<!\p{L})(?:median\p{L}*|médiane?s?|median[ao]s?|mediane|mediaan)(?!\p{L})|中央値|メジアン|メディアン|중앙값|중간값|중위값|中位[数數]|中[值値]|माध्यिका|मध्यिका|मीडियन|(?<!\p{L})ال(?:وسيط(?:ة)?|قيمة الوسطى)(?!\p{L})/iu, gives: /\bmedian\s*\(|\b(?:percentile|quantile)\w*\s*\(/i },
   {
     what: 'so_far', gives: /\bover\s*\(/i,
     is: /(?<!\p{L})(?:running (?:total|sum)|cumulative(?:ly)?|cumulated|kumulier\p{L}*|kumulativ\p{L}*|aufgelaufen\p{L}*|(?:fort)?laufende[nrs]? (?:summe|gesamt\p{L}*)|cumulée?s?|cumul|acumulad[oa]s?|cumulat[oaie]|progressiv[oaie])(?!\p{L})|累[計计]|累[積积]|누적|누계|संचयी|(?<!\p{L})(?:ال)?(?:تراكمي|متراكم)(?:ة)?(?!\p{L})/iu,
   },
   {
-    what: 'average', gives: /\bavg\s*\(|\bmedian\s*\(|\bpercentile_cont\b|\/|average/i,
-    is: new RegExp([
-      String.raw`(?<!\p{L})(?:${[
-        String.raw`averages?|(?:im )?durchschnitt\p{L}*|im (?:schnitt|mittel)|mittelwert\p{L}*|mittlere[nrsm]? \p{L}*(?:wert|preis|dauer|zeit|betrag|umsatz|kosten|höhe|menge)\p{L}*`,
-        String.raw`en moyenne|moyennes?|(?:prix|panier|délai|montant|coût|chiffre|nombre|temps|taux|revenu|salaire|volume|poids|âge|stock|achat|retard|bénéfice|résultat|d['’]affaires)s? (?:\p{L}+ )?moyens?`,
-        String.raw`(?:en )?promedios?|(?:di|in|la|de|una) media|término medio|(?:valor[ei]?|tempo|tiempo|import[oe]|prezzo|precio|cost[oe]|ticket|scontrino|ordine|pedido|fatturato|n[uú]mero|plazo|ricavo|ingreso|gasto|spesa|durata|duración|venta|vendita|fa[ct]tura|ritardo|retraso|consumo|margine|margen|acquisto|compra) medi[oa]|mediamente`,
-        String.raw`(?:em |a |uma )?médias?|(?<!oriente )médios?(?! (?:porte|prazo|oriente))`, 'gemiddelde?n?', String.raw`genomsnitt\p{L}*|średni\p{L}*`,
-      ].join('|')})(?!\p{L})`,
-      '平均|[人日月年周件]均', '평균', 'औसत', String.raw`(?<!\p{L})[وبك]?(?:ال)?متوسط(?!\p{L})`,
-    ].join('|'), 'iu'),
+    what: 'average', gives: /\bavg\s*\(|\bmedian\s*\(|\b(?:percentile|quantile)\w*\s*\(|\/|average/i,
+    is: AVERAGE,
   },
 ] as const;
 export type WorkedOut = (typeof WORKED_OUT)[number]['what'];
 /** The first of them that a question names and its query does not give: for "the median" an average, for "the running total" the amount of each month. `lines`: what the map says of the numbers in the query. */
 export const notWorkedOut = (question: string, query: string, lines: readonly string[] = []): WorkedOut | null =>
-  WORKED_OUT.find(({ is, gives }) => is.test(question) && ![query, ...lines].some((text) => gives.test(text)))?.what ?? null;
+  WORKED_OUT.find(({ what, is, gives, ...more }) => is.test(question) && ![query, ...lines].some((text) => gives.test(text)) && (!('isOf' in more) || (more.isOf.test(query) && !AVERAGE.test(question))))?.what ?? null;
 
 /** Whether a question wants what there is on average. */
-export const asksForAverage = (question: string): boolean => WORKED_OUT[2].is.test(question);
+export const asksForAverage = (question: string): boolean => AVERAGE.test(question);
 
 /** "How much is that per customer on average?" wants an average, and no number of customers. "More than on average" holds something against one. */
 const ON_AVERAGE = new RegExp([

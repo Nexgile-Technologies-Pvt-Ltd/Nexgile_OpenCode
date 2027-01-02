@@ -23,7 +23,7 @@ export function amongOthers(one: NamedLetter, all: readonly NamedLetter[]): { na
   return { names: [...own].filter((name) => !theirs.has(name)).slice(0, MOST), others: [...theirs].filter((name) => !own.has(name)).slice(0, MOST) }
 }
 export type NamedLetter = Pick<Letter, 'sender' | 'text'> & { names?: readonly string[] }
-const namesOf = ({ sender, text, names = [] }: NamedLetter): string[] => [...(sender === null ? [] : [sender.toLowerCase()]), ...names, ...numbersIn(text)]
+export const namesOf = ({ sender, text, names = [] }: NamedLetter): string[] => [...(sender === null ? [] : [sender.toLowerCase()]), ...names, ...numbersIn(text)]
 
 /** What the input of an action names: addresses, numbers and ids, also in a text. */
 export function namedByInput(input: Json): string[] {

@@ -6,7 +6,8 @@
  *   The leader holds the stream and forwards every event to the other tabs on
  *   `BroadcastChannel('nexgile-notifications')`. When the leader's tab closes the browser releases
  *   the lock, the next tab gets it and opens the stream with `Last-Event-ID` (the last notification
- *   any tab saw), so PLT-12 sends what was created during the switch; stores drop an id they hold.
+ *   any tab saw, or where the first stream started), so PLT-12 sends what was created during the switch;
+ *   stores drop an id they hold.
  *   A browser without `navigator.locks` opens one stream per tab (PLT-12 allows 5 a person).
  * - **Reconnects.** A stream that ends or fails to open is opened again after PLT-12's `retry:`
  *   (5000 ms), a 429 after 60 s; nothing is shown to the person. After three failed opens in a row
@@ -92,6 +93,8 @@ export interface NotificationCenterDeps {
 interface ChannelMessage {
   v: 1
   event: CenterEvent
+  /** From the leader: where a stream goes on that takes over. A tab from before a deploy says none. */
+  after?: unknown
 }
 
 function isChannelMessage(data: unknown): data is ChannelMessage {
@@ -157,7 +160,7 @@ export class NotificationCenter {
     const generation = ++this.generation
     this.channel = this.deps.channel()
     this.channel?.addEventListener('message', event => {
-      if (generation === this.generation && isChannelMessage(event.data)) this.fromChannel(event.data.event)
+      if (generation === this.generation && isChannelMessage(event.data)) this.fromChannel(event.data.event, event.data.after)
     })
     this.offVisibility = this.deps.onVisibilityChange(() => {
       if (this.degraded && this.deps.isVisible()) void this.poll()
@@ -239,9 +242,9 @@ export class NotificationCenter {
     }
   }
 
-  private post(event: CenterEvent): void {
+  private post(event: CenterEvent, after: string | null = null): void {
     try {
-      this.channel?.postMessage({ v: 1, event } satisfies ChannelMessage)
+      this.channel?.postMessage({ v: 1, event, ...(after !== null && { after }) } satisfies ChannelMessage)
     } catch {
       // A closed channel: the other tabs read again when they become visible or at the next event
     }
@@ -262,13 +265,14 @@ export class NotificationCenter {
     return true
   }
 
-  private fromChannel(event: CenterEvent): void {
+  private fromChannel(event: CenterEvent, after: unknown): void {
     if (this.role === 'stopped') return
+    if (typeof after === 'string') this.lastEventId = after
     if (event.kind === 'unread' || event.kind === 'notification' || event.kind === 'resync') this.heardLeader = true
     if (event.kind === 'notification') {
       const parsed = NotificationItemSchema.safeParse(event.item)
       if (!parsed.success) return
-      this.lastEventId = parsed.data.id
+      if (typeof after !== 'string') this.lastEventId = parsed.data.id
       this.emit({ kind: 'notification', item: parsed.data, fresh: this.remember(parsed.data.id) && event.fresh })
       return
     }
@@ -392,7 +396,7 @@ export class NotificationCenter {
   /** An event of the server: to this tab's stores and to the other tabs. */
   private relay(event: CenterEvent): void {
     this.emit(event)
-    this.post(event)
+    this.post(event, this.lastEventId)
   }
 
   private fromServer(name: string, data: string, id: string | null): void {
@@ -409,7 +413,9 @@ export class NotificationCenter {
       this.relay({ kind: 'notification', item: parsed.data, fresh: this.remember(parsed.data.id) })
     } else if (name === 'unread') {
       const parsed = parseAnswer(NotificationStreamEvents.unread, json)
-      if (parsed.success) this.relay({ kind: 'unread', count: parsed.data.count })
+      if (!parsed.success) return
+      this.lastEventId = id ?? this.lastEventId
+      this.relay({ kind: 'unread', count: parsed.data.count })
     } else if (name === 'resync') {
       this.relay({ kind: 'resync' })
     } else if (name === 'me') {
