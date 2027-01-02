@@ -77,6 +77,7 @@ import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-
 import { artifactsAtom } from "@/atoms/artifacts"
 import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
+import { isTypingAhead } from './input/typed-ahead'
 import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
 import { sentMessageIndex } from "@/components/artifacts/artifact-navigation-model"
 import { placeOfStep } from "@/components/look-back/step-place"
@@ -549,8 +550,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Uses isSearchModeActive (prop) instead of isSearchActive (query-based) to prevent
   // focus stealing when search is open but query is empty
   // In multi-panel layouts, only the focused panel should auto-focus its textarea
+  // Not while somebody writes ahead for a new chat: its box takes the focus with their words, once it shows its own text
   useEffect(() => {
-    if (session && !isSearchModeActive && isFocused && isFocusedPanel) {
+    if (session && !isSearchModeActive && isFocused && isFocusedPanel && !isTypingAhead()) {
       textareaRef.current?.focus()
     }
   }, [session?.id, isFocused, isSearchModeActive, isFocusedPanel])

@@ -253,6 +253,7 @@ import { hasOpenOverlay } from "@/lib/overlay-detection"
 import { clearSourceIconCaches } from "@/lib/icon-cache"
 import { moveSessionsToProject, undoProjectMove, type ProjectCommandSender } from "@/lib/project-move"
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
+import { isTouchFirst, isTypingAhead, startTypingAhead, watchLeaving } from "./input/typed-ahead"
 
 /**
  * AppShellProps - Minimal props interface for AppShell component
@@ -331,6 +332,7 @@ function AppShellContent({
     onOpenStoredUserPreferences,
     onReset,
     onSendMessage,
+    onInputChange,
     openNewChat,
   } = contextValue
 
@@ -2350,36 +2352,54 @@ function AppShellContent({
     [listFilter, newChatLabelFilter, projectFilter]
   )
 
+  /** How many new chats were asked for: only the last one gets the focus */
+  const newChatsAsked = useRef(0)
+
   /**
    * Puts the focus in a new chat's box: 50 ms after the chat was asked for, as before, then until the chat is made and
    * its box has the focus, at most 3 s after it is made. In a browser the chat is made over the network and its screen
-   * can mount after those 50 ms (WEB-12). Only while the focus is where it was, where this put it, or nowhere: a
-   * person who moved on keeps their place.
+   * can mount after those 50 ms (WEB-12). Only while the focus is where it was, where this put it, nowhere, or where a
+   * closing menu put it: a person who moved on keeps their place. What is written until then is kept for the new chat (typed-ahead.ts), and
+   * its box takes the focus with it; not when the chat comes with a text of its own, which is read first.
    */
-  const focusNewChat = useCallback((navigated: void | Promise<void>) => {
+  const focusNewChat = useCallback((navigated: void | Promise<void>, hasText = false) => {
+    const asked = ++newChatsAsked.current
     const before = document.activeElement
+    if (!hasText) startTypingAhead(t('chatInput.placeholder.describeTask'), onInputChange)
     let placed: Element | null = null
     const place = () => {
-      focusZone('chat', { intent: 'programmatic' })
+      focusZone('chat', { intent: 'programmatic', moveFocus: !isTypingAhead() })
       placed = document.activeElement
     }
+    const leaving = watchLeaving()
     const movedOn = () => {
       const now = document.activeElement
-      return !(now === null || now === document.body || now === before || now === placed)
+      return !(now === null || now === document.body || now === before || now === placed) && (leaving.hasLeft() || isTouchFirst())
     }
     setTimeout(place, 50)
     void Promise.resolve(navigated).then(() => {
       const until = Date.now() + 3_000
       let tries = 0
+      let again = 0
       const check = () => {
-        if (movedOn()) return
-        // At most a few times: each focusZone re-renders what reads the focus state
-        if (!zoneHasDOMFocus('chat') && tries++ < 5) place()
-        if (Date.now() < until) setTimeout(check, 100)
+        // Another new chat was asked for meanwhile: that one gets the focus and the words
+        if (asked !== newChatsAsked.current) return leaving.stop()
+        const isAhead = isTypingAhead()
+        if (!isAhead) {
+          if (movedOn()) return leaving.stop()
+          // At most a few times, and not one right after the other: each focusZone re-renders what reads the focus state
+          if (!zoneHasDOMFocus('chat') && Date.now() >= again && tries++ < 5) {
+            place()
+            again = Date.now() + 100
+          }
+        }
+        // Looked at often: whoever asked in a menu writes as soon as it has closed
+        if (isAhead || Date.now() < until) setTimeout(check, 20)
+        else leaving.stop()
       }
       setTimeout(check, 50)
     })
-  }, [focusZone, zoneHasDOMFocus])
+  }, [focusZone, onInputChange, t, zoneHasDOMFocus])
 
   // Create a new chat and select it
   const handleNewChat = useCallback((newPanel: boolean = false) => {
@@ -3601,7 +3621,7 @@ function AppShellContent({
         onOpenPage={(pageSlug) => navigate(routes.view.pages(pageSlug))}
         onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}
         onOpenAutomation={(automationId) => navigate(routes.view.automations({ automationId, type: 'scheduled' }))}
-        onNewSession={(draft) => focusNewChat(navigate(routes.action.newSession(draft ? { input: draft } : undefined)))}
+        onNewSession={(draft) => focusNewChat(navigate(routes.action.newSession(draft ? { input: draft } : undefined)), Boolean(draft))}
         onSearchInsideSessions={searchInsideSessions}
         sessionActions={historyActions}
       />
