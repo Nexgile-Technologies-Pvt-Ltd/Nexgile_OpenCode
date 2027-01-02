@@ -379,6 +379,9 @@ BUDGET_AREAS.orrery = { parts: SCHEDULE_PARTS }
 BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
+// and those that say when their people work (#2215): on a page, on a telephone with a night shift, and where the file alone says it
+for (const id of ['workweek', 'nightshift']) BUDGET_AREAS[id] = { parts: ['flows', 'settings'] }
+BUDGET_AREAS.townhall = { parts: ['flows', 'settings'], settings: `    locked: [workingTime]\n    workingTime: { week: { mon: "08:00-16:30", tue: "08:00-18:00", wed: "08:00-12:00", thu: "08:00-16:30", fri: "08:00-12:00" }, holidays: de-by, closed: ["2027-12-24"] }\n` }
 // and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
 const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow', 'smallhours', 'gloaming']
 for (const id of NIGHT_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'flows', 'memory', 'runs'] }

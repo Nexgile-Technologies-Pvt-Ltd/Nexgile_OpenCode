@@ -7,7 +7,7 @@ import {
   addNotices, endApproval, endQuestion, findConversationOfRun, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
-import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
+import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { closeOutside, isOpenOutside } from './outside/invite.ts'
 import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
@@ -172,7 +172,7 @@ const NOBODY = 'Nobody answered in time.'
 /** Does the due step of an open approval, if there is one, and gives the row as it is then. */
 export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
   if (row.state === 'open' && row.goesAt !== null) return await stepPutOff(deps, tx, row, row.goesAt, now)
-  const due = row.state === 'open' ? stepDue(row, now) : null
+  const due = row.state === 'open' ? stepDue(row, now, timesIn(deps, tx.area)) : null
   if (due === null) return row
   if (due.nextAt === null) return await finishApproval(deps, tx, due.row, 'over', NOBODY, now)
   await moveApproval(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
@@ -202,7 +202,7 @@ async function areStillAsked(tx: AreaTx, row: ApprovalRow): Promise<boolean> {
 }
 
 export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, now: Date): Promise<QuestionRow> {
-  const due = row.state === 'open' ? stepDue(row, now) : null
+  const due = row.state === 'open' ? stepDue(row, now, timesIn(deps, tx.area)) : null
   if (due === null) return row
   if (due.nextAt === null) return await finishQuestion(deps, tx, due.row, { state: 'over', reason: NOBODY }, now)
   await moveQuestion(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })

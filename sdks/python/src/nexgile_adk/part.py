@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import ClassVar, NewType, TypeAlias, TypeVar
+from typing import ClassVar, Literal, NewType, TypeAlias, TypeVar
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongExpression, WrongPackage
 from nexgile_adk.expr import Expr, Reference, RunReference, literal
 
 __all__ = [
-    "Amount", "Answered", "Condition", "Day", "Duration", "Found", "Given", "Money", "Owner", "Part", "Person", "Place", "Requested", "Role", "Value", "money",
+    "Amount", "AnswerClock", "Answered", "Condition", "Day", "Duration", "Found", "Given", "Money", "Owner", "Part", "Person", "Place", "Requested", "Role", "Value", "money",
     "person", "role",
 ]  # fmt: skip
 
@@ -50,6 +50,10 @@ Value: TypeAlias = "bool | int | str | Decimal | date | Reference | Mapping[str,
 Duration: TypeAlias = str | timedelta
 """``"48h"``, ``"10d"``, or a ``timedelta``."""
 
+AnswerClock: TypeAlias = Literal["working_days", "working_hours"]
+"""Which part of the time counts for an answer: ``"working_days"`` leaves out the days on which nobody works in the area, and ``"working_hours"`` the
+nights too, so ``"16h"`` are two days of eight hours. The area says when people work."""
+
 Day: TypeAlias = str | date
 Amount: TypeAlias = str | int | Decimal
 
@@ -69,7 +73,7 @@ def maybe_amount(value: Amount | None) -> str | None:
     return None if value is None else amount_text(value)
 
 
-def duration_text(value: Duration) -> str:
+def duration_text(value: Duration, clock: AnswerClock | None = None) -> str:
     if isinstance(value, str):
         return value
     if not isinstance(value, timedelta):
@@ -77,11 +81,13 @@ def duration_text(value: Duration) -> str:
     seconds, rest = divmod(value, timedelta(seconds=1))
     if rest or seconds <= 0:
         raise WrongPackage(f"{value!r} is no duration for a package. It has whole seconds, and at least one.")
-    return next(f"{seconds // size}{unit}" for size, unit in _UNITS if seconds % size == 0)
+    # a day of work has not 24 hours, so a package that counts them writes no days
+    units = _UNITS[1:] if clock == "working_hours" else _UNITS
+    return next(f"{seconds // size}{unit}" for size, unit in units if seconds % size == 0)
 
 
-def maybe_duration(value: Duration | None) -> str | None:
-    return None if value is None else duration_text(value)
+def maybe_duration(value: Duration | None, clock: AnswerClock | None = None) -> str | None:
+    return None if value is None else duration_text(value, clock)
 
 
 def day_text(value: Day) -> str:

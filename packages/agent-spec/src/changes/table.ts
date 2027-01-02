@@ -11,7 +11,7 @@ import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
 import { bordersOf, type Missing } from '../schema/missing.ts'
-import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
+import { ANSWER_CLOCKS, DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_SCRIPT_LIMITS } from '../schema/script-words.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH } from '../schema/workbench.ts'
@@ -392,6 +392,8 @@ const PUBLIC: Field = {
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
+/** The same length takes longer when only a part of the time counts. */
+const answerClock = value(more(rank('all_time', ...ANSWER_CLOCKS)), absent('all_time'))
 
 /** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
 const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
@@ -413,6 +415,7 @@ const APPROVAL: Shape = {
           deadline: time(more(duration)),
           stand_in: value(unclear),
           give_up: giveUp,
+          clock: answerClock,
           own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {
@@ -712,7 +715,7 @@ const WORKBENCH: Shape = {
     // what is in it stays longer with the case
     keep: time(more(duration)),
     // without it a package that is not named is refused, and with it somebody can say yes
-    ask: { as: 'group', optional: true, risk: gives(), shape: { name: 'workbench.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } } },
+    ask: { as: 'group', optional: true, risk: gives(), shape: { name: 'workbench.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp, clock: answerClock } } },
   },
 }
 
@@ -930,7 +933,7 @@ const CLASS: NamedShape = { name: 'class', what: 'class', fields: { id, title: v
 const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
 /** What one worker of a plan may use up, and who looks at the plan first. */
 const WORKER: Shape = { name: 'step.worker', fields: { model: value(unclear, optional), max_model_calls: value(neutral, optional), timeout: time(neutral, optional), budget: { as: 'group', shape: budget('step.worker.budget'), risk: guards(), optional: true } } }
-const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
+const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp, clock: answerClock } }
 /** Where the browser of a computer may go, and what it presses without a question. Then who is asked about the rest. */
 const COMPUTER_BROWSER: Shape = {
   name: 'step.browser',
@@ -942,7 +945,7 @@ const COMPUTER_BROWSER: Shape = {
     without_asking: { as: 'set', one: gives(), optional: true },
   },
 }
-const COMPUTER_ASKS: Shape = { name: 'step.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
+const COMPUTER_ASKS: Shape = { name: 'step.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp, clock: answerClock } }
 const branch = (fields: Shape['fields']): NamedShape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -973,6 +976,7 @@ export const STEP: Shape = {
         deadline: time(more(duration)),
         stand_in: value(guards(), optional),
         give_up: giveUp,
+        clock: answerClock,
         mail: mailWith(QUESTION_WORDS),
         outside: outsideWith({ yes: value(unclear, { ...optional, covers: ['field', 'is'] }) }),
         on_failure,

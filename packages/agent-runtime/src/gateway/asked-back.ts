@@ -51,8 +51,8 @@ export class StoredAsksBack implements AsksBack {
           details,
           system: about.connection,
           people: about.personId === null
-            ? { role: OPERATOR_ROLE, standInRole: null, deadline: after(now, WAIT_MS.end), end: after(now, WAIT_MS.end) }
-            : { role: `person:${about.personId}`, standInRole: about.isOwn ? null : OPERATOR_ROLE, deadline: after(now, about.isOwn ? WAIT_MS.end : WAIT_MS.standIn), end: after(now, WAIT_MS.end) },
+            ? { role: OPERATOR_ROLE, standInRole: null, deadline: after(now, WAIT_MS.end), end: after(now, WAIT_MS.end), ours: true }
+            : { role: `person:${about.personId}`, standInRole: about.isOwn ? null : OPERATOR_ROLE, deadline: after(now, about.isOwn ? WAIT_MS.end : WAIT_MS.standIn), end: after(now, WAIT_MS.end), ours: true },
         })
         if (question.state === 'open') return { kind: 'open', questionId: question.questionId }
         if (question.state !== 'answered') return { kind: 'no', message: `The system "${about.connection}" asked something before it did this, and nobody answered in time. Nothing was done.` }

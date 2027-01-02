@@ -10,8 +10,9 @@ import {
   getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
+import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
 import { SEVERITIES } from '@nexgile/agent-spec/content-rules'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, ANSWER_CLOCKS, type AnswerClock } from '@nexgile/agent-spec/schema'
 import { shownBefore, ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { z } from 'zod'
 import { choicesNow } from '../area-settings/connection-choices.ts'
@@ -149,6 +150,8 @@ export const ApprovalView = z.object({
   /** When the stand-in is asked, or when it is over. */
   until: Time,
   endsAt: Time,
+  /** Which part of the time has counted for `until` and `endsAt`: only days on which people of the area work, or only their hours. Null: every hour. */
+  clock: z.enum(ANSWER_CLOCKS).nullable(),
   /** Everybody who has to has said yes for this time, and it is `open` until then. Null: it waits for somebody, or the yes was for now. */
   goesAt: Time.nullable(),
   /** A yes can be for a time before this one. Null: for now alone. */
@@ -205,9 +208,9 @@ interface Found {
 }
 
 /** The approval with what is due by now: nobody reads that they can still answer because the clockwork is a second late. */
-function asOf(row: ApprovalRow, now: Date): ApprovalRow {
+function asOf(row: ApprovalRow, now: Date, timesOf: (clock: AnswerClock | null | undefined) => AnswerTimes): ApprovalRow {
   if (row.goesAt !== null) return asPutOff(row, now)
-  const due = row.state === 'open' ? stepDue(row, now) : null
+  const due = row.state === 'open' ? stepDue(row, now, timesOf) : null
   if (due === null) return row
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
 }
@@ -217,7 +220,7 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const kept = await getApproval(tx, id)
     const person = kept && (await getPersonInArea(tx, personId))
     if (!kept || !person) return null
-    const row = asOf(kept, runtime.clock.now())
+    const row = asOf(kept, runtime.clock.now(), (way) => runtime.approvals.times(area, way ?? undefined))
     const all = await listApprovalsOfRequest(tx, row)
     const [run] = await listRuns(tx, { ids: [row.runId], limit: 1 })
     const facts = await getRunFacts(tx, row.runId)
@@ -281,7 +284,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
     changes, hasMoreChanges,

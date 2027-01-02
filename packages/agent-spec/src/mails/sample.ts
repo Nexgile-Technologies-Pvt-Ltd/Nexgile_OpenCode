@@ -4,8 +4,9 @@ import { evaluate, type CheckedTemplate, type ExprType, type ExprTypes, type Exp
 import { needsApproval } from '../schema/actions.ts'
 import type { AskMail, MailKind, MailLanguage, Outside } from '../schema/asks.ts'
 import type { AgentPackage } from '../schema/package.ts'
-import { durationMs } from '../schema/values.ts'
+import { durationMs, type AnswerClock } from '../schema/values.ts'
 import type { Step } from '../schema/workflows.ts'
+import { answerTimes, USUAL_WEEK } from '../work-times/index.ts'
 import { AROUND, untilWords, type Around } from './around.ts'
 import { deadlineFor, languagesOf, mailKindOf, sayValue, wordsFor, type Reader, type WordsOf } from './index.ts'
 
@@ -37,6 +38,7 @@ interface Asking {
   /** When nobody can answer any more. */
   deadline: string
   give_up?: string
+  clock?: AnswerClock
   places: Place[]
   timeZone?: string
 }
@@ -99,9 +101,10 @@ export function sampleMail(all: Entries, where: WhereWords, wanted: string | nul
   const asking = askingOf(all, where)
   if (!asking?.mail) return null
   const { language } = wordsFor(asking.mail, wanted)
-  const { of, mail, outside, deadline, give_up, places, timeZone = zone } = asking
+  const { of, mail, outside, deadline, give_up, clock, places, timeZone = zone } = asking
   const reader: Reader = { language, timeZone }
-  const after = (ms: number) => new Date(now.getTime() + ms)
+  // when people of an area work, only that area knows: here it is a usual week
+  const after = (ms: number) => answerTimes(clock, { week: USUAL_WEEK, timeZone }).later(now, ms)
   const deadlineMs = durationMs(deadline)!
   // as the Runtime says it to people outside, whose time can end before the deadline of the question
   const saidMs = outside?.end === undefined ? deadlineMs : Math.min(deadlineMs, durationMs(outside.end)!)

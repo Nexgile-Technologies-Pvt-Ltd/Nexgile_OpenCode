@@ -100,7 +100,7 @@ outside:
 - **What the next steps get:** the fields of the last answer, `reached` (true or false) and `answers` with what everybody has said: `name`, `group`, `yes`, `at`, and `answer` or `reason`.
 - **All of them together are one voice.** For an action that cannot be taken back, somebody of the area says yes too, however many outside have.
 - **One address counts once.** When the same address stands there twice, that person gets one email and answers once, for each group in which they stand.
-- **`remind` and `end`** count from the email. Without them, the reminder comes after half of the time and the link is good until the deadline.
+- **`remind` and `end`** count from the email, and with [`clock`](approvals.md#only-while-people-work) only on working days or in working hours. Without them, the reminder comes after half of the time and the link is good until the deadline.
 - **People of the area** are asked when those who can still answer are too few, not at the reminder. One of them who answers decides alone.
 
 The whole example is the package [`price-check`](../../packages/agent-spec/fixtures/v1/price-check).

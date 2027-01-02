@@ -175,6 +175,7 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
           standInRole: null,
           deadline: new Date(asks + ANSWER_MS).toISOString(),
           end: new Date(asks + 2 * ANSWER_MS).toISOString(),
+          ours: true,
         },
       })
       return asked.questionId

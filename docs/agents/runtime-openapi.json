@@ -99362,7 +99362,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
@@ -99371,7 +99371,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^[a-z][a-z0-9-]*$"
                     }
                   },
@@ -100559,7 +100559,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
@@ -100568,7 +100568,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^[a-z][a-z0-9-]*$"
                     }
                   },
@@ -235277,6 +235277,275 @@
         "x-feature": "chat"
       }
     },
+    "/api/v1/areas/{area}/working-time": {
+      "get": {
+        "operationId": "working_time.get",
+        "summary": "When people of the area work: the hours of each day of the week, the public holidays, and the days on which the company is closed. It counts for an approval and a question whose package says that only working days or working hours count, and for what the Runtime asks by itself.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "week": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "isUsual": {
+                      "type": "boolean"
+                    },
+                    "holidays": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "en": {
+                              "type": "string"
+                            },
+                            "de": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "en",
+                            "de",
+                            "place"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      }
+                    },
+                    "next": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "en",
+                          "de",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "calendars": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "regions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "en": {
+                                  "type": "string"
+                                },
+                                "de": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "en",
+                                "de",
+                                "id"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "en",
+                          "de",
+                          "id",
+                          "regions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "week",
+                    "isUsual",
+                    "holidays",
+                    "closed",
+                    "next",
+                    "calendars"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "timeZone": "Europe/Berlin",
+                  "week": {
+                    "mon": "08:00-16:30",
+                    "tue": "08:00-16:30",
+                    "wed": "08:00-16:30",
+                    "thu": "08:00-16:30",
+                    "fri": "08:00-14:00"
+                  },
+                  "isUsual": false,
+                  "holidays": {
+                    "place": "de-be",
+                    "en": "Germany, Berlin",
+                    "de": "Deutschland, Berlin"
+                  },
+                  "closed": [
+                    "2027-12-24"
+                  ],
+                  "next": [
+                    {
+                      "day": "2027-10-03",
+                      "en": "Day of German Unity",
+                      "de": "Tag der Deutschen Einheit"
+                    }
+                  ],
+                  "calendars": [
+                    {
+                      "id": "de",
+                      "en": "Germany",
+                      "de": "Deutschland",
+                      "regions": [
+                        {
+                          "id": "de-be",
+                          "en": "Berlin",
+                          "de": "Berlin"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "operationId": "my_tours.list",
@@ -253195,6 +253464,20 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "clock": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "working_days",
+                            "working_hours"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "goesAt": {
                       "anyOf": [
                         {
@@ -254539,6 +254822,7 @@
                     "askedAt",
                     "until",
                     "endsAt",
+                    "clock",
                     "goesAt",
                     "latest",
                     "endedAt",
@@ -257278,6 +257562,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -258622,6 +258920,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -260667,6 +260966,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -262011,6 +262324,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -264037,6 +264351,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -265381,6 +265709,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -267591,6 +267920,20 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "clock": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "working_days",
+                            "working_hours"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "endedAt": {
                       "anyOf": [
                         {
@@ -267743,6 +268086,7 @@
                     "askedAt",
                     "until",
                     "endsAt",
+                    "clock",
                     "endedAt",
                     "run",
                     "you"
@@ -268981,6 +269325,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "endedAt": {
                           "anyOf": [
                             {
@@ -269133,6 +269491,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "endedAt",
                         "run",
                         "you"

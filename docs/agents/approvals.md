@@ -82,6 +82,49 @@ With a deadline of 48 hours:
 
 Without a stand-in, those who were asked have all of this time: with a deadline of 48 hours they are reminded once, after 48 hours, and it is over after 96. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
 
+### Only while people work
+
+Every hour counts, also at night and on weekends. An approval with `deadline: 24h` that is asked for on a Friday at 15:00 is over on Sunday at 15:00, before anybody has seen it. So the package can say which part of the time counts, with `clock` beside `deadline`:
+
+```yaml
+approval:
+  when: always
+  by: role:finance-lead
+  stand_in: role:finance-head
+  deadline: 1d
+  clock: working_days
+```
+
+| `clock` | What counts | Asked for on Friday at 15:00 |
+| --- | --- | --- |
+| Not there | Every hour | With `deadline: 1d` the stand-in is asked on Saturday at 15:00, and it is over on Sunday at 15:00 |
+| `working_days` | Each day on which people work, from midnight to midnight | With `deadline: 1d` the stand-in is asked on Monday at 15:00, and it is over on Tuesday at 15:00 |
+| `working_hours` | Only the hours in which people work. `deadline` and `give_up` stand there in hours or minutes, because a day of work has not 24 hours | With `deadline: 8h` and work from 09:00 to 17:00 the same |
+
+It holds for the reminders, the stand-in and the last end, for a question back, and for `remind` and `end` of [people outside](outside-answers.md). The places are the `approval` of an action, a step of the kind `ask`, and what is asked about a [plan](plans.md), a [computer](computer.md) and a [workbench](workbench.md). The `deadline` of a workflow, the `timeout` of a step and a step that waits go by every hour. The check of a package counts a weekend when it looks whether the case has enough time ([NO_TIME_LEFT](checks.md#no_time_left)).
+
+**When people work** is said by an administrator of the area, in the Console under **People and keys**, **When people work**, or in the settings file:
+
+```yaml
+areas:
+  finance:
+    timeZone: Europe/Berlin
+    features: [flows]
+    workingTime:
+      week: { mon: "08:00-16:30", tue: "08:00-16:30", wed: "08:00-16:30", thu: "08:00-16:30", fri: "08:00-14:00" }
+      holidays: de-be
+      closed: ["2027-12-24", "2027-12-31"]
+```
+
+- **The week** has from and until for each day on which people work. A day that is not there is free. A night shift ends on the next day (`"22:00-06:00"`) and belongs to the day on which it begins. `"00:00-24:00"` is a whole day.
+- **The public holidays** are those of a [schedule](schedules.md): the rules of each place stand in the program, for every year, and no service is asked.
+- **Until somebody says it**, Monday to Friday from 09:00 to 17:00 counts for a package with `clock`, in the time zone of the area and without public holidays. In the [tests of a package](tests.md) this usual week counts always, so that a test has the same result in each area.
+- **What the Runtime asks by itself**, such as whether something [may go to a model](content-rules.md), has no package that could say it. It counts every hour, as before, until an administrator has said when people work. From then on it counts working days. Two questions keep their two weeks and their month of every hour: whether a person connects their account, and what happened before a restore.
+- **What waits already keeps its time** when somebody changes the week. What comes later goes by the new one: a stand-in who is asked late, and a question back.
+- **When the clock changes**, a working day is an hour shorter or longer, and the hours of work stay the same.
+
+The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
+
 ## What a person can say
 
 - **Yes**, for exactly what is shown. A yes with changes does not exist. It can say [when it goes out](#a-yes-for-later).
@@ -264,5 +307,7 @@ Most questions come from a package, in the words of whoever wrote it. Some come 
 - **When you change an English sentence**, put the old one into `before`: questions asked until then stay readable in both languages.
 
 What this page says is also written down as a small model without a database, `src/people/__tests__/plain-inbox.ts`. `any-order.integration.ts` beside it does everything in random order, also two things at the same moment and while the mail server, the engine or the record does not answer, and compares each step with the model. Who changes a rule here changes both.
+
+How the time runs is worked out in `packages/agent-spec/src/work-times` (`answerTimes(clock, calendar)`: `later`, `between` and `middle`), which the check of a package uses too. `packages/agent-runtime/src/work-time` knows the week and the holidays of an area. Whoever asks people takes the moments from `answerUntil(approvals, areaId, now, { deadlineMs, endMs, clock })`. A question that comes from the Runtime itself has `ours: true` and the lengths of every hour.
 
 Measured on 25 December 2026 on a virtual machine with 4 processors, PostgreSQL 16 on the same machine with `fsync` off (`src/people/__tests__/many.integration.ts`), with 5,000 open approvals for one person beside 50,000 closed ones: the first page of the list 12 ms, the number 8 ms, a decision 16 ms, a round of the clockwork with 5,000 reminders 9 seconds and one email for each person.

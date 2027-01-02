@@ -15,7 +15,7 @@ const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: 
 const OF_2028 = { state: 'approved', owner: LEAD, valid: { from: '2028-02-29', until: null } } as const
 const BENCH = {
   image: 'java', network: { connection: 'pages', sites: ['files.shop.example.test'], packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas', 'numpy'], maven: ['org.shop:*', 'org.shop.tools:printer'] } },
-  commands: 50, commandSeconds: 60, processors: 1, memoryMb: 512, diskMb: 256, keep: '7d', ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' },
+  commands: 50, commandSeconds: 60, processors: 1, memoryMb: 512, diskMb: 256, keep: '7d', ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h', clock: 'working_hours' },
 } as const
 const NOT_TESTED = { by: MIA, at: NOON, digest: DIGEST, tested: false } as const
 
@@ -205,7 +205,7 @@ export const closeOrder = action('close-order', {
     { sumOf: 'amount', max: money('500.00', 'EUR'), per: 'week', for: 'area' },
     { countOf: 'actions', max: 20, per: 'hour', for: 'person' },
   ],
-  approval: { when: 'always', by: LEAD, people: 2, deadline: '4h', standIn: HEAD, giveUp: '24h', own: { reason: 'There are only two people.' }, together: { maxAmount: money('50.00', 'EUR'), reason: 'They are many and small.' } },
+  approval: { when: 'always', by: LEAD, people: 2, deadline: '4h', standIn: HEAD, giveUp: '24h', clock: 'working_days', own: { reason: 'There are only two people.' }, together: { maxAmount: money('50.00', 'EUR'), reason: 'They are many and small.' } },
   dependsOn: ['open', 'customer.country'],
   ...TESTED,
   approved: NOT_TESTED,
@@ -399,6 +399,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       deadline: '1h',
       standIn: HEAD,
       giveUp: '3h',
+      clock: 'working_hours',
       onFailure: 'stop',
     })
     const fork = w.choose('fork', {
@@ -447,12 +448,12 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     })
     const shared = w.plan('shared', helper, { orderId: 'a' }, {
       ...THEN, after: [better], goal: 'Look at it.', tools: [oneOrder], atOnce: 2, max: 6, rounds: 2, worker: { model: 'main', maxModelCalls: 5, timeout: '2m', budget: { money: money('0.10', 'EUR'), tokens: 50_000 } },
-      approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
+      approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h', clock: 'working_hours' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
     })
     const office = w.computer('office', helper, { orderId: 'a' }, {
       ...THEN, after: [shared], goal: 'Look at the page.',
       browser: { connection: 'pages', sites: ['shop.example.test', '*.shop.example.test'], start: `https://shop.example.test/${w.input.orderId}`, signIn: 'person', withoutAsking: ['Search'] },
-      files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
+      files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h', clock: 'working_hours' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
     })
     w.keepInKnowledge('kept', {
       ...THEN, after: [office], connection: 'rules', key: `order-${w.input.orderId}`, name: `Order ${w.input.orderId}`, text: `Order ${w.input.orderId} is here.`, fields: { order: `${w.input.orderId}`, of: ['shop'] },

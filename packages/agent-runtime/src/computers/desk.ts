@@ -17,11 +17,12 @@ import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
 import { checkedFile, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
-import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops, type WhyNotTo } from '../contracts/index.ts'
+import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type RunsTime, type Stops, type WhyNotTo } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { approvalDigest, mayDecide, type RecordInTx, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
+import { type AnswerLengths, answerUntil } from '../work-time/index.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
@@ -44,7 +45,7 @@ export interface WorkOfPackage {
   /** What the site gives is kept as a file of the case. */
   files: boolean
   /** Null: nobody can be asked, so nothing is sent. */
-  ask: Pick<NonNullable<ComputerStep['ask']>, 'to' | 'stand_in'> & { deadlineMs: number; endMs: number } | null
+  ask: Pick<NonNullable<ComputerStep['ask']>, 'to' | 'stand_in'> & AnswerLengths | null
   /** The agent may only read, whoever could be asked. */
   reads: boolean
 }
@@ -439,7 +440,7 @@ export class StoredComputers {
     const excluded = await store.inArea(scope.areaId, async (tx) => [...new Set([...(await startersOf(tx, scope.runId)), ...(row.forPerson === null ? [] : [row.forPerson])])], 'computers.starters')
     const { approvalId } = await approvals.ask({
       scope, requestKey: call.key, digest, actionId, input, title: titleOfAsk(row.title, { on }), amount: null, effect: 'final', observationIds: [], askedBy: asks.seal === FREE ? CONTENT_CHECK : actionId,
-      ...(seen.inFiles.length > 0 && { inFiles: seen.inFiles }), excluded, twoPeople: false, people: peopleOf(work.ask, clock.now()), computer: { step: call.step, picture: looked.picture },
+      ...(seen.inFiles.length > 0 && { inFiles: seen.inFiles }), excluded, twoPeople: false, people: peopleOf(work.ask, approvals, scope.areaId, clock.now()), computer: { step: call.step, picture: looked.picture },
     })
     await this.finish(doing, said, { does: wanted, end: 'asks', why: null, asks: asks.for, approvalId, looked, ...more }, { approvalId, yes: { seal: asks.seal, says: [...asks.says] } })
     return { is: 'asks', approvalId, ms: doing.ms() }
@@ -456,7 +457,7 @@ export class StoredComputers {
     if (work.ask === null) return { said: page, does: wanted, end: 'refused', why: 'Only a person can do this, and in this step nobody is asked.' }
     const site = hostOf(page.page.address) ?? work.browser.sites[0]!
     const { questionId } = await questions.ask({
-      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, questions, scope.areaId, clock.now()),
     })
     seen.inFiles = []
     // the question says it, in the language of whoever reads it
@@ -963,8 +964,8 @@ const hostOf = (address: string): string | null => {
   return at?.protocol === 'https:' && at.username === '' && at.password === '' ? at.hostname.replace(/\.$/, '') : null
 }
 const onOf = (does: Wanted): string | null => ('attach' in does ? does.attach.on : 'act' in does ? ('on' in does.act ? does.act.on : 'address' in does.act ? does.act.address : null) : null)
-const peopleOf = ({ to, stand_in, deadlineMs, endMs }: NonNullable<WorkOfPackage['ask']>, now: Date): AskedPeople => ({
-  role: to, standInRole: stand_in ?? null, deadline: new Date(now.getTime() + deadlineMs).toISOString(), end: new Date(now.getTime() + endMs).toISOString(),
+const peopleOf = ({ to, stand_in, ...lengths }: NonNullable<WorkOfPackage['ask']>, asks: RunsTime, areaId: string, now: Date): AskedPeople => ({
+  role: to, standInRole: stand_in ?? null, ...answerUntil(asks, areaId, now, lengths),
 })
 
 export const activeMsOf = ({ activeMs, workingSince }: Pick<ComputerRow, 'activeMs' | 'workingSince'>, now: Date): number => activeMs + (workingSince === null ? 0 : Math.max(0, now.getTime() - workingSince.getTime()))

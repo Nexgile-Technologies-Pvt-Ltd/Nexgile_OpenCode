@@ -311,6 +311,13 @@ export function limitWords(t: TFunction, limit: Limit): string[] {
   })
 }
 
+/** So long somebody has for an answer, and which part of the time counts (`clock`), where not every hour does. */
+export function answerTime(t: TFunction, duration: string, clock: unknown): string {
+  const time = durationWords(t, duration)
+  if (clock === 'working_days') return t('studio.words.clock.working_days', { time })
+  return clock === 'working_hours' ? t('studio.words.clock.working_hours', { time }) : time
+}
+
 /** Who has to say yes to an action, and when. The first sentence says it all in short. */
 export function approvalWords(t: TFunction, approval: Action['approval']): string[] {
   if ('reason' in approval) return [t('studio.words.approval.none', { reason: approval.reason })]
@@ -322,7 +329,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
     fixedCondition(approval.when) === true
       ? !isTwo ? t('studio.words.approval.always', { who }) : outside ? t('studio.words.approval.alwaysTwoOutside', { who }) : t('studio.words.approval.alwaysTwo', { who })
       : !isTwo ? t('studio.words.approval.when', { who, when }) : outside ? t('studio.words.approval.whenTwoOutside', { who, when }) : t('studio.words.approval.whenTwo', { who, when }),
-    t('studio.words.approval.standIn', { time: durationWords(t, approval.deadline), who: roleWords(approval.stand_in) }),
+    t('studio.words.approval.standIn', { time: answerTime(t, approval.deadline, approval.clock), who: roleWords(approval.stand_in) }),
   ]
   if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideRule(t, outside), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))

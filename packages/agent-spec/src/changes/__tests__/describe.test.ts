@@ -107,6 +107,10 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [[few, few.replace('Few', 'So few')]], ['neutral approval.own changed'], edited(ACTION, [['deadline: 48h', few]]))
     // who gives up after four days says what holds without it
     says(ACTION, [['deadline: 48h', 'deadline: 48h, give_up: 5d']], ['riskier approval.give_up changed'])
+    // only working days count: the same 48 hours take longer
+    const [days, hours] = ['deadline: 48h, clock: working_days', 'deadline: 48h, clock: working_hours']
+    says(ACTION, [['deadline: 48h', days]], ['riskier approval.clock changed'])
+    says(ACTION, [[hours, days]], ['safer approval.clock changed'], edited(ACTION, [['deadline: 48h', hours]]))
   })
 
   test('what a workflow says to the person about whom it decides', () => {

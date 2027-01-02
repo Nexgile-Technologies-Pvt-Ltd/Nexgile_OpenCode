@@ -19,6 +19,7 @@ import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
+import { type AnswerLengths, answerUntil } from '../work-time/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { agentRequest, askedByRules, type AskedByRules, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
@@ -571,7 +572,7 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
   const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
   })
 }
 
@@ -596,7 +597,7 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
       await mustFit(run, input, checked.rule.input, `the rule "${step.rule}"`)
     }
     const decided = (output: Json, person: string | null) => ruleDecided(run, work, personDecided({ step: work.name.key, rule: step.rule }, person, (input as { value: JsonObject }).value, output as JsonObject))
-    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk, decided })
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS, ours: true }, { mayAsk, decided })
   }
   const done = await run.first(work, input, async () => {
     await mayDecide()
@@ -696,7 +697,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** The package names no time. */ ours?: true } & AnswerLengths,
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -707,10 +708,10 @@ async function askPerson(
       // canceled in the meantime: nobody is asked for a run that is over
       signal.throwIfAborted()
     }
-    const deadline = later(services.clock.now(), asks.deadlineMs)
+    const now = services.clock.now()
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
-      people: { role: asks.to, standInRole: asks.standIn, deadline: deadline.toISOString(), end: later(deadline, asks.endMs - asks.deadlineMs).toISOString() }, ...asks.words?.(deadline),
+      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }) }, ...asks.words?.(now),
     })
     await services.journal.stepWaits(scope, name)
     return { questionId, retries: ctx.retries }
