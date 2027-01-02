@@ -98,6 +98,7 @@ export class Choices {
       if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.${alike(part)}`, outside)
       conditions.push(rows.condition(part))
     }
+    inner.allInFull()
     if (of !== null) {
       const [item, ...more] = query.items
       if (more.length > 0 || item!.expr.kind !== 'name') return fail('wrong_arguments', 'Behind IN stands SELECT with one column: customer IN (SELECT customer FROM ticket WHERE …).', item!)

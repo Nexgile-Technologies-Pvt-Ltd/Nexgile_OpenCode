@@ -385,6 +385,7 @@ class Check {
     const having = query.having === null ? null : this.attempt(() => this.having(query.having!))
     const order = query.orderBy.map((one) => this.attempt(() => ({ by: this.orderBy(one.expr, isGrouped, columns), isDescending: one.isDescending })))
     if (query.isDistinct && this.conditions.length > 0) this.attempt(() => this.fail('not_allowed', 'SELECT DISTINCT and sums do not go together. Use GROUP BY.', query.items[0]!))
+    this.attempt(() => this.scope.allInFull())
     const always = this.alwaysOfAll()
     if (this.problems.length > 0) return { ok: false, problems: this.problems, always: null }
 

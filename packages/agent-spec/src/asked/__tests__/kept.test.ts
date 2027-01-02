@@ -13,6 +13,7 @@ const MAP = {
     object('invoice', 'erp', ['no'], {
       no: text(), day: text({ format: 'date' }), customer_no: text(), currency: text({ title: 'Currency' }), pieces: { type: 'integer', agents_may: ['show', 'add_up'] },
       net_ct: amount({ title: 'Net', currency: 'EUR', kept_in: 'hundredths' }), plan: amount({ title: 'Plan', currency: 'EUR', kept_in: 'thousands' }), paid: amount({ title: 'Paid', currency_field: 'currency', kept_in: 'minor_units' }),
+      budget: amount({ title: 'Budget', currency: 'EUR', kept_in: 'hundreds' }), stock: amount({ title: 'Stock', unit: 'pcs', kept_in: 'hundreds' }), sold: amount({ title: 'Sold', unit: 'pcs' }), weight: amount({ title: 'Weight', unit: 'kg' }),
       fee_ct: { type: 'integer', title: 'Fee in cents', agents_may: ['show', 'add_up'] }, freight: amount({ title: 'Freight', currency: 'EUR' }),
     }),
     object('customer-row', 'crm', ['customer_no'], { customer_no: text(), region: text() }),
@@ -79,6 +80,17 @@ describe('a question', () => {
       'select 100 * sum(net_ct) / sum(freight) as share from invoice', 'select sum(freight) / 100 as part from invoice', 'select sum(pieces) / 100 as part from invoice']) expect([query, check(query).ok]).toEqual([query, true])
   })
 
+  test('may have a percentage of an amount that is kept in hundreds, and no amount that is a hundred times too high', () => {
+    for (const query of ['select 100 * sum(budget) / sum(freight) as share from invoice', 'select round(sum(budget) * 100.0 / nullif(sum(freight), 0), 1) as share from invoice', 'select -(100 * sum(budget)) / sum(freight) as share from invoice',
+      'select 100 * sum(budget) / (sum(freight) + sum(net_ct)) as share from invoice', 'select 100 * sum(stock) / sum(sold) as share from invoice', 'select no, budget * 100 / freight as share from invoice', 'select 100 * (sum(budget) / sum(freight)) as share from invoice']) expect([query, check(query).ok]).toEqual([query, true])
+    const TWICE = 'made_twice: "Budget" comes in full, in EUR: the map knows in what its source keeps it. Take "* 100" out.'
+    for (const query of ['select sum(budget) * 100 as budget from invoice', 'select sum(budget) * 100 / count(*) as budget from invoice', 'select sum(budget) * 100 / sum(pieces) as price from invoice', 'select sum(budget * 100) / sum(freight) as share from invoice', 'select sum(budget) * 100 / 2 as half from invoice',
+      'select sum(freight) / (sum(budget) * 100) as share from invoice', 'select no from invoice where budget * 100 > 5000', 'select 100 * sum(budget) / sum(freight) as share, sum(budget) * 100 as budget from invoice', 'select customer_no from customer_row c where exists (select 1 from invoice i where i.customer_no = c.customer_no and i.budget * 100 > 50)']) expect([query, refused(query)]).toEqual([query, TWICE])
+    expect(refused('select sum(stock) * 100 / sum(weight) as each from invoice')).toBe('made_twice: "Stock" comes in full: the map knows in what its source keeps it. Take "* 100" out.')
+    // with thousands it is rather somebody who makes euros of them
+    expect(refused('select sum(plan) * 1000 / sum(freight) as share from invoice')).toContain('Take "* 1000" out.')
+  })
+
   test('a limit is written in full, and is none in cents', () => {
     const found = check('select no from invoice where net_ct > 10000')
     if (!found.ok) throw new Error('refused')
@@ -112,6 +124,7 @@ describe('the map', () => {
     const of = (formula: string, where?: string) => checkNumber({ formula, ...(where !== undefined && { where }), unit: 'EUR' }, table).problems.map(({ code, path }) => `${code} ${path.join('.')}`)
     expect(of('sum(net_ct)')).toEqual([])
     expect(of('sum(net_ct) / 100')).toEqual(['made_twice formula'])
+    expect([of('100 * sum(budget) / sum(freight)'), of('100 * sum(budget) / count()')]).toEqual([[], ['made_twice formula']])
     expect(of('sum(net_ct)', 'net_ct / 100 > 5')).toEqual(['made_twice where'])
     const over = (formula: string, more: Partial<PackageNumber> = {}) => {
       const map = { ...MAP, things: byId(thing('customer', { crm: { object: 'customer-row', key: 'customer_no' } })), numbers: byId(number('euros', { title: 'Euros', thing: 'customer', formula, unit: 'EUR', ...more })) } as unknown as MapForNumbers
