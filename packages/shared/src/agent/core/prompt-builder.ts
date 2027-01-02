@@ -105,6 +105,15 @@ export class PromptBuilder {
     ];
   }
 
+  /** Where the session stands (its mode, its folders), once more in the middle of a turn: no signal to the model is used up. */
+  sessionStateAgain(): string {
+    const sessionId = this.config.session?.id ?? '';
+    return formatSessionState(sessionId, {
+      plansFolderPath: getSessionPlansPath(this.workspaceRootPath, sessionId),
+      dataFolderPath: getSessionDataPath(this.workspaceRootPath, sessionId),
+    });
+  }
+
   /**
    * Volatile context blocks — content that can change every turn, so it must
    * ride the user-message tail rather than the cached system prefix (issue

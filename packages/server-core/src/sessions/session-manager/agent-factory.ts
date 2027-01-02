@@ -111,6 +111,7 @@ import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
+import { standingContextOf } from './standing-context'
 import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
@@ -439,6 +440,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
       getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
+      getStandingContext: maxChars => standingContextOf(managed, maxChars),
       markMoveNoteTold: () => moveNoteTold.call(this, managed),
       mcpPool: managed.mcpPool,
       poolServerUrl,

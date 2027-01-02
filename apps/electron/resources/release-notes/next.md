@@ -89,6 +89,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - Windows: Claude Code sync no longer fails with "EPERM, Permission denied" when it writes a skill or plugin back.
 - Windows: a skill published from Windows keeps its scripts executable for the people who install it.
 - Windows: a chat opened while its title or labels are being saved no longer opens empty.
+- In a long piece of work, such as a thread that runs for hours, the agent keeps the rules of the folder (`AGENTS.md`, steering files), its skills and its whole task when its chat gets too long and is shortened. Until now it got them back only with your next message.
 
 ## Breaking Changes
 

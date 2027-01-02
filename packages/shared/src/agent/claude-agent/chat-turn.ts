@@ -52,6 +52,7 @@ import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
 import { forChat } from '../../rule-sets/in-force.ts'
 import { getSecretCommandEnv } from '../extra-env.ts'
+import { afterSummaryCharacters } from '../core/after-summary.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -77,6 +78,7 @@ import { agentsOfRepository, instructionsForSubAgents } from './own-files.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
+import { saidByHooks } from './said-by-hooks.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
 import { throughAgentView } from '../../sandbox/agent-view.ts'
 import { setByTheClaudeProgram } from '../../sandbox/own-system.ts'
@@ -880,6 +882,17 @@ export async function* chatTurn(
             ? { continue: true }
             : { continue: false, stopReason: 'The limit of steps is reached.' }],
         }],
+        // The program shortened the chat, also in the middle of a turn: what the agent was told once goes behind its summary
+        SessionStart: [{
+          matcher: 'compact',
+          hooks: saidByHooks(async input => {
+            // A sub-agent's own chat was shortened: it has not heard of any of this
+            if ('agent_id' in input && input.agent_id) return null;
+            const text = await this.contextAfterSummary(afterSummaryCharacters(this.usageTracker.getContextWindow() ?? 200_000));
+            this.isSaidAgain = text !== null;
+            return text;
+          }),
+        }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{
           hooks: [
@@ -1239,6 +1252,8 @@ This is a branched conversation. All prior messages in this conversation are par
           // Reset prerequisite state on compaction (LLM loses guide content)
           if (event.type === 'info' && event.message === 'Compacted Conversation') {
             this.resetPrerequisiteState();
+            if (this.isSaidAgain) event.isSaidAgain = true;
+            this.isSaidAgain = false;
           }
 
           // Intercept large/binary/media-rich tool results for the session's copy: save assets

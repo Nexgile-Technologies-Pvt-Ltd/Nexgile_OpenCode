@@ -53,6 +53,8 @@ const AGENTS_MD_MAX_BYTES = 64 * 1024;
 /** Nested AGENTS.md files included per turn. */
 const MAX_NESTED_AGENTS_MD = 8;
 
+/** The sentence and the signs around the files of one message. */
+const AROUND_BLOCKS_CHARS = 500;
 /** Key of the steering listing in the `shown` map. */
 const LISTING_KEY = '\u0000steering-listing';
 
@@ -415,6 +417,8 @@ export interface SteeringTurnInput {
   globalDir?: string;
   globalAgentsMdPath?: string;
   maxChars?: number;
+  /** All of it has at most this many characters: referenced files, what is for the Claude program and the lists count too. */
+  atMost?: number;
 }
 
 export interface SteeringIncluded {
@@ -520,15 +524,17 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
 
   // Render within the budget, skipping blocks the conversation already has
   const budget = input.maxChars ?? STEERING_TURN_MAX_CHARS;
+  const all = (input.atMost ?? Infinity) - AROUND_BLOCKS_CHARS;
   let used = 0;
   let claudeMdLeft = CLAUDE_MD_TURN_MAX_CHARS;
   let referencesLeft = STEERING_REFERENCES_TURN_MAX_CHARS;
+  let written = 0;
   const blocks: string[] = [];
   const included: SteeringIncluded[] = [];
   const omitted: string[] = [];
   const includedPaths = new Set<string>();
   for (const { source, reason, claudeMd } of candidates) {
-    const remaining = claudeMd ? claudeMdLeft : budget - used;
+    const remaining = Math.min(claudeMd ? claudeMdLeft : budget - used, all - written);
     if (remaining < 200) {
       omitted.push(source.path);
       continue;
@@ -536,7 +542,7 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
     // References are expanded in steering files (AGENTS.md files and those for the Claude program are shown as written)
     const references = claudeMd || reason.kind === 'agents-md'
       ? undefined
-      : { projectRoot, maxChars: referencesLeft, ...(input.isIgnored ? { isIgnored: input.isIgnored } : {}) };
+      : { projectRoot, maxChars: Math.max(0, Math.min(referencesLeft, all - written - source.body.length - 200)), ...(input.isIgnored ? { isIgnored: input.isIgnored } : {}) };
     const rendered = renderSteeringFileForPrompt(source, { reason, maxChars: Math.min(claudeMd ? CLAUDE_MD_FILE_MAX_CHARS : STEERING_FILE_MAX_CHARS, remaining - 200), ...(references ? { references } : {}) });
     const block = rendered.text;
     const hash = hashText(block.replace(/ matched="[^"]*"/, ''));
@@ -548,6 +554,7 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
     });
     if (alreadySent) continue;
     blocks.push(block);
+    written += block.length;
     if (claudeMd) claudeMdLeft -= block.length;
     else used += block.length - rendered.referencedChars;
     referencesLeft -= rendered.referencedChars;
@@ -565,15 +572,19 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
     if (available.length > 0) {
       const text = `<steering_files>\nOther steering files, not in context now. Read one with the Read tool when the task matches its description (always do so for auto files that apply):\n${available.map(formatListingLine).join('\n')}\n</steering_files>`;
       const hash = hashText(text);
-      if (input.shown?.get(LISTING_KEY) !== hash) {
+      if (input.shown?.get(LISTING_KEY) !== hash && text.length <= all - written) {
         listing = text;
         input.shown?.set(LISTING_KEY, hash);
       }
     }
   }
-  if (listing) blocks.push(listing);
-  if (omitted.length > 0) {
-    blocks.push(`Steering files left out of this message for size (read them if relevant):\n${omitted.map(p => `- ${p}`).join('\n')}`);
+  if (listing) {
+    blocks.push(listing);
+    written += listing.length;
+  }
+  const named = omitted.filter(path => (written += path.length + 3) <= all);
+  if (named.length > 0) {
+    blocks.push(`Steering files left out of this message for size (read them if relevant):\n${named.map(p => `- ${p}`).join('\n')}`);
   }
 
   if (blocks.length === 0) return { text: null, included, omitted };

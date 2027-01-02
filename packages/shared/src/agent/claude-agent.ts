@@ -385,6 +385,9 @@ export class ClaudeAgent extends BaseAgent {
    */
   toolHandoff: { interrupt: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
+  /** The shortening that the program just made is followed by what holds for the work (`contextAfterSummary`). */
+  isSaidAgain = false;
+
   /** Test seam for `HANDOFF_RESULT_WAIT_MS`. */
   handoffResultWaitMs?: number;
 

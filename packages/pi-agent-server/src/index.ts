@@ -138,9 +138,10 @@ import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import { dropSteers, WaitingSteers } from './steer-queue.ts';
 import { pieceOnly, type ForwardedMessageUpdate } from './message-update.ts';
-import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiAfterSummaryRequest, PiAfterSummaryResponse, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
+import { AFTER_SUMMARY_MESSAGE, createAfterSummary, SAID_AGAIN_RULE } from './after-summary.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
@@ -256,6 +257,7 @@ type InboundMessage =
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
   | { type: 'post_tool_use_response'; requestId: string; context?: string }
   | PiLargeResultGateResponse
+  | PiAfterSummaryResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
   | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean; deadlineMs?: number }
@@ -389,6 +391,7 @@ type OutboundMessage =
   | OutboundSessionIdUpdate
   | OutboundAddressRefused
   | PiLargeResultGateRequest
+  | PiAfterSummaryRequest
   | OutboundError;
 
 // ============================================================
@@ -493,6 +496,16 @@ function debugLog(message: string): void {
 // main process for the parts the agent's intent needs before summarizing.
 const largeResultGate = createLargeResultGateClient(send);
 setLargeResultFilter(largeResultGate.filter);
+
+/** The tokens after which a chat on this model is shortened, at the latest. */
+const roomOf = (model: { contextWindow: number }): number => Math.min(model.contextWindow, initConfig?.autoCompactWindow ?? Infinity);
+
+// What the host told the agent once, said again behind a summary in the middle of a run
+const afterSummary = createAfterSummary({
+  send,
+  windowOf: () => (piSession?.model ? roomOf(piSession.model) : 0),
+  append: text => { piSession?.sessionManager.appendCustomMessageEntry(AFTER_SUMMARY_MESSAGE, text, false); },
+});
 
 // ============================================================
 // Pi Session Management
@@ -628,7 +641,7 @@ async function createAuthenticatedRuntime(): Promise<{
       });
       hideBlockedProviders(modelRuntime, credentials);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
-      keepSummariesShort(modelRuntime, model => Math.min(model.contextWindow, initConfig?.autoCompactWindow ?? Infinity), debugLog);
+      keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null));
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a
@@ -917,6 +930,7 @@ async function createMainSession(): Promise<AgentSession> {
     extraExtensions: [
       createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait().then(() => chatStepGate.wait())),
       createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
+      afterSummary.extension,
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createSizedToolSearchExtension()] : []),
     ],
   });
@@ -1729,7 +1743,11 @@ function handleSessionEvent(event: AgentSessionEvent): void {
   // These boundaries already have committed SDK history; keep metadata inline
   // so agent_end cannot close the host queue before occupancy reaches it.
   if (piSession && (event.type === 'turn_end' || event.type === 'agent_end' || event.type === 'compaction_end')) {
-    forwardedEvent = { ...forwardedEvent, ...readContextUsage(piSession) };
+    forwardedEvent = {
+      ...forwardedEvent,
+      ...readContextUsage(piSession),
+      ...(event.type === 'compaction_end' && afterSummary.takeSaid() ? { isSaidAgain: true } : {}),
+    };
   }
 
   // Forward all events to main process
@@ -2424,6 +2442,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'large_result_gate_response':
       largeResultGate.handleResponse(msg.requestId, msg.excerpt);
+      break;
+
+    case 'after_summary_response':
+      afterSummary.handleResponse(msg.requestId, msg.text);
       break;
 
     case 'abort':

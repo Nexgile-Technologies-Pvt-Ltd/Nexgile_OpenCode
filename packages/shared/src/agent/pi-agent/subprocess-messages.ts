@@ -6,7 +6,7 @@
  */
 
 import type { AgentEvent } from '@nexgile/core/types'
-import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
+import type { PiAfterSummaryRequest, PiAfterSummaryResponse, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { keyProxyError, parseError } from '../errors.ts'
@@ -27,6 +27,12 @@ export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeRe
     sessionId: this.config.session?.id,
   });
   const response: PiLargeResultGateResponse = { type: 'large_result_gate_response', requestId: msg.requestId, excerpt };
+  this.send({ ...response });
+}
+
+/** The chat is shortened in the middle of a run: what the agent was told once goes behind the summary. */
+async function handleAfterSummaryRequest(this: PiAgent, { requestId, maxChars }: PiAfterSummaryRequest): Promise<void> {
+  const response: PiAfterSummaryResponse = { type: 'after_summary_response', requestId, text: await this.contextAfterSummary(maxChars) };
   this.send({ ...response });
 }
 
@@ -129,6 +135,10 @@ export function handleLine(this: PiAgent, line: string): void {
     case 'large_result_gate_request':
       // Subprocess asks whether a large tool result needs a summary (toggle `largeResults`)
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
+      break;
+
+    case 'after_summary_request':
+      void handleAfterSummaryRequest.call(this, msg as unknown as PiAfterSummaryRequest);
       break;
 
     case 'tool_execute_request':

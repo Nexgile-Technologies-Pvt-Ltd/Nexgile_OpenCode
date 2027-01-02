@@ -26,6 +26,7 @@ import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
 import { onlyGivenEvent } from './data-words'
 import { stepEnded } from './moves'
+import { forgetWhatWasTold } from './standing-context'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
 import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
@@ -550,10 +551,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           statusType: 'compaction_complete',
         }
         managed.messages.push(compactionMessage)
-        // The compaction may have dropped what the agent was told of the specs (CWK-1): the next turn says it again
-        managed.specsNote = undefined
-        // … and the first page of the wiki (WIS-3)
-        managed.isWikiTold = undefined
+        // The compaction may have dropped what the agent was told once: the next turn says it again
+        forgetWhatWasTold(managed)
 
         if (isManualCompactionComplete) {
           if (managed.pendingPlanExecution) managed.pendingPlanExecution.awaitingCompaction = false

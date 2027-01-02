@@ -327,6 +327,12 @@ export interface CoreBackendConfig {
   /** CLI-5: what the agent of a chat that came from another computer has to know, once (`<chat_moved>`). */
   getMoveNote?: () => string | null;
 
+  /**
+   * What the host told the agent in this chat and does not say with each message (its task in a project, whose secrets
+   * the commands have, where the message came from), as it stands now. A summary may have dropped it.
+   */
+  getStandingContext?: (maxChars: number) => string | null | Promise<string | null>;
+
   /** Callback invoked after the note was put in front of a message. */
   markMoveNoteTold?: () => void;
 

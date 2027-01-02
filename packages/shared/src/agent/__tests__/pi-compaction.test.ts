@@ -153,3 +153,18 @@ describe('nothingToCompactNote', () => {
     expect(nothingToCompactNote('402: Insufficient Balance')).toBeNull();
   });
 });
+
+describe('what the agent is told once, in a chat that is shortened in the middle of a run', () => {
+  it('is given to the process that asks for it, and the line says that it stands in the chat', async () => {
+    const agent = makeAgent();
+    const sent: any[] = [];
+    agent.send = (message: any) => { sent.push(message); };
+    agent.contextAfterSummary = async (maxChars: number) => `The rules, in ${maxChars} characters.`;
+    agent.handleLine(JSON.stringify({ type: 'after_summary_request', requestId: 'r1', maxChars: 25_000 }));
+    await Bun.sleep(0);
+    expect(sent).toEqual([{ type: 'after_summary_response', requestId: 'r1', text: 'The rules, in 25000 characters.' }]);
+    const line = (event: object) => [...agent.adapter.adaptEvent({ type: 'compaction_end', reason: 'threshold', result, aborted: false, ...event })].find((one: any) => one.type === 'info');
+    expect(line({ isSaidAgain: true })).toMatchObject({ compactionTrigger: 'auto', isSaidAgain: true });
+    expect(line({})).not.toHaveProperty('isSaidAgain');
+  });
+});
