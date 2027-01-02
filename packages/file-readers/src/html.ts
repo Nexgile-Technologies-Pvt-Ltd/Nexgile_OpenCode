@@ -22,7 +22,7 @@ import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIS
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
 import { htmlToMarkdown, PICTURE_ELEMENT, TASK_ELEMENT } from './html-markdown.ts'
 import { dropLinksToThemselves, isLabelOfABox, linesOfCode } from './html-of-sites.ts'
-import { followSheets, isPutAway, keepLines, raiseLetters } from './html-looks.ts'
+import { followSheets, isPutAway, keepLines, raiseLetters, readSigns } from './html-looks.ts'
 import { markUnseen } from './html-unseen.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
@@ -204,6 +204,7 @@ export function convertPage(page: HtmlElement, { mail = false, picture, hasStyle
   const isUnknown = followSheets(page, mail)
   const hidden = dropHidden(page, mail)
   markUnseen(page, hasStyleSheet && isUnknown)
+  readSigns(page)
   keepLines(page)
   const macros = readConfluence(page)
   const struck = markStruck(page)

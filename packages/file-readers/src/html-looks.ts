@@ -5,10 +5,10 @@
  * In an email every rule counts. A page of a website can hide words until somebody clicks, and nobody reads here what a click does. So of its rules only
  * those are followed that hide nothing: what is struck, what stands above or below the line, where a line ends, and the letters of a list.
  */
-import { ownOf, Sheet, type Style, styleOf, type Tag } from '@nexgile/agent-spec/page-looks'
+import { ownOf, Sheet, signsIn, type Style, styleOf, type Tag } from '@nexgile/agent-spec/page-looks'
 import { childrenOf, element, elementsOf, hasWords, isBlock, isElement, isText, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
 
-const HIDES_NOTHING = new Set(['text-decoration', 'text-decoration-line', 'white-space', 'vertical-align', 'list-style', 'list-style-type'])
+const HIDES_NOTHING = new Set(['text-decoration', 'text-decoration-line', 'white-space', 'vertical-align', 'list-style', 'list-style-type', 'font-family'])
 const written = (style: Style): string => [...style].map(([name, { value, isImportant }]) => `${name}: ${value}${isImportant ? ' !important' : ''}`).join('; ')
 
 /** The answer: whether a sheet can give colours that nobody knows here. */
@@ -56,6 +56,25 @@ export function isPutAway(el: HtmlElement, isMail: boolean): boolean {
   style.delete('opacity')
   if (!isMail) for (const name of ['overflow', 'overflow-x', 'overflow-y']) style.delete(name)
   return ownOf(style).isGone === true
+}
+
+/** A smiley of Outlook is the letter J in a font that has signs in place of letters. */
+export function readSigns(page: HtmlElement): void {
+  const fonts = new Map<HtmlNode, string>()
+  for (const el of elementsOf(page)) {
+    const [said, face] = [el.getAttribute('style') ?? '', el.localName === 'font' ? el.getAttribute('face') : null]
+    const own = said.includes('font') ? ownOf(styleOf(said)).signs : undefined
+    const font = own ?? (own === undefined && face ? ownOf(styleOf(`font-family:${face}`)).signs : own === undefined && el.parentNode ? fonts.get(el.parentNode) : null)
+    if (!font) continue
+    fonts.set(el, font)
+    for (const node of childrenOf(el)) {
+      if (!isText(node)) continue
+      const signs = signsIn(font, node.textContent)
+      if (signs === node.textContent) continue
+      el.insertBefore(textNode(el, signs), node)
+      remove(node)
+    }
+  }
 }
 
 /** "vertical-align: super" is how some programs write `<sup>`. */

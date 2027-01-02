@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zipFile } from '../../../../packages/file-readers/src/testing/archive-file.ts'
 import { emlFile, msgFile } from '../../../../packages/file-readers/src/testing/message-file.ts'
+import { pricesFromOutlook } from '../../../../packages/file-readers/src/testing/outlook-email.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -159,18 +160,18 @@ test('an archive is opened in the browser, and an email of Outlook too: each fil
       { name: 'secret.pdf', bytes: 'x', hasPassword: true },
       { name: 'mail.eml', bytes: emlFile({ subject: 'Zeppelins', text: 'A zeppelin needs a hangar.', attachments }) },
     ])
-    await give(page, file('claim.zip', Buffer.from(claim), ''), file('Order.msg', Buffer.from(msgFile({ subject: 'Order', text: 'Please send 3 lamps.', attachments })), ''), file('out.zip', Buffer.from(zipFile([{ name: '../a.txt', bytes: 'x' }])), ''))
-    await read(page, 5)
+    await give(page, file('claim.zip', Buffer.from(claim), ''), file('Order.msg', Buffer.from(msgFile({ subject: 'Order', text: 'Please send 3 lamps.', attachments })), ''), file('Prices.msg', Buffer.from(msgFile(pricesFromOutlook())), ''), file('out.zip', Buffer.from(zipFile([{ name: '../a.txt', bytes: 'x' }])), ''))
+    await read(page, 8)
     const given = page.locator('[data-given-document]')
-    await expect(given.locator('p > bdi')).toHaveText(['claim.zip/letters/returns.md', 'claim.zip/photos/1.jpg', 'claim.zip/secret.pdf', 'claim.zip/mail.eml', 'claim.zip/mail.eml/prices.csv', 'Order.msg', 'Order.msg/prices.csv', 'out.zip'])
-    for (const [at, said] of [[1, 'picture'], [2, 'needs_password'], [7, 'archive_names']] as const) await expect(given.nth(at)).toContainText(en(`studio.documents.errors.${said}`))
+    await expect(given.locator('p > bdi')).toHaveText(['claim.zip/letters/returns.md', 'claim.zip/photos/1.jpg', 'claim.zip/secret.pdf', 'claim.zip/mail.eml', 'claim.zip/mail.eml/prices.csv', 'Order.msg', 'Order.msg/prices.csv', 'Prices.msg', 'Prices.msg/rules.txt', 'Prices.msg/Worksheet.xlsx', 'out.zip'])
+    for (const [at, said] of [[1, 'picture'], [2, 'needs_password'], [10, 'archive_names']] as const) await expect(given.nth(at)).toContainText(en(`studio.documents.errors.${said}`))
     await expectNoSeriousViolations(page)
     await page.screenshot({ path: test.info().outputPath('archive.png'), fullPage: true })
     await page.setViewportSize({ width: 320, height: 640 })
     await expectNoSidewaysScroll(page, 'the files of an archive')
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.locator('[data-save-documents]').click()
-    await expect(documents(page)).toHaveCount(5)
+    await expect(documents(page)).toHaveCount(8)
     await page.locator('[data-document-question]').fill('What does a zeppelin need?')
     await page.keyboard.press('Enter')
     await expect(page.locator('[data-found-part]').first()).toContainText('hangar')

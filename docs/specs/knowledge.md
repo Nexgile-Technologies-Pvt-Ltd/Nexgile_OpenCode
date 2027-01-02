@@ -1068,10 +1068,13 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
 - **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
-- An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- **An email saved from Outlook** (`.msg`) is read as Outlook shows it: with its tables, its links, its lists, and what is struck out. Outlook
+  mostly keeps the page of an email only inside a packed text of its own, and that is opened here. A screenshot pasted into an email that
+  was written as rich text is a picture like every other, and an Excel sheet or a file that stands between two lines becomes a file beside
+  the email. When that packed text is damaged, the plain text of the email counts, without tables.
 - **What a mail program packs around an email is opened.** Of an email with a digital signature you get the text and the files, and the
-  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it. Nobody
-  checks here whether a signature is right.
+  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it, and the text of
+  the email where nothing else holds it with its tables. Nobody checks here whether a signature is right.
 - **An encrypted email** says that it is encrypted, and nothing else of it can be read. Save it again without the encryption, and add that
   file.
 - **An invitation** says the day, the time with its time zone, and the place: **Meeting** and **Where** under the date of the email. One that

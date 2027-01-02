@@ -34,11 +34,11 @@ export interface MadeWinmail {
   html?: string
   /** As the oldest versions write the text, in the code page. */
   oldText?: string
-  /** In Outlook's own format. */
-  rich?: string
+  /** In Outlook's own format, as `packedRich` packs it. */
+  rich?: Uint8Array | string
   /** Of Windows; the texts of old versions are in it. */
   page?: number
-  files?: Array<{ title: string; longName?: string; type?: string; bytes: Uint8Array | string; isHidden?: boolean; isMessage?: boolean; /** By which its page names it. */ number?: string; /** Only the properties have the bytes. */ isInProperties?: boolean }>
+  files?: Array<{ title: string; longName?: string; type?: string; bytes: Uint8Array | string; isHidden?: boolean; isMessage?: boolean; /** By which its page names it. */ number?: string; /** Only the properties have the bytes. */ isInProperties?: boolean; /** Before which sign of the text it stands. */ place?: number }>
 }
 
 const [LONG, FLAG, UNICODE, BINARY, OBJECT] = [0x03, 0x0b, 0x1f, 0x102, 0x0d]
@@ -77,7 +77,7 @@ export function winmailFile({ text, html, oldText, rich, page = 1252, files = []
       attribute(1, 0x00069007, Buffer.concat([u32(page), u32(0)])),
       ...(oldText === undefined ? [] : [attribute(1, 0x0002800c, inOneByte(oldText))]),
       attribute(1, 0x00069003, properties(own)),
-      ...files.flatMap(({ title, longName, type, bytes, isHidden, isMessage, isInProperties, number }) => {
+      ...files.flatMap(({ title, longName, type, bytes, isHidden, isMessage, isInProperties, number, place = 0xffffffff }) => {
         const of: Property[] = [[LONG, 0x0e20, bytes.length]]
         if (longName !== undefined) of.push([UNICODE, 0x3707, longName])
         if (type !== undefined) of.push([UNICODE, 0x370e, type])
@@ -86,7 +86,7 @@ export function winmailFile({ text, html, oldText, rich, page = 1252, files = []
         if (isMessage) of.push([OBJECT, 0x3701, Buffer.concat([Buffer.from('0703020000000000c000000000000046', 'hex'), bytesOf(bytes)])])
         else if (isInProperties) of.push([BINARY, 0x3701, bytesOf(bytes)])
         return [
-          attribute(2, 0x00069002, Buffer.alloc(14)),
+          attribute(2, 0x00069002, Buffer.concat([u16(1), u32(place), Buffer.alloc(8)])),
           attribute(2, 0x00018010, inOneByte(title)),
           ...(isMessage || isInProperties ? [] : [attribute(2, 0x0006800f, bytesOf(bytes))]),
           attribute(2, 0x00069005, properties(of)),

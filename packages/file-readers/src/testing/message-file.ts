@@ -1,6 +1,7 @@
 /** Made-up saved emails for the converter's tests (DRD-11): `emlFile` writes one as mail programs do, `msgFile` as Outlook. */
 import { crc32 } from 'node:zlib'
 import { burn, type Entry } from '@kenjiuno/msgreader/lib/Burner.js'
+import { packedRich, wrappedPage } from './rich-text.ts'
 
 export interface MadeAttachment {
   name: string
@@ -10,8 +11,12 @@ export interface MadeAttachment {
   inline?: string
   /** `.msg` only: Outlook does not show it among the files, as it does with a picture of the text. */
   hidden?: boolean
+  /** `.msg` only: before which sign of the text it stands. */
+  place?: number
   /** `.msg` only: the attachment is a message itself. */
   message?: MadeMessage
+  /** `.msg` only: it is an object of another program, with these streams, as a picture is that somebody has pasted into rich text. */
+  object?: Record<string, Uint8Array>
 }
 
 export interface MadeMessage {
@@ -23,6 +28,10 @@ export interface MadeMessage {
   date?: string
   text?: string
   html?: string
+  /** `.msg` only: its text as Outlook itself keeps it (`packedRich`), which most files have in place of a page. */
+  rich?: Uint8Array
+  /** `.msg` only: somebody has changed the text, and not its rich form. */
+  isRichOld?: boolean
   attachments?: MadeAttachment[]
   /** `.msg` only: what Outlook takes it for, where it is no ordinary email. */
   kind?: string
@@ -111,7 +120,7 @@ const FIRST_SET = 3
 const windowsTime = (date: string) => (BigInt(Date.parse(date)) + 11_644_473_600_000n) * 10_000n
 
 function messageStorage(name: string, message: MadeMessage, head: number): Folder {
-  const { subject, from, to = [], cc = [], date, text, html, attachments = [], kind = 'IPM.Note', meeting } = message
+  const { subject, from, to = [], cc = [], date, text, html, rich, isRichOld, attachments = [], kind = 'IPM.Note', meeting } = message
   const out = storage(
     name,
     head,
@@ -119,16 +128,18 @@ function messageStorage(name: string, message: MadeMessage, head: number): Folde
     [
       ...[[0x0039, date] as const, [START, meeting?.start] as const, [END, meeting?.end] as const].flatMap(([id, at]) => (at ? [[id, TIME, windowsTime(at)] as [number, number, bigint]] : [])),
       [0x3fde, LONG, 65001n],
+      ...(rich === undefined ? [] : [[0x0e1f, BOOLEAN, isRichOld ? 0n : 1n] as [number, number, bigint]]),
     ],
-    html === undefined ? {} : { 0x1013: new TextEncoder().encode(html) },
+    Object.fromEntries([...(html === undefined ? [] : [[0x1013, new TextEncoder().encode(html)] as const]), ...(rich === undefined ? [] : [[0x1009, rich] as const])]),
   )
   const recipients = [...to.map((r) => [r, 1n] as const), ...cc.map((r) => [r, 2n] as const)]
   recipients.forEach(([[shown, address], kind], i) => out.folders.push(storage(`__recip_version1.0_#${i.toString(16).toUpperCase().padStart(8, '0')}`, 8, { 0x3001: shown, 0x3003: address, 0x39fe: address }, [[0x0c15, LONG, kind]])))
   attachments.forEach((a, i) => {
     const folder = `__attach_version1.0_#${i.toString(16).toUpperCase().padStart(8, '0')}`
     const texts = { 0x3001: a.name, 0x3704: a.name, 0x3707: a.message ? undefined : a.name, 0x370e: a.type, 0x3712: a.inline }
-    const attached = storage(folder, 8, texts, [[0x3705, LONG, a.message ? 5n : 1n], ...(a.hidden ? [[0x7ffe, BOOLEAN, 1n] as [number, number, bigint]] : [])], a.message ? {} : { 0x3701: bytesOf(a.bytes) })
+    const attached = storage(folder, 8, texts, [[0x3705, LONG, a.message ? 5n : a.object ? 6n : 1n], [0x370b, LONG, BigInt(a.place ?? 0xffffffff)], ...(a.hidden ? [[0x7ffe, BOOLEAN, 1n] as [number, number, bigint]] : [])], a.message || a.object ? {} : { 0x3701: bytesOf(a.bytes) })
     if (a.message) attached.folders.push(messageStorage('__substg1.0_3701000D', a.message, 24))
+    if (a.object) attached.folders.push({ name: '__substg1.0_3701000D', streams: Object.entries(a.object), folders: [] })
     out.folders.push(attached)
   })
   return out
@@ -157,3 +168,6 @@ export function msgFile(message: MadeMessage): Uint8Array {
   add(root, ROOT)
   return new Uint8Array(burn(entries))
 }
+
+/** As Outlook itself saves one: the page lies only in the rich text that Outlook has made of it. */
+export const savedByOutlook = ({ html, ...message }: MadeMessage): Uint8Array => msgFile({ ...message, ...(html === undefined ? {} : { rich: packedRich(wrappedPage(html)) }) })

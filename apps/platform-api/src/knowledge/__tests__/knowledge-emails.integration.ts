@@ -30,10 +30,12 @@ import { ATTACHMENTS_JOB, INGEST_JOB, PICTURES_JOB } from '../queue.ts'
 import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { createReconvertHandler } from '../reconvert.ts'
 import { type FileToAttach, filledPdf, pinned } from '@nexgile/file-readers/testing/filled-pdf'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 import { encodePng } from '@nexgile/file-readers/png'
-import { emlFile, msgFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { emlFile, msgFile, type MadeMessage, savedByOutlook } from '@nexgile/file-readers/testing/message-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
+import { pricesFromOutlook } from '@nexgile/file-readers/testing/outlook-email'
 
 setDefaultTimeout(60_000)
 
@@ -247,8 +249,8 @@ describe('an email with a screenshot between its sentences', () => {
   const pictures = (fileId: string) => `${file(fileId)}/pictures`
   const textOf = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
 
-  test.each([['msg', MSG, msgFile], ['eml', EML, emlFile]] as const)('.%s: it says where each one is, shows it, and what a person writes about it is found', async (ending, type, make) => {
-    const email = await upload(`Till ${ending}.${ending}`, make(problem('The till shows a grey window.')), type)
+  test.each([['msg', MSG, msgFile], ['outlook', MSG, savedByOutlook], ['eml', EML, emlFile]] as const)('%s: it says where each one is, shows it, and what a person writes about it is found', async (ending, type, make) => {
+    const email = await upload(`Till ${ending}.${type === MSG ? 'msg' : 'eml'}`, make(problem('The till shows a grey window.')), type)
     expect(await work()).toEqual([{ ...run0, added: 1 }])
     const { file: message, attachments } = await detail(email)
     // a picture in the text is no file beside the email, and nobody hears of the logo
@@ -267,14 +269,34 @@ describe('an email with a screenshot between its sentences', () => {
     const words = `A grey window with the word Periwinkle${ending}`
     expect((await w.call(P.editor, 'PUT', `${pictures(email)}/${all[0]!.key}`, { text: words })).status).toBe(200)
     await run(PICTURES_JOB, describePictures)
-    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${ending}`])
+    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${type === MSG ? 'msg' : 'eml'}`])
     expect(await textOf(email)).toMatch(new RegExp(`grey window\\.\\s+\\[Picture 1, described by a person: ${words}\\]\\s+The log has only this line:\\s+\\[Picture 2: not read\\]`))
 
     // the next version of the email holds the same picture, and its words stay with it
-    expect(await upload(`Till ${ending}.${ending}`, make(problem('The till shows a grey window again.')), type)).toBe(email)
+    expect(await upload(`Till ${ending}.${type === MSG ? 'msg' : 'eml'}`, make(problem('The till shows a grey window again.')), type)).toBe(email)
     await work()
     expect(await textOf(email)).toContain(`window again.`)
-    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${ending}`])
+    expect(await found(`Periwinkle${ending}`)).toEqual([`Till ${ending}.${type === MSG ? 'msg' : 'eml'}`])
+  })
+})
+
+describe('an email that Outlook has saved, with things pasted into its rich text', () => {
+  test('the table stays one, the sheet and the file become files beside it, and the screenshot can be looked at', async () => {
+    const email = await upload('Outlook.msg', msgFile(pricesFromOutlook()), MSG)
+    expect(await work()).toEqual([{ ...run0, added: 2 }])
+    const { file: message, attachments } = await detail(email)
+    expect(attachments.map((a) => a.name).sort()).toEqual(['Outlook - Worksheet.xlsx', 'Outlook - rules.txt'])
+    expect(message.readingReport).toEqual([{ code: 'struck_text', count: 1, places: [] }, { code: 'pictures', count: 1, places: ['picture 1 under "Prices"'] }])
+    const text = ((await w.t.admin`select text from knowledge_chunks where file_id = ${email} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
+    expect(text).toContain('| Kestrel lamp | ~~1.200~~ (removed) 980 € |')
+    expect(text).toMatch(/The sum is in \[File: Worksheet\.xlsx, attached\] and the rules in \[File: rules\.txt, attached\] \./)
+    expect(text).toMatch(/This comes up: \[Picture 1: not read\]/)
+    expect(text).toContain('[Order here](https://acme.test/order)')
+    expect(await found('Falcon sum')).toEqual(['Outlook - Worksheet.xlsx'])
+    expect(await found('ochre rules')).toEqual(['Outlook - rules.txt'])
+    const [picture] = KnowledgePictures.parse((await w.call(P.editor, 'GET', `${file(email)}/pictures`)).body).pictures
+    const seen = await w.fetch(`${BASE}${file(email)}/pictures/${picture!.key}`, { headers: { cookie: P.viewer.cookie } })
+    expect([seen.status, seen.headers.get('content-type'), imageInfo(new Uint8Array(await seen.arrayBuffer()))]).toEqual([200, 'image/png', { contentType: 'image/png', width: 900, height: 420 }])
   })
 })
 

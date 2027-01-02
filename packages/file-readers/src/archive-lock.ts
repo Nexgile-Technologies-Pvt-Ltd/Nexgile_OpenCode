@@ -4,9 +4,10 @@
  * lock is taken off, so the new archive is hardly smaller, and nothing becomes large in the memory.
  */
 import { createCipheriv, createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto'
-import { type ArchiveFile, crcOf, DEFLATED, filesOfArchive, type LockOfFile, packedOf, STORED, SUM_COMES_LATER, unpacked } from './archive.ts'
+import { type ArchiveFile, DEFLATED, filesOfArchive, type LockOfFile, packedOf, STORED, SUM_COMES_LATER, unpacked } from './archive.ts'
 import { type FileBytes, together } from './bytes.ts'
 import { FileLocked } from './locked.ts'
+import { crcOf, SUMS } from './sum-of-32.ts'
 
 const AES_HEADS: Readonly<Record<number, { salt: number; key: number }>> = { 1: { salt: 8, key: 16 }, 2: { salt: 12, key: 24 }, 3: { salt: 16, key: 32 } }
 const CHECK_BYTES = 2
@@ -57,11 +58,6 @@ function counted(packed: Uint8Array, key: Uint8Array): Uint8Array {
   return out
 }
 
-const SUMS = Uint32Array.from({ length: 256 }, (_, byte) => {
-  let sum = byte
-  for (let bit = 0; bit < 8; bit++) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1
-  return sum
-})
 /** One of 256 wrong passwords passes here: whoever goes on holds what comes out against its sum. */
 function openOld(sealed: Uint8Array, check: number, word: Buffer): Uint8Array | null {
   if (sealed.length < OLD_HEAD_BYTES) throw new TypeError('not a readable zip file')

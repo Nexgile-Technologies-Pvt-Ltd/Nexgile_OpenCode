@@ -22,7 +22,7 @@ describe('a mail as the usual programs write it', () => {
       <table class="MsoTableGrid" border="1"><tr>${['<b>Part</b>', '<b>Number</b>', '<b>Price</b>'].map(cell).join('')}</tr><tr>${['Chair', '&nbsp;', '75,50'].map(cell).join('')}</tr></table>
       <p class="MsoNormal">Kind regards<br>Kim Example<o:p></o:p></p></div></body></html>`
     expect(seenIn(mail)).toEqual({
-      text: 'Hello Mia,\n\norder 4711: ~~12~~ 15 chairs, each ~~€ 80,00~~ € 75,50.\n· to hall 3\n· before 1st May\nPart | Number | Price\nChair |  | 75,50\nKind regards\nKim Example', hidden: 0,
+      text: 'Hello Mia,\n\norder 4711: ~~12~~ 15 chairs, each ~~€ 80,00~~ € 75,50.\n• to hall 3\n• before 1st May\nPart | Number | Price\nChair |  | 75,50\nKind regards\nKim Example', hidden: 0,
     })
   })
   test('Gmail: what was quoted, a list in a list, a picture, a smiling face', () => {
@@ -198,6 +198,21 @@ describe('a page that is written badly', () => {
   })
   test('a text without a tag is no page, and keeps its lines and its signs', () => {
     for (const text of ['a\n  b', 'if a <b then c', '3 <! 4 and <? 5', 'x</3', 'a < b > c']) expect(seenIn(text)).toEqual({ text, hidden: 0 })
+  })
+})
+
+describe('a sign that is written as a letter', () => {
+  test.each([
+    ["<p>Thank you <span style='font-family:Wingdings'>J</span></p>", 'Thank you ☺'],
+    ['<p>Thank you <font face="Wingdings" size="3">J</font>, Mia</p>', 'Thank you ☺, Mia'],
+    ["<p><span style='font-family:Wingdings;mso-char-type:symbol'><span>&#61514;</span></span></p>", '☺'],
+    ["<style>.t{font-family:'Wingdings 2'}</style><table border=1><tr><th>Hall 3</th><td class=t>P</td></tr><tr><th>Hall 4</th><td class=t>O</td></tr></table>", 'Hall 3 | ✓\nHall 4 | ✗'],
+    // the font of what stands inside counts
+    ["<p style='font-family:Wingdings'>J <span style='font-family:Calibri'>J. Meyer</span></p>", '☺ J. Meyer'],
+    ["<p style='font-family:Wingdings'>We agree to this.</p>", 'We agree to this.'],
+    ['<p><font face="Arial">J</font> <font face="a;font-family:Wingdings">J</font></p>', 'J J'],
+  ])('%s', (html, text) => {
+    expect(seen(html)).toBe(text)
   })
 })
 

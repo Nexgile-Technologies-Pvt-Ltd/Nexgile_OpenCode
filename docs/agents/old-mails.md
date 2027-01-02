@@ -72,6 +72,7 @@ So an agent gets what a person sees who opens the mail. This is so for `text` an
 | A table | One line for each row, with a bar between the cells: `Bolt \| 12` |
 | A list | `- Bolt`, or `1. Bolt` |
 | A link | Its words with the address behind them: `Pay here (https://shop.test/pay)`. So an agent sees when the words name another address |
+| A smiley, a tick or an arrow that a program writes as a letter in a font of signs, as Outlook does | The sign: `Thank you ☺` and not `Thank you J`, `✓` and not `ü` |
 | A picture with a text of its own | `[image: Our new shop]` |
 | A picture that came with the mail, such as a screenshot that somebody has pasted | `[image: image001.png]`. [The picture itself comes along](#a-picture-that-somebody-has-pasted) |
 | Words that nobody sees: hidden, without a size, in the colour of the page, or moved out of it | Nothing. A note says that there were some |

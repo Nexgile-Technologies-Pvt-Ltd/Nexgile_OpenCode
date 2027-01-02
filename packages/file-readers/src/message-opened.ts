@@ -6,6 +6,7 @@ import { meetingIn } from './calendar.ts'
 import { openCms } from './cms.ts'
 import { decodeText } from './encoding.ts'
 import { bareId, isPicture, type Message, type MessagePart } from './message-parts.ts'
+import { isEmptyPage, isEmptyText } from './rich-text-body.ts'
 import { openWinmail } from './winmail.ts'
 
 /** How a part of an email is read that is one itself; `textIn`: a text or a page in a code page of Windows. */
@@ -25,15 +26,14 @@ const isWinmail = (part: MessagePart): boolean => isOf(part, /^application\/(?:v
 const isCalendar = (part: MessagePart): boolean => isOf(part, /^text\/calendar$|^application\/ics$/i, /\.ics$/i)
 
 const escaped = (text: string): string => text.replace(/[&<>]/g, (sign) => `&#${sign.charCodeAt(0)};`)
-const isEmpty = (text: string | null): boolean => !text || !/[\p{L}\p{N}]/u.test(text)
-const saysNothing = ({ html, text }: Message): boolean => isEmpty(text) && isEmpty(html?.replace(/<style[\s\S]*?<\/style>|<[^>]*>|&nbsp;/gi, '') ?? null)
+const saysNothing = ({ html, text }: Message): boolean => isEmptyText(text) && isEmptyPage(html)
 
 /** Both texts, one behind the other, as a page when one of them is a page. */
 function withTextOf(message: Message, inner: Message): void {
   if (saysNothing(inner)) return
   const own = saysNothing(message) ? [inner] : [message, inner]
   const page = own.some(({ html }) => html) ? own.map(({ html, text }) => html ?? `<div>${escaped(text ?? '').replace(/\r?\n/g, '<br>')}</div>`).join('\n') : null
-  const text = own.every(({ text }) => !isEmpty(text)) ? own.map(({ text }) => text).join('\n\n') : null
+  const text = own.every(({ text }) => !isEmptyText(text)) ? own.map(({ text }) => text).join('\n\n') : null
   message.html = page
   message.text = text
 }
@@ -48,7 +48,7 @@ export async function opened(message: Message, readers: PartReaders, { hasOwnTex
     if (part.contentType === 'application/pgp-encrypted') message.isEncrypted = true
     else if (message.isEncrypted && isOf(part, /^$/, /\.(?:asc|gpg|pgp)$/i)) continue
     else if (isSignedPackage(part)) await unsigned(message, part, readers, hasOwnText, packages)
-    else if (isWinmail(part)) unpacked(message, part, readers)
+    else if (isWinmail(part)) await unpacked(message, part, readers)
     else if (!(isCalendar(part) && invited(message, part))) message.attachments.push(part)
   }
   return message
@@ -76,8 +76,8 @@ async function unsigned(message: Message, part: MessagePart, readers: PartReader
   }
 }
 
-function unpacked(message: Message, part: MessagePart, { textIn }: PartReaders): void {
-  const winmail = openWinmail(part.bytes(), textIn)
+async function unpacked(message: Message, part: MessagePart, { textIn }: PartReaders): Promise<void> {
+  const winmail = await openWinmail(part.bytes(), textIn)
   if (!winmail) {
     message.attachments.push(part)
     return
@@ -86,8 +86,9 @@ function unpacked(message: Message, part: MessagePart, { textIn }: PartReaders):
     // nothing else has its text
     if (winmail.isTextUnseen) message.attachments.push(part)
     message.text = winmail.text
-    message.html = winmail.html && textIn(winmail.html, winmail.page)
-  }
+    message.html = winmail.html
+    // the text beside it was made for programs that know nothing of its tables
+  } else message.html ??= winmail.html
   message.attachments.push(...winmail.files.filter((file) => !file.isHidden || isPicture(file)).map(({ bytes, id, ...file }) => ({ ...file, id: bareId(id), isInText: id !== null && isPicture(file), bytes: () => bytes })))
 }
 

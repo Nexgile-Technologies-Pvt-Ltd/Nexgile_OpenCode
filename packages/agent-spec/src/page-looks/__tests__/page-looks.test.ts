@@ -1,6 +1,6 @@
 /** Checked by hand against a browser, with thousands of random pages: what these rules hide here is hidden there. */
 import { describe, expect, test } from 'bun:test'
-import { isSeen, lookOf, ownOf, PLAIN, Sheet, styleOf, type Tag } from '../index.ts'
+import { isSeen, isSignFont, lookOf, ownOf, PLAIN, Sheet, signsIn, styleOf, type Tag } from '../index.ts'
 
 interface Made extends Tag { last: Made | null }
 /** "div.a.b#x[data-k=one]" below `around`, behind what stands there already. */
@@ -112,6 +112,35 @@ describe('nobody knows the colours', () => {
     expect(others('p:last-child{display:none}')).toBe(false)
     expect(others('a:hover{color:red}')).toBe(false)
     expect(others('.a .b{color:red}')).toBe(false)
+  })
+})
+
+describe('fonts that hold signs in place of letters', () => {
+  const inFont = (style: string): string | null | undefined => ownOf(styleOf(style)).signs
+  test('the font of a style, of which the first name counts', () => {
+    for (const style of ['font-family:Wingdings', "font-family: 'Wingdings'", 'font-family:"WINGDINGS",Arial', 'font:12pt Wingdings', 'font: italic bold 7.0pt/9pt "Wingdings", serif', 'font:medium Wingdings']) expect([style, inFont(style) !== null && inFont(style) !== undefined]).toEqual([style, true])
+    for (const style of ['font-family:Arial', 'font-family:Arial,Wingdings', 'font:7.0pt "Times New Roman"', 'font-family:"Segoe UI Symbol"', 'font-family:"Wingdings Regular Copy"', 'font-family:constructor']) expect([style, inFont(style)]).toEqual([style, null])
+    for (const style of ['color:red', 'font-size:12pt', 'font:12pt', 'font:caption', 'font-family:inherit', 'font-weight:bold']) expect([style, inFont(style)]).toEqual([style, undefined])
+  })
+  test('goes on to what stands inside, until another font is said', () => {
+    const around = lookOf(PLAIN, ownOf(styleOf('font-family:Symbol')))
+    expect(lookOf(around, ownOf(styleOf('color:red'))).signs).toBe('symbol')
+    expect(lookOf(around, ownOf(styleOf('font:7.0pt "Times New Roman"'))).signs).toBeNull()
+  })
+  test.each([
+    ['Wingdings', 'J', '☺'], ['Wingdings', 'L', '☹'], ['Wingdings', 'ü', '✓'], ['Wingdings', 'û', '✗'], ['Wingdings', '\uf04a', '☺'], ['Wingdings', '\uf0fc', '✓'], ['Wingdings', 'à', '→'], ['Wingdings', ' J ', ' ☺ '],
+    ['Wingdings 2', 'P', '✓'], ['Wingdings 2', 'O', '✗'], ['Wingdings 2', '—', '●'], ['Webdings', 'a', '✓'], ['Symbol', '·', '•'], ['Symbol', 'm', 'μ'], ['Symbol', '\uf0b7', '•'], ['symbol', 'D', 'Δ'],
+    // no letter of it is lost where nothing here knows the sign, and a room stays one
+    ['Wingdings', '€', '€'], ['Symbol', '\u00a0', '\u00a0'], ['Wingdings', '', ''], ['Wingdings', '😀', '😀'], ['Wingdings', '\uf0f6', '\uf0f6'],
+    // a sentence of somebody who took the wrong font
+    ['Wingdings', 'Hello', 'Hello'], ['Symbol', 'We agree to this.', 'We agree to this.'], ['Wingdings', 'JJJJ', '☺☺☺☺'],
+    ['Arial', 'J', 'J'], ['', 'J', 'J'], ['constructor', 'J', 'J'], ['Wingdings', 'constructor', 'constructor'],
+  ])('%s: %j is %j', (font, letters, seen) => {
+    expect(signsIn(font, letters)).toBe(seen)
+  })
+  test('is asked only for these', () => {
+    expect(['Wingdings', 'wingdings 3', 'Symbol', '"Webdings"'].map(isSignFont)).toEqual([true, true, true, true])
+    expect(['Arial', '', 'toString', 'Symbols', 'Segoe UI Symbol'].map(isSignFont)).toEqual([false, false, false, false, false])
   })
 })
 

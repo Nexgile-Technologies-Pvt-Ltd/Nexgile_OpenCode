@@ -3,3 +3,4 @@ export { isSeen, type Look, lookOf, type Own, ownOf, PLAIN, type Style, styleOf 
 export { type Tag } from './selectors.ts'
 export { Sheet } from './sheet.ts'
 export { isSmallPicture, type PictureSize } from './small-pictures.ts'
+export { isSignFont, signsIn } from './sign-fonts.ts'

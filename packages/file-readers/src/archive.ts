@@ -8,6 +8,7 @@
 import { Inflate } from 'fflate'
 import { type FileBytes, viewOf } from './bytes.ts'
 import { numberedName } from './names.ts'
+import { crcOf } from './sum-of-32.ts'
 
 /** Everything that comes out of one file from outside, together with the archives in it. */
 export const ARCHIVE_LIMITS = {
@@ -250,17 +251,4 @@ function onlyOnce(names: Set<string>, given: string): string {
   for (let n = 2; names.has(name); n++) name = numberedName(given || 'file', n)
   names.add(name)
   return name
-}
-
-let table: Uint32Array | undefined
-/** The sum that a zip file has of each of its files. */
-export function crcOf(bytes: Uint8Array): number {
-  table ??= Uint32Array.from({ length: 256 }, (_, byte) => {
-    let sum = byte
-    for (let bit = 0; bit < 8; bit++) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1
-    return sum
-  })
-  let sum = 0xffffffff
-  for (const byte of bytes) sum = table[(sum ^ byte) & 0xff]! ^ (sum >>> 8)
-  return (sum ^ 0xffffffff) >>> 0
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { type MadeFile, bombFile, zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
-import { emlFile, type MadeMessage, msgFile } from '@nexgile/file-readers/testing/message-file'
+import { emlFile, type MadeMessage, msgFile, savedByOutlook } from '@nexgile/file-readers/testing/message-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { docxFile, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { encodePng } from '@nexgile/file-readers/png'
@@ -111,7 +111,7 @@ describe('a screenshot that somebody has put into the text of an email', () => {
   const inline = (name: string, number: string, bytes: Uint8Array) => ({ name, type: 'image/png', bytes, inline: number })
   const message: MadeMessage = { subject: 'Login fails', html: page, attachments: [inline('image.png', 'one', shot), inline('logo.png', 'logo', logo), { name: 'order.csv', bytes: 'Part,Came\nPump,10' }] }
 
-  test.each([['message/rfc822', emlFile], ['application/vnd.ms-outlook', msgFile]] as const)('%s: is a file of it that is read and looked at, and the text says where it stands', async (type, make) => {
+  test.each([['message/rfc822', emlFile], ['application/vnd.ms-outlook', msgFile], ['application/vnd.ms-outlook', savedByOutlook]] as const)('%s: is a file of it that is read and looked at, and the text says where it stands', async (type, make) => {
     const file = make(message)
     const found = await reader.readWhole(type, file)
     expect(texts(found)).toEqual([['Login fails', '- Attached: order.csv; image.png\nSince the update I see this:\n[Picture: image.png, attached]\nAnn'], ['order.csv', '| Row | Part | Came |\n| --- | --- | --- |\n| 2 | Pump | 10 |']])

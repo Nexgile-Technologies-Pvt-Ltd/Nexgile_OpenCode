@@ -136,6 +136,21 @@ describe('the styles of a page that change what its words say', () => {
   })
 })
 
+describe('signs that are written as letters', () => {
+  test.each([
+    ["<p>Thank you <span style='font-family:Wingdings'>J</span></p>", 'Thank you ☺'],
+    ['<p>Thank you <font face="Wingdings">J</font>, Mia</p>', 'Thank you ☺, Mia'],
+    ["<p><span style='font-family:Wingdings'><b>&#61514;</b></span></p>", '**☺**'],
+    ["<style>.t{font-family:'Wingdings 2'}</style><p>Hall 3 <span class=t>P</span> Hall 4 <span class=t>O</span></p>", 'Hall 3 ✓ Hall 4 ✗'],
+    ["<p style='font-family:Wingdings'>J <span style='font-family:Calibri'>J. Meyer</span></p>", '☺ J. Meyer'],
+    ["<p style='font-family:Wingdings'>We agree to this.</p>", 'We agree to this.'],
+    ["<p style='font-family:\"Segoe UI Symbol\"'>J</p><p>J</p>", 'J\n\nJ'],
+  ])('%s', (html, text) => {
+    expect(convertHtml(html, { mail: true }).markdown).toBe(text)
+    expect(textOf(html)).toBe(text)
+  })
+})
+
 describe('tasks, links, code and lists', () => {
   test('the tasks of Confluence and check boxes say which are done', () => {
     expect(textOf('<ul class="inline-task-list"><li class="checked" data-inline-task-id="1">one</li><li data-inline-task-id="2"><span>two</span></li></ul>')).toBe('*   [x] one\n*   [ ] two')

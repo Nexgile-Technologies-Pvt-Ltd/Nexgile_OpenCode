@@ -7,14 +7,15 @@ import { pictureIn } from '../picture-bytes.ts'
 import { picturesShown } from '../message-pictures.ts'
 import { PICTURES_MAX } from '../pictures.ts'
 import { encodePng } from '../png.ts'
-import { emlFile, type MadeAttachment, type MadeMessage, msgFile } from '../testing/message-file.ts'
+import { emlFile, type MadeAttachment, type MadeMessage, msgFile, savedByOutlook } from '../testing/message-file.ts'
 import { signedPackage, winmailFile } from '../testing/packed-email.ts'
 
 const EML = 'message/rfc822'
 const MSG = 'application/vnd.ms-outlook'
 const KINDS = [
-  { type: EML, make: emlFile },
-  { type: MSG, make: msgFile },
+  { name: EML, type: EML, make: emlFile },
+  { name: MSG, type: MSG, make: msgFile },
+  { name: 'a file that Outlook has saved', type: MSG, make: savedByOutlook },
 ] as const
 const TYPES: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', heic: 'image/heic', pdf: 'application/pdf' }
 const RULES: AttachmentRules = { typeOf: (name) => TYPES[name.split('.').at(-1)!.toLowerCase()] ?? null, max: 50 }
@@ -38,7 +39,7 @@ async function read(bytes: Uint8Array, type: typeof EML | typeof MSG = EML) {
 const textOf = async (message: MadeMessage): Promise<string> => (await read(emlFile(message))).text.join('\n\n')
 const onPage = (html: string, ...attachments: MadeAttachment[]): MadeMessage => ({ html, attachments })
 
-describe.each([...KINDS])('$type', ({ type, make }) => {
+describe.each([...KINDS])('$name', ({ type, make }) => {
   const ofMessage = (message: MadeMessage) => read(make(message), type)
 
   test('the text says where a screenshot stands, and a logo is neither in the text nor a file', async () => {

@@ -2,14 +2,19 @@
 import { isSmallPicture } from '@nexgile/agent-spec/page-looks'
 import PostalMime, { type Address } from 'postal-mime'
 import { AttachedNames } from './attached-names.ts'
-import { type FileBytes, partOf, wholeOf } from './bytes.ts'
+import { type FileBytes, partOf, viewOf, wholeOf } from './bytes.ts'
 import { type Meeting, type Time, timeInWords } from './calendar.ts'
+import { codePage } from './code-pages.ts'
 import { decodeText } from './encoding.ts'
 import { hasStream } from './file-kind.ts'
 import type { MessageContentType } from './file-types.ts'
 import { imageInfo } from './image-info.ts'
 import { withoutLargeFiles } from './large-email.ts'
 import { opened } from './message-opened.ts'
+import { type FileInObject, fileInObject } from './ole-object.ts'
+import { OF_PICTURE } from './picture-names.ts'
+import { pageOfRich } from './rich-text-body.ts'
+import type { PlacedFile } from './rich-text-words.ts'
 
 /** A file attached to a message; `Type`: the types that its reader reads. */
 export interface AttachedFile<Type extends string = string> {
@@ -130,15 +135,42 @@ async function loadReader(): Promise<new (bytes: ArrayBuffer) => MsgReader> {
   return ((given as unknown as { default?: typeof given }).default ?? given) as unknown as new (bytes: ArrayBuffer) => MsgReader
 }
 
-/** The encodings of old messages by Windows' number of the code page, and by the language when that is all there is. */
-const CODE_PAGES: Readonly<Record<number, string>> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 20127: 'windows-1252', 28591: 'windows-1252', 28592: 'iso-8859-2', 20866: 'koi8-r', 65001: 'utf-8' }
-const codePage = (page: number | undefined): string | null => (page === undefined ? null : page >= 1250 && page <= 1258 ? `windows-${page}` : (CODE_PAGES[page] ?? null))
-
 /** The message's page as text: many are UTF-8 whatever code page the message names, which counts when the bytes do not tell. */
 function pageText(bytes: Uint8Array, page: string | null): string {
   const { text, guessed } = decodeText(bytes, { isPage: true })
   return guessed && page ? new TextDecoder(page as ConstructorParameters<typeof TextDecoder>[0]).decode(bytes) : text
 }
+
+type MsgFile = NonNullable<ReturnType<MsgReader['getFileData']>['attachments']>[number]
+type MsgPart = MessagePart & Partial<Pick<FileInObject, 'shown'>>
+
+function partOfFile(file: MsgFile, reader: MsgReader): MsgPart {
+  const isMessage = file.innerMsgContent === true
+  const name = isMessage ? `${file.name ?? file.fileName ?? ''}.msg` : (file.fileName ?? file.fileNameShort ?? file.name ?? '')
+  return {
+    isHidden: file.attachmentHidden === true,
+    id: bareId(file.pidContentId),
+    name,
+    contentType: isMessage ? 'application/vnd.ms-outlook' : (file.attachMimeTag ?? null),
+    isInText: Boolean(file.pidContentId) && !isMessage && OF_PICTURE.test(name),
+    bytes: () => reader.getAttachment(file).content,
+  }
+}
+/** A screenshot that somebody has pasted into rich text, or a sheet of another program. */
+async function partOfObject(file: MsgFile, reader: MsgReader, number: number): Promise<MsgPart> {
+  const { bytes, ...own } = await fileInObject(file.name ?? file.fileName ?? file.fileNameShort ?? 'Object', reader.getAttachment(file).content)
+  return { ...own, id: `object-${number}`, isInText: isPicture(own), bytes: () => bytes }
+}
+/** As the text shows it: a picture itself, and of every other file its name. */
+function placedFile({ name, id, isInText, contentType, shown }: MsgPart): PlacedFile {
+  return shown !== undefined && isInText ? { name, address: `cid:${id}`, shown } : { name, isPicture: isPicture({ name, contentType }) }
+}
+
+/** Whether the rich text says what the plain text says (`PidTagRtfInSync`), before which sign of it a file stands (`PidTagRenderingPosition`), and how it is kept (`PidTagAttachMethod`). */
+const [RICH_IS_NEW, PLACE_IN_TEXT, WAY] = [0x0e1f000b, 0x370b0003, 0x37050003]
+const NOWHERE = 0xffffffff
+/** As an object of another program. */
+const IS_OBJECT = 6
 
 /** `hasOwnText`: a signed one has its text beside the package. */
 async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean }> {
@@ -147,14 +179,22 @@ async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean
   if (!hasStream(bytes, ['__properties_version1.0'])) throw new Error('no message')
   const Reader = await loadReader()
   const buffer = bytes.slice().buffer
+  /** What the library reads and does not say: messages whose rich text is an old one, where files stand in the text, and which of them are objects. */
+  const [stale, places, objects] = [new Set<object>(), new Map<object, number>(), new Set<object>()]
+  const propertyObserver = (of: object, tag: number, value: Uint8Array | null): void => {
+    if (tag === RICH_IS_NEW && value?.[0] === 0) stale.add(of)
+    else if (tag === PLACE_IN_TEXT && value) places.set(of, viewOf(value).getUint32(0, true))
+    else if (tag === WAY && value?.[0] === IS_OBJECT) objects.add(of)
+  }
   let reader = new Reader(buffer)
+  reader.parserConfig = { propertyObserver }
   let mail = reader.getFileData()
   if (mail.error || mail.dataType !== 'msg') throw new Error('no message')
   // a message written before Unicode holds its texts in the code page it names
   const page = codePage(mail.messageCodepage) ?? codePage(mail.internetCodepage)
   if (page && page !== 'windows-1252') {
     reader = new Reader(buffer)
-    reader.parserConfig = { ansiEncoding: page }
+    reader.parserConfig = { ansiEncoding: page, propertyObserver }
     mail = reader.getFileData()
   }
   const recipients = (kind: 'to' | 'cc') => (mail.recipients ?? []).filter((r) => (r.recipType ?? 'to') === kind).map((r): Person => ({ name: r.name, address: r.smtpAddress ?? r.email }))
@@ -162,25 +202,22 @@ async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean
   const date = when ? new Date(when) : null
   const kind = mail.messageClass ?? ''
   const start = /^ipm\.(?:schedule\.meeting|appointment)/i.test(kind) ? timeOf(mail.apptStartWhole) : null
+  const text = mail.body ?? null
+  const given = mail.attachments ?? []
+  const parts = new Map<MsgFile, MsgPart>()
+  for (const file of given) parts.set(file, objects.has(file) ? await partOfObject(file, reader, parts.size) : partOfFile(file, reader))
+  const files = given.filter((file) => (places.get(file) ?? NOWHERE) !== NOWHERE).sort((a, b) => places.get(a)! - places.get(b)!).map((file) => placedFile(parts.get(file)!))
+  const ofRich = (): string | null => (mail.compressedRtf && !(stale.has(mail) && text) ? pageOfRich({ packed: mail.compressedRtf, text, files }) : null)
   return {
     subject: mail.subject ?? '',
     date: date && !Number.isNaN(date.getTime()) ? date : null,
     from: mail.senderName || mail.senderEmail || mail.senderSmtpAddress ? [{ name: mail.senderName, address: mail.senderSmtpAddress ?? mail.senderEmail }] : [],
     to: recipients('to'),
     cc: recipients('cc'),
-    html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : null),
-    text: mail.body ?? null,
-    attachments: (mail.attachments ?? [])
-      // Outlook hides the pictures of the text from the list of the files
-      .filter((a) => !a.attachmentHidden || OF_PICTURE.test(a.fileName ?? a.fileNameShort ?? ''))
-      .map((a) => ({
-        isHidden: a.attachmentHidden === true,
-        id: bareId(a.pidContentId),
-        name: a.innerMsgContent ? `${a.name ?? a.fileName ?? ''}.msg` : (a.fileName ?? a.fileNameShort ?? a.name ?? ''),
-        contentType: a.innerMsgContent ? 'application/vnd.ms-outlook' : (a.attachMimeTag ?? null),
-        isInText: Boolean(a.pidContentId) && !a.innerMsgContent && OF_PICTURE.test(a.fileName ?? a.fileNameShort ?? ''),
-        bytes: () => reader.getAttachment(a).content,
-      })),
+    html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : ofRich()),
+    text,
+    // Outlook hides the pictures of the text from the list of the files
+    attachments: [...parts.values()].filter((part) => !part.isHidden || OF_PICTURE.test(part.name)),
     meeting: start ? { title: '', when: timeInWords(start, timeOf(mail.apptEndWhole)), where: mail.apptLocation ?? '', about: '', isCancelled: /\.canceled$/i.test(kind) } : null,
     isEncrypted: false,
     hasOwnText: /^ipm\.note\.(?:secure|smime)/i.test(kind),
@@ -208,7 +245,6 @@ async function openedMessage(bytes: FileBytes, contentType: MessageContentType, 
 
 // ── the pictures of its text ────────────────────────────────────────────────
 
-const OF_PICTURE = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|hei[cf]|avif|svg|emf|wmf)$/i
 export const isPicture = ({ name, contentType }: Pick<MessagePart, 'name' | 'contentType'>): boolean => /^image\//i.test(contentType ?? '') || (!/^(?:text|audio|video)\//i.test(contentType ?? '') && OF_PICTURE.test(name))
 /** No browser and no model shows the photo of an iPhone. As a file of its own it can become one that they show. */
 const isPhonePhoto = (part: MessagePart): boolean =>
@@ -247,7 +283,8 @@ function namedIn({ html, text, attachments }: Message): ReadonlySet<MessagePart 
   return named
 }
 
-const IN_PAGE = /\bdata:image\/(png|jpe?g|gif|webp|bmp)(?:;[\w=-]{1,40}){0,3};base64,/gi
+/** Also drawings of Windows, which stand so in the page that is made of a rich text. */
+const IN_PAGE = /\bdata:image\/(png|jpe?g|gif|webp|bmp|x-[ew]mf)(?:;[\w=-]{1,40}){0,3};base64,/gi
 /** Pictures whose bytes stand in the page itself lie beside it from here on, as the others do. */
 function withPicturesOfPage(message: Message): Message {
   const { html } = message
@@ -263,7 +300,7 @@ function withPicturesOfPage(message: Message): Message {
     if (!/^[A-Za-z0-9+/=\s]+$/.test(data)) continue
     const type = kind!.toLowerCase().replace('jpg', 'jpeg')
     const id = `in-the-page-${message.attachments.length}`
-    message.attachments.push({ name: `picture.${type.replace('jpeg', 'jpg')}`, contentType: `image/${type}`, isInText: true, id, bytes: () => bytesOf(data) })
+    message.attachments.push({ name: `picture.${type.replace('jpeg', 'jpg').replace('x-', '')}`, contentType: `image/${type}`, isInText: true, id, bytes: () => bytesOf(data) })
     page += `${html.slice(from, index)}cid:${id}`
     from = end
   }

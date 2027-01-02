@@ -7,6 +7,8 @@
  *   the keyboard. Search finds the words of each, and names the attached file. No address is shown, only its domain.
  * - A screenshot between two sentences of an email: the row counts it and shows it, a person says what it shows, and search
  *   finds these words with the email. The logo of the signature is nowhere.
+ * - An email that Outlook has saved, whose page is only packed inside it: search finds a cell of its table, the sheet that was pasted into it is a file
+ *   beside it, and the screenshot from the clipboard is looked at.
  * - A type this server has nothing to read with is refused in words before anything is stored.
  * - Axe with the list open, and a phone's width.
  */
@@ -15,6 +17,8 @@ import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { msgFile } from '../../../../packages/file-readers/src/testing/message-file.ts'
+import { pricesFromOutlook } from '../../../../packages/file-readers/src/testing/outlook-email.ts'
 import { deleteFile, everyFile, expectBroughtTo, expectStatus, listed, moveFile, newFolder, openFile, panel, pressAction, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -159,6 +163,29 @@ test('a screenshot that somebody has put into an email is looked at and describe
   expect(hits).toContain('Till.eml')
   expect(hits).toContain('The till shows Periwinkle in place of the sum.')
   expect(hits).toContain('(The screen of the till)')
+})
+
+test('an email that Outlook has saved: its table, the sheet and the file in its text, and the screenshot from the clipboard', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Prices of March', key: 'PRI' })
+  await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
+  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'Prices.msg', mimeType: '', buffer: Buffer.from(msgFile(pricesFromOutlook())) })
+  for (const name of ['Prices.msg', 'Prices - Worksheet.xlsx', 'Prices - rules.txt']) await expectStatus(page, name, 'ready', READY_MS)
+  await expect(everyFile(page)).toHaveCount(3)
+
+  const hit = (await search(page, 'Kestrel lamp')).join('\n')
+  expect(hit).toContain('Prices.msg')
+  // the old price is not the price
+  expect(hit).toMatch(/1\.200.*removed.*980/s)
+  expect((await search(page, 'Falcon sum')).join('\n')).toContain('Prices - Worksheet.xlsx')
+  await page.screenshot({ path: test.info().outputPath('found.png') })
+
+  await pressAction(page, 'Prices.msg', 'pictures')
+  const picture = page.locator('[data-settings-dialog="knowledge-pictures"] [data-knowledge-picture="1"]')
+  await expect.poll(() => picture.locator('img').evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([900, 420])
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('picture.png') })
 })
 
 test('a type this server cannot read is refused in words, before anything is stored', async ({ page, browser, specsTeam }) => {
