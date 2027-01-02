@@ -171,7 +171,11 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
-      ...view.unfinished.map(({ path, kind, written: there }) => say(`open_${kind}`, { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) })),
+      ...view.unfinished.map(({ path, kind, written: there, is }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
+        if (kind !== 'sum' && kind !== 'weekday') return say(`open_${kind}`, words)
+        return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+      }),
       ...view.unread.map(({ path, address, near }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })

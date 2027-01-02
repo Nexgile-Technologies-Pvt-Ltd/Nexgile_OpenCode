@@ -12,7 +12,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { asWrittenIn, fullDayIn, longDayIn } from '../../ui/time.ts'
+import { asWrittenIn, fullDayIn, longDayIn, weekdayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
@@ -36,6 +36,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
     )
   })
   const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
+  const isWorkedOut = unfinished.every(({ kind }) => kind === 'sum' || kind === 'weekday')
   return (
     <>
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
@@ -55,15 +56,17 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
         </Notice>
       ))}
       {unfinished.length > 0 && (
-        <Notice title={t(isMadeUp ? 'inbox.far.nowhere' : 'inbox.far.open')}>
+        <Notice title={t(isMadeUp ? 'inbox.far.nowhere' : isWorkedOut ? 'inbox.far.worked' : 'inbox.far.open')}>
           <ul className="list-disc ps-5">
-            {unfinished.map(({ path, kind, written }) => (
+            {unfinished.map(({ path, kind, written, is }) => (
               <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
-                {t(`inbox.far.open.${kind}`, { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written) })}
+                {t(is === null && (kind === 'sum' || kind === 'weekday') ? `inbox.far.open.${kind}.unknown` : `inbox.far.open.${kind}`, {
+                  field: visible(nameOf(wayOf(path), inputFields)), written: visible(written), is: is === null ? '' : kind === 'weekday' ? weekdayIn(language, `2024-01-0${is}`) : visible(is),
+                })}
               </li>
             ))}
           </ul>
-          {(agent !== null || isMadeUp) && <p>{t(!isMadeUp ? 'inbox.far.open.agent' : agent === null ? 'inbox.far.nowhere.step' : 'inbox.far.nowhere.agent')}</p>}
+          {(agent !== null || isMadeUp || isWorkedOut) && <p>{t(!isMadeUp && !isWorkedOut ? 'inbox.far.open.agent' : `inbox.far.${isMadeUp ? 'nowhere' : 'worked'}.${agent === null ? 'step' : 'agent'}`)}</p>}
         </Notice>
       )}
       {unread.map(({ path, address, near }) => (

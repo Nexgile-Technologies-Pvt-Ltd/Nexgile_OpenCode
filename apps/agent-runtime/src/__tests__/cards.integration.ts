@@ -322,6 +322,26 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card what comes out of a sum, and which day of the week it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: 'A letter' }, unfinished: [
+        { kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'sum', path: '/text', written: 'Total: 72.40 EUR', is: null },
+        { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }, { kind: 'weekday', path: '/text', written: 'Monday, 03/04/2027', is: null },
+      ],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text: /u.test(note))
+    expect(await notes('en')).toEqual([
+      'text: “3 × 49.90 EUR, that is 139.70 EUR”. Worked out again, it is 149.70.', 'text: “Total: 72.40 EUR”. The lines above it do not make that.',
+      'text: “Tuesday, 8 January 2027”. That day is a Friday.', 'text: “Monday, 03/04/2027”. That day is another day of the week.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text: „3 × 49.90 EUR, that is 139.70 EUR“. Nachgerechnet sind es 149.70.', 'text: „Total: 72.40 EUR“. Die Zeilen darüber ergeben das nicht.',
+      'text: „Tuesday, 8 January 2027“. Dieser Tag ist ein Freitag.', 'text: „Monday, 03/04/2027“. Dieser Tag ist ein anderer Wochentag.',
+    ])
+  })
+
   test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

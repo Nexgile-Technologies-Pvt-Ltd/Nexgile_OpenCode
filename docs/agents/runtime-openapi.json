@@ -251971,17 +251971,26 @@
                               "gap",
                               "attachment",
                               "to_us",
-                              "nowhere"
+                              "nowhere",
+                              "sum",
+                              "weekday"
                             ]
                           },
                           "written": {
                             "type": "string"
+                          },
+                          "is": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "path",
                           "kind",
-                          "written"
+                          "written",
+                          "is"
                         ]
                       }
                     },
@@ -256618,17 +256627,26 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "is"
                             ]
                           }
                         },
@@ -260278,17 +260296,26 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "is"
                             ]
                           }
                         },
@@ -263919,17 +263946,26 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "sum",
+                                  "weekday"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "is": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "is"
                             ]
                           }
                         },

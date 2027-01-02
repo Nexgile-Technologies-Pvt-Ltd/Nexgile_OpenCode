@@ -335,7 +335,7 @@ It needs no switch, and it asks the model for the role `judge`. An answer counts
 
 - **A source that is wrong.** The check says whether a source says it, and not whether it is true. For a decision, let people [approve the documents](knowledge.md).
 - **What is left out.** An answer that says too little can have a source for every sentence. [`every_question`](#what-was-asked) looks for what somebody has asked. For anything else, such as a warning that belongs into each letter, take a [judge](judges.md).
-- **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source.
+- **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source. A sum that stands there with its numbers is [worked out again](unfinished-letters.md#what-does-not-add-up), and the agent hears when it is wrong.
 - **Words of an earlier agent.** What one step has written is the input of the next one, and so a source for it. Switch `sources` on in the step that writes first.
 - **Files.** The text in a file that an agent fills in with `write_files` is not looked at.
 - **The sources of what an agent writes into an action.** The text of a mail that an agent sends with a tool is held against [what was done](#in-the-text-of-an-action) and [what was asked](#what-was-asked), and not against what the agent has read. Let the agent answer with the text and a step of the workflow send it: then every sentence of it is held before it goes.

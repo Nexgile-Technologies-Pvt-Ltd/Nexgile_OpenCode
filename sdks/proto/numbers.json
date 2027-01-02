@@ -1554,7 +1554,8 @@
     "Approval.Unfinished": {
       "path": [1,"list string"],
       "kind": [2,"string"],
-      "written": [3,"string"]
+      "written": [3,"string"],
+      "is_what": [4,"string"]
     },
     "Approval.ReadsAlike": {
       "at": [1,"string"],

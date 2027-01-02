@@ -692,7 +692,7 @@ export class Gateway implements ActionGateway {
     const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, { values: takenIn(tool.input, input.shown, who.timeZone), moments: momentsIn(tool.input, input.shown) }, request.approvalId !== undefined, { startedAt: p.run.startedAt, timeZone: who.timeZone })) ?? null) : null
     const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // a text that nobody has finished. Whoever was asked has read the same
-    const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, request.nowhere)) ?? []) : []
+    const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
     // whoever takes something back decides about that themselves
     const asksFirst = p.undoes === null ? await this.whoGets(p, input, await this.systems.asksFirst(this.asking(p), tool, input.value)) : []
     const unread = p.undoes === null ? (request.unread ?? []) : []

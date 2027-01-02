@@ -195,3 +195,35 @@ test('a step of the workflow that sends what the agent has made up asks a person
   expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
   expect(sent()).toEqual([DONE, MADE_UP])
 })
+
+const WRONG = 'Dear Ada, three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 8 January 2027.'
+const RIGHT = 'Dear Ada, three lamps are 3 × 49.90 EUR, that is 149.70 EUR. We come on Friday, 8 January 2027.'
+test('a sum and a day of the week that are wrong: the agent hears what comes out, and writes it anew', async () => {
+  expect((await acts([writes(WRONG), writes(RIGHT)])).asked).toBeNull()
+  expect(sent()).toEqual([RIGHT])
+  for (const words of ['Something in the text of this action is worked out wrongly', '"text" says “3 × 49.90 EUR, that is 139.70 EUR”, and that makes 149.70', '"text" says “Tuesday, 8 January 2027”, and that day is a Friday', 'Correct the one that is wrong']) expect(c.heard().join()).toContain(words)
+  expect(c.heard().join()).not.toContain('Never make it up')
+})
+
+test('a sum that it insists on, a person reads, with what comes out', async () => {
+  const { asked, runId, decide } = await acts([writes(WRONG), writes(WRONG)])
+  expect(asked).toMatchObject({ askedBy: 'letter-check', together: null })
+  expect(asked!.unfinished).toEqual([{ kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }])
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([WRONG])
+})
+
+test('a step of the workflow sends a letter with a total that its lines do not make: a person is asked', async () => {
+  const list = 'Dear Ada,\n\n- Lamp: 49.90 EUR\n- Shade: 12.50 EUR\n\nTotal: 72.40 EUR'
+  const { asked } = await acts([over(list), over(list)], writer(NEVER, PASSED_ON))
+  expect(JSON.stringify(c.model.requests.at(-1)!.messages)).toContain('something in it is worked out wrongly:\\n- \\"answer\\" says “Total: 72.40 EUR”, and that makes 62.40')
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'sum', path: '/text', written: 'Total: 72.40 EUR', is: '62.40' }] })
+  expect(sent()).toEqual([])
+})
+
+test('a day without a year is looked at from the day on which the letter is written, where the area is', async () => {
+  // the clock of these tests stands in January 2027
+  const text = 'Dear Ada, we come on Tuesday, 8 January.'
+  expect((await acts([writes(text), writes(text)])).asked).toMatchObject({ unfinished: [{ kind: 'weekday', path: '/text', written: 'Tuesday, 8 January', is: '5' }] })
+})

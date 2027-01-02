@@ -32393,8 +32393,9 @@ export interface ApiRoutes {
       } | null
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
         written: string
+        is: string | null
       }>
       answered: Array<{
         by: string | null
@@ -33124,8 +33125,9 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
           written: string
+          is: string | null
         }>
         answered: Array<{
           by: string | null
@@ -33724,8 +33726,9 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
           written: string
+          is: string | null
         }>
         answered: Array<{
           by: string | null
@@ -34322,8 +34325,9 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
           written: string
+          is: string | null
         }>
         answered: Array<{
           by: string | null

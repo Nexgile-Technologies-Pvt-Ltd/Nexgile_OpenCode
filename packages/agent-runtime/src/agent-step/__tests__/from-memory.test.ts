@@ -1,7 +1,7 @@
 /** Telephone numbers, accounts, addresses and links that an agent writes and has read nowhere (#2215): in an answer to a person, and in one that goes to other steps. */
 import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { ModelRequest } from '../../contracts/index.ts'
+import type { ModelAnswer, ModelClient, ModelRequest } from '../../contracts/index.ts'
 import type { StepHelper } from '../helper-step.ts'
 import { type AgentStepRequest, type ChatAnswer, runAgentStep } from '../index.ts'
 import type { AnswerReader } from '../live-answer.ts'
@@ -12,13 +12,32 @@ const MADE_UP = 'Your lamp is on its way. Call us at 0800 765 4321 when it is la
 const RIGHT = 'Your lamp is on its way.'
 const lastOf = (model: PlayedModel) => (model.requests.at(-1) as ModelRequest).messages.at(-1)!.text
 
+/** Writes its answer in pieces, as the models of vendors do. */
+class WritingModel extends PlayedModel {
+  override async call(...[request, signal, watch]: Parameters<ModelClient['call']>): Promise<ModelAnswer> {
+    const answer = await super.call(request, signal)
+    for (const piece of (answer.kind === 'answer' && watch && answer.message.text.match(/.{1,4}/gsu)) || []) {
+      watch!.text(piece)
+      await Bun.sleep(8)
+    }
+    return answer
+  }
+}
+
 async function talk(script: readonly Played[], { text = 'Where is my lamp?', agent = {}, reader }: { text?: string; agent?: Partial<AgentStepRequest['agent']>; reader?: AnswerReader } = {}) {
-  const model = new PlayedModel(script)
+  const model = reader ? new WritingModel(script) : new PlayedModel(script)
   const result = await runAgentStep({
     ...stepRequest({ tools: [readInvoice], outputSchema: { type: 'string' }, ...agent }), chat: { history: [], sources: [], text, sentAt: '2027-01-04T09:00:00Z', answersTheirs: [] } as unknown as NonNullable<AgentStepRequest['chat']>, input: {}, ...(reader && { reader }),
   }, services(model, gateway()))
   if (result.kind !== 'done') throw new Error(JSON.stringify(result))
   return { said: (result.output as unknown as ChatAnswer).text, times: model.requests.length, model }
+}
+
+/** What a person sees of it while it is written. */
+async function isShown(script: readonly Played[]) {
+  const shown: string[] = []
+  const reader = { enough: new AbortController().signal, begins: () => Promise.resolve(), tell: () => Promise.resolve(), show: ({ text }: { text: string }) => (shown.push(text), Promise.resolve()) } as unknown as AnswerReader
+  return { ...(await talk(script, { reader })), shown }
 }
 
 describe('an answer in a conversation', () => {
@@ -49,11 +68,45 @@ describe('an answer in a conversation', () => {
   })
 
   test('while it is written, nobody reads it from there on, and not half of it', async () => {
-    const shown: string[] = []
-    const reader = { enough: new AbortController().signal, begins: () => Promise.resolve(), tell: () => Promise.resolve(), show: ({ text }: { text: string }) => (shown.push(text), Promise.resolve()) } as unknown as AnswerReader
-    const { said } = await talk([says(MADE_UP), says(RIGHT)], { reader })
+    const { said, shown } = await isShown([says(MADE_UP), says(RIGHT)])
     expect(said).toBe(RIGHT)
+    expect(shown.length).toBeGreaterThan(1)
     expect(shown.filter((text) => /\d/u.test(text))).toEqual([])
+  })
+
+  describe('what it has worked out wrongly', () => {
+    const WRONG = 'Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 12 January.'
+    const WELL = 'Three lamps are 3 × 49.90 EUR, that is 149.70 EUR. We come on Tuesday, 12 January.'
+
+    test('the agent hears what comes out, and writes its answer anew', async () => {
+      const { said, times, model } = await talk([says(WRONG), says(WELL)])
+      expect([said, times]).toEqual([WELL, 2])
+      expect(lastOf(model)).toBe('Your answer says “3 × 49.90 EUR, that is 139.70 EUR”, and that makes 149.70. Look at each of these numbers and days again in what you have read, and work them out anew. Correct the one that is wrong: that can be what comes out, or what stands before it. Write the whole answer again. When you are sure of it, give the same answer again.')
+    })
+
+    test('once: what it says again all the same, the person reads', async () => {
+      expect(await talk([says(WRONG), says(WRONG)])).toMatchObject({ said: WRONG, times: 2 })
+    })
+
+    test('with a number that it has read nowhere it hears of both at once', async () => {
+      const { said, times, model } = await talk([says(`${MADE_UP} Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Monday, 12 January 2027, and not on 14 January (Monday).`), says(WELL)])
+      expect([said, times]).toEqual([WELL, 2])
+      for (const words of ['“0800 765 4321”', 'says “3 × 49.90 EUR, that is 139.70 EUR”, and that makes 149.70. It says “Monday, 12 January 2027”, and that day is a Tuesday. It says “14 January (Monday)”, and that day is a Thursday. Look at']) expect(lastOf(model)).toContain(words)
+    })
+
+    test('while it is written, nobody reads a wrong sum, and a right one is not wrong before it is whole', async () => {
+      const wrong = await isShown([says(`Dear Ada, ${WRONG}`), says(`Dear Ada, ${WELL}`)])
+      expect([wrong.said, wrong.times]).toEqual([`Dear Ada, ${WELL}`, 2])
+      // nobody reads how it begins to go wrong either
+      expect(wrong.shown.filter((text) => !`Dear Ada, ${WELL}`.startsWith(text))).toEqual([])
+      const right = await isShown([says(`${WELL}\nIt is a pleasure. See you then.`)])
+      expect(right.times).toBe(1)
+      expect(right.shown.some((text) => text.includes('that is 149.70 EUR.'))).toBe(true)
+      expect(right.shown.at(-1)).toStartWith(`${WELL}\nIt is a pleasure. See`)
+      // the mistake is someone else's, and the line says so at its end
+      const other = 'Your shop wrote 3 × 49.90 EUR = 139.70 EUR, and that is wrong. It is 149.70 EUR, so please send us the rest of it.'
+      expect(await isShown([says(other)])).toMatchObject({ said: other, times: 1 })
+    })
   })
 
   test('where the step has no room for another answer, this one counts', async () => {
@@ -82,6 +135,19 @@ describe('an answer that other steps use', () => {
     const request = stepRequest({ tools: [readInvoice], ...answers })
     expect(await run(request, [letter(MADE_UP), letter(RIGHT)])).toMatchObject({ output: { letter: RIGHT }, nowhere: [], times: 2 })
     expect(await run(request, [letter(MADE_UP), letter(MADE_UP)])).toMatchObject({ output: { letter: MADE_UP }, nowhere: ['0800 765 4321'], times: 2 })
+  })
+
+  test('a total that its lines do not make it hears of once, too', async () => {
+    const list = (total: string): string => `Dear Ada,\n- Lamp: 49.90 EUR\n- Shade: 12.50 EUR\nTotal: ${total} EUR`
+    const request = stepRequest({ tools: [readInvoice], ...answers })
+    const { output, times, model } = await run(request, [letter(list('72.40')), letter(list('62.40'))])
+    expect([output, times]).toEqual([{ letter: list('62.40') }, 2])
+    expect(lastOf(model)).toStartWith('Your answer is used as it stands, and something in it is worked out wrongly:\n- "letter" says “Total: 72.40 EUR”, and that makes 62.40\nLook at each')
+    expect(await run(request, [letter(list('72.40')), letter(list('72.40'))])).toMatchObject({ output: { letter: list('72.40') }, times: 2 })
+    // with a gap beside it, it is a letter that is not finished
+    const both = await run(request, [letter(`Dear [Name],\n${list('72.40')}`), letter(list('62.40'))])
+    expect(lastOf(both.model)).toContain('and it is not finished:\n- "letter" has a gap')
+    for (const words of ['and that makes 62.40', 'Never make it up', 'Correct the one that is wrong']) expect(lastOf(both.model)).toContain(words)
   })
 
   test('a number in a field of its own is no letter', async () => {

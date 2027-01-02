@@ -122,13 +122,16 @@ export interface SaidOutside {
 export interface UnfinishedText {
   /**
    * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
-   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `sum`: "3 × 49.90 EUR, that is 139.70 EUR".
+   * `weekday`: "Tuesday, 8 January 2027", and that is a Friday.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'sum' | 'weekday'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
   written: string
+  /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
+  is?: string | null
 }
 
 /** An address that stands in nothing that the agent was told. `path`: where it is in the input, such as `/to/0`. `near`: what it has read and looks like it, the most alike first. */
@@ -217,7 +220,7 @@ export interface ApprovalRequest {
   unread?: UnreadAddress[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
-   * model for whoever works with it, a telephone number that the agent has read nowhere. `askedBy` is `letter-check` when a person is asked because of it alone.
+   * model for whoever works with it, a telephone number that the agent has read nowhere, a sum or a day of the week that is wrong. `askedBy` is `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
   /**
