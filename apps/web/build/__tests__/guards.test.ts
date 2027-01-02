@@ -231,7 +231,7 @@ describe('the modules that a browser test puts into the page', () => {
     const { code } = transform('start()', join(app, 'src/main.tsx'))!
     expect(code).toStartWith('start()\n')
     const files = [...code.matchAll(/\(\) => import\("([^"]+)"\)/g)].map(([, file]) => file!)
-    expect(files).toEqual([join(app, 'e2e/specs/support/sheet-with-text.tsx')])
+    expect(files).toEqual([join(app, 'e2e/specs/support/sheet-with-text.tsx').replaceAll('\\', '/')])
     expect(transform('x', join(app, 'src/App.tsx'))).toBeNull()
     expect(testFileNames({ name: 'sheet-with-text' })).toBe('tests/[name].js')
     expect(testFileNames({ name: 'index' })).toBe('assets/[name]-[hash].js')
