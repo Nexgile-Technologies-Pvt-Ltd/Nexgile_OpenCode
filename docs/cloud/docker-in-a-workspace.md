@@ -81,7 +81,7 @@ secret of the organisation or of a workspace ([Secrets](organisation-settings.md
 ### What is slower, and what does not work
 
 - Programs that compute are as fast as outside of a container. Programs that make many small system calls take 2 to 5 times as long. A container with
-  PostgreSQL, whose image is there, answers after about four seconds.
+  PostgreSQL, whose image is there, answers after three to four seconds.
 - **Changes of files** are not told into a container: a watcher there has to look for them itself (`CHOKIDAR_USEPOLLING=1`, `usePolling` in Vite,
   `DOTNET_USE_POLLING_FILE_WATCHER=1`).
 - **Images for other processors** (`linux/arm64`) do not run; the answer says so.

@@ -136,7 +136,10 @@ export function readSettings(file: string, folder: string | null, system: Machin
   try {
     text = readFileSync(file, 'utf8')
   } catch (err) {
-    throw new Problem((err as NodeJS.ErrnoException).code === 'ENOENT' ? `There is no ${file} yet. "nexgile-machine pair" makes it.` : `${file} cannot be read (${(err as NodeJS.ErrnoException).code}).`)
+    const { code } = err as NodeJS.ErrnoException
+    if (code === 'ENOENT') throw new Problem(`There is no ${file} yet. "nexgile-machine pair" makes it.`)
+    if (code === 'EACCES' || code === 'EPERM') throw new Problem(`Only an administrator of this machine can read ${file}. ${system === 'windows' ? 'Open the terminal with "Run as administrator".' : 'Start the command with sudo.'}`)
+    throw new Problem(`${file} cannot be read (${code}).`)
   }
   let value: unknown
   try {

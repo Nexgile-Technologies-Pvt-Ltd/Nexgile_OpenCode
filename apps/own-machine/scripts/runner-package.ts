@@ -17,7 +17,7 @@ const isWindows = process.platform === 'win32'
 const SYSTEM = isWindows ? 'windows' : process.platform === 'darwin' ? 'macos' : null
 export type PackageTarget = 'windows-x64' | 'macos-arm64' | 'macos-x64'
 
-const NODE_VERSION = '24.24.0'
+export const NODE_VERSION = '24.24.0'
 const GH_VERSION = '2.106.0'
 const UV_VERSION = '0.10.6'
 /** Each was read from the list that its makers publish beside the files of that version, as for the image (infra/runner/README.md, "Versions"). */
@@ -161,6 +161,7 @@ export async function runnerPackage(): Promise<string> {
     // for the command line of Windows and for PowerShell, which do not read the first line of a file
     if (isWindows) writeFileSync(at('helpers', `${helper}.cmd`), `@"%~dp0..\\bin\\bun.exe" --no-env-file --config=NUL "%~dp0${helper}" %*\r\n`)
   }
+  if (SYSTEM === 'macos') copyFileSync(join(import.meta.dir, '..', 'macos', 'nohup'), at('helpers', 'nohup'))
   if (!isWindows) for (const folder of ['bin', 'helpers']) for (const file of readdirSync(at(folder))) chmodSync(at(folder, file), 0o755)
 
   // on Node.js, as in the image: under Bun it does not find the address of the files

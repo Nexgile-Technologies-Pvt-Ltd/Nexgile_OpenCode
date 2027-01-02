@@ -3,8 +3,8 @@ Turning interrupts off and on costs no system call
 With more than one CPU, the small machine told the host each time it turned interrupts off and on to hold back the signal by
 which its CPUs interrupt each other: about 17 system calls for each system call or page fault of a process in it. Now such a
 signal is noted while interrupts are off, and handled when they are on again, as it always was for the other signals. Measured
-with four CPUs: a page fault 10.1 µs before, 8.0 µs after; opening and closing a file 10.1 µs and 7.2 µs; `initdb` of
-PostgreSQL 2.42 s and 1.95 s.
+with four CPUs: a page fault 9.9 µs before, 8.0 µs after; opening and closing a file 9.9 µs and 7.1 µs; `initdb` of
+PostgreSQL 2.30 s and 1.84 s.
 
 A CPU that has nothing to do sleeps until a signal comes. The signal of the disk and of the network could come between its last
 look and the sleep, and was slept over until the next one. Now it is held back there, as that of the clock was.
