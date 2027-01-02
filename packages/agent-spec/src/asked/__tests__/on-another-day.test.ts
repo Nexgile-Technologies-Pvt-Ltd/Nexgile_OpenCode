@@ -124,3 +124,26 @@ describe('the same number with a time that is over', () => {
     for (const query of ["SELECT open_claims FROM claim WHERE during(written_at, '2026')", 'SELECT claims FROM claim', 'SELECT count(*) AS n FROM claim WHERE days_between(written_at, today()) > 30']) expect([query, isOnly(query)]).toEqual([query, false])
   })
 })
+describe('looked for among what runs today, for a question about a year (#2558)', () => {
+  const fields = { no: text, customer: { ...text, title: 'Customer' } }
+  const entries = {
+    objects: {
+      customer: table('Customer', 'customer_no', { name: text }), invoice: table('Invoice', 'no', { ...fields, sent_on: { ...day, title: 'Invoice day' }, amount: { type: 'string', format: 'decimal', currency: 'EUR', ...may } }),
+      rental: table('Rental', 'no', { ...fields, kind: text, begins_on: { ...day, title: 'First day' }, ends_on: { ...day, nullable: true, title: 'Last day' } }),
+    },
+    links: Object.fromEntries(['invoice', 'rental'].map((id) => [id, { id, title: id, state: 'approved', from: { object: id, fields: ['customer'] }, to: { object: 'customer', fields: ['customer_no'] }, many: 'from' }])), examples: {}, numbers: {}, things: {}, matches: {},
+  }
+  for (const { questions } of Object.values(entries.objects)) Object.assign(questions, { rows: [{ who: 'role:sales', all: true }] })
+  const askable = askableOf(entries as never, Object.keys(entries.objects), () => true, ['sales'], { things: [], connections: ['support'] })
+  const whom = (where: string, time = "during(i.sent_on, '2026-06')", is = 'EXISTS'): string => `SELECT sum(i.amount) AS t FROM invoice i JOIN customer c ON i.customer = c.customer_no WHERE ${time} AND ${is} (SELECT 1 FROM rental r WHERE r.customer = c.customer_no AND r.kind = 'crane'${where})`
+  const [begun, open] = [' AND r.begins_on <= today()', ' AND (r.ends_on IS NULL OR r.ends_on >= today())']
+  const SAID = ['"Rental" goes by "Last day" as it is today. The time here goes by "Invoice day".']
+  test('whoever has brought it back since is missing, and the answer says so', () => {
+    for (const where of [`${begun}${open}`, open, ' AND r.ends_on >= today()', " AND (r.ends_on IS NULL OR r.ends_on > '2027-01-31')"]) expect([where, notes(whom(where), askable)]).toEqual([where, SAID])
+    // split into months there is a time as well
+    expect(notes(`${whom(open, '1 = 1').replace('SELECT', "SELECT date_trunc('month', i.sent_on) AS month,")} GROUP BY 1`, askable)).toEqual(SAID)
+  })
+  test('nothing is said where nothing is missing: all of them, those of that time, a question without a time, and who has none today', () => {
+    for (const query of [whom(''), whom(begun), whom(" AND (r.ends_on IS NULL OR r.ends_on >= '2026-06-01')"), whom(' AND r.ends_on IS NULL'), whom(open, '1 = 1'), whom(open, "i.sent_on >= '2026-06-01'"), whom(open, undefined, 'NOT EXISTS')]) expect([query, notes(query, askable)]).toEqual([query, []])
+  })
+})

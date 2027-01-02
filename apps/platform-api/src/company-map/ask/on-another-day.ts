@@ -4,6 +4,7 @@
  */
 import { AS_OF_ONE_DAY, NO_DAY_SAYS, ON_ANOTHER_DAY, TOLD_OF_TODAY } from '@nexgile/agent-spec/asked'
 import { monthsIn, timeIn } from '@nexgile/shared/databases/asked-in'
+import { closedAt } from './its-time.ts'
 import { callsNumber } from './named-in-map.ts'
 
 /** What a line of the map says of today and of another day. Null: it is a number of each month, or none. */
@@ -27,10 +28,14 @@ export function asksForAnotherDay(meant: string, numbers: ReadonlyArray<{ name: 
 }
 /** `note`: what the answer says of a time beside it. */
 export function goesByToday(note: string, query: string, lines: ReadonlyArray<string | undefined>): string {
+  const outside = [...query.matchAll(/\bexists\s*\(/gi)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.length - 1))).reduce((rest, one) => rest.replace(one, ' '), query)
+  if (/\btoday\s*\(/i.test(query) && !/\btoday\s*\(/i.test(outside)) return `${note} ${LOOKED_TODAY}`
   const says = lines.flatMap((line) => todayIn(line) ?? [])[0]
   const how = says === undefined ? `What had begun by a day and had not ended by then was so on that day. When the question asks how it was at that time, look at both days: the first one < the day after it, and (the last one IS NULL OR the last one >= the day after it). For the end of each month ${EACH}` : howItWas(says)
   return `${note}${BY_TIME.test(query) ? ` ${IN_LINES}` : ''} ${how} When it asks for what is of that time and still so today, count again as it is.`
 }
+/** "Customers who rented a crane" are not only those who have one today. */
+const LOOKED_TODAY = 'Inside of EXISTS only what runs today is found, and whoever had one before and has none now is missing. "Who rented one" or "with one" takes all of them: leave out there what is held against today(), and keep the other conditions. For those who had one in the time of the question, hold both days against that time: the first one < the day after its end, and (the last one IS NULL OR the last one >= its first day). When the question asks for those who have one now, count again as it is.'
 /** `ended IS NULL OR ended >= '2026-02-01'`, in the words of a question or of the map. */
 const NOT_ENDED = /\bis\s+null\s*\)?\s*or\b|\bis_missing\s*\([^()]*\)\s*or\b|\bor\s*\(?\s*(?:[\w."]+\s+is\s+null\b|is_missing\s*\()/i
 /** It looks at the day on which something ended, as the line of this number says it for another day. Then the number itself is not what it has to take. */
