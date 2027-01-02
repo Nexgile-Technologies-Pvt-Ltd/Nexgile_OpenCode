@@ -266,14 +266,20 @@ describe('only the rows to which others belong', () => {
 
 test('a table that nobody asks anything of, and that no link brings together with the one for the split, is told to be left out', () => {
   const BY_GROUP = 'product p ON 1 = 1 GROUP BY p."group"'
-  const TOLD = / Nothing is asked of (.+) here, and a number of the company brings its own tables along: write FROM (.+) without (it|them)\.$/
+  const TOLD = / Nothing is asked of (.+) here, and a number of the company brings its own tables along: write FROM (.+) without (it|them)\.$/m
   const told = (query: string) => { const said = refused(query); return [said.includes('No link of the map brings'), TOLD.exec(said)?.slice(1) ?? null] }
   expect(told(`SELECT p."group", turnover FROM letter JOIN ${BY_GROUP}`)).toEqual([true, ['letter', 'product p', 'it']])
   expect(told(`SELECT p."group", o.turnover AS t FROM order o JOIN ${BY_GROUP} HAVING t > 5 ORDER BY t`)).toEqual([true, ['o', 'product p', 'it']])
   expect(told('SELECT product."group", turnover FROM product JOIN letter l ON 1 = 1 JOIN claim ON claim.order_ref = l.order_ref GROUP BY 1')).toEqual([true, ['l, claim', 'product', 'them']])
+  expect(refused('SELECT product."group", turnover FROM letter GROUP BY 1')).toBe('unknown_table: "product" is no table of this query. It has letter. Nothing is asked of letter here, and a number of the company brings its own tables along: write FROM product without it.')
+  expect(refused('SELECT product."group", letter.reason, turnover FROM letter GROUP BY 1, 2').split('\n')[0]).toBe('unknown_table: "product" is no table of this query. It has letter. Bring product in with JOIN.')
+  expect(refused('SELECT products."group", turnover FROM letter GROUP BY 1')).toBe('unknown_table: "products" is no table of this query. It has letter.')
+  expect(refused('SELECT rate.kind, turnover GROUP BY 1')).toBe('unknown_table: "rate" is no table of this query. It has order. A number of the company brings its own tables along: write FROM rate.')
+  expect(refused('SELECT products."group", turnover GROUP BY 1')).toBe('unknown_table: "products" is no table of this query. It has order.')
   // several are asked for something, or it is not sure that one is not
   for (const query of [`SELECT l.reason, p."group", turnover FROM letter l JOIN ${BY_GROUP}, l.reason`, `SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE l.reason = 'late' GROUP BY 1`, `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP} ORDER BY l.reason`,
-    `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP}, reason`, 'SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE EXISTS (SELECT 1 FROM customer c WHERE c.account_no = l.client_ref) GROUP BY 1', 'SELECT turnover FROM letter l JOIN product p ON 1 = 1',
+    ...["l.reason IN ('late')", 'l.reason IS NULL', "l.reason LIKE 'la%'"].map((rule) => `SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE ${rule} GROUP BY 1`), `SELECT p."group", turnover FILTER (WHERE l.reason = 'late') FROM letter l JOIN ${BY_GROUP}`,
+    `SELECT p."group", turnover FROM letter l JOIN ${BY_GROUP}, reason`, 'SELECT p."group", turnover FROM letter l JOIN product p ON 1 = 1 WHERE EXISTS (SELECT 1 FROM customer c WHERE c.account_no = l.client_ref) GROUP BY 1', 'SELECT turnover FROM letter l JOIN product p ON 1 = 1', `SELECT p."group", orders, l.turnover FROM letter l JOIN ${BY_GROUP}`, `SELECT p."group", orders, x.turnover FROM order o JOIN ${BY_GROUP}`,
     `SELECT p."group", turnover FROM order o JOIN ${BY_GROUP} HAVING o.turnover > max(o.weight)`, 'SELECT p."group", o.turnover FROM letter l JOIN product p ON 1 = 1 JOIN order o ON o.order_no = l.order_ref GROUP BY 1']) expect([query, ...told(query)]).toEqual([query, true, null])
 })
 

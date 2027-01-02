@@ -24,6 +24,7 @@ import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
 import { byLines } from './by-lines.ts'
 import { oneOfEach } from './ways.ts'
 import { saysTax } from './tax.ts'
+import { within } from './walk.ts'
 import { saysUnit } from './units.ts'
 import { wordsFor, wordsOf } from './words.ts'
 
@@ -130,7 +131,10 @@ class Numbers {
       return work()
     } catch (error) {
       if (!(error instanceof QueryError)) throw error
-      if (this.problems.length < MOST_PROBLEMS && !this.problems.some(({ message }) => message === error.message)) this.problems.push(error.problem)
+      // `SELECT machine.class, turnover FROM customer`: the machines are missing, and no JOIN brings them to the customers
+      const alone = error.code === 'unknown_table' ? this.aloneIn() : ''
+      const message = alone === '' ? error.message : `${error.message.replace(/ Bring .+ in with JOIN\.$/, '')}${alone}`
+      if (this.problems.length < MOST_PROBLEMS && !this.problems.some((one) => one.message === message)) this.problems.push({ ...error.problem, message })
       return null
     }
   }
@@ -306,22 +310,34 @@ class Numbers {
     if (join.isLeft && others.length > 0) this.fail('not_allowed', 'Behind ON of a LEFT JOIN a condition would take nothing out. Write it in WHERE.', others[0]!)
     return others
   }
-  /** `FROM customer JOIN machine ON 1 = 1`, for the turnover by class of machine: nobody asks anything of the customers, to whom the number belongs. Whoever only hears that no link is there looks for one, and gives up. */
+  /**
+   * `FROM customer JOIN machine ON 1 = 1`, or `FROM customer` alone, for the turnover by class of machine: nobody asks anything of the customers, to whom the number belongs. Whoever only hears that no
+   * link is there, or that the machines are missing, looks for a link, and gives up. Empty: it is not sure that everything is asked of one table.
+   */
+  private aloneIn(): string {
+    const { from, joins, items, where, groupBy, having, orderBy } = this.query
+    const all = [...items.map(({ expr }) => expr), ...(where ? [where] : []), ...groupBy, ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(within)
+    const isNumber = ({ table, name }: Extract<AskedExpr, { kind: 'name' }>): boolean => {
+      const number = this.scope.acrossNamed(name) ?? this.scope.numberNamed(name)
+      return number !== null && (table === null || this.scope.used.some((one) => wordOf(one.called) === wordOf(table) && one.table.id === number.table))
+    }
+    const columns = all.flatMap((expr) => (expr.kind === 'name' && !isNumber(expr) && this.itemOf(expr) === null ? [expr.table] : []))
+    const [only, ...others] = new Set(columns.map((table) => (table === null ? null : wordOf(table))))
+    // a column without its table can be one of any of them, and so can what stands inside of EXISTS
+    if (only === undefined || others.length > 0 || all.some(({ kind }) => kind === 'rows')) return ''
+    const named = [...(from ? [from] : []), ...joins]
+    const there = named.find(({ name, as }) => wordOf(as ?? name) === only) ?? this.scope.askable.tables.find(({ name }) => wordOf(name) === only)
+    const idle = named.filter((one) => one !== there).map(({ as, name }) => as ?? name)
+    if (there === undefined) return ''
+    const write = `number of the company brings its own tables along: write FROM ${there.name}${'as' in there && there.as !== null ? ` ${there.as}` : ''}`
+    return idle.length === 0 ? ` A ${write}.` : ` Nothing is asked of ${listOf(idle)} here, and a ${write} without ${idle.length === 1 ? 'it' : 'them'}.`
+  }
   private linked<T>(link: () => T): T {
     try {
       return link()
     } catch (error) {
-      if (!(error instanceof QueryError) || error.problem.code !== 'unknown_link') throw error
-      const { from, joins, items, where, groupBy, having, orderBy } = this.query
-      const all = [...items.map(({ expr }) => expr), ...(where ? [where] : []), ...groupBy, ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(insideAll)
-      const isHere = (table: string | null): boolean => table === null || this.scope.used.some(({ called }) => wordOf(called) === wordOf(table))
-      const columns = all.flatMap((expr) => (expr.kind === 'name' && !(isHere(expr.table) && this.numberOf(expr) !== null) && this.itemOf(expr) === null ? [expr.table] : []))
-      const [only, ...others] = [from!, ...joins].filter(({ name, as }) => columns.some((table) => table !== null && wordOf(table) === wordOf(as ?? name)))
-      // a column without its table can be one of any of them, and so can what stands inside of EXISTS
-      if (only === undefined || others.length > 0 || columns.includes(null) || all.some(({ kind }) => kind === 'rows')) throw error
-      const idle = [from!, ...joins].filter((one) => one !== only).map(({ as, name }) => as ?? name)
-      const { message, from: at, to } = error.problem
-      throw new QueryError('unknown_link', `${message} Nothing is asked of ${listOf(idle)} here, and a number of the company brings its own tables along: write FROM ${only.name}${only.as === null ? '' : ` ${only.as}`} without ${idle.length === 1 ? 'it' : 'them'}.`, at, to)
+      if (!(error instanceof QueryError) || error.code !== 'unknown_link') throw error
+      throw new QueryError(error.code, `${error.message}${this.aloneIn()}`, error.from, error.to)
     }
   }
   /** As they stand in the query, for whoever reads how it was asked. */
