@@ -199,6 +199,18 @@ test('the time of the question is missing in a number of the company that has da
   expect((await ask('What was our turnover in 2024?', all, all)).card.says).toEqual(['The question names 2024, and nothing here is of that time: it counts what is there now.'])
   expect((await ask('How many invoices did we send last month?', rows, rows)).card.says).toEqual(['The question names "last month", and nothing here is of that time: it counts what is there now.'])
 })
+test('the time of the question stands at another number, or the last month stands there for the whole year: the card says it', async () => {
+  const beside = count("SELECT count(*) AS sent_2026, sum(amount) FILTER (WHERE during(sent_on, '2026')) AS t FROM invoice", { value_column: 'sent_2026' })
+  const counted = '"sent 2026" counts all days here: only another number of this answer has the time of the question.'
+  expect((await ask('How many invoices did we send in 2026?', beside, beside, beside)).card.says).toContain(counted)
+  const both = count("SELECT count(*) AS sent_2026, sum(amount) AS t FROM invoice WHERE during(sent_on, '2026')", { value_column: 'sent_2026' })
+  expect((await ask('How many invoices were sent in 2026?', both, both, both)).card.says).not.toContain(counted)
+  const months = count("SELECT date_trunc('month', sent_on) AS month, count(*) AS n FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 ORDER BY 1", { label_column: 'month', value_column: 'n' })
+  const last = 'The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.'
+  const { card } = await ask('How many invoices did we have in 2026?', months, months, months)
+  expect([card.points?.labels.length, card.value, card.says]).toEqual([12, card.points!.series[0]!.values.at(-1)!, [last]])
+  expect((await ask('How did the number of invoices develop in 2026, month by month?', months, months)).card.says ?? []).toEqual([])
+})
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })
   const each = count("SELECT count(*) FILTER (WHERE during(sent_on, '2026-06')) AS in_june, count(*) FILTER (WHERE during(sent_on, '2026-05')) AS in_may FROM invoice", { row: 'all' })
