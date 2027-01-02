@@ -6,7 +6,7 @@
  * It takes SQL that a program of ours has written or checked. All the same, whatever a statement says, it finds nothing but these tables (`lock.ts`).
  */
 import { fileURLToPath } from 'node:url'
-import { type Talk, talkingProcess, type TalkingProcess } from '@nexgile/agent-runtime/own-process'
+import { placesFor, type Talk, talkingProcess, type TalkingProcess } from '@nexgile/agent-runtime/own-process'
 import { FRAME, frame, type SaidAnswer, type SaidAnswers, type SaidFacts, type SaidNo, type StatementsFrame, type TableFacts, type TablesFrame } from './frames.ts'
 import { type ColumnType, isColumnType } from './types.ts'
 
@@ -65,7 +65,7 @@ export type ClosedFailure =
 export type ClosedAnswer = { ok: true; answers: SaidAnswer[]; also: Array<SaidAnswer | null>; used: ClosedUse } | ClosedFailure
 
 export interface ClosedOptions {
-  /** So many are open at the same time. The others wait in their order. */
+  /** So many are open at the same time, and two fewer of those whose rows still come from a source. The others wait in their order. */
   atOnce?: number
   /** So many have begun before somebody asks. */
   ready?: number
@@ -99,7 +99,12 @@ export interface ClosedProcess {
 
 const MB = 1024 * 1024
 /** The limits of a question, where nobody says other ones. They are measured in docs/agents/questions-across.md. */
-export const CLOSED_LIMITS = { atOnce: 8, ready: 1, mostMs: 20_000, mostWithWaitingMs: 10 * 60_000, mostMemory: 1024 * MB, mostRows: 6_000_000, mostAnswerBytes: 32 * MB } as const satisfies Required<ClosedOptions>
+export const CLOSED_LIMITS = { atOnce: 10, ready: 1, mostMs: 20_000, mostWithWaitingMs: 10 * 60_000, mostMemory: 1024 * MB, mostRows: 6_000_000, mostAnswerBytes: 32 * MB } as const satisfies Required<ClosedOptions>
+/**
+ * So many of those open at the same time are only for a question whose rows are here. One whose rows still come holds its place while its sources work, and a source that knows no SQL needs a closed
+ * process for that: if all places were with such questions, they would wait for each other.
+ */
+const ONLY_FOR_ROWS_THAT_ARE_HERE = 2
 /** What Bun and the program of DuckDB need beside the rows. */
 const FOR_THE_PROGRAM = 250 * MB
 
@@ -123,10 +128,14 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
     env: { TZ: 'UTC', MOST_MEMORY: `${Math.max(64, Math.floor((mostMemory - FOR_THE_PROGRAM) / MB))}MB` },
   })
 
+  const ofSources = placesFor(Math.max(1, atOnce - ONLY_FOR_ROWS_THAT_ARE_HERE))
+
   return {
     async ask({ tables, statements, zone = 'UTC' }, { signal } = {}) {
       const named = tables.map(checked)
       if (!isZone(zone)) throw new Error('This is no zone of the clock.')
+      const isOfSources = tables.some(({ rows }) => Symbol.asyncIterator in rows)
+      if (isOfSources) await ofSources.enter(signal)
       try {
         const answer = await workers.talk(async (talk): Promise<Extract<ClosedAnswer, { ok: true }>> => {
           const begin: TablesFrame = { tables: named, mostAnswerBytes, zone }
@@ -148,11 +157,16 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
         const { said } = error
         if (said.no === 'broken_table') return { ok: false, why: 'broken_table', table: named[said.table]!.name.join('.'), column: said.column }
         return said.no === 'bad_statement' ? { ok: false, why: 'bad_statement', said: said.said } : { ok: false, why: said.no }
+      } finally {
+        if (isOfSources) ofSources.leave()
       }
     },
     warm: () => workers.warm(),
     rest: () => workers.rest(),
-    now: () => workers.now(),
+    now() {
+      const { waiting, ...now } = workers.now()
+      return { ...now, waiting: waiting + ofSources.now().waiting }
+    },
     async problem() {
       const { ok } = await workers.talk(async () => {})
       return ok ? null : `The program that puts the parts of several sources together does not start on this machine (${process.platform}, ${process.arch}). It needs the library of DuckDB for this processor, and a system that lets a program give up its files and connections.`

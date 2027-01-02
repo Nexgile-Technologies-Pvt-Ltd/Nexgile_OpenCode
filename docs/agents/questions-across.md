@@ -141,7 +141,7 @@ The tests try 47 ways out with SQL and 17 with a program behind the same walls (
 | Its own time, without waiting for a source | 20 seconds | "… took longer than one question may." |
 | With all waiting | 10 minutes | the same |
 | The answer | 32 MB | "The answer is too large." |
-| At the same time in one service | 8. The others wait in their order | |
+| At the same time in one service | 8. The others wait in their order. Salesforce, SAP, ServiceNow and Dynamics know no SQL, so a process of the same kind works out what one of them is asked. For those there are 2 more, so that a question never waits for a source that waits for it | |
 
 Each sentence ends with what to do: a shorter time, fewer customers or products, or totals. When the machine has no memory left, the service is stopped for an update or the process ends by itself, the sentence says to ask again in a moment. Other questions do not notice any of it.
 

@@ -64,7 +64,7 @@ Do not copy `statement`, `question`, `title` or `message` into a ticket: they ar
 1. Ours or a source's? `data_across_questions_total` by `reason`. `part` is a source that gave no answer. `no_room`, `lost` and `failed` are ours.
 2. One organisation or many? The statement above. One is nearly always its own database, its network or its account.
 3. Did a program end? Look for `startup` lines of platform-api without a `shutdown_done` line before them, for `OOMKilled` at its pods, and whether a deploy runs ([deploy-and-rollback.md](deploy-and-rollback.md)).
-4. Is there memory? `process_resident_memory_bytes`, and `data_together_processes` beside it: each closed process takes up to 1 GB, and 8 work at once in each program.
+4. Is there memory? `process_resident_memory_bytes`, and `data_together_processes` beside it: each closed process takes up to 1 GB, and 8 work at once in each program, or 10 when questions go to Salesforce, SAP, ServiceNow or Dynamics.
 5. Is the database of the platform well? `db_pool_waiting`, [database.md](database.md). A question waits 45 seconds for it, and then ends.
 
 ## Mitigations

@@ -17,6 +17,7 @@ export { NoRoomOnDisk } from './disk.ts'
 export { roomInContainer } from './memory.ts'
 export { tidiesInTime, type TidyOptions } from './tidy.ts'
 export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
+export { placesFor } from './watch.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
