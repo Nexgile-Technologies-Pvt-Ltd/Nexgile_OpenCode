@@ -14,7 +14,7 @@ const typeOf = (fields: Columns, name: string): { kind: 'text' | 'decimal' | 'bo
   if (field.type === 'integer') return { kind: 'decimal', type: 'bigint' }
   if (field.type === 'boolean') return { kind: 'boolean', type: 'boolean' }
   const format = field.type === 'string' ? field.format : undefined
-  return format === 'decimal' ? { kind: 'decimal', type: 'decimal(18, 4)' } : format === 'date' ? { kind: 'date', type: 'date' } : format === 'date-time' ? { kind: 'moment', type: 'timestamp' } : { kind: 'text', type: 'varchar' }
+  return format === 'decimal' ? { kind: 'decimal', type: 'decimal(38, 4)' } : format === 'date' ? { kind: 'date', type: 'date' } : format === 'date-time' ? { kind: 'moment', type: 'timestamp' } : { kind: 'text', type: 'varchar' }
 }
 
 export interface Asked { part: string; connection: string; sql: string; values: string[]; rows: number; keys: number | null }

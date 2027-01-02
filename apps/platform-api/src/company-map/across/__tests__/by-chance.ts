@@ -7,8 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
-import { askThree, dice, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
-import { putTogether } from '@nexgile/data-across/join'
+import { answersOfOne, askThree, dice, namingMap, type OddKind, oddQuestion, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
@@ -212,7 +211,7 @@ export async function openCompany(own: MapEntries, given: Readonly<Record<string
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, seesSome = false, hides = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, odd = null, seesSome = false, hides = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Values on which programs stumble, in the rows and in the questions. */ odd?: OddKind | null; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
   const own = inCowork(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
@@ -221,7 +220,7 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       const plain = threeSources(SEED + 4, 80)
       const roll = dice(SEED + 5)
       if (isSmall) for (const [id, all] of Object.entries(plain)) plain[id] = all.slice(0, roll.one([0, 1, 1, 5]))
-      const moved = kind === 'plain' ? plain : withMoves(plain, SEED)
+      const moved = kind === 'plain' ? (odd ? withOddValues(plain, SEED, { kind: odd }) : plain) : withMoves(plain, SEED)
       const { contact, ...others } = moved
       company = await openCompany(own, kind === 'names' ? { ...others, person: contact! } : moved, open)
     }, 240_000)
@@ -235,16 +234,15 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       const found: Array<{ text: string; question: CheckedQuestion }> = []
       for (let at = SEED * 9_000_000 + (isHiding ? 1_000_000 : 0); found.length < questions; at++) {
         const plain = askThree(at).replaceAll('current_date', `date '${TODAY}'`)
-        const text = isAny ? plain.replaceAll("'kern'", "'Kernig'") : plain
+        const text = (odd ? oddQuestion : String)(isAny ? plain.replaceAll("'kern'", "'Kernig'") : plain, odd ?? undefined)
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
         if (checked.ok) found.push({ text, question: checked.question })
       }
-      const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, 'boss', anyCapitals))
-      if (!right.ok) throw new Error(right.message)
+      const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, 'boss', anyCapitals)
       const wrong: unknown[] = []
       const refused = new Map<string, number>()
       let several = 0
-      let [closed, said] = [0, 0]
+      let [closed, said, unkept] = [0, 0, 0]
       let next = 0
       const work = async (): Promise<void> => {
         for (let at = next++; at < found.length; at = next++) {
@@ -260,6 +258,9 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
             if (answer || (!isSaid && asked.reason !== 'not_possible')) wrong.push({ text, uses, why: `${asked.state} ${asked.reason}: ${asked.message}`, got: answer?.rows.slice(0, 3) })
             continue
           }
+          const one = right[at]
+          // with more digits than can be kept exactly in the one database. A source that keeps more of them may have an answer
+          if (!one) { unkept++; if (!answer && !/more digits than/.test(asked.message ?? '')) wrong.push({ text, why: `${asked.state} ${asked.reason}: ${asked.message}` }); continue }
           if (!answer) {
             const why = `${asked.state} ${asked.reason}: ${asked.message}`
             refused.set(why, (refused.get(why) ?? 0) + 1)
@@ -272,15 +273,15 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
           if (!isOne) several++
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(right.answers[at]!.rows)]
+          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(one.rows)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
-          const isOpen = right.answers[at]!.more && !inOrder
+          const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         }
       }
       await Promise.all(Array.from({ length: AT_ONCE }, work))
-      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
+      console.log(`[chance] ${title}${isHiding ? ', with hidden columns' : ''}: ${found.length} questions, ${several} of several sources, ${isHiding ? `${closed} about what is hidden, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
       expect(wrong.slice(0, 6)).toEqual([])
       expect(several).toBeGreaterThan((questions - closed) / (isHiding ? 4 : 2))
       if (isHiding) expect(said).toBeGreaterThan(Math.max(questions / 4, closed * 0.9))
