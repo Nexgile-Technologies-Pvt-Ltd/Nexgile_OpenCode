@@ -267,8 +267,9 @@ export function countsOtherThan(tables: readonly TableNames[], question: string,
   const words = HOW_MANY.exec(question.normalize('NFC'))?.[1]?.trim().split(/\s+/) ?? []
   const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && tables.some(({ words: called }) => called.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, own[0]!) })) }
   const at = words.findIndex(isTable)
-  // of "customer contracts" the second one is counted
-  const said = at < 0 ? undefined : words[at + 1] !== undefined && isTable(words[at + 1]!) ? words[at + 1]! : words[at]!
+  // of "customer contracts" the second one is counted, and nothing of the kind stands in "customers ordered": what people count has its plural there
+  const next = words[at + 1]
+  const said = at < 0 ? undefined : next !== undefined && /s$/iu.test(next) && isTable(next) ? next : words[at]!
   // "how many orders per customer" and "how many customers with an order" name more than one thing, and only what stands first is counted
   return said === undefined ? null : countsOthers(tables, said, unit)
 }

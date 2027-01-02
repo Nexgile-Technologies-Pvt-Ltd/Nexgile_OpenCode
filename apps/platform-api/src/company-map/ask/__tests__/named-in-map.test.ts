@@ -228,6 +228,8 @@ test('what stands right behind "how many" is counted, and a number of other thin
   for (const question of ['How many open claims do we have?', 'Number of claims in 2026', 'Wie viele claims haben wir?', 'How many of our customers claims are open?', 'Combien de claims avons-nous ?']) expect([question, countsOtherThan(TABLES, question, 'customers')?.said]).toEqual([question, 'claims'])
   for (const [question, unit] of [
     ['How many open claims do we have?', 'claims'], ['How many customers have an open claim?', 'customers'], ['How many customers with claims are there?', 'customers'], ['How many of them are open?', 'customers'], ['How many pieces did we sell?', 'customers'],
+    // what they did is no thing that is counted (#2556)
+    ['How many customers ordered for the first time in 2026?', 'customers'], ['How many different customers claimed something?', 'customers'], ['How many of our customers order every month?', 'customers'],
     ['How many open claims do we have?', null], ['How many open claims do we have?', 'EUR'], ['What is the share of claims?', 'customers'],
   ] as const) expect([question, countsOtherThan(TABLES, question, unit)]).toEqual([question, null])
 })
