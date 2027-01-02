@@ -8,6 +8,7 @@
  * What is no number of the data passes: the number in front of a line of a list, "two sources", "the last 7 days" when the statement says so, and a day that the statement or the data is about.
  * Browser-safe: no Node imports.
  */
+import * as lang from './number-words.ts';
 
 /** One way to read what is written. `step`: how fine it is written, so 1.2 million has a step of 100,000. */
 interface Reading {
@@ -19,6 +20,8 @@ interface How {
   isShare: boolean;
   /** "about 1,200", "more than 1,200" or "almost 1,200". Null: nothing of it, so it is this number. */
   about: 'near' | 'over' | 'under' | null;
+  /** "3 million", "300万": whoever writes so has rounded. */
+  isShort: boolean;
 }
 interface Day {
   y: number | null;
@@ -59,6 +62,7 @@ export function asItLooks(text: string): string {
   return plainDigits(open.normalize('NFKC').replace(/(?<=[\p{Nd}\p{L}])[\p{Mn}\p{Me}]+/gu, (marks) => (/[\ufe0f\u20e3]/u.test(marks) ? '' : marks))).replace(/\p{Cf}+/gu, '');
 }
 
+const SPACES = '\\u00a0\\u2007\\u2009\\u202f';
 const MONTHS: ReadonlyArray<readonly [string, number]> = [
   ['jan', 1], ['jän', 1], ['ene', 1], ['gen', 1], ['feb', 2], ['fév', 2], ['mar', 3], ['mär', 3], ['maa', 3], ['mrz', 3], ['apr', 4], ['avr', 4], ['abr', 4], ['may', 5], ['mai', 5], ['mei', 5], ['mag', 5], ['jun', 6], ['juin', 6], ['giu', 6],
   ['jul', 7], ['juil', 7], ['lug', 7], ['aug', 8], ['aoû', 8], ['ago', 8], ['sep', 9], ['set', 9], ['oct', 10], ['okt', 10], ['ott', 10], ['out', 10], ['nov', 11], ['dec', 12], ['dez', 12], ['déc', 12], ['dic', 12],
@@ -71,7 +75,7 @@ const monthOf = (word: string): number => {
 };
 const YEAR = String.raw`(?:19|20|21)\d\d`;
 /** Each way to write a day, with what stands where. The longer ones first. */
-const TO = String.raw`\s*(?:-|–|—|\bto\b|\buntil\b|\band\b|\bbis\b|\bund\b|\bau\b|\bet\b|\bal\b|\by\b)\s*`;
+const TO = String.raw`\s*(?:-|–|—|\bto\b|\buntil\b|\band\b|\bbis\b|\bund\b|\bau\b|\bet\b|\bal\b|\by\b|(?<!\p{L})${lang.UNTIL}(?!\p{L}))\s*`;
 /** "1 to 31 December 2026" and "Dec 1–7": both days, and each has to be known. */
 const SPANS: ReadonlyArray<readonly [RegExp, (found: RegExpExecArray) => [Day, Day]]> = [
   [new RegExp(String.raw`(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.)?${TO}(?:the\s+|zum\s+)?(\d{1,2})(?:st|nd|rd|th|er|\.)?\s*(?:of\s+|de\s+)?(${MONTH})(?!\p{L})(?:,?\s*(?:de\s+)?(${YEAR})(?!\d))?`, 'giu'), ([, a, b, m, y]) => [{ y: y ? Number(y) : null, m: monthOf(m!), d: Number(a) }, { y: y ? Number(y) : null, m: monthOf(m!), d: Number(b) }]],
@@ -81,21 +85,27 @@ const DAYS: ReadonlyArray<readonly [RegExp, (found: RegExpExecArray) => Day[]]> 
   [new RegExp(String.raw`(?<![\d.,])(${YEAR})-(\d\d)-(\d\d)(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?(?!\d)`, 'g'), ([, y, m, d]) => [{ y: Number(y), m: Number(m), d: Number(d) }]],
   [new RegExp(String.raw`(?<![\d.,/])(${YEAR})[/.](\d{1,2})[/.](\d{1,2})(?!\d)`, 'g'), ([, y, m, d]) => [{ y: Number(y), m: Number(m), d: Number(d) }]],
   [new RegExp(String.raw`(?<![\d.,/])(\d{1,2})[/.-](\d{1,2})[/.-](${YEAR}|\d\d)(?![\d/]|[.,]\d)`, 'g'), ([, a, b, y]) => { const year = Number(y) < 100 ? 2000 + Number(y) : Number(y); return [{ y: year, m: Number(b), d: Number(a) }, { y: year, m: Number(a), d: Number(b) }]; }],
-  [new RegExp(String.raw`(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|º|ª)?\s*(?:of\s+|de\s+)?(${MONTH})(?!\p{L})(?:,?\s*(?:de\s+)?(${YEAR})(?!\d))?`, 'giu'), ([, d, m, y]) => [{ y: y ? Number(y) : null, m: monthOf(m!), d: Number(d) }]],
-  [new RegExp(String.raw`(?<!\p{L})(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d.,]\d|\d)(?:,?\s*(${YEAR})(?!\d))?`, 'giu'), ([, m, d, y]) => [{ y: y ? Number(y) : null, m: monthOf(m!), d: Number(d) }]],
+  [new RegExp(String.raw`(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|${lang.ORDINAL})?\s*(?:of\s+|de\s+)?(${MONTH})(?!\p{L})(?:,?\s*(?:de\s+)?(${YEAR})(?!\d))?`, 'giu'), ([, d, m, y]) => [{ y: y ? Number(y) : null, m: monthOf(m!), d: Number(d) }]],
+  [new RegExp(String.raw`(?<!\p{L})(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d.,]\d|\d|[ ${SPACES}]\d{3}(?!\d))(?:,?\s*(${YEAR})(?!\d))?`, 'giu'), ([, m, d, y]) => [{ y: y ? Number(y) : null, m: monthOf(m!), d: Number(d) }]],
   [new RegExp(String.raw`(?<!\p{L})(${MONTH}),?\s*(?:de\s+)?(${YEAR})(?![\d]|[.,]\d)`, 'giu'), ([, m, y]) => [{ y: Number(y), m: monthOf(m!), d: null }]],
   [new RegExp(String.raw`(?<![\d.,])(${YEAR})-(0[1-9]|1[0-2])(?![\d-])`, 'g'), ([, y, m]) => [{ y: Number(y), m: Number(m), d: null }]],
   [new RegExp(String.raw`(?<![\d.,/])(0?[1-9]|1[0-2])/(${YEAR})(?![\d/])`, 'g'), ([, m, y]) => [{ y: Number(y), m: Number(m), d: null }]],
+  // "2026. 12. 26." of a Korean text and "26. 12. 2026" of a Czech one
+  [new RegExp(String.raw`(?<![\d.,])(${YEAR})\.\s(\d{1,2})\.\s(\d{1,2})(?!\d)`, 'g'), ([, y, m, d]) => [{ y: Number(y), m: Number(m), d: Number(d) }]],
+  [new RegExp(String.raw`(?<![\d.,])(\d{1,2})\.\s(\d{1,2})\.\s(${YEAR})(?!\d)`, 'g'), ([, d, m, y]) => [{ y: Number(y), m: Number(m), d: Number(d) }]],
+  // "dal 1/12 al 31/12/2026", "từ ngày 1/10"
+  [/(?<=(?<!\p{L})(?:ngày|du|au|le|dal|al|il|del|el|de|até|from|to|until|since|vom|bis)\s)(\d{1,2})\/(\d{1,2})(?![\d/]|[.,]\d)/giu, ([, a, b]) => [{ y: null, m: Number(b), d: Number(a) }, { y: null, m: Number(a), d: Number(b) }]],
   // "3.4." of a German text
   [/(?<![\d.,])(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.(?!\d)/g, ([, d, m]) => [{ y: null, m: Number(m), d: Number(d) }]],
   // "2025/26" and "2025–2026" are two years
   [new RegExp(String.raw`(?<![\d.,])(${YEAR})[/–-](\d\d)(?![\d-])`, 'g'), ([, y, next]) => [{ y: Number(y), m: null, d: null }].filter(() => Number(next) === (Number(y) + 1) % 100)],
 ];
 const BOOK_YEAR = /(?<!\p{L})(?:FY|GJ)\s?(?:20)?(\d\d)(?!\d)/gu;
-const A_YEAR = new RegExp(String.raw`(?<![\d.,'’$€£¥]|[$€£¥]\s)(${YEAR})(?![\d%]|[.,]\d|\s?(?:%|€|\$|£|¥))`, 'g');
-const PART_OF_YEAR = new RegExp(String.raw`(?<!\p{L})(?:([QTH])\s?([1-4])|([1-4])\.?\s?(?:st|nd|rd|th)?\s?(?:quarter|quartal|trimestre|halbjahr))(?!\d)`, 'giu');
+const A_YEAR = new RegExp(String.raw`(?<![\d.,'’$€£¥]|[$€£¥]\s)(${YEAR})(?![\d%]|[.,]\d|\s?(?:%|€|\$|£|¥|[万萬만億亿억]))`, 'g');
+const PART_OF_YEAR = new RegExp(String.raw`(?<!\p{L})(?:([QTH])\s?([1-4])|([1-4])(?:st|nd|rd|th|${lang.ORDINAL})?\s?(?:quarter|quartal|trimestre|halbjahr|${lang.QUARTER})|${lang.QUARTER}\s([1-4]))(?!\d)`, 'giu');
 const WEEK = /(?<!\p{L})(?:(?:calendar )?week|kw|cw|kalenderwoche|semaine|semana|w)\s?(\d{1,2})(?!\d|[.,]\d)/giu;
-const CLOCK = /(?<![\d:.,])([01]?\d|2[0-4])[:.]([0-5]\d)(?::([0-5]\d))?(?=\s?(?:am|pm|uhr|h|utc|gmt|[a-z]{3,4}t)\b|(?<=:\d\d)(?![\d:%]|[.,]\d))/giu;
+/** "08.15" is how nobody writes an amount, so it needs no word beside it. */
+const CLOCK = /(?<![\d:.,])(?:0\d\.[0-5]\d(?!\d|[.,:]\d|\s?(?:[%€$£¥₩₹]|eur|usd|gbp|chf|pro[cz]ent|percent|per cent))|([01]?\d|2[0-4])[:.]([0-5]\d)(?::([0-5]\d))?(?=\s?(?:am|pm|uhr|h|utc|gmt|[a-z]{3,4}t)\b|(?<=:\d\d)(?![\d:%]|[.,]\d)))/giu;
 const ZONE = /\b(?:UTC|GMT)\s?[+−-]\s?\d{1,2}(?::?\d\d)?/gi;
 
 const WORD_NUMBERS: Readonly<Record<string, number>> = {
@@ -125,33 +135,56 @@ const NOUGHT = /(?<!\p{L})null(?=\s+(?!Werte?n?(?!\p{L})|Values?(?!\p{L}))\p{Lu}
 /** One German number is one word: "zweihundertzweiundvierzig". */
 const GERMAN = new RegExp(String.raw`(?<!\p{L})(?=\p{L}*(?:hundert|tausend|und(?:${TENS_DE})))((?:${ONES_DE}|zehn|elf|zwölf|\p{L}*zehn|und|hundert|tausend|${TENS_DE})+)(?!\p{L})`, 'giu');
 /** Parts and multiples that nobody counted: "half of them", "twice as many", "jeder Dritte". What was counted twice, and rows that are there doubly, are none. */
-const MULTIPLES = /(?<!\p{L})(?:half(?! (?:of )?(?:the |a )?(?:year|20\d\d)|-year)|halves|halved|(?:twice|thrice)(?= (?:as|the|that|what|its|their)(?!\p{L}))|double(?![- ]?(?:check|count|entr|sided|quot|click|book|digit|row|record|line|value|precision))|doubl(?:ed|es|ing)|tripl(?:e|ed|es|ing)|quadrupl\w+|(?:two|three|four|five|ten)fold|(?:a|one|two) thirds?|(?:a|one|three) quarters? of (?!the year|a year|20\d\d)|(?:a|one|two|three|four) (?:fifths?|tenths?)|every (?:second|third|fourth|fifth|tenth)|hälfte|halb(?:iert|ierte|ierten)?|doppelt(?= so)|(?:das|dem|aufs) doppelte|verdoppel\w*(?! keine)|verdreifach\w*|(?:das|dem|aufs) dreifache|vervierfach\w*|drittel|viertel(?!jahr)|fünftel|zehntel|(?:zwei|drei|vier|fünf|zehn)mal(?= (?:so|mehr|größer|höher))|jede[rs]? (?:zweite|dritte|vierte|fünfte|zehnte)[nrs]?|moitié|tiers|le double|doublé|triplé|mitad|el doble|tercio|metà|metade|dobro|helft)(?!\p{L})/giu;
+const MULTIPLES = /(?<!\p{L})(?:half(?! (?:of )?(?:the |a )?(?:year|20\d\d)|-year)|halves|halved|(?:twice|thrice)(?= (?:as|the|that|what|its|their)(?!\p{L}))|double(?![- ]?(?:check|count|entr|sided|quot|click|book|digit|row|record|line|value|precision))|doubl(?:ed|es|ing)|tripl(?:e|ed|es|ing)|quadrupl\w+|(?:two|three|four|five|ten)fold|(?:a|one|two) thirds?|(?:a|one|three) quarters? of (?!the year|a year|20\d\d)|(?:a|one|two|three|four) (?:fifths?|tenths?)|every (?:second|third|fourth|fifth|tenth)|hälfte|halb(?:iert|ierte|ierten)?|doppelt(?= so)|(?:das|dem|aufs) doppelte|verdoppel\w*(?! keine)|verdreifach\w*|(?:das|dem|aufs) dreifache|vervierfach\w*|drittel|viertel(?!jahr)|fünftel|zehntel|(?:zwei|drei|vier|fünf|zehn)mal(?= (?:so|mehr|größer|höher))|jede[rs]? (?:zweite|dritte|vierte|fünfte|zehnte)[nrs]?|moitié|tiers|le double|doublé|triplé|mitad|el doble|tercio|metà|metade|dobro|helft)(?!\p{L})|(?<![上下前後])半分|半数|過半|倍増|半減|一半|过半|翻[倍番]|减半|(?<![一二三四五六七八九十])[一二三四五六七八九十]{1,4}分[之の][一二三四五六七八九十]|절반|과반|반토막/giu;
 /** "Dozens of customers" says how many there are too, if only roughly. */
-const VAGUE = /(?<!\p{L})(?:dozens|hundreds|thousands|millions|billions|dutzende[n]?|hunderte[n]?|tausende[n]?|centaines|milliers|cientos|miles)(?!\p{L})/giu;
-const VAGUELY: ReadonlyArray<readonly [RegExp, number, number]> = [[/^(?:do|du)/i, 20, 200], [/^(?:hu|ce|ci)/i, 100, 2_000], [/^(?:th|ta|mille?i|miles)/i, 1_000, 200_000], [/^millions/i, 1e6, 1e9], [/^b/i, 1e9, 1e13]];
-const IN_HALVES = /(?<!\p{L})(?:first|second|last|erste[ns]?|zweite[ns]?|première|seconde)\s+half(?!\p{L})/giu;
+const VAGUE = /(?<!\p{L}|\d\s?)(?:dozens|hundreds|thousands|millions|billions|dutzende[n]?|hunderte[n]?|tausende[n]?|centaines|milliers|cientos|miles|수십|수백|수천|수만)(?!\p{L})/giu;
+const VAGUELY: ReadonlyArray<readonly [RegExp, number, number]> = [[/^(?:do|du|수십)/i, 20, 200], [/^(?:hu|ce|ci|수백)/i, 100, 2_000], [/^(?:th|ta|milliers|miles|수천|수만)/i, 1_000, 200_000], [/^millions/i, 1e6, 1e9], [/^b/i, 1e9, 1e13]];
+const IN_HALVES = /(?<!\p{L})(?:first|second|last|erste[ns]?|zweite[ns]?|première|seconde)\s+half(?!\p{L})|(?<!\p{L})(?:(?:eerste|tweede|laatste)\s+helft|(?:prima|seconda)\s+metà|(?:primera|segunda)\s+mitad|(?:primeira|segunda)\s+metade|(?:première|seconde|deuxième)\s+moitié)(?!\p{L})/giu;
 /** Chinese and Japanese digits, of which each alone is a word of its own too. */
 const HAN = /[〇零一二三四五六七八九十百千万萬億亿兆两兩]+/g;
 const HAN_DIGITS: Readonly<Record<string, number>> = { 〇: 0, 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const HAN_TIMES: Readonly<Record<string, number>> = { 十: 10, 百: 100, 千: 1000, 万: 1e4, 萬: 1e4, 億: 1e8, 亿: 1e8, 兆: 1e12 };
-/** Digits with more than one of these signs, or with one of the small ones: "3千", "1万5千", "2億3000万". */
-const DIGITS_AND_HAN = /(?<!\d)\d+(?:[千百]|[万萬億亿](?=\d))(?:\d+[千百万萬億亿]|[万萬億亿])*\d*(?![\d.,])/gu;
-const HAN_COUNTS = /^\s?[个個位名人家件次元円圓年月日回倍割台社店%点]/;
+/** The same signs in Korean, where a number of more than one word has room in it: "1억 2천만". */
+const HANGUL: Readonly<Record<string, string>> = { 영: '零', 공: '零', 일: '一', 이: '二', 삼: '三', 사: '四', 오: '五', 육: '六', 칠: '七', 팔: '八', 구: '九', 십: '十', 백: '百', 천: '千', 만: '万', 억: '億', 조: '兆' };
+const A_RUN = String.raw`(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?`;
+/** Digits with more than one of these signs, or with one of the small ones: "3千", "1万5千", "2億3000万", "1억 2,345만". What is behind a blank can also be a number of its own. */
+const DIGITS_AND_HAN = new RegExp(String.raw`(?<![\d.,])${A_RUN}(?:千(?![瓦克米卡焦赫帕伏])|[百천백십]|[万萬億亿兆만억조](?=\s?\d))(?:[千百万萬億亿兆천백십만억조]|\s?${A_RUN}[千百万萬億亿兆천백십만억조])*(\s?\d{1,4}|\s?\d,\d{3})?(?!\d|[.,]\d)`, 'gu');
+/** "이백구십사만 원", in front of what is counted: each of these signs begins other words too. */
+const KOREAN = /(?<!\p{L})[일이삼사오육칠팔구]{0,1}[십백천만억조][일이삼사오육칠팔구십백천만억조]{0,30}(?=\s?(?:원|유로|달러|명|건|개|곳|대|회|배|점|퍼센트|%))/gu;
+/** "두 명", "열두 곳", "마흔두 명". How often and in which ways something was counted is no number of an answer. */
+const KOREAN_ONES = ['한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'];
+const KOREAN_TENS = ['열', '스물', '서른', '마흔', '쉰', '예순', '일흔', '여든', '아흔'];
+const KOREAN_COUNT = new RegExp(String.raw`(?<!\p{L})(?!한(?!\p{L})|한\s?(?:명|건|곳|고객|지역|회사|업체|배|개))(${KOREAN_TENS.join('|')}|스무)?(${KOREAN_ONES.join('|')})?(?<=\p{L})(?=\s?(?:명|건|곳|고객|지역|회사|업체|배(?!\p{L})|개(?!\s?월)))`, 'gu');
+/** As they stand on a cheque, where nobody makes a seven of a one. */
+const ON_A_CHEQUE: Readonly<Record<string, string>> = { 壹: '一', 贰: '二', 貳: '二', 叁: '三', 參: '三', 肆: '四', 伍: '五', 陆: '六', 陸: '六', 柒: '七', 捌: '八', 玖: '九', 拾: '十', 佰: '百', 仟: '千' };
+const HAN_COUNTS = /^\s?(?:[个個位名人家件次元円圓年月日回倍割台社店%点欧歐美票笔筆单單本枚冊か箇社]|ユーロ|ドル|ポイント)/;
+const EAST = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+/** Signs that join a number to a sentence, and not to a name: "顧客は4711", "고객은 4711", "客户数为4711". */
+const JOINS = /[\p{Script=Hiragana}은는이가을를의에로으와과도만예라였인입的了和与與及或在从從比而则則就都也为為是有达達共约約近超等计計至到总總合]/u;
+/** What follows a number that counts something, in Chinese, Japanese and Korean: "42件", "3개". */
+const COUNTER = /^\s?(?:[个個位名人家件次元円圓年月日回倍割台社%点欧歐美票笔筆单單枚冊か箇つ時时分秒週周天万萬億亿千百원명개건월일년주대회배점곳분시초만억천백]|ユーロ|ドル|유로|달러|퍼센트|パーセント|(?:이상|이하|以上|以下))/u;
+/** "4711人" in a whole sentence without a blank: it counts, also where a source has the same sentence. */
+const COUNTS = new RegExp(String.raw`\d${COUNTER.source.slice(1)}`, 'u');
 /** Three letters and more, so that "II" behind a plant and "CD" are none. */
 const ROMAN = /(?<![\p{L}\p{N}])(?=[MDCLXVI]{3,})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})(?![\p{L}\p{N}])/gu;
 const romanOf = (text: string): number => [...text].reduce((sum, sign, at, all) => { const of = (one: string | undefined): number => ({ I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 })[one ?? ''] ?? 0; return sum + (of(sign) < of(all[at + 1]) ? -of(sign) : of(sign)); }, 0);
 
-const SPACES = '\\u00a0\\u2007\\u2009\\u202f';
 const RUN = new RegExp(String.raw`\d(?:[\d.,'’_${SPACES}]| (?=\d{3}(?!\d)))*\d|\d`, 'gu');
-const TIMES_BEHIND = /^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila|mil|duizend|ألف|آلاف|الاف|हज़ार|हजार)|(million(?:en|s|es)?|mill[oó]n|millones|milion[ei]|milh(?:ão|ões)|miljoen|مليون|ملايين|मिलियन|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliard[oi]|miljard|bilh(?:ão|ões)|مليارات?|अरब|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬만])|\s?([億亿억])|\s?(लाख|lakhs?)(?![\p{L}\p{M}])|\s?(करोड़|crores?)(?![\p{L}\p{M}]))/iu;
-const SHARE_BEHIND = /^\s?(?:%|percent(?:age points?)?|per cent|prozent(?:punkte?n?)?|pour cent|por ciento|procent|pp\b|‰)/iu;
+const TIMES_BEHIND = new RegExp(String.raw`^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila(?!\smilioni)|mil(?!\smil)|duizend|${lang.THOUSANDS}|ألف|آلاف|الاف|हज़ार|हजार)|(million(?:en|s|es)?|mill[oó]n|millones|milion[ei]|milh(?:ão|ões)|miljoen|مليون|ملايين|मिलियन|${lang.MILLIONS}|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliard[oi]|miljard|bilh(?:ão|ões)|مليار(?:ات|ا)?|अरब|${lang.BILLIONS}|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬만])|\s?([億亿억])|\s?(लाख|lakhs?|L)(?![\p{L}\p{M}])|\s?(करोड़|crores?|Cr)(?![\p{L}\p{M}]))`, 'iu');
+const SHARE_BEHIND = new RegExp(String.raw`^\s?(?:%|percent(?:age points?)?|per cent|prozent(?:punkte?n?)?|pour cent|por ciento|${lang.PERCENT}|pp(?!\p{L})|‰)`, 'iu');
 const OVER = /(?:(?<!\p{L})(?:over|more than|at least|above|just over|über|mehr als|mindestens|gut|plus de|más de|oltre|ruim|au moins)|[>≥])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
 const UNDER = /(?:(?<!\p{L})(?:under|less than|fewer than|at most|up to|below|almost|nearly|just under|unter|weniger als|höchstens|bis zu|knapp|fast|près de|presque|moins de|casi|menos de|bijna)|[<≤])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
 const ABOUT_BEFORE = /(?:(?<!\p{L})(?:about|around|roughly|approximately|approx\.?|nearly|almost|just over|just under|over|more than|less than|at least|at most|up to|under|below|above|some|circa|ca\.?|rund|etwa|ungefähr|knapp|fast|gut|über|unter|mehr als|weniger als|mindestens|höchstens|bis zu|environ|près de|presque|plus de|moins de|unos|unas|casi|cerca de|más de|menos de|ruim|bijna|ongeveer)|[~≈≥≤<>±])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*[+−-]?$/iu;
 
+/** Written with a word or a sign for the noughts. */
+const NOUGHTS = /^\d[\d.,]{0,20}\s?\p{L}/u;
+const isOver = (before: string, behind: string): boolean => OVER.test(before) || lang.MORE_BEFORE.test(before) || lang.MORE_BEHIND.test(behind);
+const isUnder = (before: string, behind: string): boolean => UNDER.test(before) || lang.LESS_BEFORE.test(before) || lang.LESS_BEHIND.test(behind);
+const isNear = (before: string): boolean => ABOUT_BEFORE.test(before) || lang.NEAR_BEFORE.test(before);
+
 /** What can be counted without a source: the parts of an answer, and how the work is done. */
 const OF_THE_WORK = String.raw`(?:different |separate |own |other |possible |more |verschiedene[nr]? |weitere[nr]? |andere[nr]? |mögliche[nr]? |eigene[nr]? )?(?:ways?|sources?|systems?|databases?|tables?|steps?|meanings?|definitions?|questions?|things?|options?|answers?|reasons?|entries|parts?|cards?|charts?|columns?|notes?|ways of counting|sentences?|words?|possibilities|wege[n]?|quellen?|systeme[n]?|datenbanken?|tabellen?|schritte[n]?|bedeutungen|fragen?|dinge[n]?|möglichkeiten|antworten|gründe[n]?|einträge[n]?|teile[n]?|karten?|diagramme[n]?|spalten?|notizen|sätze[n]?|wörter[n]?|arten|façons|sources|étapes|tableaux|raisons|réponses|maneras|fuentes|pasos|tablas|razones|respuestas)`;
-const WORK_BEHIND = new RegExp(String.raw`^[\s-]*${OF_THE_WORK}(?!\p{L})`, 'iu');
+const WORK_BEHIND = new RegExp(String.raw`^[\s-]*(?:${OF_THE_WORK}|${lang.WORK_WORDS})(?!\p{L})`, 'iu');
 const WORK_BEFORE = /(?<!\p{L})(?:place|rank|position|platz|rang|step|option|way|part|source|note|question|answer|both|either of the|of the|these|those|the other|schritt|möglichkeit|weg|teil|quelle|notiz|frage|antwort|beide|diese|étape|paso)\s$/iu;
 const SPAN_BEFORE = /(?<!\p{L})(?:last|past|previous|next|coming|within|every|each|letzte[nrs]?|vergangene[nrs]?|vorige[nrs]?|nächste[nrs]?|innerhalb von|alle|derniers?|dernières?|últimos?|últimas?)\s$/iu;
 const SPAN_BEHIND = /^[\s-]*(?:full |whole |completed? |ganze[nr]? |vollen? )?(?:days?|weeks?|months?|quarters?|years?|hours?|minutes?|tage?n?|wochen?|monate?n?|quartale?n?|jahre?n?|stunden?|minuten?|jours?|semaines?|mois|trimestres?|ans?|années?|días?|semanas?|meses|años?)(?!\p{L})/iu;
@@ -209,10 +242,23 @@ function germanOf(word: string): number {
   const at = word.indexOf('tausend');
   return at < 0 ? below(word) : (at === 0 ? 1 : below(word.slice(0, at))) * 1000 + below(word.slice(at + 7));
 }
-function hanOf(text: string): number {
+/** Digits and signs as one number. `step`: how fine it is written, so "1억 2천만" has one of ten millions. */
+function mixedOf(written: string): Reading {
+  const text = written.replace(/[\s,]/g, '');
+  const value = hanOf(text);
+  const step = hanOf(text.replace(/(\d+)(\.\d+)?(?=\D*$)/, (_, whole: string, rest = '') => String(Number(whole + rest) + 10 ** -Math.max(0, rest.length - 1)))) - value;
+  return reading(value, step, meant(String(Math.round(value / step))));
+}
+/** "三百九十二万" is as fine as its last sign says. */
+function signsOf(text: string): Reading[][] {
+  const [value, step] = [hanOf(text), /[万萬만]$/.test(text) ? 1e4 : /[億亿억]$/.test(text) ? 1e8 : 1];
+  return [[reading(value, step, meant(String(value / step)))]];
+}
+function hanOf(signs: string): number {
+  const text = signs.replace(/[가-힣]/g, (sign) => HANGUL[sign] ?? sign);
   if (![...text].some((sign) => sign in HAN_TIMES)) return Number([...text].map((sign) => HAN_DIGITS[sign] ?? 0).join(''));
   let [all, part, digit] = [0, 0, 0];
-  for (const sign of text.match(/\d+|\D/gu) ?? []) {
+  for (const sign of text.match(/\d+(?:\.\d+)?|\D/gu) ?? []) {
     const times = HAN_TIMES[sign];
     if (times === undefined) digit = HAN_DIGITS[sign] ?? (Number(sign) || 0);
     else if (times < 1e4) { part += (digit || 1) * times; digit = 0; }
@@ -234,7 +280,7 @@ const timeOf = ({ y, m, d }: { y: number; m: number; d: number }): number | null
 /** The days of a text, and the text without them. */
 function daysOf(text: string): { days: Day[][]; rest: string } {
   const days: Day[][] = [];
-  let rest = text;
+  let rest = lang.timesInEnglish(text);
   for (const [pattern, read] of SPANS) rest = rest.replace(pattern, (...found) => { const all = read(found.slice(0, -2) as unknown as RegExpExecArray); if (all.some(({ d }) => d! < 1 || d! > 31)) return String(found[0]); for (const day of all) days.push([day]); return ' \u0000 '; });
   rest = rest.replace(BOOK_YEAR, (_, year: string) => { days.push([{ y: 2000 + Number(year), m: null, d: null }]); return ' \u0000 '; });
   for (const [pattern, read] of DAYS) rest = rest.replace(pattern, (...found) => { const all = read(found.slice(0, -2) as unknown as RegExpExecArray).filter(({ m, d }) => (m === null || (m >= 1 && m <= 12)) && (d === null || (d >= 1 && d <= 31))); if (all.length === 0) return String(found[0]); days.push(all); return ' \u0000 '; });
@@ -316,6 +362,7 @@ export class GivenNumbers {
   }
   private yearOf(value: string): void { if (new RegExp(`^${YEAR}$`).test(value.trim())) this.years.add(Number(value)); }
   private daysIn(line: string): void {
+    if (!/[\d〇一二三四五六七八九十]/.test(line)) return;
     for (const all of daysOf(line).days) for (const { y, m, d } of all) {
       if (y !== null) this.years.add(y);
       if (y === null || m === null) continue;
@@ -334,17 +381,19 @@ export class GivenNumbers {
     while (from < to) { const middle = (from + to) >> 1; if (this.sorted[middle]! < low) from = middle + 1; else to = middle; }
     return from < this.sorted.length && this.sorted[from]! <= high;
   }
-  private hasNumber({ value, step, digits }: Reading, { isShare, about }: How): boolean {
+  private hasNumber({ value, step, digits }: Reading, { isShare, about, isShort }: How): boolean {
     const near = (wanted: number, by: number): boolean => {
       const tiny = Math.max(wanted, by) * 1e-9;
       if (this.between(wanted - tiny, wanted + tiny)) return true;
       // rounded as it is written. A single digit says too little to be a number that was rounded
       if (digits >= 2 && this.between(wanted - by / 2 - tiny, wanted + by / 2 + tiny)) return true;
+      // "3 million" for 2.97 million, also where nothing says "about"
+      if (isShort && /^\d0*$/.test(String(Math.round(wanted / by))) && this.between(wanted * 0.97, wanted * 1.03)) return true;
       if (about === null || wanted === 0) return false;
       // "more than a million" is right for 1.2 million
       if (about === 'over' && this.between(wanted, wanted * 1.25)) return true;
       if (about === 'under' && this.between(wanted * 0.8, wanted)) return true;
-      const zeros = 10 ** (/0*$/.exec(String(Math.round(wanted)))?.[0].length ?? 0);
+      const zeros = by < 1 ? by : 10 ** (/0*$/.exec(String(Math.round(wanted)))?.[0].length ?? 0);
       return this.between(wanted - Math.min(Math.max(by, zeros), wanted * 0.1), wanted + Math.min(Math.max(by, zeros), wanted * 0.1)) && (digits - Math.log10(zeros) >= 2 || this.between(wanted * 0.97, wanted * 1.03));
     };
     return near(value, step) || (isShare && near(value / 100, step / 100));
@@ -369,9 +418,22 @@ export class GivenNumbers {
   private hasName = (text: string): boolean => {
     const wanted = text.trim().toLowerCase().replace(/\s+/g, ' ');
     if (wanted === '') return false;
-    for (let at = this.words.indexOf(wanted); at >= 0; at = this.words.indexOf(wanted, at + 1)) if (!/[\p{L}\p{N}]/u.test(this.words[at - 1] ?? ' ') && !/[\p{L}\p{N}]/u.test(this.words[at + wanted.length] ?? ' ')) return true;
+    // "C-004711の売上" has the name too: no room stands between the words of an East Asian text
+    const isOneWord = (beside: string, own: string): boolean => /[\p{L}\p{N}]/u.test(beside) && (EAST.test(own) || !EAST.test(beside));
+    for (let at = this.words.indexOf(wanted); at >= 0; at = this.words.indexOf(wanted, at + 1)) if (!isOneWord(this.words[at - 1] ?? ' ', wanted[0]!) && !isOneWord(this.words[at + wanted.length] ?? ' ', wanted.at(-1)!)) return true;
     return false;
   };
+
+  /** "第2工場", "3号店", "五十嵐商店": whether the digits stand in a word of a source, by the signs beside them. What counts something is no name. */
+  private isInName(line: string, at: number, run: string): boolean {
+    const [before, behind] = [line[at - 1] ?? ' ', line[at + run.length] ?? ' '];
+    if (COUNTER.test(line.slice(at + run.length, at + run.length + 8))) return false;
+    const [hasBefore, hasBehind] = [before, behind].map((sign) => EAST.test(sign) && !JOINS.test(sign));
+    const key = `${hasBefore ? before : ''}${run}${hasBehind ? behind : ''}`;
+    if (key === run) return false;
+    for (let found = this.words.indexOf(key); found >= 0; found = this.words.indexOf(key, found + 1)) if (hasBehind || !/^(?:\d|[.,]\d)/.test(this.words.slice(found + key.length, found + key.length + 2))) return true;
+    return false;
+  }
 
   /** The numbers of a text that nobody gave, as they are written. Nothing: it can be shown. */
   notGiven(written: string): string[] {
@@ -383,12 +445,18 @@ export class GivenNumbers {
     for (const [whole, address = ''] of text.matchAll(/!\[[^\]]*\]\(([^)\s]*)(?:\s[^)]*)?\)|<(?:img|svg|picture|object|embed|iframe)\b[^>]*>/gi)) if (!this.hasName(address)) wrong.push(whole.slice(0, 40));
     let line = asItLooks(text.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')).replace(ZONE, ' \u0000 ').replace(NAMES_WITH_DIGITS, ' \u0000 ').replace(/\[\^\w+\]/g, ' ');
     // names of the sources first: "C-004711", "Hall 42", "A4 paper"
-    line = line.replace(/(?<![\p{L}\p{N}])(?=[\p{L}\p{N}_/.#&-]{0,200}\d)(?=[\p{L}\p{N}_/.#&-]{0,200}\p{L})[\p{L}\p{N}][\p{L}\p{N}_/.#&-]*[\p{L}\p{N}]/gu, (name) => (this.hasName(name) ? ' \u0000 ' : name));
-    line = line.replace(/(?<![\p{L}\p{N}])(\p{L}[\p{L}'’-]*) ?(\d+)(?![\p{L}\p{N}]|[.,:/–-]\d|\s?[%€$£¥])/gu, (whole, word: string) => (!ABOUT_BEFORE.test(`${word} `) && word.length > 1 && this.hasName(whole) ? `${word} \u0000 ` : whole));
+    line = line.replace(/(?<![\p{L}\p{N}])(?=[\p{L}\p{N}_/.#&-]{0,200}\d)(?=[\p{L}\p{N}_/.#&-]{0,200}\p{L})[\p{L}\p{N}][\p{L}\p{N}_/.#&-]*[\p{L}\p{N}]/gu, (name) => (!COUNTS.test(name) && this.hasName(name) ? ' \u0000 ' : name));
+    line = line.replace(/(?<![\p{Script=Latin}\p{N}])(?=[\p{Script=Latin}\p{N}_/.#&-]{0,200}\d)(?=[\p{Script=Latin}\p{N}_/.#&-]{0,200}\p{Script=Latin})[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N}_/.#&-]*[\p{Script=Latin}\p{N}]/gu, (name) => (this.hasName(name) ? ' \u0000 ' : name));
+    line = line.replace(/(?<![\p{L}\p{N}])(\p{L}[\p{L}'’-]*) ?(\d+)(?!\p{N}|[.,:/–-]\d|\s?[%€$£¥])/gu, (whole, word: string, _, at: number, all: string) => {
+      const behind = all.slice(at + whole.length, at + whole.length + 8);
+      return (!/^\p{L}/u.test(behind) || (EAST.test(behind[0]!) && !COUNTER.test(behind))) && !ABOUT_BEFORE.test(`${word} `) && word.length > 1 && !(EAST.test(word.at(-1)!) && JOINS.test(word.at(-1)!)) && this.hasName(whole) ? `${word} \u0000 ` : whole;
+    });
+    line = line.replace(new RegExp(`\\d+|${HAN.source}`, 'g'), (run, at: number, all: string) => (this.isInName(all, at, run) ? ' \u0000 ' : run));
     line = line.replace(/(?<![\p{L}\p{N}.,])(?:[1-9]|1[0-2])(?:st|nd|rd|th|er|ère|e|º|ª)(?![\p{L}\p{N}])/gu, ' \u0000 ');
-    line = line.replace(PART_OF_YEAR, (whole, letter?: string, of?: string, part?: string) => {
-      const number = Number(of ?? part);
-      const months = /h|halb/i.test(letter ?? whole) ? [number * 6 - 5, number * 6] : [number * 3 - 2, number * 3];
+    line = lang.timesInEnglish(line);
+    line = line.replace(PART_OF_YEAR, (whole, letter?: string, of?: string, part?: string, behind?: string) => {
+      const number = Number(of ?? part ?? behind);
+      const months = /^h$|halbjahr/i.test(letter ?? whole) ? [number * 6 - 5, number * 6] : [number * 3 - 2, number * 3];
       return number <= (months[1]! - months[0]! === 5 ? 2 : 4) && (this.hasName(whole) || [...this.days].some((day) => { const month = new Date(day).getUTCMonth() + 1; return month >= months[0]! && month <= months[1]!; })) ? ' \u0000 ' : whole;
     });
     line = line.replace(WEEK, (whole, week: string) => (this.numbers.has(Number(week)) || [...this.days].some((day) => weekOf(day) === Number(week)) ? ' \u0000 ' : whole));
@@ -399,9 +467,12 @@ export class GivenNumbers {
       if (ways.some((way) => way.every((one) => this.hasNumber(one, how))) || this.work.has(withItsWord(written, behind))) continue;
       const only = ways.length === 1 && ways[0]!.length === 1 ? ways[0]![0]!.value : null;
       if (only !== null && !how.isShare && Number.isInteger(only)) {
-        if (only <= 12 && (WORK_BEHIND.test(behind) || (only <= 12 && WORK_BEFORE.test(before) && !/^\s*[\p{L}%€$£¥]/u.test(behind) && !/^\s?[.,]?\d/.test(behind)))) continue;
+        if (only <= 12 && (WORK_BEHIND.test(behind) || lang.EAST_WORK_BEHIND.test(behind) || (only <= 12 && WORK_BEFORE.test(before) && !/^\s*[\p{L}%€$£¥]/u.test(behind) && !/^\s?[.,]?\d/.test(behind)))) continue;
         // before anything was counted, and in a question to the person, "the last 30 days" is a choice and no result
-        if ((this.spans.size === 0 || isQuestion || this.spans.has(only)) && SPAN_BEFORE.test(before) && SPAN_BEHIND.test(behind)) continue;
+        const isTime = SPAN_BEHIND.test(behind) || lang.DAYS_BEHIND.test(behind);
+        if ((this.spans.size === 0 || isQuestion || this.spans.has(only)) && ((isTime && (SPAN_BEFORE.test(before) || lang.LAST_BEFORE.test(before))) || lang.LAST_DAYS_BEHIND.test(behind))) continue;
+        // "57 invoices are more than 30 days overdue" says by what the statement chose
+        if (isTime && this.spans.has(only) && (how.about === 'over' || how.about === 'under')) continue;
       }
       wrong.push(written);
     }
@@ -432,10 +503,10 @@ function numbersIn(whole: string): Found[] {
   const taken = new Set<number>();
   const add = (at: number, written: string, ways: Reading[][], end = at + written.length): void => {
     const [before, behind] = [text.slice(Math.max(0, at - 40), at), text.slice(end, end + 60)];
-    const isShare = SHARE_BEHIND.test(behind);
+    const isShare = SHARE_BEHIND.test(behind) || lang.PERCENT_BEFORE.test(before);
     // "more than a million"
     const word = before.replace(/(?<!\p{L})(?:an?|eine?[nrs]?|une?|una)\s+$/iu, '');
-    found.push({ written: written.trim(), ways, how: { isShare, about: OVER.test(word) ? 'over' : UNDER.test(word) ? 'under' : ABOUT_BEFORE.test(word) ? 'near' : null }, before, behind });
+    found.push({ written: written.trim(), ways, how: { isShare, about: isOver(word, behind) ? 'over' : isUnder(word, behind) ? 'under' : isNear(word) ? 'near' : null, isShort: NOUGHTS.test(written) }, before, behind });
   };
   // "⅞" is a share, and not a seven and an eight
   for (const { 0: written, 1: part, 2: of, index } of whole.matchAll(/(?<!\d)(\d{1,3})\u2044(\d{1,3})(?!\d)/g)) {
@@ -443,22 +514,24 @@ function numbersIn(whole: string): Found[] {
     text = text.slice(0, index) + ' '.repeat(written.length) + text.slice(index + written.length);
   }
   // "1万5千" is one number
-  for (const { 0: written, index } of text.matchAll(DIGITS_AND_HAN)) {
-    const value = hanOf(written);
-    add(index, written, [[reading(value, 1, meant(String(value)))]]);
+  for (const { 0: written, 1: last, index } of text.matchAll(DIGITS_AND_HAN)) {
+    const first = last?.startsWith(' ') ? written.slice(0, -last.length) : null;
+    add(index, written, [...(first === null ? [] : [[mixedOf(first), mixedOf(last!)]]), [mixedOf(written)]]);
     text = text.slice(0, index) + ' '.repeat(written.length) + text.slice(index + written.length);
   }
   for (const run of text.matchAll(RUN)) {
     const end = run.index + run[0].length;
-    const times = TIMES_BEHIND.exec(text.slice(end, end + 20));
+    const times = TIMES_BEHIND.exec(text.slice(end, end + 24));
     const ways = waysToRead(run[0]);
     if (!times) { add(run.index, run[0], ways); continue; }
     const by = times[1] || times[4] ? 1e3 : times[2] || times[5] ? 1e6 : times[7] ? 1e4 : times[8] ? 1e8 : times[9] ? 1e5 : times[10] ? 1e7 : 1e9;
-    const many = ways.map((way) => way.map((one, at) => (at === way.length - 1 ? reading(one.value * by, one.step * by, one.digits) : one)));
+    const asMany = (by: number): Reading[][] => ways.map((way) => way.map((one, at) => (at === way.length - 1 ? reading(one.value * by, one.step * by, one.digits) : one)));
+    // "mil." is a million in Czech, and a thousand at the end of a Spanish sentence
+    const many = [...asMany(by), ...(/^\s?mil$/i.test(times[0]) && text[end + times[0].length] === '.' ? asMany(1e6) : [])];
     // "42 m" can be metres, where no currency stands before it
-    const isUnit = /^[mb]$/.test(times[0].trim()) && !/[€$£¥]\s?$|[A-Z]{3}\s$/.test(text.slice(Math.max(0, run.index - 5), run.index));
+    const isUnit = /^[mbL]$/.test(times[0].trim()) && !/[€$£¥]\s?$|[A-Z]{3}\s$/.test(text.slice(Math.max(0, run.index - 5), run.index));
     add(run.index, run[0] + times[0], isUnit ? [...many, ...ways] : many, end + times[0].length);
-    taken.add(end + times[0].search(/\S/));
+    for (let at = 0; at < times[0].length; at += 1) taken.add(end + at);
   }
   const exactly = (value: number, digits = meant(String(value))): Reading[][] => [[reading(value, 1, Math.max(1, digits))]];
   let words: Array<{ at: number; word: string }> = [];
@@ -474,10 +547,13 @@ function numbersIn(whole: string): Found[] {
     words.push({ at, word });
   }
   close();
-  for (const { 0: word, index: at } of text.matchAll(GERMAN)) { const value = germanOf(word.toLowerCase()); if (!Number.isNaN(value)) add(at, word, exactly(value)); }
+  for (const { 0: word, index: at } of text.matchAll(GERMAN)) if (!taken.has(at)) { const value = germanOf(word.toLowerCase()); if (!Number.isNaN(value)) add(at, word, exactly(value)); }
   for (const { 0: words, 1: one, index } of text.matchAll(JUST_ONE)) add(index + words.length - one!.length, one!, exactly(1));
   for (const { 0: word, index: at } of text.matchAll(NOUGHT)) add(at, word, exactly(0));
-  for (const { 0: word, index: at } of text.matchAll(HAN)) if ([...word].length > 1 || word in HAN_TIMES || HAN_COUNTS.test(text.slice(at + word.length))) if (!/^一$/.test(word)) add(at, word, exactly(hanOf(word)));
+  for (const { 0: word, index: at } of text.matchAll(HAN)) if (!taken.has(at) && word !== '一' && !/単位|单位/.test(text.slice(Math.max(0, at - 5), at)) && ([...word].length > 1 || HAN_COUNTS.test(text.slice(at + word.length)))) add(at, word, signsOf(word));
+  for (const { 0: word, index: at } of text.matchAll(KOREAN)) if (!taken.has(at)) add(at, word, signsOf(word));
+  for (const { 0: word, 1: tens, 2: ones, index: at } of text.matchAll(KOREAN_COUNT)) if (word !== '') add(at, word, exactly((tens === '스무' ? 2 : KOREAN_TENS.indexOf(tens ?? '') + 1) * 10 + KOREAN_ONES.indexOf(ones ?? '') + 1));
+  for (const { 0: word, index: at } of text.matchAll(/[壹贰貳叁參肆伍陆陸柒捌玖拾佰仟万萬亿億]{2,40}/gu)) if (/[壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]/u.test(word)) add(at, word, exactly(hanOf([...word].map((sign) => ON_A_CHEQUE[sign] ?? sign).join(''))));
   for (const { 0: word, index: at } of text.matchAll(ROMAN)) add(at, word, exactly(romanOf(word)));
   // what is a number in an alphabet of its own: "༳", "𐄫"
   for (const { 0: sign, index: at } of text.matchAll(/[\p{No}\p{Nl}]/gu)) add(at, sign, [[reading(Number.NaN, 1, 1)]]);
@@ -514,6 +590,9 @@ function isPlainWord(text: string, { at, word }: { at: number; word: string }): 
   if (small === 'zero' && /non-$/i.test(text.slice(Math.max(0, at - 4), at))) return true;
   // the unit of a table: "in million EUR"
   if (small in TIMES && /(?:^|[^\p{L}])in\s+(?:[€$£¥]|[A-Z]{3})?\s*$/iu.test(text.slice(Math.max(0, at - 12), at))) return true;
+  // "ten" is "the one" in Czech and "this" in Polish, and "onze" is "our" in Dutch
+  if (small === 'ten' && /^,?\s+(?:kdo|kto|kter\p{L}*|któr\p{L}*|co|jenž|sam\p{L}*|rok|miesiąc|měsíc|zákazník|klient|jest|je|by[lł]|výsledek|wynik)(?!\p{L})/iu.test(text.slice(at + 3))) return true;
+  if (small === 'onze' && /(?<!\p{L})(?:het|van|een|zijn|voor|wij|we|ons|is|heeft|hebben|klanten|omzet)(?!\p{L})/iu.test(text)) return true;
   if (!ALSO_A_WORD.has(small)) return false;
   return !/^\s+(?:mille|cent|%|percent|pour|euro|client|cliente|clienti|ordini|pedidos|kunden|tage|aufträge|fatture|clientes|facturas)/iu.test(text.slice(at + word.length));
 }
