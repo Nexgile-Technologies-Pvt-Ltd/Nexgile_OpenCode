@@ -259,7 +259,7 @@ describe('a question over two systems', () => {
     expect((await ask('Umsatz im Norden im Dezember 2026, und wie viel im Februar?')).answer!.card).toMatchObject(atTimes)
     // euros and a count are no two of a kind
     model.reset(first([withMap({ query: 'SELECT turnover, turnover * 1 AS again, count(*) AS n FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT turnover FROM invoice' })]))
-    expect((await ask('Turnover, and how many invoices')).answer!.card).toMatchObject({ value: ALL })
+    expect((await ask('What does everything together bring us?')).answer!.card).toMatchObject({ value: ALL })
     expect(told()).toContain('Say which one.')
   })
 
@@ -884,7 +884,7 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('Is our turnover more than that of January?')).answer!.card!.value).toBe(euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0) - inJanuary))
     expect(told()).toContain('The question holds one number against another, and the card would show one alone, without bills. Let one number answer it')
     model.reset(first([both]))
-    expect((await ask('Turnover, and how many bills?')).answer!.card).toMatchObject({ value: ALL })
+    expect((await ask('What is our turnover with all these bills?')).answer!.card).toMatchObject({ value: ALL })
     expect(model.asked).toHaveLength(1)
   })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
@@ -2110,6 +2110,33 @@ test('an amount that the source keeps in cents: the model hears once how to get 
   model.reset(first([withMap({ query: 'SELECT amount, net_ct FROM invoice', no_check: 'One way.', unit: 'bills', row: 'how_many' })]))
   const counted = (await ask('How many bills have an amount without the tax?')).answer!.card!
   expect([model.asked.length, Number(counted.value), counted.says ?? []]).toEqual([1, INVOICES.length, []])
+  await w.change('object/invoice', { fields: before })
+})
+
+test('a question for two numbers, of which the card would show one: the model hears once of the second, and an answer that stays with one says so', async () => {
+  // the cases before this one gave the bills other columns
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  await w.change('object/invoice', { fields: (ENTRIES['object/invoice'] as { fields: object }).fields })
+  const one = withMap({ query: "SELECT count(*) AS bills FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills' })
+  const both = withMap({ query: "SELECT count(*) AS bills, sum(amount) AS total FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all', value_column: null })
+  const HALF = 'The question asks for more than this one number, and the rest is not here.'
+  const asked = async (question: string, ...calls: Array<ReturnType<typeof withMap>>): Promise<DataAnswerCard> => {
+    model.reset(first(...calls.map((call) => [call]), calls.slice(-1)))
+    const card = (await ask(question)).answer!.card!
+    expect(model.asked).toHaveLength(calls.length)
+    return card
+  }
+  const whole = await asked('How many bills did we write in November 2026, and over what amount?', one, both)
+  const november = INVOICES.filter(({ no }) => 1 + (no % 12) === 11)
+  expect([whole.kind, whole.unit, whole.points?.labels, whole.points?.series[0]!.values]).toEqual(['rows', null, ['bills', 'total (EUR)'], [String(november.length), euros(november.reduce((sum, { cents }) => sum + cents, 0))]])
+  expect(whole.says ?? []).not.toContain(HALF)
+  // a name beside the number is the other thing that was asked for
+  const named = await asked('What did the region with the most bills in November 2026 buy, and how many were they?', withMap({ query: "SELECT c.region, count(*) AS bills FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE during(i.sent_on, '2026-11') GROUP BY c.region ORDER BY bills DESC LIMIT 1", no_check: 'One way.', unit: 'bills', row: 'first', label_column: 'region', value_column: 'bills' }))
+  expect([named.kind, (named.points?.labels ?? []).length, named.says ?? []]).toEqual(['number', 1, []])
+  const half = await asked('How many bills did we write in November 2026, and for how much?', one, one)
+  expect([half.kind, half.says]).toEqual(['number', [HALF]])
+  // one that asks for one thing hears nothing of it
+  expect((await asked('How many bills did we write in November 2026?', one)).says ?? []).toEqual([])
   await w.change('object/invoice', { fields: before })
 })
 

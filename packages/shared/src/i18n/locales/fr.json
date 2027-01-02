@@ -9913,6 +9913,7 @@
   "dataAnswer.says.asItStands": "« {{amount}} » de « {{of}} » est additionné tel quel, quelle que soit la devise indiquée par « {{currency}} » de « {{where}} ».",
   "dataAnswer.says.asItStandsUnit": "« {{amount}} » de « {{of}} » est additionné tel quel, quelle que soit l’unité indiquée par « {{unit}} » de « {{where}} ».",
   "dataAnswer.says.asItStandsUnitSome": "« {{amount}} » de « {{of}} » est additionné tel quel, quelle que soit l’unité indiquée par « {{unit}} » de « {{where}} ». Les lignes comptées ici : {{values}}.",
+  "dataAnswer.says.asksMore": "La question demande plus que ce seul chiffre, et le reste n’est pas ici.",
   "dataAnswer.says.begins": "« {{of}} » commence le {{day}}. On ne sait rien de lui avant ce jour, une partie du temps manque donc dans ce nombre.",
   "dataAnswer.says.byCalendar": "La question parle d’un exercice, et ici le calcul suit le calendrier. La carte de l’entreprise ne dit pas quand l’exercice commence.",
   "dataAnswer.says.calendarQuarter": "Le trimestre est ici celui du calendrier. L’exercice commence en {{month}}, et ce serait alors du {{from}} au {{to}}.",

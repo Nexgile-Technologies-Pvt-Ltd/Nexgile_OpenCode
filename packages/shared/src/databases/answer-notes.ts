@@ -196,6 +196,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
+  { key: 'dataAnswer.says.asksMore', is: /^The question asks for more than this one number, and the rest is not here\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
   {
     key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.asItStandsUnit' : 'dataAnswer.says.asItStandsUnitSome'), isBeside: true,
@@ -312,9 +313,11 @@ export const judged = (said: string): string => `The question says "${said}", an
 /** "How many large customers?", counted as those who are a key account: whether the two are the same, the reader knows. */
 export const onlyYes = (field: string, table: string): string => `Only rows with yes at "${field}" of "${table}" are counted, and the question does not name it.`
 /** "How many pieces of L-20?", and no condition names L-20: the number can be the one of all lamps. */
+export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "More than 10,000 euros", held against an amount that is kept in cents. */
 export const heldInCents = (title: string, cents: number): string => `"${title}" is held against ${cents.toLocaleString('en-US')} cents here, and that is ${(cents / 100).toLocaleString('en-US')} in the currency itself.`;
-export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
+/** "How many credit notes, and over what amount?", and the card shows how many. */
+export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */

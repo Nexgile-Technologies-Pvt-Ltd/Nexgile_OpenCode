@@ -9481,6 +9481,7 @@
   "dataAnswer.says.asItStands": "“{{amount}}” of “{{of}}” is added up as it stands, whatever currency “{{currency}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnit": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnitSome": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names. The rows counted here: {{values}}.",
+  "dataAnswer.says.asksMore": "The question asks for more than this one number, and the rest is not here.",
   "dataAnswer.says.begins": "“{{of}}” begins on {{day}}. Nothing is known of it before that day, so a part of the time is missing in this number.",
   "dataAnswer.says.byCalendar": "The question speaks of a business year, and this is counted by the calendar. The company map does not say when the business year begins.",
   "dataAnswer.says.calendarQuarter": "The quarter here is one of the calendar. The business year begins in {{month}}, and by that it would be {{from}} to {{to}}.",

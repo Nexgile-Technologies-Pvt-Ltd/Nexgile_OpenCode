@@ -8973,6 +8973,7 @@
   "dataAnswer.says.asItStands": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{currency}}」がどの通貨を示していても、そのまま合計しています。",
   "dataAnswer.says.asItStandsUnit": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{unit}}」がどの単位を示していても、そのまま合計しています。",
   "dataAnswer.says.asItStandsUnitSome": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{unit}}」がどの単位を示していても、そのまま合計しています。ここで数えた行：{{values}}。",
+  "dataAnswer.says.asksMore": "質問はこの数値のほかにも尋ねていますが、それはここにはありません。",
   "dataAnswer.says.begins": "「{{of}}」は {{day}} に始まります。それ以前は不明なため、この数値では期間の一部が欠けています。",
   "dataAnswer.says.byCalendar": "質問は事業年度についてですが、ここでは暦に従って数えています。会社マップには、事業年度がいつ始まるか書かれていません。",
   "dataAnswer.says.calendarQuarter": "ここでの四半期は暦の四半期です。事業年度は{{month}}に始まるため、それに従うと{{from}}から{{to}}までになります。",

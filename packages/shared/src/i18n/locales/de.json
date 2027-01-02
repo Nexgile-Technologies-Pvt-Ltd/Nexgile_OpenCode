@@ -9443,6 +9443,7 @@
   "dataAnswer.says.asItStands": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Währung „{{currency}}“ von „{{where}}“ nennt.",
   "dataAnswer.says.asItStandsUnit": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Einheit „{{unit}}“ von „{{where}}“ nennt.",
   "dataAnswer.says.asItStandsUnitSome": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Einheit „{{unit}}“ von „{{where}}“ nennt. Die gezählten Zeilen: {{values}}.",
+  "dataAnswer.says.asksMore": "Die Frage fragt nach mehr als dieser einen Zahl, und der Rest steht hier nicht.",
   "dataAnswer.says.begins": "„{{of}}“ beginnt am {{day}}. Davor ist nichts darüber bekannt, deshalb fehlt in dieser Zahl ein Teil der Zeit.",
   "dataAnswer.says.byCalendar": "Die Frage spricht von einem Geschäftsjahr, und hier wurde nach dem Kalender gezählt. In der Unternehmenskarte steht nicht, wann das Geschäftsjahr beginnt.",
   "dataAnswer.says.calendarQuarter": "Das Quartal ist hier eines des Kalenders. Das Geschäftsjahr beginnt im {{month}}, und danach wäre es {{from}} bis {{to}}.",

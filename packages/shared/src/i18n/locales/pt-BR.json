@@ -9913,6 +9913,7 @@
   "dataAnswer.says.asItStands": "“{{amount}}” de “{{of}}” é somado como está, seja qual for a moeda indicada por “{{currency}}” de “{{where}}”.",
   "dataAnswer.says.asItStandsUnit": "“{{amount}}” de “{{of}}” é somado como está, seja qual for a unidade indicada por “{{unit}}” de “{{where}}”.",
   "dataAnswer.says.asItStandsUnitSome": "“{{amount}}” de “{{of}}” é somado como está, seja qual for a unidade indicada por “{{unit}}” de “{{where}}”. As linhas contadas aqui: {{values}}.",
+  "dataAnswer.says.asksMore": "A pergunta pede mais do que este único número, e o resto não está aqui.",
   "dataAnswer.says.begins": "“{{of}}” começa em {{day}}. Nada se sabe dele antes desse dia, então falta uma parte do tempo neste número.",
   "dataAnswer.says.byCalendar": "A pergunta fala de um exercício, e aqui a contagem seguiu o calendário. O mapa da empresa não diz quando o exercício começa.",
   "dataAnswer.says.calendarQuarter": "O trimestre aqui é o do calendário. O exercício começa em {{month}}, e por isso seria de {{from}} a {{to}}.",

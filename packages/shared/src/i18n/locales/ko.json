@@ -8973,6 +8973,7 @@
   "dataAnswer.says.asItStands": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{currency}}”에 적힌 통화와 관계없이 그대로 합산했습니다.",
   "dataAnswer.says.asItStandsUnit": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{unit}}”에 적힌 단위와 관계없이 그대로 합산했습니다.",
   "dataAnswer.says.asItStandsUnitSome": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{unit}}”에 적힌 단위와 관계없이 그대로 합산했습니다. 여기서 센 행: {{values}}.",
+  "dataAnswer.says.asksMore": "질문은 이 숫자 외에 다른 것도 묻고 있으며, 나머지는 여기에 없습니다.",
   "dataAnswer.says.begins": "“{{of}}”는 {{day}}에 시작합니다. 그날 전에는 알려진 것이 없으므로 이 숫자에는 일부 기간이 빠져 있습니다.",
   "dataAnswer.says.byCalendar": "질문은 회계연도에 관한 것인데, 여기서는 달력 기준으로 계산했습니다. 회사 지도에는 회계연도가 언제 시작하는지 적혀 있지 않습니다.",
   "dataAnswer.says.calendarQuarter": "여기서 분기는 달력상의 분기입니다. 회계연도는 {{month}}에 시작하므로, 그 기준으로는 {{from}}부터 {{to}}까지입니다.",

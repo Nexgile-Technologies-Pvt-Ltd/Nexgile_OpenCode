@@ -54,6 +54,7 @@ import { hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
+import { secondAsked } from '@nexgile/shared/databases/second-asked'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -800,6 +801,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfBoth = true
           hints.push(`query has a column for each of ${columns.join(', ')}, and the card would show one of them alone. When the question wants each of them, send the same query with row all and without value_column. When it wants this one alone, count again as it is.`)
         }
+        const more = isToldOfBoth || card.kind !== 'number' || card.points ? null : secondAsked(look.question)
+        if (more !== null) {
+          isToldOfBoth = true
+          hints.push(`The question asks for a second number too ("${more}"), and the card would show one alone. Give each of them a column of its own in query, and send it with row all and without value_column. When it asks for this one alone, count again as it is.`)
+        }
         if (!isToldOfBoth && besides.length > 0 && asksWhichIsMore(question)) {
           isToldOfBoth = true
           hints.push(`The question holds one number against another, and the card would show one alone, without ${besides.slice(0, 3).join(' and ')}. Let one number answer it: the number of the company that is made of both when the map has one, else what is left between them, such as turnover - target. When the same was counted at two times, give both with row all and without value_column.`)
@@ -1023,7 +1029,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => [lineOf(map!.text, number) ?? [], map!.formulas?.get(number) ?? []].flat()))
         // for the average of the months there have to be months
-        const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question) && !isByUnit
+        const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question) && secondAsked(look.question) === null && !isByUnit
         if (!isToldOfEach && (isEach.length > 0 || isList)) {
           isToldOfEach = true
           hints.push(isEach.length > 0 ? `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.`
