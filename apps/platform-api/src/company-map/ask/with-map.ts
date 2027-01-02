@@ -123,7 +123,8 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, numbers, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
   const asksMore = secondAsked(look.question) !== null
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, { isAgain, asksMore })
-  const isOfSeveral = beside !== null && !isOfOneUnit(asked.answer, beside)
+  // the model says one unit, and "54 credit notes" says nothing about their amount. The same number at two times has one
+  const isOfSeveral = beside !== null && (!isOfOneUnit(asked.answer, beside) || (asksMore && asked.answer.columns[beside[0]!]!.unit == null && !isOneAtTimes(query, beside)))
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
   const { notes, stopped } = noteIds.length === 0 ? { notes: [], stopped: null } : await env.db.withOrg(asking.orgId, async (tx) => notesNow(tx, env, { connectionId: (await connectionsFor(tx, asking)).map(({ id }) => id), userId: asking.userId, readers: asking.readers }, noteIds), { name: 'map_ask.notes_of_map' })

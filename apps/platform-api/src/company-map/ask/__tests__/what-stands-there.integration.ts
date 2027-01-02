@@ -288,6 +288,17 @@ test('amounts that are all in one currency say nothing', async () => {
   const twice = await ask('What did we invoice in all?', count(NET, { no_check: undefined, check_query: 'SELECT sum(i.net_ct) / 100 AS net FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no', checked_how: 'Over the debtors.' }))
   expect([twice.rounds, twice.card.check.state, twice.card.says ?? []]).toEqual([1, 'same', []])
 })
+test('whoever takes the amounts in one currency alone hears once that others are left out, and the card says so', async () => {
+  const says = 'Only amounts in EUR count here, and what "Invoice" has in another currency is left out.'
+  const only = (column: string): string => `${NET} WHERE ${column} = 'EUR'`
+  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), currency: field('Currency'), home: field('Currency at home') } })
+  const { rounds, told, card } = await ask('What did we invoice, all together?', only('currency'), only('currency'))
+  expect([rounds, card.says]).toEqual([2, [says]])
+  expect(told[0]).toContain(`${says} When only these were asked for, count again as it is.`)
+  // and nothing when everything is in euros
+  const alone = await ask('What did we invoice, everything together?', only('home'))
+  expect([alone.rounds, alone.card.says ?? []]).toEqual([1, []])
+})
 test('whoever asks by another door hears it too, and only when there are two', async () => {
   const notes = async (fields: object): Promise<string[]> => {
     await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), ...fields } })

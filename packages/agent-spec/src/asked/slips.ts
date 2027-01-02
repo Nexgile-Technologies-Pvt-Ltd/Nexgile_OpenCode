@@ -16,7 +16,7 @@ import { everyReading } from './standings.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
-import { asItStandsIn, overToo, unexplainedIn } from './unexplained.ts'
+import { asItStandsIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
 import { pricedPer, unitsTogether } from './units-together.ts'
 import { addedAlike, takenOff } from './alike.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
@@ -209,8 +209,6 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
   })
 }
 
-/** With this begins the note of amounts of which a query takes those in one currency. */
-export const ONE_CURRENCY = 'Only amounts in'
 interface AddedUp { name: string; used: { table: Pick<AskableTable, 'id' | 'title'> } }
 /** The number of the company that adds up these amounts in all currencies, each changed into the same one. Null: it has none. */
 export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { id: string; name: string; title: string; unit: string } | null {
@@ -219,7 +217,7 @@ export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { i
 }
 export function oneCurrency(askable: Askable, added: AddedUp, currency: string): string {
   const all = changedIn(askable, added)
-  return `${ONE_CURRENCY} ${currency} count here, and what "${added.used.table.title}" has in another currency is left out.${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
+  return `${onlyIn(currency, added.used.table.title)}${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
 }
 
 /** With this ends the note of a number that leaves out what has come to an end since the time that a question names. */
