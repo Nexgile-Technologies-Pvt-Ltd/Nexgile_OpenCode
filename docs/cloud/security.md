@@ -176,6 +176,15 @@ kept in the tab's `sessionStorage` under `nexgile.studio.unsent.<user id>.`
 What stood unsent in the fields of a project's page, in the agent's box and in comments when a session ended by itself is kept the same way,
 under `nexgile.web.typed.<user id>` and `nexgile.specs.agentChat.kept` ([what a person sees](sign-in.md#expiry)). Studio
 also keeps there, under `nexgile.studio.places`, how far down its long lists were: numbers, ids and addresses, and no text of anybody.
+What somebody wrote about a change that they did not make yet (`nexgile.specs.newChange.`) goes with a sign-out too. The chats of Cowork
+that are not in a workspace are in this browser only, as the page says; a sign-out leaves them for the same account.
+
+**Who leaves one organisation and stays signed in for the others** keeps nothing of it. The browser remembers which organisations it has
+known a person in (`nexgile.web.places.<user id>`, ids only). With the first answer of `GET /api/v1/me` that lacks one, as a member and as a
+guest, `security/left-organisation.ts` takes away the offline copies of its documents, its chats of Cowork, Studio's drafts, files on
+their way, and every key that names it. What is kept of the other organisations stays, with what is not sent yet. An organisation that is
+suspended counts as one that they still have. `__tests__/stored-names.test.ts` lists every name that the web app keeps something under:
+a new one that holds words, titles or contents has the organisation's id in its name or in its value.
 
 Signing out deletes the words of a change that somebody began (`nexgile.specs.newChange.`), an answer about a rule that waited for a
 connection (`nexgile.specs.ruleGrade.`), and what was written in a workspace and not sent: the draft of a project, remarks on a document

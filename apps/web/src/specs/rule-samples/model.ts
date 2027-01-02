@@ -201,6 +201,8 @@ export interface KeptAnswer {
   /** The rule's words, to name it by. */
   text: string
   body: GradeRuleBody
+  /** With it the answer goes when the person leaves the organisation (`security/left-organisation.ts`). */
+  orgId?: string
 }
 const keyOf = (userId: string, sampleId: string) => `${RULE_GRADE_PREFIX}${userId}.${sampleId}`
 

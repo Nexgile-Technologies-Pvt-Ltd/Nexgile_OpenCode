@@ -127,11 +127,11 @@ export function readKept(userId: string, projectId: string, storage: Store | nul
   }
 }
 
-/** Kept, or forgotten when there is nothing. */
-export function keepWords(userId: string, projectId: string, { text, files, chatId }: KeptWords, storage: Store | null = steadyStorage('local'), now = Date.now()): void {
+/** Kept, or forgotten when there is nothing. `orgId`: with it the words go when the person leaves the organisation (`security/left-organisation.ts`). */
+export function keepWords(userId: string, projectId: string, { text, files, chatId, orgId }: KeptWords & { orgId?: string }, storage: Store | null = steadyStorage('local'), now = Date.now()): void {
   try {
     if (!text.trim() && files.length === 0 && !chatId) storage?.removeItem(keyOf(userId, projectId))
-    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now }))
+    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now, ...(orgId && { orgId }) }))
   } catch {
     // no room, or not allowed
   }

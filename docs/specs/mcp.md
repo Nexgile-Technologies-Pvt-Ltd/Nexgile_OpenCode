@@ -37,7 +37,13 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 
 - **Keys.** Items are named by key (`NEX-12`) or id, projects by key (`NEX`) or id, documents by id. A key is looked
   up in every organisation of the person; a key found in more than one answers `ambiguous_item` with their slugs, and
-  the call is repeated with `organisation` (a slug from `whoami`).
+  the call is repeated with `organisation` (a slug from `whoami`). It answers so as well when the second organisation
+  refuses for now (suspended, its single sign-on, its own network addresses, no AI) and has the same key in a project
+  that the person has a role on: a change meant for one customer must not land at another (END-5).
+- **Several organisations in one answer.** `list_projects`, `list_work_items`, `search_specs` and `search_knowledge`
+  look in all of them when neither `organisation` nor `project` is named. The text says with each row whose it is, one
+  that refuses is named under "Left out" and does not take the others' answer away, and a search gives each
+  organisation its part of `limit`, so that the many hits of the first do not hide the next.
 - **Nexgile's own agent stays in one organisation.** A token of an Ask the agent answer, an agent job, a test run or a
   session through a program looks only in the organisation it was made for: `whoami` lists that one, what the person
   has in another answers `not_found`, and the tools of an answer have no `organisation` argument.

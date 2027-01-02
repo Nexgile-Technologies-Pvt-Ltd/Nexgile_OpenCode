@@ -161,7 +161,7 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
           kind,
           getTicket: earlyTicket(getTicket),
           createSocket: url => closingWhenOffline(url),
-          offline: { storage: 'indexeddb', userId },
+          offline: { storage: 'indexeddb', userId, orgId },
           onStatus: () => {
             if (cancelled || !provider) return
             const p = provider

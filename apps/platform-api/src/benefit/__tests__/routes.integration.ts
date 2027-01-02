@@ -271,7 +271,7 @@ describe('worked out again', () => {
 describe('the file', () => {
   test('has a name, and who took it stands in the audit log', async () => {
     const res = await x.app.fetch(`http://localhost:8080${x.path('/lines.csv?by=repository&from=2026-12&to=2026-12&separator=semicolon')}`, { headers: { cookie: x.P.admin.cookie } })
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="benefit-by-repository-2026-12-to-2026-12.csv"')
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="[a-z0-9-]+-benefit-by-repository-2026-12-to-2026-12\.csv"$/)
     expect(res.headers.get('cache-control')).toContain('no-store')
     const text = await res.text()
     expect(text.split('\r\n')[1]).toMatch(/^northwind\/web;/)

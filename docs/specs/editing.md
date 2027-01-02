@@ -472,6 +472,9 @@ before you leave this page." with **Copy my unsent text** and **Dismiss**. The t
 offline copy is deleted as usual. After **Dismiss** the page reads the project again and says what the person can
 see now (often "Page not found"). Without unsaved edits it does that at once.
 
+Whoever is removed from an organisation and stays signed in for others keeps no copy of its documents on the device, also of those that
+they never open again: the offline copies go with the next page that is loaded ([what the browser keeps](../cloud/security.md#what-the-browser-keeps)).
+
 If the session ends while someone types (it expired, or was revoked), what they typed meanwhile stays in the offline
 copy. When the editor is the first part of the page to find out, it says "You were signed out." with **Sign in again**
 and keeps what they type. As soon as any other request of the page finds out too (the page reads its links, comments

@@ -27,6 +27,7 @@ import { retryDelayMs } from '../email/sender.ts'
 import { threadPath } from '../email/templates/index.ts'
 import { inLanguage } from '../email/templates/layout.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
+import { worksForSeveral } from '../several-places.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { goneSince, mayStillHave } from '../still.ts'
 import { COUNTED, QUIET_GROUP, tagOf } from './groups.ts'
@@ -222,12 +223,12 @@ export class PushSender {
       { name: 'push.refresh' },
     )
     if (!state?.org) return
-    const { settings, devices, languages } = await this.person(userId)
+    const { settings, devices, languages, hasSeveralPlaces } = await this.person(userId)
     const targets = devices.filter((d) => d.state === 'active' && d.service !== 'apple' && !state.tooMany.has(d.id) && state.shown.some((s) => s.deviceId === d.id))
     const tag = tagOf(userId, orgId, group)
     const payloadFor = (token: string): PushPayload => {
       if (state.left.length === 0) return { v: 1, do: 'close', tag, at: now.getTime() }
-      const words = pushWords(group, state.left.map(itemOf), least(settings.shows, state.shows), this.renderContext(state.org!, this.speaks(orgId, userId, languages, state.org!.language)))
+      const words = pushWords(group, state.left.map(itemOf), least(settings.shows, state.shows), { ...this.renderContext(state.org!, this.speaks(orgId, userId, languages, state.org!.language)), hasSeveralPlaces })
       return { v: 1, do: 'show', tag, title: words.title, body: words.body, path: words.path, again: false, notes: notesOf(state.left), over: [], user: userId, at: now.getTime(), arrived: token }
     }
     let retryAt: number | null = null
@@ -337,7 +338,7 @@ export class PushSender {
           else devices.push({ id: r.id, kid: r.kid, sealed: r.sealed, service: r.service, identityProviderId: r.identityProviderId, sessionId: r.sessionId!, state: state === 'active' ? 'active' : 'expired', isPaused: r.pausedUntil !== null && r.pausedUntil.getTime() > now })
         }
         if (signedOut.length > 0) await tx.named('push.devices_signed_out')`update push_devices set ended_at = ${new Date(now)}, ended_why = 'signed_out', sealed = null where user_id = ${userId} and id = any(${uuidArray(signedOut)}::uuid[])`
-        return { settings, devices, languages: rows[0] ?? null }
+        return { settings, devices, languages: rows[0] ?? null, hasSeveralPlaces: await worksForSeveral(tx, userId) }
       },
       { name: 'push.person' },
     )
@@ -447,11 +448,11 @@ export class PushSender {
     )
     if (!state?.org) return
     const { m, items, due, old, org } = state
-    const { settings, devices, languages } = await this.person(userId)
+    const { settings, devices, languages, hasSeveralPlaces } = await this.person(userId)
     const spoken = this.speaks(orgId, userId, languages, org.language)
     const { t } = spoken
     const wait = thread.state === 'waits' && !COUNTED.has(m.kind) && group !== QUIET_GROUP ? thread.wait : null
-    const words = pushWords(group, items.map(itemOf), least(settings.shows, state.shows), this.renderContext(org, spoken), wait)
+    const words = pushWords(group, items.map(itemOf), least(settings.shows, state.shows), { ...this.renderContext(org, spoken), hasSeveralPlaces }, wait)
     const tag = tagOf(userId, orgId, group)
     const at = m.createdAt.getTime()
     const isWaiting = items.some((i) => i.kind === 'waits')

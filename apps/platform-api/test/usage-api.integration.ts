@@ -295,7 +295,7 @@ describe('usage.export', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/csv')
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="usage-${today}-${today}.csv"`)
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="usage-${o.org.slug}-${today}-${today}.csv"`)
     const rows = parseCsv(await res.text())
     expect(rows[0]).toEqual(['day', 'meter', 'dimension', 'quantity'])
     const dims = rows.slice(1).map((r) => r[2])

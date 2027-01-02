@@ -97,8 +97,15 @@ export function inOrg<T>(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganis
 /** The actor without the token's scopes: whether the person may see something at all (their role). */
 export const personOf = (actor: SpecsActor): SpecsActor => ({ userId: actor.userId, source: actor.source })
 
+/** Transactions of an organisation that refuses the person for now, in which `canSee` asks for their role alone (`findOne`): nothing is read for them there. */
+const asksForRolesOnly = new WeakSet<OrgTx>()
+
 /** Whether the person may see `target` (their role, not the token's scopes); other refusals are thrown. */
 export async function canSee(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<boolean> {
+  if (asksForRolesOnly.has(tx)) {
+    const project = await findAnyProject(tx, target.projectId)
+    return project !== null && (await effectiveRole(tx, personOf(actor), project)) !== null
+  }
   try {
     await authorizeSpecs(tx, personOf(actor), action, target, deps.app.authorizer)
     return true
@@ -146,24 +153,40 @@ export interface Found<T> {
   hit: T
 }
 
+/** Refusals that end, of an organisation that the person still belongs to. Under a key of its own (`own_key`) nothing can be looked up. */
+const SHUT_FOR_NOW: ReadonlySet<string> = new Set(['sso_required', 'address_refused', 'org_suspended', 'uses_no_ai'])
+
 /**
  * The one match of `attempt` across `orgs`: `not_found` for none, `ambiguous_item` naming the organisations for
  * several. An organisation whose gate refuses is skipped when there are several; when nothing is found anywhere, its
  * refusal is the answer (so a person signed in without their organisation's single sign-on hears why).
+ *
+ * END-5: two customers of one person can both have a project SHOP. While the one refuses for now, "SHOP-1" must not
+ * quietly become the other's: when it exists there as well (`isAlsoIn`), the person says which one they mean.
  */
-export async function pickOne<T>(orgs: readonly McpOrganisation[], what: string, attempt: (org: McpOrganisation) => Promise<T | null>): Promise<Found<T>> {
+export async function pickOne<T>(
+  orgs: readonly McpOrganisation[], what: string, attempt: (org: McpOrganisation) => Promise<T | null>, isAlsoIn: (org: McpOrganisation) => Promise<boolean> = async () => false,
+): Promise<Found<T>> {
   const found: Array<Found<T>> = []
-  let refused: OrgRefused | null = null
+  const refusals: Array<{ org: McpOrganisation; why: OrgRefused }> = []
   for (const org of orgs) {
     try {
       const hit = await attempt(org)
       if (hit !== null) found.push({ org, hit })
     } catch (err) {
       if (!(err instanceof OrgRefused) || orgs.length === 1) throw err
-      refused ??= err
+      refusals.push({ org, why: err })
     }
   }
-  if (found.length === 1) return found[0] as Found<T>
+  const refused = refusals[0]?.why
+  if (found.length === 1) {
+    const { org } = found[0]!
+    for (const other of refusals) {
+      if (SHUT_FOR_NOW.has(String(other.why.details?.reason)) && (await isAlsoIn(other.org)))
+        throw new McpToolFailure('ambiguous_item', `${what} exists in ${org.slug}, and in ${other.org.slug} too, which refuses now (${other.why.message.replace(/\.$/, '')}). Nothing was read or changed. Ask the person which one they mean, and pass organisation.`, { organisations: [org.slug, other.org.slug] })
+    }
+    return found[0]!
+  }
   if (found.length > 1) {
     const slugs = found.map((f) => f.org.slug)
     throw new McpToolFailure('ambiguous_item', `${what} exists in more than one of your organisations (${slugs.join(', ')}): pass organisation.`, { organisations: slugs })
@@ -181,12 +204,34 @@ export async function findOne<T>(
   what: string,
   find: (tx: OrgTx, org: McpOrganisation) => Promise<T | null>,
 ): Promise<Found<T>> {
-  const found = await pickOne(orgs, what, (org) => inOrg(deps, ctx, org, name, (tx) => find(tx, org)))
+  const isAlsoIn = (org: McpOrganisation) =>
+    deps.app.db.withOrg(
+      org.id,
+      async (tx) => {
+        asksForRolesOnly.add(tx)
+        return (await find(tx, org)) !== null
+      },
+      { userId: ctx.principal.userId, name: `mcp.${name}.elsewhere` },
+    ).catch((err: unknown) => {
+      if (err instanceof McpToolFailure || err instanceof SpecsNotFound || err instanceof SpecsForbidden) return false
+      throw err
+    })
+  const found = await pickOne(orgs, what, (org) => inOrg(deps, ctx, org, name, (tx) => find(tx, org)), isAlsoIn)
   // where the call acts, for its audit event: an item's or document's project, or the project itself
   const hit = found.hit as { projectId?: unknown; id?: unknown; key?: unknown }
   noteScope(ctx, found.org, typeof hit.projectId === 'string' ? hit.projectId : typeof hit.key === 'string' && typeof hit.id === 'string' ? hit.id : null)
   return found
 }
+
+/**
+ * For an answer over several organisations (END-5): their keys and names can be the same, and what reads the text alone would take one
+ * customer's for the other's. So each row says whose it is, and the end says which organisations it has nothing of.
+ */
+export const ofWhom = (orgs: readonly McpOrganisation[], slug: string): string => (orgs.length > 1 ? ` of ${slug}` : '')
+export const leftOutOf = (orgs: readonly McpOrganisation[], why: readonly string[], notAsked: readonly string[] = []): string[] => [
+  ...(why.length > 0 ? [`Left out:\n${why.map((one) => `- ${one}`).join('\n')}`] : []),
+  ...(orgs.length > 1 && notAsked.length > 0 ? [`The list was full before ${notAsked.join(', ')} ${notAsked.length === 1 ? 'was' : 'were'} looked into: call again with organisation to see what is there.`] : []),
+]
 
 /** Notes where the call acts (audit.ts): the organisation, and the project when known. */
 export function noteScope(ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>, projectId: string | null = null): void {

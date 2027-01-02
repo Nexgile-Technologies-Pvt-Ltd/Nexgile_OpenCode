@@ -35,6 +35,7 @@ import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
+import { worksForSeveral } from '../several-places.ts'
 import { channelEnabled, isFixedEmail, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { goneSince, mayStillHave } from '../still.ts'
@@ -387,6 +388,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
 
     let org: OrgWords | null = null
     let leaderCheck: Check
+    let hasSeveralPlaces = false
     try {
       ;({ org, leaderCheck } = await o.db.withOrg(row.org_id, async (tx) => {
         // OPS-07: a type that is sent for a deleted one
@@ -394,6 +396,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         if (!info) return { org: null, leaderCheck: { ok: false, status: 'cancelled', reason: 'organization_deleted' } as Check }
         return { org: info, leaderCheck: await check(tx, row, type, now) }
       }, { name: 'email.check' }))
+      const userId = row.user_id
+      if (leaderCheck.ok && userId) hasSeveralPlaces = await o.db.withUser(userId, (tx) => worksForSeveral(tx, userId), { name: 'email.several_places' })
     } catch (err) {
       await retryOrFail(row, [], type, err, summary)
       return
@@ -463,6 +467,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
+        hasSeveralPlaces,
         usesAi: org.usesAi,
         ...(product ? { product } : {}),
         // a guest's email names no spec and no project of an organisation that is not theirs
@@ -495,7 +500,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
           subject: email.subject,
           text: email.text,
           html: email.html,
-          headers: { 'X-Nexgile-Notification': template, ...(links?.headers ?? {}) },
+          headers: { 'X-Nexgile-Notification': template, ...(row.user_id && { 'X-Nexgile-Organisation': org.slug }), ...(links?.headers ?? {}) },
           idempotencyKey: row.id,
         },
         AbortSignal.timeout(limits.sendTimeoutMs),

@@ -6,6 +6,7 @@ import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
+import { fileNameOf } from '../../specs/file-name'
 import { CARD, ICON_TILE, SECTION_TITLE } from '../../studio/layout'
 import { Problem } from '../../studio/ontology/parts'
 import type { FilesClient } from './files-store'
@@ -29,7 +30,7 @@ export function FilesCard({ client, orgId, inHref, save = saveBlobAs }: FilesCar
     setStatus('packing')
     try {
       const answer = await client.download('companyMapFiles.get', { params: { orgId }, query: { as: 'zip' } })
-      save(await answer.blob(), 'company-map.zip')
+      save(await answer.blob(), fileNameOf(answer.headers.get('content-disposition'), 'company-map.zip'))
       setStatus(null)
     } catch (error) { setStatus({ error }) } finally { isBusy.current = false }
   }

@@ -135,8 +135,8 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return format === 'csv'
-          ? { body: findingsCsv(rows, { pageOf, separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`security findings ${day}`) }
-          : { body: sarifFile(rows, { pageOf, titleOfKind }), contentType: 'application/sarif+json', fileName: `security-findings-${day}.sarif` }
+          ? { body: findingsCsv(rows, { pageOf, separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${slug} security findings ${day}`) }
+          : { body: sarifFile(rows, { pageOf, titleOfKind }), contentType: 'application/sarif+json', fileName: `${slug}-security-findings-${day}.sarif` }
       },
     },
     'security.file.take': {

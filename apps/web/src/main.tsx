@@ -91,6 +91,8 @@ const cleanupSilence = silenceBehind()
 // Behind the first page: nobody pastes before it
 const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
 if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPages }) => hearBrokenPages(), () => {})
+// Behind it too: what the browser kept of an organisation that the person does not belong to any longer goes
+void import('./security/places').then(({ watchPlaces }) => watchPlaces(), () => {})
 const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()

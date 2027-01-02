@@ -46,6 +46,8 @@ export interface CloudWorkOptions {
 export type CloudWorkPace = 'page' | 'count' | 'off'
 
 const EVERY_MS = { page: 5_000, count: 60_000 } as const
+/** Somebody can work for twenty organisations, in a browser, the desktop app and on a phone at once: together they are asked at most twice a second. */
+const BETWEEN_TWO_MS = 500
 const AGAIN_MAX_MS = 60_000
 /** One that did not answer by then did not answer. */
 const PATIENCE_MS = 20_000
@@ -370,7 +372,8 @@ export class CloudWork {
   private later(one: Organisation): void {
     clearTimeout(one.timer)
     if (this.pace === 'off' || one.gone.signal.aborted || one.asking) return
-    const every = EVERY_MS[this.pace]
+    const asked = [...this.organisations.values()].filter(({ isOff }) => isOff !== true).length
+    const every = Math.max(EVERY_MS[this.pace], BETWEEN_TWO_MS * asked)
     const ms = one.isOff ? OFF_MS : one.failures > 0 ? Math.max(every, Math.min(AGAIN_MAX_MS, EVERY_MS.page * 2 ** (one.failures - 1))) : every
     one.timer = setTimeout(() => void this.ask(one), ms * (this.o.timeScale ?? 1))
     ;(one.timer as { unref?: () => void }).unref?.()

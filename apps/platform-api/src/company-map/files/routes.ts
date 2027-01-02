@@ -13,6 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { deciderOf, doerOf } from '../routes.ts'
 import { record } from '../service.ts'
 import type { Viewer } from '../access.ts'
@@ -67,10 +68,10 @@ export function companyMapFileHandlers(deps: AppDeps, files = new MapFiles()): H
       authz: READ, rateLimit: FILES, audit: { none: 'company_map.files_given is written before the files are sent' },
       async handle(ctx, { params: { orgId }, query: { as } }) {
         const viewer = viewerOf(ctx)
-        const entries = await deps.db.withOrg(orgId, (tx) => approvedFor(tx, viewer), { name: 'company_map_files.read' })
+        const { entries, slug } = await deps.db.withOrg(orgId, async (tx) => ({ entries: await approvedFor(tx, viewer), slug: await slugForFile(tx) }), { name: 'company_map_files.read' })
         const archive = await files.write(entries, as)
         await deps.db.withOrg(orgId, (tx) => record(env, tx, doerOf(ctx), 'company_map.files_given', { entries: entries.length }), { name: 'company_map_files.given' })
-        ctx.responseHeaders.set('Content-Disposition', contentDisposition(`company-map.${as}`))
+        ctx.responseHeaders.set('Content-Disposition', contentDisposition(`${slug}-company-map.${as}`))
         return { body: new Response(archive as Uint8Array<ArrayBuffer>).body!, contentType: as === 'zip' ? 'application/zip' : 'application/gzip' }
       },
     },
