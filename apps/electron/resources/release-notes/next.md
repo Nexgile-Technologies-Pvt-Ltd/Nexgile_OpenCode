@@ -106,6 +106,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - A thread in a cloud workspace may look at the packages that it has installed (`~/go`, `~/.m2`) without asking you for the folder.
 - An agent no longer warns you of an instruction that the app itself had put under a skill ("this skill can switch on checks").
 - A thread to which the coordinator writes after a restart of the app, or after its workspace was stopped and started, keeps what the project allows it. Until now it asked you before it deleted its own files and before each command that Thread approvals allows, the reviewer of Auto did not know what you had asked for, and **Verify threads** checked nothing.
+- A thread in Auto no longer waits for you because a text speaks of a push or an install: the words of a pull request or a commit, a line in a guide, a search for `git push`. Its agent is told to say it another way, and asks you only when it has to be that command. A real push or install asks you as before.
 
 ## Breaking Changes
 

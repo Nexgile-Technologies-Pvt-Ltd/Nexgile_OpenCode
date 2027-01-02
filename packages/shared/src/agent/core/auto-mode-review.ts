@@ -76,16 +76,16 @@ export function resumeAutoMode(sessionId: string): void {
   controllers.get(sessionId)?.resume();
 }
 
-/** How many commands of one chat are sent back for their length before the person is asked each time. */
+/** How many commands of one chat are sent back before the person is asked each time. */
 const SENT_BACK_MAX = 10;
 const sentBack = new Map<string, Set<string>>();
 
 /**
- * Whether a command too long for a review goes back to the agent instead of to the person: once for each command, so an agent
- * that cannot say it shorter sends it again and the person decides. Nobody reads 19,000 characters before they press Approve,
- * and in a cloud run nobody is there to press it.
+ * Whether a command that the agent can probably say another way goes back to it instead of to the person: one too long for a review, or one
+ * that only speaks of a push. Once for each command, so an agent that cannot say it another way sends it again and the person decides. Nobody
+ * reads 19,000 characters before they press Approve, and in a cloud run nobody is there to press it.
  */
-export function sendsBackForLength(sessionId: string, command: string): boolean {
+export function sendsBackOnce(sessionId: string, command: string): boolean {
   const before = sentBack.get(sessionId) ?? new Set<string>();
   if (before.has(command) || before.size >= SENT_BACK_MAX) return false;
   sentBack.set(sessionId, before.add(command));

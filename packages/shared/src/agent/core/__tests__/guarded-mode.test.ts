@@ -280,6 +280,16 @@ describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatical
     expect(asked).toHaveLength(5);
   });
 
+  it('in a project thread, sends a line that only writes of an install back to the agent once', async () => {
+    const thread: GuardedModeCheck = { ...guardOf(reviewerOf(ALLOW)), asksBeforeInstalls: () => true };
+    const command = "cat >> README.md <<'EOF'\n\nYou need Go:\n\napt-get install golang\nEOF";
+    const result = await applyGuardedModeCheck(allow, ctx('Bash', { command }), thread);
+    expect(result.type === 'block' && result.reason).toStartWith('Nothing on this line ran. The install of a program stands in a text on it');
+    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command }), thread)).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
+    // a shell on the line runs its text
+    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: "bash -c 'apt-get install -y golang'" }), thread)).toMatchObject({ type: 'prompt' });
+  });
+
   it('outside a project thread, the reviewer still decides an install, as before', async () => {
     const asked: string[] = [];
     expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'apt-get install -y php8.3-cli' }), guardOf(reviewerOf(ALLOW, asked)))).toBe(allow);
@@ -506,6 +516,53 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(await applyGuardedModeCheck(allow, bash('git push'), threadOf([BRANCH]))).toMatchObject({ type: 'prompt' });
     expect(asked).toEqual([]);
     expect(isAutoModePaused(SESSION)).toBe(false);
+  });
+
+  it('sends a line that only speaks of a push back to the agent once, and asks when it comes again', async () => {
+    const lines = [
+      "gh pr create --base main --head x --title 'Fix the release' --body 'The script calls git push once now.'",
+      "gh pr create --base main --head x --title Fix --body-file - <<'EOF'\nThe script no longer pushes twice:\n\ngit push origin main\nEOF",
+      "git commit -qm 'Fix the release' -m 'git push ran twice; now once.'",
+      "git log -S'git push' --oneline",
+      "grep -rn 'git push' docs | head",
+      "cat >> docs/release.md <<'EOF'\n\ngit push origin main\nEOF",
+      "sed -i 's/git push origin main/git push origin HEAD/' release.sh",
+      "python3 - <<'PY'\ns = open('release.sh').read()\nopen('release.sh', 'w').write(s.replace('git push origin main', 'git push'))\nPY",
+    ];
+    for (const command of lines) {
+      const result = await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]));
+      expect([command, result]).toMatchObject([command, { type: 'block' }]);
+      expect(result.type === 'block' && result.reason).toStartWith('Nothing on this line ran. A push, or a command that loses git history, stands in a text on it');
+      expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
+    }
+    // A release script tried against a repository that the thread has made for it: once it is told how to do without the push
+    const tried = 'set -e\nT=$(mktemp -d)\ngit init --bare -q "$T/remote.git"\ngit clone -q "$T/remote.git" "$T/work"\ncd "$T/work"\ngit commit -q --allow-empty -m init && git push -q origin main\n./release.sh 1.4.0';
+    const told = await applyGuardedModeCheck(allow, bash(tried), threadOf([BRANCH]));
+    expect(told.type === 'block' && told.reason).toContain('Try it without a push');
+    expect(await applyGuardedModeCheck(allow, bash(tried), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
+    // what a shell on the line runs, and what stands beside a real one, is asked at once
+    for (const command of ["bash -lc 'git push origin main'", "bash <<'EOF'\ngit push origin main\nEOF", "echo 'git push origin main' | sh", "eval 'git push origin main'", "echo 'git push is next' && git push origin HEAD:main"]) {
+      expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
+    }
+    expect(asked).toEqual([]);
+    expect(isAutoModePaused(SESSION)).toBe(false);
+  });
+
+  it('sends a try in a folder of its own back once when its deletion cannot be followed, and tells of the push on it too', async () => {
+    const deletes: PreToolUseCheckResult = { type: 'prompt', promptType: 'bash', description: 'Permanently deletes $work', command: '', alwaysAsk: 'deletion' };
+    const cleans = 'set -e\nwork=$(mktemp -d)\ncd "$work"\ngit init -q work\ncd work\nnpm pack\nrm -rf "$work"';
+    for (const [command, pushes] of [[cleans, false], [cleans.replace('npm pack', 'git push -q origin main'), true]] as const) {
+      const back = await applyGuardedModeCheck(deletes, bash(command), threadOf([BRANCH]));
+      expect(back.type === 'block' && back.reason).toContain('leave the deletion out');
+      expect(back.type === 'block' && back.reason.includes('Try it without a push')).toBe(pushes);
+      expect(await applyGuardedModeCheck(deletes, bash(command), threadOf([BRANCH]))).toBe(deletes);
+    }
+    // any other deletion, one in a chat and one of another tool ask as before
+    expect(await applyGuardedModeCheck(deletes, bash('rm -rf ../other'), threadOf([BRANCH]))).toBe(deletes);
+    expect(await applyGuardedModeCheck(deletes, bash(`${cleans} # a chat`), threadOf(undefined))).toBe(deletes);
+    const asksFirst: PreToolUseCheckResult = { ...deletes, alwaysAsk: 'protected_path' };
+    expect(await applyGuardedModeCheck(asksFirst, bash(`${cleans} # a path`), threadOf([BRANCH]))).toBe(asksFirst);
+    expect(asked).toEqual([]);
   });
 
   it('still reviews the git a thread does every day', async () => {

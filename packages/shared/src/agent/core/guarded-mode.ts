@@ -43,9 +43,10 @@ import { isDecidedForComputer } from './computer-approval.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { protectedPathReason } from './always-ask.ts';
 import { tempFolders } from './folder-scope.ts';
-import { isAutoModePaused, reviewWithAutoMode, sendsBackForLength, type AutoModeHost } from './auto-mode-review.ts';
+import { isAutoModePaused, reviewWithAutoMode, sendsBackOnce, type AutoModeHost } from './auto-mode-review.ts';
 import { AUTO_MODE_ACTION_MAX_CHARS } from '../auto-mode/index.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
+import { withoutTexts } from '../auto-mode/texts.ts';
 import { ownBranchPushCommands, pushOntoCommand, pushOntoCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
@@ -275,9 +276,11 @@ export function needsGuardedModeCheck(
   ctx: Pick<PreToolUseInput, 'sessionId' | 'toolName'>,
   _check?: GuardedModeCheck | null,
 ): boolean {
-  if ((result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
+  // A deletion asks in every mode, before this check; of a thread's try it is sent back once (`deletionInATryReason`)
+  const isDeletion = result.type === 'prompt' && result.alwaysAsk === 'deletion';
+  if ((result.type !== 'allow' && result.type !== 'modify' && !isDeletion) || !isGuardableTool(ctx.toolName)) return false;
   // An allow permission rule (issue #13) is the user's own say: it is not screened.
-  if (result.byRule) return false;
+  if (result.type !== 'prompt' && result.byRule) return false;
   return getPermissionModeDiagnostics(ctx.sessionId).permissionMode === 'guarded';
 }
 
@@ -291,6 +294,34 @@ function asksBeforeInstalls(check: GuardedModeCheck | null | undefined): boolean
     return false;
   }
 }
+
+const AS_A_LAST_WAY = 'When it has to be this line, send the same command again: the user is asked to approve it then.';
+
+/**
+ * What an agent is told of a command that only speaks of a push or an install (the text of a pull request, a line of a guide, a search): this check
+ * cannot tell such a text from one that a shell runs, and a person who may be hours away would be asked for nothing.
+ */
+const onlyInATextReason = (what: string) =>
+  `Nothing on this line ran. ${what} stands in a text on it (in quotes, or in lines handed to a program), and auto mode cannot tell whether something would run that text. `
+  + 'Say it so that nobody has to approve it: search files with the grep tool; write and change files with the Write and Edit tools; for a commit message or the text of a pull request write a file outside the '
+  + 'repository first and name it (`git commit -F <file>`, `gh pr create --body-file <file>`); in a pattern put a point for the space (`git.push`). '
+  + AS_A_LAST_WAY;
+
+/** A line that tries something in a folder of its own, where the agent has made a repository for it. */
+const MAKES_A_FOLDER_FOR_A_TRY = /(?<![\w-])mktemp(?![\w-])/;
+
+const WITHOUT_A_PUSH = 'Try it without a push: put a small program of your own named `git` first in PATH that writes down how it is called and calls the real one for everything but a push, and make no push to get ready. Or read the script and check its syntax. ';
+
+/**
+ * Such a try pushes to a folder, which this check cannot tell from a push to the project's own repository. Two threads of two that changed a
+ * release script tried it that way and waited for a person, with their work done (#2305). The agent can try it without a push.
+ */
+const PUSH_IN_A_TRY_REASON = 'Nothing on this line ran. A push with git, or a command that loses git history, stands on it, and a person has to approve that, also in a repository that you have made only to try something. '
+  + `${WITHOUT_A_PUSH}${AS_A_LAST_WAY}`;
+
+/** The third one waited for the deletion of its own folder at the end of such a line, which `threadOwnCleanup` could not follow through two changes of folder. Nobody needs that folder to be gone. */
+const deletionInATryReason = (pushes: boolean) => 'Nothing on this line ran. It deletes files in a way that this check cannot follow, and a person has to approve that. What `mktemp` makes lies in the temp folder and may stay there: '
+  + `leave the deletion out, or make it a command of its own afterwards that names the folder by its whole path. ${pushes ? `There is a push with git on it too, which a person has to approve as well. ${WITHOUT_A_PUSH}` : ''}${AS_A_LAST_WAY}`;
 
 /** What a git push's or history change's ask says Auto left with the person for (`threadBranches`). */
 export const DESTRUCTIVE_GIT_NOTE = 'pushes, or loses git history or work';
@@ -516,6 +547,12 @@ export async function applyGuardedModeCheck(
     return result;
   }
   if (!call) return result;
+  const machine = { platform: process.platform, cwd: call.workingDirectory ?? ctx.workspaceRootPath, homeDir: homedir() };
+  if (result.type === 'prompt') {
+    if (call.promptType !== 'bash' || !asksBeforeInstalls(check) || !MAKES_A_FOLDER_FOR_A_TRY.test(call.command) || !sendsBackOnce(ctx.sessionId, call.command)) return result;
+    ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a deletion in a try of its own)`);
+    return { type: 'block', reason: deletionInATryReason(destructiveGit(call.command, machine)) };
+  }
 
   const leave = (risk: GuardedModeRisk, note: string): PreToolUseCheckResult => {
     ctx.onDebug?.(`Auto mode: ${ctx.toolName} left with the person (${note})`);
@@ -540,11 +577,12 @@ export async function applyGuardedModeCheck(
   };
 
   if (call.alwaysAsk) return leave(call.alwaysAsk, RISK_LABELS[call.alwaysAsk]);
-  if (call.promptType === 'bash' && asksBeforeInstalls(check) && installsSoftware(call.command, {
-    platform: process.platform,
-    cwd: call.workingDirectory ?? ctx.workspaceRootPath,
-    homeDir: homedir(),
-  })) {
+  if (call.promptType === 'bash' && asksBeforeInstalls(check) && installsSoftware(call.command, machine)) {
+    const line = withoutTexts(call.command);
+    if (line !== null && !installsSoftware(line, machine) && sendsBackOnce(ctx.sessionId, call.command)) {
+      ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (an install only in a text)`);
+      return { type: 'block', reason: onlyInATextReason('The install of a program') };
+    }
     return leave('outside_workspace', INSTALLS_SOFTWARE_NOTE);
   }
   if (call.promptType === 'bash') {
@@ -570,6 +608,15 @@ export async function applyGuardedModeCheck(
             : `Nothing on this line ran. A push of this thread's own branch needs no approval, but only when it names the branch and is a command of its own: ${named}`,
         };
       }
+      const line = withoutTexts(call.command);
+      if (line !== null && !destructiveGit(line, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn }) && sendsBackOnce(ctx.sessionId, call.command)) {
+        ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a push or a loss of git history only in a text)`);
+        return { type: 'block', reason: onlyInATextReason('A push, or a command that loses git history,') };
+      }
+      if (MAKES_A_FOLDER_FOR_A_TRY.test(call.command) && sendsBackOnce(ctx.sessionId, call.command)) {
+        ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a push in a try of its own)`);
+        return { type: 'block', reason: PUSH_IN_A_TRY_REASON };
+      }
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);
     }
   }
@@ -586,7 +633,7 @@ export async function applyGuardedModeCheck(
 
   if (review.outcome === 'allow') return result;
   // Like the chained push above: the agent can say it another way at once, a person may be hours away
-  if (review.outcome === 'no_verdict' && review.tooLarge && call.promptType === 'bash' && sendsBackForLength(ctx.sessionId, call.command)) {
+  if (review.outcome === 'no_verdict' && review.tooLarge && call.promptType === 'bash' && sendsBackOnce(ctx.sessionId, call.command)) {
     ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (too large to check automatically)`);
     return {
       type: 'block',
