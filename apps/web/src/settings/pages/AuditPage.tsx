@@ -268,7 +268,7 @@ export default function AuditPage() {
       header: <span className="sr-only">{t('web.settings.audit.column.open')}</span>,
       className: 'max-lg:justify-self-end',
       cell: e => (
-        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="!px-3 !text-label-sm" data-audit-details="">
+        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="whitespace-nowrap !px-3 !text-label-sm" data-audit-details="">
           {t('web.settings.audit.details')}
         </SecondaryButton>
       ),
@@ -460,7 +460,7 @@ function OutcomeBadge({ outcome, hasOverview, showIcon = false }: { outcome: Aud
   const Icon = outcome === 'success' ? CircleCheck : CircleX
   const tone = outcome === 'success' ? 'bg-success-tint text-success' : 'bg-destructive-tint text-destructive'
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
       {showIcon && <Icon aria-hidden="true" className="size-3.5" />}
       {t(outcomeKey(outcome, hasOverview))}
     </span>
