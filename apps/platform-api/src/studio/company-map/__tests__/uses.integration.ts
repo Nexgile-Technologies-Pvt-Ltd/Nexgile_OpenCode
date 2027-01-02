@@ -133,6 +133,22 @@ describe('what becomes of a copy', () => {
     expect(await t.file(id, 'link/belongs-to')).toMatchObject({ id: 'belongs-to' })
   })
 
+  test('one that somebody threw out of the project, and that came back with the same words as the copy of a later version, is as new as the map', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    await t.edit(id, 'number/turnover', ['title: Turnover', 'title: Our turnover'])
+    await t.give(id, ['number/turnover'])
+    const { revision, proposals } = await m.entry('number/turnover')
+    await m.decide('number/turnover', { decision: 'take', revision, proposal: proposals[0]!.digest }, m.owner)
+    await m.approve('number/turnover')
+    expect(await t.states(id)).toEqual(['number/turnover newer changed', 'object/invoice same'])
+    await t.save(id, [], ['ontology/numbers/turnover.yaml'])
+    expect(await t.states(id)).toEqual(['object/invoice same'])
+    await t.take(id, ['number/turnover'])
+    expect(await t.states(id)).toEqual(['number/turnover same', 'object/invoice same'])
+    expect([(await t.effect(id, [])).entries, await seen('number/turnover')]).toEqual([[], ['Sales desk']])
+  })
+
   test('an entry of the project with the same id and another meaning is never written over by itself', async () => {
     const id = await t.project()
     const content = 'id: turnover\ntitle: Our turnover\ndescription: Something else.\nobject: invoice\nformula: count()\nday: day\nstate: approved\nsource: { kind: person, ref: "person:x@a.test" }\nowner: role:sales\nvalid: { from: 2026-01-01, until: null }\n'

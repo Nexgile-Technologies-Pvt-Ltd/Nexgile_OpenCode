@@ -108,7 +108,8 @@ The right of one side opens nothing on the other. Whoever approves in the compan
 
 Nobody takes an entry about a source that they may not ask, and it is not named to them. When a copy of the project is about such a source, they see
 what the file of the project says, as everybody who may open the project, and not whether the map has a newer text. Before you take something about a
-source that others of the project may not ask, Studio says how many of them would read its description then.
+source that others of the project may not ask, Studio says how many of them would read its description then. A word for a number is about the source of
+this number too, also when the project has the number already.
 
 A thing such as "Customer" can lie in several sources. Somebody who may ask only some of them sees only this part of it in the map, and the project gets
 only this part. Then another system can say which customers there are, and the agents of the project give other numbers than the map. Studio says so before

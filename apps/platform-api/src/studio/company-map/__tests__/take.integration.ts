@@ -225,6 +225,21 @@ describe('taking from the company map', () => {
     expect(Object.keys((await t.file(id, 'thing/debtor')).in).sort()).toEqual(['crm', 'erp'])
   })
 
+  test('the word for a number of a source that others may not ask is about this source too, also when the project has the number already', async () => {
+    const id = await t.project()
+    await m.addApproved('word/sales', { stands_for: { number: 'turnover' } })
+    await m.addApproved('thing/client')
+    await m.addApproved('word/client', { stands_for: { thing: 'client' } })
+    await t.take(id, ['number/turnover', 'thing/client'])
+    const closed = async (...names: string[]) => { const { entries, readers } = await t.effect(id, names); return [becomes(entries), readers.closed] }
+    expect(await closed('word/sales')).toEqual([['word/sales new'], ['ERP']])
+    // everybody may ask the CRM
+    expect(await closed('word/client')).toEqual([['word/client new'], []])
+    await t.m.openFor('crm', [m.editor])
+    expect(await closed('word/client', 'link/belongs-to')).toEqual([['link/belongs-to new', 'word/client new'], ['CRM', 'ERP']])
+    await t.m.openFor('crm', 'everyone')
+  })
+
   test('a viewer looks and takes nothing, a stranger finds no project, and a wrong body is refused', async () => {
     const id = await t.project()
     await m.openFor('erp', [m.editor, m.owner, m.viewer])
