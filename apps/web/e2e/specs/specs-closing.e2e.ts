@@ -332,6 +332,8 @@ test('an open document says at once that its project can only be read; the map a
   // #2554: it closes again in the middle of a sentence. Nobody takes the letters after it: no G and H that open Home, no "?" that opens the list of the keys
   const text = page.locator('[data-spec-editor] [contenteditable="true"]')
   await openShown(page, team, `${base}/features/kassa`, text)
+  // the last letters before it are refused, and the document says so
+  team.people[ANA]!.consoleGuard.allow(/status of 403/)
   await text.click()
   await page.keyboard.type('eight ')
   await close()
