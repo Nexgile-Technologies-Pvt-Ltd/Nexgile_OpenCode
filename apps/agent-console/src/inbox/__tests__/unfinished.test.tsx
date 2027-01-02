@@ -112,7 +112,7 @@ test('an address that the agent has read nowhere stands there, with the one that
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, input, shows: null, moving: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })
