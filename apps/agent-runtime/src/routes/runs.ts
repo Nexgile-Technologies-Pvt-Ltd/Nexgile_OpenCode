@@ -434,27 +434,37 @@ export const runRoutes = [
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so', type: 'application/json' },
-    handle: async ({ runtime, requestId, area, caller, params }) => {
-      const runId = params.run
-      const about = { route: 'runs.export', request: requestId }
-      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), 'runs.export')
-      if (!run) throw noSuchRun()
-      const check = await inForm(Check, await checked(runtime, area, runId), runtime, about)
-      const { store, settings } = runtime
-      const reader = readerOf(caller, area)
-      const leftOut = async (): Promise<IsLeftOut> => {
-        if (maySeeValues(caller, area)) return (await othersDataOf(runtime, area, runId, reader)).isIn
-        const own = await ownDataOf(runtime, area, runId, reader.person)
-        return (event, number) => !own?.isIn(event, number)
-      }
-      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: await inForm(Run, run, runtime, about), check })
-      return new Response(
-        jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
-        { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },
-      )
+    async handle(asked) {
+      const runId = asked.params.run
+      const record = await recordOf(asked, runId, 'runs.export')
+      if (!record) throw noSuchRun()
+      return new Response(record.file(), { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${fileOfRun(runId)}"` } })
     },
   }),
 ]
+
+/** What the record of a run is called when somebody saves it. */
+export const fileOfRun = (runId: string): string => `run-${runId.replace(/[^\w.-]/g, '_')}.json`
+
+/** The whole record of a run as one file, with the result of its check. Null: there is no such run for the caller. */
+export async function recordOf({ runtime, requestId, area, caller }: { runtime: Runtime; requestId: string; area: string; caller: Caller }, runId: string, asking: string): Promise<{ caseKey: string; check: z.output<typeof Check>; file(): ReadableStream<Uint8Array> } | null> {
+  const about = { route: asking, request: requestId }
+  const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), asking)
+  if (!run) return null
+  const check = await inForm(Check, await checked(runtime, area, runId), runtime, about)
+  const { store, settings } = runtime
+  const reader = readerOf(caller, area)
+  const leftOut = async (): Promise<IsLeftOut> => {
+    if (maySeeValues(caller, area)) return (await othersDataOf(runtime, area, runId, reader)).isIn
+    const own = await ownDataOf(runtime, area, runId, reader.person)
+    return (event, number) => !own?.isIn(event, number)
+  }
+  const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: await inForm(Run, run, runtime, about), check })
+  return {
+    caseKey: run.caseKey, check,
+    file: () => jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
+  }
+}
 
 /** `start`, the lines that `make` writes with commas between them, and `end`. It waits for the reader, so a long record needs no memory. */
 function jsonStream(start: string, end: string, make: (write: (line: string) => Promise<void>) => Promise<unknown>): ReadableStream<Uint8Array> {

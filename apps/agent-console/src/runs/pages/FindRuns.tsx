@@ -35,7 +35,7 @@ import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
 import type { RunUsesProps } from './RunUses.tsx'
-import { RunViews } from './RunViews.tsx'
+import { RunViews, type WantedFile } from './RunViews.tsx'
 import { useColumns } from './use-columns.ts'
 
 const EVERY_MS = 5_000
@@ -55,7 +55,7 @@ const NONE: ReadonlySet<string> = new Set()
 const RECHECKS = { path: 'runs/rechecks/open', load: async () => (await withLateTexts(import('../../rechecks/OpenRechecks.tsx'), 'rechecks')).OpenRechecks }
 /** Only for areas that have the part `run_questions`. */
 const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.lot', 'runs.problem', 'severity')).RunFiles }
 /** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
 const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
@@ -106,7 +106,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const chosen = views.data?.views.find(({ id }) => id === viewId)
   /** What is open below the charts. */
   /** What the filter finds is wanted as such a file. */
-  const [files, setFiles] = useState<'csv' | 'jsonl' | null>(null)
+  const [files, setFiles] = useState<WantedFile | null>(null)
   const [detail, setDetail] = useOpened<'table' | 'uses' | null>('detail', null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
   const [compared, setCompared] = useOpened<ReadonlySet<string>>('compared', NONE)
@@ -157,7 +157,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
         </div>
       }
     >
-      {files && <OpenPage page={FILES} area={area} format={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
+      {files && <OpenPage page={FILES} area={area} what={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {seesAll && !isEmpty && <OpenPage page={RECHECKS} area={area.id} isQuiet />}
       {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}

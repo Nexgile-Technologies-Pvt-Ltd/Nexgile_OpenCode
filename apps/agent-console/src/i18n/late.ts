@@ -228,6 +228,7 @@ export const LATE = [
   'runs.leaves',
   'runs.leftOut',
   'runs.lists',
+  'runs.lot',
   'runs.memory',
   'runs.panel',
   'runs.papers',

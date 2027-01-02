@@ -927,7 +927,7 @@ async function fileOfRuns(bench: Bench, context: BrowserContext, { isThere = fal
   await settled(opened.page)
   await saveAs(opened.page, 'File for programs (JSON lines) …')
   const place = main(opened.page).getByRole('region', { name: 'Save the list for programs' })
-  await expect(place.getByRole('heading', { name: 'Your files of the last day' })).toBeVisible()
+  await expect(place.getByRole('heading', { name: 'Your files', exact: true })).toBeVisible()
   return { ...opened, place, files: async (): Promise<Array<{ state: string }>> => (await opened.get('run-files')).files }
 }
 

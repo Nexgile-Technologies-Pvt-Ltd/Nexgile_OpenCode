@@ -30257,7 +30257,15 @@ export interface ApiRoutes {
         written: number
         bytes: number
         endsAt: string | null
+        filter: Record<string, string> | null
+        timeZone: string
         columns: Array<string>
+        lot: {
+          count: number
+          word: string
+          of: number | null
+          digest: string | null
+        } | null
       }>
     }
   }
@@ -30276,6 +30284,10 @@ export interface ApiRoutes {
       format?: "csv" | "jsonl"
       language?: "en" | "de" | null
       separator?: "comma" | "semicolon" | "semicolon_point" | null
+      lot?: {
+        count: number
+        word?: string | null
+      } | null
     }
     answer: {
       id: string
@@ -30289,7 +30301,46 @@ export interface ApiRoutes {
       written: number
       bytes: number
       endsAt: string | null
+      filter: Record<string, string> | null
+      timeZone: string
       columns: Array<string>
+      lot: {
+        count: number
+        word: string
+        of: number | null
+        digest: string | null
+      } | null
+    }
+  }
+  /** How far a file with runs is. */
+  'run_files.get': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      format: "csv" | "jsonl"
+      rowsBy: "run" | "conversation" | "case"
+      state: "waiting" | "working" | "done" | "failed"
+      askedAt: string
+      rows: number | null
+      isCut: boolean
+      written: number
+      bytes: number
+      endsAt: string | null
+      filter: Record<string, string> | null
+      timeZone: string
+      columns: Array<string>
+      lot: {
+        count: number
+        word: string
+        of: number | null
+        digest: string | null
+      } | null
     }
   }
   /** Deletes a file with runs, or stops the work on it. The runs stay as they are. */
@@ -30309,6 +30360,165 @@ export interface ApiRoutes {
       file: string
     }
     query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** The rows that were drawn by lot, in the order of their lots, with what the table of the runs shows of each one now. */
+  'run_files.drawn': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      rows: Array<{
+        id: string
+        number: string
+        runs: Array<string>
+        row: {
+          id: string
+          caseId: string
+          run: {
+            id: string
+            caseKey: string
+            subject: string | null
+            package: string
+            workflow: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedBy: {
+              kind: "person" | "api" | "schedule" | "event" | "workflow"
+              id: string
+              name: string | null
+            }
+            isTest: boolean
+            createdAt: string
+            endedAt: string | null
+            deadlineAt: string | null
+            waitsFor: Array<{
+              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+              id: string
+              role: string | null
+              people: Array<string>
+              name: string | null
+              key: string | null
+              since: string
+              until: string | null
+              pages: {
+                read: number
+                of: number
+              } | null
+            }>
+            door: {
+              agent: string
+              namedCase: boolean
+            } | null
+            connections?: Array<{
+              name: string
+              nameTitle: string | null
+              key: string
+              title: string | null
+            }>
+          }
+          isAgain: boolean
+          conversation: {
+            id: string
+            package: string
+            agent: string
+            agentTitle: string
+            title: string | null
+            person: string | null
+            isMine: boolean
+          } | null
+          runs: number
+          of: number
+          errors: number
+          firstAt: string
+          lastAt: string
+          numbers: {
+            worked: number | null
+            waited: number | null
+            first_word: number | null
+            tokens: number | null
+            tokens_in: number | null
+            tokens_cached: number | null
+            tokens_out: number | null
+            tokens_thinking: number | null
+            tool_calls: number | null
+          }
+          costUsd: string | null
+          savedUsd: string | null
+          score: number | null
+          severity: "low" | "medium" | "high" | "critical" | null
+          marks: {
+            good: number
+            bad: number
+          } | null
+          untold: Array<"worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors">
+          packages: Array<{
+            id: string
+            title: string | null
+          }>
+          workflows: Array<{
+            id: string
+            title: string | null
+            package: string
+          }>
+          versions: Array<{
+            package: string
+            version: string
+          }>
+          agents: Array<{
+            id: string
+            title: string | null
+            package: string
+          }>
+          tools: Array<{
+            id: string
+            title: string | null
+            package: string
+            tookMs: number
+          }>
+          models: Array<string>
+          errorCodes: Array<string>
+          startedBy: Array<{
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }>
+          people: Array<{
+            id: string
+            name: string | null
+          }>
+          tags: Array<string>
+          costCentres: Array<{
+            id: string
+            title: string | null
+          }>
+          choices: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+            package: string
+          }>
+          channels: Array<string>
+          languages: Array<string>
+          files: number
+        } | null
+      }>
+    }
+  }
+  /** The whole records of all runs that were drawn by lot, in one archive: each as `runs.export` gives it, the results of their checks, the list, and how to draw the same again. */
+  'run_files.records': {
+    params: {
+      area: string
+      file: string
+    }
+    query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
     body: undefined
     answer: unknown
   }
@@ -36461,29 +36671,6 @@ export interface OtherRoutes {
     body: undefined
     answer: unknown
   }
-  /** How far a file with runs is. */
-  'run_files.get': {
-    params: {
-      area: string
-      file: string
-    }
-    query: undefined
-    body: undefined
-    answer: {
-      id: string
-      name: string
-      format: "csv" | "jsonl"
-      rowsBy: "run" | "conversation" | "case"
-      state: "waiting" | "working" | "done" | "failed"
-      askedAt: string
-      rows: number | null
-      isCut: boolean
-      written: number
-      bytes: number
-      endsAt: string | null
-      columns: Array<string>
-    }
-  }
   /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person. */
   'runs.decision': {
     params: {
@@ -37506,8 +37693,11 @@ rechecks.look +1rechecks/* oa
 runs.rows 1runs/*
 run_files.list 1run-files
 .make +2
-.delete !2{file}
+.get 2{file}
+.delete !3
 .content 3*
+.drawn 3*
+.records 3*
 run_questions.list 1run-questions
 .ask +2
 .forget !2

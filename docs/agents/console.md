@@ -241,6 +241,40 @@ curl -H "Authorization: Bearer <access key>" -H "Content-Type: application/json"
 - Whoever asks for a file stands in the [record of the area](record.md) (`runs.saved`: who, which rows and columns, and by which fields they were filtered, never what somebody looked for).
 - One person or key has three files on their way at most, and keeps the newest twenty.
 
+### A sample by lot
+
+An auditor does not read 40,000 cases. They draw 25, and then they want to see everything about each of these. Nobody may have chosen them, and that has to be provable. **Save as**, **Some of them, drawn by lot for an audit …** draws from what the filter finds: runs, conversations or cases, up to 500 of them. What was drawn has a page of its own (`runs/drawn/<file>`, `src/runs/pages/DrawnRuns.tsx`) for 30 days:
+
+- **Check all records** checks each one, one after the other, and says at each whether its record is as it was written.
+- **Save all records (ZIP)** has the whole record of each run as `runs.export` gives it (`runs/`), the list, `checks.csv` with the result of each check, `README.txt` with the word and the commands below, and `SHA256SUMS`. It is made while it is saved, so it has the records as they are then.
+- **For paper or PDF** shows each run with everything about it on pages of its own, 25 at a time. The button that prints waits until all of them are there and checked.
+
+**How nobody can choose.** The person who draws types a word, or lets the auditor type it. The lot of each run is the SHA-256 of the word, a colon and the id of the run, and those with the smallest lots are drawn. So the same word draws the same runs out of the same ones, whoever asks and however the table is sorted, and nobody can make a certain run come, or stay away, without trying one word after the other. Each try stands in the [record of the area](record.md): `runs.saved` with the word when somebody asks, and `runs.drawn` with the word, out of how many it was (`of`), and the SHA-256 of all their ids (`digest`). So do not write the name of a person into the word.
+
+A program draws like this, and then asks `/run-files/<id>`, `/run-files/<id>/drawn` for the rows with their lots and their runs, and `/run-files/<id>/records` for the archive:
+
+```sh
+curl -H "Authorization: Bearer <access key>" -H "Content-Type: application/json" https://agents.example.com/api/v1/areas/finance/run-files \
+  -d '{ "filter": { "from": "2026-01-01", "to": "2026-12-31" }, "columns": ["name", "agent", "state"], "lot": { "count": 25, "word": "Audit 2026" } }'
+```
+
+**How somebody else works it out.** Save all that the same filter finds as a file for programs (JSON lines), and run this, with no part of the Runtime:
+
+```sh
+jq -r .id runs-2027-01-02-0915.jsonl > ids.txt
+LC_ALL=C sort ids.txt | sha256sum
+while read -r id; do echo "$(printf '%s' "Audit 2026:$id" | sha256sum | cut -c1-64) $id"; done < ids.txt | LC_ALL=C sort | head -n 25
+```
+
+The second line gives the `digest` when these are all of them. The third one gives what was drawn, the first one first.
+
+- **Take days that are over.** With "the last 30 days", other runs are found tomorrow, and the same word draws other ones. The digest says so.
+- A run that was drawn stays in the sample when its state is another one meanwhile. Of a conversation or a case, the sample has the runs that fit the filter, and of more than 200 the newest 200.
+- When there are fewer than somebody wants to draw, all of them come, and the page says that nothing was left out.
+- Whoever may see the list may draw from it, and sees in the records what they see on the page of a run. Nobody else can open what was drawn. When somebody sees less of the area than when they drew, it does not open any more.
+- When the personal data of a case that was drawn is deleted, the sample goes too. The same word draws the same runs again, and the page of that run says that its data was deleted.
+- A file with a list can have 100,000 rows. Out of more than that, the lot draws all the same, and the commands above need several lists.
+
 ### Six numbers above the runs
 
 In an area with the part `runs`, six numbers stand above the runs, each beside the same number of the time before (`src/runs/cards.ts`, `src/runs/pages/RunCards.tsx`). They stand on the page of an agent and on the overview of the area too, there with a time of their own.

@@ -205,6 +205,8 @@ BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll', 'lounge', 'rotunda', 'parlour', 'turret', 'belfry', 'colonnade', 'dossier']
 // the table of the runs (#2195) has its own, because an area keeps the runs that it got first
 WITH_RUNS.push('scullery', 'larder', 'turnstile', 'belvedere', 'boardwalk', 'mezzanine', 'promenade')
+// the runs that are drawn by lot, drawn-runs.e2e.ts
+WITH_RUNS.push('tombola', 'ballot-box', 'straws')
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']

@@ -26,6 +26,9 @@ const LONGEST = 100
 /** How the table is arranged now, as a view and a file take it. */
 export type LookNow = Omit<ViewLook, 'hidden' | 'columns'> & { columns: NonNullable<ViewLook['columns']> }
 
+/** `lot`: some of the rows, drawn for an audit. */
+export type WantedFile = 'csv' | 'jsonl' | 'lot'
+
 export interface RunViewsProps {
   area: AreaOfMe
   views: Views
@@ -39,8 +42,8 @@ export interface RunViewsProps {
   timeZone: string
   /** `look`: how the view arranges the table. Without it, the table stays as it is. */
   onView(filter: Filter, view: string, look?: ViewLook | null): void
-  /** What the filter finds is wanted as a file. */
-  onFile(format: 'csv' | 'jsonl'): void
+  /** What the filter finds is wanted as a file, or some of it, drawn by lot. */
+  onFile(what: WantedFile): void
 }
 
 export function RunViews({ area, views, chosen, isChanged: isArranged, filter, look, choices, timeZone, onView, onFile }: RunViewsProps) {
@@ -59,7 +62,7 @@ export function RunViews({ area, views, chosen, isChanged: isArranged, filter, l
     </option>
   )
   /** From the menu, which closes: the focus stands on its button, and comes back to it when what it opens is closed. */
-  const save = (what: 'view' | 'csv' | 'jsonl', close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
+  const save = (what: 'view' | WantedFile, close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
     close()
     currentTarget.closest('details')?.querySelector('summary')?.focus()
     if (what === 'view') setKeeping(true)
@@ -81,7 +84,7 @@ export function RunViews({ area, views, chosen, isChanged: isArranged, filter, l
       </select>
       <Menu label={t('runs.views.save')} hasArrow className="w-72">
         {(close) =>
-          (['view', 'csv', 'jsonl'] as const).map((what) => (
+          (['view', 'csv', 'jsonl', 'lot'] as const).map((what) => (
             <Button key={what} aria-haspopup={what === 'view' ? 'dialog' : undefined} className="justify-start border-transparent text-start" onClick={save(what, close)}>
               {t(`runs.views.save.${what}`)}
             </Button>

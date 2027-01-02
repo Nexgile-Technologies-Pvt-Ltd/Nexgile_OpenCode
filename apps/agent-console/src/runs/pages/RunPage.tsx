@@ -1,6 +1,6 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
 import { serverNow } from '@nexgile/ui/server-clock'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
@@ -16,7 +16,7 @@ import { NoRealWork } from '../../ui/ForTests.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Failed, Page, Waiting } from '../../ui/Page.tsx'
+import { Failed, KnownPart, Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { toldSentence } from '../budget.ts'
@@ -203,6 +203,47 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
         </>
       )}
     </Page>
+  )
+}
+
+export interface RunOnPaperProps {
+  area: AreaOfMe
+  me: ConsolePageProps['me']
+  run: string
+  /** Which one of several it is. */
+  place: string
+  /** Everything of it is there, and its record was checked. */
+  onReady(): void
+}
+
+/** One of several runs on a page for paper (`DrawnRuns.tsx`): what `print` shows of it, without the page around it. */
+export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProps) {
+  const known = useAnswer('runs.get', { params: { area: area.id, run: id } })
+  const [followed, askEvents] = useRunEvents(area.id, id)
+  const run = known.data
+  const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
+  const [isChecked, setChecked] = useState(false)
+  // a run that goes on is there with what it has until now, and one without an answer says so
+  const isThere = known.error !== null || (run !== undefined && (followed.isComplete || followed.error !== null || run.recordDeleted))
+  useEffect(() => {
+    if (isThere && isChecked) onReady()
+  }, [isThere, isChecked])
+  const title = useId()
+  return (
+    <section aria-labelledby={title} data-on-paper={id} className="mt-10 border-t pt-6 print:mt-0 print:break-before-page print:border-t-0 print:pt-0">
+      <p className="text-label text-secondary">{place}</p>
+      <h2 id={title} className="mb-4 text-title wrap-anywhere">{run ? visible(nameOfRun(run)) : id}</h2>
+      <KnownPart known={known}>
+        {run && (
+          <>
+            <Head area={area.id} me={me.id} run={run} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
+            <NoRealWork />
+            {followed.error ? <Failed error={followed.error} refresh={askEvents} /> : <Told area={area} me={me} run={run} ask={askEvents} at={null} followed={followed} times={times} depth="print" rest={[]} starts={0} again={null} atWork={null} />}
+          </>
+        )}
+      </KnownPart>
+      <OpenPage<ProofProps> page={PROOF} area={area.id} run={id} isPrint among={{ title, onChecked: () => setChecked(true) }} />
+    </section>
   )
 }
 

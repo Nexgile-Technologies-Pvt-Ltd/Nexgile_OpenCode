@@ -11,13 +11,19 @@ import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { decrypt, encrypt, type RuntimeKeys } from '../record/case-keys.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { openSecret, sealSecret } from '../secrets/stored.ts'
-import { addRunFile, deleteOldRunFiles, deleteRunFile, endRunFile, getRunFile, leaveRunFile, listRunFiles, nextRunFilePart, planRunFile, putRunFilePart, readRunFilePart, type RowsAsked, type RunFileOwner, type RunFileRow, type RunFileTake, type Store, takeRunFile } from '../store/index.ts'
+import { addRunFile, deleteOldRunFiles, deleteRunFile, endRunFile, getRunFile, leaveRunFile, listRunFiles, type LotAsked, nextRunFilePart, planRunFile, putRunFilePart, readRunFileKeys, readRunFilePart, type RowsAsked, type RunFileOwner, type RunFileRow, type RunFileTake, type Store, takeRunFile } from '../store/index.ts'
 
 /** So many rows one file has at most. */
 export const MOST_FILE_ROWS = 100_000
 const ROWS_OF_A_PART = 1000
 /** For so long after it is ready somebody can open it. */
 export const FILE_KEPT_MS = 24 * 3_600_000
+/** An audit takes longer: so long for runs that were drawn by lot. */
+export const LOT_KEPT_MS = 30 * 24 * 3_600_000
+/** So many rows are drawn at most: each of them is for a person who reads it. */
+export const MOST_DRAWN = 500
+/** A word that nobody has chosen. */
+export const wordForLot = (): string => randomBytes(8).toString('hex')
 /** A program says with each part that it goes on. After so long without a word another one takes the file. */
 const TAKEN_MS = 30_000
 /** Whoever could not make it so often will not make it. */
@@ -53,14 +59,14 @@ export class RunFileDesk {
   constructor(private readonly options: RunFileOptions) {}
 
   /** Asks for one. It stands in the record of the area who took which runs out of the Runtime. `too_many`: so many of theirs are on their way already. */
-  async ask(areaId: string, { owner, asked, told }: { owner: RunFileOwner; asked: Json; told: JsonObject }): Promise<RunFileRow | 'too_many'> {
+  async ask(areaId: string, { owner, asked, told, lot }: { owner: RunFileOwner; asked: Json; told: JsonObject; lot?: LotAsked | undefined }): Promise<RunFileRow | 'too_many'> {
     const { store, clock, keys } = this.options
     const id = Bun.randomUUIDv7()
     const sealed = sealSecret(keys, ['run_file', areaId, id], randomBytes(32).toString('base64'))
     const done = await store.inArea(areaId, async (tx) => {
       const askedAt = clock.now()
-      if ((await addRunFile(tx, { id, owner, askedAt, asked, key: sealed })) === 'too_many') return 'too_many'
-      await addAreaEvent(tx, clock, { type: 'runs.saved', v: 1, actor: owner, details: { file: id, ...told } })
+      if ((await addRunFile(tx, { id, owner, askedAt, asked, key: sealed, lot })) === 'too_many') return 'too_many'
+      await addAreaEvent(tx, clock, { type: 'runs.saved', v: 1, actor: owner, details: { file: id, ...told, ...(lot && { lot: { ...lot } }) } })
       return getRunFile(tx, id, owner, askedAt)
     }, 'run_files.ask')
     for (const wake of this.wakes.get(areaId) ?? []) wake()
@@ -77,6 +83,11 @@ export class RunFileDesk {
 
   delete(areaId: string, owner: RunFileOwner, id: string): Promise<boolean> {
     return this.options.store.inArea(areaId, (tx) => deleteRunFile(tx, id, owner), 'run_files.delete')
+  }
+
+  /** The rows of it in their order: the ids of runs, or those of cases. */
+  keysOf(areaId: string, id: string): Promise<string[]> {
+    return this.options.store.inArea(areaId, (tx) => readRunFileKeys(tx, id), 'run_files.keys')
   }
 
   /** The bytes of a file that is ready, a part after the other. Throws when a part is gone meanwhile, so that nobody takes half a file for a whole one. */
@@ -126,7 +137,7 @@ export class RunFileDesk {
     const take: RunFileTake = { id: file.id, program, takes: file.takes }
     const end = (state: 'done' | 'failed'): Promise<boolean> => {
       const at = clock.now()
-      return store.inArea(areaId, (tx) => endRunFile(tx, take, { state, at, endsAt: new Date(at.getTime() + FILE_KEPT_MS) }), 'run_files.end')
+      return store.inArea(areaId, (tx) => endRunFile(tx, take, { state, at, endsAt: new Date(at.getTime() + (file.lot && state === 'done' ? LOT_KEPT_MS : FILE_KEPT_MS)) }), 'run_files.end')
     }
     try {
       if ((await this.make(areaId, file, take, signal)) === 'whole') await end('done')
@@ -147,7 +158,15 @@ export class RunFileDesk {
     const { id } = file
     const maker = await makerFor(areaId, file.asked)
     const key = this.keyOf(areaId, id, file.key)
-    if (file.rows === null && !(await store.inArea(areaId, (tx) => planRunFile(tx, take, maker.rows, { most, perPart: rowsOfPart }), 'run_files.plan'))) return 'not_mine'
+    if (file.rows === null) {
+      const planned = await store.inArea(areaId, async (tx) => {
+        const plan = await planRunFile(tx, take, maker.rows, { most, perPart: rowsOfPart })
+        // whoever draws again until the right ones come stands there with each draw, and the digest says out of which runs it was
+        if (plan?.lot) await addAreaEvent(tx, clock, { type: 'runs.drawn', v: 1, actor: file.owner, details: { file: id, rows: maker.rows.by, drawn: plan.rows, lot: { ...plan.lot } } })
+        return plan
+      }, 'run_files.plan')
+      if (!planned) return 'not_mine'
+    }
     const keep = (number: number, { text, rows }: { text: string; rows: number }): Promise<boolean> => {
       const whole = Buffer.from(`${number === 0 ? maker.head : ''}${text}`)
       const body = encrypt(key, aboutPart(areaId, id, number), deflateRawSync(whole, { level: 3 }))
