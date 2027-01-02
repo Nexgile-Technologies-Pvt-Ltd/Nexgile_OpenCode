@@ -158,6 +158,22 @@ describe('the pipeline of a question', () => {
     expect(without(1_000)().others).toEqual(['customers'])
   })
 
+  test('says which numbers the database works out, so that none of them is given that it has rounded', () => {
+    const counted = (text: string, isPlain = false) => { const { names, counted: all } = write(text, { isPlain }); return [names.length, all] }
+    expect(counted('select country, count(*), sum(total), min(total) from order group by country')).toEqual([4, ['sum_total']])
+    // the sizes say whether something was rounded on the way, and only where the numbers can have got so long
+    expect(counted('select country, sum(total * 1.19) from order group by country')).toEqual([3, ['sum_total', 'sum_size_total']])
+    expect(counted('select country, max(total * 1.19) from order group by country')).toEqual([2, ['max_total']])
+    expect(counted('select no, total * 1.19 from order')).toEqual([2, ['value']])
+    expect(counted('select no, total + 1, total from order')).toEqual([3, []])
+    // what is divided is rounded in every database
+    expect(counted('select sum(total / 3), max(total * 2 / 3) from order')).toEqual([2, []])
+    expect(counted('select avg(total) from order')).toEqual([2, ['sum_total']])
+    // with a look into another collection the sizes are put together as the sums are
+    const WITH = 'from order o join customer c on o.customer = c.no group by c.segment'
+    for (const isPlain of [false, true]) expect(counted(`select c.segment, sum(o.total * 1.19) ${WITH}`, isPlain)).toEqual([3, ['sum_total', 'sum_size_total']])
+    expect(write(`select c.segment, sum(o.total * 1.19) ${WITH}`).read(['A', '25', '25'])).toEqual(['A', '25'])
+  })
   test('does before the look into another collection what can be done there, and asks it only when the answer stays the same', () => {
     const WITH = 'from order o join customer c on o.customer = c.no'
     const steps = (text: string, isPlain = false, tables = {}) => { const { stages, early } = write(text, { isPlain, tables }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }

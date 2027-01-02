@@ -712,7 +712,7 @@ export class RowsWriter {
       }
       case 'math': {
         const [left, right] = [this.worked(expr.left), this.worked(expr.right)]
-        const sql = expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : `${left.sql} ${expr.op} ${right.sql}`
+        const sql = expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : expr.op === '*' && this.sql.times ? this.sql.times(left.sql, right.sql) : `${left.sql} ${expr.op} ${right.sql}`
         return { is: 'number', sql: `(${sql})`, isFixed: left.isFixed && right.isFixed && expr.op !== '/' }
       }
       case 'reference': {

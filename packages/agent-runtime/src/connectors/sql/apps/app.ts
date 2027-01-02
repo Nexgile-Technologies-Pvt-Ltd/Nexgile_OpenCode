@@ -142,6 +142,20 @@ const IN_QUESTIONS: Readonly<Record<Exclude<FieldType, 'text'>, RegExp>> = {
 }
 const ANY_TIME = new RegExp(`^${DAY}[T ]${CLOCK}(?:Z|[+-]\\d\\d(?::?\\d\\d)?)?$`)
 const NUMBER = /^-?\d{1,60}(?:\.\d{1,60})?(?:E[+-]?\d{1,3})?$/i
+const MOST_WHOLE = 2n ** 63n
+/** The digits before the point, without zeros that say nothing, or null for a number with an exponent. A floating number would make 10,000,000,000,000,000 of 9,999,999,999,999,999.99. */
+const beforePoint = (cell: string): string | null => (/e/i.test(cell) ? null : cell.replace(/^-?0*/, '').replace(/\..*$/, ''))
+function isWhole(cell: string): boolean {
+  const digits = beforePoint(cell)
+  if (digits === null) return Number.isSafeInteger(Number(cell))
+  const size = BigInt(digits === '' ? 0 : digits)
+  return /^[^.]*(?:\.0*)?$/.test(cell) && (size < MOST_WHOLE || (size === MOST_WHOLE && cell.startsWith('-')))
+}
+function hasRoom(cell: string, [all, behind]: readonly [number, number]): boolean {
+  const most = Math.min(38, Math.max(all, behind)) - Math.min(38, behind)
+  const digits = beforePoint(cell)
+  return digits === null ? Math.abs(Number(cell)) < 10 ** most : digits.length <= most
+}
 /**
  * Whether it can be a value of this field, as it is written into a question without quotes. A value can come out of a record of another table, where anybody may have
  * written it: `1) OR (Name LIKE '%` is no number.
@@ -157,8 +171,8 @@ export function hasCellForm({ type, digits }: Pick<AppField, 'type' | 'digits'>,
   if (cell === null) return true
   switch (type) {
     case 'text': return true
-    case 'whole': return NUMBER.test(cell) && Number.isInteger(Number(cell)) && Math.abs(Number(cell)) < 2 ** 63
-    case 'decimal': return NUMBER.test(cell) && (digits === undefined || Math.abs(Number(cell)) < 10 ** (Math.min(38, Math.max(...digits)) - Math.min(38, digits[1])))
+    case 'whole': return NUMBER.test(cell) && isWhole(cell)
+    case 'decimal': return NUMBER.test(cell) && (digits === undefined || hasRoom(cell, digits))
     case 'double': return NUMBER.test(cell) && Number.isFinite(Number(cell))
     case 'yes_no': case 'day': case 'clock': return IN_QUESTIONS[type].test(cell)
     case 'moment': case 'local': return ANY_TIME.test(cell)

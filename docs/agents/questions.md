@@ -848,6 +848,8 @@ fields:
 - **A field is read by what the map says it is.** One document has `total` as a number, the next one as the text `"1204.50"`: both count. A day can be a `Date`, or a text such as
   `2027-03-04`. What cannot be read so, such as `03.04.2027` for a day or "n/a" for an amount, is an empty value, and never an error or a guess.
 - Text without a letter, `null` and a field that is not there are all the same: empty.
+- **A number has 34 digits at most.** MongoDB rounds away what is behind them and does not say so. A sum or a product that is so large that one of its first twelve digits
+  behind the point could be lost is refused, and nobody gets one that is nearly right. It takes two amounts of 17 digits each to come there.
 - A list inside of documents is for questions. [A read with its own call](databases.md#databases-of-documents) takes the documents, and reads `lines.sku` as a list.
 
 **A draft** comes from the documents, because MongoDB has no list of its fields. The Runtime looks at up to 1,000 of them, the oldest and the newest ones, and at the rule for

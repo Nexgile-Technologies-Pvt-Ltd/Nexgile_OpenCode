@@ -59,6 +59,11 @@ describe('the normal way', () => {
     // a complaint without a customer says nothing about anybody
     expect(await ask(`exists (${open} and t.id = 5)`)).toEqual([])
   })
+  test('what two sources know is multiplied with every digit, also where the product has more than 18 of them', async () => {
+    const sources = await sourcesWith({ ...COMPANY, ticket: [{ id: '1', client_no: '1', minutes: '12345' }], invoice: [{ company: '10', no: '1', kunnr: '0000000001', amount: '1234567890123.45' }] })
+    const result = await runPlan(plan('select i.amount * t.minutes as one, t.minutes * i.amount as other from customer c join invoice i on i.kunnr = c.kunnr join ticket t on t.client_no = c.kunnr'), sources.source(), { asker })
+    expect(lines(result)).toEqual([['15240740603573990.25', '15240740603573990.25']])
+  })
   test('a customer that its source has twice is one, also when nobody else is asked, and the answer says so', async () => {
     const sources = await sourcesWith({ ...COMPANY, debtor: [...COMPANY.debtor!, { kunnr: '1', name: 'One again' }] })
     const result = await runPlan(plan('select count(*), count(distinct c.country) from customer c'), sources.source(), { asker })

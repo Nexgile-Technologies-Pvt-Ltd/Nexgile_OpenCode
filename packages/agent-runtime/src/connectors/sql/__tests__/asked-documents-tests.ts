@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { rowsFor } from '@nexgile/agent-spec/asked'
-import type { Document } from 'mongodb'
+import { Decimal128, type Document, Double, Long } from 'mongodb'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
 import { answerOf, type AnswerTable } from '../../../own-tables/answer.ts'
@@ -102,6 +102,30 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
         }
       }, 60_000)
 
+      test('a number with more digits than MongoDB keeps is not given, and one that fits has all of them', async () => {
+        const { of, list } = places['order-line']
+        const linesWith = (no: string, all: Array<[amount: string, pieces: string]>): Document[] => {
+          const values = all.map(([amount, pieces]) => (no.endsWith('floating') ? [new Double(Number(amount)), new Double(Number(pieces))] as const : [Decimal128.fromString(amount), Long.fromString(pieces)] as const))
+          return list ? [{ _id: no as never, no, lines: values.map(([amount, count], at) => ({ at, item: { no: 'P' }, amount, count })) }] : values.map(([amount, pieces], at) => ({ order_no: no, line_no: at, product: 'P', line_amount: amount, pieces }))
+        }
+        const [large, many] = ['1234567890123456789.01', '9007199254740993']
+        const all = { floating: [['0.01', '3'], ['12345678901.25', '1000000']], fits: [[large, '1234567'], [`-${large}`, '1234567'], ['0.01', '1'], ['9999999999999999.99', '-1']], long: [[large, many]], lost: [[large, many], ['0.01', '1'], [`-${large}`, many]] } satisfies Record<string, Array<[string, string]>>
+        try {
+          await shop.db.collection<Document>(of).insertMany(Object.entries(all).flatMap(([no, lines]) => linesWith(`wide-${no}`, lines)))
+          const of_ = (no: string, what: string) => ask(operationOf(`select ${what} from order_line where order_no = 'wide-${no}'`))
+          expect(linesOf(await of_('fits', 'sum(line_amount * pieces), sum(line_amount), max(pieces)') as never)).toEqual([['-9999999999999999.98', '10000000000000000', '1234567']])
+          // MongoDB makes 15 digits of each of these, so the 34 of their sum are zeros at the end
+          expect(linesOf(await of_('floating', 'sum(line_amount * pieces)') as never)).toEqual([['12345678901250000.03']])
+          // without the cent in the last one everybody would believe the 0
+          for (const [no, what] of [['long', 'sum(line_amount * pieces)'], ['long', 'max(line_amount * pieces)'], ['long', 'line_amount * pieces as n'], ['lost', 'sum(line_amount * pieces)']] as const) {
+            expect([no, what, await of_(no, what)]).toMatchObject([no, what, { kind: 'refused', code: 'bad_query', message: expect.stringContaining('more digits than the 34 that MongoDB keeps') }])
+          }
+          expect(linesOf(await of_('lost', 'sum(line_amount), sum(pieces)') as never)).toEqual([['0.01', '18014398509481987']])
+        } finally {
+          await shop.db.collection(of).deleteMany({ $or: [{ no: /^wide-/ }, { order_no: /^wide-/ }] })
+        }
+      })
+
       test('the connection can allow fewer lines, and then there are more', async () => {
         shop.connections.few = { settings: { ...shop.settings, most_rows: 5 }, password: shop.secret }
         const outcome = await done(operationOf('select order_no from order order by order_no'), 'few')
@@ -180,5 +204,6 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
   acrossByChance('two MongoDB and a PostgreSQL, with strange values', beside, { odd: 'all' })
   acrossByChance('two MongoDB and a PostgreSQL, with amounts of 14 digits', beside, { odd: 'large' })
   acrossByChance('two MongoDB and a PostgreSQL, with strange days', beside, { odd: 'days' })
+  acrossByChance('two MongoDB and a PostgreSQL, with wide numbers', beside, { odd: 'wide' })
   numbersByChance('two MongoDB and a PostgreSQL', beside)
 }

@@ -62,6 +62,8 @@ export interface QuestionSql {
   beside?(name: string, sort: ColumnSort, number: string | null): string | null
   /** How many rows have something here. */
   count(what: string): string
+  /** For a system that keeps too few digits when it multiplies two numbers as they are. */
+  times?(left: string, right: string): string
   /** Divided by nothing or by zero it is no value. */
   divided(left: string, right: string): string
   /** Whether a column says yes. */

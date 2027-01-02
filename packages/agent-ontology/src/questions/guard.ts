@@ -11,7 +11,7 @@ export const FILTERS: ReadonlySet<string> = new Set([...LOGIC])
 export const OPERATORS: ReadonlySet<string> = new Set([
   ...LOGIC, '$ne', '$not', '$literal', '$let', '$cond', '$switch', '$ifNull', '$convert', '$isArray', '$trim', '$substrBytes', '$indexOfCP', '$regexMatch',
   '$map', '$filter', '$reduce', '$concatArrays', '$setDifference', '$size',
-  '$add', '$subtract', '$multiply', '$divide', '$floor', '$ceil', '$toLong', '$sum', '$min', '$max', '$addToSet', '$push',
+  '$add', '$subtract', '$multiply', '$divide', '$abs', '$floor', '$ceil', '$toLong', '$sum', '$min', '$max', '$addToSet', '$push',
   '$dateToParts', '$dateFromParts', '$dateFromString', '$year', '$month', '$dayOfMonth', '$isoDayOfWeek',
 ])
 /** Names of a value inside of an expression. What the database calls so itself, such as `$$ROOT`, is not among them. */

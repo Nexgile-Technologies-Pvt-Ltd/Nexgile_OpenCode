@@ -103,6 +103,15 @@ const NO_ROOM: ReadonlySet<unknown> = new Set([146, 292, 4568, 10_334, 16_819, 1
 /** A collection that is spread over several machines, in a version that does not look into such a one. */
 const IS_SPREAD: ReadonlySet<unknown> = new Set([28_769, 51_069])
 
+/** The room that it has for a number, and nothing says that there was more. */
+const MOST_DIGITS = 34
+/**
+ * Below this, 34 digits are at least twelve behind the point, which is all that two amounts of up to six make together. The digits behind those come from floating numbers: of 0.01 it makes
+ * `0.0100000000000000`, and a sum of prices that somebody keeps so fills all 34 with zeros.
+ */
+const LARGE = 1e22
+const mayBeRounded = (value: unknown): boolean => value instanceof Decimal128 && Math.abs(Number(value.toString())) >= LARGE &&value.toString().replace(/E.*$/, '').replace(/^[-0.]*/, '').replace('.', '').length >= MOST_DIGITS
+
 export async function askMongo(db: Db, { question, limit, label, timeoutMs, mostBytes, into }: PipelineRequest, signal: AbortSignal): Promise<Omit<RawAnswer, 'behindSeconds'>> {
   const begin = performance.now()
   const leftMs = () => Math.max(1, Math.ceil(begin + timeoutMs - performance.now()))
@@ -114,6 +123,7 @@ export async function askMongo(db: Db, { question, limit, label, timeoutMs, most
   const cursor = db.collection(question.collection).aggregate(pipelineFrom(question.stages), { ...AS_KEPT, collation: EACH_LETTER, allowDiskUse: false, maxTimeMS: leftMs(), signal, ...(label && { comment: labelText(label) }) } as AggregateOptions)
   try {
     for await (const document of cursor) {
+      if (question.counted.some((name) => mayBeRounded(document[name]))) throw new SqlFailure('refused', 'bad_query', 'A number of this question can have more digits than the 34 that MongoDB keeps, so there is no number in place of a wrong one. Ask for a shorter time, or for the numbers that it is made of.')
       const cells = docFrom(document)
       if (!rows.add(question.names.map((name) => cellOf(cells.get(name)).text))) break
       if (rows.room) await rows.room

@@ -16,3 +16,4 @@ chanceTests('three PostgreSQL, with contacts that are a thing and name their cus
 chanceTests('three PostgreSQL, with strange values', three, FEWER, { odd: 'all' })
 chanceTests('three PostgreSQL, with amounts of 14 digits', three, FEWER, { odd: 'large' })
 chanceTests('three PostgreSQL, with strange days', three, FEWER, { odd: 'days' })
+chanceTests('three PostgreSQL, with wide numbers', three, FEWER, { odd: 'wide' })

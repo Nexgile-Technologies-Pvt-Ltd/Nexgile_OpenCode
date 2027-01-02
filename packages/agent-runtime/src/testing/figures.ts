@@ -118,6 +118,8 @@ const TYPES: Record<SqlEngine, Types> = {
 /** A backslash in a text begins another sign there. */
 const BACKSLASH_BEGINS: readonly SqlEngine[] = ['mysql', 'mariadb', 'snowflake', 'redshift']
 const HAS_YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
+/** For a column with a value that the usual one has no room for. */
+const WIDE_COUNT: Partial<Record<SqlEngine, string>> = { oracle: 'number(19)', bigquery: 'int64', snowflake: 'number(38)' }
 /** The columns whose times have no zone in the database. */
 const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
 
@@ -132,7 +134,9 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
   const names = Object.keys(fields)
   const typeOf = (name: string): string => {
     const { type, format } = fields[name] as { type: string; format?: string }
-    if (type === 'integer') return types.count
+    const most = type === 'integer' || format === 'decimal' ? Math.max(0, ...rows.map((row) => String(row[name] ?? '').replace(/^-|\..*$/g, '').length)) : 0
+    if (type === 'integer') return most > 9 ? WIDE_COUNT[engine] ?? 'bigint' : types.count
+    if (format === 'decimal' && most > 12) return types.amount.replace('14, 2', '38, 2').replace('numeric', engine === 'bigquery' ? 'bignumeric' : 'numeric')
     if (type === 'boolean') return types.yes
     // a rate has more digits than an amount
     if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : types.amount
