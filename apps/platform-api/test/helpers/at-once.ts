@@ -1,17 +1,22 @@
 import type { TransactionSQL } from 'bun'
 import type { OrgsWorld } from './two-orgs.ts'
 
+/** One look may meet a change that waits for another one for a millisecond, which a busy machine shows more often. */
+const LOOKS = 3
+
 /**
- * For a test of two changes at once: comes back as soon as `answer` is there, or somebody waits for a lock in this database (as `answer` does
+ * For a test of two changes at once: comes back as soon as `answer` is there, or somebody keeps waiting for a lock in this database (as `answer` does
  * for the rows that the test's own transaction holds). After five seconds it says that neither happened.
  */
 export async function answeredOrWaiting(w: OrgsWorld, answer: Promise<unknown>): Promise<'answered' | 'waiting'> {
   let isAnswered = false
   void answer.finally(() => (isAnswered = true)).catch(() => {})
+  let waited = new Map<string, number>()
   for (let i = 0; i < 200; i++) {
     if (isAnswered) return 'answered'
-    const [row] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
-    if (row.n > 0) return 'waiting'
+    const waiting = (await w.t.admin`select pid || ' ' || query_start as who from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as { who: string }[]
+    waited = new Map(waiting.map(({ who }) => [who, (waited.get(who) ?? 0) + 1]))
+    if ([...waited.values()].some((looks) => looks >= LOOKS)) return 'waiting'
     await Bun.sleep(25)
   }
   throw new Error('neither an answer nor a wait for a lock within five seconds')

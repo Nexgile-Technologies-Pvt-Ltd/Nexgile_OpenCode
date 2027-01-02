@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { pageOverWay } from '../support/dead-lines.ts'
+import { systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** `GET …/spec-projects/:id/events`, and not the questions of a page that has no stream. */
@@ -83,6 +84,37 @@ test('the same for the bell: each time it counts what is new for its person', as
       await isCounted(drop)
     }
     expect(refused).toEqual([])
+  } finally {
+    await way.close()
+  }
+})
+
+test('the same for a chat with the agent: each word of an answer and its end are there, however often its line is lost', async ({ browser, specsTeam }) => {
+  test.slow()
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Dead lines', key: 'DED' })
+  const [chatId, answerId] = [randomUUID(), randomUUID()]
+  await systemSql([
+    `insert into spec_agent_chats (id, org_id, project_id, user_id, title) values ('${chatId}', '${team.orgId}', '${project.id}', '${team.owner.userId}', 'Returns')`,
+    `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at, finished_at) values ('${randomUUID()}', '${team.orgId}', '${chatId}', 'person', 'Who pays?', 'done', now() - interval '2 seconds', now())`,
+    `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status) values ('${answerId}', '${team.orgId}', '${chatId}', 'agent', '', 'streaming')`,
+  ])
+  const writes = (text: string, more = '') => systemSql([`update spec_agent_chat_messages set text = '${text}', seq = seq + 1 ${more} where org_id = '${team.orgId}' and id = '${answerId}'`])
+  const way = await pageOverWay(browser, await team.owner.page.context().storageState())
+  try {
+    await way.page.goto(`${specsPaths.project(team.orgSlug, project.key)}/ask?chat=${chatId}`)
+    const answers = way.page.locator('[data-chat-message="agent"]')
+    await expect(answers).toHaveCount(1)
+    for (let drop = 1; drop <= 7; drop++) {
+      way.breaks(true)
+      await way.comesBack()
+      await writes(Array.from({ length: drop }, (_, i) => `Word ${i + 1}.`).join(' '))
+      await expect(answers, `after drop ${drop}`).toContainText(`Word ${drop}.`, { timeout: 15_000 })
+    }
+    await expect(way.page.locator('[data-chat-cancel]')).toBeVisible()
+    await writes('The shop pays.', ", status = 'done', finished_at = now()")
+    await expect(answers).toContainText('The shop pays.', { timeout: 15_000 })
+    await expect(way.page.locator('[data-chat-cancel]')).toHaveCount(0)
   } finally {
     await way.close()
   }
