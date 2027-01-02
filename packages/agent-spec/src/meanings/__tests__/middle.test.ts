@@ -74,20 +74,33 @@ describe('a number of the company that is one', () => {
     const lines = [['AT', '2', '0', '1', '2'], ['CH', '5', '1', '3', '5'], ['CH', '9', '1', '0', '9'], ['DE', '4', '0', '2', '4'], ['DE', '8', '2', '2', '8']]
     expect(workOnLines(toAsk, lines, false).rows).toEqual([['DE', '8', '6'], ['CH', '7', '5']])
   })
-  test('stands in no number over several sources, and both say why', () => {
+  test('stands in a number over several sources, and in the formula of another number', () => {
     const at = (...all: Parameters<typeof number>[]) => { const map = company(); for (const one of all) map.numbers[one[0]] = number(...one); return checkAcross(all[0]![0], map) }
     const wait = ['typical', { object: 'order', formula: 'median(shipping)', day: 'ordered_on' }] as [string, Partial<PackageNumber>]
-    // alone it is a number like the others: the map knows its table, its day and its currency
-    expect(at(wait)).toMatchObject({ problems: [], number: { currency: 'EUR', parts: [{ object: 'order', calls: [{ name: 'percentile', share: { at: '0.5' } }] }] } })
-    expect(at(['mine', { thing: 'order', formula: 'median(shipping)' }])).toMatchObject({ number: null, problems: [{ path: ['formula'], code: 'not_allowed', message: expect.stringContaining('Name the table that has the value with "object", in place of "thing".') }] })
-    expect(at(['mine', { thing: 'order', formula: '100 * typical / count()' }], wait)).toMatchObject({ number: null, problems: [{ path: ['formula'], code: 'not_allowed', message: expect.stringContaining('So no other number is made of it.') }] })
+    const inTheMiddle = { name: 'percentile', share: { at: '0.5' } }
+    expect(at(wait)).toMatchObject({ problems: [], number: { currency: 'EUR', parts: [{ object: 'order', calls: [inTheMiddle] }] } })
+    expect(at(['mine', { thing: 'order', formula: 'median(shipping)' }])).toMatchObject({ problems: [], number: { currency: 'EUR', parts: [{ object: 'order', calls: [inTheMiddle] }] } })
+    expect(at(['mine', { thing: 'order', formula: '100 * typical / average(shipping)' }], wait)).toMatchObject({ problems: [], number: { parts: [{ number: 'typical', calls: [inTheMiddle] }, { number: 'mine', calls: [{ name: 'average' }] }] } })
+    // the share is no value of a row, and a condition stands behind it
+    expect(at(['mine', { thing: 'order', formula: 'percentile(shipping, 0.9, shipping > 5)' }])).toMatchObject({ problems: [], number: { parts: [{ calls: [{ name: 'percentile', args: [{ kind: 'reference' }, { kind: 'compare' }], share: { at: '0.9' } }] }] } })
+    expect(at(['mine', { thing: 'order', formula: 'percentile(shipping, 9)' }])).toMatchObject({ number: null, problems: [{ path: ['formula'], code: 'wrong_arguments' }] })
   })
-  test('beside numbers of other tables it says that it has to be asked for alone', () => {
+  test('has the currency, the tax and the unit of its values, and says what is wrong with them as an average does', () => {
+    const map = company()
+    Object.assign(map.objects.order!.fields, { shipping: { ...map.objects.order!.fields.shipping!, tax: 'included' }, weight: { ...map.objects.order!.fields.weight!, unit: 'kg' } })
+    const at = (formula: string, more: Partial<PackageNumber>) => { map.numbers.mine = number('mine', { thing: 'order', formula, unit: undefined, ...more }); const { problems, number: made } = checkAcross('mine', map); return [made === null, ...problems.map(({ code, severity }) => `${code} ${severity}`)] }
+    const all: Array<[string, Partial<PackageNumber>, Array<string | boolean>]> = [
+      ['shipping', { unit: 'EUR' }, [false]], ['shipping', { unit: 'USD' }, [true, 'wrong_currency error']], ['net_amount', {}, [true, 'wrong_currency error']],
+      ['shipping', { unit: 'EUR', tax: 'excluded' }, [true, 'wrong_tax error']], ['weight', { unit: 'kg' }, [false]], ['weight', { unit: 't' }, [true, 'wrong_unit error']],
+    ]
+    for (const [value, more, right] of all) for (const formula of [`average(${value})`, `median(${value})`, `percentile(${value}, 0.9)`]) expect([formula, more, at(formula, more)]).toEqual([formula, more, right])
+  })
+  test('beside numbers of other tables', () => {
     const map = company()
     map.numbers.typical = number('typical', { object: 'order', formula: 'median(shipping)', day: 'ordered_on' })
     const all = askableOf({ ...map, examples: {} }, Object.keys(map.objects), () => true, ['sales'], { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
     const check = (query: string) => checkQuestion(query, all, { today: '2026-12-31', limit: 500, overLines: 50_000 })
-    expect(check('SELECT typical, claims_per_thousand')).toMatchObject({ ok: false, problems: [{ code: 'not_allowed', message: expect.stringContaining('does not stand beside numbers of other tables. Ask for it in a query of its own.') }] })
+    expect(check('SELECT typical, claims_per_thousand')).toMatchObject({ ok: true, question: { across: { asked: [{ number: { id: 'typical' } }, { number: { id: 'claims-per-thousand' } }] } } })
     const alone = check("SELECT date_trunc('month', ordered_on) AS month, typical FROM order GROUP BY 1")
     expect(alone).toMatchObject({ ok: true, toAsk: { near: { places: [{ share: { at: '0.5' } }] } } })
   })

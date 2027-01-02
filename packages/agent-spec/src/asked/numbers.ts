@@ -249,7 +249,6 @@ class Numbers {
     if (number === null && !known) return this.fail('not_allowed', `"${title}" cannot stand beside numbers of other tables. Ask for it in a query of its own.`, spot)
     if (number !== null && !known && objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `The person who asks may see no row of "${title}". Say so, and do not look for another way.`, spot)
     if (number === null || objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `"${title}" is made of several sources, and the person who asks may not ask all of them. So there is no number for them: a part of it would look like the whole. Say so, and do not look for another way.`, spot)
-    if (number.parts.some(({ calls }) => calls.some((call) => call.name === 'percentile'))) return this.fail('not_allowed', `"${title}" says which value lies at a place among all rows of its table, such as the one in the middle, and does not stand beside numbers of other tables. Ask for it in a query of its own.`, spot)
     this.numbers.set(id, number)
     return number
   }

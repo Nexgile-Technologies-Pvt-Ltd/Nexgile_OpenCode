@@ -5,12 +5,12 @@
  * A group that one of them does not have stays: no claims are 0 claims, and an average of nothing is no number. Divided by zero there is no number either,
  * and the line says why.
  */
-import { exprChangedFrom } from '@nexgile/agent-spec/asked'
+import { exprChangedFrom, valueAt } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { backFrom, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
-import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
+import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartKey, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
 
 /** Why a line has no number: nothing counts there, something is divided by zero, something has changed from 0 or from a loss, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
@@ -43,7 +43,7 @@ const read = (text: string | null | undefined): Exact | null => {
   return exact
 }
 /** What a function gives over no rows. */
-const ofNothing = (name: PartCall['name']): Exact | null => (name === 'min' || name === 'max' ? null : ZERO)
+const ofNothing = (name: PartCall['name']): Exact | null => (name === 'min' || name === 'max' || name === 'percentile' ? null : ZERO)
 const isLess = (a: Exact, b: Exact): boolean => a.over * b.under < b.over * a.under
 
 /**
@@ -52,7 +52,7 @@ const isLess = (a: Exact, b: Exact): boolean => a.over * b.under < b.over * a.un
 export async function workOut(numbers: readonly AcrossNumber[], wanted: readonly WantedOf[], ask: Ask, titleOf: (id: string) => string = (id) => id): Promise<Worked> {
   const asked = new Map<string, Promise<readonly PartLine[]>>()
   const once = (question: PartQuestion): Promise<readonly PartLine[]> => {
-    const key = JSON.stringify({ ...question, ways: [...question.ways] }, (name, value: unknown) => (name === 'from' || name === 'to' ? (typeof value === 'number' ? undefined : value) : value))
+    const key = sameText({ ...question, ways: [...question.ways] })
     const before = asked.get(key)
     if (before) return before
     const answer = ask.part(question)
@@ -165,12 +165,10 @@ async function valuesIn(number: AcrossNumber, part: NumberPart, wanted: WantedOf
   // everything is in the one currency already, and nothing has to be changed
   const needsRates = range.some(({ currency }) => currency !== part.with!.rates.into)
   const plain = calls.flatMap((call, at) => (needsRates && isChanged[at] ? [] : [{ call, at }]))
-  const work: Promise<void>[] = []
-  if (plain.length > 0) {
-    work.push(ask.part({ ...question, calls: plain.map(({ call }) => call) }).then((lines) => {
-      for (const { keys, values } of lines) { const group = groupOf(keys); for (const [index, { at }] of plain.entries()) group.values[at] = read(values[index]) }
-    }))
-  }
+  const work: Promise<void>[] = askedApart(plain).map(async (some) => {
+    const lines = await ask.part({ ...question, calls: some.map(({ call }) => call) })
+    for (const { keys, values } of lines) { const group = groupOf(keys); for (const [index, { at }] of some.entries()) group.values[at] = read(values[index]) }
+  })
   if (needsRates) work.push(inOneCurrency(part, question, { calls, isChanged, range }, ask, titleOf, groupOf, changed))
   await Promise.all(work)
   return [...groups.values()].map(({ keys, values }) => ({
@@ -178,6 +176,17 @@ async function valuesIn(number: AcrossNumber, part: NumberPart, wanted: WantedOf
     values: new Map(of.map(({ call, is }, at) => [String(at), is === 'value' ? values[call]! : values[call] && values[call + 1] ? by(values[call], values[call + 1]!) : null])),
   }))
 }
+
+/** A source gives a line for each value, and with other functions beside it, or with the values of another formula, there would be many more of them. So each formula of which a place is asked is a question of its own. */
+function askedApart<T extends { call: PartCall }>(calls: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const one of calls) {
+    const key = one.call.name === 'percentile' ? sameText(one.call.args) : ''
+    groups.set(key, [...(groups.get(key) ?? []), one])
+  }
+  return [...groups.values()]
+}
+const sameText = (value: unknown): string => JSON.stringify(value, (key, one: unknown) => ((key === 'from' || key === 'to') && typeof one === 'number' ? undefined : one))
 
 interface InRange { currency: string | null; months: string[] }
 /** Which currencies may be in these rows, and in which months. Some of them only stand in rows that other tables leave out: then there is a rate too many, and nothing else. */
@@ -228,29 +237,51 @@ async function inOneCurrency(
   const holder = part.changed.find((one) => one !== null && typeof one !== 'string')
   const fixed = part.changed.find((one) => typeof one === 'string')
   const own = question.keys.length
-  const found = await ask.part({
-    ...question, calls: mine.map(({ call }) => call),
-    keys: [...question.keys, { by: rates.areOfMonths ? 'month' : 'day', field: day, isOfRate: true }, ...(holder ? [{ by: 'field' as const, field: holder }] : [])],
-  })
+  const keys: PartKey[] = [...question.keys, { by: rates.areOfMonths ? 'month' : 'day', field: day, isOfRate: true }, ...(holder ? [{ by: 'field' as const, field: holder }] : [])]
   const without: Unchanged[] = []
   const from = new Set<string>()
-  for (const { keys, values } of found) {
-    const [on, currency] = [keys[own] ?? null, holder ? code(keys[own + 1]) : (fixed as string)]
-    const group = groupOf(keys.slice(0, own))
-    const rate = currency === into ? { over: 1n, under: 1n } : currency === null || on === null ? null : rates.on(currency, rates.areOfMonths ? `${on}-01` : on)
-    for (const [index, { call, at }] of mine.entries()) {
-      const value = read(values[index])
-      const before = group.values[at]!
-      if (call.name === 'count') { group.values[at] = plus(before, value ?? ZERO); continue }
-      // no amount, or 0 of them: there is nothing to change
-      if (value === null || (value.over === 0n && call.name === 'sum')) continue
-      if (rate === null) { without.push({ currency, day: on }); continue }
-      if (currency !== into) from.add(currency!)
-      const worth = times(value, rate)
-      group.values[at] = call.name === 'sum' ? plus(before, worth) : before === null || (call.name === 'min' ? isLess(worth, before) : isLess(before, worth)) ? worth : before
-    }
+  const placeOf = (all: readonly (string | null)[]) => {
+    const [on, currency] = [all[own] ?? null, holder ? code(all[own + 1]) : (fixed as string)]
+    return { on, currency, group: groupOf(all.slice(0, own)), rate: currency === into ? { over: 1n, under: 1n } : currency === null || on === null ? null : rates.on(currency, rates.areOfMonths ? `${on}-01` : on) }
   }
-  if (without.length > 0) throw noRateFor(without, titleOf(part.number), into)
+  /** Null: nobody knows what it is worth, and there will be no number. */
+  const worthOf = (value: Exact, { on, currency, rate }: ReturnType<typeof placeOf>): Exact | null => {
+    if (rate === null) { without.push({ currency, day: on }); return null }
+    if (currency !== into) from.add(currency!)
+    return times(value, rate)
+  }
+  await Promise.all(askedApart(mine).map(async (some) => {
+    if (some[0]!.call.name === 'percentile') return ofValues(some, await ask.part({ ...question, keys, calls: [some[0]!.call], isOfValues: true }))
+    for (const line of await ask.part({ ...question, keys, calls: some.map(({ call }) => call) })) {
+      const place = placeOf(line.keys)
+      const { values } = place.group
+      for (const [index, { call, at }] of some.entries()) {
+        const value = read(line.values[index])
+        const before = values[at]!
+        if (call.name === 'count') { values[at] = plus(before, value ?? ZERO); continue }
+        // no amount, or 0 of them: there is nothing to change
+        if (value === null || (value.over === 0n && call.name === 'sum')) continue
+        const worth = worthOf(value, place)
+        if (worth !== null) values[at] = call.name === 'sum' ? plus(before, worth) : before === null || (call.name === 'min' ? isLess(worth, before) : isLess(before, worth)) ? worth : before
+      }
+    }
+  }))
+  /** 100 dollars lie below 95 euros, so the place is found only after each amount has been changed. */
+  function ofValues(some: readonly { call: PartCall; at: number }[], lines: readonly PartLine[]): void {
+    const groups = new Map<(Exact | null)[], Parameters<typeof valueAt>[0][number][]>()
+    for (const { keys: all, values: [many] } of lines) {
+      const place = placeOf(all)
+      const [value, count] = [read(all[keys.length]), read(many)]
+      const known = groups.get(place.group.values) ?? []
+      groups.set(place.group.values, known)
+      // none of these rows counts
+      if (value === null || count === null || count.over === 0n) continue
+      const worth = value.over === 0n ? value : worthOf(value, place)
+      if (worth !== null) known.push({ value: { num: worth.over, den: worth.under, digits: 0 }, many: count.over })
+    }
+    for (const [values, known] of groups) for (const { call, at } of some) { const found = valueAt(known, call.share!); values[at] = found && { over: found.num, under: found.den } }
+  }
+  if (without.length > 0) throw noRateFor(without, titleOf(part.number), into, mine.every(({ call }) => call.name === 'percentile'))
   const before = changed.find((one) => one.number === part.number && one.with === object)
   if (before) before.from = [...new Set([...before.from, ...from])].sort()
   else if (from.size > 0) changed.push({ number: part.number, from: [...from].sort(), into, with: object })

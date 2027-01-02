@@ -188,7 +188,7 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
     }), isGrouped: true,
     columns: [
       ...keys.map(({ by, field }, at) => column(by === 'field' || by === 'level' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),
-      ...part.calls.map(({ name, args }) => column(name.startsWith('count') ? 'whole' : 'number', { formula: call(name, args.map(inTables)) }, name.startsWith('count') ? 0 : EVERY_DIGIT)),
+      ...part.calls.map(({ name, args, share }) => column(name.startsWith('count') ? 'whole' : 'number', { formula: { ...call(name, args.map(inTables)), ...(share && { share }) } }, name.startsWith('count') ? 0 : EVERY_DIGIT)),
     ],
   })
   // the day of a rate is no day that somebody asked for: a balance in dollars is the last one, at the rate of its day

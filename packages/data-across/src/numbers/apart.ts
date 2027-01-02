@@ -72,9 +72,12 @@ const FEW = 0.25
 /** How many of them do. Null: it is not worth it. */
 export const howMany = ([counts]: readonly Row[]): number | null => (counts !== undefined && Number(counts[0]) > 0 && Number(counts[1]) <= Number(counts[0]) * FEW ? Number(counts[1]) : null)
 
-/** What is left of each line. One behind which no row is left is none. Nothing that was added up, and 0, are the same here. */
-export function takenAway(all: readonly Row[], out: readonly Row[], keys: number): Row[] {
-  const keyOf = (row: Row): string => JSON.stringify(row.slice(0, keys))
+/**
+ * What is left of each line. One behind which no row is left is none. Nothing that was added up, and 0, are the same here. `isNumber`: for each key whether it is a number. One answer comes from the source
+ * itself and the other one from a program, so `12.50` of the one is `12.5` of the other.
+ */
+export function takenAway(all: readonly Row[], out: readonly Row[], keys: number, isNumber: readonly boolean[] = []): Row[] {
+  const keyOf = (row: Row): string => JSON.stringify(row.slice(0, keys).map((one, at) => { const exact = isNumber[at] && one !== null ? exactOf(one) : null; return exact === null ? one : written(exact, 40) }))
   const less = new Map(out.map((row) => [keyOf(row), row]))
   const value = (text: string | null | undefined) => {
     const exact = exactOf(text ?? '0')

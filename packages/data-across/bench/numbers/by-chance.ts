@@ -100,7 +100,7 @@ export class NumbersByChance {
     if ('why' in answer) {
       // an amount without a rate gives no number, and never one that is too small
       if (byHand === null) this.count('without a rate')
-      else if (isByMonths && /These numbers are made of \d+ sums together/.test(answer.why)) this.count('too many sums')
+      else if (isByMonths && /These numbers are made of \d+ sums together|This question needs \d+ parts, and one question may have \d+\./.test(answer.why)) this.count('too many sums')
       else this.wrong.push({ about, why: answer.why })
       return
     }

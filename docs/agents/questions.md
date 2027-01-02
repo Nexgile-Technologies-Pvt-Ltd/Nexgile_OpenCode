@@ -302,7 +302,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`. In `percentile` it stands behind the share: `percentile(hours, 0.9, region == "DE")`.
 - **`median` and `percentile`** lie between two values where no row has the place itself: of 1, 2, 3 and 10 the median is 2.5. Rows without a value are left out, and of no row there is none. The columns need what those of an average need. Asked by month or by
-  region, each group has its own one. It is never added up, and the median of a year is not the median of its months. A number over a [thing](#a-number-over-several-sources) cannot have one yet, and neither can a number that is made of other numbers: the check says so.
+  region, each group has its own one. It is never added up, and the median of a year is not the median of its months. It can also stand in a number over [several sources](#a-number-over-several-sources), and in the formula of another number: `median_wait / average_wait`.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
   a number made of a column that is `never`.
@@ -343,6 +343,9 @@ rates: { object: rate }                                     # an amount in dolla
 - **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
   orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
   lines never counts three times.
+- **The one in the middle** goes the same way: `median(days_between(first_reply.sent_on, closed_on))` and `percentile(net_amount, 0.9)` go through the rows of one table, each of them once. No source is asked for its median, because none comes out of two of
+  them: each says how often every value is there, and a program finds the place among all. Amounts in several currencies are changed first, each with the rate of its day. A database that can find the place by itself gives a few lines around it, so a
+  million orders are no matter there. Where another source chooses the rows, or the amounts have several currencies, every different value has to come, and one question takes 50,000 of them, or fewer when the connection gives fewer rows. With more there is no number, and the answer says to ask for a shorter time.
 - **`count()` counts things.** A claim with three letters is one claim, and a letter without the number of a claim is none. A sum and an average have what stands in such a row all the same, so that nothing is missing in them.
 - **Who did something counts once.** `count_different(customer_no)` over the customer, with `where: order.state != "cancelled"` or with `day: order.ordered_on`, counts the customers
   with such an order: each of them once, however many orders there are, and also when a customer has an old and a new number. The same holds for `min` and `max`. A sum of a field

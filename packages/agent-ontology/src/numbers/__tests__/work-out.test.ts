@@ -129,6 +129,30 @@ describe('a number over several sources', () => {
     expect((await of('average-order', { map, rows: own, by: ['customer.region'] })).values).toEqual({ North: '110.03', South: '160.00', '': '7.77' })
     expect((await of('average-order', { map, rows: { ...own, order: [] } })).values).toEqual({ '': 'nothing' })
   })
+  test('has the amount in the middle and the one that nine of ten stay below, each amount changed before its place is found', async () => {
+    const rates = { where: 'state != "cancelled"', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } }
+    const map = withNumber('middle', { thing: 'order', formula: 'median(net_amount)', ...rates })
+    withNumber('most', { thing: 'order', formula: 'percentile(net_amount, 0.9)', ...rates }, map)
+    // 7.77, 50, 100.10, 200 * 0.80 and 200 * 0.90, so the two of 200 dollars are not the same
+    expect((await of('middle', { map })).values).toEqual({ '': '100.10' })
+    expect((await of('most', { map })).values).toEqual({ '': '172.00' })
+    expect((await of('middle', { map, by: ['customer.region'] })).values).toEqual({ North: '100.10', South: '160.00', '': '7.77' })
+    expect((await of('middle', { map, day: 'month' })).values).toEqual({ '2026-10': '140.05', '2026-11': '105.00', '2026-12': '7.77' })
+    const own = rows()
+    // one without an amount has no place, and one of 0 has one without a rate
+    own.order!.push(order('106', '1', '2026-10-06', 'done', 'web', 'EUR', null), order('107', '1', '2026-10-06', 'done', 'web', 'CHF', '0'))
+    expect((await of('middle', { map, rows: own })).values).toEqual({ '': '75.05' })
+    expect((await of('middle', { map, rows: { ...own, order: [] } })).values).toEqual({ '': 'nothing' })
+    own.order!.push(order('108', '1', '2026-10-06', 'done', 'web', 'CHF', '1'))
+    expect(await fails('middle', { map, rows: own })).toContain('There is no rate from CHF on 2026-10 into EUR, so "Middles" cannot be worked out. Without these amounts another one would be in this place.')
+  })
+  test('asks for the places of one value together, and for everything else apart from them', async () => {
+    const map = withNumber('shape', { thing: 'order', formula: '(percentile(order_line.pieces, 0.9) - median(order_line.pieces)) / average(order_line.pieces) + median(order_line.pieces * 2) / sum(order_line.pieces)' })
+    const { memory, values } = await of('shape', { map, digits: 4 })
+    // 1, 1, 2, 3, 5 and 100: (52.5 - 2.5) / (112 / 6) + 5 / 112
+    expect(values).toEqual({ '': '2.7232' })
+    expect(memory.asked.map(({ calls }) => calls.map(({ name, share }) => (share ? `${name} ${share.at}` : name)))).toEqual([['percentile 0.9', 'percentile 0.5'], ['sum', 'count', 'sum'], ['percentile 0.5']])
+  })
   test('has a smallest and a largest amount, each with its own rate', async () => {
     const map = withNumber('largest', { thing: 'order', formula: 'max(net_amount)', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } })
     withNumber('smallest', { thing: 'order', formula: 'min(net_amount, state != "cancelled")', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } }, map)

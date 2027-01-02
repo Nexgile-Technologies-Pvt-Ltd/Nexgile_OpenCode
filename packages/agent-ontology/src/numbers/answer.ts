@@ -98,7 +98,7 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
 /** Two amounts that are changed or divided have more digits than somebody reads. */
 function isDivided({ parts, values }: AcrossNumber): boolean {
   const isIn = (expr: Expr): boolean => (expr.kind === 'math' ? expr.op === '/' || isIn(expr.left) || isIn(expr.right) : expr.kind === 'minus' && isIn(expr.of))
-  return values.some(({ formula }) => isIn(formula)) || parts.some((part) => part.with !== null || part.calls.some(({ name, args }) => name === 'average' || args.some(isIn)))
+  return values.some(({ formula }) => isIn(formula)) || parts.some((part) => part.with !== null || part.calls.some(({ name, args }) => name === 'average' || name === 'percentile' || args.some(isIn)))
 }
 
 const WHY: Readonly<Record<NoValue, string>> = {

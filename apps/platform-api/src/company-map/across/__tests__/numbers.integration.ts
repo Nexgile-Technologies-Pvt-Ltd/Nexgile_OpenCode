@@ -40,6 +40,11 @@ const ENTRIES: Record<string, Record<string, unknown>> = {
   'number/invoices': { title: 'Invoices', object: 'invoice', formula: 'count()', unit: 'invoices', day: 'sent_on' },
   'number/calls-per-hundred': { title: 'Calls for each 100 invoices', thing: 'customer', formula: '100 * calls / invoices', unit: 'calls' },
   'number/abroad': { title: 'Sold abroad', thing: 'customer', formula: 'sum(sale.amount)', unit: 'EUR', day: 'sale.sold_on', rates: { object: 'rate' } },
+  // what is typical, and what nine of ten stay below, over rows of the ERP: with the region of the CRM, in two currencies, and in the formula of another number
+  'number/typical-north': { title: 'Typical invoice in the North', thing: 'customer', formula: 'median(invoice.amount)', where: 'customer.region == "North"', unit: 'EUR', day: 'invoice.sent_on' },
+  'number/nine-of-ten': { title: 'Nine of ten invoices', thing: 'customer', formula: 'percentile(invoice.amount, 0.9)', unit: 'EUR', day: 'invoice.sent_on' },
+  'number/typical-abroad': { title: 'Typical sale abroad', thing: 'customer', formula: 'median(sale.amount)', unit: 'EUR', day: 'sale.sold_on', rates: { object: 'rate' } },
+  'number/typical-to-most': { title: 'Typical invoice in the North out of the large ones', thing: 'customer', formula: '100 * typical_north / nine_of_ten', unit: '%' },
   'number/north-per-call': { title: 'Euros of the North for each call', thing: 'customer', formula: 'turnover_north / calls', unit: 'EUR' },
 }
 
@@ -137,6 +142,36 @@ describe('an answer', () => {
     const asked = await a.ask('SELECT turnover_north, north_per_call')
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, [[euros(centsOf(north)), shown(centsOf(north) / 100 / CALLS.length, 2)]]])
   })
+  test('with the one in the middle: of rows that the other source chooses, of two currencies, beside other numbers and in the formula of one', async () => {
+    const placeOf = (values: readonly number[], share: number): number => { const all = values.toSorted((x, y) => x - y); const at = (all.length - 1) * share; const low = all[Math.floor(at)]!; return low + (all[Math.ceil(at)]! - low) * (at - Math.floor(at)) }
+    const bills = (is: (customer: number, month: number) => boolean = () => true) => INVOICES.filter(({ customer, no }) => is(customer, 1 + (no % 12))).map(({ cents }) => cents)
+    const north = (n: number) => regionOf(n) === 'North'
+    // in some months nobody of the North has an invoice, and then there is none, and not 0
+    const cents = (values: readonly number[], share = 0.5): string | null => (values.length === 0 ? null : shown(placeOf(values, share) / 100, 2))
+    const read = (value: string | null): string | null => (value === null ? null : shown(Number(value), 2))
+    const whole = await a.ask('SELECT typical_north, nine_of_ten, typical_abroad, typical_to_most, calls')
+    const abroad = (is: (month: number) => boolean = () => true) => SALES.filter(({ month }) => is(month)).map(({ cents: paid, currency, month }) => (currency === 'USD' ? (paid * rateOf(month)) / 10_000 : paid))
+    expect([whole.question.message, whole.answer?.rows.map((row) => row.map(read))]).toEqual([null, [[
+      cents(bills(north)), cents(bills(), 0.9), cents(abroad()), shown((100 * placeOf(bills(north), 0.5)) / placeOf(bills(), 0.9), 2), String(CALLS.length),
+    ]]])
+    const months = await a.ask("SELECT date_trunc('month'), typical_north, typical_abroad, turnover FROM customer WHERE during('2026-02 to 2026-04') GROUP BY 1 ORDER BY 1")
+    expect([months.question.message, months.answer?.rows.map(([month, ...row]) => [month, ...row.map(read)])]).toEqual([null, [2, 3, 4].map((at) => [
+      `2026-0${at}`, cents(bills((n, month) => north(n) && month === at)), cents(abroad((month) => month === at)), shown(centsOf((_, month) => month === at) / 100, 2),
+    ])])
+    expect(whole.question.uses.find(({ id }) => id === 'typical-north')?.number).toEqual({ formula: 'median(invoice.amount)', where: 'customer.region == "North"', apart: ['Customer', 'Invoice'], isSeveral: false })
+  })
+  test('with more different amounts than an answer puts together: one source finds the place by itself, and of two the answer says what helps', async () => {
+    try {
+      await a.erpShop.admin.query(`insert into sales.invoices select no, '${debtorNo(2)}', no / 100.0, '2026-03-01' from generate_series(200001, 260000) no`)
+      const every = [...INVOICES.map(({ cents }) => cents), ...Array.from({ length: 60_000 }, (_, at) => 200_001 + at)].toSorted((x, y) => x - y)
+      const at = (every.length - 1) * 0.9
+      const right = every[Math.floor(at)]! + (every[Math.ceil(at)]! - every[Math.floor(at)]!) * (at - Math.floor(at))
+      const one = await a.ask('SELECT nine_of_ten, calls')
+      expect([one.question.message, one.answer?.rows.map((row) => row.map((value) => shown(Number(value), 2)))]).toEqual([null, [[shown(right / 100, 2), String(CALLS.length)]]])
+      const two = await a.ask('SELECT typical_north, calls')
+      expect([two.question.state, two.question.reason, two.question.message, two.answer]).toEqual(['over_limit', 'too_much', expect.stringContaining('Ask for a shorter time'), null])
+    } finally { await a.erpShop.admin.query('delete from sales.invoices where no > 200000') }
+  }, 60_000)
   test('with customers who have an open complaint, and with those who have none, of rows that lie in the other source', async () => {
     const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer))
     const WITH = "EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no AND t.state = 'open')"

@@ -1,4 +1,5 @@
 /** Answers the questions of a number out of rows in the memory, for the tests: one source that has every table, and does literally what `PartQuestion` says. */
+import { valueAt } from '@nexgile/agent-spec/asked'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { isObjectPlace, placeId, type FieldAt, type MapForNumbers, type Step } from '@nexgile/agent-spec/meanings'
@@ -133,20 +134,23 @@ export class Memory implements Ask {
       if (question.where && !one.fits(question.where)) continue
       if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || !question.days.spans.some(({ from, to }) => day >= from && day <= to)) continue }
       const keys = question.keys.map((key) => { if (key.by === 'level') throw new Error('Nothing lies in anything here.'); const value = one.field(key.field); return value === null || key.by === 'field' ? value : dayWord(value, key.by) })
+      // not the value at a place, but all of them with how often each is there
+      if (question.isOfValues) { const value = one.amount(question.calls[0]!.args[0]!); keys.push(value && written(value, 40)) }
       const name = JSON.stringify(keys)
       const group = groups.get(name) ?? { keys, rows: [] }
       groups.set(name, group)
       group.rows.push(one)
     }
-    return [...groups.values()].map(({ keys, rows }) => ({ keys, values: question.calls.map((call) => this.value(call, rows)) }))
+    return [...groups.values()].map(({ keys, rows }) => ({ keys, values: question.calls.map((call) => this.value(question.isOfValues ? { name: 'count', args: call.args.slice(1) } : call, rows)) }))
   }
 
-  private value({ name, args }: PartCall, rows: ReturnType<Memory['inRow']>[]): string | null {
+  private value({ name, args, share }: PartCall, rows: ReturnType<Memory['inRow']>[]): string | null {
     const only = name === 'count' ? args[0] : args[1]
     const counting = only ? rows.filter((row) => row.fits(only)) : rows
     if (name === 'count') return String(counting.length)
     if (name === 'count_different') return String(new Set(counting.flatMap((row) => row.column(args[0]!) ?? [])).size)
     const values = counting.flatMap((row) => row.amount(args[0]!) ?? [])
+    if (name === 'percentile') { const found = valueAt(values.map(({ over, under }) => ({ value: { num: over, den: under, digits: 0 }, many: 1n })), share!); return found && written({ over: found.num, under: found.den }, 40) }
     if (name === 'sum') return written(values.reduce(plus, { over: 0n, under: 1n }), 40)
     return values.length === 0 ? null : written(values.reduce((a, b) => ((minus(a, b).over < 0n) === (name === 'min') ? a : b)), 40)
   }

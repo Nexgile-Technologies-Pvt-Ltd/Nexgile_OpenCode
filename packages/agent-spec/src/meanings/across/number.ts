@@ -11,7 +11,8 @@ import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } 
 import type { PackageNumber } from '../../schema/numbers.ts'
 import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
-import { checkFormulaTree, checkNumber, NOT_OF_SEVERAL, unitLike, wrongTax, type NumberProblem } from '../number.ts'
+import { withPlaces } from '../middle.ts'
+import { checkFormulaTree, checkNumber, unitLike, wrongTax, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.ts'
 import { madeTwice, sayMadeTwice } from '../kept.ts'
@@ -344,7 +345,6 @@ class Across {
         }
         const made = this.number(found, [...above, id], inner)
         if (made.type === null) return null
-        if (this.parts.some((part) => part.number === found && part.calls.some((call) => call.name === 'percentile'))) return say('not_allowed', `"${found}" says which value lies at a place among all rows of one table, such as the one in the middle. ${NOT_OF_SEVERAL} So no other number is made of it.`, at)
         others.set(name, made)
         return made.type
       },
@@ -355,7 +355,9 @@ class Across {
     if (number.unit !== undefined && CURRENCY.test(number.unit)) this.unsaidCurrency(formula, number.unit, fields, fixed)
     if (this.problems.slice(mistakes).some(({ severity }) => severity === 'error')) return end()
 
-    const { tax, problems: ofTax } = taxOfTree(formula, (path) => {
+    // whatever is made of the formula from here on knows a median as the place in the middle
+    const [asked, flatOnes] = [withPlaces(formula), withPlaces(whole)]
+    const { tax, problems: ofTax } = taxOfTree(asked, (path) => {
       const at = fields.get(path.join('.'))
       return at ? taxOfField(at.schema, at.object, at.schema.title ?? at.written) : (others.get(path[0]!)?.tax ?? null)
     })
@@ -370,19 +372,19 @@ class Across {
       if (at) holders.set(as, own(this.map.objects, at.object)!.fields[at.field]!)
       return as
     }
-    const inUnits = unitOfNumber({ formula: whole, where: rows, fixed, unit: number.unit, called: number.title }, ([name]) => {
+    const inUnits = unitOfNumber({ formula: flatOnes, where: rows, fixed, unit: number.unit, called: number.title }, ([name]) => {
       const at = fields.get(name!)
       if (at) return { unit: unitOfField(at.schema, at.schema.title ?? at.written, (holder) => holderAs(at.object, holder)), isMoney: isMoneyField(at.schema) }
       const other = others.get(name!)
       return other ? { unit: other.measure, isMoney: other.type?.kind === 'money' } : null
     }, (holder) => unitLike(holders.get(holder)))
     for (const { path, isWarning, ...one } of inUnits.problems) this.say(path, 'wrong_unit', one.message, one, isWarning ? 'warning' : 'error')
-    for (const [path, expr] of [[['formula'], formula], [['where'], rows]] as const) {
+    for (const [path, expr] of [[['formula'], asked], [['where'], rows]] as const) {
       for (const one of expr === null ? [] : madeTwice(expr, (names) => { const at = fields.get(names.join('.')); return at ? { field: at.schema, name: at.written } : null })) this.say([...path], 'made_twice', sayMadeTwice(one), one)
     }
     if (this.problems.slice(mistakes).some(({ severity }) => severity === 'error')) return end()
 
-    const made = this.place(id, thing, whole, rows, fields, day, around, changing, number)
+    const made = this.place(id, thing, flatOnes, rows, fields, day, around, changing, number)
     if (made === null) return end()
     return { type: checked.type, formula: mapColumns(made, (path) => (path.length > 1 ? path : ['number', others.get(path[0]!)!.name])), tax: tax?.tax ?? null, measure: inUnits.unit }
   }

@@ -592,10 +592,16 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   /** All lines up to the limit, in as many steps as the source needs for them. */
   async function everyOneOf(one: Planned, most: number): Promise<Lines> {
     if (one.plan.last !== null) return linesOf(one)
-    // of each group come a few lines around its places, and one answer of a source has room for them. In steps it has to tell of every value
-    if (one.plan.parts[0]!.asks.near) { const found = await linesOf(one); if (!found.isCut) return found }
+    const near = await aroundPlaces(one)
+    if (near !== null) return near
     const { rows, more } = await everyLineOf(one, most)
     return { columns: [...one.plan.columns], rows, isCut: more, notes: [], partners: [] }
+  }
+  /** Of each group come a few lines around its places, and one answer of a source has room for them. In steps it has to tell of every value. Null: nobody asks for a place, or there are too many groups. */
+  async function aroundPlaces(one: Planned): Promise<Lines | null> {
+    if (!one.plan.parts[0]!.asks.near) return null
+    const found = await linesOf(one)
+    return found.isCut ? null : found
   }
   async function several({ plan, source }: Planned, until: AbortSignal): Promise<Lines> {
     const result = await runPlan(plan, source, { asker: person, signal: until, pairs })
@@ -621,7 +627,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         const one = planned.get(JSON.stringify(asks)) ?? (await later(asks, fits))
         // such a question has as many lines as it has groups, and a source gives only so many of them at once
         if (one.plan.last !== null) { const lines = await linesOf(one); notes.push(...lines.notes); partners.push(...lines.partners); return { rows: lines.rows, more: lines.isCut } }
-        return await everyLineOf(one, asks.limit)
+        const near = await aroundPlaces(one)
+        return near === null ? await everyLineOf(one, asks.limit) : { rows: near.rows, more: false }
       } catch (error) {
         why ??= { error }
         // without this the first answer stands

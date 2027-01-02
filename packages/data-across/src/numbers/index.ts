@@ -3,7 +3,7 @@
  * `@nexgile/agent-ontology/numbers`. Here each of its questions becomes one of the map, and whoever calls this answers it as every other one: with the rights of the person, the limits and the record.
  */
 import { type AcrossQuestion, answerOf, type Ask, NoNumber, type NumbersAnswer, workOut } from '@nexgile/agent-ontology/numbers'
-import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
+import { type Askable, type AskableTable, byValues, type CheckedQuestion, inGroups, objectsOf, objectsOfNumber, tablesOfSums, withEveryValue } from '@nexgile/agent-spec/asked'
 import type { AcrossNumber, MapForReach } from '@nexgile/agent-spec/meanings'
 import type { Row } from '../join/index.ts'
 import { apart, howMany, takenAway } from './apart.ts'
@@ -79,24 +79,31 @@ export function asking({ map, tables, today, run, notes, limit = MOST_GROUPS }: 
     return rows
   }
   const sizes = new Map<string, Promise<number | null>>()
-  const groupsOf = async (question: CheckedQuestion): Promise<readonly Row[]> => {
-    const two = apart(question, around.tables)
-    if (two === null) return all(question, 'groups')
+  /** `what`: what each line stands for. `plain`: the same question where nothing but counts and sums is asked, because only these can be taken away from each other. */
+  const groupsOf = async (question: CheckedQuestion, what: string, plain = question): Promise<readonly Row[]> => {
+    const two = apart(plain, around.tables)
+    if (two === null) return all(question, what)
     const key = JSON.stringify(two.size)
     const size = sizes.get(key) ?? all(two.size, 'groups').then(howMany)
     sizes.set(key, size)
     const out = await size
-    if (out === null) return all(question, 'groups')
-    const [every, without] = await Promise.all([all(two.all, 'groups'), out === 0 ? [] : all(two.out, 'groups', new Map([[two.other, out]]))])
-    return takenAway(every, without, question.keys.length)
+    if (out === null) return all(question, what)
+    const [every, without] = await Promise.all([all(two.all, what), out === 0 ? [] : all(two.out, what, new Map([[two.other, out]]))])
+    return takenAway(every, without, question.keys.length, question.keys.map((_, at) => question.columns[at]!.kind === 'number'))
   }
   return {
     today,
     async part(question) {
       const part = questionOf(question, around)
       for (const note of part.notes) notes?.add(note)
-      const rows = await groupsOf(part)
-      return rows.map((row) => ({ keys: row.slice(0, question.keys.length), values: row.slice(question.keys.length) }))
+      // no source has to know what a median is: it says how often each value is there
+      const made = byValues(part, { tables: [...around.tables.values()] }, limit)
+      const { over, ...asks } = made
+      // the last column says where a line ends that stands for several values, and here each of them has its own
+      const every = made.near && question.calls.every(({ name }) => name === 'percentile') ? { ...withEveryValue(asks), columns: asks.columns.slice(0, -1) } : asks
+      const rows = await groupsOf(question.isOfValues ? every : asks, over ? 'different values' : 'groups', every)
+      const [lines, own] = question.isOfValues ? [rows, question.keys.length + 1] : [over ? inGroups(made, rows, false).lines : rows, question.keys.length]
+      return lines.map((row) => ({ keys: row.slice(0, own), values: row.slice(own, own + question.calls.length) }))
     },
     async rates(question) {
       const rows = await all(questionOfRates(question, around), 'rates')

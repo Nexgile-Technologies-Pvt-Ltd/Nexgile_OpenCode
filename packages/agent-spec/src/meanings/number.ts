@@ -27,8 +27,6 @@ export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help:
   count: { usage: 'count() for all rows, or count(condition)', help: 'How many rows there are, or how many fit a condition.' },
   count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
 }
-/** Why a number of several tables has none of them. */
-export const NOT_OF_SEVERAL = 'What lies in several tables or sources is put together of their answers, and no median comes out of the medians of each.'
 /** What can be worked out for each row beside + - * /: how long something took. */
 const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'working_days_between', 'today'])
 const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
@@ -119,7 +117,6 @@ class Formula {
     if (more !== undefined || (name !== 'count' && value === undefined)) return this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}.`, expr)
     const ofShare = wrongShare(expr)
     if (ofShare !== null) { this.errors.push(ofShare); return null }
-    if (isPlace(name) && this.numbers !== undefined) return this.say('not_allowed', `"${name}" goes over the rows of one table. ${NOT_OF_SEVERAL} Name the table that has the value with "object", in place of "thing".`, expr)
     if (condition) {
       const column = columnOf(condition)
       if (name === 'count' && column !== null && Object.hasOwn(this.table.fields, column) && this.table.fields[column]!.type !== 'boolean') return this.say('wrong_arguments', `"${column}" is no condition. Write count() for all rows, count(not is_missing(${column})) for those that have one, or count_different(${column}) for its different values.`, condition)

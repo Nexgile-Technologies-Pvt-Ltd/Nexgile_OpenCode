@@ -39,7 +39,10 @@ type Condition =
   | { is: 'compared'; field: Field; op: '==' | '!=' | '<' | '>='; to: string } | { is: 'one of'; field: Field; to: string[] } | { is: 'missing' | 'yes'; field: Field }
   | { is: 'not'; of: Condition } | { is: 'and' | 'or'; left: Condition; right: Condition }
 interface Value { fields: Field[]; written: string; of(values: readonly number[]): number }
-interface Call { name: 'count' | 'sum' | 'average' | 'min' | 'max' | 'count_different'; value: Value | null; only: Condition | null }
+/** What lies at a place among all rows: the one in the middle, or what so many of them stay below. */
+const PLACES = { median: 0.5, percentile: 0.9 } as const
+const isPlace = (name: string): name is keyof typeof PLACES => Object.hasOwn(PLACES, name)
+interface Call { name: 'count' | 'sum' | 'average' | 'min' | 'max' | 'count_different' | keyof typeof PLACES; value: Value | null; only: Condition | null }
 type Formula = { is: 'call'; call: Call } | { is: 'number'; id: string } | { is: 'whole'; value: number } | { is: '+' | '-' | '*' | '/'; left: Formula; right: Formula }
 export interface Written { id: string; over: 'customer' | 'sale' | 'complaint' | Table; formula: Formula; where: Condition | null; day: Field | null; back: number | null; isMoney?: true; rates?: { day: Field | null } }
 type Numbers = ReadonlyMap<string, Written>
@@ -70,7 +73,7 @@ function formulaText(over: Written['over'], one: Formula): string {
     case 'number': return one.id.replaceAll('-', '_')
     case 'call': {
       const { name, value, only } = one.call
-      return `${name}(${[...(value ? [value.fields.reduce((text, field, at) => text.replaceAll(`#${at}`, nameIn(over, field)), value.written)] : []), ...(only ? [conditionText(over, only)] : [])].join(', ')})`
+      return `${name}(${[...(value ? [value.fields.reduce((text, field, at) => text.replaceAll(`#${at}`, nameIn(over, field)), value.written)] : []), ...(name === 'percentile' ? [String(PLACES[name])] : []), ...(only ? [conditionText(over, only)] : [])].join(', ')})`
     }
     default: return `(${formulaText(over, one.left)} ${one.is} ${formulaText(over, one.right)})`
   }
@@ -118,7 +121,7 @@ export function numberBy(roll: Dice, id: string, before: readonly Written[]): Wr
   const own = near.filter(({ table }) => table === firstOf(over) || (over === 'customer' && isPart(table)))
   const amounts = (fields: readonly Field[]) => fields.filter(({ kind }) => kind === 'whole' || kind === 'number')
   const callBy = (): Call => {
-    const kind = one(['count', 'count', 'sum', 'sum', 'average', 'min', 'max', 'count_different', 'count_different'] as const)
+    const kind = one(['count', 'count', 'sum', 'sum', 'average', 'min', 'max', 'count_different', 'count_different', 'median', 'median', 'percentile'] as const)
     const only = chance(0.35) ? conditionBy(roll, chance(0.7) && own.length > 0 ? own : near, 1) : null
     if (kind === 'count') return { name: kind, value: null, only }
     if (kind === 'count_different') return { name: kind, value: { fields: [one((chance(0.6) && own.length > 0 ? own : near).filter((field) => field.kind !== 'flag'))], written: '#0', of: ([a]) => a! }, only }
@@ -152,7 +155,7 @@ export function moneyBy(roll: Dice, id: string, before: readonly Written[]): Wri
   const over = one(['customer', 'sale', 'sale'] as const)
   const at = one(MONEY)
   const near = FIELDS.filter(({ table }) => LEADS[at.table].includes(table))
-  const callBy = (): Call => ({ name: one(['sum', 'sum', 'average', 'min', 'max'] as const), value: { fields: [at], written: '#0', of: ([a]) => a! }, only: chance(0.3) ? conditionBy(roll, near, 1) : null })
+  const callBy = (): Call => ({ name: one(['sum', 'sum', 'average', 'min', 'max', 'median', 'percentile'] as const), value: { fields: [at], written: '#0', of: ([a]) => a! }, only: chance(0.3) ? conditionBy(roll, near, 1) : null })
   const first: Formula = { is: 'call', call: callBy() }
   const days = near.filter(({ kind, table }) => kind === 'day' || (kind === 'time' && table === 'invoice'))
   const day = chance(0.8) ? one(days) : null
@@ -323,7 +326,7 @@ export class ByHand {
     const finest = (among: readonly Table[], to: readonly Table[]): Table | undefined => among.find((one) => leads(one, to))
     if (!isThing(over)) return all.every((one) => one === over) ? of(over) : none('a number over a table has the fields of this table')
     if (call.name === 'count') return leads(first, all) ? of(first) : none('a thing would count several times')
-    const isSameTwice = call.name !== 'sum' && call.name !== 'average'
+    const isSameTwice = call.name !== 'sum' && call.name !== 'average' && !isPlace(call.name)
     const own = finest([...(isSameTwice ? [first] : []), ...tablesOf(call.value!.fields)], all)
     if (own) return of(own)
     const any = isSameTwice ? finest(all, all) : undefined
@@ -377,7 +380,7 @@ export class ByHand {
     const parts: Part[] = []
     const made = this.partsOf(id, [], parts)
     const groups = new Map<string, Counted[]>()
-    const empty = (): Counted[] => parts.map(({ call: { name } }) => (name === 'min' || name === 'max' || name === 'average' ? null : 0))
+    const empty = (): Counted[] => parts.map(({ call: { name } }) => (name === 'min' || name === 'max' || name === 'average' || isPlace(name) ? null : 0))
     const end = span && span.from <= this.today && this.today < span.to ? this.today : span?.to
     for (const [at, { call, base, isOnce, conditions, day, back, rateOn }] of parts.entries()) {
       // an account without a number is no customer, and its amount is one all the same
@@ -423,6 +426,12 @@ export class ByHand {
     if (name === 'count_different') return new Set(there.map(([one]) => (value!.fields[0]!.kind === 'number' ? String(Number(one)) : one))).size
     const all = there.map((one) => value!.of(one.map(Number)))
     if (all.length === 0) return name === 'sum' ? 0 : null
+    if (isPlace(name)) {
+      const sorted = all.toSorted((a, b) => a - b)
+      const at = (sorted.length - 1) * PLACES[name]
+      const low = sorted[Math.floor(at)]!
+      return low + (sorted[Math.ceil(at)]! - low) * (at - Math.floor(at))
+    }
     const sum = all.reduce((a, b) => a + b, 0)
     return name === 'sum' ? sum : name === 'average' ? sum / all.length : name === 'min' ? Math.min(...all) : Math.max(...all)
   }

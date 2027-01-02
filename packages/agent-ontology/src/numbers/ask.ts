@@ -5,8 +5,8 @@
  * Whoever answers such a question asks in the name of the person: it is an ordinary question over the map, with their rows and their columns, their limits and
  * the record. Nothing here knows a source, and nothing here holds a row.
  */
-import type { Expr } from '@nexgile/agent-spec/expr'
-import { daysOfPart, NOT_OF_SEVERAL, partsOf } from '@nexgile/agent-spec/meanings'
+import type { Expr, Share } from '@nexgile/agent-spec/expr'
+import { daysOfPart, partsOf } from '@nexgile/agent-spec/meanings'
 import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, LevelOf, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
 
@@ -19,8 +19,8 @@ export type PartKey =
   /** The year, the month or another span in which the day of the row lies, in the words of an answer: `2026`, `2026-Q4`, `2026-10`, `2026-W41`, `2026-10-05`. */
   | { by: DaySplit; field: FieldAt; /** Only so that each amount finds the rate of its day. Nobody has asked for lines of these days. */ isOfRate?: true }
 
-/** `sum`, `count`, `count_different`, `min` or `max`. An average is asked as a sum and a count, so that it can be put together again. */
-export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max'; args: readonly Expr[]; /** One half of an average. */ isOfAverage?: true }
+/** `sum`, `count`, `count_different`, `min`, `max`, or the value at a place of all. An average is asked as a sum and a count, so that it can be put together again. */
+export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max' | 'percentile'; args: readonly Expr[]; /** One half of an average. */ isOfAverage?: true; /** At which place. */ share?: Share }
 
 export interface PartQuestion {
   /** The object through whose rows it goes. In its expressions a column is `[object, field]`, or `[object, field, '2']` of the group two levels above that row. */
@@ -36,6 +36,11 @@ export interface PartQuestion {
   chosen?: readonly Pick<ChosenRows, 'at' | 'choice'>[]
   keys: readonly PartKey[]
   calls: readonly PartCall[]
+  /**
+   * Not the value at the place, but all of them: its only call is a `percentile`, and it gives a line for each value, with the value behind the keys and with how many rows have it. Amounts in several
+   * currencies have no place among each other before each of them has been changed.
+   */
+  isOfValues?: true
 }
 /** One group: a text for each key and each call. Without keys there is one line, also over no rows. */
 export interface PartLine { keys: readonly (string | null)[]; values: readonly (string | null)[] }
@@ -111,13 +116,11 @@ function hasValue(value: Expr): Expr[] {
 /** The functions of a sum as they are asked, and how their values become those of the formula. */
 export function callsFor(part: NumberPart): { calls: PartCall[]; of: Array<{ call: number; is: 'value' | 'average'; currency: NumberPart['changed'][number] }> } {
   const calls: PartCall[] = []
-  const of = part.calls.map(({ name, args }, index) => {
+  const of = part.calls.map(({ name, args, share }, index) => {
     const call = calls.length
     const [value, only] = args
-    // whoever writes a question hears it before (`asked/numbers.ts`)
-    if (name === 'percentile') throw new NoNumber(`"${part.number}" says which value lies at a place among all rows of one table. ${NOT_OF_SEVERAL}`)
     if (name === 'average') calls.push({ name: 'sum', args, isOfAverage: true }, { name: 'count', args: [and([only, ...hasValue(value!)])!], isOfAverage: true })
-    else calls.push({ name: name as PartCall['name'], args })
+    else calls.push({ name: name as PartCall['name'], args, ...(share && { share }) })
     return { call, is: name === 'average' ? ('average' as const) : ('value' as const), currency: part.changed[index]! }
   })
   return { calls, of }

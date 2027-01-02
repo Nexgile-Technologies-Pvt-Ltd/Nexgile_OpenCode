@@ -76,7 +76,8 @@ export class Rates {
 /** What an amount has that cannot be changed: its currency and its day, as they stand there. */
 export interface Unchanged { currency: string | null; day: string | null }
 
-export function noRateFor(all: readonly Unchanged[], title: string, into: string): NoNumber {
+/** `isPlace`: only the value at a place was asked for, and nothing is added up. */
+export function noRateFor(all: readonly Unchanged[], title: string, into: string, isPlace = false): NoNumber {
   const nameless = all.some(({ currency }) => currency === null)
   if (nameless) return new NoNumber(`Some amounts of "${title}" have no currency, so nobody can add them to the others. Somebody has to write it into the source, or take these rows out with "where".`)
   const dayless = [...new Set(all.flatMap(({ currency, day }) => (day === null ? [currency!] : [])))].sort()
@@ -84,5 +85,5 @@ export function noRateFor(all: readonly Unchanged[], title: string, into: string
   const first = new Map<string, string>()
   for (const { currency, day } of all) if (!first.has(currency!) || day! < first.get(currency!)!) first.set(currency!, day!)
   const said = [...first].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, day]) => `${currency} on ${day}`)
-  return new NoNumber(`There is no rate from ${listed(said)} into ${into}, so "${title}" cannot be added up. A sum without these amounts would be too small. Somebody has to write the rate into the table of rates.`, 'not_possible', true)
+  return new NoNumber(`There is no rate from ${listed(said)} into ${into}, so "${title}" cannot be ${isPlace ? 'worked out. Without these amounts another one would be in this place' : 'added up. A sum without these amounts would be too small'}. Somebody has to write the rate into the table of rates.`, 'not_possible', true)
 }

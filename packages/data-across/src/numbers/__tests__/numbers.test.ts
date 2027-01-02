@@ -304,6 +304,32 @@ describe('a number of three sources', () => {
   })
 })
 
+test('how often each value is there is counted apart too, and 12.50 of the one answer is 12.5 of the other', async () => {
+  expect(takenAway([['12.50', '3', '3'], ['7', '1', '1'], ['1.10', '2', '2']], [['12.5', '1', '1'], ['7.00', '1', '1']], 1, [true])).toEqual([['12.50', '2'], ['1.10', '2']])
+  // the same as texts are two things: nobody takes version 1.1 for 1.10
+  expect(takenAway([['1.10', '2', '2']], [['1.1', '1', '1']], 1, [false])).toEqual([['1.10', '2']])
+  const { tables, rows, run } = await company('boss')
+  const reach = new Reach(map)
+  const seen: string[] = []
+  const ask = asking({ map, tables, today: THREE_TODAY, run: (one, over, fits) => { seen.push(one.tables.map(({ id }) => id).join(' ')); return run(one, over, fits && { fits }) } })
+  const share = { at: '0.5', isOne: false }
+  const names = rows.account!.map((row) => row[Object.keys(THREE_MAP.objects.account.fields).indexOf('name')]!)
+  const [name] = [...Map.groupBy(names, (one) => one)].sort(([, a], [, b]) => a.length - b.length)[0]!
+  const question = (more: Partial<PartQuestion>): PartQuestion => ({
+    ...WHOLE, object: 'invoice', calls: [{ name: 'percentile', args: [expr('invoice.amount')], share }], where: expr(`account.name != ${JSON.stringify(name)}`), keys: [], splits: [], ways: new Map([['account', reach.to('invoice', 'account') as never]]), ...more,
+  }) as unknown as PartQuestion
+  const values = await ask.part(question({ isOfValues: true }))
+  expect(seen).toEqual(['account', 'invoice', 'invoice debtor account'])
+  seen.length = 0
+  const [all] = await ask.part(question({}))
+  // how many accounts there are is known already
+  expect(seen).toEqual(['invoice', 'invoice debtor account'])
+  const [many] = await ask.part(question({ calls: [{ name: 'count', args: [expr('not is_missing(invoice.amount)')] }] }))
+  const there = values.filter(({ keys: [value] }) => value !== null)
+  expect(String(there.reduce((sum, { values: [often] }) => sum + Number(often), 0))).toBe(many!.values[0]!)
+  const sorted = there.flatMap(({ keys: [value], values: [often] }) => Array.from({ length: Number(often) }, () => Number(value))).sort((a, b) => a - b)
+  expect(Number(all!.values[0])).toBeCloseTo((sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!) / 2, 6)
+})
 test('the few that go are counted first and give their keys, none of them are not asked for at all, and with many of them everything is asked in one go', async () => {
   const { tables, rows, run } = await company('boss')
   const reach = new Reach(map)
