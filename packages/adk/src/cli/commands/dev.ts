@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Recording } from '@nexgile/agent-spec/recording'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
@@ -24,6 +24,7 @@ import { countFindings, sayFinding, sayHidden, type Finding } from '../findings.
 import { openPackage, shown } from '../folder.ts'
 import { count } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
+import { takeFolder } from '../take-away.ts'
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -91,7 +92,7 @@ async function forget({ options }: Call, place: Place, around: Surroundings): Pr
     if (!hasPlace(place.folder, name)) continue
     const one = await openPlace(place.folder, around, name)
     await deleteDatabase(one, server, docker)
-    rmSync(one.root, { recursive: true, force: true })
+    await takeFolder(one.root)
   }
   return { exit: EXIT.ok, json: { folder: shown(place.folder, around.cwd) }, notes: ['Deleted. The next "nexgile-agents dev" begins anew.'] }
 }
@@ -317,7 +318,7 @@ class Development {
     // after everything else is stopped
     this.ends.push(deleteOld)
     await deleteOld()
-    for (const name of ['objects', 'mail', TAPE]) rmSync(place.path(name), { recursive: true, force: true })
+    for (const name of ['objects', 'mail', TAPE]) await takeFolder(place.path(name))
     place.keep({ port: place.state.port })
     await writeWhole([{ path: place.path(PLAYED), bytes: new TextEncoder().encode(JSON.stringify(recording)), secret: true }], 'replace', () => place.show(PLAYED))
   }

@@ -2,7 +2,7 @@
  * `--record`: writes the runs of this `dev` into one file. The Runtime writes down what comes from outside, and the events of the runs say
  * what people answered and what came of each step.
  */
-import { existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { isOfInput, isSameInput, named, nameOfFile, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -14,6 +14,7 @@ import { writeWhole } from '../whole-file.ts'
 import type { Place } from './place.ts'
 import type { DevFile } from './settings.ts'
 import { givenIn, TAPE, tapeOf, type Trace } from './traces.ts'
+import { takeFile } from '../take-away.ts'
 
 export function readRecording(given: string, { cwd }: Surroundings): Recording {
   const path = resolve(cwd, given)
@@ -83,7 +84,7 @@ export class Recorder {
 
   constructor(private readonly options: RecorderOptions) {
     // that of the last time
-    rmSync(options.place.path(TAPE), { force: true })
+    takeFile(options.place.path(TAPE))
   }
 
   /** The newest run of a workflow with the same input takes the place of the one before. */

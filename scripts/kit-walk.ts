@@ -84,6 +84,10 @@ try {
       }
       return null
     })
+    await part(`${name}: nothing is left beside the files that it wrote, above all no copy of the private key`, () => {
+      const left = filesOf(desk).map((path) => path.slice(desk.length + 1)).filter((path) => /(?:^|[\\/])\.(?!gitignore$|gitattributes$)[^\\/]+$/.test(path))
+      return Promise.resolve(left.length === 0 ? null : left.join('\n'))
+    })
     await part(`${name}: a mistake ends with 1, and the line says where`, async () => {
       const file = join(desk, 'my-agent', 'agent-package.yaml')
       const before = readFileSync(file, 'utf8')
