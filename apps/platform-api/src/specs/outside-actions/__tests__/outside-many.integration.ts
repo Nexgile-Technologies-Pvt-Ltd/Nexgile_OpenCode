@@ -34,6 +34,8 @@ test('a ticket that changed long before 5,000 others is found by its key, and by
   // «Refunds without approval» has the word, «Check the old limit of 200 euros» only its key
   const prompt = await asked(`Every refund needs an approval from Monday. Is anything left to do in ${s.tickets[1].toLowerCase()}?`)
   expect([has(prompt, 'ticket', `"${s.tickets[0]}"`), has(prompt, 'ticket', `"${s.tickets[1]}"`)]).toEqual([true, true])
+  // no space stands between the key and the words in Chinese
+  expect(has(await asked(`每笔退款都要批准。${s.tickets[1]}还有什么没做？`), 'ticket', `"${s.tickets[1]}"`)).toBe(true)
   // a short word that few have says more than the long ones of all; and words without spaces between them, or with signs above and below, are words too
   const older = (title: string) => manyLike(w.t.admin, 'tracker_items', first!.id, 1, { external_id: `${800_000 + [...title][0]!.codePointAt(0)!}`, key: `'OLD-${[...title][0]!.codePointAt(0)}'`, title: `'${title}'`, body: "''", changed_on: "t.changed_on - interval '1 day'" })
   for (const title of ['VAT on the bill', '请假流程', 'छुट्टी का अनुरोध']) await older(title)

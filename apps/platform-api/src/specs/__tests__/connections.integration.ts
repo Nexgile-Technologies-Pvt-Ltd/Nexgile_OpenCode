@@ -374,6 +374,25 @@ describe('the other links', () => {
     expect(await lines(p, names.third, 1, names)).toEqual(['third refers_to due'])
   })
 
+  test('a number in Chinese, Japanese and Korean, where no space stands between it and the words: the item and the design name the rule', async () => {
+    const p = await x.project()
+    const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })
+    for (const [i, ref] of ['REQ-DUE-002', 'REQ-DUE-0021'].entries()) await x.rule(p, due.id, ref, `The system shall do ${ref.slice(-3)}.`, i)
+    await x.write(due.id, '# Reminders\n\n## Requirements\n\n- REQ-DUE-002: The system shall do 002.\n- REQ-DUE-0021: The system shall do 021.\n')
+    const names: Record<string, string> = { two: `requirement:${due.id}/REQ-DUE-002`, long: `requirement:${due.id}/REQ-DUE-0021` }
+    for (const [language, words] of [['chinese', '根据REQ-DUE-002发送提醒'], ['japanese', 'これはREQ-DUE-002に従う'], ['korean', 'REQ-DUE-002를 따른다']] as const) {
+      const item = await x.item(p, language, { description: { purpose: words } })
+      await x.w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, ${item.id}, 'document', ${due.id})`
+      names[language] = `work_item:${item.id}`
+    }
+    const design = await x.document(p, { kind: 'system_design', name: 'design-due', title: 'Due', scope: 'service' })
+    await x.w.t.admin`update spec_documents set design_scope = 'feature', design_feature_id = ${due.id} where id = ${design.id}`
+    await x.write(design.id, '# Due\n\n根据REQ-DUE-002至REQ-DUE-004发送提醒。\n')
+    names.design = `design:${design.id}`
+    expect(await lines(p, names.two!, 1, names)).toEqual(['two built_by chinese', 'two built_by japanese', 'two built_by korean', 'two designed_in design'])
+    expect(await lines(p, names.long!, 1, names)).toEqual([])
+  })
+
   test('QAL-2: an item without a spec is the work on the rules of a feature whose numbers it has among its requirements', async () => {
     const p = await x.project()
     const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })

@@ -8,6 +8,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { feedbackKey, trackerName, type OutsideActionKind } from '@nexgile/platform-client'
 import { OUTSIDE_ACTIONS, type OutsideMessage, type OutsidePage, type OutsideProject, type OutsideTicket } from '@nexgile/spec-model/outside-actions'
 import { visibleLine } from '@nexgile/spec-model/outside-text'
+import { OF_A_WORD } from '@nexgile/spec-model/word-edges'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { wordStems } from '../../feedback/verdict-candidates.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -68,6 +69,12 @@ export function nearest<T>(items: readonly T[], textOf: (item: T) => string, wor
 }
 
 /**
+ * What stands between two words, by its numbers and not as `[:punct:]`: which signs that is depends on the language that the database was
+ * set up with, and for some it has the vowel signs of Hindi in it, so that «छुट्टी» is two halves of a word and no name with it is found.
+ */
+const BETWEEN_WORDS = '[\\u0001-\\u002F\\u003A-\\u0040\\u005B-\\u0060\\u007B-\\u00A9\\u00AB-\\u00B1\\u00B4\\u00B6-\\u00B8\\u00BB\\u00BF\\u00D7\\u00F7\\u060C\\u061B\\u061F\\u06D4\\u0964\\u0965\\u2000-\\u206F\\u20A0-\\u20CF\\u2190-\\u245F\\u2500-\\u2775\\u2794-\\u2BFF\\u3000-\\u3004\\u3008-\\u3020\\u30FB\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF3B-\\uFF40\\uFF5B-\\uFF65\\U0001F000-\\U0001FAFF]+'
+
+/**
  * Of a list that is too long for its texts to be read, the rows whose names share most with the material, as `nearest` weighs it: a word that few names have
  * says more than one that many have. `names`: its `id` and `name`. Words are compared by how they begin, and those of a script without spaces by their pairs.
  */
@@ -77,7 +84,7 @@ async function namesNear(tx: OrgTx, queryName: string, names: SqlFragment, words
     select id from (
       select id, ln(1 + (count(*) over ())::float8 / count(*) over (partition by stem)) as weight from (
         select n.id, s.stem from (${names}) n cross join lateral (
-          select distinct left(w, 5) as stem from unnest(regexp_split_to_array(lower(n.name), '[[:space:][:punct:]]+')) w where left(w, 5) = any(${textArray(stems)}::text[])
+          select distinct left(w, 5) as stem from unnest(regexp_split_to_array(lower(n.name), ${BETWEEN_WORDS})) w where left(w, 5) = any(${textArray(stems)}::text[])
           union all select p from unnest(${textArray(pairs)}::text[]) p where position(p in lower(n.name)) > 0) s) shared) weighed
     group by id order by sum(weight) desc, id desc limit ${limit}`
   return rows.map((r) => r.id)
@@ -118,7 +125,7 @@ async function ticketsNear(tx: OrgTx, trackers: ReadonlyMap<string, TrackerRow>,
     ${these} and ${before} and (id = any(${uuidArray(like)}::uuid[]) or upper(key) = any(${textArray(ticketKeysIn(said).slice(0, 500))}::text[])) order by changed_on desc, external_id desc` : []
   const all = [...newest, ...older]
   const upper = said.toUpperCase()
-  const isNamed = (t: TicketFound) => new RegExp(`(?<![\\p{L}\\p{N}-])${t.key.toUpperCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}-])`, 'u').test(upper)
+  const isNamed = (t: TicketFound) => new RegExp(`(?<!${OF_A_WORD}|-)${t.key.toUpperCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?!${OF_A_WORD}|-)`, 'u').test(upper)
   const named = all.filter((t) => upper.includes(t.key.toUpperCase()) && isNamed(t))
   const near = nearest(all.filter((t) => !named.includes(t)), (t) => `${t.title}\n${t.title}\n${t.start}`, words, OUTSIDE_ACTIONS.tickets)
   const picked = [...named, ...near].slice(0, OUTSIDE_ACTIONS.tickets)
