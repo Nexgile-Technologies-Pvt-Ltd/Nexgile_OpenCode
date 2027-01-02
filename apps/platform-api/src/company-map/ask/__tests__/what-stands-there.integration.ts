@@ -188,6 +188,15 @@ test('invoices that are looked for by way of their contracts: the model hears of
   const stays = await ask('How many debtors have an invoice?', round, round)
   expect([stays.rounds, stays.card.says]).toEqual([2, ['Not counted here: rows of "Invoice" without an entry in "Contract", because they are looked for by way of it.']])
 })
+test('the time of the question is missing in a number of the company that has days: the card says it when the model forgets it (#2556)', async () => {
+  const [all, ofMonth, rows] = ['SELECT turnover FROM invoice', "SELECT turnover FROM invoice WHERE during('last month')", 'SELECT count(*) AS n FROM invoice']
+  const { told, card, rounds } = await ask('What was our turnover last month?', all, all)
+  expect([told[0]!.includes('The question names a time ("last month"), and nothing in query chooses these days'), rounds, card.period, card.says]).toEqual([true, 2, null, ['The question says "last month", and what was counted never names it.']])
+  expect((await ask('What turnover did we have last month?', ofMonth, ofMonth)).card.says ?? []).toEqual([])
+  // of a year that is over, and of rows without a day, it is said in other words, and once
+  expect((await ask('What was our turnover in 2024?', all, all)).card.says).toEqual(['The question names 2024, and nothing here is of that time: it counts what is there now.'])
+  expect((await ask('How many invoices did we send last month?', rows, rows)).card.says).toEqual(['The question names "last month", and nothing here is of that time: it counts what is there now.'])
+})
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })
   const each = count("SELECT count(*) FILTER (WHERE during(sent_on, '2026-06')) AS in_june, count(*) FILTER (WHERE during(sent_on, '2026-05')) AS in_may FROM invoice", { row: 'all' })

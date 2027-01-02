@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isByAge, isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce } from '../its-time.ts'
+import { isByAge, isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce, timeLeftOut } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -97,4 +97,12 @@ test('"more than 30 days ago" is chosen by the age of a row, and no other time i
   for (const meant of ['30 days ago', 'two weeks ago', 'vor zwei Wochen', 'il y a deux semaines', 'hace un mes', 'due settimane fa', 'três meses atrás', '3か月前', '两周前', '3개월 전', 'तीन महीने पहले', 'قبل شهرين']) expect([meant, isByAge(meant, OLD)]).toEqual([meant, true])
   expect(isByAge('30 days ago', 'SELECT parcels FROM parcel WHERE sent_on < today() - 30')).toBe(true)
   for (const [meant, query] of [['last year', OLD], ['2026', OLD], ['先月', OLD], ['30 days ago', 'SELECT parcels FROM parcel'], ['30 days ago', 'SELECT avg(days_between(sent_on, today())) FROM parcel']] as const) expect([meant, query, isByAge(meant, query)]).toEqual([meant, query, false])
+})
+test('a time of the question that the query never names is found, and no age, no day of today and no name is taken for one (#2556)', () => {
+  const left = (question: string, query = 'SELECT claims FROM claim', today = '2026-12-31') => timeLeftOut(question, query, today)
+  for (const [question, time] of [['How many claims did we get in 2026?', '2026'], ['Claims last month', 'last month'], ['Wie viele Reklamationen gab es letzten Monat?', 'letzten Monat']] as const) expect([question, left(question)]).toEqual([question, time])
+  for (const [question, query] of [
+    ['How many claims did we get?', undefined], ['How many claims did we get in 2026?', "SELECT claims FROM claim WHERE during('2026')"], ['How many claims did we get in 2026?', "SELECT count(*) FROM claim WHERE written_at >= '2026-01-01'"],
+    ['How many parcels left us more than 30 days ago and have not arrived?', 'SELECT lost_parcels FROM parcel'], ['How much is overdue on 31 December 2026?', 'SELECT overdue FROM invoice'], ['What did the project of 2026 cost?', "SELECT cost FROM project WHERE name = 'Vision 2026'"],
+  ] as const) expect([question, left(question, query)]).toEqual([question, null])
 })
