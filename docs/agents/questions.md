@@ -126,6 +126,7 @@ fields:
 - **Limits are in full as well.** "More than 10,000 euros" is `net_amount > 10000`, in the rows that count, in a question and in the rows that a role sees. The source is asked for more than `1000000`, so an index of the company is used.
 - Two systems of which one keeps cents and the other one euros are compared, joined and added up as they are.
 - **What the source has stays as it is.** An agent that reads a row with a `read` gets `4711`, and an action writes what it is given. The agent is told with the object in what its source keeps the field.
+- **A table from a file, and rows that you make up for a test,** hold what the source would hold as well: `4711` for 47.11.
 - The smallest coins are those of ISO 4217. A payment service can do it another way for a currency or two, such as the crown of Iceland: look into its description, and take `hundredths` when it says so.
 - Without `kept_in` everything is as before: [an amount in cents](#in-a-question) is found by its name, and the answer says `cents` behind it.
 - **When you add it to a field that is used already,** take the division out of each number over it in the same change. Until then the check names each of them. Numbers with a limit, such as `net_ct > 10000`, need a look: nothing can
