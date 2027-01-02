@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
-import { writtenDown } from '../exchanges.ts'
+import { sendsWrittenDown, writtenDown } from '../exchanges.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { LFS_PATH } from './large-files.ts'
@@ -33,7 +33,7 @@ import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInsta
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { reviewCommentJson, reviewsRoute } from './reviews.ts'
-import { activityJson, apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
+import { activityJson, apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, listedPullJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { devSigningRoute } from './signatures.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
@@ -270,12 +270,14 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   }
   const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user, token: auth.token } : null
 
+  const sends = sendsWrittenDown('github')
   /** Sends one webhook, or one of before once more, with what became of it: several tests send theirs at the same time. */
   const post = async (event: string, headers: Record<string, string>, body: string): Promise<{ res: Response; delivery: WebhookDelivery }> => {
     const target = opts.webhookTarget
     const place = typeof target === 'function' ? 'the test' : target ?? ''
     const delivery: WebhookDelivery = { id: headers['x-github-delivery']!, event: headers['x-github-event']!, target: place, status: null, at: state.iso() }
     deliveries.push(delivery)
+    sends(delivery.event, body)
     if (!target) {
       delivery.error = 'no webhook target is set'
       return { res: json({ message: delivery.error }, 502), delivery }
@@ -907,7 +909,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           // PAS-1: those that changed last first
           if (url.searchParams.get('sort') === 'updated') list.sort((x, y) => Date.parse(y.updatedAt) - Date.parse(x.updatedAt))
           if (url.searchParams.get('direction') === 'asc') list.reverse()
-          return paged(list.map(p => pullJson(state, p, b)))
+          return paged(list.map(p => listedPullJson(state, p, b)))
         }
         if (method === 'POST') {
           const denied = write('pull_requests')

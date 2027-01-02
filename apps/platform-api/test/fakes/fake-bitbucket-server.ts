@@ -606,7 +606,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       for (const c of pending) c.isPending = false
       if (commentText) pr.comments.push(makeComment(token.user, String(commentText)))
       pr.messages++
-      return { status: 204 }
+      // with how many comments were published, in words that its description keeps to itself
+      return { status: 200, body: {} }
     }
     // PRQ-5, PRQ-9 (https://developer.atlassian.com/server/bitbucket/rest/v1002/api-group-pull-requests/, read 2026-12-31): one's own status, never of one's own pull request
     if (at.sub === 'participants') {

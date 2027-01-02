@@ -60,6 +60,12 @@ export function writtenDown<S extends unknown[], R extends Response | undefined>
   }
 }
 
+/** Writes down what a made-up host sends by itself: `event` as in the header, and what it says. */
+export function sendsWrittenDown(host: string): (event: string, body: string) => void {
+  const write = penOf(host)
+  return (event, body) => write?.({ method: 'SENDS', url: event, status: 0, answered: plain(body) })
+}
+
 interface InPlace {
   handle(request: { method: string; url: URL; host?: string; body?: unknown }): unknown
 }

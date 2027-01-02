@@ -663,7 +663,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const mr = p && reached(tok).includes(p) ? findMr(p.id, Number(review[2])) : undefined
       if (!p || !mr) return notFound()
       if (req.method !== 'GET' && !tok.scopes.includes('api')) return insufficientScope()
-      return review[5] ? approveRoute(req, tok, p, mr, review[5] === 'approve') : draftsRoute(req, url, tok, p, mr, review[3], review[4] !== undefined)
+      return review[5] ? approveRoute(req, tok, p, mr, review[5] === 'approve') : draftsRoute(req, tok, p, mr, review[3], review[4] !== undefined)
     }
     const member = /^\/projects\/([^/]+)\/members\/all\/(\d+)$/.exec(api)
     if (member) {
@@ -1671,7 +1671,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   }
 
   /** PRQ-5: comments that only their author sees until they are published, one by one or all at once with one message. */
-  async function draftsRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, which: string | undefined, isPublish: boolean): Promise<Response> {
+  async function draftsRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, which: string | undefined, isPublish: boolean): Promise<Response> {
     const me = tokenUser(tok)
     const mine = mr.drafts.filter((d) => d.by === me.username)
     const shown = (d: (typeof mine)[number]) => ({ id: d.id, author_id: me.id, merge_request_id: mr.projectId * 1000 + mr.iid, resolve_discussion: false, discussion_id: d.replyTo, note: d.note.body, commit_id: null, line_code: null, position: d.position ?? { base_sha: null, start_sha: null, head_sha: null, old_path: null, new_path: null, position_type: 'text', old_line: null, new_line: null, line_range: null } })
@@ -1681,7 +1681,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (answered) answered.notes.push(d.note)
       else mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [d.note] })
     }
-    if (which === undefined && req.method === 'GET') return page(mine.map(shown), url)
+    // all of them in one answer, whichever page was asked for: this list has no pages
+    if (which === undefined && req.method === 'GET') return json(mine.map(shown))
     const b = await readBody(req)
     if (which === undefined) {
       if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })

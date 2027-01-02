@@ -843,7 +843,10 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
           const place = given.inline ? placeOf(r, pr, given.inline) : {}
           return 'status' in place ? place : { status: 201, body: commentJson(r, pr, addComment(pr, raw, token.account, { ...place, ...(above ? { parent: above.id } : {}) })) }
         }
+        // a list shortens what is inside of a comment: whether its line is gone stands in a single comment, or where it is asked for (`fields=+…`)
+        const saysOutdated = url.searchParams.get('fields')?.split(',').includes('+values.inline.outdated')
         const comments = pr.comments.filter((c) => !c.pending || c.user.uuid === token.account.uuid).map((c) => commentJson(r, pr, c))
+          .map((c) => (c.inline && !saysOutdated ? { ...c, inline: { ...c.inline, outdated: undefined } } : c))
         return listOf(request, url.searchParams.get('sort') === '-created_on' ? comments.reverse() : comments)
       }
       const comment = pr.comments.find((c) => String(c.id) === at.third)
@@ -1125,7 +1128,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       if (!token) return { ...error(401, 'Token is invalid, expired, or not supported for this endpoint.'), headers: { 'www-authenticate': 'OAuth realm="Bitbucket.org HTTP"' } }
       const found = version === '2.0' ? answer(request, token, parts) : error(404, 'Resource not found')
       const fields = request.url.searchParams.get('fields')
-      const body = fields !== null && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) && !(found.body instanceof ReadableStream) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
+      const body = fields !== null && !fields.startsWith('+') && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) && !(found.body instanceof ReadableStream) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
       return {
         ...found,
         ...(body === undefined ? {} : { body }),

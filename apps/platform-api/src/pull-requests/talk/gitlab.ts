@@ -88,15 +88,17 @@ const IN_TRAIN = new Set(['idle', 'fresh', 'stale', 'merging'])
 /** `reads`: the connection, which looks up the lines; `say`: whoever writes; `login`: their name there, null for the connection. */
 export function gitLabVoice(reads: GitLabHostClient, say: Say, login: string | null): HostVoice {
   const at = (number: number, rest: string): string => `/merge_requests/${number}${rest}`
+  /** GitLab describes no pages for this list and gives the whole of it each time; should one have pages, they are read as well. */
   const draftsOf = async (number: number): Promise<DraftNote[]> => {
-    const found: DraftNote[] = []
+    const found = new Map<number, DraftNote>()
     for (let page = 1; page <= 10; page++) {
       const said = taken(await say('draft_notes.list', { path: at(number, `/draft_notes?per_page=100&page=${page}`) }), NAME)
+      const before = found.size
       const some = list(said.body)
-      for (const d of some) if (whole(d.id) !== null) found.push({ id: d.id as number, body: text(d.note) ?? '', at: atOf(obj(d.position), text(d.discussion_id)) })
-      if (some.length < 100) break
+      for (const d of some) if (whole(d.id) !== null) found.set(d.id as number, { id: d.id as number, body: text(d.note) ?? '', at: atOf(obj(d.position), text(d.discussion_id)) })
+      if (some.length < 100 || found.size === before) break
     }
-    return found
+    return [...found.values()]
   }
   const versionOf = async (number: number, head: string) => {
     try {

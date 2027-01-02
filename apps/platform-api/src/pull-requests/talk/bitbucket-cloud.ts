@@ -69,7 +69,8 @@ export const waysOfNames = (names: readonly string[], known: ReadonlyArray<reado
 export function bitbucketCloudTalk(client: BitbucketHostClient): HostTalk {
   return {
     async conversations(number) {
-      const found = await client.pages('comments.list', `/pullrequests/${number}/comments?pagelen=100&sort=created_on`, COMMENTS_MAX, { scope: SCOPE })
+      // what is inside of a comment comes shortened in a list (https://community.atlassian.com/forums/Bitbucket-questions/Pull-Request-Comment-Source-and-Destination-Rev/qaq-p/2855769): that its line is gone is asked for
+      const found = await client.pages('comments.list', `/pullrequests/${number}/comments?pagelen=100&sort=created_on&fields=%2Bvalues.inline.outdated`, COMMENTS_MAX, { scope: SCOPE })
       return { conversations: conversationsAtCloud(found?.items ?? []), isMore: found?.more ?? false }
     },
     ways: async (number) => waysOfNames(await waysThere(client, number), STRATEGIES),

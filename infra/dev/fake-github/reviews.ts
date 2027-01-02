@@ -23,7 +23,7 @@
 import type { DevPullsContext } from './dev-pulls.ts'
 import { mayMerge, mergeIntoBase, notAllowed, unverifiedFor } from './git-data.ts'
 import { git } from './repos.ts'
-import { authorJson, changedFilesJson, nodeId, pullJson, repoJson, type Bases } from './rest.ts'
+import { authorJson, changedFilesJson, listedPullJson, nodeId, repoJson, type Bases } from './rest.ts'
 import type { Actor, FakeState, Pull, PullReview, Reaction, ReviewComment } from './state.ts'
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } })
@@ -321,13 +321,13 @@ export async function devReviewsRoute(ctx: DevPullsContext, p: Pull, what: strin
     const sender = login.endsWith('[bot]') ? { login, id: 0, type: 'Bot' } : authorJson(s, login, b)
     return {
       event: 'pull_request_review_comment',
-      payload: { action: 'created', comment: { ...reviewCommentJson(s, p, made, b), user: sender }, pull_request: pullJson(s, p, b), repository: repoJson(s, s.repo(p.repo)!, b), sender, ...(installation ? { installation } : {}) },
+      payload: { action: 'created', comment: { ...reviewCommentJson(s, p, made, b), user: sender }, pull_request: listedPullJson(s, p, b), repository: repoJson(s, s.repo(p.repo)!, b), sender, ...(installation ? { installation } : {}) },
     }
   }
   const c = p.reviewComments.find((x) => x.id === said.comment)
   if (!c) return json({ message: `no comment ${String(said.comment)} beside a line of ${p.repo}#${p.number}` }, 404)
   const root = c.answers ? p.reviewComments.find((x) => x.id === c.answers)! : c
-  const about = { pull_request: pullJson(s, p, b), repository: repoJson(s, s.repo(p.repo)!, b), sender: login.endsWith('[bot]') ? { login, id: 0, type: 'Bot' } : authorJson(s, login, b), ...(installation ? { installation } : {}) }
+  const about = { pull_request: listedPullJson(s, p, b), repository: repoJson(s, s.repo(p.repo)!, b), sender: login.endsWith('[bot]') ? { login, id: 0, type: 'Bot' } : authorJson(s, login, b), ...(installation ? { installation } : {}) }
   if (what === 'answer') {
     if (typeof said.body !== 'string' || !said.body) return json({ message: 'body is needed' }, 400)
     const made = answer(s, p, root, login, said.body)

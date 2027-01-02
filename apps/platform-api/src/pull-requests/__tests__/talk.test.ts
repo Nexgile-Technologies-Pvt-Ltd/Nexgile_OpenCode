@@ -265,6 +265,20 @@ for (const name of TALKING) {
       expect([h.drafts(number), h.standing(number).map((c) => c.body), h.below(number).map((c) => c.body), h.messages(number)]).toEqual([0, ['one', 'two'], ['Whole.'], 1])
     })
 
+    test('the same with more comments than a page of the host holds, where changes are asked for', async () => {
+      if (name !== 'GitLab' && name !== 'Bitbucket Data Center') return
+      const number = await open()
+      const comments = Array.from({ length: 101 }, (_, i) => beside(spot('src/new.ts', 'new', 2), `number ${i + 1}`))
+      const stops = (say: Say): Say => async (op, ask) => {
+        if (ask.method === 'DELETE' || ask.path.includes('bulk_publish') || (ask.method === 'PUT' && ask.path.endsWith('/review'))) throw new Error('the program ended here')
+        return say(op, ask)
+      }
+      expect((await send(review(number, comments, { decision: 'ask_for_changes' }), 'vera', stops)).err).toBeInstanceOf(Error)
+      expect(h.drafts(number)).toBe(101)
+      expect((await send(review(number, comments, { decision: 'ask_for_changes' }))).err).toBeNull()
+      expect([h.drafts(number), h.standing(number).length, new Set(h.standing(number).map((c) => c.body)).size]).toEqual([0, 101, 101])
+    })
+
     test('merge: in each way that the repository allows, never another commit, and the host\'s words when it says no', async () => {
       const number = await open({ 'src/a.ts': 'a\n' })
       const ways = await h.talk.ways(number)

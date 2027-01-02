@@ -223,6 +223,12 @@ export function pullJson(s: FakeState, p: Pull, b: Bases) {
   }
 }
 
+/** One of a list (`pull-request-simple` of GitHub's description): only the answer for a single one says whether it can be merged, is merged, and how much was said. */
+export function listedPullJson(s: FakeState, p: Pull, b: Bases) {
+  const { merged: _merged, mergeable: _mergeable, mergeable_state: _state, comments: _comments, review_comments: _reviewComments, ...listed } = pullJson(s, p, b)
+  return listed
+}
+
 export function checkRunJson(s: FakeState, c: CheckRun, b: Bases) {
   return {
     id: c.id, node_id: nodeId('CR', c.id), name: c.name, head_sha: c.headSha, status: c.status, conclusion: c.conclusion,

@@ -42,7 +42,7 @@ import { dirname, join } from 'node:path'
 import { mergedCommit, mergeIntoBase } from './git-data.ts'
 import { git, gitEnv, movedBy } from './repos.ts'
 import { devReviewsRoute, reactionRoute, rollup } from './reviews.ts'
-import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
+import { authorJson, checkRunJson, listedPullJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull, type Reaction } from './state.ts'
 
 export interface DevPullsContext {
@@ -165,7 +165,7 @@ export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state
   return {
     action: 'submitted',
     review: { id: review.id, body: review.body || null, state: review.state.toLowerCase(), user: authorJson(s, review.author, b), submitted_at: review.submittedAt, html_url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${review.id}` },
-    pull_request: pullJson(s, p, b),
+    pull_request: listedPullJson(s, p, b),
     repository: repoJson(s, repo, b),
     sender: authorJson(s, review.author, b),
     ...(installation ? { installation } : {}),

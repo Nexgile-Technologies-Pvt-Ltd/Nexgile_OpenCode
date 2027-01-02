@@ -11,7 +11,7 @@
  *   next number, which it shares with pull requests. No webhook is sent.
  */
 import { isAncestor } from './repos.ts'
-import { authorJson, pullJson, type Bases } from './rest.ts'
+import { authorJson, listedPullJson, pullJson, type Bases } from './rest.ts'
 import type { Actor, FakeState, Issue, Pull } from './state.ts'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
@@ -43,7 +43,7 @@ export function changeTextsRoute(s: FakeState, actor: Actor, req: Request, fullN
     if (!reads(actor, 'pull_requests')) return forbidden()
     const sha = s.sha(fullName, rest[1]!)
     if (!sha) return json({ message: `No commit found for SHA: ${rest[1]}`, documentation_url: 'https://docs.github.com/rest' }, 422)
-    return json(s.pullsOf(fullName).filter((p) => broughtIn(s, p, sha)).map((p) => pullJson(s, p, b)))
+    return json(s.pullsOf(fullName).filter((p) => broughtIn(s, p, sha)).map((p) => listedPullJson(s, p, b)))
   }
   if (rest[0] === 'issues' && rest.length === 1) {
     if (!reads(actor, 'issues')) return forbidden()
@@ -59,7 +59,9 @@ export function changeTextsRoute(s: FakeState, actor: Actor, req: Request, fullN
     if (issue) return json(issueJson(s, issue, b))
     const p = s.pull(fullName, Number(rest[1]))
     if (!p) return notFound()
-    return json({ ...pullJson(s, p, b), pull_request: { url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, html_url: `${b.web}/${p.repo}/pull/${p.number}`, merged_at: p.mergedAt } })
+    // a pull request as an issue: nothing of its branches, its merge and who was asked
+    const { url: _url, head: _head, base: _base, merged: _merged, merged_at: _mergedAt, mergeable: _mergeable, mergeable_state: _state, merge_commit_sha: _commit, requested_reviewers: _people, requested_teams: _teams, review_comments: _comments, auto_merge: _auto, ...asIssue } = pullJson(s, p, b)
+    return json({ ...asIssue, url: `${b.api}/repos/${p.repo}/issues/${p.number}`, pull_request: { url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, html_url: `${b.web}/${p.repo}/pull/${p.number}`, merged_at: p.mergedAt } })
   }
   return issue && rest.length === 3 && rest[2] === 'comments' ? json([]) : null
 }
